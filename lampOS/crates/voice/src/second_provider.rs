@@ -23423,6 +23423,16 @@ async fn answer(
                                 say_cannot(shared, request, heard).await?;
                             }
                         }
+                        // The round asked from the picture alone failed
+                        // (`LAMP_LOOK_FIGURES_SEEN`): the lamp says it can't
+                        // read it, never silence.
+                        if live.reading_now() {
+                            live.reading_failed();
+                            queue
+                                .push(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned())
+                                .await?;
+                            return Ok(());
+                        }
                         return Err(Stop::Failed(fault(&error)));
                     }
                 };
@@ -25123,6 +25133,17 @@ async fn answer(
                     eprintln!(
                         "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure before its lookup ran: not said, no note (LAMP_LIVE_FACT_CHECKED)"
                     );
+                } else if calls.is_empty() && round < MAX_ROUNDS && live.picture_only_due() {
+                    // A look turn's own still is in the chat and no held
+                    // figure needs a lookup (`LAMP_LOOK_FIGURES_SEEN`): asked
+                    // once more to read only what the picture shows, never
+                    // to look it up.
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a figure no lookup backs in a look: not said, asked again to read only what the picture shows (LAMP_LOOK_FIGURES_SEEN)"
+                    );
+                    live.asking_picture_only();
+                    messages.push(Message::system(live.picture_note()));
+                    continue;
                 } else {
                     // The lookup the note names, if declared: the weather's
                     // for the weather, else the search's.
@@ -25249,6 +25270,21 @@ async fn answer(
                     "lamp-voice second: request {request} chat round {round}: no words and no call for an answer to the lamp's question; said \"{again}\" (LAMP_ANSWER_ASK_AGAIN)"
                 );
                 queue.push(again.to_owned()).await?;
+                return Ok(());
+            }
+            if !calls.is_empty() && live.reading_now() {
+                live.reading_called(calls.len());
+            }
+            // The round asked from the picture alone said nothing
+            // (`LAMP_LOOK_FIGURES_SEEN`): the lamp says it can't read it,
+            // never silence.
+            if calls.is_empty()
+                && live.reading_now()
+                && live.reading_ended(queue.pieces > pieces_before)
+            {
+                queue
+                    .push(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned())
+                    .await?;
                 return Ok(());
             }
             if calls.is_empty() {

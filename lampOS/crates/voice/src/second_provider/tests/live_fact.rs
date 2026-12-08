@@ -1240,33 +1240,76 @@ fn a_story_line_naming_a_condition_says_its_numberless_figure_after_the_first_pi
     );
 }
 
+/// A look turn on the look set's read-03 still, the switches as given.
+fn look_turn(seen: bool, rounds: Vec<Vec<net::Result<ChatEvent>>>) -> Went {
+    turns(
+        Setup {
+            input: Input::Look,
+            on: true,
+            seen,
+            ..Setup::default()
+        },
+        vec![(crate::speak_up::LOOK_FULL_NOTE, rounds)],
+    )
+}
+
 /// `LAMP_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03: "how
 /// much is this?" of a price tag; the look turn's price was held as "a live
 /// figure no lookup backs (0 call(s) in the turn)" and asked again with
-/// `web_search` required, and nothing of it was said). With it, a price read
-/// off the look turn's picture is said, nothing asked again; a price said as
-/// today's is still held and looked up. Without it, or in a spoken turn with
-/// no picture, the price is held, as before.
+/// `web_search` required, and nothing of it was said). With it, a held
+/// price in a look turn is asked again to read only what the picture shows,
+/// never with a lookup required, and that answer is said.
 #[test]
-fn a_price_read_off_a_look_turns_picture_is_said() {
+fn a_look_turns_held_price_is_asked_again_from_the_picture_and_said() {
     const TAG: &str = "The tag says $12.50.";
-    let look = |seen: bool, rounds: Vec<Vec<net::Result<ChatEvent>>>| {
-        turns(
-            Setup {
-                input: Input::Look,
-                on: true,
-                seen,
-                ..Setup::default()
-            },
-            vec![(crate::speak_up::LOOK_FULL_NOTE, rounds)],
-        )
-    };
-    let went = look(true, vec![saying(TAG)]);
+    let went = look_turn(true, vec![saying("It's $12.50."), saying(TAG)]);
     assert_eq!(went.said, said(&[TAG]), "{went:?}");
-    assert_eq!((went.asked, went.ran.len()), (1, 0), "{went:?}");
-    assert!(went.notes.is_empty(), "{went:?}");
-    // Gold's price today, in a look turn: no picture shows it.
-    let went = look(
+    assert!(went.notes.is_empty(), "no lookup required: {went:?}");
+    assert!(
+        went.told
+            .iter()
+            .any(|note| note == crate::live_fact::PICTURE_NOTE),
+        "{went:?}"
+    );
+    assert_eq!((went.asked, went.ran.len()), (2, 0), "{went:?}");
+}
+
+/// The picture-only ask again that says nothing, or fails, ends in the
+/// line that the lamp can't read it, never in silence.
+#[test]
+fn a_picture_only_ask_again_that_says_nothing_or_fails_says_it_cant_read_it() {
+    let cant = crate::live_fact::CANT_READ_LINE;
+    let went = look_turn(
+        true,
+        vec![saying("It's $12.50."), vec![Ok(ChatEvent::Done)]],
+    );
+    assert_eq!(went.said, said(&[cant]), "empty: {went:?}");
+    let went = look_turn(
+        true,
+        vec![saying("It's $12.50."), vec![Err(net::Error::Status(500))]],
+    );
+    assert_eq!(went.said, said(&[cant]), "failed: {went:?}");
+}
+
+/// A held figure in a look turn that needs a lookup (a market, a live
+/// marker) goes the lookup's way, as in any turn; so does every held figure
+/// with the switch off.
+#[test]
+fn a_look_turns_live_or_market_figure_and_the_switch_off_keep_the_lookup() {
+    let went = look_turn(
+        true,
+        vec![
+            saying("Bitcoin is around $97,000."),
+            calling("web_search"),
+            saying(GOLD_FOUND),
+        ],
+    );
+    assert_eq!(
+        went.notes,
+        [crate::live_fact::note("web_search")],
+        "{went:?}"
+    );
+    let went = look_turn(
         true,
         vec![
             saying(GOLD_MADE_UP),
@@ -1274,31 +1317,30 @@ fn a_price_read_off_a_look_turns_picture_is_said() {
             saying(GOLD_FOUND),
         ],
     );
-    assert_eq!(went.said, said(&[GOLD_FOUND]), "{went:?}");
-    assert_eq!(went.notes, [crate::live_fact::note("web_search")]);
-    // Off: the tag's price is held and looked up, as on the lamp.
-    let went = look(false, vec![saying(TAG), calling("web_search"), saying(TAG)]);
     assert_eq!(
         went.notes,
         [crate::live_fact::note("web_search")],
         "{went:?}"
     );
-    assert_eq!(went.asked, 3);
-    // A spoken line has no picture: held, as before.
-    let went = turns(
-        Setup {
-            on: true,
-            seen: true,
-            ..Setup::default()
-        },
-        vec![(
-            "Lamp, how much is it?",
-            vec![saying(TAG), calling("web_search"), saying(TAG)],
-        )],
+    // Off: the tag's price is held and looked up, as on the lamp.
+    let went = look_turn(
+        false,
+        vec![
+            saying("It's $12.50."),
+            calling("web_search"),
+            saying("It's $12.50."),
+        ],
     );
     assert_eq!(
         went.notes,
         [crate::live_fact::note("web_search")],
+        "{went:?}"
+    );
+    assert!(
+        !went
+            .told
+            .iter()
+            .any(|note| note == crate::live_fact::PICTURE_NOTE),
         "{went:?}"
     );
 }
@@ -1334,6 +1376,13 @@ fn a_look_turns_picture_backs_nothing_once_it_has_left_the_chat() {
         "{went:?}"
     );
     assert!(!went.notes.is_empty(), "{went:?}");
+    assert!(
+        !went
+            .told
+            .iter()
+            .any(|note| note == crate::live_fact::PICTURE_NOTE),
+        "the lookup's way: {went:?}"
+    );
 }
 
 /// The review's P2 on #9900: only a look's own still backs a figure; the
@@ -1404,4 +1453,11 @@ fn a_refused_still_backs_no_figure() {
         "{went:?}"
     );
     assert!(!went.notes.is_empty(), "{went:?}");
+    assert!(
+        !went
+            .told
+            .iter()
+            .any(|note| note == crate::live_fact::PICTURE_NOTE),
+        "the lookup's way: {went:?}"
+    );
 }

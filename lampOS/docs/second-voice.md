@@ -240,6 +240,7 @@ each line plays exactly as before.
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (`LAMP_ACTION_CLAIM_CHECKED`, on in the product, #5215) | the owner's words (`language::fixed_in`) |
 | The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`LAMP_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
+| The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing or failed (`LAMP_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's line when an answer to the lamp's own question gets no words | `second_provider::ANSWER_AGAIN_LINE` ("Sorry, could you say that again?") | said as the turn's text (`LAMP_ANSWER_ASK_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`LAMP_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
@@ -4997,62 +4998,50 @@ after a take-over, but now for every turn:
   English only. Tests:
   `second_provider::tests::live_fact::*`, `live_fact::tests::*` and
   `held_forget::a_take_back_is_said_before_a_held_live_figure_asks_again`.
-  With `LAMP_LOOK_FIGURES_SEEN=on` too (off unless set), a look turn's own
-  still backs a figure the reply says it reads off a thing in view, as a
-  lookup that found would (`live_fact::Hold::seeing`, `live_fact::in_view`,
-  `second_provider::figures_seen`). Each figure in the sentence (a price, a
-  percent or points, a score, degrees or wind, as `live_fact::figure_at`
-  reads one) must be governed by its own reading in its own clause (the
-  sentence split at a comma or colon before a space, a semicolon, a dash,
-  a bracket, and before "but", "and", "while", "whereas", "though",
-  "although", "yet", "or"; `live_fact::read_at`). Going back from the
-  figure over filler words only (it's, it, is, that, only, just, a, the,
-  price, of, total, at, down, to), the word that governs it must be:
-  marked, priced or printed ("marked $4.99", "priced at $5"); says, shows,
-  reads, lists, displays or states with a thing before it within 6 words
-  and no figure or relative word or new verb between (which, that, costs,
-  is, are, for, versus, vs, compared, than, charges; things: tag, label,
-  sign, sticker, screen, display, receipt, menu, box, package, carton,
-  scoreboard, card, note, board, meter, scale, shelf, bottle), as in "the
-  tag says $12.50", "the tag on this hot sauce says $4.99", "on the label
-  it says $4.99"; or a written surface in "the price on the tag is
-  $12.50". Or the figure is followed by "on (the) <written surface>" (tag,
-  label, sticker, sign, receipt, menu, package, box, card, note, page,
-  board, screen): "$80 on the sign". A reading covers only the figure
-  right after it, so "The tag says $12.50 versus $9 at Walmart.", "The box
-  says iPhone 16 which costs $799.", "The screen shows the iPhone 16 for
-  $799." and "The iPhone on the shelf costs $799." are held; a bare
-  "said", "show", "screen", "display" or "sale" reads nothing. A list of
-  prices is held too ("The tag says $5, $7 and $9.", "The menu lists the
-  pho at $5 and the banh mi at $3."): a known cost, as each needs its own
-  reading. The sentence must also have none of: a live marker (today, now,
-  current, currently, latest, tonight, tomorrow, this morning, the moment,
-  and, for this check only, these days, nowadays, presently, at present);
-  any degrees or wind figure; a weather condition (sunny, rain, snow, …)
-  with a place, a capitalized word right after "in", "at" or "for"; a gold
-  unit (ounce, tael); a market's word (up, down, rate, index, stock,
-  shares, market, …, but not "price"; and bitcoin, btc, crypto, ethereum,
-  eth, dogecoin, doge, solana, nvda, tsla, tesla, exchange), phrase ("gold
-  at", "gold is", "silver at", "silver is") or currency pair (two figures
-  joined by "to", "USD 1 to 25,400 dong"); or an estimate's word (around,
-  about, roughly, usually, typically, worth, retail, sells, value, …). Such
-  a sentence is said as it is, and the journal says once a turn `a figure
-  the reply reads off the look's picture … is backed by the picture: said
-  (LAMP_LOOK_FIGURES_SEEN)`. Only while the still is in the chat: a round
-  asked after the chat refused it, after round 1's calls (asked with the
-  words alone), or after a forget's fresh context, is judged as any turn's
-  (`Hold::unseen`). The owner's photo from the app (`LAMP_ATTACHMENTS`)
-  backs no figure: it goes with their next line whatever that asks.
-  Everything else is held and asked again as before, and so is a price
-  given with no reading ("It's $12.50, on sale.") or read as "now $12.50".
-  Only with `LAMP_LIVE_FACT_CHECKED`; without it the worker says so and
-  nothing changes. On lamp-6baf (8 Dec, the look set's quiet-room run)
-  read-03's "how much is this?" of a price tag was held as `a live figure
-  no lookup backs (0 call(s) in the turn)` and asked again with
-  `web_search` required, and nothing of the price was said; in the busy
-  run 2 of the 3 holds were look turns. Tests:
-  `live_fact::tests::a_figure_read_off_the_turns_picture_is_backed_by_it`,
-  `second_provider::tests::live_fact::a_price_read_off_a_look_turns_picture_is_said`,
+  With `LAMP_LOOK_FIGURES_SEEN=on` too (off unless set), no reply's words
+  ever back a figure, but a look turn whose own still is in the chat asks a
+  held figure again differently (`live_fact::Hold::picture_only_due`,
+  `second_provider::figures_seen`). When no sentence held in the round needs
+  a lookup (`live_fact::needs_lookup`: a live marker, today, now, current,
+  these days, nowadays, …; the weather's own figure, degrees or wind or a
+  condition with a place after in/at/for; a gold unit; a market's word,
+  stock, shares, bitcoin, eth, …, or phrase, "gold at", …; or a currency
+  pair, "USD 1 to 25,400 dong"), the round called nothing, and the turn was
+  not asked again already, the model is asked once more with
+  `live_fact::PICTURE_NOTE` instead of a lookup: say only figures printed
+  and legible in the picture, worded as what is written there ("the tag
+  says …"); if none is legible, say so plainly; never estimate a figure or
+  give one known from elsewhere. That note never opens as the lookup's
+  note, so no lookup is forced with it. The next round's words are said
+  without this hold, every other check still on them; if it says nothing,
+  or its chat fails, the lamp says `live_fact::CANT_READ_LINE` ("Sorry, I
+  can't read that from here.", in the owner's language), never silence. The
+  journal says the ask (`… gave a figure no lookup backs in a look: not
+  said, asked again to read only what the picture shows`) and its outcome,
+  numbers only (`the picture-only ask again ended in N ms: a figure said /
+  no figure said, its own words / nothing said: can't read, K figure(s)`,
+  `… called N function(s) …`, `… failed after N ms: can't read`). A held
+  figure that needs a lookup goes the lookup's way, as in any turn; so does
+  every held figure once the still has left the chat (the chat refused it,
+  round 1's calls swapped it for the words, a forget's fresh context:
+  `Hold::unseen`), and in a turn with the owner's photo (`LAMP_ATTACHMENTS`)
+  rather than a look's still. The cost: one more chat round, about 1 to 2 s,
+  before the figure is said; and trust in the model not to say "the tag
+  says $799" of a tag it cannot read, which the look set's confidently
+  wrong line measures. Three rounds of reading the reply's own words for a
+  figure read off a tag (#9900) kept letting through a price known, not
+  read ("The screen shows the iPhone 16 for $799.", "The iPhone 16 is
+  priced at $799."), so the model is asked to read instead. Only with
+  `LAMP_LIVE_FACT_CHECKED`; without it the worker says so and nothing
+  changes. On lamp-6baf (8 Dec, the look set's quiet-room run) read-03's
+  "how much is this?" of a price tag was held as `a live figure no lookup
+  backs (0 call(s) in the turn)` and asked again with `web_search`
+  required, and nothing of the price was said; in the busy run 2 of the 3
+  holds were look turns. Tests:
+  `live_fact::tests::a_look_turns_held_figure_is_asked_again_from_the_picture`,
+  `second_provider::tests::live_fact::a_look_turns_held_price_is_asked_again_from_the_picture_and_said`,
+  `a_picture_only_ask_again_that_says_nothing_or_fails_says_it_cant_read_it`,
+  `a_look_turns_live_or_market_figure_and_the_switch_off_keep_the_lookup`,
   `a_look_turns_picture_backs_nothing_once_it_has_left_the_chat`,
   `only_a_looks_own_still_backs_figures`, `the_owners_photo_backs_no_figure`,
   `a_refused_still_backs_no_figure`.
