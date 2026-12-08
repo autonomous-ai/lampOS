@@ -803,10 +803,38 @@ def test_one_deadline_covers_a_local_names_lookup_addresses_and_handshake(monkey
     assert time.monotonic() - started < 0.16 + STALL
 
 
-def the_budget_spent_on_ipv4(monkeypatch) -> list[int]:
+class DiscoveryTime:
+    """Socket-stub time for the synchronous discovery budget tests only.
+
+    Patch the two SDK modules' time references, never the process-wide clock.
+    Only the fake lookup/connect consumes time; host scheduling is not socket
+    work. A real five-second guard still stops a clock-polling regression.
+    """
+
+    def __init__(self) -> None:
+        self._now = 1000.0
+        self._started = time.monotonic()
+        self._owner = threading.get_ident()
+
+    def monotonic(self) -> float:
+        assert threading.get_ident() == self._owner, "discovery fixture moved to another thread"
+        assert time.monotonic() - self._started < 5.0, "discovery fixture exceeded its real guard"
+        return self._now
+
+    def spend(self, seconds: float) -> None:
+        assert 0 <= seconds <= 1.0, "unexpected fake socket wait"
+        self._now = self.monotonic() + seconds
+
+
+def the_budget_spent_on_ipv4(monkeypatch) -> tuple[list[int], DiscoveryTime]:
     """The Reviewer's probe on #9468 at 14a1f20240: lamp-1a2b.local's A lookup at once, its one
     IPv4 address taking all the time it is given, and the full lookup (IPv6 too) 200 ms; the
-    families looked up, for the test to read."""
+    families looked up and the controlled clock, for the test to read."""
+    from lamp import cli
+
+    clock = DiscoveryTime()
+    monkeypatch.setattr(lamp.client, "time", clock)
+    monkeypatch.setattr(cli, "time", clock)
     families: list[int] = []
     resolve, dial = socket.getaddrinfo, socket.create_connection
 
@@ -814,7 +842,7 @@ def the_budget_spent_on_ipv4(monkeypatch) -> list[int]:
         if host == "lamp-1a2b.local":
             families.append(family)
             if family != socket.AF_INET:
-                time.sleep(0.2)
+                clock.spend(0.2)
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
         return resolve(host, port, family, type, *args, **kwargs)
 
@@ -823,19 +851,19 @@ def the_budget_spent_on_ipv4(monkeypatch) -> list[int]:
             socket.getaddrinfo(address[0], address[1], 0, socket.SOCK_STREAM)
             address = ("10.9.9.1", address[1])
         if address[0] == "10.9.9.1":
-            time.sleep(timeout or 0)
+            clock.spend(timeout or 0)
             raise TimeoutError("timed out")
         return dial(address, timeout, *args, **kwargs)
 
     monkeypatch.setattr(socket, "getaddrinfo", lookup)
     monkeypatch.setattr(socket, "create_connection", unanswered)
-    return families
+    return families, clock
 
 
 def test_no_fallback_lookup_starts_once_the_budget_is_spent(monkeypatch):
     # The Reviewer's P2 at 14a1f20240: the IPv4 address took the whole 80 ms, then the fallback
     # still started its own (blocking) lookup: 0.291 s. None starts once no time is left.
-    families = the_budget_spent_on_ipv4(monkeypatch)
+    families, time = the_budget_spent_on_ipv4(monkeypatch)
     started = time.monotonic()
     with pytest.raises(lamp.NotConnected, match="within 0.08 s"):
         lamp.connect("lamp-1a2b.local:8765", timeout=0.08)

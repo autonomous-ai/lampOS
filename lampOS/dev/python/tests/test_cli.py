@@ -897,7 +897,7 @@ def test_find_starts_no_fallback_lookup_once_its_time_is_spent(capsys, monkeypat
     # its fallback lookup started after the time was spent.
     from test_client import the_budget_spent_on_ipv4
 
-    families = the_budget_spent_on_ipv4(monkeypatch)
+    families, time = the_budget_spent_on_ipv4(monkeypatch)
     started = time.monotonic()
     code, out, err = lm(capsys, "find", "lamp-1a2b.local", "--seconds", "0.08")
     assert (code, out) == (3, "") and "10.9.9.1:8765 doesn't answer within 0.08 s" in err
