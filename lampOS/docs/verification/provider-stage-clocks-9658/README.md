@@ -22,3 +22,13 @@ Run the loopback and shared-metadata controls from the lampOS workspace.
 cargo test --locked -p lamp-voice --lib provider_stage_clocks
 cargo test --locked -p lamp-voice --lib a_started_worker_gets_its_roles_switches_and_nothing_else
 ```
+
+## Read the numeric trace after a played comparison
+
+The reviewed v2.1 trace exporter emits nested numeric K fields using dotted paths. The existing holder joiner at `6f886487d7` copies the legacy `answer_stages` fields into its report. A synthetic K row with all four `provider_clocks.*` values retained its ordinary offsets and lost all four new values in that projection. The holder can keep the original K TSV beside the ordinary joined room JSON.
+
+`python3.12 -I read_clocks.py KINDS.tsv JOINED.json` reads those two files offline and writes numeric per-verdict observations and coverage to stdout. The per-reply output contains play, request and verdict sequence. The lookup requires an explicit turn on one stages row, a unique session-prefix and boot binding in the ledger, and agreement with the joined decision timestamp. Repeated snapshots, duplicate request bindings, missing sessions, and incompatible clock order remain unresolved. Rows with zero or multiple observed HTTP attempts can still supply an STT mark. Each interval has its own count and nearest-rank p50/p90.
+
+The signed `post_minus_final_us` and `text_minus_final_us` show how far preparation led or lagged final recognition. A single POST with complete marks also reports three mutually exclusive waits after recognition, through dispatch, response headers and first nonblank text. Their sum is the elapsed time from final recognition to text still outstanding at that point. Text already received before recognition finishes gives zero for all three waits. Field coverage and end-to-end acoustic timing stay in the original room report.
+
+From this directory, `python3.12 test_read_clocks.py` exercises normal and overlapping dispatch, all-text-before-final, missing marks, retries, malformed envelopes, collisions, repeated snapshots and the isolated command. The current evidence is synthetic. Friday’s trace and fresh room recording supply the field rows.
