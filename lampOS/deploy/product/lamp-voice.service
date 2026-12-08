@@ -641,6 +641,12 @@ Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on
 # only beside LAMP_MEMORY_HITS_TOLD, which this unit does not set yet.
 Environment=LAMP_MEMORY_TOLD_RANKED=on
 Environment=LAMP_MEMORY_TOLD_OWN_PRIVATE=on
+# An ask about the asker as a whole ("what do you know about me?") told their own summary and profile lines beside the
+# turn's search, never on a greeting (#9774; BOUNDS-AUDIT 8 Dec item 4); the don't-know recall's bound 400 ms, over the
+# meaning search's time (item 6). Each row in docs/switches.md. To turn one off, delete its line here.
+Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on
+Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on
+Environment=LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
 # now" after a kept violet called remember with replaces (answer=replaced), one green kept, violet gone from recall.
 Environment=LAMP_MEMORY_REPLACES=on
