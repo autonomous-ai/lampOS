@@ -2009,9 +2009,11 @@ A turn's hits never ask it: a query took p90 ~179 ms on a lamp (7 Dec), over
 `HITS_WITHIN` (60 ms). Rules, storage and the probe:
 [memory-days.md](memory-days.md), "Meaning search".
 
-## Recall fused (`LAMP_MEMORY_RECALL_FUSED`, #9681, off)
+## Recall fused (`LAMP_MEMORY_RECALL_FUSED`, #9681, on in the product)
 
-Off unless set to `on`, and in no product unit. With it, a known person's
+Off unless set to `on`. The product's lamp-memory and lamp-voice units set
+it, with `LAMP_MEMORY_RANK_MATCH_FIRST` in lamp-memory's (the Lead's call,
+9 Dec: meaning search alone made a recall worse with fusion off). With it, a known person's
 own `search` that asks `"fused":true` (what the voice's recall with words
 sends, with the switch on in its unit) ranks three lists together by
 reciprocal-rank fusion (k = 60): its keyword hits, their meaning search's

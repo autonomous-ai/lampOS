@@ -30,6 +30,12 @@ SupplementaryGroups=lampos
 # tiers' recall beside Days', waited up to 50 ms) stays unset until that wait is measured on a lamp's eMMC. The night's
 # model call is the voice's, with the same switch in lamp-voice.service.
 Environment=LAMP_MEMORY_TIERS=shadow
+# Recall ranked by keyword, meaning and names together (LAMP_MEMORY_RECALL_FUSED, #9681; docs/memory.md "Recall fused"),
+# with word searches ranked by how many of the question's words a line holds (LAMP_MEMORY_RANK_MATCH_FIRST, #9762): the
+# Lead's call of 9 Dec, as meaning search alone made a recall worse with fusion off. Fusion acts only on a recall that
+# asks it, which lamp-voice.service's same switch sends. Both read with --memory-days; their rows in docs/switches.md.
+Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on
+Environment=LAMP_MEMORY_RECALL_FUSED=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s
