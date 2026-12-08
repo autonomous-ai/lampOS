@@ -201,7 +201,7 @@ lamp says so.
 |---|---|
 | `info` | the identity fields above |
 | `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `lamp-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh` or `ko` from `/etc/lampOS/setup/language`, always said, `en` with no file or one it doesn't know, so the app tells English from a lamp too old to say). None of it asks the voice: it is answered while `lamp-voice` restarts after a new language, and `mic.get` too, from what the bus kept (`available: false` while the voice is down) |
-| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `LAMP_SEEN_MORE_DOINGS=on` in lamp-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.write` (with `skills.made`), `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `LAMP_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `LAMP_SKILL_SECRETS=on` while `lamp-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` with `LAMP_APP_ENGINES=on` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set` with `LAMP_APP_CONSENT=on`, `led.privacy.get`/`led.privacy.set` with `LAMP_PRIVACY_LIGHT=on` and `LAMP_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` with `LAMP_SEEN_ACTIVITY=on` (#6543), `services`/`services.list` while `lamp-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `LAMP_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while lamp-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `LAMP_APP_MONITOR=on` and `LAMP_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
+| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `LAMP_SEEN_MORE_DOINGS=on` in lamp-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.write` (with `skills.made`), `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `LAMP_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `LAMP_SKILL_SECRETS=on` while `lamp-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `face.capture.get`/`face.capture.choose`/`face.capture.reach` with `LAMP_FACE_ANGLES=on`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` with `LAMP_APP_ENGINES=on` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set` with `LAMP_APP_CONSENT=on`, `led.privacy.get`/`led.privacy.set` with `LAMP_PRIVACY_LIGHT=on` and `LAMP_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` with `LAMP_SEEN_ACTIVITY=on` (#6543), `services`/`services.list` while `lamp-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `LAMP_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while lamp-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `LAMP_APP_MONITOR=on` and `LAMP_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
 | `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while lamp-control's admin socket is there (developer access on), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of lamp-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a lamp-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while `lamp-setup recover` runs with `LAMP_WIFI_RECOVERY=on` (#3020; its file `/run/lampos-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
 | `system.info`'s `character` | `{"energy_alone": true}` whenever `character.set` is taken (with `character_energy_supported`, #7566): the lamp takes the movement level alone, `{"energy": N}` with no `text`, and keeps the kept words ([chosen-voice.md](chosen-voice.md)). Missing on an older build, so the app keeps its "save the words first" path there |
@@ -246,6 +246,7 @@ lamp says so.
 | `skills.write` | with `LAMP_SKILL_WRITTEN=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit ("A skill written in the app" below; off), named in `can` on the switch alone, with `skills.made`: `{"name", "when", "instructions", "request_id"}`, a skill the person wrote in their own words, held to the voice's bounds and sent to `lamp-voice`'s app-make socket as `{"written": {...}}`, which keeps it as written, with no model; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` tells what became of it, with `"written": true`. Nothing from the app puts it on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
 | `faces.add_photo` (`{"name", "photo"}`, the photo a JPEG in base64, at most 8 MiB) | with `LAMP_PHOTO_FACES=on` (#1968, "A face from the app's photo" below): the photo is handed to the eyes, which keep its face **unconfirmed** until its person says yes at the lamp. `{"added": NAME, "unconfirmed": true}`, or `{"remembered": NAME}` for a face already theirs; else the eyes' reason in plain words. Without the switch, V1's "not on this lamp" |
 | `face.list` | with `LAMP_FACES_PAGE=on` (#2192, "The faces it knows" below): `{"faces": [{"name": NAME, "waiting": BOOL}, …]}`, the names the eyes keep and, `waiting`, a face from a photo still to be confirmed at the lamp. Names only. Without the switch, V1's "not on this lamp" |
+| `face.capture.get` (`{}` or `{"capture_id"}`), `face.capture.choose` (`{"capture_id", "choice": "keep" \| "retake"}`), `face.capture.reach` (`{"walk_id", "reachable", "why"?}`) | with `LAMP_FACE_ANGLES=on` ("Face photos chosen in the app" below): the capture awaiting the owner's choice, its `ready` fields with `local` (the URL, token and certificate pin to fetch the photo from the lamp over the local network), never the picture; the choice and whether the app can see the photos, each `{"taken": true}` and handed to the voice. Pushes `face.capture.start`, `ready`, `ended` and `done`. Without the switch, V1's "not on this lamp" |
 | `face.remove` (`{"name", "entirely"}`) | with `LAMP_FACES_PAGE=on`: the person off all of the lamp, the eyes' own forget and then everything memory keeps for them and their rules (`entirely` true or left out), or the face only (`"entirely": false`, `"memory": "not asked"`). `{"removed": NAME, "memory": "forgotten"}`, or `"memory": "kept"` with its `reason`; for a face already gone (a remove `entirely` after a face-only one, or a retry after `kept`), `"face": "already gone"` with `"memory": "by name only"` (memory was asked by the name's id only), or `kept`; with `"finishing": true` while set-aside records it waits for aren't searched yet. `the lamp doesn't know that face` for a name it doesn't keep. Without the switch, V1's "not on this lamp" |
 | `schedule.list` (`{"after_id"?: n}`), `schedule.cancel` (`{"id": n}`) | with `LAMP_APP_SCHEDULE=on` (#2195, "The lamp's timers and reminders" below): the list is a page of at most eight, `{"items": [{"id", "kind": "timer"\|"reminder", "text", "state", "local", "due_unix_ms", "repeat", "snoozed", "late"}], "next_after_id", "complete"}`, each as lamp-schedule keeps it; a cancel is `{"cancelled": true, "id": n}`, the timer or the whole reminder series. A refusal is the reminder client's fixed sentence: no longer active, changed meanwhile (list again), or not confirmed (it may have happened). A bad `after_id` or an `id` that isn't a whole number above 0 is refused before lamp-schedule is asked. Without the switch, V1's "not on this lamp" |
 | `update.status` | with `LAMP_APP_UPDATE=on` (#2194, "The lamp's software update" below): `{"running": {"sequence", "commit"} \| null, "now": "idle"\|"checking"\|"fetching"\|"switching"\|"watching"\|"restoring"\|"unknown", "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "started_at_unix_ms"?} \| null, "stale", "round"?: {"started_at_unix_ms", "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}, "auto": BOOL, "available"?: {"sequence"}}`, from lamp-update's kept `update/status`; `auto` the owner's Auto update and `available` the build waiting for Update now while it is off (#8769, `update.auto` below); `round` only while a round runs (#5473, "The round under way" below); `unknown` and nulls before lamp-update has said anything; with lamp-update's `LAMP_HARNESS_AT_ONBOARDING=on`, also `"harness"` ("Harness's install" below); with `LAMP_APP_ENGINES=on` here and in lamp-update, also `"engines": {"hermes": {"state", "version"?, "reason"?, "at_unix_ms"?}, "openclaw": {…}, ENGINE: {…}…, "default"?: ENGINE, "default_chosen_in_app"?: BOOL, "gateway"?: "switching"\|"ready"\|"failed", "gateway_reason"?: "not_installed"\|"gateway_failed", "gateway_at_unix_ms"?}`, every other engine the lamp's Harness has too ("The lamp's agents" below; `default` from lamp-tasks, left out when it is not reached, "The lamp's default agent" below; `gateway` and its fields, "The default agent's gateway" below). Without the switch, V1's "not on this lamp" |
@@ -3173,6 +3174,96 @@ Tests: `online::tests::each_walk_step_is_told_once_beside_the_walks_end`,
 `without_the_switch_no_walk_step_is_told`, `onboarding_step::tests`,
 `answer::tests::the_kinds_this_lamp_has_are_answered_by_its_parts`, and
 `app_contract.rs`'s `system.info` row.
+
+## Face photos chosen in the app (`LAMP_FACE_ANGLES`)
+
+At setup the voice takes the owner's face from four angles, front, left,
+right and down, and the owner keeps or retakes each photo in the app
+([onboarding.md](onboarding.md#face-photos-from-four-angles-lamp_face_angles),
+[eyes.md](eyes.md#four-angles-at-setup-lamp_face_angles)). Off unless
+`LAMP_FACE_ANGLES=on` in lamp-cloud's unit, with the eyes' socket
+(`LAMP_EYES_WHO_SOCKET`) and a state folder; in no product unit yet
+(`crate::face_capture`).
+
+**The picture goes only from the lamp to the phone, over the local
+network, never through the cloud.** MQTT carries control messages alone:
+no MQTT message, push or answer, ever holds a picture. The phone fetches
+the photo from the lamp itself over HTTPS.
+
+- **The pushes,** unasked `data` replies on `fd_channel` in the
+  `onboarding.step` envelope, read from the voice's `onboarding/pending`
+  heartbeat (`face_capture`, [msgs.md](msgs.md)) on the tick, best effort,
+  tried once, only while connected:
+  - `face.capture.start` once a walk's face phase begins: `{"walk_id",
+    "angles_total": 4, "local": {"probe_url":
+    "https://<Wi-Fi IPv4>:8443/face/probe", "token", "cert_sha256"}}`.
+  - `face.capture.ready` for each capture awaiting the owner's choice:
+    `{"walk_id", "capture_id", "angle", "attempt", "angles_total",
+    "angle_index", "decide_in_ms", "decide_by", "local": {"url":
+    "https://<Wi-Fi IPv4>:8443/face/<capture_id>.jpg", "token",
+    "cert_sha256"}}`. `decide_in_ms` is the time left as it is pushed;
+    `decide_by` the lamp's Unix ms for the same end, for logs. `local` is
+    left out when the listener could not open (no Wi-Fi address, no
+    certificate, the port taken): the app then can't show the photo, and
+    the lamp's 10 s default keeps it.
+  - `face.capture.ended`: `{"walk_id", "capture_id", "angle", "outcome"}`,
+    `outcome` one of `kept`, `kept_no_answer`, `kept_no_app`, `retake` or
+    `not_seen`.
+  - `face.capture.done`: `{"walk_id", "angles": {"front": "kept", "left":
+    "kept", "right": "kept_no_answer", "down": "not_seen"}}`.
+- **The kinds** on `fa_channel`, listed in `system.info`'s `can` only with
+  the switch:
+  - `face.capture.get`, `{}` or `{"capture_id"}`: the awaiting capture's
+    `ready` fields, `local` among them, never the picture. `{}` is the
+    catch-up the app asks as the walk's screen opens and after each
+    reconnect. With none awaiting, "no photo is offered now"; for a capture
+    no longer awaiting (another, ended, or past its time), "this photo is
+    no longer offered".
+  - `face.capture.choose`, `{"capture_id", "choice": "keep" | "retake"}`:
+    `{"taken": true}`, handed to the voice on the bus
+    (`onboarding/face_app`); at or after `decide_by`, or once the lamp has
+    moved on from that capture, "too late: the lamp already moved on".
+  - `face.capture.reach`, `{"walk_id", "reachable": true}` or `{"walk_id",
+    "reachable": false, "why": "no_permission" | "not_same_network" |
+    "other"}`: whether the app can see the photos, `{"taken": true}`,
+    handed to the voice; for a walk whose face phase is not under way, "no
+    face photos are being taken now". It may come again at any time.
+- **The local listener** (`face_capture::TlsDoor`): HTTPS on port 8443
+  (`face_capture::PORT`), bound to the lamp's Wi-Fi address alone (the
+  default route's `wl…` interface, a private address: never `0.0.0.0` and
+  never the setup hotspot, which has no default route), open from the face
+  phase's start until `face.capture.done` or the phase gone from the
+  heartbeat, then closed. One connection at a time, 3 s to say its request,
+  a head of at most 4 KB.
+  - `GET /face/<capture_id>.jpg` with `Authorization: Bearer <token>`: 200
+    `image/jpeg`, the head crop of at most 320 by 320, about 40 KB
+    (quality 80), made by the eyes; 401 for a missing or wrong token; 404
+    when that capture is not the one awaiting its choice or its decide time
+    is over.
+  - `GET /face/probe` with the phase's token: 204, no body; 401 otherwise.
+  - Every other path and method: 404. Nothing is ever listed.
+  - Each capture has its own token (32 hex, random), good only for it and
+    only until its decide time; the probe's is the phase's. Tokens are
+    compared in constant time (`same_token`).
+  - The certificate is self-signed, P-256, made once and kept in
+    lamp-cloud's own state folder, `face-photos/` (0700, the key 0600), as
+    lamp-control keeps its own; the app pins it by `cert_sha256`, the
+    SHA-256 of its DER. A factory reset wipes it with the folder.
+  - The preview is asked of the eyes over their socket, which answers only
+    lamp-cloud, once per capture, and held in memory only: let go when its
+    capture ends, its time is over, or the phase ends.
+  - The product has no firewall rules in `deploy/` (no nftables or
+    iptables unit), so nothing is added for the port.
+- **For the app.** On iOS the app needs the Local Network permission to
+  reach the lamp. A phone on another network can't fetch the photo: the
+  app says "connect to the lamp's Wi-Fi to see the photo", answers `reach`
+  false, and the lamp goes on without the app step.
+
+Tests: `face_capture::tests` (the pushes field for field and no picture in
+any, the catch-up `get`, `choose` before and after `decide_by`, `reach`,
+the listener's 200/401/404 by token and time, the probe's 204 and 401, the
+listener closed at done and with the phase gone, the certificate),
+`answer::tests::the_kinds_this_lamp_has_are_answered_by_its_parts`.
 
 ## An update, told to the app (#6284, `update.started`, `update.ended`)
 

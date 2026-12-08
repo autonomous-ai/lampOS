@@ -56,6 +56,10 @@ rustix = { version = "=1.1.5", features = ["fs", "process"] }
 # The developer door's code sealed to the app's one-time key (`crate::seal`,
 # HPKE): the ring the TLS above already builds, no crate of its own.
 ring = "0.17"
+# The face photos' local HTTPS certificate (`LAMP_FACE_ANGLES`,
+# `crate::face_capture`), made once on the lamp as lamp-control makes its
+# own: the same crate and features.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "crypto"] }
 
 [dev-dependencies]
 tempfile = "3"

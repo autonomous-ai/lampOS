@@ -15,6 +15,7 @@ pub mod control;
 pub mod devices;
 pub mod energy_rate;
 pub mod engine_default;
+pub mod face_capture;
 pub mod face_remove;
 pub mod faces;
 pub mod guard;

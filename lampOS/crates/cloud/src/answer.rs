@@ -179,6 +179,25 @@ pub trait Lamp {
         None
     }
 
+    /// The face photos from four angles at setup, chosen in the app
+    /// (`LAMP_FACE_ANGLES=on`, `crate::face_capture`): there only with the
+    /// switch, the eyes' socket and a state folder.
+    fn face_photos(&self) -> Option<std::sync::Arc<crate::face_capture::Photos>> {
+        None
+    }
+
+    /// The voice's four-angle capture on its `onboarding/pending`
+    /// heartbeat, if any.
+    fn face_capture_now(&self) -> Option<lamp_msgs::face_angles::FaceCapture> {
+        None
+    }
+
+    /// Hands what the app said of the face photos to the voice
+    /// (`onboarding/face_app`).
+    fn face_app_said(&mut self, _said: &lamp_msgs::face_angles::FaceApp) -> Result<(), String> {
+        Err(not_here("face.capture.choose"))
+    }
+
     /// lamp-skills' call socket, for guard mode from the owner's app
     /// (`LAMP_GUARD_FROM_APP=on`, #2562, `crate::guard`).
     fn guard(&self) -> Option<std::path::PathBuf> {
@@ -455,7 +474,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 95] = [
+pub const KINDS: [(&str, Switch); 98] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -521,6 +540,9 @@ pub const KINDS: [(&str, Switch); 95] = [
     ("faces.add_photo", |lamp| lamp.photos().is_some()),
     ("face.list", |lamp| lamp.faces().is_some()),
     ("face.remove", |lamp| lamp.faces().is_some()),
+    (crate::face_capture::KINDS[0], FACE_PHOTOS),
+    (crate::face_capture::KINDS[1], FACE_PHOTOS),
+    (crate::face_capture::KINDS[2], FACE_PHOTOS),
     ("schedule.list", |lamp| lamp.schedule().is_some()),
     ("schedule.cancel", |lamp| lamp.schedule().is_some()),
     ("guard.on", |lamp| lamp.guard().is_some()),
@@ -589,6 +611,8 @@ pub const KINDS: [(&str, Switch); 95] = [
 ];
 
 const PRIVACY_LIGHT: Switch = |lamp| lamp.privacy_light().is_some();
+/// `LAMP_FACE_ANGLES=on` (`crate::face_capture`).
+const FACE_PHOTOS: Switch = |lamp| lamp.face_photos().is_some();
 const CONSENT: Switch = |lamp| lamp.consent().is_some();
 const DESK: Switch = |lamp| lamp.desk_noticing().is_some();
 const HARNESS_SIGN_IN: Switch = |lamp| lamp.harness_sign_in().is_some();
@@ -960,6 +984,20 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let eyes = lamp.faces().ok_or_else(|| not_here(kind))?;
             crate::faces::remove(&eyes, data, lamp.schedule()).map(Some)
         }
+        // The face photos at setup (`LAMP_FACE_ANGLES`): the awaiting
+        // capture's fields, never its picture, and the app's choice and
+        // reach handed to the voice on the bus.
+        kind if crate::face_capture::KINDS.contains(&kind) && on(lamp, kind) => {
+            let photos = lamp.face_photos().ok_or_else(|| not_here(kind))?;
+            let now = crate::chat::now_ms();
+            let said = match kind {
+                "face.capture.get" => return photos.get(data, now).map(Some),
+                "face.capture.choose" => photos.choose(data, now)?,
+                _ => photos.reach(data)?,
+            };
+            lamp.face_app_said(&said)?;
+            Ok(Some(json!({"taken": true})))
+        }
         // The lamp's timers and reminders, for the app's Lamp 2 page
         // (#2195): only with `LAMP_APP_SCHEDULE=on`.
         "schedule.list" | "schedule.cancel" if on(lamp, kind) => {
@@ -1272,6 +1310,10 @@ pub mod tests {
         /// The other switches `can` reads (#2864).
         pub photos: Option<crate::photos::Place>,
         pub faces: Option<crate::faces::Eyes>,
+        /// The face photos at setup (`LAMP_FACE_ANGLES`), and what the app
+        /// said of them, handed to the voice.
+        pub face_photos: Option<std::sync::Arc<crate::face_capture::Photos>>,
+        pub face_app: Vec<lamp_msgs::face_angles::FaceApp>,
         pub schedule: Option<lamp_actions::schedule::Adapter>,
         pub guard: Option<std::path::PathBuf>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
@@ -1411,6 +1453,13 @@ pub mod tests {
         }
         fn faces(&self) -> Option<crate::faces::Eyes> {
             self.faces.clone()
+        }
+        fn face_photos(&self) -> Option<std::sync::Arc<crate::face_capture::Photos>> {
+            self.face_photos.clone()
+        }
+        fn face_app_said(&mut self, said: &lamp_msgs::face_angles::FaceApp) -> Result<(), String> {
+            self.face_app.push(said.clone());
+            Ok(())
         }
         fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
             self.schedule.as_ref()
@@ -2761,6 +2810,20 @@ pub mod tests {
                     })
                 },
                 &["face.list", "face.remove"],
+            ),
+            (
+                "face photos",
+                |f| {
+                    f.face_photos = Some(std::sync::Arc::new(crate::face_capture::Photos::new(
+                        std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        Box::new(crate::face_capture::Closed),
+                    )))
+                },
+                &[
+                    "face.capture.get",
+                    "face.capture.choose",
+                    "face.capture.reach",
+                ],
             ),
             (
                 "schedule",

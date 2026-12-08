@@ -2388,6 +2388,7 @@ dependencies = [
  "lamp-skills",
  "lamp-update",
  "lamp-voice",
+ "rcgen",
  "reqwest",
  "ring",
  "rumqttc",

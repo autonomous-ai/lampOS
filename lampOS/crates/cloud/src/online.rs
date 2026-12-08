@@ -893,6 +893,19 @@ async fn session(
                                 say.line(&steps.tried(&ended, took));
                             }
                         }
+                        // The face photos at setup (`LAMP_FACE_ANGLES`):
+                        // looked at connected or not, so the local listener
+                        // closes and the previews go with the phase; pushed
+                        // only while connected, best effort, tried once. No
+                        // push carries a picture.
+                        if let Some(photos) = lamp.face_photos() {
+                            let pushes = photos.look(lamp.face_capture_now().as_ref(), crate::chat::now_ms(), |id| photos.ask_preview(id));
+                            for (kind, data) in pushes.into_iter().filter(|_| connected) {
+                                let event = me.data(&now(), kind, &Ok(Some(data))).to_string();
+                                let took = handed.publish(&client, account.fd_channel.as_str(), event, None);
+                                say.line(&format!("{kind}: {}", if took { "handed to the client" } else { "not handed to the client, not tried again" }));
+                            }
+                        }
                         // The app's onboarding page done (#6076): only while
                         // connected, with the same switch, once a page.
                         if connected

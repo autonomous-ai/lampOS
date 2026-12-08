@@ -1,0 +1,1097 @@
+//! Face photos from four angles at setup, chosen in the owner's app
+//! (`LAMP_FACE_ANGLES`, cloud.md, "Face photos chosen in the app").
+//!
+//! **Control over MQTT, the picture over the local network.** The voice says
+//! on its `onboarding/pending` heartbeat which capture awaits the owner's
+//! choice (`face_capture`); lamp-cloud pushes `face.capture.start`,
+//! `face.capture.ready`, `face.capture.ended` and `face.capture.done` on
+//! `fd_channel`, and takes `face.capture.get`, `face.capture.choose` and
+//! `face.capture.reach` on `fa_channel`, handing the app's choice and reach
+//! to the voice on the bus (`onboarding/face_app`). No MQTT message carries
+//! a picture.
+//!
+//! The picture goes straight from the lamp to the phone: lamp-cloud asks
+//! the eyes for the awaiting capture's preview over their socket (only
+//! lamp-cloud may) and serves it over HTTPS on the lamp's Wi-Fi address
+//! alone, at [`PORT`], with a self-signed certificate made once and kept in
+//! lamp-cloud's own state folder, pinned by the app by its SHA-256. The
+//! listener is open from the face phase's start until `face.capture.done`
+//! (or the walk's face phase gone from the heartbeat). Each capture has its
+//! own token, good only until its decide time; the phase has one for the
+//! probe. The preview is held in memory only, and let go when its capture
+//! ends.
+//!
+//! lamp-cloud serves it, not the eyes: it already holds the network, the
+//! TLS library and the broker that tells the app the address and token, and
+//! the camera's process stays with no listening socket.
+use lamp_msgs::face_angles::{Angle, Choice, FaceApp, FaceCapture, Offered, capture_id_ok};
+use serde_json::{Value, json};
+use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// The app's kinds, in the order `system.info`'s `can` lists them.
+pub const KINDS: [&str; 3] = [
+    "face.capture.get",
+    "face.capture.choose",
+    "face.capture.reach",
+];
+pub const START_KIND: &str = "face.capture.start";
+pub const READY_KIND: &str = "face.capture.ready";
+pub const ENDED_KIND: &str = "face.capture.ended";
+pub const DONE_KIND: &str = "face.capture.done";
+
+/// The local HTTPS port the photos are served on, while the face phase runs.
+pub const PORT: u16 = 8443;
+/// The folder in lamp-cloud's state folder its certificate is kept in.
+pub const CERT_FOLDER: &str = "face-photos";
+/// The probe's path: 204 to the phase's token.
+pub const PROBE_PATH: &str = "/face/probe";
+
+pub const NO_PHOTO: &str = "no photo is offered now";
+pub const NO_LONGER: &str = "this photo is no longer offered";
+pub const TOO_LATE: &str = "too late: the lamp already moved on";
+pub const NO_WALK: &str = "no face photos are being taken now";
+
+/// The most bytes of a request's head read before it is answered.
+const MOST_HEAD: usize = 4096;
+/// A connection that says nothing for this long is let go.
+const IO_WAIT: Duration = Duration::from_secs(3);
+/// The eyes' answer to a preview ask, at most (about 55 KB of base64).
+const MOST_PREVIEW_REPLY: u64 = 512 * 1024;
+
+/// The capture awaiting its choice, as served.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub walk_id: u64,
+    pub offered: Offered,
+    pub token: String,
+    pub jpeg: Option<Vec<u8>>,
+}
+
+/// Where the photos are served now: the Wi-Fi address and port, and the
+/// certificate's pin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Local {
+    pub address: Ipv4Addr,
+    pub port: u16,
+    pub pin: String,
+}
+
+/// What the tick, the kinds and the listener share.
+#[derive(Debug, Default)]
+pub struct State {
+    walk_id: Option<u64>,
+    started_told: bool,
+    probe_token: Option<String>,
+    offer: Option<Offer>,
+    ready_told: Vec<String>,
+    ended_told: Vec<(String, String)>,
+    done_told: bool,
+    local: Option<Local>,
+}
+
+/// Opens and closes the local listener.
+pub trait Door: Send {
+    /// Opens it, serving from `shared`; where, or `None` when it can't
+    /// (no Wi-Fi address, no certificate, the port taken).
+    fn open(&mut self, shared: Arc<Mutex<State>>) -> Option<Local>;
+    fn close(&mut self);
+}
+
+/// A listener that never opens: for a lamp with no network to serve on,
+/// and for tests.
+pub struct Closed;
+
+impl Door for Closed {
+    fn open(&mut self, _: Arc<Mutex<State>>) -> Option<Local> {
+        None
+    }
+    fn close(&mut self) {}
+}
+
+/// The four-angle photos' side of lamp-cloud.
+pub struct Photos {
+    shared: Arc<Mutex<State>>,
+    door: Mutex<Box<dyn Door>>,
+    eyes: PathBuf,
+}
+
+impl std::fmt::Debug for Photos {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Photos")
+            .field("eyes", &self.eyes)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A fresh token: 16 random bytes as 32 lower-case hex digits.
+pub fn token() -> String {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; 16];
+    // A failing system random leaves no usable token: the all-zero one is
+    // never handed out, since nothing is served without a token match and
+    // the listener refuses to open below.
+    if ring::rand::SystemRandom::new().fill(&mut bytes).is_err() {
+        return String::new();
+    }
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Equal in time that does not depend on where they differ.
+pub fn same_token(given: &[u8], token: &str) -> bool {
+    let token = token.as_bytes();
+    if token.is_empty() || given.len() != token.len() {
+        return false;
+    }
+    given
+        .iter()
+        .zip(token)
+        .fold(0u8, |differ, (a, b)| differ | (a ^ b))
+        == 0
+}
+
+impl Photos {
+    /// From the environment: `None` unless `LAMP_FACE_ANGLES=on`, with the
+    /// eyes' socket (`LAMP_EYES_WHO_SOCKET`, absolute) and a state folder
+    /// for the certificate.
+    pub fn from_environment() -> Option<Arc<Self>> {
+        if !lamp_msgs::face_angles::on() {
+            return None;
+        }
+        let eyes = std::env::var_os("LAMP_EYES_WHO_SOCKET")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())?;
+        let state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from)?;
+        let state = state
+            .to_string_lossy()
+            .split(':')
+            .next()
+            .map(PathBuf::from)?;
+        Some(Arc::new(Self::new(
+            eyes,
+            Box::new(TlsDoor::new(state.join(CERT_FOLDER))),
+        )))
+    }
+
+    pub fn new(eyes: PathBuf, door: Box<dyn Door>) -> Self {
+        Self {
+            shared: Arc::new(Mutex::new(State::default())),
+            door: Mutex::new(door),
+            eyes,
+        }
+    }
+
+    pub fn eyes(&self) -> &Path {
+        &self.eyes
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// One look at the voice's heartbeat at `now_ms`: what to push, in
+    /// order. A new walk's face phase opens the listener and pushes
+    /// `start`; each capture's end pushes `ended`; a new capture awaiting
+    /// its choice gets a token and its preview (`preview`, asked of the
+    /// eyes) and pushes `ready`; `done`, or the phase gone, closes the
+    /// listener and lets every preview go.
+    pub fn look(
+        &self,
+        heartbeat: Option<&FaceCapture>,
+        now_ms: u64,
+        preview: impl FnOnce(&str) -> Option<Vec<u8>>,
+    ) -> Vec<(&'static str, Value)> {
+        let mut pushes = Vec::new();
+        let mut state = self.state();
+        let Some(capture) = heartbeat else {
+            if state.walk_id.is_some() {
+                *state = State::default();
+                drop(state);
+                self.close();
+            }
+            return pushes;
+        };
+        if state.walk_id != Some(capture.walk_id) {
+            let open_before = state.local.is_some();
+            *state = State {
+                walk_id: Some(capture.walk_id),
+                ..State::default()
+            };
+            if open_before {
+                drop(state);
+                self.close();
+                state = self.state();
+            }
+        }
+        if state.done_told {
+            return pushes;
+        }
+        if !state.started_told {
+            state.started_told = true;
+            if capture.done.is_none() {
+                let probe = token();
+                state.probe_token = Some(probe.clone()).filter(|token| !token.is_empty());
+                drop(state);
+                let local = self.door().open(self.shared.clone());
+                state = self.state();
+                state.local = local.clone();
+                let mut start =
+                    json!({"walk_id": capture.walk_id, "angles_total": Angle::ALL.len()});
+                if let (Some(local), Some(probe)) = (&local, &state.probe_token) {
+                    start["local"] = json!({
+                        "probe_url": format!("https://{}:{}{PROBE_PATH}", local.address, local.port),
+                        "token": probe,
+                        "cert_sha256": local.pin,
+                    });
+                }
+                pushes.push((START_KIND, start));
+            }
+        }
+        for ended in &capture.ended {
+            let key = (ended.capture_id.clone(), ended.outcome.name().to_owned());
+            if !state.ended_told.contains(&key) {
+                state.ended_told.push(key);
+                pushes.push((
+                    ENDED_KIND,
+                    json!({
+                        "walk_id": capture.walk_id,
+                        "capture_id": ended.capture_id,
+                        "angle": ended.angle,
+                        "outcome": ended.outcome,
+                    }),
+                ));
+            }
+        }
+        match &capture.offered {
+            Some(offered)
+                if now_ms < offered.decide_by
+                    && !capture
+                        .ended
+                        .iter()
+                        .any(|ended| ended.capture_id == offered.capture_id) =>
+            {
+                let new = state
+                    .offer
+                    .as_ref()
+                    .is_none_or(|offer| offer.offered.capture_id != offered.capture_id);
+                if new {
+                    state.offer = Some(Offer {
+                        walk_id: capture.walk_id,
+                        offered: offered.clone(),
+                        token: token(),
+                        jpeg: preview(&offered.capture_id),
+                    });
+                } else if let Some(offer) = state.offer.as_mut() {
+                    // A later decide time (the line played longer).
+                    offer.offered.decide_by = offered.decide_by;
+                }
+                if !state.ready_told.contains(&offered.capture_id) {
+                    state.ready_told.push(offered.capture_id.clone());
+                    if let Some(ready) = fields(&state, now_ms) {
+                        pushes.push((READY_KIND, ready));
+                    }
+                }
+            }
+            // Ended, past its time, or none: its preview goes.
+            _ => state.offer = None,
+        }
+        if let Some(done) = &capture.done {
+            state.done_told = true;
+            state.offer = None;
+            state.probe_token = None;
+            state.local = None;
+            pushes.push((
+                DONE_KIND,
+                json!({"walk_id": capture.walk_id, "angles": done}),
+            ));
+            drop(state);
+            self.close();
+        }
+        pushes
+    }
+
+    fn door(&self) -> std::sync::MutexGuard<'_, Box<dyn Door>> {
+        self.door
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn close(&self) {
+        self.door().close();
+    }
+
+    /// Whether the listener is open now.
+    pub fn serving(&self) -> bool {
+        self.state().local.is_some()
+    }
+
+    /// `face.capture.get`: `{}` or `{"capture_id"}`, the awaiting capture's
+    /// `ready` fields, `local` among them, never the picture.
+    pub fn get(&self, data: &Value, now_ms: u64) -> Result<Value, String> {
+        let asked = match data.get("capture_id") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(id)) if capture_id_ok(id) => Some(id.as_str()),
+            Some(_) => return Err("capture_id must be 16 lower-case hex digits".into()),
+        };
+        let state = self.state();
+        let current = state
+            .offer
+            .as_ref()
+            .filter(|offer| now_ms < offer.offered.decide_by);
+        match (asked, current) {
+            (None, None) => Err(NO_PHOTO.into()),
+            (Some(_), None) => Err(NO_LONGER.into()),
+            (Some(id), Some(offer)) if offer.offered.capture_id != id => Err(NO_LONGER.into()),
+            _ => fields(&state, now_ms).ok_or_else(|| NO_PHOTO.into()),
+        }
+    }
+
+    /// `face.capture.choose`: the choice for the voice, or why not.
+    pub fn choose(&self, data: &Value, now_ms: u64) -> Result<FaceApp, String> {
+        let id = data
+            .get("capture_id")
+            .and_then(Value::as_str)
+            .filter(|id| capture_id_ok(id))
+            .ok_or("capture_id must be 16 lower-case hex digits")?;
+        let choice: Choice = data
+            .get("choice")
+            .cloned()
+            .and_then(|choice| serde_json::from_value(choice).ok())
+            .ok_or("choice must be keep or retake")?;
+        let state = self.state();
+        match state.offer.as_ref() {
+            Some(offer) if offer.offered.capture_id == id => {
+                if now_ms >= offer.offered.decide_by {
+                    Err(TOO_LATE.into())
+                } else {
+                    Ok(FaceApp::Choose {
+                        capture_id: id.to_owned(),
+                        choice,
+                    })
+                }
+            }
+            _ if state.ready_told.iter().any(|told| told == id) => Err(TOO_LATE.into()),
+            _ => Err(NO_LONGER.into()),
+        }
+    }
+
+    /// `face.capture.reach`: whether the app can see the photos, for the
+    /// voice, for this walk's face phase.
+    pub fn reach(&self, data: &Value) -> Result<FaceApp, String> {
+        let walk_id = data
+            .get("walk_id")
+            .and_then(Value::as_u64)
+            .ok_or("walk_id must be the walk's id")?;
+        let reachable = data
+            .get("reachable")
+            .and_then(Value::as_bool)
+            .ok_or("reachable must be true or false")?;
+        if let Some(why) = data.get("why")
+            && !matches!(
+                why.as_str(),
+                Some("no_permission" | "not_same_network" | "other")
+            )
+        {
+            return Err("why must be no_permission, not_same_network or other".into());
+        }
+        let state = self.state();
+        if state.walk_id != Some(walk_id) || state.done_told {
+            return Err(NO_WALK.into());
+        }
+        Ok(FaceApp::Reach { walk_id, reachable })
+    }
+
+    /// The preview of `capture_id`, asked of the eyes over their socket
+    /// (only lamp-cloud may): the JPEG's bytes, or `None`.
+    pub fn ask_preview(&self, capture_id: &str) -> Option<Vec<u8>> {
+        use base64::Engine as _;
+        let line = json!({"angle_preview": capture_id});
+        let mut stream = std::os::unix::net::UnixStream::connect(&self.eyes).ok()?;
+        stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+        stream
+            .set_write_timeout(Some(Duration::from_secs(2)))
+            .ok()?;
+        stream.write_all(format!("{line}\n").as_bytes()).ok()?;
+        let mut reply = String::new();
+        io::BufRead::read_line(
+            &mut io::BufReader::new(stream.take(MOST_PREVIEW_REPLY)),
+            &mut reply,
+        )
+        .ok()?;
+        let reply: Value = serde_json::from_str(reply.trim()).ok()?;
+        (reply.get("capture_id").and_then(Value::as_str) == Some(capture_id))
+            .then(|| reply.get("image").and_then(Value::as_str))
+            .flatten()
+            .and_then(|image| base64::engine::general_purpose::STANDARD.decode(image).ok())
+            .filter(|jpeg| jpeg.starts_with(&[0xff, 0xd8]))
+    }
+}
+
+/// The awaiting capture's `ready` fields at `now_ms`, with `local` while
+/// the listener is open.
+fn fields(state: &State, now_ms: u64) -> Option<Value> {
+    let offer = state.offer.as_ref()?;
+    let offered = &offer.offered;
+    let mut fields = json!({
+        "walk_id": offer.walk_id,
+        "capture_id": offered.capture_id,
+        "angle": offered.angle,
+        "attempt": offered.attempt,
+        "angles_total": offered.angles_total,
+        "angle_index": offered.angle_index,
+        "decide_in_ms": offered.decide_by.saturating_sub(now_ms),
+        "decide_by": offered.decide_by,
+    });
+    if let Some(local) = &state.local
+        && offer.jpeg.is_some()
+        && !offer.token.is_empty()
+    {
+        fields["local"] = json!({
+            "url": format!("https://{}:{}/face/{}.jpg", local.address, local.port, offered.capture_id),
+            "token": offer.token,
+            "cert_sha256": local.pin,
+        });
+    }
+    Some(fields)
+}
+
+/// One answer of the local listener.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Response {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+impl Response {
+    fn empty(status: u16) -> Self {
+        Self {
+            status,
+            body: Vec::new(),
+        }
+    }
+
+    /// The whole HTTP/1.1 response, closing the connection.
+    pub fn bytes(&self) -> Vec<u8> {
+        let reason = match self.status {
+            200 => "OK",
+            204 => "No Content",
+            401 => "Unauthorized",
+            _ => "Not Found",
+        };
+        let mut head = format!(
+            "HTTP/1.1 {} {reason}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
+            self.status,
+            self.body.len()
+        );
+        if self.status == 200 {
+            head.push_str("Content-Type: image/jpeg\r\n");
+        }
+        if self.status == 401 {
+            head.push_str("WWW-Authenticate: Bearer\r\n");
+        }
+        head.push_str("\r\n");
+        let mut out = head.into_bytes();
+        out.extend_from_slice(&self.body);
+        out
+    }
+}
+
+/// The listener's answer to one request's head at `now_ms`: the probe, 204
+/// to the phase's token; the awaiting capture's preview, 200 to its own
+/// token until its decide time; 401 to a missing or wrong token; 404 to
+/// anything else, a capture not awaiting or past its time among them.
+/// Nothing is ever listed.
+pub fn respond(state: &State, head: &[u8], now_ms: u64) -> Response {
+    let Ok(head) = std::str::from_utf8(head) else {
+        return Response::empty(404);
+    };
+    let mut lines = head.split("\r\n");
+    let mut request = lines.next().unwrap_or_default().split(' ');
+    let (Some("GET"), Some(path), Some(version)) = (request.next(), request.next(), request.next())
+    else {
+        return Response::empty(404);
+    };
+    if !version.starts_with("HTTP/1.") || request.next().is_some() {
+        return Response::empty(404);
+    }
+    let bearer = lines
+        .take_while(|line| !line.is_empty())
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("authorization")
+                .then(|| value.trim().strip_prefix("Bearer ").map(str::trim))
+                .flatten()
+        })
+        .unwrap_or_default();
+    if path == PROBE_PATH {
+        return match &state.probe_token {
+            Some(token) if state.local.is_some() && same_token(bearer.as_bytes(), token) => {
+                Response::empty(204)
+            }
+            Some(_) if state.local.is_some() => Response::empty(401),
+            _ => Response::empty(404),
+        };
+    }
+    let Some(id) = path
+        .strip_prefix("/face/")
+        .and_then(|rest| rest.strip_suffix(".jpg"))
+        .filter(|id| capture_id_ok(id))
+    else {
+        return Response::empty(404);
+    };
+    let Some((offer, jpeg)) = state
+        .offer
+        .as_ref()
+        .filter(|offer| offer.offered.capture_id == id && now_ms < offer.offered.decide_by)
+        .and_then(|offer| offer.jpeg.as_ref().map(|jpeg| (offer, jpeg)))
+    else {
+        return Response::empty(404);
+    };
+    if !same_token(bearer.as_bytes(), &offer.token) {
+        return Response::empty(401);
+    }
+    Response {
+        status: 200,
+        body: jpeg.clone(),
+    }
+}
+
+/// The lamp's Wi-Fi address, from `/proc/net/route`'s text: the default
+/// route's interface when it is a Wi-Fi one (`wl…`), and the private
+/// address the lamp reaches its gateway from. Never the hotspot's (a
+/// hotspot has no default route of its own) and never all addresses.
+pub fn wifi_address(route: &str) -> Option<Ipv4Addr> {
+    let (interface, gateway) = crate::lamp::default_route(route)?;
+    if !interface.starts_with("wl") {
+        return None;
+    }
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect((gateway, 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if ip.is_private() => Some(ip),
+        _ => None,
+    }
+}
+
+/// The certificate in `dir` (`cert.der`, `key.der`), made once: P-256,
+/// valid to 2100, the key 0600 in a folder 0700, as lamp-control keeps its
+/// own. Its pin is the SHA-256 of the certificate's DER.
+pub fn load_or_make(dir: &Path) -> io::Result<(Vec<u8>, Vec<u8>, String)> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let pin = |cert: &[u8]| -> String {
+        ring::digest::digest(&ring::digest::SHA256, cert)
+            .as_ref()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    };
+    match std::fs::symlink_metadata(dir) {
+        Ok(metadata) if metadata.is_dir() => {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?
+        }
+        Ok(_) => return Err(io::Error::other("the certificate's folder is no folder")),
+        Err(_) => std::fs::DirBuilder::new().mode(0o700).create(dir)?,
+    }
+    let (cert_path, key_path) = (dir.join("cert.der"), dir.join("key.der"));
+    if let (Ok(cert), Ok(key)) = (std::fs::read(&cert_path), std::fs::read(&key_path)) {
+        let pin = pin(&cert);
+        return Ok((cert, key, pin));
+    }
+    let key = rcgen::KeyPair::generate().map_err(io::Error::other)?;
+    let mut params =
+        rcgen::CertificateParams::new(vec!["lamp.local".to_owned()]).map_err(io::Error::other)?;
+    params.not_before = rcgen::date_time_ymd(2026, 1, 1);
+    params.not_after = rcgen::date_time_ymd(2100, 1, 1);
+    let mut name = rcgen::DistinguishedName::new();
+    name.push(rcgen::DnType::CommonName, "lamp face photos");
+    params.distinguished_name = name;
+    let cert = params
+        .self_signed(&key)
+        .map_err(io::Error::other)?
+        .der()
+        .to_vec();
+    let key = key.serialize_der();
+    for (path, bytes) in [(&key_path, &key), (&cert_path, &cert)] {
+        use std::os::unix::fs::OpenOptionsExt;
+        let temporary = path.with_extension("new");
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&temporary, path)?;
+    }
+    let pin = pin(&cert);
+    Ok((cert, key, pin))
+}
+
+/// The real listener: HTTPS on the Wi-Fi address at [`PORT`], one
+/// connection at a time on its own thread, closed by [`Door::close`].
+pub struct TlsDoor {
+    folder: PathBuf,
+    route: PathBuf,
+    running: Option<(Arc<AtomicBool>, std::thread::JoinHandle<()>)>,
+}
+
+impl TlsDoor {
+    pub fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            route: PathBuf::from("/proc/net/route"),
+            running: None,
+        }
+    }
+}
+
+impl Door for TlsDoor {
+    fn open(&mut self, shared: Arc<Mutex<State>>) -> Option<Local> {
+        self.close();
+        let address = wifi_address(&std::fs::read_to_string(&self.route).unwrap_or_default());
+        let Some(address) = address else {
+            eprintln!("lamp-cloud: face photos: no Wi-Fi address, so the app can't see them");
+            return None;
+        };
+        let (cert, key, pin) = load_or_make(&self.folder)
+            .map_err(|error| eprintln!("lamp-cloud: face photos: no certificate: {error}"))
+            .ok()?;
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+            .ok()?
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![rustls::pki_types::CertificateDer::from(cert)],
+                rustls::pki_types::PrivateKeyDer::Pkcs8(key.into()),
+            )
+            .ok()?;
+        let config = Arc::new(config);
+        let listener = TcpListener::bind(SocketAddrV4::new(address, PORT))
+            .map_err(|error| eprintln!("lamp-cloud: face photos: port {PORT} not opened: {error}"))
+            .ok()?;
+        listener.set_nonblocking(true).ok()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopping = stop.clone();
+        let thread = std::thread::Builder::new()
+            .name("face-photos".into())
+            .spawn(move || serve(listener, config, shared, stopping))
+            .ok()?;
+        self.running = Some((stop, thread));
+        eprintln!("lamp-cloud: face photos: served on the Wi-Fi address, port {PORT}");
+        Some(Local {
+            address,
+            port: PORT,
+            pin,
+        })
+    }
+
+    fn close(&mut self) {
+        if let Some((stop, thread)) = self.running.take() {
+            stop.store(true, Ordering::SeqCst);
+            let _ = thread.join();
+            eprintln!("lamp-cloud: face photos: the local listener is closed");
+        }
+    }
+}
+
+impl Drop for TlsDoor {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+fn serve(
+    listener: TcpListener,
+    config: Arc<rustls::ServerConfig>,
+    shared: Arc<Mutex<State>>,
+    stop: Arc<AtomicBool>,
+) {
+    while !stop.load(Ordering::SeqCst) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let _ = answer_one(stream, &config, &shared);
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(200)),
+        }
+    }
+}
+
+fn answer_one(
+    stream: TcpStream,
+    config: &Arc<rustls::ServerConfig>,
+    shared: &Arc<Mutex<State>>,
+) -> io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(IO_WAIT))?;
+    stream.set_write_timeout(Some(IO_WAIT))?;
+    let connection = rustls::ServerConnection::new(config.clone()).map_err(io::Error::other)?;
+    let mut tls = rustls::StreamOwned::new(connection, stream);
+    let mut head = Vec::new();
+    let mut buffer = [0u8; 512];
+    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+        let read = tls.read(&mut buffer)?;
+        if read == 0 || head.len() + read > MOST_HEAD {
+            return Ok(());
+        }
+        head.extend_from_slice(&buffer[..read]);
+    }
+    let response = {
+        let state = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        respond(&state, &head, crate::chat::now_ms())
+    };
+    tls.write_all(&response.bytes())?;
+    tls.conn.send_close_notify();
+    let _ = tls.flush();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lamp_msgs::face_angles::{Ended, Outcome};
+    use std::collections::BTreeMap;
+
+    /// A listener that opens at a fixed address, and counts.
+    #[derive(Clone, Default)]
+    struct Fake(Arc<Mutex<(u32, u32)>>);
+
+    impl Door for Fake {
+        fn open(&mut self, _: Arc<Mutex<State>>) -> Option<Local> {
+            self.0.lock().unwrap().0 += 1;
+            Some(Local {
+                address: Ipv4Addr::new(192, 168, 1, 23),
+                port: PORT,
+                pin: "ab".repeat(32),
+            })
+        }
+        fn close(&mut self) {
+            self.0.lock().unwrap().1 += 1;
+        }
+    }
+
+    const ID: &str = "f3a9c2d4e5b60718";
+    const WALK: u64 = 1_796_713_717_327;
+
+    fn offered(id: &str, decide_by: u64) -> Offered {
+        Offered {
+            capture_id: id.into(),
+            angle: Angle::Left,
+            attempt: 1,
+            angle_index: 2,
+            angles_total: 4,
+            decide_by,
+        }
+    }
+
+    fn heartbeat() -> FaceCapture {
+        FaceCapture {
+            walk_id: WALK,
+            started_at: WALK,
+            offered: None,
+            ended: Vec::new(),
+            done: None,
+        }
+    }
+
+    fn photos() -> (Photos, Fake) {
+        let fake = Fake::default();
+        (
+            Photos::new("/x/who.sock".into(), Box::new(fake.clone())),
+            fake,
+        )
+    }
+
+    fn jpeg() -> Option<Vec<u8>> {
+        Some(vec![0xff, 0xd8, 1, 2])
+    }
+
+    /// The pushes' `data` are the contract's, field for field, and no
+    /// MQTT payload carries a picture.
+    #[test]
+    fn the_pushes_are_the_contracts_and_carry_no_picture() {
+        let (photos, fake) = photos();
+        let mut beat = heartbeat();
+        let start = photos.look(Some(&beat), WALK, |_| None);
+        assert_eq!(start.len(), 1);
+        assert_eq!(start[0].0, "face.capture.start");
+        let local = &start[0].1["local"];
+        assert_eq!(start[0].1["walk_id"], WALK);
+        assert_eq!(start[0].1["angles_total"], 4);
+        assert_eq!(local["probe_url"], "https://192.168.1.23:8443/face/probe");
+        assert_eq!(local["token"].as_str().unwrap().len(), 32);
+        assert_eq!(local["cert_sha256"], "ab".repeat(32));
+        beat.offered = Some(offered(ID, WALK + 10_000));
+        let ready = photos.look(Some(&beat), WALK, |_| jpeg());
+        assert_eq!(ready.len(), 1);
+        let (kind, data) = &ready[0];
+        assert_eq!(*kind, "face.capture.ready");
+        let token = data["local"]["token"].as_str().unwrap().to_owned();
+        assert_eq!(
+            *data,
+            json!({"walk_id": WALK, "capture_id": ID, "angle": "left", "attempt": 1,
+                "angles_total": 4, "angle_index": 2, "decide_in_ms": 10000,
+                "decide_by": WALK + 10_000,
+                "local": {"url": format!("https://192.168.1.23:8443/face/{ID}.jpg"),
+                    "token": token, "cert_sha256": "ab".repeat(32)}})
+        );
+        assert_ne!(token, local["token"].as_str().unwrap());
+        // Told once.
+        assert!(photos.look(Some(&beat), WALK + 1, |_| jpeg()).is_empty());
+        beat.offered = None;
+        beat.ended = vec![Ended {
+            capture_id: ID.into(),
+            angle: Angle::Left,
+            outcome: Outcome::KeptNoAnswer,
+        }];
+        let ended = photos.look(Some(&beat), WALK + 11_000, |_| None);
+        assert_eq!(
+            ended,
+            vec![(
+                "face.capture.ended",
+                json!({"walk_id": WALK, "capture_id": ID, "angle": "left", "outcome": "kept_no_answer"})
+            )]
+        );
+        beat.done = Some(BTreeMap::from([
+            (Angle::Front, Outcome::Kept),
+            (Angle::Left, Outcome::KeptNoAnswer),
+            (Angle::Right, Outcome::KeptNoApp),
+            (Angle::Down, Outcome::NotSeen),
+        ]));
+        let done = photos.look(Some(&beat), WALK + 12_000, |_| None);
+        assert_eq!(
+            done,
+            vec![(
+                "face.capture.done",
+                json!({"walk_id": WALK, "angles": {"front": "kept", "left": "kept_no_answer",
+                    "right": "kept_no_app", "down": "not_seen"}})
+            )]
+        );
+        // The listener was opened once and is closed at done.
+        assert_eq!(*fake.0.lock().unwrap(), (1, 1));
+        assert!(!photos.serving());
+        for (_, data) in start.iter().chain(&ready).chain(&ended).chain(&done) {
+            let text = data.to_string();
+            assert!(!text.contains("image") && !text.contains("jpeg"), "{text}");
+        }
+    }
+
+    #[test]
+    fn get_catches_up_and_never_answers_the_picture() {
+        let (photos, _) = photos();
+        assert_eq!(photos.get(&json!({}), WALK), Err(NO_PHOTO.into()));
+        let mut beat = heartbeat();
+        beat.offered = Some(offered(ID, WALK + 10_000));
+        photos.look(Some(&beat), WALK, |_| jpeg());
+        let caught = photos.get(&json!({}), WALK + 2_600).unwrap();
+        assert_eq!(caught["capture_id"], ID);
+        assert_eq!(caught["decide_in_ms"], 7_400);
+        assert!(caught["local"]["url"].as_str().unwrap().ends_with(".jpg"));
+        assert!(caught.get("image").is_none());
+        assert_eq!(
+            photos.get(&json!({"capture_id": ID}), WALK + 1).unwrap(),
+            photos.get(&json!({}), WALK + 1).unwrap()
+        );
+        assert_eq!(
+            photos.get(&json!({"capture_id": "0000000000000001"}), WALK),
+            Err(NO_LONGER.into())
+        );
+        // Past its decide time: no longer offered.
+        assert_eq!(
+            photos.get(&json!({"capture_id": ID}), WALK + 10_000),
+            Err(NO_LONGER.into())
+        );
+        assert_eq!(photos.get(&json!({}), WALK + 10_000), Err(NO_PHOTO.into()));
+        assert!(photos.get(&json!({"capture_id": 7}), WALK).is_err());
+    }
+
+    #[test]
+    fn choose_is_taken_only_before_its_decide_time() {
+        let (photos, _) = photos();
+        let mut beat = heartbeat();
+        beat.offered = Some(offered(ID, WALK + 10_000));
+        photos.look(Some(&beat), WALK, |_| jpeg());
+        assert_eq!(
+            photos.choose(&json!({"capture_id": ID, "choice": "retake"}), WALK + 9_999),
+            Ok(FaceApp::Choose {
+                capture_id: ID.into(),
+                choice: Choice::Retake
+            })
+        );
+        assert_eq!(
+            photos.choose(&json!({"capture_id": ID, "choice": "keep"}), WALK + 10_000),
+            Err(TOO_LATE.into())
+        );
+        assert!(
+            photos
+                .choose(&json!({"capture_id": ID, "choice": "maybe"}), WALK)
+                .is_err()
+        );
+        // Its end came: too late.
+        beat.offered = None;
+        photos.look(Some(&beat), WALK + 1, |_| None);
+        assert_eq!(
+            photos.choose(&json!({"capture_id": ID, "choice": "keep"}), WALK + 2),
+            Err(TOO_LATE.into())
+        );
+        assert_eq!(
+            photos.choose(
+                &json!({"capture_id": "0000000000000001", "choice": "keep"}),
+                WALK + 2
+            ),
+            Err(NO_LONGER.into())
+        );
+    }
+
+    #[test]
+    fn reach_is_taken_for_this_walk_only() {
+        let (photos, _) = photos();
+        assert_eq!(
+            photos.reach(&json!({"walk_id": WALK, "reachable": true})),
+            Err(NO_WALK.into())
+        );
+        photos.look(Some(&heartbeat()), WALK, |_| None);
+        assert_eq!(
+            photos.reach(&json!({"walk_id": WALK, "reachable": false, "why": "no_permission"})),
+            Ok(FaceApp::Reach {
+                walk_id: WALK,
+                reachable: false
+            })
+        );
+        assert!(
+            photos
+                .reach(&json!({"walk_id": WALK, "reachable": false, "why": "bored"}))
+                .is_err()
+        );
+        assert!(
+            photos
+                .reach(&json!({"walk_id": WALK + 1, "reachable": true}))
+                .is_err()
+        );
+        assert!(photos.reach(&json!({"walk_id": WALK})).is_err());
+    }
+
+    fn request(path: &str, token: Option<&str>) -> Vec<u8> {
+        let mut head = format!("GET {path} HTTP/1.1\r\nHost: 192.168.1.23\r\n");
+        if let Some(token) = token {
+            head.push_str(&format!("Authorization: Bearer {token}\r\n"));
+        }
+        head.push_str("\r\n");
+        head.into_bytes()
+    }
+
+    /// The token and its expiry: 200 to the capture's own token until its
+    /// decide time, 401 to a wrong or missing one, 404 after it, for
+    /// another capture or any other path; the probe 204 or 401.
+    #[test]
+    fn the_listener_answers_by_token_and_time() {
+        let (photos, _) = photos();
+        let mut beat = heartbeat();
+        let start = photos.look(Some(&beat), WALK, |_| None);
+        let probe = start[0].1["local"]["token"].as_str().unwrap().to_owned();
+        beat.offered = Some(offered(ID, WALK + 10_000));
+        let ready = photos.look(Some(&beat), WALK, |_| jpeg());
+        let token = ready[0].1["local"]["token"].as_str().unwrap().to_owned();
+        let path = format!("/face/{ID}.jpg");
+        let state = photos.state();
+        let at = |path: &str, token: Option<&str>, now: u64| {
+            respond(&state, &request(path, token), now).status
+        };
+        assert_eq!(
+            respond(&state, &request(&path, Some(&token)), WALK).body,
+            jpeg().unwrap()
+        );
+        assert_eq!(at(&path, Some(&token), WALK + 9_999), 200);
+        assert_eq!(at(&path, Some(&probe), WALK), 401);
+        assert_eq!(at(&path, None, WALK), 401);
+        assert_eq!(at(&path, Some(&token[1..]), WALK), 401);
+        assert_eq!(at(&path, Some(&token), WALK + 10_000), 404);
+        assert_eq!(at("/face/0000000000000001.jpg", Some(&token), WALK), 404);
+        assert_eq!(at("/face/", Some(&token), WALK), 404);
+        assert_eq!(at("/", Some(&token), WALK), 404);
+        assert_eq!(at(PROBE_PATH, Some(&probe), WALK), 204);
+        assert_eq!(at(PROBE_PATH, Some(&token), WALK), 401);
+        assert_eq!(at(PROBE_PATH, None, WALK), 401);
+        let post = format!("POST {path} HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\r\n");
+        assert_eq!(respond(&state, post.as_bytes(), WALK).status, 404);
+        let ok = respond(&state, &request(PROBE_PATH, Some(&probe)), WALK);
+        assert!(ok.body.is_empty());
+        assert!(String::from_utf8_lossy(&ok.bytes()).starts_with("HTTP/1.1 204 No Content\r\n"));
+        drop(state);
+        // At done the listener closes and nothing is served.
+        beat.offered = None;
+        beat.done = Some(BTreeMap::from([(Angle::Front, Outcome::Kept)]));
+        photos.look(Some(&beat), WALK + 1, |_| None);
+        let state = photos.state();
+        assert_eq!(
+            respond(&state, &request(PROBE_PATH, Some(&probe)), WALK + 1).status,
+            404
+        );
+        assert_eq!(
+            respond(&state, &request(&path, Some(&token)), WALK + 1).status,
+            404
+        );
+    }
+
+    #[test]
+    fn the_phase_gone_closes_the_listener_and_a_new_walk_starts_again() {
+        let (photos, fake) = photos();
+        photos.look(Some(&heartbeat()), WALK, |_| None);
+        assert!(photos.serving());
+        assert!(photos.look(None, WALK + 1, |_| None).is_empty());
+        assert!(!photos.serving());
+        let mut next = heartbeat();
+        next.walk_id = WALK + 5;
+        assert_eq!(
+            photos.look(Some(&next), WALK + 6, |_| None)[0].0,
+            START_KIND
+        );
+        assert_eq!(*fake.0.lock().unwrap(), (2, 1));
+    }
+
+    #[test]
+    fn tokens_are_fresh_and_compared_whole() {
+        let (a, b) = (token(), token());
+        assert_eq!(a.len(), 32);
+        assert_ne!(a, b);
+        assert!(same_token(a.as_bytes(), &a));
+        assert!(!same_token(b.as_bytes(), &a));
+        assert!(!same_token(b"", ""));
+    }
+
+    #[test]
+    fn only_a_wifi_default_route_gives_an_address() {
+        let route = "Iface\tDestination\tGateway\n\
+                     eth0\t00000000\t0101A8C0\n";
+        assert_eq!(wifi_address(route), None);
+        assert_eq!(wifi_address("Iface\tDestination\tGateway\n"), None);
+    }
+
+    #[test]
+    fn the_certificate_is_made_once_and_kept_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join(CERT_FOLDER);
+        let (cert, _, pin) = load_or_make(&folder).unwrap();
+        assert_eq!(pin.len(), 64);
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&folder), 0o700);
+        assert_eq!(mode(&folder.join("key.der")), 0o600);
+        let (again, _, kept) = load_or_make(&folder).unwrap();
+        assert_eq!((again, kept), (cert, pin));
+    }
+}
