@@ -6,9 +6,11 @@ It has no dependencies: it uses the platform's own `WebSocket`.
 
 ## Set up
 
-You need Node 22 or newer (`node --version`) and `git`. The library is not on npm yet, so
-`npm install lampos-kit` finds nothing: fetch its folder from the `lamp-voice` branch and install
-that in your project.
+**No lamp?** With the Python kit [installed](../README.md#1-set-up), run `lm sim` in a second
+terminal and use the `LAMP=…` it prints, here and below. It answers as a lamp does and writes what
+the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser.
+
+You need Node 22 or newer (`node --version`) and `git`.
 
 **No Node 22?** [nvm](https://github.com/nvm-sh/nvm) installs it without `sudo` (or take it from
 [nodejs.org](https://nodejs.org/en/download)). Ubuntu 24.04's own `apt` package is Node 18, too
@@ -20,22 +22,27 @@ curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
 . ~/.nvm/nvm.sh && nvm install 22
 ```
 
-**No lamp?** With the Python kit [installed](../README.md#1-set-up), run `lm sim` in a second
-terminal and use the `LAMP=…` it prints, here and below. It answers as a lamp does and writes what
-the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser.
-
-**The library**, in your project:
+**The library** is not on npm yet (`npm install lampos-kit` finds nothing): you install its folder
+from a clone of this repository. **Have one already**, as from the
+[start page](../README.md#1-set-up)? Use it, whatever its branch, and skip these two lines. Else
+they fetch only the developer folders:
 
 ```sh
-git clone --depth 1 --filter=blob:none --sparse --branch lamp-voice https://github.com/autonomous-ai/lampOS.git lampOS-kit
-git -C lampOS-kit sparse-checkout set lampOS/dev/js
-mkdir my-lamp && cd my-lamp
-npm init -y
-npm install ../lampOS-kit/lampOS/dev/js
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+git -C lampOS sparse-checkout set lampOS/dev lampOS/sdk
 ```
 
-npm links your project to that folder: keep `lampOS-kit`, and `git -C lampOS-kit pull` updates
-the library.
+Then make your project beside the clone (in the folder that holds `lampOS`: after the start page's
+`cd lampOS`, that is `cd ..`):
+
+```sh
+mkdir my-lamp && cd my-lamp
+npm init -y
+npm install ../lampOS/lampOS/dev/js
+```
+
+npm links your project to that folder: keep the clone, and `git -C ../lampOS pull` updates the
+library.
 
 Save this as `hello.mjs` in `my-lamp`:
 
@@ -60,6 +67,14 @@ Your lamp says "Hello" and nods, and the program prints:
 ```text
 { outcome: 'spoken' }
 { sent: true }
+```
+
+**In a new terminal**, before `node` or `lm`:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"   # lm
+. ~/.nvm/nvm.sh                        # node, if nvm installed it
+export LAMP=lamp-1a2b.local            # or the line lm sim printed
 ```
 
 ## A short tour
