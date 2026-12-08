@@ -186,3 +186,12 @@ never read or resume the system app store, even when they make no apps calls.
 On the integrated slow adapter, the full host run makes three private Tasks
 status requests: tasks/call, slow preflight and lamp/socket. The deliberately
 incomplete status stub fails preflight before prepare/confirm; no task starts.
+
+The light-claim clock test controls only the light arithmetic's clock reads. It
+checks exact timestamps with preparation and expression-stamp read delays,
+including a 19 µs preparation delay; the fake's fixed lamp stamp need not
+advance by the time spent preparing a request. Caller transport deadlines, transport threads and polling
+keep real time; an expired-call control rejects any wait. The request, release and duplicate-release assertions still
+use the local bridge. This removes a scheduler-dependent lower bound without
+changing the product duration, deadlines or tolerance. It does not qualify
+clock accuracy or long read/lock delays on a real lamp.
