@@ -3562,11 +3562,12 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   search's `also`, to both scopes `recall_both` asks. lamp-memory searches the
   query and each of them alike (the same person, day or span, kinds and
   rules) and merges them into one list (`Days::find_more`): each record at the
-  best rank any of them gave it, a tie to the newer id (#9681's fusion is not
-  on this base), then the same `limit` and `max_bytes`. The memory needs no
-  switch: a request without `also`, or with an empty one, is answered as
-  before, and an older memory refuses the field (`deny_unknown_fields`), so
-  the two go out together. Pre-turn hits are unchanged. Off, the function and
+  best rank any of them gave it, a tie to one the query itself found, then to
+  the newer id (#9681's fusion, where present, does not read `also`), then
+  the same `limit` and `max_bytes`. The memory needs no switch: a request
+  without `also`, or with an empty one, is answered as before. An older
+  memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
+  voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and
   every request byte for byte as before. Tests:
   `remember::tests::with_the_also_switch_recall_sends_the_models_other_words`
   (the function and the requests, on and off) and

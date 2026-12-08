@@ -11625,7 +11625,9 @@ fn send_with_stem(
     let not_ids = fields.remove("not_ids").is_some();
     // `LAMP_MEMORY_LOOKUP_FOCUS`'s `alias`, which an older memory refuses too.
     let alias = fields.remove("alias").is_some();
-    if !(stem || not_ids || alias) {
+    // #9773: an older memory refuses `also` too (RL's P3 on #9923).
+    let also = fields.remove("also").is_some();
+    if !(stem || not_ids || alias || also) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -34074,6 +34076,24 @@ mod tests {
         assert_eq!(count.get(), 1);
         let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
         assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
+        // #9773: `also` is left out of the second ask too.
+        let sent = std::cell::RefCell::new(vec![]);
+        let older = |line: &Value| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("also").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        };
+        let also = json!({"op":"search","query":"breakfast","limit":6,"also":["porridge"]});
+        assert_eq!(send_with_stem(&also, &current, older).unwrap()["ok"], true);
+        let sent = sent.take();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(
+            sent[1],
+            json!({"op":"search","query":"breakfast","limit":6})
+        );
     }
 
     /// #9390 F2, the lamp corpus's on arm: a stemmed search asks for 10,

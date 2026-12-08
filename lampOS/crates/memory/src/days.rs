@@ -1645,7 +1645,7 @@ impl Days {
     /// With `also` (#9773), the query and each of those other words are
     /// keyword-searched alike, the same person, day, kinds and rules, and
     /// merged into one list: each record at the best rank any of them gave
-    /// it, a tie to the newer id.
+    /// it, a tie to one the query itself found, then to the newer id.
     fn find_more(
         &self,
         person: &Person,
@@ -1789,25 +1789,31 @@ impl Days {
             };
         let mut found = keyword(query, &expression)?;
         if !others.is_empty() {
-            // #9773: each id at the best rank any word gave it, a tie to the
-            // newer id. ponytail: best rank, not a fusion of its own.
+            // #9773: each id at the best rank any word gave it; a tie to
+            // one the query itself found, then to the newer id, so an
+            // alternate's hit never pushes the query's own out at a tie
+            // (RL's P3 on #9923). ponytail: best rank, not a fusion of its
+            // own.
             let mut best = std::collections::HashMap::new();
             for (rank, (id, day)) in found.into_iter().enumerate() {
-                best.insert(id, (rank, day));
+                best.insert(id, (rank, true, day));
             }
             for (query, expression) in &others {
                 for (rank, (id, day)) in keyword(query.as_deref(), expression)?
                     .into_iter()
                     .enumerate()
                 {
-                    let at = best.entry(id).or_insert((rank, day));
+                    let at = best.entry(id).or_insert((rank, false, day));
                     at.0 = at.0.min(rank);
                 }
             }
             let mut merged: Vec<_> = best.into_iter().collect();
-            merged.sort_by_key(|&(id, (rank, _))| (rank, std::cmp::Reverse(id)));
+            merged.sort_by_key(|&(id, (rank, own, _))| (rank, !own, std::cmp::Reverse(id)));
             merged.truncate(asked(true));
-            found = merged.into_iter().map(|(id, (_, day))| (id, day)).collect();
+            found = merged
+                .into_iter()
+                .map(|(id, (_, _, day))| (id, day))
+                .collect();
         }
         // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
         // or span asked with words none of its lines share gives that
