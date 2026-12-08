@@ -6,12 +6,14 @@ It has no dependencies: it uses the platform's own `WebSocket`.
 
 ## Set up
 
-**No lamp?** With the Python kit [installed](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/README.md#1-set-up), run `lm sim` in a second
-terminal and use the `LAMP=…` it prints, here and below. It answers as a lamp does and writes what
-the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser. Is `lm sim`
-on another computer you reach over `ssh`? From yours, run
-`ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port `lm sim` printed, both times) and open
-`http://127.0.0.1:8765/`.
+**No lamp?** With the Python kit
+[installed](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/README.md#1-set-up),
+run `lm sim --background` and use the `export LAMP=…` line it prints, here and below; `lm sim stop`
+ends it. (The released kit has no `--background` yet: run `lm sim` in a second terminal.) It answers
+as a lamp does and writes what the lamp would do, in the background into the file it names;
+`lm mirror`, with the same `LAMP`, opens its page in your browser. Is `lm sim` on another computer
+you reach over `ssh`? From yours, run `ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port
+`lm sim` printed, both times) and open `http://127.0.0.1:8765/`.
 
 You need Node 22 or newer (`node --version`) and `git`.
 
@@ -24,6 +26,8 @@ old. Node 22.0 to 22.11 works but prints an `ExperimentalWarning` about JSON mod
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
 . ~/.nvm/nvm.sh && nvm install 22
 ```
+
+Run both in the terminal you will use: the second line is what makes `node` found there.
 
 **The library** is going on npm as `lampos-kit`. Once it is there, `npm install lampos-kit` in your
 project is all you need. Until then (the command finds nothing), you install its folder from a
@@ -89,6 +93,7 @@ import * as lamp from "lampos-kit";
 const l = await lamp.connect("lamp-xxxx.local");        // or LAMP=… in the environment
 console.log(await l.latest("room/presence"));          // a topic's kept value
 console.log(await l.call("voice/say", { text: "Hello" }));
+console.log(await l.call("actions/call", { name: "light_colour", args: { colour: "blue" } }));  // the light
 for await (const gesture of l.listen("body/gesture", { seconds: 5 })) console.log(gesture);
 l.publish("demo/hello", { text: "hi" });
 l.close();
@@ -105,7 +110,7 @@ import * as lamp from "lampos-kit";
 
 const l = await lamp.connect();
 let was;
-for await (const { someone } of l.listen("room/presence")) {
+for await (const { someone } of lamp.api.topics.room_presence.listen()) {   // typed in TypeScript
   if (was === false && someone) console.log(await l.call("body/mood", { gesture: "nod" }));
   was = someone;
 }
@@ -165,11 +170,48 @@ console.log(presence?.someone);
 l.close();
 ```
 
-Node only strips the types. To check them:
+Node only strips the types. To check them (`@types/node` is what lets your own script use `process`
+and `node:` imports):
 
 ```sh
-npm install -D typescript@5
+npm install -D typescript@5 @types/node@22
 npx tsc --noEmit --strict --module nodenext --target es2022 --lib es2022,dom,esnext.disposable hello.mts
+```
+
+In TypeScript, `lamp.api` knows each message's type. `l.listen("room/presence")` takes any topic,
+so it gives `unknown` unless you say the type: `l.listen<{ someone: boolean }>("room/presence")`.
+
+### A typed browser page
+
+No bundler: an import map tells the browser where `lampos-kit` is, and `tsc` makes the script. In
+`my-lamp`, save this as `page.html`:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<button id="hi">Say hi</button>
+<p id="who">…</p>
+<script type="importmap">{ "imports": { "lampos-kit": "./node_modules/lampos-kit/src/index.js" } }</script>
+<script type="module" src="page.js"></script>
+```
+
+and this as `page.ts`, with your lamp's name:
+
+```ts
+import * as lamp from "lampos-kit";
+
+await lamp.connect("lamp-1a2b.local");
+document.querySelector<HTMLButtonElement>("#hi")!.onclick = () => lamp.api.services.voice_say.call({ text: "Hi" });
+for await (const { someone } of lamp.api.topics.room_presence.listen()) {
+  document.querySelector("#who")!.textContent = someone ? "Someone is there" : "Nobody";
+}
+```
+
+Compile it (again after each change), then serve the folder as in
+[the browser page above](#in-a-browser-page):
+
+```sh
+npx -p typescript@5 tsc --strict --target es2022 --module es2022 --moduleResolution bundler --lib es2022,dom,esnext.disposable page.ts
 ```
 
 ## What it gives
@@ -191,6 +233,23 @@ Errors are the Python library's: `LampError`, and under it `NotConnected`, `Serv
 bridge said the call failed, in its words), `Timeout`, `UnknownService` and `UnknownTopic` (each
 naming a near name when there is one). A name no topic can have is a `RangeError` at once.
 
+To stop after a while, call `close()` from a timer. Loops just finish; a call still waiting rejects with
+`NotConnected`, which names the service and shows your line, so catch it where you stop:
+
+```js
+import * as lamp from "lampos-kit";
+
+const l = await lamp.connect();
+setTimeout(() => l.close(), 10_000);   // stop after 10 seconds
+try {
+  await l.call("voice/say", { text: "Wave at me" });
+  for await (const gesture of l.listen("body/gesture")) console.log(gesture);
+} catch (error) {
+  if (!(error instanceof lamp.NotConnected)) throw error;
+  console.log(error.message);
+}
+```
+
 What each topic holds and each service takes: [the reference](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/reference/README.md), the same
 catalog the tests here run through. The wire itself: [wire.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/reference/wire.md).
 
@@ -200,6 +259,8 @@ catalog the tests here run through. The wire itself: [wire.md](https://github.co
 Python library's `lamp.api` has. Each acts on the connection last made:
 
 ```js
+import * as lamp from "lampos-kit";
+
 await lamp.connect();
 const presence = await lamp.api.topics.room_presence.latest();   // typed: {someone, nobody_s, by?}
 await lamp.api.services.voice_say.call({ text: "Hello" });
