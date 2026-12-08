@@ -25,13 +25,17 @@
 //! decides, said once and counted every minute.
 //!
 //! [`Asd`] runs two threads, neither waited for: one decodes and crops
-//! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]), so a
-//! slow NPU never stops the crops.
+//! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
+//! queue of one per face ([`ASK_QUEUE`]), so a slow NPU never stops the
+//! crops and two faces' seconds, due on the same frame, are both read.
 //!
 //! Nothing of a face or a sound leaves the process but the asks to lamp-npu,
-//! and nothing is written: the crops and the MFCCs go [`RING_US`] after the
-//! newest of them by the clock, and at once on [`Asd::clear`] (the camera
-//! closed or failed, seeing not permitted).
+//! and nothing is written: each crop and MFCC goes [`RING_US`] after it was
+//! taken, by its own age (checked on every frame and every
+//! [`IDLE_CHECK_US`]), and everything at once on [`Asd::clear`] (the camera
+//! closed or failed, seeing not permitted). A read is checked again before
+//! each of its two asks ([`may_ask`]), so nothing from before a clear
+//! reaches lamp-npu after it.
 
 use crate::npu::{self, Breaker, Failure};
 use std::{
@@ -711,6 +715,19 @@ impl Ring {
         self.crops.clear();
     }
 
+    /// Every crop captured before `cutoff_us` goes: by its own age, not the
+    /// newest crop's.
+    pub fn drop_before(&mut self, cutoff_us: u64) {
+        while self.crops.front().is_some_and(|(at, _)| *at < cutoff_us) {
+            self.crops.pop_front();
+        }
+    }
+
+    /// When the oldest crop held was captured.
+    pub fn oldest_us(&self) -> Option<u64> {
+        self.crops.front().map(|(at, _)| *at)
+    }
+
     /// The second ending at `end_us` as 25 crops, one per 40 ms slot: the
     /// newest crop inside each slot, the slots ending at `end_us`; a slot
     /// with none takes the crop nearest its end. `None` with more than
@@ -726,19 +743,26 @@ impl Ring {
             .map(|(crops, _)| crops)
     }
 
-    /// The second before `end_us` as 25 crops, slot `k` the frame captured in
-    /// `[start + k * 40 ms, start + (k + 1) * 40 ms)`, `start` being
-    /// `end_us - 1 s`: as Columbia_test pairs a frame at T with the sound of
-    /// `[T, T + 40 ms)`. A slot with no frame of its own is the mean of the
-    /// nearest crops before and after it (the nearest one at an edge); with
-    /// more than `most_missing` such slots, `None`. Also how many were
-    /// filled.
+    /// The second before `end_us` as 25 crops, `start` being `end_us - 1 s`:
+    /// slot `k` is the frame captured within half a frame of
+    /// `start + k * 40 ms`, in `[start + k * 40 - 20, start + k * 40 + 20)`
+    /// ms, and pairs with the sound of `[start + k * 40, start + (k + 1) *
+    /// 40)` ms, as Columbia_test pairs a frame at T with the sound of
+    /// `[T, T + 40 ms)`. The slots are centred on the frames' times, so a
+    /// frame's timestamp jitter (a millisecond or so) never moves it to the
+    /// next slot. A slot with no frame of its own is the mean of the nearest
+    /// crops before and after it (the nearest one at an edge); with more
+    /// than `most_missing` such slots, `None`. Also how many were filled.
     pub fn second_filled(&self, end_us: u64, most_missing: usize) -> Option<(Vec<u8>, usize)> {
         let start = end_us.checked_sub(WINDOW_US)?;
+        let (first, last) = (
+            start.saturating_sub(FRAME_US / 2),
+            end_us.saturating_sub(FRAME_US / 2),
+        );
         let inside: Vec<&(u64, Vec<u8>)> = self
             .crops
             .iter()
-            .filter(|(at, _)| *at >= start && *at < end_us)
+            .filter(|(at, _)| *at >= first && *at < last)
             .collect();
         if inside.is_empty() {
             return None;
@@ -746,7 +770,8 @@ impl Ring {
         let mut missing = 0;
         let mut out = Vec::with_capacity(FRAMES * SIDE * SIDE);
         for slot in 0..FRAMES as u64 {
-            let (low, high) = (start + slot * FRAME_US, start + (slot + 1) * FRAME_US);
+            let centre = start + slot * FRAME_US;
+            let (low, high) = (centre.saturating_sub(FRAME_US / 2), centre + FRAME_US / 2);
             if let Some(crop) = inside.iter().rev().find(|(at, _)| *at >= low && *at < high) {
                 out.extend_from_slice(&crop.1);
                 continue;
@@ -855,6 +880,19 @@ impl Sound {
     /// When the newest frame began, if any.
     pub fn newest_us(&self) -> Option<u64> {
         self.frames.back().map(|(at, _)| *at)
+    }
+
+    /// When the oldest frame held began, if any.
+    pub fn oldest_us(&self) -> Option<u64> {
+        self.frames.front().map(|(at, _)| *at)
+    }
+
+    /// Every frame that began before `cutoff_us` goes: by its own age, not
+    /// the newest frame's.
+    pub fn drop_before(&mut self, cutoff_us: u64) {
+        while self.frames.front().is_some_and(|(at, _)| *at < cutoff_us) {
+            self.frames.pop_front();
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -1046,13 +1084,16 @@ pub struct Counts {
     /// Frames and reads left behind by a clear (the camera closed,
     /// privacy).
     pub cleared: u64,
+    /// Reads that waited so long their oldest crop passed [`RING_US`]:
+    /// dropped unasked.
+    pub aged: u64,
 }
 
 impl Counts {
     /// The minute's line, numbers only.
     pub fn line(&self) -> String {
         format!(
-            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records",
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records",
             self.frames,
             self.dropped,
             self.undecoded,
@@ -1066,6 +1107,7 @@ impl Counts {
             self.filled,
             self.asks_skipped,
             self.cleared,
+            self.aged,
             self.no_sound,
             self.few_frames,
             self.npu_failed,
@@ -1209,6 +1251,29 @@ pub struct Ask {
     pub generation: u64,
 }
 
+/// Why a read stops before it reaches the NPU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// A clear (the camera closed, privacy) since the read was made.
+    Cleared,
+    /// Its oldest crop is past [`RING_US`]: it waited too long.
+    Aged,
+}
+
+/// Whether `ask` may still go to the NPU at `now_us`, with `generation` the
+/// read's generation now: not after a clear, and not once its oldest crop
+/// (its second's start) is over [`RING_US`] old.
+pub fn may_ask(ask: &Ask, generation: u64, now_us: u64) -> Result<(), Stop> {
+    if ask.generation != generation {
+        return Err(Stop::Cleared);
+    }
+    let oldest = ask.end_us.saturating_sub(WINDOW_US + FRAME_US / 2);
+    if now_us.saturating_sub(oldest) > RING_US {
+        return Err(Stop::Aged);
+    }
+    Ok(())
+}
+
 /// The encoders' two asks: lamp-npu's, or in a replay, the Mac's.
 pub trait Encoders: Send {
     fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure>;
@@ -1309,6 +1374,24 @@ impl Cropper {
             .map(|face| face.ring.len())
             .sum::<usize>()
             + self.pending.len()
+    }
+
+    /// Every crop and waiting frame captured before `cutoff_us` goes, each
+    /// by its own age; a face with nothing left and no frame since then is
+    /// forgotten.
+    pub fn drop_before(&mut self, cutoff_us: u64) {
+        for face in self.faces.values_mut() {
+            face.ring.drop_before(cutoff_us);
+        }
+        self.faces
+            .retain(|_, face| !face.ring.is_empty() || face.last_us >= cutoff_us);
+        self.pending.retain(|p| p.at_us >= cutoff_us);
+    }
+
+    /// The oldest crop or waiting frame held, by its capture time.
+    pub fn oldest_us(&self) -> Option<u64> {
+        let rings = self.faces.values().filter_map(|face| face.ring.oldest_us());
+        rings.chain(self.pending.front().map(|p| p.at_us)).min()
     }
 
     /// The newest frame held, by its capture time.
@@ -1441,7 +1524,15 @@ impl Cropper {
             if at_us < due {
                 continue;
             }
-            face.due_us = Some(at_us + hop);
+            // The next read on the same grid of `hop`, not from this frame:
+            // a frame that comes late (dropped ones before it, or its
+            // timestamp's jitter) never pushes every later read later.
+            // Fallen more than a hop behind, it starts again from here.
+            face.due_us = Some(if due + hop > at_us {
+                due + hop
+            } else {
+                at_us + hop
+            });
             let every = self.smoothing.every.max(1);
             let most_missing = MOST_MISSING_FRAMES + FRAMES - FRAMES.div_ceil(every);
             let Some((crops, filled)) = face.ring.second_filled(at_us, most_missing) else {
@@ -1507,12 +1598,38 @@ impl<E: Encoders> Asker<E> {
     /// One face's second through the NPU and the head: its verdict, set,
     /// and its frame scores as read (not merged).
     pub fn ask(&mut self, ask: &Ask) -> Option<(u32, Verdict, Vec<f32>)> {
+        self.ask_while(ask, &|| Ok(()))
+    }
+
+    /// [`Asker::ask`], `go_on` asked before each of the two encoders: a
+    /// clear, or a read grown too old, while one is asked stops the other,
+    /// so no crop or sound from before a clear reaches the NPU after it.
+    pub fn ask_while(
+        &mut self,
+        ask: &Ask,
+        go_on: &dyn Fn() -> Result<(), Stop>,
+    ) -> Option<(u32, Verdict, Vec<f32>)> {
+        let stopped = |counts: &Arc<Mutex<Counts>>, stop: Stop| {
+            let mut counts = counts.lock().expect("counts");
+            match stop {
+                Stop::Cleared => counts.cleared += 1,
+                Stop::Aged => counts.aged += 1,
+            }
+        };
         let start = ask.end_us - WINDOW_US;
         let began = Instant::now();
+        if let Err(stop) = go_on() {
+            stopped(&self.counts, stop);
+            return None;
+        }
         let audio = match &self.audio_cache {
             Some((cached, embeddings)) if *cached == start => Ok(embeddings.clone()),
             _ => self.encoders.audio(&ask.mfcc),
         };
+        if let Err(stop) = go_on() {
+            stopped(&self.counts, stop);
+            return None;
+        }
         let visual = audio
             .as_ref()
             .ok()
@@ -1627,9 +1744,12 @@ pub fn to_pixels(faces: &[(u32, FaceBox)], width: usize, height: usize) -> Vec<(
         .collect()
 }
 
-/// Reads due while the NPU's thread is busy wait here: at most one, a
-/// later one skipped and counted.
-pub const ASK_QUEUE: usize = 1;
+/// Near faces the read takes at once: one or two.
+pub const MOST_FACES: usize = 2;
+/// Reads due while the NPU's thread is busy wait here: one per face, since
+/// two faces cropped together fall due on the same frame (their seconds
+/// share one `asd_audio`); a later one is skipped and counted.
+pub const ASK_QUEUE: usize = MOST_FACES;
 /// How often the crop thread looks at the clock when no frame comes.
 pub const IDLE_CHECK_US: u64 = 200_000;
 
@@ -1647,6 +1767,9 @@ pub struct Asd {
     generation: Arc<std::sync::atomic::AtomicU64>,
     /// Crops and waiting frames held by the crop thread now.
     held: Arc<std::sync::atomic::AtomicUsize>,
+    /// The capture time of the oldest crop or waiting frame held now
+    /// (`u64::MAX`: none).
+    oldest: Arc<std::sync::atomic::AtomicU64>,
     reported_at: Instant,
 }
 
@@ -1668,6 +1791,7 @@ impl Asd {
         let sound = Arc::new(Mutex::new(Sound::default()));
         let generation = Arc::new(AtomicU64::new(0));
         let held = Arc::new(AtomicUsize::new(0));
+        let oldest = Arc::new(AtomicU64::new(u64::MAX));
         let (sender, jobs) = mpsc::sync_channel::<Job>(QUEUE);
         let (ask_sender, asks) = mpsc::sync_channel::<Ask>(ASK_QUEUE);
         // The NPU's thread: an ask at a time; an ask from before a clear is
@@ -1685,11 +1809,20 @@ impl Asd {
                         asker.forget();
                         seen = now;
                     }
-                    if ask.generation != now {
-                        ask_counts.lock().expect("counts").cleared += 1;
+                    // Checked again before each encoder: a clear, or the
+                    // read grown past the ring's span while it waited.
+                    let gate = ask_generation.clone();
+                    let go_on =
+                        || may_ask(&ask, gate.load(Ordering::SeqCst), lamp_ipc::monotonic_us());
+                    if let Err(stop) = go_on() {
+                        let mut counts = ask_counts.lock().expect("counts");
+                        match stop {
+                            Stop::Cleared => counts.cleared += 1,
+                            Stop::Aged => counts.aged += 1,
+                        }
                         continue;
                     }
-                    asker.ask(&ask);
+                    asker.ask_while(&ask, &go_on);
                     // A clear while it was asked: its verdict goes too.
                     if ask_generation.load(Ordering::SeqCst) != ask.generation {
                         asker.forget();
@@ -1703,6 +1836,7 @@ impl Asd {
         let crop_counts = counts.clone();
         let crop_generation = generation.clone();
         let crop_held = held.clone();
+        let crop_oldest = oldest.clone();
         std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
@@ -1715,24 +1849,19 @@ impl Asd {
                         crop_sound.lock().expect("sound").clear();
                         seen = now_gen;
                     }
-                    // Nothing older than the rings' span, by the clock: the
-                    // crops once no frame came for it, the MFCCs once no
-                    // sound did (a line ended, or the voice went).
-                    let now_us = lamp_ipc::monotonic_us();
-                    let stale = |newest: u64| now_us.saturating_sub(newest) > RING_US;
-                    if cropper.newest_us().is_some_and(stale) {
-                        cropper.line_over();
-                    }
-                    {
-                        let mut heard = crop_sound.lock().expect("sound");
-                        if heard.newest_us().is_some_and(stale) {
-                            heard.clear();
-                        }
-                    }
+                    // Nothing older than the rings' span, by the clock and
+                    // each by its own age: every crop, waiting frame and
+                    // MFCC captured more than RING_US ago goes, on every
+                    // step, frames or none.
+                    let cutoff = lamp_ipc::monotonic_us().saturating_sub(RING_US);
+                    cropper.drop_before(cutoff);
+                    crop_sound.lock().expect("sound").drop_before(cutoff);
                     let job = match job {
                         Ok(job) => job,
                         Err(mpsc::RecvTimeoutError::Timeout) => {
                             crop_held.store(cropper.held(), Ordering::SeqCst);
+                            crop_oldest
+                                .store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
                             continue;
                         }
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -1777,6 +1906,7 @@ impl Asd {
                         }
                     }
                     crop_held.store(cropper.held(), Ordering::SeqCst);
+                    crop_oldest.store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
                 }
             })?;
         Ok(Self {
@@ -1786,6 +1916,7 @@ impl Asd {
             sound,
             generation,
             held,
+            oldest,
             reported_at: Instant::now(),
         })
     }
@@ -1798,6 +1929,15 @@ impl Asd {
     /// Crops and frames the crop thread held at its last step.
     pub fn held(&self) -> usize {
         self.held.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The capture time of the oldest crop or waiting frame the crop thread
+    /// held at its last step.
+    pub fn oldest_held_us(&self) -> Option<u64> {
+        match self.oldest.load(std::sync::atomic::Ordering::SeqCst) {
+            u64::MAX => None,
+            at => Some(at),
+        }
     }
 
     /// The camera closed, or privacy: every queued frame, waiting frame,

@@ -3004,7 +3004,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // never a wait (a frame it has no room for is dropped).
                         if let Some(asd) = asd.as_ref()
                             && !asd_faces.is_empty()
-                            && asd_faces.len() <= 2
+                            && asd_faces.len() <= lamp_eyes::asd::MOST_FACES
                         {
                             let at_us = if latest_us > 0 {
                                 latest_us

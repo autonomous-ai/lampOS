@@ -298,10 +298,7 @@ fn a_second_with_too_many_frames_missing_is_not_read() {
     // the mean of the crops on either side of it.
     let mut ring = Ring::default();
     for frame in (0..25u64).filter(|f| ![3, 9, 15, 21].contains(f)) {
-        ring.push(
-            1_000_000 + frame * FRAME_US + 20_000,
-            a_crop(frame as u8 * 10),
-        );
+        ring.push(1_000_000 + frame * FRAME_US, a_crop(frame as u8 * 10));
     }
     let (second, filled) = ring
         .second_filled(1_000_000 + WINDOW_US, MOST_MISSING_FRAMES)
@@ -310,6 +307,62 @@ fn a_second_with_too_many_frames_missing_is_not_read() {
     // Slot 3 sits between frames 2 (20) and 4 (40): 30.
     assert_eq!(second[3 * SIDE * SIDE], 30);
     assert_eq!(second[2 * SIDE * SIDE], 20);
+}
+
+#[test]
+fn a_frames_timestamp_jitter_never_moves_it_to_the_next_slot() {
+    // A camera's frames come about 40 ms apart, each stamp off by up to a
+    // millisecond either way: every frame stays in its own slot.
+    let start = 5_000_000u64;
+    for jitter in [200u64, 1_000, 5_000] {
+        let mut ring = Ring::default();
+        for frame in 0..25u64 {
+            let at = super::replay::jittered(start + frame * FRAME_US, frame, jitter);
+            ring.push(at, a_crop(frame as u8 * 10));
+        }
+        let (second, filled) = ring
+            .second_filled(start + WINDOW_US, MOST_MISSING_FRAMES)
+            .expect("read");
+        assert_eq!(filled, 0, "every frame in its own slot at {jitter} us");
+        for slot in 0..25usize {
+            assert_eq!(second[slot * SIDE * SIDE], slot as u8 * 10, "slot {slot}");
+        }
+        // 21 of 25 arriving: exactly the 4 missing are filled.
+        let mut ring = Ring::default();
+        for frame in (0..25u64).filter(|f| ![3, 9, 15, 21].contains(f)) {
+            let at = super::replay::jittered(start + frame * FRAME_US, frame, jitter);
+            ring.push(at, a_crop(frame as u8 * 10));
+        }
+        let (_, filled) = ring
+            .second_filled(start + WINDOW_US, MOST_MISSING_FRAMES)
+            .expect("read");
+        assert_eq!(filled, 4, "at {jitter} us");
+    }
+    // The jitter is fixed by the frame's index and stays within its bound.
+    for index in 0..1000u64 {
+        let at = super::replay::jittered(1_000_000, index, 1_000);
+        assert!((999_000..=1_001_000).contains(&at), "{at}");
+        assert_eq!(at, super::replay::jittered(1_000_000, index, 1_000));
+    }
+    assert_eq!(super::replay::jittered(1_000_000, 7, 0), 1_000_000);
+}
+
+#[test]
+fn a_read_is_stopped_by_a_clear_or_once_its_oldest_crop_is_past_two_seconds() {
+    let ask = Ask {
+        id: 1,
+        end_us: 10_000_000,
+        crops: Vec::new(),
+        mfcc: Vec::new(),
+        generation: 3,
+    };
+    assert_eq!(may_ask(&ask, 3, 10_000_000), Ok(()));
+    assert_eq!(may_ask(&ask, 4, 10_000_000), Err(Stop::Cleared));
+    // Its oldest crop is about 1.02 s before its end: past 2 s about 0.98 s
+    // after the end.
+    let oldest = 10_000_000 - WINDOW_US - FRAME_US / 2;
+    assert_eq!(may_ask(&ask, 3, oldest + RING_US), Ok(()));
+    assert_eq!(may_ask(&ask, 3, oldest + RING_US + 1), Err(Stop::Aged));
 }
 
 fn record_bytes(at_us: u64, line: u32, frames: &[[f32; MFCC]]) -> Vec<u8> {
@@ -750,6 +803,17 @@ fn a_box_between_two_looks_moves_on_the_line_from_one_to_the_next() {
 /// A reader of a still synthetic face over `frames` frames from `start`,
 /// with `smoothing`; the seconds it read.
 fn read_frames(smoothing: Smoothing, frames: u64) -> Vec<(u32, Verdict, Vec<f32>)> {
+    read_frames_arriving(smoothing, frames, 25, 0)
+}
+
+/// [`read_frames`] with only `arrive_fps` of each 25 frames arriving, as the
+/// replay drops them, each stamped up to `jitter_us` off its 40 ms grid.
+fn read_frames_arriving(
+    smoothing: Smoothing,
+    frames: u64,
+    arrive_fps: u64,
+    jitter_us: u64,
+) -> Vec<(u32, Verdict, Vec<f32>)> {
     let (width, height, bytes) = synthetic();
     let grey = Grey {
         width,
@@ -792,8 +856,11 @@ fn read_frames(smoothing: Smoothing, frames: u64) -> Vec<(u32, Verdict, Vec<f32>
             });
             fed += 100_000;
         }
+        if arrive_fps < 25 && (frame * arrive_fps) / 25 == ((frame + 1) * arrive_fps) / 25 {
+            continue;
+        }
         read.extend(reader.frame(
-            start + frame * FRAME_US,
+            super::replay::jittered(start + frame * FRAME_US, frame, jitter_us),
             &grey,
             (0, 0),
             (width, height),
@@ -803,6 +870,27 @@ fn read_frames(smoothing: Smoothing, frames: u64) -> Vec<(u32, Verdict, Vec<f32>
         ));
     }
     read
+}
+
+#[test]
+fn reads_stay_a_second_apart_when_frames_go_missing_or_come_a_little_late() {
+    // 21 of each 25 frames arriving, each a millisecond or so off its grid:
+    // a read is never pushed later by the frame that happened to bring it,
+    // so 10 s of frames give a read each second, every one within a frame
+    // and its jitter of the second grid.
+    let read = read_frames_arriving(Smoothing::default(), 260, 21, 1_000);
+    assert!(read.len() >= 9, "{} reads", read.len());
+    let first = read[0].1.at_us;
+    for (k, (_, verdict, _)) in read.iter().enumerate() {
+        let on_grid = first + k as u64 * WINDOW_US;
+        assert!(
+            verdict.at_us >= on_grid.saturating_sub(2 * FRAME_US)
+                && verdict.at_us <= on_grid + 2 * FRAME_US,
+            "read {k} at {} ms, its grid at {} ms",
+            (verdict.at_us - first) / 1000,
+            (on_grid - first) / 1000
+        );
+    }
 }
 
 #[test]
@@ -1094,13 +1182,23 @@ impl Encoders for Slow {
 /// one to offer with (`None`: the read's own at each offer). How many
 /// offers were taken.
 fn offer_live(asd: &Asd, frames: u64, generation: Option<u64>) -> u64 {
-    let (jpeg, _) = noisy_jpeg(640, 480);
     let face = FaceBox {
         x1: 0.35,
         y1: 0.3,
         x2: 0.6,
         y2: 0.65,
     };
+    offer_live_faces(asd, frames, generation, &[(1, face)])
+}
+
+/// [`offer_live`] with these faces in every frame.
+fn offer_live_faces(
+    asd: &Asd,
+    frames: u64,
+    generation: Option<u64>,
+    faces: &[(u32, FaceBox)],
+) -> u64 {
+    let (jpeg, _) = noisy_jpeg(640, 480);
     let began = Instant::now();
     let start = lamp_ipc::monotonic_us();
     let mut fed = start.saturating_sub(200_000);
@@ -1121,7 +1219,7 @@ fn offer_live(asd: &Asd, frames: u64, generation: Option<u64>) -> u64 {
         taken += u64::from(asd.offer(Job {
             at_us: at,
             jpeg: jpeg.clone(),
-            faces: vec![(1, face)],
+            faces: faces.to_vec(),
             look: frame % 6 == 0,
             look_us: at - (frame % 6) * FRAME_US,
             generation: generation.unwrap_or_else(|| asd.generation()),
@@ -1214,4 +1312,152 @@ fn crops_go_two_seconds_after_their_frame_by_the_clock() {
     std::thread::sleep(Duration::from_micros(RING_US + 2 * IDLE_CHECK_US));
     assert_eq!(asd.held(), 0);
     assert!(asd.sound.lock().unwrap().is_empty());
+}
+
+#[test]
+fn two_near_faces_are_both_read_every_second() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let asd = Asd::start_with(
+        head,
+        Slow {
+            sleep: Duration::from_millis(100),
+            asked: asked.clone(),
+        },
+    )
+    .unwrap();
+    let left = FaceBox {
+        x1: 0.1,
+        y1: 0.3,
+        x2: 0.35,
+        y2: 0.65,
+    };
+    let right = FaceBox {
+        x1: 0.6,
+        y1: 0.3,
+        x2: 0.85,
+        y2: 0.65,
+    };
+    // 4 s of frames with two faces cropped together: their seconds fall due
+    // on the same frame, and both go to the NPU every second.
+    offer_live_faces(&asd, 100, None, &[(1, left), (2, right)]);
+    let frames_ended = lamp_ipc::monotonic_us();
+    std::thread::sleep(Duration::from_millis(600));
+    let counts = asd.counts.lock().unwrap().clone();
+    // Every second due is handed to the NPU's thread, none skipped: read,
+    // or (on a loaded machine) dropped there as grown past 2 s.
+    assert_eq!(counts.asks_skipped, 0, "{counts:?}");
+    assert!(
+        counts.seconds + counts.aged >= 6,
+        "three seconds each: {counts:?}"
+    );
+    assert!(counts.seconds >= 4, "{counts:?}");
+    // Each face has a verdict from the line: its last read, wherever in
+    // the line it fell (a loaded machine may drop the last as aged).
+    let read = |id: u32| {
+        (0..=8u64).any(|k| {
+            asd.verdicts
+                .of(id, frames_ended.saturating_sub(k * 500_000))
+                .is_some()
+        })
+    };
+    assert!(read(1), "the first face read");
+    assert!(read(2), "the second face read");
+}
+
+#[test]
+fn after_more_than_two_seconds_of_frames_each_crop_and_mfcc_goes_by_its_own_age() {
+    let asd = Asd::start_with(
+        see_through_head(),
+        Slow {
+            sleep: Duration::from_millis(0),
+            asked: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        },
+    )
+    .unwrap();
+    // 3 s of a line, then silence: no frame and no sound comes.
+    offer_live(&asd, 75, None);
+    // Checked a few times in the silence that follows: nothing held is
+    // older than 2 s, give or take the crop thread's step.
+    let most = RING_US + IDLE_CHECK_US + 100_000;
+    for _ in 0..6 {
+        std::thread::sleep(Duration::from_millis(150));
+        let now = lamp_ipc::monotonic_us();
+        if let Some(oldest) = asd.oldest_held_us() {
+            assert!(
+                now.saturating_sub(oldest) <= most,
+                "a crop {} ms old",
+                now.saturating_sub(oldest) / 1000
+            );
+        }
+        if let Some(oldest) = asd.sound.lock().unwrap().oldest_us() {
+            assert!(
+                now.saturating_sub(oldest) <= most,
+                "an MFCC {} ms old",
+                now.saturating_sub(oldest) / 1000
+            );
+        }
+    }
+    std::thread::sleep(Duration::from_micros(RING_US + 2 * IDLE_CHECK_US));
+    assert_eq!(asd.held(), 0);
+    assert!(asd.sound.lock().unwrap().is_empty());
+}
+
+/// A stand-in NPU whose `asd_audio` takes a long time, saying when it
+/// began; its `asd_visual` counts its asks.
+struct SlowSound {
+    sleep: Duration,
+    sound_began: Arc<std::sync::atomic::AtomicBool>,
+    visual_asked: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Encoders for SlowSound {
+    fn visual(&mut self, _crops: &[f32]) -> Result<Vec<f32>, Failure> {
+        self.visual_asked
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(vec![0.0; FRAMES * EMBEDDING])
+    }
+
+    fn audio(&mut self, _mfcc: &[f32]) -> Result<Vec<f32>, Failure> {
+        self.sound_began
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        std::thread::sleep(self.sleep);
+        Ok(vec![0.0; FRAMES * EMBEDDING])
+    }
+}
+
+#[test]
+fn a_close_while_a_read_is_at_the_npu_sends_none_of_its_crops_after_it() {
+    use std::sync::atomic::Ordering;
+    let sound_began = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let visual_asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let asd = Asd::start_with(
+        head,
+        SlowSound {
+            sleep: Duration::from_millis(1500),
+            sound_began: sound_began.clone(),
+            visual_asked: visual_asked.clone(),
+        },
+    )
+    .unwrap();
+    // 1.4 s of a line: the first second is read at about 1.2 s, and its
+    // `asd_audio` is still being asked when the frames stop.
+    offer_live(&asd, 35, None);
+    let waited = Instant::now();
+    while !sound_began.load(Ordering::SeqCst) {
+        assert!(waited.elapsed() < Duration::from_secs(3), "no read began");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    asd.clear();
+    // The sound's ask ends after the close: its crops never go to
+    // `asd_visual`, and no verdict is set.
+    std::thread::sleep(Duration::from_millis(2000));
+    assert_eq!(visual_asked.load(Ordering::SeqCst), 0);
+    assert!(asd.verdicts.of(1, lamp_ipc::monotonic_us()).is_none());
+    let counts = asd.counts.lock().unwrap().clone();
+    assert!(counts.cleared >= 1, "{counts:?}");
+    assert_eq!(counts.seconds, 0, "{counts:?}");
 }

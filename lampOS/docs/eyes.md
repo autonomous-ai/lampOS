@@ -4237,23 +4237,30 @@ with the known face's id the eyes keep beside the known file
     and after it, and a box held between two looks moves on the straight line
     from the look's own frame time to the next look's (`asd::between`).
     Columbia_test smooths over the whole track; the lamp has 0.2 s of it.
-  - **The second read:** 25 slots of 40 ms ending at the newest crop; the
-    frame at T pairs with the sound from T to T + 40 ms, as Columbia_test
-    pairs them. A slot with no frame of its own takes the mean of its
-    neighbours (`Ring::second_filled`), at most `MOST_MISSING_FRAMES` (10) of
-    25. The lamp's offset between the camera's capture time and the voice's
-    MFCC time is not measured.
-  - **The read:** each near face once a second (`HOP_US`). A face's last
-    second of crops goes to lamp-npu's `asd_visual`, the same second's 100
-    MFCC frames, which the voice sends the eyes alone on
+  - **The second read:** 25 slots of 40 ms for the second that ends at the
+    newest crop. Slot k holds the frame captured within half a frame (20 ms)
+    of the second's start + k × 40 ms, and pairs with the sound of start +
+    k × 40 ms to start + (k + 1) × 40 ms: the frame at T with the sound from T
+    to T + 40 ms, as Columbia_test pairs them. The slots are centred on the
+    frames' times, so a timestamp off by a millisecond or so never moves a
+    frame to the next slot. A slot with no frame of its own takes the mean of
+    its neighbours (`Ring::second_filled`), at most `MOST_MISSING_FRAMES` (10)
+    of 25. The lamp's offset between the camera's capture time and the
+    voice's MFCC time is not measured.
+  - **The read:** each near face once a second (`HOP_US`), on a fixed grid
+    from its first crop: a read brought by a late frame (dropped ones before
+    it, or its timestamp's jitter) never pushes the later ones later. A face's
+    last second of crops goes to lamp-npu's `asd_visual`, the same second's
+    100 MFCC frames, which the voice sends the eyes alone on
     `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`), to
-    `asd_audio` (asked once for two faces' same second), and the two 25 x 128
-    embeddings to Light-ASD's two GRUs and classifier here on the CPU
-    (`asd::Head`, its weights `asd_head_f32.bin`). A frame read twice (two
-    reads a little less than a second apart) scores the mean of its two
-    reads (`asd::merged`). A lone face every half second was measured (the
-    table) and not kept: no better at the frames that arrive, twice the
-    NPU's time, and lamp-npu takes one `asd_audio` a second.
+    `asd_audio` (asked once for two faces' same second: two faces cropped
+    together fall due on the same frame), and the two 25 x 128 embeddings to
+    Light-ASD's two GRUs and classifier here on the CPU (`asd::Head`, its
+    weights `asd_head_f32.bin`). A frame read twice (two reads a little less
+    than a second apart) scores the mean of its two reads (`asd::merged`). A
+    lone face every half second was measured (the table) and not kept: no
+    better at the frames that arrive, twice the NPU's time, and lamp-npu takes
+    one `asd_audio` a second.
   - **The verdict:** a frame over `ASD_BAR` (0) reads speaking; a read with
     half its frames over it is `yes` (reason `asd`), else `no`, and stands
     1.5 s. It comes 0.2 s after the frames it judges. Without a verdict
@@ -4261,14 +4268,20 @@ with the known face's id the eyes keep beside the known file
     each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
   - **Two threads, neither waited for:** the look loop hands each frame to
     the crop thread (`asd`), a frame it has no room for dropped and counted;
-    the crop thread decodes and crops and hands a due second to the NPU's
-    thread (`asd-npu`) through a queue of one (`ASK_QUEUE`), a second due
-    while that is full skipped and counted. A slow NPU never stops the crops.
-  - **What it keeps:** crops and MFCCs, in memory only, the last 2 s
-    (`RING_US`), and dropped 2 s after the newest frame or sound by the clock,
-    checked every 200 ms even when no frame comes (`IDLE_CHECK_US`). The
-    camera closing, seeing not permitted or the camera failing clears them at
-    once (`Asd::clear`): every frame queued or waiting, every crop, sound and
+    the crop thread decodes and crops and hands each due second to the NPU's
+    thread (`asd-npu`) through a queue of one per face (`ASK_QUEUE`, 2), a
+    second due while that is full skipped and counted. A slow NPU never stops
+    the crops. Before each of its two asks the NPU's thread checks again that
+    no clear came since the second was read and that its oldest crop is not
+    past 2 s (`asd::may_ask`): a close while `asd_audio` is asked sends none
+    of that second's crops to `asd_visual` after it.
+  - **What it keeps:** crops and MFCCs, in memory only. Each goes by its own
+    age once 2 s have passed since it was captured (`RING_US`), whatever came
+    after it: the crop thread checks on every frame and every 200 ms when
+    none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s, and
+    a line's last crops and MFCCs go 2 s after they were taken. The camera
+    closing, seeing not permitted or the camera failing clears them at once
+    (`Asd::clear`): every frame queued or waiting, every crop, sound and
     verdict, and nothing from before is decoded, cropped or asked of lamp-npu
     after it returns.
 
@@ -4310,9 +4323,18 @@ with the known face's id the eyes keep beside the known file
   only taken. Neither the CPU nor dim-room exposure at 25 a second is
   measured on a lamp.
 
+  **The switch's cost against the NPU goal.** The NPU goal (#8964, #9674)
+  is lamp-eyes at 20% of a core or less at the desk, measured with nobody
+  talking: about 17% with #9750's skip. With this switch on, lamp-eyes runs
+  about 32% of a core more while a line is heard, about 49% of a core while
+  someone talks, over that goal's 20%. The goal is met only with nobody
+  talking, or with the switch off. Bringing the read under it needs the
+  decode off the CPU (the A733's video engine, not used yet).
+
   Host tests (`asd::tests`, `npu::asd::tests`; among them a 300 ms NPU that
-  drops no frame, a camera close that leaves nothing, and the clock's 2 s);
-  not run on a lamp.
+  drops no frame, two faces both read every second, a camera close while a
+  read is at the NPU, a timestamp's jitter that keeps each frame in its slot,
+  and crops and MFCCs gone 2 s after they were taken); not run on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a

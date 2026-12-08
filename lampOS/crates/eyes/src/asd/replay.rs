@@ -120,6 +120,43 @@ fn read_mfcc(path: &Path) -> Result<(u64, Vec<[f32; MFCC]>), String> {
     Ok((start, frames))
 }
 
+/// `at_us` moved by a fixed pseudo-random amount in `[-jitter_us,
+/// jitter_us]`, the same for the same frame index on every run.
+pub fn jittered(at_us: u64, index: u64, jitter_us: u64) -> u64 {
+    if jitter_us == 0 {
+        return at_us;
+    }
+    // SplitMix64 of the frame's index.
+    let mut z = index.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    let span = 2 * jitter_us + 1;
+    (at_us + z % span).saturating_sub(jitter_us)
+}
+
+/// How the frames reach the read: as the lamp's camera gives them.
+#[derive(Clone, Copy, Debug)]
+pub struct Arrival {
+    /// libjpeg-turbo's grey of the faces' region (`false`: zune-jpeg's whole
+    /// frame).
+    pub region: bool,
+    /// Of each 25 frames, how many arrive, evenly spread (`--arrive-fps`).
+    pub arrive_fps: u64,
+    /// Each frame's timestamp moved up to this either way (`--jitter-us`).
+    pub jitter_us: u64,
+}
+
+impl Default for Arrival {
+    fn default() -> Self {
+        Self {
+            region: true,
+            arrive_fps: 25,
+            jitter_us: 0,
+        }
+    }
+}
+
 /// What a replay did.
 #[derive(Debug, Default)]
 pub struct Summary {
@@ -141,9 +178,13 @@ pub fn replay<E: Encoders>(
     head: Head,
     encoders: E,
     smoothing: Smoothing,
-    region: bool,
-    arrive_fps: u64,
+    arrival: Arrival,
 ) -> Result<Summary, String> {
+    let Arrival {
+        region,
+        arrive_fps,
+        jitter_us,
+    } = arrival;
     let (mfcc_start, mfcc) = read_mfcc(&dir.join("mfcc.f32"))?;
     let faces = BufReader::new(
         fs::File::open(dir.join("faces.jsonl")).map_err(|error| format!("faces.jsonl: {error}"))?,
@@ -273,8 +314,11 @@ pub fn replay<E: Encoders>(
         summary.decode_crop_us += began.elapsed().as_micros() as u64;
         let began = std::time::Instant::now();
         let near = super::to_pixels(&shares, decoded.frame.0, decoded.frame.1);
+        // A camera's timestamps are not exactly 40 ms apart: each frame's
+        // moved by up to `jitter_us` either way (`--jitter-us`).
+        let stamped = jittered(at_us, index, jitter_us);
         for (id, verdict, scores) in reader.frame(
-            at_us,
+            stamped,
             &picture,
             decoded.origin,
             decoded.frame,
@@ -305,10 +349,9 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut rest = args.iter();
     let (mut dir, mut visual, mut audio, mut head, mut out) = (None, None, None, None, None);
     let mut smoothing = Smoothing::default();
-    // As the lamp: libjpeg-turbo's grey of the faces' region.
-    let mut region = true;
-    // All 25 a second arrive unless told otherwise.
-    let mut arrive_fps = 25u64;
+    // As the lamp: libjpeg-turbo's grey of the faces' region; all 25 a
+    // second arrive, exactly 40 ms apart, unless told otherwise.
+    let mut arrival = Arrival::default();
     let number = |flag: &str, value: &str| {
         value
             .parse::<u64>()
@@ -332,9 +375,10 @@ pub fn main(args: &[String]) -> Result<(), String> {
             }
             "--hop-ms" => smoothing.hop_us = number(flag, value)? * 1000,
             "--every" => smoothing.every = number(flag, value)?.max(1) as usize,
-            "--arrive-fps" => arrive_fps = number(flag, value)?.clamp(1, 25),
+            "--arrive-fps" => arrival.arrive_fps = number(flag, value)?.clamp(1, 25),
+            "--jitter-us" => arrival.jitter_us = number(flag, value)?.min(super::FRAME_US / 2),
             "--region" => {
-                region = match value.as_str() {
+                arrival.region = match value.as_str() {
                     "on" => true,
                     "off" => false,
                     other => return Err(format!("--region takes on or off, not {other}")),
@@ -357,8 +401,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
         head,
         encoders,
         smoothing,
-        region,
-        arrive_fps,
+        arrival,
     )?;
     let per = |us: u64, n: u64| {
         if n > 0 {
