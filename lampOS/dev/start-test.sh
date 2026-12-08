@@ -21,4 +21,8 @@ began=$(date +%s)
 timeout 120 env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh "$lamp" | tee /tmp/start.log
 took=$(($(date +%s) - began))
 grep -q '^it nodded\.' /tmp/start.log
+# Run as a file from a clone, with no wheel named, it installs the clone's own kit.
+cp -r /repo/lampOS/dev /tmp/clone
+sh /tmp/clone/start.sh "$lamp" >/tmp/clone.log 2>&1 || { cat /tmp/clone.log; exit 1; }
+grep -q '^kit .* from this checkout$' /tmp/clone.log && grep -q '^it nodded\.' /tmp/clone.log || { cat /tmp/clone.log; exit 1; }
 echo "start.sh to a nod: ${took} s (limit 120)"

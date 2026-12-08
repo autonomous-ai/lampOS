@@ -15,6 +15,9 @@ name from its label in place of `lamp-1a2b`. It installs the kit and your lamp n
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
+With a clone of this repository, run `sh lampOS/dev/start.sh lamp-1a2b` in it instead: it installs
+the clone's kit, not the last release.
+
 A lamp put to sleep won't nod: tap its head first.
 
 **Or step by step.**
