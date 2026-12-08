@@ -7,7 +7,7 @@
 //! dropped by its answer on `policy/decisions`, `by` `jev`. A kept move is
 //! asked of the body as one gesture at idle on its mood socket.
 use crate::carry;
-use crate::rules::{ASLEEP_FRESH_US, Drop, Judge, Verdict};
+use crate::rules::{ASLEEP_FRESH_US, Drop, Judge, Situation, Verdict};
 use crate::situation::{TOPICS, Watcher};
 use lamp_bus::{Bus, Message, Publisher, Subscriber};
 use lamp_msgs::{
@@ -35,6 +35,10 @@ pub const BODY_SOCKET: &str = "/run/lampos-body/mood.sock";
 
 /// How long one pass waits for a proposal before reading the lamp again.
 const PASS: Duration = Duration::from_millis(100);
+
+/// Extra observation at a proposal: never wait for a renewal or drain forever.
+const PROPOSAL_OBSERVE: Duration = Duration::from_millis(10);
+const PROPOSAL_MESSAGES: usize = 64;
 
 /// How it runs.
 #[derive(Clone, Debug)]
@@ -95,6 +99,18 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    serve_on(config, stop, bus, lamp_ipc::monotonic_us, || {})
+}
+
+// The production loop with its bus and clock supplied. Tests place a message
+// after the loop-head state drain, at the point where the proposal wait begins.
+fn serve_on(
+    config: Config,
+    stop: Arc<AtomicBool>,
+    bus: Bus,
+    now: impl Fn() -> u64,
+    mut before_proposal: impl FnMut(),
+) -> io::Result<Report> {
     let clock_id = boot_clock(config.clock_id.as_deref())?;
     let body = config
         .body_socket
@@ -118,12 +134,11 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
     let mut answers = bus.subscribe(Decision::TOPIC, "addons")?;
     // The say put to the policy, while it waits for an answer.
     let mut asked: Option<AddonProposal> = None;
-    let mut watcher =
-        Watcher::new(lamp_ipc::monotonic_us(), config.mute_grace_us).on_clock(&clock_id);
+    let mut watcher = Watcher::new(now(), config.mute_grace_us).on_clock(&clock_id);
     // What was there before it started: the kept values of each topic.
     for topic in TOPICS {
         if let Ok(Some(message)) = bus.latest(topic) {
-            take(&mut watcher, &message, lamp_ipc::monotonic_us());
+            take(&mut watcher, &message, now());
         }
     }
     let mut judge = config.say_quiet.map_or_else(Judge::default, |quiet| {
@@ -144,7 +159,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
     {
         for subscriber in &mut lamp {
             while let Some(message) = subscriber.recv(Duration::ZERO)? {
-                take(&mut watcher, &message, lamp_ipc::monotonic_us());
+                take(&mut watcher, &message, now());
             }
         }
         while let Some(message) = answers.recv(Duration::ZERO)? {
@@ -159,7 +174,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
             {
                 continue;
             }
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = now();
             if let Some(verdict) = judge.answered(
                 pending,
                 answer.choice == "say_now",
@@ -187,7 +202,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
                 asked = None;
             }
         }
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = now();
         if let Some((proposal, drop)) = judge.lapsed(now_us)
             && let Some(pending) = asked.take_if(|pending| pending.proposal == proposal)
         {
@@ -201,10 +216,10 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
                 now_us,
             );
         }
+        before_proposal();
         let Some(message) = proposals.recv(PASS)? else {
             continue;
         };
-        let now_us = lamp_ipc::monotonic_us();
         let proposal: AddonProposal = match message.parse() {
             Ok(proposal) => proposal,
             Err(error) => {
@@ -221,8 +236,14 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
             report.dropped += 1;
             continue;
         }
+        let (situation, now_us) = proposal_situation(
+            &mut lamp,
+            &mut watcher,
+            &now,
+            Instant::now() + PROPOSAL_OBSERVE,
+            PROPOSAL_MESSAGES,
+        )?;
         let age_us = now_us.saturating_sub(message.header.at_us);
-        let situation = watcher.situation(now_us);
         let verdict = judge.judge(&proposal, age_us, &situation, now_us);
         if verdict == Verdict::Ask {
             let ask = AddonAsk {
@@ -276,6 +297,49 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
         write(&mut decisions, &proposal, verdict, "rule", &why, now_us);
     }
     Ok(report)
+}
+
+/// Observe state that arrived during the proposal wait, using Bus admission
+/// (including expiry), never an unconditional latest read. The deadline also
+/// bounds rejected traffic inside recv; the count bounds accepted messages.
+/// An incomplete observation cannot authorize an act from a cached permit.
+/// These are cooperative bounds: a syscall or descheduling can overrun them.
+fn proposal_situation(
+    lamp: &mut [Subscriber],
+    watcher: &mut Watcher,
+    now: impl Fn() -> u64,
+    deadline: Instant,
+    mut messages_left: usize,
+) -> io::Result<(Situation, u64)> {
+    let mut complete = true;
+    'topics: for subscriber in lamp {
+        loop {
+            if messages_left == 0 || Instant::now() >= deadline {
+                complete = false;
+                break 'topics;
+            }
+            let message = subscriber.recv_with_deadline(Duration::ZERO, deadline)?;
+            let Some(message) = message else {
+                if Instant::now() >= deadline {
+                    complete = false;
+                    break 'topics;
+                }
+                break;
+            };
+            messages_left -= 1;
+            // A consumed closure must survive even if processing it crosses
+            // the deadline. The next check still refuses this proposal.
+            take(watcher, &message, now());
+        }
+    }
+    // Include observation time in both freshness and the proposal's age.
+    let now_us = now();
+    let mut situation = watcher.situation(now_us);
+    if !complete {
+        situation.privacy_closed = None;
+        eprintln!("lamp-addons: proposal state observation incomplete; privacy not known");
+    }
+    Ok((situation, now_us))
 }
 
 /// One verdict said on `addon/decision`, `by` the rules or the policy.
@@ -461,3 +525,11 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "proposal_observation_tests.rs"]
+mod proposal_observation_tests;
+
+#[cfg(test)]
+#[path = "proposal_bounds_tests.rs"]
+mod proposal_bounds_tests;

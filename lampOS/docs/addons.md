@@ -230,6 +230,29 @@ No light request may arrive during that observation: the decision must
 follow the light it acknowledges. Host timings and controls are recorded in
 [the grace verification](verification/addons-judge-grace-20261021/README.md).
 
+After receiving and validating a proposal, the judge observes pending lamp
+state again before computing the proposal's age and verdict. This closes the
+ordering gap where state arrived during its up-to-100 ms proposal wait. The
+extra observation uses Bus admission with zero socket wait, a shared 10 ms
+monotonic deadline (including discarded traffic), and at most 64 accepted
+messages across all state topics. It does not wait for a privacy renewal. If
+it cannot finish within either bound, this proposal treats privacy as unknown
+and fails closed; consumed state remains available to the next pass. The
+bounds are cooperative: filesystem calls and host scheduling can overrun them.
+Observation time counts toward the proposal's original validity and every
+reading's freshness. Privacy TTLs and the judge's 1 s cache freshness are
+unchanged; this path does not read an expired retained value as permission.
+The separate startup retained-value path is unchanged (#9864).
+
+The deterministic `proposal_observation_tests` run the real serve loop with
+an injected clock and a message inserted after the loop-head drain. They
+cover fresh permits replacing unknown and stale caches, a queued close
+superseding a cached permit, and absent or expired permits staying closed.
+They send one proposal without sleeping or retrying. `proposal_bounds_tests`
+cover exhausted observation bounds and freshness after observation. These
+controlled schedules demonstrate the ordering gap and its repair; they do
+not establish which schedule caused the failed ARM64 attempt in #9748.
+
 The policy process test retains the answer variant, any available decision and
 the judge journal in its failure output. Its 5 s ask and 6 s decision bounds
 and verdict assertions stay unchanged. A host pass does not explain the
