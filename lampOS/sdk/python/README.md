@@ -900,7 +900,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp app status [ID]` | your apps, or one: `review_status` (`pending`, `approved`, `rejected`), the reviewer's note, visibility (`unlisted`, `public`), whether going public was asked |
 | `lamp app request-public ID` | asks for an approved app to go public; staff decide |
 | `lamp app studio [--port N] [--no-open]` | the publishing page, on 127.0.0.1 only; `--port` (any free one), `--no-open` prints its address without opening a browser |
-| `lamp app run FOLDER\|TAR` | the app run on this computer against a fake lamp with the manifest's grants: what it asks is printed, a typed line holding one of its triggers or phrases is told to it. Only the standard library, `lampos` and `websockets` can be imported, as nothing is `pip install`ed on the lamp. No sandbox; Linux and macOS |
+| `lamp app run FOLDER\|TAR` | the app run on this computer against a fake lamp with the manifest's grants: what it asks is printed, a typed line holding one of its triggers or phrases is told to it, and a line `TOPIC {json}` or `EVENT {json}` (`room/presence {"someone": true}`) is sent to it as a sense. Only the standard library, `lampos` and `websockets` can be imported, as nothing is `pip install`ed on the lamp. No sandbox; Linux and macOS |
 | `lamp app push FOLDER\|TAR [LAMP_ID]` | an app of your own, its folder (packed here) or its tar, unsigned: checked as `lamp app check` does, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |
 | `lamp app remove NAME [LAMP_ID]` | takes one of them off the lamp |

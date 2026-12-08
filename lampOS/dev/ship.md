@@ -36,7 +36,8 @@ lamp, `lamp-skill.json` means your `app.json` as it was packed: fix `app.json` a
 **Programs and apps.** A program runs on your computer and uses the kit (`import lamp`). An app
 runs on the lamp, which has `lampos` and not the kit: write `import lampos.ros as lamp`, then
 `lamp.connect_app()`, and name `bus` in `grants`. `check` warns about an import the lamp does not
-have and a call whose grant you did not name.
+have, a call whose grant you did not name, and a topic or service the lamp gives no app: an app
+hears less than a program does (no `ears/level`, for one).
 
 **What `check` does not check.** It reads the package as the Store does. A Python file it cannot
 parse is a warning; it does not judge what your code does (an `os.system` call passes; on the lamp

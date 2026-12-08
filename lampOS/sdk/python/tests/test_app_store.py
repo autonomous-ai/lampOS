@@ -598,6 +598,38 @@ def test_check_warns_of_what_will_fail_on_the_lamp_by_reading_the_code(tmp_path)
     ]
 
 
+def test_check_warns_of_a_lampos_ros_call_the_lamp_will_not_answer(tmp_path):
+    folder = tmp_path / "my-app"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "my_app.py").write_text(
+        "from lampos import ros as bot\nbot.connect_app()\n"
+        'bot.listen("ears/level")\nbot.hear()\nbot.deploy()\nbot.latest("room/presence")\n'
+        'bot.think_fast("x")\nbot.publish("app/mine", {})\nbot.listen("demo/x")\n'
+    )
+    (folder / "app.json").write_text(json.dumps({"title": "My app", "version": "1.0.0", "min_build": 15672,
+        "runtime": {"name": "python3", "entry": "my_app"}, "grants": ["bus"], "triggers": []}))
+    report = apps.check(folder)
+    assert report.ok
+    expected = [
+        "line 3: the lamp gives an app no topic 'ears/level'",
+        "line 4: lampos.ros has no `hear`",
+        "line 5: `deploy` does not work from an app",
+        'line 6: `lamp.latest("room/presence")` needs the \'look\' grant',
+        "line 7: `lamp.think_fast` needs the lamp's agent",
+    ]
+    assert len(report.warnings) == len(expected), report.warnings
+    for warning, start in zip(report.warnings, expected):
+        assert warning.startswith(f"src/my_app.py: {start}"), warning
+
+
+def test_the_checks_lists_are_the_sdks_own():
+    from lampos import ros, testing
+
+    assert apps._APP_TOPICS == testing.ROS_TOPIC_GRANTS
+    assert apps._APP_SERVICES == testing.ROS_SERVICE_GRANTS
+    assert apps._ROS_NAMES == set(ros.__all__)
+
+
 def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(tmp_path):
     folder = tmp_path / "my-app"
     (folder / "src").mkdir(parents=True)

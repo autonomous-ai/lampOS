@@ -383,8 +383,27 @@ _CALL_GRANTS = {
     "camera_snapshot": ("camera",), "camera_stream": ("camera",), "microphone_stream": ("microphone",),
     "speaker_stream": ("speaker",), "notes_set": ("notes",), "notes_get": ("notes",), "notes_delete": ("notes",),
     "notes_list": ("notes",), "listen_for": ("hear",), "remember": ("remember",),
+    "think_fast": ("agent",), "think_slow": ("agent",), "agent_task": ("agent",),
 }
-_SERVICE_GRANTS = {"voice/say": ("speak",), "body/mood": ("body",), "body/gaze": ("body",)}
+# What the lamp gives an app over `lampos.ros` (crates/control/ros-allow.toml), each with the grant it needs past `bus`.
+_APP_TOPICS = {
+    "room/presence": "look", "room/stood_up": "look", "light/state": "", "light/drawn": "",
+    "body/joint_states": "body", "body/limits": "body", "body/gesture": "body", "air/state": "air",
+    "ears/sudden": "sound", "expression/state": "", "lamp/state": "", "think/slow/events": "agent",
+    "camera/jpeg": "camera",
+}
+_APP_SERVICES = {
+    "voice/say": "speak", "body/mood": "body", "body/gaze": "body", "think/slow": "agent",
+    "think/fast": "agent", "light/request": "light",
+}
+# `lampos.ros`'s own names, and those of them an app cannot use.
+_ROS_NAMES = frozenset((
+    "COLOURS DEFAULT_PORT GESTURES Glow MOVE_JOINTS Lamp LampError Listener NotConnected ServiceError SlowAnswer "
+    "SlowTask Subscription Timeout UnknownService UnknownTopic __version__ apps call close connect connect_app "
+    "deploy deployed features flush gesture latest light listen logs move move_counts publish remove_app run say "
+    "services start_app stop_app subscribe think_fast think_slow thumbnail topics"
+).split())
+_NOT_FOR_APPS = frozenset("apps deploy logs remove_app start_app stop_app".split())
 _ON_THE_LAMP = ("lampos", "websockets")  # beside Python's own library, all the lamp keeps for an app
 
 
@@ -407,7 +426,7 @@ def _code_warnings(manifest: dict[str, Any], files: dict[str, bytes]) -> list[st
     for path, data in sources.items():
         try:
             tree = ast.parse(data)
-            nodes = list(ast.walk(tree))
+            nodes = sorted(ast.walk(tree), key=lambda node: getattr(node, "lineno", 0))  # warnings in line order
         except (SyntaxError, ValueError, RecursionError):
             continue  # said already: this Python cannot read it
         optional: set[int] = set()  # imports the code is ready to find missing
@@ -417,7 +436,18 @@ def _code_warnings(manifest: dict[str, Any], files: dict[str, bytes]) -> list[st
                 for h in node.handlers
             ):
                 optional.update(id(inner) for part in node.body for inner in ast.walk(part))
+        ros: set[str] = set()  # what this file calls `lampos.ros`
         for node in nodes:
+            if isinstance(node, ast.Import):
+                ros.update(a.asname for a in node.names if a.name == "lampos.ros" and a.asname)
+            elif isinstance(node, ast.ImportFrom) and node.module == "lampos" and not node.level:
+                ros.update(a.asname or a.name for a in node.names if a.name == "ros")
+        for node in nodes:
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ros:
+                if node.attr not in _ROS_NAMES:
+                    warn(f"ros {node.attr}", path, node, f"lampos.ros has no `{node.attr}`")
+                elif node.attr in _NOT_FOR_APPS:
+                    warn(f"ros {node.attr}", path, node, f"`{node.attr}` does not work from an app on the lamp")
             if isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and not node.level:
@@ -438,15 +468,21 @@ def _code_warnings(manifest: dict[str, Any], files: dict[str, bytes]) -> list[st
                     warn(f"import {top}", path, node, f"imports `{top}`, which is neither Python's own, lampos nor websockets: nothing is "
                          "pip installed for an app, so put pure Python it needs in src/")
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "lamp"):
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id in ros | {"lamp"}):
                 continue
             what = node.func.attr
             needs = _CALL_GRANTS.get(what, ())
             first = node.args[0] if node.args else None
-            if what == "call" and isinstance(first, ast.Constant) and isinstance(first.value, str):
-                what, needs = f'call("{first.value}")', _SERVICE_GRANTS.get(first.value, ())
+            named = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
+            if named is not None and (what == "call" or (node.func.value.id in ros and what in ("listen", "subscribe", "latest"))):
+                kind, given = ("service", _APP_SERVICES) if what == "call" else ("topic", _APP_TOPICS)
+                if node.func.value.id in ros and named not in given and not named.startswith(("app/", "demo/")):
+                    warn(f"{kind} {named}", path, node, f"the lamp gives an app no {kind} '{named}', so nothing will come of it: it has {', '.join(sorted(given))}")
+                what, needs = f'{what}("{named}")', (given[named],) if given.get(named) else ()
             for grant in needs:
-                if grant not in held:
+                if grant == "agent":
+                    warn("grant agent", path, node, f"`lamp.{what}` needs the lamp's agent, which no app can have")
+                elif grant not in held:
                     warn(f"grant {grant}", path, node, f"`lamp.{what}` needs the '{grant}' grant, and {MANIFEST} does not name it: the lamp will refuse it")
     return said
 

@@ -141,5 +141,6 @@ if __name__ == "__main__":
 ```
 
 `lm app check loud-app` reads it, and `lm app pack loud-app` packs it. With the
-[SDK](../sdk/python/README.md#install), `lamp app run loud-app` starts it here (it can't be sent a
-sound there yet) and `lamp app push loud-app` runs it on your lamp: [can I ship it?](ship.md)
+[SDK](../sdk/python/README.md#install), `lamp app run loud-app` starts it here, where a typed line
+`ears/sudden {"peak_db": -20, "floor_db": -60}` is a sound it hears, and `lamp app push loud-app`
+runs it on your lamp: [can I ship it?](ship.md)

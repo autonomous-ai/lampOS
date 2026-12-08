@@ -32,6 +32,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -217,7 +218,10 @@ runpy.run_module(entry, run_name="__main__", alter_sys=True)
 
 _APP_RUN_LIMITS = """this runs on this computer against the fake lamp. Not as on the lamp:
   no sandbox: it runs as you, with no memory limit, and the network is open even with "net": false
-  the fake lamp sees and hears nothing on its own; type a line and press Enter to say it to the app
+  the fake lamp sees and hears nothing on its own. Type a line and press Enter:
+    good night lamp                    a phrase, told if it is one of the app's
+    room/presence {"someone": true}    a message on a topic (an app with the bus grant)
+    person.arrived {"count": 1}        an event (an app that subscribed to it)
   this computer's Python version, not the lamp's
   imports: the standard library, lampos and websockets only (nothing pip-installed)"""
 
@@ -306,6 +310,34 @@ async def _app_run(args) -> int:
     return code if code >= 0 else 1
 
 
+# A typed line that is a sense, not speech: a topic or an event's name, then its fields as a JSON object.
+_SENSE = re.compile(r"^([a-z_]+(?:[./][a-z_]+)+|hand)\s+(\{.*)$")
+
+
+async def _tell_sense(fake, name: str, text: str) -> None:
+    from .app import _APP_TOPICS
+
+    try:
+        fields = json.loads(text)
+    except ValueError as error:
+        _say(f"{name}: not JSON: {error}")
+        return
+    if not isinstance(fields, dict):
+        _say(f"{name}: its fields are one JSON object")
+    elif "/" not in name:
+        await fake.emit(name, **fields)
+        _say(f"told {name}, to what subscribed to it")
+    elif fake.ros_bridge is None:
+        _say(f"{name}: only an app with the bus grant hears topics")
+    elif name not in _APP_TOPICS and not name.startswith(("app/", "demo/")):
+        _say(f"the lamp gives an app no topic '{name}': it has {', '.join(sorted(_APP_TOPICS))}")
+    elif (grant := _APP_TOPICS.get(name)) and grant not in fake.app_grants:
+        _say(f"{name}: the app cannot hear it without the '{grant}' grant")
+    else:
+        fake.ros_bridge.emit(name, fields, keep=name in fake.ros_bridge.kept)
+        _say(f"sent {name}")
+
+
 async def _app_attend(fake, process, triggers: list[str]) -> int:
     """While the app runs: print what it asks the lamp, and tell it each typed line that names one of its phrases."""
     lines: asyncio.Queue = asyncio.Queue()
@@ -328,7 +360,11 @@ async def _app_attend(fake, process, triggers: list[str]) -> int:
         if done:
             return ended.result()
         while not lines.empty():
-            said = f" {lines.get_nowait().casefold()} "
+            line = lines.get_nowait()
+            if sense := _SENSE.match(line):
+                await _tell_sense(fake, *sense.groups())
+                continue
+            said = f" {line.casefold()} "
             heard = False
             for trigger in triggers:
                 if f" {trigger.casefold()} " in said:

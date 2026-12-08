@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.81 · not released yet
+
+- `lm app check` warns about a `lampos.ros` name that is not there, and a topic or service the lamp gives no app
+  (`ears/level` is one: an app cannot hear it).
+
 ## 0.1.80 · not released yet
 
 - `lm mcp --try TOOL JSON`: call one MCP tool yourself and read its answer, with no agent.

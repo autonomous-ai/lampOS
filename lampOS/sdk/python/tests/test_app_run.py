@@ -106,6 +106,61 @@ def test_a_ros_style_apps_service_calls_are_printed_too(tmp_path):
     assert 'lamp: asked publish light/request {"light": ' in ran.stderr
 
 
+SENSES = """
+import time
+import lampos.ros as lamp
+
+lamp.connect_app()
+with lamp.listen("room/presence") as messages:
+    print("ready", flush=True)
+    for message in messages:
+        if message.get("typed"):
+            print("saw someone", message["someone"], flush=True)
+            break
+"""
+
+
+def test_a_typed_topic_line_reaches_a_ros_style_app(tmp_path):
+    app = folder(tmp_path, SENSES, grants=["bus", "look"])
+    process = subprocess.Popen([sys.executable, "-m", "lampos.cli", "app", "run", str(app)],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert process.stdout.readline().strip() == "ready"
+        out, err = process.communicate('ears/level {"level_db": -20}\nroom/presence {"someone": true, "typed": true}\n', timeout=60)
+    finally:
+        process.kill()
+    assert "saw someone True" in out
+    assert "the lamp gives an app no topic 'ears/level'" in err
+    assert process.returncode == 0
+
+
+HEARS = """
+import asyncio
+from lampos import Lamp
+
+async def main():
+    async with await Lamp.connect_app() as lamp:
+        got = asyncio.Event()
+        lamp.on("person.arrived", lambda event: (print("arrived", event["count"]), got.set()))
+        await lamp.subscribe(["person.arrived"])
+        print("ready")
+        await got.wait()
+
+asyncio.run(main())
+"""
+
+
+def test_a_typed_event_line_reaches_an_app_that_subscribed(tmp_path):
+    process = subprocess.Popen([sys.executable, "-m", "lampos.cli", "app", "run", str(folder(tmp_path, HEARS, grants=["look"]))],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        assert process.stdout.readline().strip() == "ready"
+        out, _ = process.communicate('person.arrived {"count": 2}\n', timeout=60)
+    finally:
+        process.kill()
+    assert "arrived 2" in out
+
+
 def test_a_package_the_check_refuses_is_not_run(tmp_path):
     ran = lamp("app", "run", str(folder(tmp_path, SPEAKS, grants=["agent"])), input="")
     assert ran.returncode == 1
