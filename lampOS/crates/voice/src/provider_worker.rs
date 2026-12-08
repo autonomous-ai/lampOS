@@ -1122,6 +1122,22 @@ pub struct SearchCall {
     pub args: serde_json::Value,
 }
 
+/// Device monotonic microseconds on an explicitly instrumented second-route turn.
+/// POST timing is the first poll of the HTTP client, before any network receipt.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderStageClocks {
+    pub http_posts: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stt_final_ready_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_poll_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub success_headers_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_text_delta_us: Option<u64>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProviderOutput {
@@ -1357,6 +1373,8 @@ pub enum ProviderOutput {
         chat_ms: Option<u64>,
         /// The answer's first audio was sent.
         audio_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        provider_clocks: Option<ProviderStageClocks>,
     },
     /// With `LAMP_SECOND_UNFINISHED_WAIT=on`, the second route only, while
     /// `request`'s line is still heard: its words so far now end on an

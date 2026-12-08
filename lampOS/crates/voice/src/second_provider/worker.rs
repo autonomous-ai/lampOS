@@ -5875,6 +5875,9 @@ pub fn serve(
         );
     }
     engine = engine
+        .measuring_provider_stages(
+            std::env::var(crate::second_provider::STAGE_CLOCKS_ENVIRONMENT).as_deref() == Ok("on"),
+        )
         .trying_the_chat_twice(second_try.then_some(crate::second_provider::SECOND_TRY_AFTER));
     // A line lost on the network is asked once more when a service host
     // answers again, the link's own check (`LAMP_RESEND_LOST_LINE=on`; the
