@@ -400,15 +400,12 @@ PATH. Add `"--allow-actions"` to `args` for what the table below says it adds.
 }
 ```
 
-No agent to try it with? Send it three lines yourself (on a lamp or `lm sim`, with `LAMP` set); the
-last answer says `spoken`:
+No agent to try it with? Call a tool yourself, on a lamp or `lm sim`, with `LAMP` set (kit
+0.1.80). With no tool named it lists them:
 
 ```sh
-printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"me","version":"1"}}}' \
-  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"voice_say","arguments":{"text":"Hello"}}}' \
-  | lm mcp --allow-actions
+lm mcp --try --allow-actions
+lm mcp --try voice_say '{"text": "Hello"}' --allow-actions    # "outcome": "spoken"
 ```
 
 With no flag the agent can only look: `lamp_topics`, `lamp_describe`, `lamp_read`,

@@ -230,6 +230,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     _lamp_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
+    mcp.add_argument("--try", dest="try_words", nargs="*", metavar="TOOL [JSON]",
+                     help="no agent: call one tool yourself and read its answer (no tool: list them)")
     ros2 = command("ros2", _ros2, "your lamp's topics and services in ROS 2 on this computer, until Ctrl-C (needs ROS)")
     _lamp_argument(ros2)
     ros2.add_argument("--lan", action="store_true",
@@ -1071,6 +1073,9 @@ def _mcp(args: argparse.Namespace) -> int:
 
     target = _target(args)
     client._url(target, client.DEFAULT_PORT)  # a name that is none fails here, not at the first call
+    if args.try_words is not None:
+        return mcp_server.try_once(target, args.try_words, actions=args.allow_actions,
+                                   private=args.allow_private, as_json=bool(args.json))
     mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
     return 0
 
