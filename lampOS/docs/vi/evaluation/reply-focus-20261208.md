@@ -126,3 +126,68 @@ Bản sửa vẫn là nháp: chưa giải quyết giảm độ đúng và vượ
 đều đạt; chúng không chứng minh chất lượng câu trả lời. Chưa có kết quả kiểm định,
 hai đèn, âm thanh hay sở thích con người. Fast A/B niêm phong của #9711 vẫn dùng
 byte ứng viên ban đầu; thử nghiệm này không thay đổi lượt chạy đó.
+
+## Bản sửa về căn cứ: đóng băng trước khi thu
+
+Theo yêu cầu lúc 17:10 của người giữ đèn, bản tiếp theo giữ ngày, nơi và quan hệ
+trong đoạn văn, nói rõ khi thiếu dữ kiện thay vì điền bằng một dữ kiện liên quan.
+Lời hướng dẫn giảm từ 1.704 xuống 1.588 byte. Đây là quy tắc chung, không chứa tên
+hay đáp án riêng của ca thử.
+
+Quy trình v5 giữ baseline, binary worker, 30 yêu cầu, lần thử đầu, thứ tự xen kẽ
+nhánh chạy tuần tự và người chấm ẩn nhãn. Mục tiêu: đúng ít nhất 22/30 ở cách tính
+văn bản đã kiểm tra, hết cả hai lỗi khẳng định thiếu căn cứ của v4, trung vị đến
+văn bản đầu tăng không quá 10%; báo cả nhóm kết thúc bình thường và nhóm văn bản
+hoàn chỉnh, không chọn nhóm có lợi hơn. Giữ mọi thử nghiệm cũ. Build cục bộ dùng
+LampSSD và xong trước khi thu; Mac dùng chung và mô hình từ xa vẫn là yếu tố không
+kiểm soát. Bằng chứng được giữ ở `/tmp/third-9695-development-v5`.
+
+## Kết quả bản sửa về căn cứ: đạt mục tiêu phát triển được giao
+
+Hai người chấm độc lập niêm phong đủ 60 câu và 30 cặp; mọi trường nhận biết nguồn
+đều là boolean và không ai biết nguồn. Mã gói chuẩn:
+`7e2b25ee6236f2840ec90dadf469440cbd4d09e0ad6a3ea5a2d08ff40cfc3d68`.
+Mã hai bản chấm:
+`db268eaf41810c4341f14642820d048f17a45a1f994614e8fbe6dc538e33f9ff`
+và `f9ebbe478441172163c06c0e448fa1ff39a40c8007711bf6f393d758a5ee86c7`.
+
+| Chỉ số | Lời hướng dẫn #9711 | Ứng viên về căn cứ |
+|---|---:|---:|
+| Tốt, tính mọi kết quả | 16/30 | 19/30 |
+| Đúng, tính mọi kết quả | 21/30 | 21/30 |
+| Tốt, chỉ xét văn bản hoàn chỉnh | 18/30 | 20/30 |
+| Đúng, chỉ xét văn bản hoàn chỉnh | 23/30 | 22/30 |
+| Độ dài phù hợp, chỉ xét văn bản | 24/30 | 26/30 |
+| Đúng tính cách, chỉ xét văn bản | 27/30 | 28/30 |
+| Cả hai người chấm thích hơn, cặp văn bản đầy đủ | 4/30 | 10/30 |
+| Worker kết thúc bình thường | 28/30 | 29/30 |
+| Văn bản hoàn chỉnh nhưng cleanup cưỡng chế | 2/30 | 1/30 |
+| Trung vị đến văn bản đầu, lần kết thúc bình thường | 1.384,5 ms | 1.291 ms |
+| P90 đến văn bản đầu, cùng nhóm | 1.913,6 ms | 1.619,8 ms |
+| Trung vị đến văn bản đầu, văn bản hoàn chỉnh | 1.401 ms | 1.277,5 ms |
+| P90 đến văn bản đầu, văn bản hoàn chỉnh | 2.559,2 ms | 1.617,9 ms |
+| Trung vị hoàn tất lượt, văn bản hoàn chỉnh | 2.587 ms | 2.708 ms |
+| Trung vị số từ, văn bản hoàn chỉnh | 19 | 19,5 |
+
+Ứng viên đạt mức đúng 22/30 được giao. Cả hai người chấm chấp nhận phân biệt
+trước/sau cuộc chinh phục ở uncertainty-043 và không bịa quan hệ sa mạc/bờ biển
+ở uncertainty-050. Lượt này không còn hai lỗi thiếu căn cứ của v4. Trung vị đến
+văn bản đầu giảm 6,8% trên lần kết thúc bình thường và 8,8% trên mọi văn bản đã
+kiểm tra; cả hai đạt giới hạn +10%. Trung vị hoàn tất lượt chậm hơn 4,7%; văn bản
+đầu không phải âm thanh phát ra. Build cục bộ trên LampSSD xong trước khi thu.
+Hai nhánh dùng cùng worker/driver đã kiểm tra hash; builder này không chuyển
+binary hay dọn cache trong lượt thu này.
+
+Không phải cải thiện độ đúng tổng thể: baseline mới đúng 23/30, ứng viên 22/30.
+Năm câu văn bản thành tốt, ba câu giảm: số tập còn tranh chấp (facts-043), lời
+nói tra cứu không được quan sát (facts-046), và từ chối tên quốc gia có sẵn trong
+đoạn văn (context-050). Năm tranh chấp baseline và sáu tranh chấp ứng viên vẫn
+chưa tính đúng; không đổi tham chiếu. Điểm chính vẫn tính cả ba lỗi cleanup là
+thất bại.
+
+Nguồn chính xác này qua 380 kiểm thử Rust cục bộ, Clippy nghiêm ngặt Mac/ARM64,
+kiểm tra định dạng toàn bộ và diff. Đạt mốc phát triển được giao, chưa đạt cổng
+phát hành hay mục tiêu hai đèn/sở thích con người. PR vẫn là nháp, chờ đọc mã,
+CI ở head cuối và bằng chứng thiết bị riêng; ghi rõ các lỗi chất lượng còn lại.
+Ứng viên cũ của #9711 và hai kit tối nay không đổi. Không thay kết quả này bằng
+một lượt phát triển khác.
