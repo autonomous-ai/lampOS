@@ -1,6 +1,16 @@
-# Kit changelog: which version has what
+# Versions: which kit, which lamp, which has what
 
-`lm --version` says yours. The [start page](README.md#1-set-up)'s install line is the version to use.
+**The kit on your computer.** `lm --version` says yours. The one command on the
+[start page](README.md#1-set-up) installs the release its script names, and the step-by-step `pip`
+line names the same one. The pages on a branch can describe a newer kit than that: the table says
+which version first has a thing.
+
+**Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
+`lm doctor` compares your kit with the library on your lamp, and `lm deploy` takes yours along when
+the lamp's is older.
+
+**An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
+kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 | You want | First published kit |
 |---|---|

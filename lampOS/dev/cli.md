@@ -17,7 +17,7 @@ keep its terminal open and copy its current `export LAMP=…` line: restarting i
 ## `--version` · Check your installed kit
 
 Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
-[Which version has what](CHANGELOG.md).
+[Versions](CHANGELOG.md): which version has what.
 
 ```sh
 lm --version
