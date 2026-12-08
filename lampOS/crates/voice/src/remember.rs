@@ -10540,11 +10540,21 @@ pub const HITS_WITHIN: Duration = Duration::from_millis(60);
 /// 135 lookups cut, no hits told).
 pub const HITS_WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_WITHIN_MS";
 static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value for one test's own thread.
+    static HITS_WITHIN_FOR_TEST: std::cell::Cell<Option<Duration>> =
+        const { std::cell::Cell::new(None) };
+}
 
 /// The bound of every memory search a turn asks (the kept list, the
 /// journal's and the told searches): [`HITS_WITHIN_MS_ENVIRONMENT`], read
 /// once, else [`HITS_WITHIN`].
 pub fn hits_within() -> Duration {
+    #[cfg(test)]
+    if let Some(within) = HITS_WITHIN_FOR_TEST.with(std::cell::Cell::get) {
+        return within;
+    }
     *HITS_WITHIN_SET
         .get_or_init(|| hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
 }
@@ -10556,16 +10566,14 @@ fn hits_within_from(value: Option<&str>) -> Duration {
         .filter(|ms| (20..=1000).contains(ms))
         .map_or(HITS_WITHIN, Duration::from_millis)
 }
-/// With [`HITS_TOLD_ENVIRONMENT`] (#9390 nudge), each of a turn's two told
-/// searches (theirs, then the room's) is let go after this, from its own
-/// start, not in what the kept list left of [`HITS_WITHIN`]: on 5 Dec's
-/// corpus the kept list alone took up to 33 ms (p95 19) and 56 of Finn's
-/// 221 turns hit the shared 60 ms. Worst case a turn waits 60 + 2 x 60 ms.
-/// The memory answers one client at a time (#9393's P2), so an own search
-/// cut at 60 ms can still hold it and the room's then queues and is cut
-/// too: `journal_cut=2` may be one slow search.
-/// ponytail: a fixed bound; tune from the journal's `journal_cut`.
-pub const HITS_TOLD_SEARCH_WITHIN: Duration = Duration::from_millis(60);
+
+/// [`hits_within`] as [`HITS_WITHIN_MS_ENVIRONMENT`] set to `value`, for the
+/// calling test's thread alone; `None`, as unset.
+#[cfg(test)]
+pub(crate) fn set_hits_within_for_test(value: Option<&str>) {
+    HITS_WITHIN_FOR_TEST.with(|cell| cell.set(value.map(|value| hits_within_from(Some(value)))));
+}
+
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -11509,13 +11517,17 @@ fn hits_with_journal_told(
             .checked_sub(started.elapsed())
             .filter(|left| !left.is_zero())
     };
-    // With the told switch, each search its own bound (#9390 nudge).
+    // With the told switch (#9390 nudge), each of the two told searches
+    // (theirs, then the room's) is let go after [`hits_within`] from its own
+    // start, not in what the kept list left of it: on 5 Dec's corpus the
+    // kept list alone took up to 33 ms (p95 19) and 56 of Finn's 221 turns
+    // hit the shared 60 ms. Worst case a turn waits 3 x [`hits_within`]
+    // (180 ms at the default). The memory answers one client at a time
+    // (#9393's P2), so an own search cut at its bound can still hold it and
+    // the room's then queues and is cut too: `journal_cut=2` may be one
+    // slow search.
     let bound = || {
-        if told_on {
-            Some(HITS_TOLD_SEARCH_WITHIN)
-        } else {
-            left()
-        }
+        if told_on { Some(hits_within()) } else { left() }
     };
     // A search (stemmed, the conversation going on left out:
     // [`send_with_stem`]) and whether it was cut: no answer once its bound
@@ -36657,8 +36669,39 @@ mod tests {
         (socket, served)
     }
 
+    /// RL's P2 on #9633: a told search's bound is [`hits_within`], so
+    /// `LAMP_MEMORY_HITS_WITHIN_MS` moves it: a search answering in 100 ms
+    /// is told at 150 and let go, counted, at the default 60.
+    #[test]
+    fn the_hits_within_switch_sets_a_told_searchs_bound() {
+        const NOW: u64 = 1_792_000_000_000;
+        let kept = json!({"ok":true,"entries":[]});
+        let found = json!({"ok":true,"entries":[{"id":20,"kind":"exchange",
+            "at_unix_ms":NOW - 86_400_000,"heard":"My bike is in the garage.","said":"Noted."}]});
+        let heard = "where is my bike?";
+        set_hits_told_for_test(true);
+        for (within, counts) in [
+            (
+                Some("150"),
+                " journal_told=1 journal_bytes_told=25 journal_cut=0",
+            ),
+            (None, " journal_told=0 journal_bytes_told=0 journal_cut=1"),
+        ] {
+            set_hits_within_for_test(within);
+            let (socket, served) = slow_memory(
+                "told-within-switch",
+                vec![(0, Some(kept.clone())), (100, Some(found.clone()))],
+            );
+            let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+            assert_eq!(hits_journal_counts(Some(journal)), counts, "{within:?}");
+            served.join().unwrap();
+        }
+        set_hits_within_for_test(None);
+        set_hits_told_for_test(false);
+    }
+
     /// #9390 nudge: with `LAMP_MEMORY_HITS_TOLD`, a turn's own search has a
-    /// bound of its own ([`HITS_TOLD_SEARCH_WITHIN`]), not what the kept
+    /// bound of its own ([`hits_within`] from its start), not what the kept
     /// list left of [`HITS_WITHIN`]; a search let go is counted in the
     /// journal line (`journal_cut`), a count only. Off, the line as before.
     #[test]
