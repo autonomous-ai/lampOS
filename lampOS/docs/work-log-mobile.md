@@ -4,6 +4,22 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 09:59 +07: told the PM the app has a builder; asked for #8859
+
+Ready for lamp-voice: no (notes only)
+
+- The PM told the Lead on #7570 (09:58) that no role builds the app, naming
+  #8859 and #8751 (parked since 1 Dec, when the old Mobile and App Only
+  went off). Answered on the Queue: my role file has been on lamp-voice
+  since train 1436.
+- **#8859** (Settings as a map of Lamp): asked for `builder:mobile`. The
+  map is in the app's `main` behind a flag, off by default (app pull
+  request #446); it waits for the owner's sign-off. Next: screenshots of
+  both flag states on the issue.
+- **#8751** (Gym Coach): a lamp app whose source is `gym-store`, which
+  peterat617 can't see (404). Not mine unless the Lead asks and gives
+  access.
+
 ## 2026-12-08 09:48 +07: app 2.6.1 (2661) on TestFlight, Leo asked to check #9609
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
