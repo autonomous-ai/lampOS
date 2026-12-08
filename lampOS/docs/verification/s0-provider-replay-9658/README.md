@@ -146,3 +146,30 @@ LAMP_S0_TIMELINE=/path/to/s0-prefix.json LAMP_S0_CHAT_CLOCK=/path/to/chat-clock-
   cargo test --locked -p lamp-voice --lib replay_s0_measured_chat_clock -- --ignored --nocapture
 python3.12 -I chat_clock_report.py /path/to/s0-prefix.json
 ```
+
+### Fitting the first output phrase and first packet together
+
+On play 43 the earlier host replay produced the first packet at 5,546 ms, within 3 ms of the field trace. It released the first nonempty output phrase at 1,824 ms. The coordinator observed that phrase at **5,214 ms**, 3,390 ms later. Only **334.693 ms** elapsed from the observed phrase to the first packet. The earlier replay therefore overestimated how much a faster speech synthesizer could save on this play. A turn-end decision starts the field intervals. For the detector-clock comparison below we add the play’s detector quiet period to each interval.
+
+The revised host replay matches the observed phrase to the nearest millisecond and the first packet within 1 ms on **20 of 22** eligible questions. Play 4 lacked a session. Play 59’s phrase arrived 35 ms earlier than the frozen stream could reproduce. Both excluded answers had passed the earlier two-judge check. The older packet-only fit had median absolute packet error of 5 ms across the 20, while its first phrase arrived early by 140 ms at p50 and 358 ms at p90.
+
+| Scenario on the same 20 questions | Detector to packet p50 / p90, ms | Played last word to packet p50 / p90, ms | Within 1,500 ms on played clock |
+|---|---:|---:|---:|
+| Field timestamps | 2,475 / 4,022 | 2,761 / 4,181 | 0/20 |
+| Local chat, fitted wait retained, ascending | 1,533 / 2,969 | 1,843 / 3,338 | 4/20 |
+| Local chat, fitted wait retained, descending | 1,449 / 2,823 | 1,808 / 3,135 | 3/20 |
+| Local chat, fitted wait removed, ascending | 1,252 / 2,727 | 1,575 / 3,080 | 9/20 |
+| Local chat, fitted wait removed, descending | 1,215 / 2,693 | 1,442 / 2,933 | 10/20 |
+
+To reproduce the two field timestamps, the replay retains the provider’s first event and inserts the unresolved wait before releasing later deltas. Its placement lets us test sensitivity to a faster chat stream. The field records do not establish the cause of that wait. With the original chat stream, removing only that wait yields detector-to-packet p50/p90 of 2,175/3,763 ms, with 0/20 at goal. On play 43 local chat gives 4,642 or 4,623 ms to the packet when the 3,390 ms wait is retained and 1,252 or 1,233 ms when removed.
+
+Both orders preserve the spoken pieces on all fitted answers. Eleven had previously passed both judges. In that subset, the played-reference p50/p90 with local chat and the wait retained is 1,789/3,338 ms ascending and 1,793/3,298 ms descending. Removing the wait gives 1,460/2,099 and 1,441/2,107 ms. These alternatives end at an engine packet. The room measurements remain 2,508.5 and 5,716.5 ms, with only the latter verified as a direct opening.
+
+The [per-play measurements](phrase-clock-fit.jsonl) retain both orders, exclusions and all four host scenarios. To regenerate them, use the frozen streams and the two holder reports from the [s0 timeline at 55df73bda3](https://github.com/autonomous-ai/lampOS/tree/55df73bda3a6c67e83286f637c487b6ed640438e/lampOS/docs/verification/s0-reply-timeline-9658). From the Rust workspace set the three paths and run the ignored test. Each result line begins with `PHRASE_CLOCK `. The Python command summarizes the checked-in rows from this directory.
+
+```sh
+LAMP_S0_TIMELINE=/path/to/s0-prefix.json LAMP_S0_OUTPUT_PHRASE=/path/to/s0-output-phrase.json \
+  LAMP_S0_CHAT_CLOCK=/path/to/chat-clock-streams.jsonl \
+  cargo test --locked -p lamp-voice --lib replay_s0_measured_chat_clock -- --ignored --nocapture
+python3.12 -I phrase_fit_report.py phrase-clock-fit.jsonl
+```

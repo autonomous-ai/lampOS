@@ -2,13 +2,13 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Piece {
     text: String,
     at_ms: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Stream {
     pieces: Vec<Piece>,
     stop: String,
@@ -51,6 +51,8 @@ struct Corpus {
 
 #[derive(Serialize)]
 struct Outcome {
+    #[serde(skip)]
+    first_phrase_ms: Option<u64>,
     packet_ms: Option<u64>,
     complete_ms: u64,
     pieces: Vec<String>,
@@ -152,6 +154,7 @@ async fn run_with_interim(
         early_chats = script.asked.lock().unwrap().len();
     }
     let mut packet_ms = None;
+    let mut first_phrase_ms = None;
     let mut spoken = Vec::new();
     tokio::time::timeout(ms(20000), async {
         loop {
@@ -164,6 +167,7 @@ async fn run_with_interim(
                     text,
                     ..
                 } if !text.is_empty() => {
+                    first_phrase_ms.get_or_insert(origin.elapsed().as_millis() as u64);
                     spoken.push(text);
                 }
                 ProviderOutput::TurnComplete { .. } => break,
@@ -177,6 +181,7 @@ async fn run_with_interim(
         assert!(first >= row.quiet + row.finalize);
     }
     let result = Outcome {
+        first_phrase_ms,
         packet_ms,
         complete_ms: origin.elapsed().as_millis() as u64,
         pieces: spoken,
@@ -519,6 +524,85 @@ async fn replay_s0_end_interim() {
     }
 }
 
+/// Fit this frozen reply to both observed output boundaries. The fitted
+/// wait includes any delay before the phrase that the fixture cannot identify.
+async fn fit_phrase_clock(
+    stage: StageRow,
+    case: &Case,
+    (frozen, fresh): (&Corpus, &Corpus),
+    ordinary: &Outcome,
+    reply: &serde_json::Value,
+    phrase_record: &serde_json::Value,
+) -> serde_json::Value {
+    use serde_json::json;
+    if phrase_record["reason"] != "observed" {
+        return json!({"excluded":phrase_record["reason"]});
+    }
+    let get = |v: &serde_json::Value| v.as_u64().expect("numeric timestamp");
+    let round_ms = |us: u64| (us + 500) / 1000;
+    let decision = get(&reply["marks_us"]["endpoint"]);
+    let packet = get(&reply["marks_us"]["answer_packet"]);
+    let phrase = get(&phrase_record["first_output_phrase_us"]);
+    assert_eq!(
+        phrase - decision,
+        get(&phrase_record["decision_to_phrase_us"])
+    );
+    assert_eq!(packet - phrase, get(&phrase_record["phrase_to_packet_us"]));
+    let target_phrase = stage.quiet + round_ms(phrase - decision);
+    let field_tail = round_ms(packet - phrase);
+    let field_packet = stage.quiet + round_ms(packet - decision);
+    let waiting = |words_to_event| StageRow {
+        words_to_event,
+        ..stage
+    };
+    let original_phrase = ordinary.first_phrase_ms.unwrap();
+    let free = run(stage, case, frozen, None, 4, 0).await;
+    let free_phrase = free.first_phrase_ms.unwrap();
+    let tail = field_tail.checked_sub(free.packet_ms.unwrap() - free_phrase);
+    let Some(after) = tail else {
+        return json!({"excluded":"field_tail_shorter_than_engine_minimum","previous_phrase_ms":original_phrase,"field_phrase_ms":target_phrase});
+    };
+    // Retain the observed first-event clock. Insert a synthetic wait after
+    // the first delta; its location is an experiment, not a field observation.
+    let Some(hold) = target_phrase.checked_sub(free_phrase) else {
+        return json!({"excluded":"field_phrase_earlier_than_frozen_stream","previous_phrase_ms":original_phrase,"field_phrase_ms":target_phrase});
+    };
+    let after_first = |corpus: &Corpus| {
+        let mut stream = corpus.streams[&case.ask].clone();
+        for piece in stream.pieces.iter_mut().skip(1) {
+            piece.at_ms += hold;
+        }
+        Corpus {
+            requests: vec![],
+            streams: BTreeMap::from([(case.ask.clone(), stream)]),
+        }
+    };
+    let delayed = after_first(frozen);
+    let fitted = run(stage, case, &delayed, None, 4, after).await;
+    if fitted.first_phrase_ms != Some(target_phrase) {
+        return json!({"excluded":"delaying_remaining_tokens_did_not_reproduce_phrase","previous_phrase_ms":original_phrase,"field_phrase_ms":target_phrase});
+    }
+    assert!(fitted.packet_ms.unwrap().abs_diff(field_packet) <= 1);
+    assert_eq!(ordinary.pieces, fitted.pieces);
+    let first = fresh.streams[&case.ask].pieces[0].at_ms;
+    let unheld = run(stage, case, frozen, None, 4, after).await;
+    let retained = run(waiting(first), case, &after_first(fresh), None, 4, after).await;
+    let local = run(waiting(first), case, fresh, None, 4, after).await;
+    assert_eq!(unheld.pieces, fitted.pieces);
+    assert_eq!(retained.pieces, local.pieces);
+    assert_eq!((local.chats, local.tools, local.early_chats), (1, 0, 0));
+    json!({
+        "field_phrase_ms":target_phrase,"field_packet_ms":field_packet,"field_phrase_to_packet_us":packet-phrase,
+        "previous_phrase_ms":ordinary.first_phrase_ms,"previous_packet_ms":ordinary.packet_ms,
+        "post_first_delta_hold_ms":hold,"fitted_speech_wait_ms":after,
+        "remove_hold_only_packet_ms":unheld.packet_ms,"local_keep_hold_packet_ms":retained.packet_ms,
+        "fitted_phrase_ms":fitted.first_phrase_ms,"fitted_packet_ms":fitted.packet_ms,
+        "local_phrase_ms":local.first_phrase_ms,"local_packet_ms":local.packet_ms,"same_pieces":local.pieces==fitted.pieces,
+        "complete_question":reply["receipt"]=="complete_question","reference_to_endpoint_ms":reply["reference_to_endpoint_ms"],
+        "detector_quiet_ms":stage.quiet,"room_ms":reply["total_ms"],"direct_room":reply["qualified"]
+    })
+}
+
 /// Drive the full generated stream through ordinary admission, preserving each
 /// play's original endpoint, finalization and calibrated synthesis waits.
 #[tokio::test(start_paused = true)]
@@ -546,6 +630,8 @@ async fn replay_s0_measured_chat_clock() {
     )))
     .unwrap();
     let captures = std::fs::read_to_string(std::env::var("LAMP_S0_CHAT_CLOCK").unwrap()).unwrap();
+    let phrases: Option<serde_json::Value> = std::env::var_os("LAMP_S0_OUTPUT_PHRASE")
+        .map(|p| serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap());
     let mut seen = std::collections::BTreeSet::new();
     for line in captures.lines() {
         let capture: Capture = serde_json::from_str(line).unwrap();
@@ -607,6 +693,27 @@ async fn replay_s0_measured_chat_clock() {
             (ordinary.chats, local.chats, local.early_chats, local.tools),
             (1, 1, 0, 0)
         );
+        if let Some(phrases) = &phrases {
+            let matched_phrases: Vec<_> = phrases["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| {
+                    ["play", "request", "verdict_seq"]
+                        .iter()
+                        .all(|k| p[*k] == reply[*k])
+                })
+                .collect();
+            let [phrase] = matched_phrases.as_slice() else {
+                panic!("expected one phrase ledger identity")
+            };
+            let mut result =
+                fit_phrase_clock(stage, case, (&corpus, &fresh), &ordinary, reply, phrase).await;
+            result["play"] = capture.play.into();
+            result["order"] = capture.order.clone().into();
+            result["prior_judges_pass"] = matched["both_judges_pass"].clone();
+            println!("PHRASE_CLOCK {result}");
+        }
         println!(
             "CHAT_CLOCK {}",
             serde_json::json!({
