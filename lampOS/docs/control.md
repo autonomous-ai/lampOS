@@ -340,7 +340,7 @@ A skill that carries code (a `do.task` run, lamp-tasks) reaches the lamp's hardw
 
 ### A make's tried run
 
-(#8157, #8180) `{"mint": {"try": [GRANTS...], "run": RUN_ID}}` mints a draft's run before it is kept, as the skill `make-try`, marked tried. Its grants are the draft's own, each once, the camera and the microphone among them (#8180: a try has its declared grants, as its run); `net` is dropped (no token's grant: lamp-tasks gives the try its own way out), and `skills` refuses the mint (`task_yes::try_grants_of`). Each op of a tried run is done live within its grants, exactly as a skill run's, but for its `say`: nothing is stubbed or refused for being a try, `service.write` goes on to lamp-services (off when linked services are off, as any run's), and the notes it keeps stay after it ends. Its `say` (exact or rephrased) is the one op not sent on: the voice holds a voice make's turn open until the make answers, and the make waits on its try, so a line sent to the voice would wait on itself until the try's 30 s kill. It is checked as any `say` (words, no control characters, at most `SAY_MAX_BYTES`, the voice's `MOST_WORDS_BYTES`), so a line the voice would refuse is refused and not counted; a taken one is answered at once, `{"to": "make"}`, with its `done` `finished`, and counted with its words (`Parts::say_tried`), so the person hears them after the make, in its tried line.
+(#8157, #8180) `{"mint": {"try": [GRANTS...], "run": RUN_ID}}` mints a draft's run before it is kept, as the skill `make-try`, marked tried. Its grants are the draft's own, each once, the camera and the microphone among them (#8180: a try has its declared grants, as its run); `net` is dropped (no token's grant: lamp-tasks gives the try its own way out), and `skills` refuses the mint (`task_yes::try_grants_of`). Each op of a tried run is done live within its grants, exactly as a skill run's, but for its `say`: nothing is stubbed or refused for being a try, `service.write` goes on to lamp-services (off when linked services are off, as any run's), and the notes it keeps stay after it ends. Its `say` (exact or rephrased) is the one op not sent on: the voice holds a voice make's turn open until the make answers, and the make waits on its try, so a line sent to the voice would wait on itself until the try's 30 s kill. Its words are checked as any `say`'s (words, no control characters, at most `SAY_MAX_BYTES`, the voice's `MOST_WORDS_BYTES`), so a line the voice would refuse is refused and not counted; a taken one is answered at once, `{"to": "make"}`, with its `done` `finished`, and counted with its words (`Parts::say_tried`), so the person hears them after the make, in its tried line. Never said live, it is not held to the lamp's quiet hours (#9899); the try's `sound` and `turn.start` are.
 
 ### The control socket, the SDKs' side (`Lamp.local`)
 
@@ -1133,14 +1133,17 @@ part and isn't counted against the rate, and it's journaled once a
 computer a night. With no window, or `off`, nothing is refused, even while
 its time isn't known. **A skill's run is held to the lamp's quiet hours
 whatever that setting** (#7625, `LAMP_CONTROL_QUIET_RUNS`, on unless
-exactly `off`): a run's `say`, `sound` and `turn.start` on the run socket
-are refused `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a skill's
+exactly `off`): a run's `say` (but a make's tried run's, below), `sound`
+and `turn.start` on the run socket are refused `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a skill's
 run") inside the very window lamp-skills and the told path read
 (`lamp_local_time::quiet_hours`, today `QuietWindow::DEFAULT`; there is no
 owner's setting yet), never a window of lamp-control's own, and while the
 lamp's time isn't known. A trigger's or a schedule's run can't talk at
 night, and nor can a run's own `say` right after a spoken night ask: the
-run gate has no lift. A voice-asked night answer comes only by the told
+run gate has no lift. A make's tried run's `say` alone is not held to them
+(#9899): it is never said live, but after the make, in its tried line
+(#8180, "A make's tried run" above); refused, every night make whose
+skill speaks failed its try. Its `sound` and `turn.start` are held as any run's. A voice-asked night answer comes only by the told
 path, a run that hands its answer back (a `-read` grant through Harness),
 which keeps the quiet hours and lifts them for 5 minutes after the ask
 ([tasks.md](tasks.md)). A run's hello says the window in `limits`

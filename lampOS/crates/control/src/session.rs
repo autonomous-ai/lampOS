@@ -1873,7 +1873,17 @@ impl Door {
         // A skill's run meets the lamp's quiet hours whatever a paired
         // computer's setting (#7625): a trigger's or a schedule's run could
         // otherwise talk at 3 a.m.; with the lamp's time unknown, quiet.
-        if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. }) {
+        // A make's tried run's `say` is never said live (#8180, below): it
+        // is said after the make, in the make's own tried line, so it does
+        // not meet them; refused, every night make whose skill speaks
+        // failed its try (#9899). Its sound and turn still meet them.
+        let tried_say = matches!(op, Op::Say { .. })
+            && session.run_socket
+            && self
+                .runs
+                .of_client(&client, now_us)
+                .is_some_and(|run| run.tried);
+        if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. }) && !tried_say {
             let run = session.run_socket && self.quiet_runs;
             let why = match self.quiet.as_mut() {
                 Some(quiet) if run => quiet.refuses_run(&client, wall_s),
@@ -1928,15 +1938,7 @@ impl Door {
         // voice would wait on itself. It is answered at once and said after
         // the make, in its tried line.
         let tried_say = match &op {
-            Op::Say { text, .. }
-                if session.run_socket
-                    && self
-                        .runs
-                        .of_client(&client, now_us)
-                        .is_some_and(|run| run.tried) =>
-            {
-                Some(text.clone())
-            }
+            Op::Say { text, .. } if tried_say => Some(text.clone()),
             _ => None,
         };
         let answered = match &tried_say {
@@ -5361,6 +5363,47 @@ mod tests {
                     format!("{client} say")
                 };
                 assert_eq!(fake.did, [expected], "tried {tried}: {say}");
+            }
+        }
+    }
+
+    /// #9899 (Kai, 8 Dec 22:28): a make's tried run's `say` met the quiet
+    /// hours before #8180's path, so every night make whose skill speaks
+    /// failed its try with nothing said. In the quiet hours a tried run's
+    /// `say` is answered and said after the make; its `sound` and
+    /// `turn.start`, and an untried run's `say`, are still refused.
+    #[test]
+    fn a_tried_runs_say_is_answered_in_the_quiet_hours_and_an_untried_runs_is_not() {
+        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
+        const MIDNIGHT_UTC: u64 = 1_793_145_600;
+        let at_23 = MIDNIGHT_UTC + 16 * 3_600;
+        let say = r#"{"id":3,"op":"say","text":"Low tide at six."}"#;
+        let sound = r#"{"id":4,"op":"sound","name":"chime"}"#;
+        let turn = r#"{"id":6,"op":"turn.start"}"#;
+        let client = crate::runs::run_client("r1");
+        for tried in [true, false] {
+            let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
+            let mut door = door
+                .with_quiet_hours(Quiet::new(Some(utc7.clone())))
+                .with_quiet_runs(true);
+            if tried {
+                door.mark_tried("r1");
+            }
+            let said = door.handle(&mut session, say, &mut fake, S, at_23);
+            if tried {
+                assert_eq!(reply(&said)["ok"], true, "{said:?}");
+                assert_eq!(fake.did, [format!("{client} say_tried Low tide at six.")]);
+            } else {
+                assert_eq!(code_of(&said), Some("quiet_hours"), "{said:?}");
+                assert!(fake.did.is_empty(), "{:?}", fake.did);
+            }
+            for frame in [sound, turn] {
+                let refused = door.handle(&mut session, frame, &mut fake, 2 * S, at_23);
+                assert_eq!(
+                    code_of(&refused),
+                    Some("quiet_hours"),
+                    "tried {tried}: {frame}"
+                );
             }
         }
     }
