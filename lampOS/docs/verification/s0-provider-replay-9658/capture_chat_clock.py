@@ -41,7 +41,45 @@ def generate(url, messages, settings):
     return {"pieces": pieces, "stop": finish}
 
 
-def capture(model, server):
+def jobs(root, candidates, asks, recognized):
+    if not recognized:
+        for order, plays in (
+            ("ascending", candidates),
+            ("descending", candidates[::-1]),
+        ):
+            for play in plays:
+                yield {"order": order, "play": play}, asks[play]
+        return
+    readings = [
+        json.loads(line)
+        for line in (root / "end-readiness.jsonl").read_text().splitlines()
+    ]
+    finals = {(r["voice"], r["play"]): r for r in readings}
+    voices = ("script", "Samantha", "Daniel")
+    if len(finals) != len(readings) or finals.keys() != {
+        (voice, play) for voice in voices[1:] for play in candidates
+    }:
+        raise ValueError("missing, duplicate or unexpected recognition fixture")
+    # Each question receives all three inputs, rotating which goes first.
+    # Reverse the entire block in the second pass, including the three arms.
+    block = []
+    for i, play in enumerate(candidates):
+        for j in range(len(voices)):
+            voice = voices[(i + j) % len(voices)]
+            if voice == "script":
+                ask = asks[play]
+            else:
+                r = finals[voice, play]
+                if r["script"] != asks[play] or not r["final"].strip():
+                    raise ValueError("unexpected recognition source")
+                ask = r["final"]
+            block.append((play, voice, ask))
+    for order, trials in (("ascending", block), ("descending", reversed(block))):
+        for play, voice, ask in trials:
+            yield {"order": order, "play": play, "input": voice, "heard": ask}, ask
+
+
+def capture(model, server, recognized=False):
     root = Path(__file__).resolve().parent
     source = json.loads((root.parent / "first-phrase-9658/streams.json").read_text())
     character = (root.parents[2] / "deploy/character/lamp.txt").read_bytes()
@@ -102,28 +140,21 @@ def capture(model, server):
                 time.sleep(0.5)
             else:
                 raise TimeoutError("local server did not start")
-            for order, plays in (
-                ("ascending", candidates),
-                ("descending", candidates[::-1]),
+            for i, (identity, ask) in enumerate(
+                jobs(root, candidates, asks, recognized)
             ):
-                for i, play in enumerate(plays):
-                    stream = generate(
-                        url,
-                        [system, {"role": "user", "content": asks[play]}],
-                        source["settings"],
-                    )
-                    print(
-                        json.dumps(
-                            dict(
-                                order=order,
-                                play=play,
-                                first_after_load=order == "ascending" and i == 0,
-                                **stream,
-                            ),
-                            ensure_ascii=False,
-                        ),
-                        flush=True,
-                    )
+                stream = generate(
+                    url,
+                    [system, {"role": "user", "content": ask}],
+                    source["settings"],
+                )
+                print(
+                    json.dumps(
+                        dict(**identity, first_after_load=i == 0, **stream),
+                        ensure_ascii=False,
+                    ),
+                    flush=True,
+                )
         finally:
             proc.terminate()
             try:
@@ -136,5 +167,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
     parser.add_argument("--server", default="llama-server")
+    parser.add_argument(
+        "--recognized",
+        action="store_true",
+        help="pair the script with both measured STT finals",
+    )
     args = parser.parse_args()
-    capture(args.model, args.server)
+    capture(args.model, args.server, args.recognized)

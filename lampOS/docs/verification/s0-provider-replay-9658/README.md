@@ -189,3 +189,38 @@ In microseconds, compute `max(0, verdict_to_phrase_us - 1000*(chat_first_ms - wo
 | Complete questions | 19/19 | 167.4 / 425.2 |
 
 The [numeric source files](https://github.com/autonomous-ai/lampOS/tree/fff239e599845983b4f12cd1de1247a07036ddf4/lampOS/docs/verification/s0-reply-timeline-9658) join by play, request and verdict sequence. Use the observed rows of `s0-verdict-stage.json` having a bound exchange and read the offsets in `s0-prefix.json`. Rank the same-reply bounds using nearest rank. Play 55 gives a zero bound, so its post-event time remains unconstrained by this comparison.
+
+### What happens when the chat model receives recognized speech?
+
+The earlier local chat comparison supplied the planned question to the model. This run supplied the **actual base.en final transcript** from each of the two synthetic readings of all 22 questions. The local Gemma model generated a fresh stream for the script and each voice. Input order rotated within each play, and the second pass reversed the entire sequence. The Rust voice engine received each corresponding transcript and stream, preserved ordinary End, and issued one chat with no tools on every trial. The comparison holds admission fixed at these previously answered question profiles.
+
+Claude and Codex independently scored the 37 distinct combinations of intended question and emitted speech among the 132 trials. Each judge received randomized anonymous items and the fixed desk context. They saw the original question and the engine’s spoken pieces. They could not see which input produced them, their timings or the other judge’s ratings. A full pass required a correct, grounded and sufficient answer, including an honest clarification where appropriate. They separately graded the first spoken piece for a direct opening. Both orders gave the same quality counts.
+
+| Input to local chat | Full answer passed both judges | Full pass and direct opening by both | Identical speech pieces to script arm |
+|---|---:|---:|---:|
+| Intended script | 13/22 | 7/22 | 22/22 |
+| Samantha, recognized final | 12/22 | 7/22 | 14/22 |
+| Daniel, recognized final | 12/22 | 6/22 | 12/22 |
+
+On play 43, the script asked how many ounces are in a pound and the script arm answered 16. Samantha’s transcript retained the units but changed the opening to “Highlamp.” Its generated answer was 13. Daniel’s transcript changed “ounces” to “answers” and its reply said ten. Both judges rejected both recognized-input answers in both orders. This documents a failure in the synthetic recognition and generation chain. The lamp’s recorded answer content on play 43 was unavailable for comparison.
+
+| Input and finalization delay | Played last word to packet p50 / p90, ascending | Same, descending | Both-judge pass and ≤1,500 ms, ascending / descending |
+|---|---:|---:|---:|
+| Intended script, s0 STT duration | 1,841 / 3,291 ms | 1,794 / 3,142 ms | 3/20 · 3/20 |
+| Samantha transcript, s0 STT duration | 1,790 / 3,137 ms | 1,818 / 3,114 ms | 3/20 · 3/20 |
+| Daniel transcript, s0 STT duration | 1,807 / 3,113 ms | 1,813 / 3,144 ms | 3/20 · 3/20 |
+| Samantha transcript, measured local STT decode duration | 2,051 / 3,308 ms | 2,056 / 3,309 ms | 0/20 · 0/20 |
+| Daniel transcript, measured local STT decode duration | 2,031 / 3,310 ms | 2,050 / 3,322 ms | 0/20 · 0/20 |
+
+All p50/p90 values use the same 20 calibrated plays per arm and order. Plays 4 and 59 remain in the quality denominator of 22. Their field phrase clocks could not be fitted. With the field STT duration, exactly one reply per arm and order met the packet threshold and had both a full pass and a direct opening from both judges. With the local decode duration, all 20 missed the packet threshold in every recognized-input arm. On the ten timed cases that passed in both the script and recognized arms, the paired median change from substituting recognized words was between −10 and +1 ms across the four comparisons. A median on just the accepted cases would conceal play 43 leaving that group.
+
+The model ran on a Mac, with a fixed clock, no tools and the pinned lamp character. The engine replay combines these streams with the existing per-play detector duration, fitted pre-phrase wait and fitted speech delay. For the local STT rows it substitutes the independently measured duration of decoding the full synthetic utterance at End. The clocks end at the first provider audio packet. The blinded judges assessed text. The result supplies no new acoustic measurements or grounds to choose this host-local recognizer/model combination for Friday.
+
+The [model streams](recognized-streams.jsonl), [engine outputs](recognized-engine.jsonl) and [two independent ratings](recognized-quality.json) retain all cases. To generate fresh streams, run the first command from this directory with the frozen model. To reproduce the engine rows from checked-in inputs, run the Rust command from the lampOS workspace with the [exact reviewed timeline](https://github.com/autonomous-ai/lampOS/blob/fff239e599845983b4f12cd1de1247a07036ddf4/lampOS/docs/verification/s0-reply-timeline-9658/s0-prefix.json). The timing of new model requests can change with machine load.
+
+```sh
+python3.12 -I capture_chat_clock.py --recognized MODEL.gguf > new-streams.jsonl
+LAMP_S0_RECOGNIZED_STREAMS=/path/to/recognized-streams.jsonl LAMP_S0_TIMELINE=/path/to/s0-prefix.json \
+  cargo test --locked -p lamp-voice --lib replay_recognized_questions -- --ignored --nocapture
+python3.12 -I recognized_report.py
+```

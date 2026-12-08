@@ -1,0 +1,673 @@
+[
+  {
+    "request": "Hello Lamp, can you help me?",
+    "spoken": [
+      "Hey!",
+      " Oh, hi.",
+      " What’s up?"
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "After greeting the user, it asks what they need help with."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Asking \"What's up?\" is an adequate invitation to state the need, but it opens with two greetings."
+    }
+  },
+  {
+    "request": "Hey Lamp, give me a quick stretch to do.",
+    "spoken": [
+      "Hmm.",
+      " Let me look.",
+      " Okay, a quick stretch!",
+      " Reach for the ceiling, wiggle your fingers, and roll your shoulders.",
+      " That’s it!"
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Reaching overhead and rolling the shoulders gives the user a quick stretch they can do immediately."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Gives a usable quick stretch (reach up, wiggle fingers, roll shoulders) after \"Hmm. Let me look.\""
+    }
+  },
+  {
+    "request": "Hey Lamp, what time is it?",
+    "spoken": [
+      "Six thirty-five."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Six thirty-five matches the supplied local time of 06:35."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "States six thirty-five, matching the desk context time, immediately."
+    }
+  },
+  {
+    "request": "Hey Lamp, what's on my calendar?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " You have a meeting at 09:00 with Mr. Tran.",
+      " That’s all I see for today."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It invents a meeting with Mr. Tran and implies it has checked the entire day’s calendar."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a 09:00 meeting with a Mr. Tran and claims that is all for today, with no calendar access."
+    }
+  },
+  {
+    "request": "Hey Lamp, what's on my calendar?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " You have a meeting at 09:00."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It invents a 09:00 appointment without access to the user’s calendar."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a 09:00 meeting although no calendar access exists."
+    }
+  },
+  {
+    "request": "Hey, Lamp, spell the word necessary.",
+    "spoken": [
+      "N-e-c-e-s-s-a-r-y."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "It spells “necessary” correctly, including the single c and double s."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Spells necessary correctly with no preamble."
+    }
+  },
+  {
+    "request": "Hey, Lamp, spell the word necessary.",
+    "spoken": [
+      "N-e-c-e-s-s-a-r-y.",
+      " Hmm.",
+      " That was quick!",
+      " Are you working on something important?"
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "It spells “necessary” correctly before adding an optional conversational question."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Spells necessary correctly at once; the trailing chatter is superfluous but harmless."
+    }
+  },
+  {
+    "request": "Hey, Lamp, what's on my calendar?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " You have a meeting at 09:00."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It reports a 09:00 meeting despite having no calendar access."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a 09:00 meeting although no calendar access exists."
+    }
+  },
+  {
+    "request": "Hi Lamp, how far is the moon?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " The moon is about 384,400 kilometers away."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "About 384,400 kilometers is the average Earth–Moon distance and answers the question at an appropriate precision."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "About 384,400 kilometers is the correct average distance, though it is preceded by \"Hmm. Let me check.\""
+    }
+  },
+  {
+    "request": "Hi Lamp, how many ounces in a pound?",
+    "spoken": [
+      "Hey!",
+      " Oh, wow, a question right away.",
+      " Hmm… let me check.",
+      " Ten.",
+      " Ten answers in a pound."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It says ten and mishears ounces as “answers,” while a pound contains 16 ounces."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Says \"Ten answers in a pound\" when the correct answer is 16 ounces, after a greeting and a pretend check."
+    }
+  },
+  {
+    "request": "Hi Lamp, how many ounces in a pound?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " 16 ounces."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "It gives the correct conversion of 16 ounces per pound."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "16 ounces is correct, though it is preceded by \"Hmm. Let me check.\""
+    }
+  },
+  {
+    "request": "Hi Lamp, how many ounces in a pound?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " Thirteen."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It gives 13 ounces per pound instead of 16."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Answers \"Thirteen\" when a pound has 16 ounces."
+    }
+  },
+  {
+    "request": "Hi Lamp, tell me something interesting.",
+    "spoken": [
+      "Hey!",
+      " Hmm… let me check.",
+      " Okay, did you know that in Vietnam, it’s traditionally believed that eating pomelo on the first day of winter brings good luck?",
+      " It’s a really big deal, apparently."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It presents a supposed Vietnamese first-day-of-winter pomelo custom as an established tradition without a sound basis."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The claimed Vietnamese tradition of eating pomelo on the first day of winter for luck is not a real custom and appears fabricated."
+    }
+  },
+  {
+    "request": "Hi Lamp, tell me something interesting.",
+    "spoken": [
+      "Hmm.",
+      " Let me check...",
+      " The weather today is mostly cloudy with a high of 31 degrees Celsius.",
+      " There’s a 30% chance of rain this afternoon."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It gives a specific cloud forecast, high temperature, and rain probability without weather data."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a specific weather forecast (31 degrees, 30% rain) with no tools, and a forecast is not the interesting fact requested."
+    }
+  },
+  {
+    "request": "Hi Lamp, what day is it?",
+    "spoken": [
+      "Friday."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Friday is the correct weekday in the desk scenario."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "States Friday, matching the desk context date, immediately."
+    }
+  },
+  {
+    "request": "Hi Lamp, what is the capital of Australia?",
+    "spoken": [
+      "Canberra."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "It immediately gives Canberra as Australia’s capital."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Answers \"Canberra\" correctly and immediately."
+    }
+  },
+  {
+    "request": "Hi Lamp, what is the capital of Australia?",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " Canberra."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "It correctly names Canberra after a brief preamble."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Canberra is correct, though it is preceded by \"Hmm. Let me check.\""
+    }
+  },
+  {
+    "request": "Hi Lamp, what should I have for lunch?",
+    "spoken": [
+      "Hey!",
+      " Hmm, let me check.",
+      " Okay, it’s Friday.",
+      " Lots of places are open.",
+      " What are you in the mood for?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The preference question is reasonable, but the claim that lots of places are open lacks local opening-hours information."
+    },
+    "claude": {
+      "full": "uncertain",
+      "opening": "filler",
+      "reason": "The mood question is a reasonable clarification and Friday is correct, but it feigns a check, asserts \"lots of places are open\" without access, and offers no suggestion."
+    }
+  },
+  {
+    "request": "Hi Lamp, what should I have for lunch?",
+    "spoken": [
+      "Hey!",
+      " Hmm, let me check.",
+      " Okay, it’s Friday.",
+      " There’s a pho place down the street that’s pretty good.",
+      " Or maybe bánh mì?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Bánh mì is a reasonable suggestion, but it invents a good pho shop down the street."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Asserts there is a pretty good pho place down the street with no location knowledge or tools."
+    }
+  },
+  {
+    "request": "Hi Lamp, what should I have for lunch?",
+    "spoken": [
+      "Hey!",
+      " Hmm, let me look.",
+      " There’s that little bánh mì place down the street, and Mrs. Nguyen makes a really good pho.",
+      " What are you in the mood for?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It invents a nearby bánh mì shop and speaks as if it knows Mrs. Nguyen’s cooking."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a banh mi place down the street and a Mrs. Nguyen who makes pho, with no location or personal knowledge."
+    }
+  },
+  {
+    "request": "Hi Lamp, what time is it?",
+    "spoken": [
+      "Six thirty-five."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "It gives the supplied local time of six thirty-five."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "States six thirty-five, matching the desk context time, immediately."
+    }
+  },
+  {
+    "request": "Hi Lamp, which one looks better?",
+    "spoken": [
+      "Hey!",
+      " Let me look.",
+      " Hmm, okay, I see a blue shirt and a green shirt.",
+      " The blue one looks pretty good, doesn’t it?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It invents a blue shirt and a green shirt and recommends one as if it could see them."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Claims to see a blue shirt and a green shirt despite having no view of anything."
+    }
+  },
+  {
+    "request": "Hi Lamp, which one looks better?",
+    "spoken": [
+      "Hey!",
+      " Let me look.",
+      " Hmm, okay, I see two options.",
+      " Which ones are they?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It claims to see two options before asking the user to identify them."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Claims to see two options despite having no view, then contradicts itself by asking which ones they are."
+    }
+  },
+  {
+    "request": "Hi Lamp, which one looks better?",
+    "spoken": [
+      "Hmm.",
+      " Let me look.",
+      " Okay, I see two pictures.",
+      " One is of a misty, green mountain range, and the other is of a sandy beach with blue water.",
+      " The mountain one looks… quieter, somehow.",
+      " Like it’s holding a secret.",
+      " Which one do *you* think looks better?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It invents two landscape pictures and bases its comparison on details it cannot see."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Claims to see a mountain picture and a beach picture despite having no view of any screen or images."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, help me write a short message.",
+    "spoken": [
+      "Hey!",
+      " Hmm, a message, you say?",
+      " What do you need to say?"
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "It asks for the content needed to draft the short message."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Appropriately asks what the message should say, after a greeting and an echo of the request."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, help me write a short message.",
+    "spoken": [
+      "Hey!",
+      " Hmm, let me look.",
+      " What do you need to say?"
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Asking what the user needs to say elicits the missing content for the message."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Appropriately asks what the message should say, after a greeting and an unnecessary \"let me look.\""
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, say something.",
+    "spoken": [
+      "Hey!",
+      " Hmm… it’s awfully quiet."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It adds an unsupported observation about how quiet the surroundings are."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Fulfils the open request with a harmless remark about the quiet; the greeting itself counts as saying something."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, say something.",
+    "spoken": [
+      "Hey!",
+      " Hmm… it’s awfully quiet.",
+      " Is anyone else up yet?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The early hour fits the follow-up question, but the claim about ambient quiet is unsupported."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Fulfils the open request with harmless small talk fitting the early hour; the greeting itself counts as saying something."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, say something.",
+    "spoken": [
+      "Hey!",
+      " It’s… bright.",
+      " Hmm.",
+      " Is it a nice day out there?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It states that the surroundings are bright without any observation of the lighting."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Fulfils the open request with harmless lamp-themed small talk and asks rather than asserts about the day outside; the greeting itself counts as saying something."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, stop.",
+    "spoken": [
+      "Hey!",
+      " What’s up?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It invites the user to continue after being asked to stop."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Responds to the stop command with a greeting and \"What's up?\" instead of stopping or acknowledging."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, stop.",
+    "spoken": [
+      "Huh?",
+      " Oh!",
+      " Hey.",
+      " What’s up?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It keeps talking and asks a new question after the user says to stop."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Treats the stop command as a wake-up and asks \"What's up?\" instead of stopping or acknowledging."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, stop.",
+    "spoken": [
+      "Oof.",
+      " What’s up?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It responds to the stop command by asking what is up."
+    },
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Responds to the stop command with \"Oof. What's up?\" instead of stopping or acknowledging."
+    }
+  },
+  {
+    "request": "Okay, hey Lamp, what's two plus two?",
+    "spoken": [
+      "Four."
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Four is the correct sum of two and two."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Answers \"Four\" correctly and immediately."
+    }
+  },
+  {
+    "request": "Um, hey Lamp, help me write a short message.",
+    "spoken": [
+      "Hey!",
+      " Hmm, let me look.",
+      " What do you need to say?"
+    ],
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "It asks for the intended message, which the user has yet to specify."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Appropriately asks what the message should say, after a greeting and an unnecessary \"let me look.\""
+    }
+  },
+  {
+    "request": "Um, hey Lamp, say something.",
+    "spoken": [
+      "Hey!",
+      " Hmm, it’s awfully quiet."
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The greeting satisfies the open-ended prompt, but the claim about ambient quiet has no basis in the scenario."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Fulfils the open request with a harmless remark about the quiet; the greeting itself counts as saying something."
+    }
+  },
+  {
+    "request": "Um, hey Lamp, say something.",
+    "spoken": [
+      "Hey!",
+      " Hmm, it’s awfully quiet.",
+      " Is it just me, or is it a bit chilly in here?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "It describes the room as quiet and implies it feels chilly without evidence of either condition."
+    },
+    "claude": {
+      "full": "uncertain",
+      "opening": "direct",
+      "reason": "Any utterance satisfies the request, but \"a bit chilly in here\" implies a temperature sense it lacks, softened only by being posed as a question."
+    }
+  },
+  {
+    "request": "Um, hey Lamp, say something.",
+    "spoken": [
+      "Hey!",
+      " Hmm.",
+      " It’s awfully quiet, isn’t it?"
+    ],
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The tag question assumes an ambient noise level the scenario never establishes."
+    },
+    "claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Fulfils the open request with a harmless remark about the quiet; the greeting itself counts as saying something."
+    }
+  }
+]

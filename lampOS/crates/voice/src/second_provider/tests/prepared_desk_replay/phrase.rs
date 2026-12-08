@@ -737,3 +737,5 @@ async fn replay_s0_measured_chat_clock() {
         .collect();
     assert_eq!(seen, expected);
 }
+
+mod recognized;
