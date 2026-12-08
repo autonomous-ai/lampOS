@@ -24673,11 +24673,17 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
 /// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). Every step's (time, stand, pitch goal), and the pitch goal
 /// the lamp stood at before the look.
 fn far_look_fold_run(asleep: bool) -> (Vec<(Duration, f32, u16)>, u16) {
-    far_look_fold_run_with(asleep, true)
+    far_look_fold_run_with(asleep, true, false)
 }
 
 /// [`far_look_fold_run`] with the app's reach on or off: off, the held look is cut at today's bound, the head sitting at its down bound.
-fn far_look_fold_run_with(asleep: bool, app_reach: bool) -> (Vec<(Duration, f32, u16)>, u16) {
+/// `glance`: as a lamp does it (lamp-75c9, 8 Dec): the sleep takes the holder away on the same step, and Expression asks a rest
+/// glance then.
+fn far_look_fold_run_with(
+    asleep: bool,
+    app_reach: bool,
+    glance: bool,
+) -> (Vec<(Duration, f32, u16)>, u16) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(34));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -24687,9 +24693,11 @@ fn far_look_fold_run_with(asleep: bool, app_reach: bool) -> (Vec<(Duration, f32,
     let limits = Limits {
         own_ranges: true,
         app_reach,
+        rest_glance: glance,
         ..gesture_limits()
     };
     let time = clock.time.clone();
+    let mood_at = clock.time.clone();
     let seen_at = clock.time.clone();
     let mut seen = Vec::new();
     run_alive(
@@ -24699,14 +24707,26 @@ fn far_look_fold_run_with(asleep: bool, app_reach: bool) -> (Vec<(Duration, f32,
         Some(HOME),
         Some(standing(100, 60)),
         None,
-        || Some((Mood::Speaking, 60)),
+        move || {
+            let resting = glance && mood_at.get() >= Duration::from_secs(18);
+            Some((
+                if resting {
+                    Mood::Resting
+                } else {
+                    Mood::Speaking
+                },
+                60,
+            ))
+        },
         move || {
             let at = time.get();
             let folding = at >= Duration::from_secs(18);
+            let dropped = glance && folding;
             Asked {
-                held: true,
+                held: !dropped,
                 // 400 counts down from the pose: past today's `pitch_up` (the stood reach), inside the app's.
-                aim: (at >= Duration::from_secs(12)).then_some([0.0, 400.0]),
+                aim: (at >= Duration::from_secs(12) && !dropped).then_some([0.0, 400.0]),
+                expression: dropped.then_some([40.0, 0.0, 0.0]),
                 asleep: asleep && folding,
                 stand_share: (!asleep && folding).then_some(0.0),
                 ..Asked::default()
@@ -24784,13 +24804,37 @@ fn a_safety_fold_from_a_held_far_look_waits_only_for_the_heads_way_back() {
     );
 }
 
+/// lamp-75c9, 8 Dec: a rest glance began on the step the sleep took the holder away, and held the head where it looked, far
+/// down, until the wait ran out. A fold's wait takes the head from a glance, so it comes in first.
+#[test]
+fn a_rest_glance_does_not_hold_a_far_head_while_a_fold_waits_for_it() {
+    let (seen, _) = far_look_fold_run_with(true, true, true);
+    let far = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(18))
+        .unwrap();
+    let today = f32::from(standing(100, 60).pose[0]) + gesture_limits().pitch_up;
+    assert!(
+        far.1 > 0.99 && f32::from(far.2) > today + 100.0,
+        "stood, the look far: {far:?}, today's reach to {today}"
+    );
+    let under = folding_under_a_far_head(&seen);
+    assert!(
+        under.is_empty(),
+        "folding under a far head: {:?}",
+        &under[..under.len().min(6)]
+    );
+    let last = seen.last().unwrap();
+    assert!(last.1 < 0.05, "folded by the end: {last:?}");
+}
+
 /// The Reviewer's P2 on #9371 (Fifth's second read): an ordinary sit-down with the head at its down bound and no app reach. The
 /// bound shrinks with the stand (`bounds`) and the head trails it by a few counts, past the slack, so a wait keyed on the head
 /// alone fired again and again mid-fold and the arm stuttered with no cap. The arm folds at one steady pace: the stand never
 /// holds or rises on the way down.
 #[test]
 fn an_ordinary_sit_down_with_the_head_at_its_down_bound_never_waits_mid_fold() {
-    let (seen, _) = far_look_fold_run_with(false, false);
+    let (seen, _) = far_look_fold_run_with(false, false, false);
     let from = seen
         .iter()
         .position(|step| step.0 >= Duration::from_secs(18) && step.1 < 0.99)
