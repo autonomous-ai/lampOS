@@ -1,0 +1,30 @@
+{
+  "schema": "turn-taking-kit-artifact/1",
+  "archive": "turn-taking-kit-20261209-v1.tgz",
+  "sha256": "b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e",
+  "bytes": 2090085,
+  "members": 100,
+  "contents_sha256": "b839feef4893593075f3491c5128fecce1e855ddbfd677b698fede8a77e4d2d8",
+  "host_checks": {
+    "schema": "turn-taking-host-checks/1",
+    "supplied_tests": 107,
+    "retained_mocked_cleanup_tests": 4,
+    "independent_contradiction_probes": 11,
+    "independent_reported_classes_fixed": 7,
+    "private_audio_or_device_used": false,
+    "speech_preparation": "13 fresh development TTS files rendered to files only; not played",
+    "local_validations": 4,
+    "per_validation_asset_refusals": 16,
+    "planned_first_attempts": 48,
+    "worst_case_seconds": 2520,
+    "absolute_pair_hard_stop": "2026-12-09T08:20:00+07:00",
+    "releases": [
+      18439,
+      18503
+    ],
+    "goal_eligible": false,
+    "actual_source_acoustic_semantic_qualification": false
+  },
+  "device_verified": false,
+  "eligible_for_goal": false
+}
