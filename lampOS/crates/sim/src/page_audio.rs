@@ -116,12 +116,57 @@ impl Blocks {
 
 type Page = Arc<Mutex<Option<UnixStream>>>;
 
-/// Serves the socket at `path` until the process ends: the microphone's blocks go on `mic1/audio`, the voice's sound
-/// goes to the connected page. Returns an error only when the socket cannot be made.
-pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
+fn bind(path: &Path) -> io::Result<UnixListener> {
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    Ok(listener)
+}
+
+// This connection handler is also the fixture's socket ingress. An admission
+// acknowledgment follows all Feed::give_from calls, before reading another frame.
+fn ingress(
+    reader: &mut dyn Read,
+    feed: &Feed,
+    mut now: impl FnMut() -> Instant,
+    mut admitted_frame: impl FnMut(usize, u64),
+) {
+    let mut blocks = Blocks::default();
+    let source = feed.source(); // this connection's sound goes with it
+    loop {
+        match read_frame(reader) {
+            Ok(Some((MIC, payload))) => {
+                let now = now();
+                let admitted = blocks.push(&payload, now);
+                let count = admitted.len();
+                for block in admitted {
+                    // The microphone feed's clock publishes it (mic_feed.rs).
+                    feed.give_from(source, block, now);
+                }
+                admitted_frame(count, blocks.dropped);
+            }
+            Ok(Some(_)) => {} // a kind lamp-sim does not know: passed over
+            Ok(None) => break,
+            Err(error) => {
+                eprintln!("lamp-sim: the page's audio ended: {error}");
+                break;
+            }
+        }
+    }
+    if blocks.dropped > 0 {
+        eprintln!(
+            "lamp-sim: {} blocks of the page's microphone came faster than real time and were dropped",
+            blocks.dropped
+        );
+    }
+    blocks.reset();
+    feed.release(source); // what the clock has not taken is not the lamp's hearing any more
+}
+
+/// Serves the socket at `path` until the process ends: the microphone's blocks go on `mic1/audio`, the voice's sound
+/// goes to the connected page. Returns an error only when the socket cannot be made.
+pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
+    let listener = bind(path)?;
     let page: Page = Arc::new(Mutex::new(None));
     // The speaker: the voice's sound to whichever page is connected.
     {
@@ -145,39 +190,40 @@ pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
         }
         eprintln!("lamp-sim: a page is the lamp's microphone and speaker");
         let mut reader = stream;
-        let mut blocks = Blocks::default();
-        let source = feed.source(); // this connection's sound goes with it
-        loop {
-            match read_frame(&mut reader) {
-                Ok(Some((MIC, payload))) => {
-                    let now = Instant::now();
-                    for block in blocks.push(&payload, now) {
-                        // The microphone feed's clock publishes it (mic_feed.rs).
-                        feed.give_from(source, block, now);
-                    }
-                }
-                Ok(Some(_)) => {} // a kind lamp-sim does not know: passed over
-                Ok(None) => break,
-                Err(error) => {
-                    eprintln!("lamp-sim: the page's audio ended: {error}");
-                    break;
-                }
-            }
-        }
-        if blocks.dropped > 0 {
-            eprintln!(
-                "lamp-sim: {} blocks of the page's microphone came faster than real time and were dropped",
-                blocks.dropped
-            );
-        }
-        blocks.reset();
-        feed.release(source); // what the clock has not taken is not the lamp's hearing any more
+        ingress(&mut reader, feed, Instant::now, |_, _| {});
         if let Ok(mut held) = page.lock() {
             *held = None;
         }
         eprintln!("lamp-sim: the page is gone: the lamp's microphone is silent");
     }
     Ok(())
+}
+
+// A completed call is a processing barrier: zero blocks produced no frame,
+// and a nonzero block has completed its one write (or disconnected the page).
+fn forward_speaker(payload: &[u8], page: &Page) {
+    let Ok((header, bytes)) = Audio::split(payload) else {
+        return;
+    };
+    if header.sample_rate != Audio::SPEAKER_SAMPLE_RATE
+        || header.channels != 1
+        || header.sample_format != Audio::S16LE
+        || bytes.len() % 2 != 0
+        || bytes.iter().all(|byte| *byte == 0)
+    {
+        return;
+    }
+    let bytes = frame(SPEAKER, bytes);
+    if let Ok(mut held) = page.lock()
+        && let Some(stream) = held.as_mut()
+    {
+        // A page that cannot take it now is not waited for (a short write timeout): a stuck page must not
+        // hold the voice's blocks.
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(50)));
+        if stream.write_all(&bytes).is_err() {
+            *held = None;
+        }
+    }
 }
 
 /// The voice's blocks (`speaker1/play`, 24 kHz) to the connected page, zeros skipped.
@@ -197,28 +243,7 @@ fn speaker(bus: &Bus, page: &Page) {
         loop {
             match blocks.recv(WAIT) {
                 Ok(Some(message)) => {
-                    let Ok((header, bytes)) = Audio::split(&message.payload) else {
-                        continue;
-                    };
-                    if header.sample_rate != Audio::SPEAKER_SAMPLE_RATE
-                        || header.channels != 1
-                        || header.sample_format != Audio::S16LE
-                        || bytes.len() % 2 != 0
-                        || bytes.iter().all(|byte| *byte == 0)
-                    {
-                        continue;
-                    }
-                    let bytes = frame(SPEAKER, bytes);
-                    if let Ok(mut held) = page.lock()
-                        && let Some(stream) = held.as_mut()
-                    {
-                        // A page that cannot take it now is not waited for (a short write timeout): a stuck page must not
-                        // hold the voice's blocks.
-                        let _ = stream.set_write_timeout(Some(Duration::from_millis(50)));
-                        if stream.write_all(&bytes).is_err() {
-                            *held = None;
-                        }
-                    }
+                    forward_speaker(&message.payload, page);
                 }
                 Ok(None) => {}
                 Err(error) => {
@@ -302,38 +327,98 @@ mod tests {
         assert!(blocks.pending.is_empty());
     }
 
-    #[test]
-    fn the_socket_takes_the_microphone_in_and_gives_the_voices_sound_out() {
-        let dir = crate::test_root().join(format!("lsm-page-audio-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    // Only this ingress worker runs concurrently. Its socket read has a watchdog,
+    // and scope joins it on success or panic; no detached simulator workers run.
+    fn routed_pair(name: &str, first: Duration, expected: [u8; 2], with_speaker: bool) {
+        use crate::mic_feed::{self, PERIOD};
+        use std::sync::mpsc;
+        let dir = crate::test_root().join(format!("lsm-route-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(dir.join("bus")).unwrap();
         let mut ears = bus
-            .subscribe_typed(Audio::TOPICS[0], "test_ears", Audio::TYPE)
+            .subscribe_typed(Audio::TOPICS[0], "ears", Audio::TYPE)
             .unwrap();
-        let feed = crate::mic_feed::start(&bus).unwrap();
+        let feed = Feed::default();
+        let origin = Instant::now();
+        let clock = Arc::new(Mutex::new(origin));
+        let publisher_clock = Arc::clone(&clock);
+        let mut publisher =
+            mic_feed::publisher(&bus, move || *publisher_clock.lock().unwrap()).unwrap();
         let path = dir.join("page-audio.sock");
-        {
-            let (bus, path) = (bus.clone(), path.clone());
-            thread::spawn(move || {
-                let _ = serve(&bus, &feed, &path);
-            });
-        }
-        let until = Instant::now() + Duration::from_secs(3);
-        while !path.exists() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(20));
-        }
+        // Readiness is synchronous: bind includes chmod, then typed speaker
+        // subscription and accepted connection all complete before any input.
+        let listener = bind(&path).unwrap();
         assert_eq!(
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
-        let mut page = UnixStream::connect(&path).unwrap();
-        // Two blocks of microphone in; the feed's stream carries them (silence before, 16 kHz mono blocks).
-        page.write_all(&frame(MIC, &vec![3u8; BLOCK_BYTES * 2]))
+        let mut speakers = bus
+            .subscribe_typed(crate::bus_speaker::TOPIC, "sim_page_speaker", Audio::TYPE)
             .unwrap();
-        let mut sounds = 0;
-        while sounds < 2 && Instant::now() < until {
-            if let Ok(Some(message)) = ears.recv(Duration::from_millis(100)) {
+        let mut page = UnixStream::connect(&path).unwrap();
+        page.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        page.set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let (mut reader, _) = listener.accept().unwrap();
+        reader
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let held: Page = Arc::new(Mutex::new(Some(reader.try_clone().unwrap())));
+        let (ready_tx, ready_rx) = mpsc::sync_channel(1);
+        let (admit_tx, admit_rx) = mpsc::sync_channel(1);
+        thread::scope(|scope| {
+            let clock = &clock;
+            let feed = &feed;
+            let worker = scope.spawn(move || {
+                ready_tx.send(()).unwrap();
+                ingress(
+                    &mut reader,
+                    feed,
+                    || *clock.lock().unwrap(),
+                    |count, dropped| {
+                        admit_tx.send((count, dropped)).unwrap();
+                    },
+                );
+            });
+            ready_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+            let input = [
+                vec![3; BLOCK_BYTES],
+                vec![if with_speaker { 3 } else { 4 }; BLOCK_BYTES],
+            ]
+            .concat();
+            page.write_all(&frame(MIC, &input)).unwrap();
+            assert_eq!(
+                admit_rx.recv_timeout(Duration::from_secs(3)).unwrap(),
+                (2, 0)
+            );
+            assert_eq!(feed.waiting(), 2, "both blocks admitted at logical zero");
+            let mut due = origin;
+            let mut sequence = 0;
+            let mut previous_envelope = None;
+            let mut sounds = 0;
+            for (index, fill) in expected.into_iter().enumerate() {
+                let now = if index == 0 { origin + first } else { due };
+                *clock.lock().unwrap() = now;
+                let queued = feed.waiting();
+                let (next, sent) = mic_feed::tick(feed, &mut publisher, &mut sequence, due, || now);
+                let sent = sent.unwrap();
+                eprintln!(
+                    "route={name} tick={index} due={:?} age={:?} queue={queued}->{} sent={sent:?}",
+                    due.duration_since(origin),
+                    now.duration_since(origin),
+                    feed.waiting()
+                );
+                assert_eq!((sent.delivered, sent.dropped, sent.removed), (1, 0, 0));
+                assert_eq!(next, now + PERIOD);
+                due = next;
+                // Receive each actual datagram before sending the next. No retry,
+                // silence filtering, or payload-count-only assertion.
+                let message = ears.recv(Duration::from_secs(3)).unwrap().unwrap();
+                assert_eq!(message.gap, 0);
+                if let Some(previous) = previous_envelope {
+                    assert_eq!(message.header.seq, previous + 1);
+                }
+                previous_envelope = Some(message.header.seq);
                 let (header, bytes) = Audio::split(&message.payload).unwrap();
                 assert_eq!(
                     (header.sample_rate, header.channels, bytes.len()),
@@ -342,57 +427,109 @@ mod tests {
                 if bytes.iter().all(|b| *b == 3) {
                     sounds += 1;
                 }
+                assert_eq!(
+                    (
+                        header.sample_rate,
+                        header.channels,
+                        header.sample_format.as_str(),
+                        header.sequence
+                    ),
+                    (16_000, 1, Audio::S16LE, index as u64)
+                );
+                assert_eq!(bytes, vec![fill; BLOCK_BYTES], "route={name} tick={index}");
             }
-        }
-        assert_eq!(sounds, 2, "the page's two blocks reached mic1/audio");
-        // The voice's sound out: a block of sound reaches the page, a block of zeros does not.
-        let mut voice = bus
-            .publisher_declared(
-                crate::bus_speaker::TOPIC,
-                &Audio::speaker_declaration(),
-                "voice",
-            )
-            .unwrap();
-        let speaker_block = |sequence: u64, fill: u8| {
-            Audio {
-                sample_rate: Audio::SPEAKER_SAMPLE_RATE,
-                channels: 1,
-                sample_format: Audio::S16LE.to_owned(),
-                sequence,
+            assert_eq!(feed.waiting(), 0);
+            assert!(ears.recv(Duration::ZERO).unwrap().is_none());
+            let stats = ears.statistics();
+            eprintln!("route={name} stats={stats:?}");
+            assert_eq!(
+                (
+                    stats.received,
+                    stats.datagrams,
+                    stats.gaps,
+                    stats.expired,
+                    stats.wrong_type
+                ),
+                (2, 2, 0, 0, 0)
+            );
+            if with_speaker {
+                assert_eq!(sounds, 2, "the page's two blocks reached mic1/audio");
+                let mut voice = bus
+                    .publisher_declared(
+                        crate::bus_speaker::TOPIC,
+                        &Audio::speaker_declaration(),
+                        "voice",
+                    )
+                    .unwrap();
+                for (sequence, fill) in [0, 5].into_iter().enumerate() {
+                    let block = Audio {
+                        sample_rate: Audio::SPEAKER_SAMPLE_RATE,
+                        channels: 1,
+                        sample_format: Audio::S16LE.into(),
+                        sequence: sequence as u64,
+                    }
+                    .block(&vec![fill; 480])
+                    .unwrap();
+                    let sent = voice
+                        .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block)
+                        .unwrap();
+                    assert_eq!((sent.delivered, sent.dropped, sent.removed), (1, 0, 0));
+                    let message = speakers.recv(Duration::from_secs(3)).unwrap().unwrap();
+                    assert_eq!(message.gap, 0);
+                    forward_speaker(&message.payload, &held);
+                }
+                assert!(speakers.recv(Duration::ZERO).unwrap().is_none());
             }
-            .block(&vec![fill; 480])
-            .unwrap()
-        };
-        page.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-        let mut got = None;
-        while got.is_none() && Instant::now() < until + Duration::from_secs(3) {
-            voice
-                .publish_bytes(
-                    lamp_ipc::monotonic_us(),
-                    Audio::ENCODING,
-                    &speaker_block(0, 0),
-                )
-                .unwrap();
-            voice
-                .publish_bytes(
-                    lamp_ipc::monotonic_us(),
-                    Audio::ENCODING,
-                    &speaker_block(1, 5),
-                )
-                .unwrap();
-            thread::sleep(Duration::from_millis(100));
-            page.set_read_timeout(Some(Duration::from_millis(200)))
-                .unwrap();
-            if let Ok(Some(found)) = read_frame(&mut page) {
-                got = Some(found);
+            // Both speaker processing calls completed. Close the connection and
+            // inspect the complete output to EOF, rather than guessing absence
+            // after sleeping. Closing the write half also finishes ingress.
+            held.lock().unwrap().take();
+            page.shutdown(std::net::Shutdown::Write).unwrap();
+            worker.join().unwrap();
+            let mut output = Vec::new();
+            page.read_to_end(&mut output).unwrap();
+            if with_speaker {
+                let mut reader = &output[..];
+                let (kind, payload) = read_frame(&mut reader)
+                    .unwrap()
+                    .expect("the voice's sound reached the page");
+                assert_eq!(
+                    (kind, payload.len(), payload.iter().all(|b| *b == 5)),
+                    (SPEAKER, 480, true),
+                    "zeros are not sent"
+                );
             }
-        }
-        let (kind, payload) = got.expect("the voice's sound reached the page");
-        assert_eq!(
-            (kind, payload.len(), payload.iter().all(|b| *b == 5)),
-            (SPEAKER, 480, true),
-            "zeros are not sent"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(
+                output,
+                if with_speaker {
+                    frame(SPEAKER, &vec![5; 480])
+                } else {
+                    vec![]
+                }
+            );
+            assert_eq!(feed.waiting(), 0);
+        });
+        drop((listener, page, held, publisher, ears, speakers, bus));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_socket_takes_the_microphone_in_and_gives_the_voices_sound_out() {
+        routed_pair("fresh", Duration::ZERO, [3, 3], true);
+    }
+
+    #[test]
+    fn distinct_socket_blocks_keep_their_order() {
+        routed_pair("distinct", Duration::ZERO, [3, 4], false);
+    }
+
+    #[test]
+    fn socket_blocks_crossing_190_then_210_ms_keep_only_the_first_sound() {
+        routed_pair("crossing", Duration::from_millis(190), [3, 0], false);
+    }
+
+    #[test]
+    fn socket_blocks_initially_past_200_ms_are_both_stale() {
+        routed_pair("stale", Duration::from_millis(201), [0, 0], false);
     }
 }

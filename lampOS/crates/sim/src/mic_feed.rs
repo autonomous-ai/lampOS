@@ -7,7 +7,7 @@
 //!
 //! Bounds: a block waits at most [`MOST_AGE`] (200 ms) and a source that goes takes its waiting blocks with it; at most [`QUEUED`] blocks wait (200 ms): a source ahead of the clock loses its OLDEST blocks, so sound is never heard late;
 //! a clock held up by the host (more than 100 ms behind) does not burst to catch up, it starts again from now.
-use lamp_bus::Bus;
+use lamp_bus::{Bus, Published, Publisher};
 use lamp_msgs::Audio;
 use std::{
     collections::VecDeque,
@@ -123,13 +123,51 @@ pub fn after(due: Instant, now: Instant) -> Instant {
     }
 }
 
+// Production and fixtures use the same declaration and subscriber discovery interval.
+// The bus default is 200 ms, but the voice judges a new capture subscriber on
+// its first block within about 80 ms. The folder read is cheap.
+pub(crate) fn publisher(
+    bus: &Bus,
+    now: impl Fn() -> Instant + Send + Sync + 'static,
+) -> io::Result<Publisher> {
+    let bus = bus.clone().rescan_every(NEW_SUBSCRIBER_LOOK);
+    bus.publisher_declared_with_cadence_clock(Audio::TOPICS[0], &Audio::declaration(), "ears", now)
+}
+
+// One actual clock iteration. Sample freshness before taking the block, then
+// sample again after publication when scheduling the next iteration.
+pub(crate) fn tick(
+    feed: &Feed,
+    publisher: &mut Publisher,
+    sequence: &mut u64,
+    due: Instant,
+    mut now: impl FnMut() -> Instant,
+) -> (Instant, io::Result<Published>) {
+    let header = Audio {
+        sample_rate: 16_000,
+        channels: 1,
+        sample_format: Audio::S16LE.to_owned(),
+        sequence: *sequence,
+    };
+    *sequence += 1;
+    let sent = header
+        .block(&feed.next_at(now()))
+        .map_err(io::Error::other)
+        .and_then(|bytes| {
+            publisher
+                .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &bytes)
+                .map_err(io::Error::other)
+        });
+    if let Err(error) = &sent {
+        eprintln!("lamp-sim: the microphone's block could not be published: {error}");
+    }
+    (after(due, now()), sent)
+}
+
 /// Starts the stream: declares `mic1/audio` and publishes a block every 20 ms for the life of the process. The returned feed is what
 /// sources give blocks to.
 pub fn start(bus: &Bus) -> io::Result<Feed> {
-    // A publisher looks for new subscribers only every `rescan_every` (200 ms by default): the real voice's capture worker subscribes
-    // and is judged on its first block within ~80 ms, so a fresh subscriber must be seen at once. The folder read is cheap.
-    let bus = bus.clone().rescan_every(NEW_SUBSCRIBER_LOOK);
-    let mut publisher = bus.publisher_declared(Audio::TOPICS[0], &Audio::declaration(), "ears")?;
+    let mut publisher = publisher(bus, Instant::now)?;
     let feed = Feed::default();
     let source = feed.clone();
     thread::Builder::new()
@@ -142,25 +180,8 @@ pub fn start(bus: &Bus) -> io::Result<Feed> {
                 if due > now {
                     thread::sleep(due - now);
                 }
-                let header = Audio {
-                    sample_rate: 16_000,
-                    channels: 1,
-                    sample_format: Audio::S16LE.to_owned(),
-                    sequence,
-                };
-                sequence += 1;
-                let sent = header
-                    .block(&source.next())
-                    .map_err(io::Error::other)
-                    .and_then(|bytes| {
-                        publisher
-                            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &bytes)
-                            .map_err(io::Error::other)
-                    });
-                if let Err(error) = sent {
-                    eprintln!("lamp-sim: the microphone's block could not be published: {error}");
-                }
-                due = after(due, Instant::now());
+                let (next, _) = tick(&source, &mut publisher, &mut sequence, due, Instant::now);
+                due = next;
             }
         })?;
     Ok(feed)
@@ -293,5 +314,83 @@ mod tests {
         assert_eq!(feed.waiting(), 1);
         assert_eq!(feed.next_at(now)[0], 2, "the other source's sound stays");
         assert_eq!(feed.next_at(now)[0], 0);
+    }
+
+    #[test]
+    fn logical_late_subscriber_is_found_on_the_next_20_ms_tick() {
+        let dir = crate::test_root().join(format!("lsm-logical-late-{}", std::process::id()));
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let origin = Instant::now();
+        let clock = Arc::new(Mutex::new(origin));
+        let discovery = Arc::clone(&clock);
+        let mut publisher = publisher(&bus, move || *discovery.lock().unwrap()).unwrap();
+        let feed = Feed::default();
+        let mut sequence = 0;
+        let (due, sent) = tick(&feed, &mut publisher, &mut sequence, origin, || origin);
+        assert_eq!(sent.unwrap().delivered, 0); // Establish the first real scan.
+        let mut late = bus
+            .subscribe_typed(Audio::TOPICS[0], "late", Audio::TYPE)
+            .unwrap();
+        *clock.lock().unwrap() = due;
+        let (next, sent) = tick(&feed, &mut publisher, &mut sequence, due, || due);
+        assert_eq!(due - origin, PERIOD);
+        assert_eq!(next - due, PERIOD);
+        let sent = sent.unwrap();
+        assert_eq!((sent.delivered, sent.dropped, sent.removed), (1, 0, 0));
+        let message = late.recv(Duration::ZERO).unwrap().unwrap();
+        let (header, bytes) = Audio::split(&message.payload).unwrap();
+        assert_eq!(header.sequence, 1);
+        assert_eq!(bytes, vec![0; BLOCK_BYTES]);
+        assert!(late.recv(Duration::ZERO).unwrap().is_none());
+        drop((late, publisher, bus));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn exact_freshness_and_cadence_thresholds_remain_strict() {
+        let origin = Instant::now();
+        let feed = Feed::default();
+        feed.give_from(0, vec![3; BLOCK_BYTES], origin);
+        feed.give_from(0, vec![4; BLOCK_BYTES], origin);
+        assert_eq!(feed.next_at(origin + MOST_AGE), vec![3; BLOCK_BYTES]);
+        assert_eq!(
+            feed.next_at(origin + MOST_AGE + Duration::from_nanos(1)),
+            vec![0; BLOCK_BYTES]
+        );
+        let edge = origin + PERIOD + MOST_BEHIND;
+        assert_eq!(after(origin, edge), origin + PERIOD);
+        assert_eq!(
+            after(origin, edge + Duration::from_nanos(1)),
+            edge + Duration::from_nanos(1) + PERIOD
+        );
+    }
+
+    #[test]
+    fn tick_samples_again_after_publication_before_resetting_due() {
+        let dir = crate::test_root().join(format!("lsm-tick-samples-{}", std::process::id()));
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let mut ears = bus
+            .subscribe_typed(Audio::TOPICS[0], "ears", Audio::TYPE)
+            .unwrap();
+        let origin = Instant::now();
+        let mut publisher = publisher(&bus, move || origin).unwrap();
+        let feed = Feed::default();
+        feed.give_from(0, vec![9; BLOCK_BYTES], origin);
+        let mut samples = [origin, origin + Duration::from_millis(190)].into_iter();
+        let mut sequence = 0;
+        let (next, sent) = tick(&feed, &mut publisher, &mut sequence, origin, || {
+            samples.next().unwrap()
+        });
+        assert_eq!(sent.unwrap().delivered, 1);
+        assert_eq!(sequence, 1);
+        assert!(samples.next().is_none());
+        assert_eq!(next, origin + Duration::from_millis(210));
+        let message = ears.recv(Duration::ZERO).unwrap().unwrap();
+        assert_eq!(
+            Audio::split(&message.payload).unwrap().1,
+            vec![9; BLOCK_BYTES]
+        );
+        drop((publisher, ears, bus));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
