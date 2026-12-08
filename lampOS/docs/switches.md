@@ -974,7 +974,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_HITS_TOLD` | Ask about something you told the lamp this month, and it brings it back instead of not knowing. |
 | `LAMP_MEMORY_RECALL_STEM` | Ask about "the kids" and the lamp finds what you said about "the kid". |
 | `LAMP_MEMORY_LOOKUP_FOCUS` | Ask about Morag's news today and the lamp looks for Morag in today's talk, not old questions. |
-| `LAMP_MEMORY_HITS_KEYWORDS_ONLY` | Ask about something you told the lamp, and its quick look before answering comes back in time instead of being cut off. |
+| `LAMP_MEMORY_HITS_KEYWORDS_ONLY` | Ask about something you told the lamp, and its quick look comes back in time, not cut off. |
 | `LAMP_MEMORY_RANK_MATCH_FIRST` | Ask about something from weeks ago in its own words, and the lamp finds it before newer near-misses. |
 | `LAMP_MEMORY_ABOUT_ME_TOLD` | Ask the lamp what it knows about you, and it tells you what it has kept about you. |
 | `LAMP_MEMORY_ABOUT_ME_NARROW` | Saying hello or asking "who am I crewing for?" no longer gets your profile instead of an answer. |
