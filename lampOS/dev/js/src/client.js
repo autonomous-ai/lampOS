@@ -225,11 +225,12 @@ export class Lamp {
     });
   }
 
-  /** Close the connection: listeners end, calls under way reject with NotConnected. */
+  /** Close the connection: listeners end (their loop just finishes), calls under way reject with NotConnected. */
   close() {
     if (current === this) current = null;
     if (this._closed === null) {
-      this._end(new NotConnected("this connection was closed"));
+      this._closedHere = new NotConnected("this connection was closed");
+      this._end(this._closedHere);
       try {
         this._ws.close(1000);
       } catch {
@@ -498,6 +499,7 @@ export class Listener {
         await this._lamp._appear(this.topic, appearBy);
       } catch (error) {
         this.close();
+        if (error === this._lamp._closedHere) return { done: true, value: undefined };
         throw error;
       }
     }
@@ -516,6 +518,8 @@ export class Listener {
       }
       if (error === Inbox.CLOSED) return { done: true, value: undefined };
       this.close();
+      // The program's own lamp.close() ends the loop, as in Python; a connection that was lost throws.
+      if (error === this._lamp._closedHere) return { done: true, value: undefined };
       throw error;
     }
   }

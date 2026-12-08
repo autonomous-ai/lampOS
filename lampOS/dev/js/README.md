@@ -10,9 +10,21 @@ You need Node 22 or newer (`node --version`) and `git`. The library is not on np
 `npm install lampos-kit` finds nothing: fetch its folder from the `lamp-voice` branch and install
 that in your project.
 
-No Node, or an older one? Get it from [nodejs.org](https://nodejs.org/en/download), or with
-[nvm](https://github.com/nvm-sh/nvm), which needs no `sudo`: `nvm install 22`. Ubuntu 24.04's own
-`apt` package is Node 18, too old.
+**No Node 22?** [nvm](https://github.com/nvm-sh/nvm) installs it without `sudo` (or take it from
+[nodejs.org](https://nodejs.org/en/download)). Ubuntu 24.04's own `apt` package is Node 18, too
+old. Node 22.0 to 22.11 works but prints an `ExperimentalWarning` about JSON modules on each run;
+22.12 and newer don't.
+
+```sh
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
+. ~/.nvm/nvm.sh && nvm install 22
+```
+
+**No lamp?** With the Python kit [installed](../README.md#1-set-up), run `lm sim` in a second
+terminal and use the `LAMP=…` it prints, here and below. It answers as a lamp does and writes what
+the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser.
+
+**The library**, in your project:
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse --branch lamp-voice https://github.com/autonomous-ai/lampOS.git lampOS-kit
@@ -49,10 +61,6 @@ Your lamp says "Hello" and nods, and the program prints:
 { outcome: 'spoken' }
 { sent: true }
 ```
-
-No lamp? With the Python kit [installed](../README.md#1-set-up), run `lm sim` in a second
-terminal and use the `LAMP=…` it prints. The simulated lamp answers the same, but nothing speaks
-or moves.
 
 ## A short tour
 
@@ -105,7 +113,7 @@ The same calls as the Python library, by the same names:
 | `lamp.subscribe(topic, fn)` | Calls `fn(message)` for each message; `close()` it to stop. |
 | `lamp.publish(topic, msg, {latest: false})` | Puts `msg` on the lamp's bus. `latest: true` keeps the newest for later listeners. |
 | `await lamp.call(service, request, {timeout: 30})` | A service's answer. |
-| `lamp.close()` | Ends the connection; listeners end, calls under way reject. |
+| `lamp.close()` | Ends the connection; listeners end (their `for await` just finishes), calls under way reject. |
 
 Errors are the Python library's: `LampError`, and under it `NotConnected`, `ServiceError` (the
 bridge said the call failed, in its words), `Timeout`, `UnknownService` and `UnknownTopic` (each
