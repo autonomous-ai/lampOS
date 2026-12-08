@@ -3673,6 +3673,8 @@ fn second_route_worker_environment(
         crate::remember::RECALL_ALSO_ENVIRONMENT,
         // And an ask about the asker told their own summary (#9774).
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
+        // And a line the search ranked told without a shared word (8 Dec).
+        crate::remember::TOLD_RANKED_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4289,6 +4291,7 @@ mod tests {
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
+            crate::remember::TOLD_RANKED_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5832,6 +5835,7 @@ mod tests {
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RECALL_ALSO_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
+                    || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6139,6 +6143,7 @@ mod tests {
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
+                    "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
