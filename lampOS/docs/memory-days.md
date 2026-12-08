@@ -486,7 +486,12 @@ stopped. A write whose outcome is known is always settled (row 1c), the rules'
 writes too: one never sent, one the store refused with nothing to tell, and
 one answered but not told (a rule or memory the store forgot then still stops
 journalling). Only an answer that never came stays uncertain, until such a
-fresh session. Forget also invalidates the local recap;
+fresh session. With `LAMP_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, off unless
+set) the source-union bound is not waited for: once the sources added since
+the last snapshot leave a turn less than 20 before it, the second route's next
+session opens fresh by this same path (`why=sources_near_bound`), so a
+`recall` no longer crosses it inside a turn and loses that turn's exchange
+([memory.md](memory.md), "A fresh session before the sources bound"). Forget also invalidates the local recap;
 this code cannot retract words already delivered to a cloud provider.
 A targeted forget of a kept fact or observation removes its versions, its
 evidence exchanges and, by the fact's distinctive words
