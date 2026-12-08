@@ -5052,6 +5052,12 @@ pub fn serve(
             );
             engine = engine.looking_before_words(true);
         }
+        if crate::look_told::cant_tell_on() {
+            eprintln!(
+                "lamp-voice second: the route's own look says first what it can't make out, and names nothing it can't clearly see, or only what they told it may be (LAMP_LOOK_SAYS_CANT_TELL)"
+            );
+            engine = engine.saying_cant_tell_on_looks(true);
+        }
     }
     // A skill's answer that asks for a look takes the turn's full look, as
     // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the

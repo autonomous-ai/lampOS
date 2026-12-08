@@ -9964,6 +9964,68 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
     assert!(tool.contains("never moves your head"), "{tool}");
 }
 
+/// `LAMP_LOOK_SAYS_CANT_TELL` in the engine (the reviewer's P3 on #9823):
+/// the note reaches a look call's turn after its head-still note, and a look
+/// the words began, which has no note of its own, too; off, both turns are as
+/// in [`the_routes_own_look_tells_the_model_its_head_did_not_move`].
+#[tokio::test]
+async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
+    const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Lamp, what am I holding?".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call("c1", LOOK_CALL, json!({}))])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("I can't make it out."), Ok(ChatEvent::Done)],
+                vec![text("A mug."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut engine =
+        skill_looking(script.clone(), r#"{"ok":true}"#).saying_cant_tell_on_looks(true);
+    let look = |request| ProviderInput::Written {
+        search: false,
+        request,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+    };
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((1, 1, None)));
+    engine.submit(look(2));
+    look_and_words(&mut engine).await;
+    // No call before it: a look the words began.
+    engine.submit(look(3));
+    look_and_words(&mut engine).await;
+    let asked = script.asked.lock().unwrap();
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    let note = crate::look_told::CANT_TELL_NOTE;
+    assert_eq!(
+        asked[1].last(),
+        Some(&Message::user_seeing(
+            format!("{}{STILL}\n\n{note}", crate::speak_up::LOOK_FULL_NOTE),
+            &jpeg
+        ))
+    );
+    assert_eq!(
+        asked[2].last(),
+        Some(&Message::user_seeing(
+            format!("{}\n\n{note}", crate::speak_up::LOOK_FULL_NOTE),
+            &jpeg
+        )),
+        "a look the words began"
+    );
+}
+
 /// One look's hits asked: its request, the words and the scope's person.
 type LookHit = (u64, String, Option<String>);
 
@@ -25670,4 +25732,36 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     assert!(
         carry_note("Stop.", None).starts_with(&format!("\n\n{}", crate::speak_up::LOOK_FULL_NOTE))
     );
+}
+
+/// `LAMP_LOOK_SAYS_CANT_TELL` (#9823): the can't-tell note goes last, only
+/// on a look of the route's own that has its picture; off, or a skill's
+/// search, or no picture, the words are as before, byte for byte. Told what
+/// it is (`LAMP_LOOK_TOLD`'s `told`), the variant that keeps "it may be what
+/// they told you", never "Never name an object" (the reviewer's P2: #8019's
+/// toy motorcycle).
+#[test]
+fn the_cant_tell_note_goes_last_on_the_routes_own_look_with_a_picture() {
+    let words = || "LOOK".to_owned();
+    assert_eq!(
+        super::with_cant_tell(words(), true, true, false, true),
+        format!("LOOK\n\n{}", crate::look_told::CANT_TELL_NOTE)
+    );
+    let told = super::with_cant_tell(words(), true, true, true, true);
+    assert_eq!(
+        told,
+        format!("LOOK\n\n{}", crate::look_told::CANT_TELL_NOTE_TOLD)
+    );
+    assert!(told.contains("may be what they told you it is"), "{told}");
+    assert!(!told.contains("Never name an object"), "{told}");
+    for (own, picture, on) in [
+        (true, true, false),
+        (false, true, true),
+        (true, false, true),
+    ] {
+        assert_eq!(
+            super::with_cant_tell(words(), own, picture, false, on),
+            "LOOK"
+        );
+    }
 }
