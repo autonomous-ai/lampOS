@@ -37,13 +37,15 @@ def mixed_publishers(folder, plays):
     return mixed
 
 
-def clean_prefixes(room, windows):
-    """Locate the first isolated source skip. Keep only original samples before it."""
+def clean_windows(room, windows, *, after_leading_skip=False):
+    """Select untouched samples while validating continuity across the entire original window."""
     stream = iter(score.records(room, "mic1/audio"))
     item = next(stream, None)
     for start, end in windows:
         previous = first_gap_end = None
         compatible = True
+        skips = 0
+        after_skip = None
         while item is not None and item[0]["at_unix_ms"] * 1000 <= end:
             h, payload = item
             item = next(stream, None)
@@ -65,6 +67,8 @@ def clean_prefixes(room, windows):
                         h["at_unix_ms"] < old["at_unix_ms"]):
                     compatible = False
                 if step == 2 and 35_000 <= dt <= 45_000:
+                    skips += 1
+                    after_skip = wall
                     before = old["at_unix_ms"] * 1000
                     if first_gap_end is None:
                         first_gap_end = before
@@ -73,7 +77,15 @@ def clean_prefixes(room, windows):
                 elif step != 1 or dt < 0 or abs(dt - 20_000) > 80_000:
                     compatible = False
             previous = h, block
-        yield (start, first_gap_end) if compatible and first_gap_end is not None and first_gap_end > start else None
+        if after_leading_skip:
+            # The fixed replacement window retains 350 ms before ledger playback.
+            # Require the first good block after the only skip to end before its
+            # left edge. Rechecking the whole original span excludes hidden reboots
+            # and bus/source discontinuities in the omitted 300 ms.
+            cut = start + 300_000
+            yield (cut, end) if compatible and skips == 1 and after_skip < cut < end else None
+        else:
+            yield (start, first_gap_end) if compatible and first_gap_end is not None and first_gap_end > start else None
 
 
 def finished_before_gap(pcm, origin, heard, ends, texts, recognize):
@@ -195,13 +207,27 @@ def export(recognize):
             if row["reason"] == "capture_gap":
                 retry.append(candidate)
         if retry:
-            prefixes = clean_prefixes(room, (r[-1] for r in retry))
+            prefixes = clean_windows(room, (r[-1] for r in retry))
             eligible = [(r, w) for r, w in zip(retry, prefixes, strict=True) if w is not None]
             if eligible:
                 selected = score.audio_windows(room, (w for _, w in eligible), "mic1/audio", wall=True)
                 for ((row, play, anchor, ends, _), _), window in zip(eligible, selected, strict=True):
                     if measure_room(row, play, anchor, window, recognize, prefix=True, ends=ends) == "measured":
                         row["reason"] = "measured"
+            remaining = [item for item in retry if item[0]["reason"] == "capture_gap"]
+            if remaining:
+                suffixes = clean_windows(room, (r[-1] for r in remaining), after_leading_skip=True)
+                selected = [(r, w) for r, w in zip(remaining, suffixes, strict=True) if w is not None]
+                windows = score.audio_windows(room, (w for _, w in selected), "mic1/audio", wall=True)
+                for ((row, play, anchor, _, _), _), window in zip(selected, windows, strict=True):
+                    reason, origin, _ = window
+                    if reason or origin > anchor[0] - 300_000:
+                        continue
+                    # Require the complete onset search and five seconds of
+                    # original post-word context; no short-answer exception.
+                    if measure_room(row, play, anchor, window, recognize, prefix=True) == "measured":
+                        row["reason"] = "measured"
+                        row["acoustic_basis"] = "intact_after_preroll_skip"
     return dict(segment="s0",scorer="5657c4f81",played=len(plays),unplayed=unplayed,answered=rows)
 
 with score.local_reader() as reader:
