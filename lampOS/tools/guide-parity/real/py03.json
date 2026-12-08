@@ -13,7 +13,7 @@
    }
   },
   {
-   "t": 1.492,
+   "t": 1.469,
    "kind": "call",
    "name": "body/mood",
    "payload": {
@@ -23,11 +23,11 @@
  ],
  "end": {
   "joints": {
-   "base_yaw": -0.044,
-   "shoulder": 0.942,
-   "elbow": 0.891,
-   "head_roll": 0.02,
-   "head_pitch": -0.611
+   "base_yaw": -0.054,
+   "shoulder": 0.879,
+   "elbow": 0.749,
+   "head_roll": 0.021,
+   "head_pitch": -0.391
   },
   "light": {
    "on": true,
