@@ -32941,10 +32941,10 @@ mod tests {
             set_hits_told_for_test(false);
             told.unwrap()
         };
-        let (off, count) = told(false);
+        let (off, count, _) = told(false);
         assert_eq!(count.told, 3, "{off}");
         assert!(!off.contains("dawn"), "{off}");
-        let (on, count) = told(true);
+        let (on, count, _) = told(true);
         assert_eq!(count.told, 6, "{on}");
         assert!(
             on.lines()
