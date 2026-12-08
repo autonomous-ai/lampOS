@@ -382,8 +382,8 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
-Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt; đọc khi khởi
-động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
+Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
+unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
 biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa), vốn giữ thứ tự của phép gộp,
 được xếp theo số từ khớp trên cả danh sách gộp và giữ 3 chỗ cuối trong mỗi 10
 chỗ của giới hạn (`limit * 3 / 10`, làm tròn lên) cho các kết quả tìm theo nghĩa
@@ -2528,13 +2528,14 @@ mỗi người đã biết được gửi qua relay tới mô hình một lần 
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
 có số đếm.
 
-## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
+## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
 
 Phần 1 của #9388: tìm điều một người quen đã nhờ giữ theo nghĩa, không chỉ
 theo chữ ("tôi thích món tráng miệng nào?" tìm ra "I love apple crumble");
 phần 2: `recall` của giọng nói hỏi nó (xem dưới). Tắt trừ khi môi trường của
-lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; không có
-trong unit sản phẩm.
+lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; bật trong unit
+lamp-memory và lamp-voice của sản phẩm, đường dẫn và SHA-256 của model nằm
+trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
 
 - **Chỗ nối.** `crates/memory/src/semantic.rs`: một trait `Semantic`
   (`index`, `forget`, `find`) nhận người, id và chữ, không bao giờ nhận
@@ -2607,7 +2608,7 @@ trong unit sản phẩm.
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
   `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
-- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, tắt).** Với
+- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, bật trong sản phẩm).** Với
   `on` (chỉ `on`; giá trị khác ngoài rỗng hay `off` được nói ra và tìm theo
   nghĩa vẫn tắt), cùng `LAMP_MEMORY_SEMANTIC=on` với backend local, các lượt
   trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`
