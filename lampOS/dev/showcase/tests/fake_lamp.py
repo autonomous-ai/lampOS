@@ -192,7 +192,13 @@ class FakeLamp(FakeBridge):
         while True:
             wait_started = time.monotonic()
             requested = max(0.0, next_tick - wait_started)
-            if self._stop.wait(requested):
+            if self._stop.is_set():
+                break
+            # Timed condition waits overshoot on the hosted Mac. Keep the same
+            # deadline with a sleep, checking shutdown before any work resumes.
+            if requested:
+                time.sleep(requested)
+            if self._stop.is_set():
                 break
             now = time.monotonic()
             self._tick_timings.append((now, "wait_overshoot", max(0.0, now - wait_started - requested)))
