@@ -398,6 +398,17 @@ PATH. Add `"--allow-actions"` to `args` for what the table below says it adds.
 }
 ```
 
+No agent to try it with? Send it three lines yourself (on a lamp or `lm sim`, with `LAMP` set); the
+last answer says `spoken`:
+
+```sh
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"me","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"voice_say","arguments":{"text":"Hello"}}}' \
+  | lm mcp --allow-actions
+```
+
 With no flag the agent can only look: `lamp_topics`, `lamp_describe`, `lamp_read`,
 `actions_tools`, `apps_list`, `skills_list`, `skills_tools` and `skills_check`. Two flags give it
 more:

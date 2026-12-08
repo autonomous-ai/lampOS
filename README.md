@@ -17,7 +17,8 @@ and make it move, light up, talk and think.
 > **No lamp?** Three steps:
 > 1. Run the one command below as written. It installs the kit, says no lamp answered, and ends with
 >    a line to paste: paste it.
-> 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`.
+> 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`. (This is the one way
+>    these pages use; it works with every kit.)
 > 3. Paste the `export LAMP=…` line it prints into the first terminal.
 >
 > To watch it, run `lm mirror` in the first terminal: its page opens in your browser. Is `lm sim` on
@@ -81,7 +82,9 @@ Running a model of your own? [Your model drives the lamp](lampOS/dev/models.md).
 <details>
 <summary>What the lamp senses, in a pandas table</summary>
 
-Ten seconds of who is there. Any topic works the same way; `lm info <topic>` names its fields.
+Ten seconds of who is there. Any topic works the same way; `lm info <topic>` names its fields. The
+lamp says it about once a second even when nothing changes, so rows alike are expected (on `lm sim`,
+all of them, until you publish something else).
 
 ```python
 import lamp
@@ -169,7 +172,8 @@ then reopen it.
 ## Part 1: CLI
 
 No code. A **topic** is something the lamp reports (is someone there?), a
-**service** is something it does when asked (say a line).
+**service** is something it does when asked (say a line). `lm ls` lists both (there is no
+`lm services`).
 
 | Step | You type | You see |
 |---|---|---|
@@ -182,7 +186,9 @@ No code. A **topic** is something the lamp reports (is someone there?), a
 | 7. [Think slow](lampOS/dev/tutorials/cli/07-think-slow.md) | `lm slow "…"` | its agent works, then answers |
 | 8. [Mirror](lampOS/dev/tutorials/cli/08-mirror.md) | `lm mirror` | the lamp live in your browser |
 
-`body/mood` plays these gestures: `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`. Your
+`body/mood` takes a `gesture`, done once (`nod`, `headshake`, `greeting`, `laugh`, `shy`,
+`stretching`), or a `mood`, how it holds itself (`resting`, `listening`, `thinking`, `speaking`,
+`reading`): `{"mood": "happy"}` is neither. Your
 own moves are small (the base turns about 22° each way, the head looks up about 13°, and does not
 roll), on `lm sim` too: [Move and light](lampOS/dev/tutorials/cli/05-move-and-light.md).
 

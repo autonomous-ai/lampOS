@@ -30,8 +30,14 @@ for the rest of the kit; a refusal is printed where `lm ros2` runs.
 | tf, URDF | none yet: `body/joint_states` names each joint |
 | `sensor_msgs/JointState` | not yet: the same fields as JSON, in **radians**; pick joints by `name` |
 
-Moving it is in other units: `lm move` frames (and `lamp.move`) are **degrees** from standing, in the
-order head pitch, head roll, base yaw, shoulder, elbow, which is not `joint_states`' order.
+**One body, three units.** Check which you are reading:
+
+| Where | Unit | Joints, in order |
+|---|---|---|
+| `body/joint_states` (`position`, `velocity`) | radians, rad/s, from each encoder's middle | `base_yaw`, `shoulder`, `elbow`, `head_roll`, `head_pitch` (read `name`) |
+| `body/limits` (`min`, `max`, `home`) | servo counts, 4096 a turn | the same as `joint_states` |
+| `body/mood` with a `move`'s frames (a ROS service call too) | counts from standing; head pitch **up is negative** | head pitch, head roll, base yaw, shoulder, elbow |
+| `lm move`, `lamp.move` | degrees from standing; head pitch up is positive | head pitch, head roll, base yaw, shoulder, elbow |
 
 `lm ros2` is newer than the released kit: install it from a checkout, as below.
 

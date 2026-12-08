@@ -71,11 +71,7 @@ main() {
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
     if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
         printf 'the kit is installed, and no lamp answered.\n'
-        if "$bin/lm" sim --help 2>/dev/null | grep -q -- --background; then
-            printf '  No lamp? Paste the line below, run lm sim --background, then paste the export LAMP line it prints.\n'
-        else # an older kit: lm sim stays in its own terminal
-            printf '  No lamp? Run lm sim in a second terminal, then paste its export LAMP line here too.\n'
-        fi
+        printf '  No lamp? In a second terminal run %s/lm sim, then paste its export LAMP line here too.\n' "$bin"
         printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2
