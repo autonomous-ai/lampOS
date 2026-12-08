@@ -6,6 +6,18 @@ use super::*;
 const ASK: &str = "Hey Lamp, what time is it?";
 const ANSWER: &str = "It is noon.";
 
+const DESK_ROWS: [(u64, u64, u64, u64, u64); 9] = [
+    (158, 600, 269, 1734, 2355),
+    (159, 1200, 275, 1152, 1575),
+    (161, 1500, 301, 1469, 1900),
+    (174, 1200, 232, 1329, 1688),
+    (212, 1500, 272, 1326, 1700),
+    (215, 400, 276, 1428, 2117),
+    (224, 1500, 309, 1737, 2344),
+    (225, 1500, 238, 1454, 1894),
+    (452, 1500, 266, 1279, 1922),
+];
+
 #[derive(Clone, Copy)]
 struct StageRow {
     quiet: u64,
@@ -77,17 +89,7 @@ impl StageRow {
 
 #[tokio::test(start_paused = true)]
 async fn desk_rows_replay_preparation_at_two_final_arrival_times() {
-    for (turn, quiet, words, event, audio) in [
-        (158, 600, 269, 1734, 2355),
-        (159, 1200, 275, 1152, 1575),
-        (161, 1500, 301, 1469, 1900),
-        (174, 1200, 232, 1329, 1688),
-        (212, 1500, 272, 1326, 1700),
-        (215, 400, 276, 1428, 2117),
-        (224, 1500, 309, 1737, 2344),
-        (225, 1500, 238, 1454, 1894),
-        (452, 1500, 266, 1279, 1922),
-    ] {
+    for (turn, quiet, words, event, audio) in DESK_ROWS {
         let row = StageRow::from_offsets(quiet, words, event, audio);
         let off = row.replay(false, 0).await;
         assert!(off.abs_diff(quiet + audio) <= 20);
@@ -103,6 +105,40 @@ async fn desk_rows_replay_preparation_at_two_final_arrival_times() {
                 "{turn}: off {off}, on {on}, room {room}"
             );
             eprintln!("desk-prepare turn={turn} final_ms={early_at} off_ms={off} on_ms={on}");
+        }
+    }
+}
+
+/// Sensitivity to a successful private STT confirmation. Zero final wait is
+/// conditional on a reusable confirmation already being available at ordinary
+/// End. The separate PCM replay measures how often that condition holds.
+#[tokio::test(start_paused = true)]
+async fn desk_rows_replay_prepared_chat_and_already_confirmed_words() {
+    for (turn, quiet, words, event, audio) in DESK_ROWS {
+        let ordinary = StageRow::from_offsets(quiet, words, event, audio);
+        let confirmed = StageRow {
+            finalize: 0,
+            ..ordinary
+        };
+        let baseline = ordinary.replay(false, 0).await;
+        let confirmed_only = confirmed.replay(false, 0).await;
+        assert!(confirmed_only.abs_diff(baseline - words) <= 20);
+        for early_at in [500, 1000] {
+            let prepared_only = ordinary.replay(true, early_at).await;
+            let both = confirmed.replay(true, early_at).await;
+            assert!(both <= confirmed_only + 20 && both <= prepared_only + 20);
+            let expected = if early_at < quiet {
+                quiet.max(early_at + ordinary.words_to_event) + ordinary.event_to_audio
+            } else {
+                quiet + ordinary.words_to_event + ordinary.event_to_audio
+            };
+            assert!(
+                both.abs_diff(expected) <= 20,
+                "turn={turn} both={both} expected={expected}"
+            );
+            eprintln!(
+                "desk-confirm turn={turn} early_ms={early_at} off_ms={baseline} confirmed_ms={confirmed_only} prepared_ms={prepared_only} both_ms={both}"
+            );
         }
     }
 }
