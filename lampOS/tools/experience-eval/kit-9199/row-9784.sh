@@ -1,9 +1,12 @@
 #!/bin/bash
 # row-9784.sh (Seventh, 8 Dec, #9784): the first builder's experience eval (kit-9199) as a team kit. One BASELINE run
-# on the build installed on a team lamp, nothing overridden: scenes A-E played from THIS Mac with `say` (macOS voices,
-# allowed by the lead for kits) at Mac volume 70, the lamp's journals followed, scored by run.py. Then, only with
-# EMPTY_ROOM=1 (the operator's word that nobody is in the room), diagnostics.py's separate blocks (no-call room talk,
-# repeats, an 8 s timer), which need no microphone. No --judge-answers: the Mac's microphone is never opened, so answer
+# on the build installed on a team lamp, nothing overridden: scenes A-E spoken with `say` (macOS voices, allowed by the
+# lead for kits) at volume 70 on the lamp's speaker Mac, the lamp's journals followed, scored by run.py. Speaker "-"
+# (Kai): `say` plays on THIS Mac. Any other speaker (e.g. Jade, "jade"): each line is rendered here with `say -o` (same
+# voice and rate), converted to wav and played on that Mac by ~/lamp-rows/v2/play-at.sh (blocks until it ends); its
+# volume is read/set/put back over play-at.sh's own ssh ControlPath. Then, only with EMPTY_ROOM=1 (the operator's word
+# that nobody is in the room) and speaker "-", diagnostics.py's separate blocks (no-call room talk, repeats, an 8 s
+# timer), which need no microphone (they play with `say` here, so a remote speaker skips them). No --judge-answers: the Mac's microphone is never opened, so answer
 # correctness stays unknown. No day zone (--no-day-zone): nothing is bound or restarted on the lamp. The interleaved
 # A/B (interleave.py) is not run here.
 #
@@ -13,8 +16,8 @@
 #   row-9784.sh sha                            prints the kit's sha12 (what V2 writes on the YES file's line 1)
 #
 # The team rules followed (KIT-PRIMER; skill-builder's row-8706q.sh / row-9760.sh):
-#   - lamp from ~/lamp-rows/v2/lamps.tsv by LAMP (lamphost.sh): not in it = REFUSED; its speaker must be "-" (the lines
-#     play from this Mac). Kai (lamp-52e6) is allowed for this kit (Leo 8 Dec 13:30): scenes + diagnostics only, no
+#   - lamp from ~/lamp-rows/v2/lamps.tsv by LAMP (lamphost.sh): not in it = REFUSED. A speaker other than "-" needs
+#     ~/lamp-rows/v2/<speaker>-mac and that Mac's volume read over ssh, or the mac-volume guard REFUSES. Kai (lamp-52e6) is allowed for this kit (Leo 8 Dec 13:30): scenes + diagnostics only, no
 #     face, owner or memory leg (the kit has none).
 #   - frozen copy: a launch copies the kit's .py/.sh files to $KIT_HOME/frozen/<sha12>/ (mode 0555) and runs that copy;
 #     sha12 = sha256 over the files' sha256 list, so an edit to any of them is a new kit and needs a new YES.
@@ -27,7 +30,7 @@
 #     under /run/systemd/system with its sha256, Speaker on cards 0/2, the live mute); restore.sh run again (cancels
 #     only test-made reminders, moves its own files aside with mv -n, never rm, never systemctl revert) and must say
 #     TEST-MADE-LEFT 0 and RESTORE-DONE. Any miss = STOPPED, lock kept.
-#   - the Mac's output volume read, set to 70 for the run, put back.
+#   - the speaker Mac's output volume read, set to 70 for the run, put back.
 set -u
 NAME=row-9784 ISSUE=9784 HOLDER=seventh MACVOL=70
 KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, out-*, posts.txt: never in a repo
@@ -57,21 +60,31 @@ HERE=$(cd "$(dirname "$0")" && pwd); KSHA=${HERE##*/}
 MODE=live; [[ -n ${PREFLIGHT_ONLY:-} ]] && MODE=preflight; [[ -n ${DRY:-}${STUB:-} ]] && MODE=dry   # DRY always wins
 . "$HERE/lamphost.sh"; lamp_from_table || exit 2
 HEX=${LAMP#lamp-}
-[[ $LSPEAKER == - ]] || { echo "REFUSED: $LAMP ($LNAME) plays from '$LSPEAKER' in $LAMPS_TSV: this kit plays from this Mac only (speaker -)"; exit 2; }
 TURNF=${TURNF:-$HOME/lamp-rows/$HEX-next}
 LOCK=${LOCK_CMD:-$HOME/seventh-watch/lamp-lock.sh}
 YESF=$KIT_HOME/KIT9784-YES-$HEX POSTS=$KIT_HOME/posts.txt
 RENEW_S=${RENEW_S:-240} RUN_CAP_MIN=${RUN_CAP_MIN:-90}
-if [[ $MODE == dry ]]; then   # a DRY never reaches a real lamp, lock, turn line or Mac volume
-  for c in ssh say osascript; do [[ $(command -v $c) == "${DRY_BIN:-/nonexistent}/$c" ]] ||
+PLAYAT=${PLAYAT_CMD:-$HOME/lamp-rows/v2/play-at.sh}
+volcmd() { if [[ $1 == set ]]; then echo "set volume output volume $2 without output muted"; else echo 'output volume of (get volume settings)'; fi; }
+if [[ $LSPEAKER == - ]]; then SPK="this Mac"
+  macvol() { osascript -e "$(volcmd "$@")"; }
+else   # skill-builder's row-8706q / run-9766w macvol: the Mac beside the lamp, over play-at.sh's own ControlPath
+  SPKHOST=$(head -n 1 "${PLAYAT%/*}/$LSPEAKER-mac" 2>/dev/null); SPK="$LSPEAKER's Mac (${SPKHOST:-no ${PLAYAT%/*}/$LSPEAKER-mac})"
+  macvol() { [[ -n $SPKHOST ]] && ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o ControlMaster=auto -o "ControlPath=${PLAYAT%/*}/.cm-%C" \
+    -o ControlPersist=10m "$SPKHOST" "osascript -e $(printf %q "$(volcmd "$@")")"; }
+  export PLAY_AT=$PLAYAT LAMP_SPEAKER=$LSPEAKER   # run.py plays each line with play-at.sh
+fi
+if [[ $MODE == dry ]]; then   # a DRY never reaches a real lamp, lock, turn line, Mac volume or speaker Mac
+  for c in ssh say osascript afconvert; do [[ $(command -v $c) == "${DRY_BIN:-/nonexistent}/$c" ]] ||
     { echo "REFUSED: DRY with the real $c ($(command -v $c)): put dry/ stubs first on PATH (DRY_BIN)"; exit 64; }; done
+  [[ $PLAYAT == "$HOME/lamp-rows/v2/play-at.sh" ]] && { echo "REFUSED: DRY with the real play-at.sh (PLAYAT_CMD)"; exit 64; }
   [[ $LOCK == "$HOME/seventh-watch/"* || $TURNF == "$HOME/lamp-rows/"* || $KIT_HOME == "$HOME/lamp-rows/"* ]] &&
     { echo "REFUSED: DRY with a real lock, turn line or kit home"; exit 64; }
 else
   [[ $(shasum -a 256 "$LOCK" 2>/dev/null | cut -c1-12) == "$LOCK_SHA" ]] || { echo "PIN-FAIL $LOCK is not $LOCK_SHA"; exit 2; }
 fi
 OUT=$KIT_HOME/out-$HEX-$(date +%m%d-%H%M%S)-$MODE; mkdir -p "$OUT"
-WHAT="#$ISSUE experience-eval BASELINE on $LAMP ($LNAME), installed build as is, scenes A-E from this Mac (say, Mac $MACVOL)${EMPTY_ROOM:+ + diagnostics}, kit $KSHA"
+WHAT="#$ISSUE experience-eval BASELINE on $LAMP ($LNAME), installed build as is, scenes A-E from $SPK (say, Mac $MACVOL)${EMPTY_ROOM:+ + diagnostics}, kit $KSHA"
 SESSION=$NAME-$(date +%H%M)
 log() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/log.txt"; }
 FAILS=0
@@ -79,7 +92,6 @@ guard() { log "GUARD $1: $2 -> $3"; [[ $3 == pass || $3 == NOTE ]] || FAILS=$((F
 CM="-o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-ee9784-%C -o ControlPersist=10m"
 q() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CM "$LAMP_SSH_TARGET" "$@"; }
 state() { q 'bash -s' <"$HERE/lamp/state.sh" 2>&1; }
-macvol() { if [[ $1 == set ]]; then osascript -e "set volume output volume $2 without output muted"; else osascript -e 'output volume of (get volume settings)'; fi; }
 hour() { echo $((10#${DRY_HOUR:-$(date +%H)})); }
 post() { echo "$(date '+%Y-%m-%d %H:%M') seventh $NAME $1 $LAMP: $2" >>"$POSTS"; log "POST $1: $2"; }
 
@@ -98,10 +110,15 @@ state >"$OUT/state-before.txt"
 nexe=$(grep -c '^exe lamp-[a-z]* active [0-9a-f]\{64\}$' "$OUT/state-before.txt")
 guard state "$(grep -c . "$OUT/state-before.txt") lines, $(grep '^build ' "$OUT/state-before.txt"), $nexe of 6 units active with an exe sha" \
   "$([[ $(tail -n 1 "$OUT/state-before.txt") == STATE-READ && $nexe == 6 ]] && echo pass || echo REFUSE)"
-V0=$(macvol get); guard mac-volume "this Mac at ${V0:-unread}, set to $MACVOL for the run, put back after" "$([[ $V0 =~ ^[0-9]+$ ]] && echo pass || echo REFUSE)"
+V0=$(macvol get); guard mac-volume "$SPK at ${V0:-unread (unreachable?)}, set to $MACVOL for the run, put back after" "$([[ $V0 =~ ^[0-9]+$ ]] && echo pass || echo REFUSE)"
+if [[ $LSPEAKER != - && $V0 =~ ^[0-9]+$ ]]; then   # a second read times one ssh round trip on the now-open master
+  a=$(python3 -c 'import time; print(time.time())'); macvol get >/dev/null; b=$(python3 -c 'import time; print(time.time())')
+  export PLAY_AT_RTT_S=$(python3 -c "print(round($b - $a, 3))")
+  guard play-at "$PLAYAT, LAMP_SPEAKER=$LSPEAKER, ssh round trip ${PLAY_AT_RTT_S} s (added to the play clock uncertainty)" "$([[ -x $PLAYAT ]] && echo pass || echo REFUSE)"
+fi
 pyok=$(python3 -B -I -c "import sys; sys.path.insert(0, '$HERE'); import run, diagnostics; print('ok', sys.version.split()[0])" 2>&1 | tail -n 1)
 guard python "$pyok" "$([[ $pyok == ok* ]] && echo pass || echo REFUSE)"
-guard empty-room "EMPTY_ROOM=${EMPTY_ROOM:-unset}: diagnostics $([[ -n ${EMPTY_ROOM:-} ]] && echo run || echo skipped)" NOTE
+guard empty-room "EMPTY_ROOM=${EMPTY_ROOM:-unset}, speaker $LSPEAKER: diagnostics $([[ -n ${EMPTY_ROOM:-} && $LSPEAKER == - ]] && echo run || echo skipped)" NOTE
 if [[ $MODE == preflight ]]; then
   log "precheck (read only):"; cat "$HERE/lamp/call.sh" "$HERE/lamp/precheck.sh" | q 'bash -s' 2>&1 | tee -a "$OUT/log.txt"
   echo "RESULT: PREFLIGHT $([[ $FAILS == 0 ]] && echo "would PASS" || echo "would REFUSE ($FAILS guard(s))") $NAME on $LAMP kit $KSHA; out $OUT"; exit $((FAILS ? 2 : 0))
@@ -136,7 +153,7 @@ finish() { local pb= x
   turn_clear
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
-macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the Mac volume is $v, not $MACVOL"; exit 1; }
+macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }
 post START "$WHAT, about 50 min"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
@@ -149,7 +166,7 @@ while [[ -n $STOPREQ ]] && kill -0 "$PY" 2>/dev/null; do wait "$PY"; done
 case $RC in 0) RES="DONE: baseline scored ($(ls "$OUT"/*-baseline-*.txt 2>/dev/null | head -n 1))";; 2) RES="VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac)";;
   3) RES="VOID: run.py rc 3 (a reminder or timer due within 60 min)";; 4) RES="VOID: run.py rc 4 (not quiet for 12 min)";; *) RES="${RES:-VOID: run.py rc $RC}";; esac
 log "run.py rc $RC: $RES"
-if [[ $RC == 0 && -n ${EMPTY_ROOM:-} && -z $STOPREQ && ! -e $OUT/lock-lost ]]; then
+if [[ $RC == 0 && -n ${EMPTY_ROOM:-} && $LSPEAKER == - && -z $STOPREQ && ! -e $OUT/lock-lost ]]; then
   python3 -B -I "$HERE/diagnostics.py" --execute --empty-room --output "$OUT/diagnostics.json" >>"$OUT/run.txt" 2>&1 & PY=$!; echo "$PY" >"$OUT/py.pid"
   wait "$PY"; d=$?; RES="$RES; diagnostics rc $d ($(head -c 300 "$OUT/diagnostics.txt" 2>/dev/null | tr '\n' ' '))"
 fi

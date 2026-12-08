@@ -1,5 +1,6 @@
 #!/bin/bash
-# dry-9784.sh (#9784): row-9784.sh against stubs only (dry/bin ssh, say, osascript on PATH; dry/lock.sh; dry/lamps.tsv),
+# dry-9784.sh (#9784): row-9784.sh against stubs only (dry/bin ssh, say, osascript, afconvert on PATH; dry/lock.sh;
+# dry/lamps.tsv; dry/play-at.sh + dry/jade-mac for a lamp whose speaker is another Mac),
 # one sandbox per case under a temp dir: no lamp, no ssh, no sound, no real lock or turn line. Writes dry-9784.txt.
 #   ./dry-9784.sh          every case; exit 0 only when all pass
 set -u
@@ -9,7 +10,7 @@ echo "dry-9784 $(date "+%Y-%m-%d %H:%M") kit $KSHA (sandbox TMP = a temp dir)" |
 
 # world NAME: a fresh sandbox; sets W (stub lamp + Mac), H (KIT_HOME), T (turn file)
 world() { W=$TOP/$1/world H=$TOP/$1/home T=$TOP/$1/turn; mkdir -p "$W" "$H"; : >"$T"
-  echo 35 >"$W/macvol"; echo "$KSHA" >"$H/KIT9784-YES-${2#lamp-}"
+  echo 35 >"$W/macvol"; echo 45 >"$W/macvol-remote"; echo "$KSHA" >"$H/KIT9784-YES-${2#lamp-}"
   printf '%s\n' "build 18407" "exe lamp-actions active $(printf 'a%.0s' {1..64})" "exe lamp-controls active $(printf 'b%.0s' {1..64})" \
     "exe lamp-name active $(printf 'c%.0s' {1..64})" "exe lamp-policy active $(printf 'd%.0s' {1..64})" \
     "exe lamp-schedule active $(printf 'e%.0s' {1..64})" "exe lamp-voice active $(printf 'f%.0s' {1..64})" \
@@ -18,7 +19,7 @@ world() { W=$TOP/$1/world H=$TOP/$1/home T=$TOP/$1/turn; mkdir -p "$W" "$H"; : >
 # kit LAMP [VAR=value ...]: row-9784.sh in the sandbox; its output in $R
 kit() { local l=$1; shift
   R=$(env "$@" PATH="$K/dry/bin:$PATH" DRY=1 DRY_BIN="$K/dry/bin" DRY_WORLD_DIR="$W" DRY_HOUR=${DRY_HOUR:-23} KIT_HOME="$H" \
-    TURNF="$T" LOCK_CMD="$K/dry/lock.sh" LAMPS_TSV="$K/dry/lamps.tsv" LAMP="$l" RENEW_S=2 /bin/bash "$K/row-9784.sh" 2>&1); }
+    TURNF="$T" LOCK_CMD="$K/dry/lock.sh" PLAYAT_CMD="$K/dry/play-at.sh" LAMPS_TSV="$K/dry/lamps.tsv" LAMP="$l" RENEW_S=2 /bin/bash "$K/row-9784.sh" 2>&1); }
 check() { N=$((N + 1)); local name=$1; shift; local bad=
   while [[ $# -gt 0 ]]; do eval "$1" || bad="$bad [$1]"; shift; done
   if [[ -z $bad ]]; then P=$((P + 1)); echo "CASE $name: PASS ($(grep -E '^(RESULT|REFUSED)' <<<"$R" | tail -n 1 | sed "s|$TOP|TMP|g" | cut -c1-170))" | tee -a "$OUTF"
@@ -57,14 +58,25 @@ check kai-allowed 'has "lamp-52e6 (Kai, orangepi@lamp-52e6.local)"' 'has "put-ba
 world unknown lamp-ffff; kit lamp-ffff
 check unknown-lamp 'has "REFUSED: lamp-ffff is not in"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 
+world jade lamp-361f; kit lamp-361f
+check remote-speaker-plays-via-play-at 'has "GUARD mac-volume: jade.s Mac (macbookpro@jade-dry) at 45"' \
+  'has "GUARD play-at: .* LAMP_SPEAKER=jade, ssh round trip"' 'has "put-back OK"' 'logs play-at.log "play-at jade .*/line.wav"' \
+  'logs say.log "say -o .*line.aiff .*The lamp test starts now."' 'logs afconvert.log "-f WAVE -d LEI16"' \
+  '! grep -v -- "-o " "$W/say.log" | grep -q .' '[[ $(cat $W/macvol-remote) == 45 ]]' '[[ $(cat $W/macvol) == 35 && ! -e $W/osascript.log ]]' \
+  'logs ssh.log "macbookpro@jade-dry osascript -e set.*volume.*70"'
+
+world jadedown lamp-361f; touch "$W/mac-down"; kit lamp-361f
+check remote-speaker-unreachable-refused 'has "GUARD mac-volume: jade.s Mac .* unread (unreachable?).* -> REFUSE"' 'has "RESULT: REFUSED"' \
+  '! logs lock.log " try "' '[[ ! -e $W/play-at.log && ! -e $W/say.log ]]' '[[ -z $(sed -n 1p "$T") ]]'
+
 world finn lamp-b028; kit lamp-b028
-check speaker-not-this-mac 'has "plays from .finn."' '[[ ! -e $W/ssh.log ]]'
+check remote-speaker-no-mac-file-refused 'has "GUARD mac-volume: finn.s Mac (no .*finn-mac) at unread"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
 
 world day lamp-0001; DRY_HOUR=14 kit lamp-0001
 check daytime 'has "GUARD night: hour 14 .* -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
 
 world nostub lamp-0001
-R=$(env -u DRY_BIN DRY=1 DRY_WORLD_DIR="$W" KIT_HOME="$H" TURNF="$T" LOCK_CMD="$K/dry/lock.sh" LAMPS_TSV="$K/dry/lamps.tsv" \
+R=$(env -u DRY_BIN DRY=1 DRY_WORLD_DIR="$W" KIT_HOME="$H" TURNF="$T" LOCK_CMD="$K/dry/lock.sh" PLAYAT_CMD="$K/dry/play-at.sh" LAMPS_TSV="$K/dry/lamps.tsv" \
   LAMP=lamp-0001 /bin/bash "$K/row-9784.sh" 2>&1)
 check dry-without-stubs-refused 'has "REFUSED: DRY with the real ssh"' '[[ ! -e $W/ssh.log ]]'
 

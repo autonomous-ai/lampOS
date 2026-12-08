@@ -5,6 +5,11 @@ for a in "$@"; do case $a in -N) exec sleep 20 ;; esac; done
 for ((i = 1; i <= $#; i++)); do [[ ${!i} == -O ]] && exit 0; done
 cmd=${!#}
 case $cmd in
+  'osascript -e '*) [[ -e $W/mac-down ]] && { echo "ssh: connect to host: Operation timed out" >&2; exit 255; }
+    case $cmd in   # the speaker Mac's volume (row-9784.sh macvol, remote), kept apart from this Mac's
+      *set\\\ volume*) v=${cmd#*output\\\ volume\\\ }; echo "${v%%\\*}" >"$W/macvol-remote" ;;
+      *) cat "$W/macvol-remote" ;;
+    esac ;;
   'bash -s'*) body=$(cat)
     case $body in
       *'kit-9784 state'*) n=$(cat "$W/state-reads" 2>/dev/null || echo 0); echo $((n + 1)) >"$W/state-reads"

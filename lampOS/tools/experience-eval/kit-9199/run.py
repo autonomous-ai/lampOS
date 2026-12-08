@@ -190,11 +190,38 @@ def wait_for(pred, start, timeout):
             lock.wait(left)
 
 
+# PLAY_AT (row-9784.sh, a lamp whose speaker is another Mac): ~/lamp-rows/v2/play-at.sh, with LAMP_SPEAKER set.
+# PLAY_AT_RTT_S: one ssh round trip to that Mac, measured by the kit's volume read; added to the clock uncertainty.
+PLAY_AT = os.environ.get("PLAY_AT")
+PLAY_AT_RTT_S = float(os.environ.get("PLAY_AT_RTT_S") or 0) if PLAY_AT else 0.0
+
+
+def say_remote(text, voice):
+    """Render the line here (same voice, default rate) and play it on the lamp's Mac with play-at.sh, which blocks
+    until the remote afplay ends. t1 = its return (after the real end); t0 = t1 - clip length - one ssh round trip,
+    so [t0, t1] brackets the remote playback to within that round trip; the call start bounds t0 from below (a new
+    clip is copied first, so the call starts well before the sound)."""
+    import wave
+    with tempfile.TemporaryDirectory() as d:
+        aiff, wav = os.path.join(d, "line.aiff"), os.path.join(d, "line.wav")
+        subprocess.run(["say", "-o", aiff] + (["-v", voice] if voice else []) + [text], check=True)
+        subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16", aiff, wav], check=True)
+        with wave.open(wav) as w:
+            length = w.getnframes() / w.getframerate()
+        start = now()
+        subprocess.run([PLAY_AT, wav])
+        t1 = now()
+    return max(start, t1 - length - PLAY_AT_RTT_S), t1
+
+
 def say(text, voice=None):
     global LAST_SYNTHETIC_PLAY
-    t0 = now()
-    subprocess.run(["say"] + (["-v", voice] if voice else []) + [text])
-    t1 = now()
+    if PLAY_AT:
+        t0, t1 = say_remote(text, voice)
+    else:
+        t0 = now()
+        subprocess.run(["say"] + (["-v", voice] if voice else []) + [text])
+        t1 = now()
     if ACOUSTIC_ENABLED:
         LAST_SYNTHETIC_PLAY = (text, voice, t0, t1)
     return t0, t1
@@ -507,7 +534,7 @@ def run_main():
         if prep:
             log("PREPARE " + " ".join(prep) + "\n" + lamp_script("prepare.sh", *prep))
         offset = clock_offset()
-        timing_uncertainty = .001 + (CLOCK_ERROR_S or 0)
+        timing_uncertainty = .001 + (CLOCK_ERROR_S or 0) + PLAY_AT_RTT_S  # 0 when this Mac plays
         timing_stable = CLOCK_ERROR_S is not None and CLOCK_ERROR_S <= .1
         if args.judge_answers and (CLOCK_ERROR_S is None or CLOCK_ERROR_S > .1):
             raise answer_capture.CaptureError("clock_sync_unverified")
