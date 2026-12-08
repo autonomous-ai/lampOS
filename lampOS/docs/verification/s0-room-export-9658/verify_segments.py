@@ -1,5 +1,6 @@
 """Exercise the retained recording exporter on distinct synthetic s0 and c segments."""
 
+import base64
 import csv
 import hashlib
 import json
@@ -25,6 +26,53 @@ def add_later_plays(path, *, keep_original):
         if keep_original:
             writer.writerows(early)
         writer.writerows(dict(row, n=80 + int(row["n"])) for row in early)
+
+
+def verify_outside(path, run, output, exporter):
+    original = path.read_bytes()
+    last = json.loads(original.splitlines()[-1])
+    header = last["header"]
+
+    def event(delta, verdict="answered"):
+        at = dict(
+            header,
+            seq=header["seq"] + delta,
+            at_us=header["at_us"] + 90_000_000 + delta * 1000,
+            at_unix_ms=header["at_unix_ms"] + 90_000 + delta,
+        )
+        payload = json.dumps({"request": 100 + delta, "verdict": verdict}).encode()
+        return (
+            json.dumps(
+                dict(last, header=at, payload_b64=base64.b64encode(payload).decode())
+            ).encode()
+            + b"\n"
+        )
+
+    try:
+        for count in (1, 2):
+            path.write_bytes(original + b"".join(event(i) for i in range(1, count + 1)))
+            ledger = json.loads(output(exporter, "c"))["answered"]
+            outside = [r for r in ledger if r["reason"] == "outside_play_window"]
+            assert [r["verdict_seq"] for r in outside] == [
+                header["seq"] + i for i in range(1, count + 1)
+            ]
+            summary = json.loads(output(exporter, "c", "--summary"))
+            assert summary["answered_verdicts"] == 10 + count
+            assert summary["eligible_questions_answered"] == 10
+
+        # Outside duplicate, inside/outside collision, and a changed verdict
+        # sharing an already answered publisher identity must all refuse.
+        for extra in (event(1) * 2, event(0), event(1) + event(1, "held")):
+            path.write_bytes(original + extra)
+            for options in ((), ("--summary",)):
+                proc = run(exporter, "c", *options)
+                assert (
+                    proc.returncode
+                    and not proc.stdout
+                    and b"duplicate verdict key" in proc.stderr
+                )
+    finally:
+        path.write_bytes(original)
 
 
 def verify(scorer, original):
@@ -105,6 +153,7 @@ def verify(scorer, original):
             "within_1500": 0,
             "basis": {},
         }
+        verify_outside(kit / "c/bus/voice_turn.jsonl", run, output, new)
         assert output(new, "s0") == prior
         (kit / "c/audio1/mic1-other.jsonl").rename(mic)
         scripts = kit / "scripts.tsv"

@@ -178,6 +178,18 @@ def export(recognize, segment):
     if not folder.is_dir():
         raise ValueError("segment folder missing")
     plays, unplayed = score.ledger(kit, segment)
+    verdicts = folder / "bus/voice_turn.jsonl"
+    answered = {}
+    if verdicts.is_file():
+        seen = set()
+        for head, payload in score.records(verdicts, "voice/turn"):
+            key = head["boot"], head["seq"]
+            if key in seen:
+                raise ValueError("duplicate verdict key")
+            seen.add(key)
+            verdict = json.loads(payload)
+            if verdict.get("verdict") == "answered":
+                answered[key] = verdict["request"]
     groups = score.bus_by_play(folder, plays)
     rows, candidates, keys = [], [], set()
     mixed = mixed_publishers(folder, plays)
@@ -228,13 +240,10 @@ def export(recognize, segment):
             ) else ()
             candidates.append((row,play,anchor,ends,(start,end)))
     # Keep verdicts that could not be joined to any play in the ledger.
-    verdicts = folder / "bus/voice_turn.jsonl"
-    if verdicts.is_file():
-        for h, payload in score.records(verdicts, "voice/turn"):
-            v = json.loads(payload)
-            if v.get("verdict") == "answered" and (h["boot"],h["seq"]) not in keys:
-                rows.append(dict(boot=h["boot"],verdict_seq=h["seq"],request=v["request"],
-                                 reason="outside_play_window"))
+    for (boot, seq), request in answered.items():
+        if (boot, seq) not in keys:
+            rows.append(dict(boot=boot, verdict_seq=seq, request=request,
+                             reason="outside_play_window"))
     if candidates:
         windows = score.audio_windows(room, (r[-1] for r in candidates), "mic1/audio", wall=True)
         retry = []
