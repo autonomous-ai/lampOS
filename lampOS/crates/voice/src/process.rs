@@ -3818,6 +3818,7 @@ fn second_route_worker_environment(
         // Nothing after "Let me look." is said before the picture.
         crate::look_first::ENVIRONMENT,
         crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
+        crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         // A line the model declines says nothing and carries no
         // conversation (#3945).
@@ -4293,6 +4294,7 @@ mod tests {
             crate::look_told::ABOUT_ENVIRONMENT,
             crate::look_first::ENVIRONMENT,
             crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
+            crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
             crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
@@ -5821,6 +5823,7 @@ mod tests {
                     || name == crate::look_told::ABOUT_ENVIRONMENT
                     || name == crate::look_first::ENVIRONMENT
                     || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
+                    || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
                     || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
@@ -6024,6 +6027,7 @@ mod tests {
                     "LAMP_LIGHT_TOLD=on",
                     "LAMP_LIMIT_LOCAL_ASKS=on",
                     "LAMP_LIVE_FACT_CHECKED=on",
+                    "LAMP_LOOK_ANSWER_OUTLASTS=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
                     "LAMP_LOOK_BEFORE_WORDS=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
