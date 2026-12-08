@@ -10,7 +10,7 @@ set -eu
 
 # All in a function, so a download cut off part way runs nothing.
 main() {
-    version=0.1.54
+    version=0.1.56
     kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-$version/lampos_kit-$version-py3-none-any.whl}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
