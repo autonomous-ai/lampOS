@@ -122,7 +122,7 @@ export declare const topics: {
   /** One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. */
   readonly humans_doing_seen: Topic<"humans/doing_seen", DoingSeen>;
   /** A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mou… */
-  readonly humans_faces_tracked: Topic<"humans/faces/tracked", Faces>;
+  readonly humans_faces_tracked: Topic<"humans/faces/tracked", CapturedFaces>;
   /** How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. */
   readonly humans_familiar: Topic<"humans/familiar", HumanFamiliar>;
   /** A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. */
@@ -470,6 +470,9 @@ export type CallKind = "stt" | "llm" | "tts" | "tool" | "app" | "memory" | "task
 /** The eyes' receipt that the camera was closed for one close the voice asked about (`{"close_receipt":N}` on the permit socket, #1802): sent once the camera is shut, never while it is open. */
 export type CameraClosed = { close: number; released: boolean };
 
+/** Optional sample provenance on the tracked-faces wire topic. */
+export type CapturedFaces = { frame_capture_monotonic_us?: number | null } & Faces;
+
 /** How a call failed. */
 export type CaseOutcome = "error" | "timeout" | "refused";
 
@@ -595,6 +598,7 @@ export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: numb
 /** One face in the camera's view. */
 export type Face = { id: string; xmin: number; ymin: number; xmax: number; ymax: number; confidence: number; yaw?: number | null; facing?: boolean | null; pitch?: number | null; looking?: boolean | null; speaking?: Speaking | null; follows?: string | null };
 
+/** The faces in view now on `humans/faces/tracked`. */
 export type Faces = { faces: Array<Face> };
 
 /** One call of a turn that failed, as a case: what it was to, how it failed, the fixed code, how long it waited and which request it was. */

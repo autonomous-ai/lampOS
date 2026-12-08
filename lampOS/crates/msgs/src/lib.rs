@@ -627,8 +627,8 @@ impl Face {
     }
 }
 
-/// The faces in view now (`humans/faces/tracked`, ROS4HRI's name for the
-/// list of faces). An empty list says that the camera looked and saw none.
+/// The faces in view now on `humans/faces/tracked`.
+/// An empty list says that the camera looked and saw none.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Faces {
     pub faces: Vec<Face>,
@@ -637,9 +637,10 @@ pub struct Faces {
 /// Optional sample provenance on the tracked-faces wire topic. Older eyes
 /// supply only the flattened face list. The clock is host CLOCK_MONOTONIC.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct CapturedFaces<T> {
+pub struct CapturedFaces<T = Faces> {
     #[serde(flatten)]
     pub tracked: T,
+    /// Camera frame capture time on the host monotonic clock, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_capture_monotonic_us: Option<u64>,
 }

@@ -8,6 +8,12 @@ async function main(): Promise<void> {
     const someone: boolean = presence.someone;
     void someone;
   }
+  const tracked = await lamp.api.topics.humans_faces_tracked.latest();
+  if (tracked) {
+    const captureUs: number | null | undefined = tracked.frame_capture_monotonic_us;
+    const legacy: typeof tracked = { faces: tracked.faces };
+    void [captureUs, legacy];
+  }
   const said = await lamp.api.services.voice_say.call({ text: "Hello" });
   const outcome: string | undefined = said.outcome;
   void outcome;

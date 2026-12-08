@@ -329,6 +329,10 @@ def parse_fields(body: str, public: bool = True) -> list[tuple[str, str, str, li
     return out
 
 
+# Eyes keeps the v1 declaration while publishing a flattened message wrapper.
+WIRE_WRAPPERS = {"lamp_msgs/Faces": "CapturedFaces"}
+
+
 class Rust:
     """The message types and catalogues of `crates/msgs`, from its source."""
 
@@ -458,7 +462,11 @@ class Rust:
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             fields = []
+            # Read a simple default type parameter as its concrete wire type.
+            default_arg = re.search(r"<(\w+)\s*=\s*(\w+)>", m.group())
             for fname, rust, fdoc, fattrs in parse_fields(body):
+                if default_arg and rust == default_arg[1]:
+                    rust = default_arg[2]
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
@@ -565,6 +573,8 @@ class Rust:
 
     def type_for(self, type_name: str) -> Struct | Enum | None:
         """The Rust type that a bus type name (`lamp_msgs/JointState`) is."""
+        if type_name in WIRE_WRAPPERS:
+            return self.structs[WIRE_WRAPPERS[type_name]]
         for info in self.types.values():
             if info.type_name == type_name:
                 return self.find(info.rust, info.module)
@@ -1655,9 +1665,12 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             fields: list[dict] = []
             if struct:
                 table = page.fields_table(struct)
+                wire_rows = page.flat_rows(struct)
+                if type_name in WIRE_WRAPPERS:
+                    table = table[:2] + wire_rows
                 lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + table
                 fields = [dict(zip(("name", "type", "unit", "meaning"), (plain(cell) for cell in cells(row))))
-                          for row in page.flat_rows(struct)]
+                          for row in wire_rows]
                 for field in fields:
                     field["name"] = field["name"].strip("`")
             elif isinstance(obj, Enum) and obj.tagged:

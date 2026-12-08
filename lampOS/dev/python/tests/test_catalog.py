@@ -89,3 +89,13 @@ def test_a_flattened_part_is_in_the_catalog_as_its_own_fields():
     for name, topic in catalog()["topics"].items():
         assert not [field["name"] for field in topic["fields"] if field["name"].startswith("(")], name
     assert {"turn", "state", "held"} <= {field["name"] for field in catalog()["topics"]["voice/progress"]["fields"]}
+
+
+def test_tracked_faces_exposes_the_optional_frame_capture_time():
+    topic = TOPICS["humans/faces/tracked"]
+    fields = {field["name"]: field for field in topic["fields"]}
+    assert topic["type"] == "lamp_msgs/Faces"
+    assert "faces" in fields and "tracked" not in fields
+    stamp = fields["frame_capture_monotonic_us"]
+    assert stamp["type"] == "integer (may be absent)"
+    assert stamp["unit"] == "µs"

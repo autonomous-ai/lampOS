@@ -1638,11 +1638,12 @@ A list of faces: a passing id, a box in fractions of the picture, confidence, ya
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
 
-Fields of `Faces` (`crates/msgs/src/lib.rs`):
+Fields of `CapturedFaces` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `faces` | list of object, see [`Face`](#type-face) | — | — |
+| `frame_capture_monotonic_us` | integer (may be absent) | µs | Camera frame capture time on the host monotonic clock, when known. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1667,7 +1668,8 @@ Example values (made up from the type, not from a lamp):
       },
       "follows": "example"
     }
-  ]
+  ],
+  "frame_capture_monotonic_us": 1
 }
 ```
 
@@ -5633,6 +5635,16 @@ One face in the camera's view.
 | `looking` | boolean (may be absent) | — | Whether the eyes themselves look toward the lamp, if that was read: only for the face the eyes' Blendshape V2 read ran on, with `LAMP_EYES_PITCH_GAZE=on` (#7442). |
 | `speaking` | object, see [`Speaking`](#type-speaking) (may be absent) | — | Whether the face's mouth moves as a speaking mouth does, if the eyes were asked to judge it (`LAMP_EYES_SPEAKING=on`, docs/eyes.md, "Whether a face is speaking"). |
 | `follows` | string (may be absent) | — | The passing id of the face this one is taken to be, as the eyes followed it across a new track (`f3`), only with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on` (#4885). |
+
+<a id="type-faces"></a>
+
+### `Faces`
+
+The faces in view now on `humans/faces/tracked`.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `faces` | list of object, see [`Face`](#type-face) | — | — |
 
 <a id="type-failedcall"></a>
 
