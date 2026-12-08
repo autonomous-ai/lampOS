@@ -234,11 +234,19 @@ export async function start(options, log = console.log) {
     const grants = grantsFor(options.flags, tryApp);
     const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
     // The try-it app shows what OTHER programs ask of the lamp (agent-feed.js tells them from the viewer by the client id, the hash of a
-    // keyring's one key): a program of yours pairs with its own key (`pair`), so it is never the viewer.
+    // keyring's one key). A program run the documented way, with LAMPOS_HOME=<dir>/sdk, must not share the viewer's key, so the viewer
+    // pairs in a keyring of its own and `sdk` gets a pairing (same grants) for the programs. Without the try-it app there is no caption
+    // and one keyring.
     const home = join(dir, 'sdk');
     rmSync(home, { recursive: true, force: true });
-    const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
-    log(`paired with ${pairing.name} as ${pairing.client}; your own programs: pair them as with a real lamp (\`pair\` prints the command)`);
+    const viewerHome = tryApp ? join(dir, 'viewer') : home;
+    if (tryApp) rmSync(viewerHome, { recursive: true, force: true });
+    const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(viewerHome) });
+    if (tryApp) {
+      const yours = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+      await Lamp.pair(yours.code, '127.0.0.1', { pin: yours.pin, port, name: 'your programs', keyring: new Keyring(home) });
+    }
+    log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}, or pair them as with a real lamp (\`pair\` prints the command)`);
     // From here a code can be asked for (`pair`): lamp-control keeps ONE pending code, so one asked for while the page pairs itself would undo the page's.
     writePairInfo(dir, { port, lampSim, binDir: options['bin-dir'] ?? null });
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
@@ -252,7 +260,7 @@ export async function start(options, log = console.log) {
       // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
       ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
       ...(tryApp ? ['--stim-dir', dir, '--agent-feed', pairing.client, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
-      env: { ...process.env, LAMPOS_HOME: home }, stdio: [tryApp ? 'pipe' : 'ignore', 'pipe', 'inherit'],
+      env: { ...process.env, LAMPOS_HOME: viewerHome }, stdio: [tryApp ? 'pipe' : 'ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
     if (tryApp) { toTwin = twin.stdin; toTwin.on('error', () => { toTwin = null; }); }
