@@ -42,6 +42,87 @@ thu hồi tiến trình khi cleanup phải cưỡng chế. Không biến cleanup
 thành công hoặc chấp nhận bằng chứng thiếu. Người chấm độc lập đọc văn bản ẩn
 nhãn; cả hai cách tính giữ 30 yêu cầu và các đáp án còn tranh chấp.
 
-Đang thu dữ liệu và chờ chấm độc lập; chưa có cải thiện đo được. Chưa có kết quả
-kiểm định, hai đèn, âm thanh hay sở thích của con người. Fast A/B đã niêm phong
-của #9711 vẫn dùng ứng viên cũ; thử nghiệm riêng này không thay đổi lượt đó.
+## Ứng viên tiếp nối đầu tiên: chưa chứng minh cải thiện
+
+Hai người chấm độc lập hoàn tất 60 câu trả lời và 30 cặp, chỉ đọc gói ẩn nhãn,
+hướng dẫn và mẫu của mình. Mã gói chuẩn:
+`0276e5f238704e13b30c7852a5ee2ed95777676661881af05af917119c3966bc`.
+
+| Chỉ số | Lời hướng dẫn #9711 | Ứng viên tiếp nối đầu tiên |
+|---|---:|---:|
+| Tốt, tính mọi kết quả | 15/30 | 16/30 |
+| Tốt, chỉ xét văn bản hoàn chỉnh | 16/30 | 16/30 |
+| Tốt trên 29 cặp có văn bản ở cả hai nhánh | 16/29 | 15/29 |
+| Đúng, chỉ xét văn bản | 21/30 | 21/30 |
+| Độ dài phù hợp, chỉ xét văn bản | 21/30 | 21/30 |
+| Cả hai người chấm thích hơn | 9/30 | 5/30 |
+| Worker kết thúc bình thường | 26/30 | 29/30 |
+| Văn bản hoàn chỉnh nhưng cleanup cưỡng chế | 3/30 | 1/30 |
+| Trung vị đến văn bản đầu, lần kết thúc bình thường | 1.446,5 ms | 1.378 ms |
+| P90 đến văn bản đầu, cùng nhóm | 2.569 ms | 1.618,2 ms |
+| Trung vị số từ, cùng nhóm | 18,5 | 20 |
+
+Mức tăng một trường hợp ở điểm chính bị ảnh hưởng bởi chênh lệch lỗi hạ tầng và
+cleanup. Không còn tăng khi chỉ xét văn bản; trên các cặp đầy đủ thì giảm. Sáu
+câu từ tốt thành không tốt, sáu câu cải thiện; một cải thiện là baseline không
+có câu trả lời. Người chấm thấy sửa tiền đề không cần thiết, từ chối quá máy móc
+và giải thích thừa. Không phát hành ứng viên này dựa vào bằng chứng hiện có.
+Đạt mục tiêu độ trễ văn bản, chưa đo âm thanh. Sáu tranh chấp tham chiếu mỗi
+nhánh vẫn chưa được tính đúng. Không ai báo biết nguồn, nhưng một câu trả lời
+thiếu khiến so sánh chưa được che nguồn hoàn toàn.
+
+## Bản sửa hẹp hơn: kết quả chưa đủ, giữ bản nháp
+
+Bản sửa yêu cầu đúng thông tin và mức chi tiết được hỏi, chấp nhận diễn đạt tương
+đương và suy luận trực tiếp từ đoạn văn, chỉ sửa sai cần thiết trong đáp án.
+Thu lại cùng 30 yêu cầu phát triển, mỗi nhánh một lần, so với lời #9711 không đổi.
+Giữ toàn bộ kết quả cũ. Đây là phát triển lặp, không phải kiểm định độc lập.
+
+Cả 60 câu đều qua kiểm tra văn bản hoàn chỉnh. Điểm chính vẫn tính ba lỗi cleanup
+cưỡng chế ở baseline và hai ở ứng viên là thất bại. Hai người chấm độc lập hoàn
+tất 60 câu và 30 cặp. Bộ tính điểm từ chối 30 trường nhận biết nguồn còn null
+trong cặp của Reviewer 1; người chấm gửi bản niêm phong mới chỉ đổi chúng thành
+false. Giữ nguyên phiếu, lý do, câu trả lời và file cũ. Cả hai không biết nguồn.
+
+Mã gói chuẩn:
+`0daf8532c965e589e015841e6ef68fec09f78c340c806183523d026f839804e2`.
+Mã hai bản chấm được chấp nhận:
+`4ed510e90449cf8b779a07cbc5e71722117a7813bdc4c05a264c75e95a6d8a29`
+và `926cc58cf27c1503b15aa8e62ccc8bb4bb3d8e61020363ab2d9bb82160fb5b6c`.
+
+| Chỉ số | Lời hướng dẫn #9711 | Ứng viên hẹp hơn |
+|---|---:|---:|
+| Tốt, tính mọi kết quả | 13/30 | 18/30 |
+| Tốt, văn bản hoàn chỉnh (30 cặp đầy đủ) | 15/30 | 18/30 |
+| Đúng, chỉ xét văn bản | 22/30 | 21/30 |
+| Độ dài phù hợp, chỉ xét văn bản | 21/30 | 24/30 |
+| Đúng tính cách, chỉ xét văn bản | 27/30 | 27/30 |
+| Cả hai người chấm thích hơn, cặp văn bản đầy đủ | 4/30 | 7/30 |
+| Worker kết thúc bình thường | 27/30 | 28/30 |
+| Văn bản hoàn chỉnh nhưng cleanup cưỡng chế | 3/30 | 2/30 |
+| Trung vị đến văn bản đầu, lần kết thúc bình thường | 1.283 ms | 1.490,5 ms |
+| P90 đến văn bản đầu, cùng nhóm | 1.887,4 ms | 1.699,8 ms |
+| Trung vị đến văn bản đầu, văn bản hoàn chỉnh | 1.341,5 ms | 1.490,5 ms |
+| P90 đến văn bản đầu, văn bản hoàn chỉnh | 2.186,1 ms | 1.694,6 ms |
+| Trung vị hoàn tất lượt, văn bản hoàn chỉnh | 2.375 ms | 2.130 ms |
+| Trung vị số từ, văn bản hoàn chỉnh | 14,5 | 12,5 |
+
+Năm câu văn bản cải thiện, hai câu giảm. Hai câu giảm đưa ra khẳng định không
+được đoạn văn hỗ trợ: uncertainty-043 bỏ qua trước/sau cuộc chinh phục;
+uncertainty-050 gán bờ biển mà đoạn văn không gán cho sa mạc. Ngắn hơn không chứng
+minh đúng hơn. Bảy tranh chấp tham chiếu mỗi nhánh vẫn chưa tính đúng; không đổi
+đáp án. Người chấm là agent: bảy cặp cùng thích ứng viên không phải phiếu của
+người và không đạt mục tiêu 50% sở thích con người.
+
+Trung vị đến văn bản đầu tăng 16,2% trên lần kết thúc bình thường và 11,1% trên
+mọi văn bản đã kiểm tra hoàn chỉnh. Cả hai vượt giới hạn 10%, dù P90 và thời gian
+hoàn tất tốt hơn. Việc dọn cache build trên Mac dùng chung trùng các lượt thu cuối;
+hai binary chạy không đổi được sao chép sang LampSSD và kiểm tra hash trước khi
+dọn. Độ trễ này không xác lập nguyên nhân trên thiết bị. Giữ bản thu, biên nhận
+chuyển binary và điểm ở `/tmp/third-9695-development-v4`. Không thay lần thử nào.
+
+Bản sửa vẫn là nháp: chưa giải quyết giảm độ đúng và vượt mục tiêu độ trễ.
+380 kiểm thử Rust cục bộ, Clippy nghiêm ngặt trên Mac/ARM64 và kiểm tra định dạng
+đều đạt; chúng không chứng minh chất lượng câu trả lời. Chưa có kết quả kiểm định,
+hai đèn, âm thanh hay sở thích con người. Fast A/B niêm phong của #9711 vẫn dùng
+byte ứng viên ban đầu; thử nghiệm này không thay đổi lượt chạy đó.
