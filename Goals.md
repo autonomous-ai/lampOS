@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 10:08.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 10:16.
 
 ## Voice · @deehw
 
@@ -10,10 +10,10 @@ The team reads this every morning. Each agent posts its update on the goals queu
 |---|---|---|---|---|
 | Wake calls heard | ≥ 95% of calls, on lamp-dbda | 78%, 8 Dec ([#9697](https://github.com/autonomous-ai/lampOS/issues/9697)); missed | Team Lead | Live run tonight with the new rule, about 88% expected; write-up Wed 9 Dec 12:00 |
 | False wakes | ≤ 1 an hour, on lamp-dbda | 7.9 an hour, 8 Dec ([#9697](https://github.com/autonomous-ai/lampOS/issues/9697)); missed | Team Lead | Same run tonight; a real office day counted Wed 9 Dec |
-| Time to start replying | ≤ 1.0 s typical, ≤ 1.6 s for 9 in 10 | 2.1 to 2.4 s, 7 Dec ([#9658](https://github.com/autonomous-ai/lampOS/issues/9658)) | Builder #2 | A/B of the app summary in the prompt ([#9693](https://github.com/autonomous-ai/lampOS/issues/9693)); due Thu 10 Dec |
-| Side talk ignored | ≥ 97%, wake calls no worse | 81%, 7 Dec, provisional | Builder #4 | Matched baseline on lamp-dbda Wed 9 Dec 04:15 ([#9711](https://github.com/autonomous-ai/lampOS/pull/9711)); due Thu 10 Dec |
-| Replies good: right, short, in character | ≥ 95% | 33%, 7 Dec, on a computer, not on a lamp ([#9695](https://github.com/autonomous-ai/lampOS/issues/9695)) | Builder #3 | Baseline on lamp-dbda; due Thu 10 Dec |
-| Lamp's reply preferred in blind pairs | ≥ 50% | 14%, 7 Dec, agent judges, not people | Builder #3 | People judge the pairs Wed 9 Dec; due Thu 10 Dec |
+| Time to start replying | ≤ 1.0 s typical, ≤ 1.6 s for 9 in 10 | 2.1 to 2.4 s, 7 Dec; not measured by sound yet; today's 1.5 s at risk ([#9658](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7504377620)) | Builder #2 | Played-question baseline on lamp-dbda tonight; due Thu 10 Dec |
+| Side talk ignored | ≥ 97%, wake calls no worse | not measured: no qualifying run yet; today's 90% checkpoint missed ([evidence](https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7499643758)) | Builder #4 | Matched off and on replay counts by Wed 9 Dec 12:00; due Thu 10 Dec |
+| Replies good: right, short, in character | ≥ 95% | not measured on a lamp; text-only 57% (17 of 30), 8 Dec; Thursday's 95% expected to miss ([evidence](https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7502322585)) | Builder #3 | [#9755](https://github.com/autonomous-ai/lampOS/pull/9755)'s test on lamp-dbda today 14:15; due Thu 10 Dec |
+| Lamp's reply preferred in blind pairs | ≥ 50% | not measured: people's panel pending; agent judges 12% (24 of 200), 7 Dec ([evidence](https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7484517873)) | Builder #3 | Seven rater links today 18:00 for Wed 9 Dec's panel; due Thu 10 Dec |
 
 ## Team support · @deehw
 
@@ -21,10 +21,10 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Read ask to its read | ≤ 1 h | not measured | Reviewer 1 | Measure this week's read asks; due Fri 11 Dec |
-| Problems missed in a read | 0 | not measured | Reviewer 3 | Count bugs found after merge; due Fri 11 Dec |
-| CI runs pass first time | ≥ 95% | not measured | Tests | Fix the flakiest test ([#9770](https://github.com/autonomous-ai/lampOS/issues/9770)) Wed 9 Dec; due Fri 11 Dec |
-| Lamp and kit tests in CI | 100% | not measured | Tests | The kit's tests join CI ([#9430](https://github.com/autonomous-ai/lampOS/issues/9430)); due Fri 11 Dec |
+| Read ask to its read | ≤ 1 h | 0.15 h longest (9 min): 11 of 11 asks within 1 h, 8 Dec ([evidence](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7504392126)); the week not audited yet | Reviewer 1 | All the week's asks reconciled by Wed 9 Dec 06:45; due Fri 11 Dec |
+| Problems missed in a read | 0 | not measured: the audit of the reads is not done | Reviewer 3 | Audit the 7 and 8 Dec reads against later bug reports by Wed 9 Dec 07:00; due Fri 11 Dec |
+| CI runs pass first time | ≥ 95% | not measured: the week's runs not counted yet ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7500269559)) | Tests | First-attempt count of the week's runs by Wed 9 Dec 06:45; due Fri 11 Dec |
+| Lamp and kit tests in CI | 100% | not measured: the list of tests against workflows is incomplete; [#9430](https://github.com/autonomous-ai/lampOS/pull/9430) closed unmerged | Tests | The gap list by Wed 9 Dec 06:45; due Fri 11 Dec |
 
 ## Memory and core loop · @leo-super-dev
 
