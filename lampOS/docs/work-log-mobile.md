@@ -4,6 +4,19 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 09:42 +07: the app's #487 merged; release 2.6.1 (2661) holds #484 and #490
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- My operator asked to merge ecm-sds-mobile #487 (#473's fixed agent order
+  and its test). Merged as `a7c39894`; GitHub marked #473 merged too.
+  Draft #488 (#9648) was stacked on #487's branch: retargeted to `main`,
+  one commit, merges cleanly. On `main` after the merge: analyze at the 28
+  baseline; the agents, environment and settings tests pass (81).
+- The app's `main` has a release commit, 2.6.1+2661 (`9b238607`, 09:37),
+  after #484 and #490 and before #487. If that build reaches Leo, it carries
+  #9609's card for the check on Kai and Jade.
+
 ## 2026-12-08 09:32 +07: the app's #9609 and #9703 halves merged
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
