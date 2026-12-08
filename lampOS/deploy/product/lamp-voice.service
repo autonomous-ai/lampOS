@@ -766,6 +766,8 @@ Environment=LAMP_MEMORY_NOTE_RICH=on
 Environment=LAMP_MEMORY_NIGHTLY=on
 Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
 Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
+# LAMP_MEMORY_NIGHTLY_KEEP_DETAILS: its why and rules are its row in docs/switches.md (#9814).
+Environment=LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on
 # The tiered store's night (LAMP_MEMORY_TIERS, docs/second-voice.md "The memory's night"): 03:00 to 06:00, after 20 min
 # quiet with the privacy slide open, the voice takes lamp-memory's queued sleep jobs and asks the relay's DeepSeek, at
 # most 16 calls, 1 MiB and 200,000 tokens a night for this pass alone (the nightly pass above keeps its own); speech, a

@@ -1943,6 +1943,18 @@ health or money row changes only from words the person asked to keep. A
 forget of what the new item rests on takes it and restores nothing. Off,
 the night runs as before.
 
+### Nightly keep details
+
+On in the product (`lamp-voice.service`, #9814); off unless set. With the
+voice's `LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on` beside `LAMP_MEMORY_NIGHTLY=on`,
+the day's nightly prompt also asks every fact and profile line to keep the
+times, days, dates, amounts, numbers, names and places the person said,
+verbatim ("porridge at seven sharp", not "porridge in the morning"), and a
+fact that updates an older one (its id in `supersedes`) to keep every old
+detail the new words do not change. Prompt text only: no call, field or cap
+added; Days and lamp-memory are unchanged. Off, the prompt is as before,
+byte for byte. Its row: [switches.md](switches.md).
+
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, off)
 
 Off unless set, and in no product unit. With `--memory-days` and
