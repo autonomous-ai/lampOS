@@ -6,7 +6,7 @@
 //! then `prepare` and `confirm` on `app.sock`, where lamp-tasks knows
 //! lamp-control's door by its unit (`LAMP_TASKS_COMPUTER_TASKS=on`, the
 //! `Computer` route) and takes the computer's `agent` grant for the spoken
-//! yes. OpenClaw only for now. The task's steps (`tasks/step`) and its end
+//! yes. OpenClaw or Hermes, the lamp's default. The task's steps (`tasks/step`) and its end
 //! (`tasks/status`'s settled) come back as `task.progress` and `task.done`
 //! to the computer that started it, and to no other.
 use crate::protocol::{Error, ErrorCode};
@@ -783,6 +783,91 @@ mod tests {
         assert_eq!(
             told[0].1,
             json!({"ev": "task.done", "at": at, "task": 10, "state": "failed"})
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The Hermes path end to end at the door: a task starts on the lamp's
+    /// own Hermes (lamp-tasks names the engine `hermes`), and when it ends
+    /// the agent's last words come from its newest observation's
+    /// `data.answer`, as they do for OpenClaw. A later observation with no
+    /// answer hides an earlier one's (newest only).
+    #[test]
+    fn a_hermes_task_starts_and_its_done_carries_the_hermes_answer() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("agent-hermes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (public, app) = (
+            UnixListener::bind(dir.join("request.sock")).unwrap(),
+            UnixListener::bind(dir.join("app.sock")).unwrap(),
+        );
+        std::thread::spawn(move || {
+            for stream in public.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match asked["op"].as_str() {
+                    Some("status") => json!({"ok": true, "store_id": "s", "revision": 1,
+                        "summary": {"session_id": "v"}}),
+                    _ => json!({"ok": true, "targets": [{"alias": "lamp", "engine": "hermes"}]}),
+                };
+                writeln!(&stream, "{answer}").unwrap();
+            }
+        });
+        std::thread::spawn(move || {
+            for stream in app.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let Ok(asked) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                let answer = match (asked["op"].as_str(), asked["id"].as_u64()) {
+                    (Some("prepare"), _) => json!({"ok": true, "id": 5, "prepared_digest": "d"}),
+                    (Some("confirm"), _) => json!({"ok": true, "id": 5, "queued": true}),
+                    (Some("get_task"), Some(5)) => {
+                        json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}]})
+                    }
+                    (Some("get_observation"), Some(5)) => json!({"ok": true, "store_id": "s",
+                        "data": {"state": "idle", "answer": "Teal, from the Hermes notes."}}),
+                    (Some("get_task"), Some(6)) => {
+                        json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}, {"id": 2, "state": "idle"}]})
+                    }
+                    (Some("get_observation"), Some(6)) if asked["observation_id"] == 2 => {
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": ""}})
+                    }
+                    (Some("get_observation"), Some(6)) => {
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": "an earlier answer"}})
+                    }
+                    _ => json!({"ok": false, "error": "not_on_this_route", "message": "no"}),
+                };
+                writeln!(&stream, "{answer}").unwrap();
+            }
+        });
+        let tasks = AgentTasks::new(dir.clone());
+        let started = tasks.start(&tasks.ticket("c_aa"), "What is my favourite colour?");
+        assert_eq!(started.unwrap(), json!({"task": 5, "engine": "hermes"}));
+        let at = "2026-12-01T12:00:00Z";
+        let settled = |task: u64| {
+            json!({"store_id": "s", "run": 1, "tasks": [], "unread": [],
+                "settled": [{"task": task, "engine": "hermes", "state": "idle", "settled": true, "at_unix_ms": 5}]})
+        };
+        let told = tasks.told("tasks/status", &settled(5), at);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].0, "c_aa");
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 5, "state": "finished",
+                "result": "Teal, from the Hermes notes."})
+        );
+        // Newest observation only: a later one with no answer hides the earlier.
+        tasks.owned("s", 6, "c_aa");
+        let told = tasks.told("tasks/status", &settled(6), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 6, "state": "finished"})
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

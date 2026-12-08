@@ -10066,7 +10066,8 @@ kept for a second read at all. The three openings "Hey Lamp",
 "Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
 
 Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
-each a score or `off`): `0.999,0.1,0.5,0.3,off,off`. The last two are the
+or seven with `near` last, each a score or `off`): `0.999,0.1,0.5,0.3,off,off`,
+and `near` off. The last two are the
 second read's loose paths, a read that opens with a greeting and a read of
 one or two words. The rule was frozen with them at 0.7 and 0.8; on
 lamp-dbda's own recording of 8 Dec they opened all four of the rule's calls
@@ -10077,6 +10078,34 @@ and a word count) where it arrives, and the journal's line for a ruled line
 holds those and the score: `request N: name words: call path=line score=0.412
 line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
 The row in [switches.md](switches.md) has the measurements.
+
+**A segment read that is nearly the call** (the seventh bar, `near`; off
+unless given, so six bars mean what they did). The speech to text sometimes
+writes a call a letter or two off ("Hay lamp", "Hey lump"). With this bar
+set, inside a line the voice took, a hearing at the bar or over is a call
+when the second read of its segment opens nearly as the call:
+
+- take the read's words after its leading fillers (the rule's own list) and
+  join the letters a to z of the first two, at most 12 letters;
+- near is 2 letter edits or fewer (Levenshtein) from `heylamp`, `hilamp` or
+  `hellolamp`: "Hay lamp" is 1, "Hey Liam" 2, "Hey Dan" 3;
+- only when the read is not already the call as written (a greeting and
+  Lamp, Lam or Lamb) or "OK Lamp": those keep their own paths.
+
+It is tried last, after sure, the line's words, a vowel-only word and the
+name, and the segment read's own paths. It is never tried on the line's own
+words, it needs the `segment` bar on (with it off no second read is made),
+and "OK Lamp" read by the line or the segment still refuses. A hearing
+outside a line is not ruled by it. The journal's line says
+`path=segment_near` with the classes and numbers the other paths give, never
+a word.
+
+Why the segment and why 0.9 on the lamp run: on the first builder's offline
+replay of lamp-dbda's recording of 8 Dec (not a live run), at 0.9 on the
+segment's read it adds 4 calls of 400, no non-call play and nothing in the
+played meeting's 0.99 h. On the line's own read, or at lower bars, it opens
+plays of another name after a greeting, up to 39 more, so neither is
+offered.
 
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
@@ -10101,3 +10130,75 @@ for the hearing's own frames it measures the newest and says `late_ms`. A
 hearing counts as in a line when a line the voice took holds any of its
 steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
 after its first sound at the least.
+
+**The quiet path** (`LAMP_NAME_QUIET=on`, off unless set; only with
+`LAMP_NAME_WORDS=on`, and set without it it does nothing and says so once at
+start. The second route acts on its calls only with `LAMP_SIMPLE_CALL=on`
+and `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`: without either, the coordinator
+rules no call, writes the shadow's line alone, and says so once at start). Some calls are too quiet for the voice to open a line for them, and
+the words rule opens no call without a line. With this switch a hearing in
+no line is a call when:
+
+| The hearing in no line | Ruling | Journal |
+|---|---|---|
+| begun in the lamp's own voice, or within 1.5 s after it | closed, at any score | `quiet=closed_own_voice` |
+| top score 0.999 or over | a call, whatever its sound | `quiet=call_sure` |
+| 0.9 or over, its steps too late for its own frames (`late_ms`) | closed | `quiet=closed_late` |
+| 0.9 or over, its own window not whole | closed | `quiet=closed_short_window` |
+| 0.9 or over, measurable, `bright_db` -5.0 or over | a call | `quiet=call_bright` |
+| 0.9 or over, measurable, duller than -5.0 dB | closed | `quiet=closed_dull` |
+| 0.9 or over, not measurable | closed | `quiet=closed_not_measurable` |
+| under 0.9 | closed | `quiet=closed_under_the_bar` |
+
+The ruling is the coordinator's, made when the hearing is over (no step for
+1 s) from the shadow measure above and nothing else: no sound is kept or
+sent for it, and what is held stays the three numbers a 10 ms frame, for
+3.2 s, in memory. It is added to that hearing's journal line:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 quiet=call_bright (path=no_line)`
+
+A call is said on the bus (`name/quiet`, a `NameHeard` with the hearing's
+top score, dated from its first step at 0.5). The second route reads it and
+treats it exactly as it treats lamp-name's own hearing at 0.9 in no line
+without the words rule (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`): the first line
+with words begun within 15 s is that call's question. There are no words to
+answer before that line. The lamp's turn to the name and its light are the
+body's and Expression's reading of `name/heard`, which this switch does not
+touch. A hearing inside a line is ruled by the words rule as before.
+
+What never opens a call:
+
+- **The lamp's own voice.** A hearing begun while the lamp's reply sounds,
+  or within 1.5 s after it, is closed at any score: the same window the
+  floor hold uses (#9343), fed at the same place in the coordinator. It is
+  judged by the lamp's last sound when the hearing is ruled, so a name
+  heard just before the lamp began to speak is closed too.
+- **Another sound's brightness.** The bright tier rules only on the
+  hearing's own whole, unbroken window: 297 frames ending 0.2 s after its
+  top step. When lamp-name's steps came too late for those frames the line
+  keeps the newest frames' numbers as a diagnostic, with `late_ms`, and the
+  ruling is closed; when the sound began or broke inside the window it is
+  closed. Sure needs no window.
+- **Anything from before a break.** A break in the microphone's blocks
+  (over 50 ms) or a privacy change drops the numbers, the hearing in hand
+  with its measure already taken, bright or sure, and every step that
+  comes later for sound from before it.
+- **Asleep or muted.** The voice takes no sound then and cuts no line: no
+  hearing is measured or ruled, and there is no line to be a question.
+  When sound comes back that is a break, as above.
+
+A stop or a privacy change after a call was said spends it. The path has no
+cooldown of its own: each hearing is ruled by itself, as the words rule's
+sure path is, so a voice on a television that keeps saying the name can
+open a call each time it passes a tier. The lamp run counts opened calls an
+hour with the switch on and off, with a played "Lamp" inside talk. Unset, nothing is ruled,
+`name/quiet` is never declared, and the journal line is the shadow's own.
+
+The ruling comes 1 s after the name's last step, so the question's
+line is judged with the call in hand when it ends later than that; a
+question that began and ended sooner was judged without it. The numbers
+behind the two bars are the first builder's offline replay of lamp-dbda's
+recording of 8 Dec, not a live run: 344 of 400 played calls against 326
+with the words rule alone, 24 non-call plays opened against 22, and the
+played meeting's two hearings at 0.9 in no line, at -11.5 and -18.7 dB,
+stay closed.

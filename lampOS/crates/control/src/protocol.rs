@@ -263,7 +263,7 @@ pub enum Grant {
     /// and still tell only through the lamp's told answer (#8610, El's P2.2
     /// on #8651). [`Grant::Speak`] gives it too ([`Grant::held_in`]).
     Volume,
-    /// Tasks for the lamp's own agent (`agent.task`, OpenClaw only for now),
+    /// Tasks for the lamp's own agent (`agent.task`, OpenClaw or Hermes),
     /// and the news of the tasks it started (`task.progress`, `task.done`):
     /// never pre-ticked and never in a default list; given by the owner in
     /// the app, it stands for the owner's spoken yes a task needs otherwise

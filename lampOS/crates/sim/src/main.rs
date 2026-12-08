@@ -242,6 +242,10 @@ fn speech(dir: &Path, args: &[String]) -> std::io::Result<()> {
 /// for the running lamp to take. None if `args` is not one of these.
 fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
     let (what, rest) = (args.get(1)?.as_str(), &args[2..]);
+    // A line each, not a file written over: two claps are two.
+    if let ("clap", [dir]) = (what, rest) {
+        return Some(lamp_sim::senses::clap(Path::new(dir)));
+    }
     let (file, text, dir) = match (what, rest) {
         ("people", [n, dir]) if n.parse::<u8>().is_ok() => ("people", n.clone(), dir),
         ("hear", [text, dir]) => ("hear", text.clone(), dir),
@@ -251,7 +255,6 @@ fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
         ("touch", [kind, dir]) if kind == "tap" || kind == "pet" => ("touch", kind.clone(), dir),
         ("hand", [dir]) => ("hand", "wave".to_owned(), dir),
         ("air", [words @ .., dir]) if !words.is_empty() => ("air", words.join(" "), dir),
-        ("clap", [dir]) => ("clap", "clap".to_owned(), dir),
         ("sat", [minutes, dir]) if minutes.parse::<u16>().is_ok() => ("sat", minutes.clone(), dir),
         ("gesture", [word, dir]) if lamp_sim::stimuli::GESTURES.contains(&word.as_str()) => {
             ("gesture", word.clone(), dir)
@@ -645,16 +648,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let bus = lamp_bus::Bus::new(&bus_root)?;
     let (say, act) = (dir.join("say.sock"), dir.join("act.sock"));
     {
-        // With the real voice the say socket is the voice's own (`LAMP_SAY_SOCKET`, VoicePlan): the stand-in does not listen on it.
-        if real_voice.is_none() {
-            let say = say.clone();
-            let voice_bus = bus.clone();
-            threads.push(spawn_named("say socket", move || {
-                if let Err(error) = voice::serve_say(&say, &voice_bus) {
-                    eprintln!("lamp-sim: the say socket ended: {error}");
-                }
-            }));
-        }
+        threads.extend(stand_in_voice(real_voice.is_some(), &say, &bus));
         let act = act.clone();
         let actions_bus = bus.clone();
         threads.push(spawn_named("volume socket", move || {
@@ -702,6 +696,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut people = People::on(&bus, dir)?;
     let mut stimuli = Stimuli::on(&bus, dir)?;
     let mut senses = Senses::on(&bus, dir, lamp_ipc::monotonic_us())?;
+    if real_voice.is_some() {
+        senses = senses.beside_real_voice();
+    }
     let view = dir.join("ring.json");
     let sight = dir.join("sight.jpg");
     // The picture turns with the head (`--camera-warp=off` leaves it as it is);
@@ -1178,6 +1175,25 @@ fn why_in(text: &str) -> String {
 }
 
 /// A thread with a name, so that the lamp can say which one ended.
+/// The stand-in voice on the say socket, and on the bus all a voice says. None beside the real one,
+/// whose socket it is (`LAMP_SAY_SOCKET`, VoicePlan): never two publishers, never a made-up privacy
+/// reading beside a real one.
+fn stand_in_voice(
+    real_voice: bool,
+    say: &Path,
+    bus: &lamp_bus::Bus,
+) -> Option<thread::JoinHandle<()>> {
+    if real_voice {
+        return None;
+    }
+    let (say, bus) = (say.to_owned(), bus.clone());
+    Some(spawn_named("say socket", move || {
+        if let Err(error) = voice::serve_say(&say, &bus) {
+            eprintln!("lamp-sim: the say socket ended: {error}");
+        }
+    }))
+}
+
 fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) -> thread::JoinHandle<()> {
     thread::Builder::new()
         .name(name.to_owned())
@@ -1235,6 +1251,25 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_stand_in_voice_never_runs_beside_the_real_one() {
+        let dir = std::path::PathBuf::from(format!("/tmp/lsm-standin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let say = dir.join("say.sock");
+        assert!(stand_in_voice(true, &say, &bus).is_none());
+        assert!(!say.exists() && bus.declaration("voice/privacy").unwrap().is_none());
+        assert!(stand_in_voice(false, &say, &bus).is_some());
+        let started = std::time::Instant::now();
+        while !say.exists() {
+            assert!(started.elapsed() < Duration::from_secs(5), "no say socket");
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(bus.declaration("voice/privacy").unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (`LAMP_BODY_REACH_MAP=on`, the file
     /// written into the run's folder, this user's), the app's reach under it, and the body's opt-in to a map owned by this user.

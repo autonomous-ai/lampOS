@@ -999,7 +999,7 @@ listening. The person wins over each, as "Who wins" says.
 ## A task for the lamp's agent
 
 `agent.task` gives the lamp's own agent a task, in the person's words, from a
-paired computer. Only an OpenClaw agent takes it for now.
+paired computer. OpenClaw or Hermes takes it, whichever is the lamp's default.
 
 ```json
 {"id":31,"op":"agent.task","text":"Tidy my downloads folder"}
@@ -1024,8 +1024,8 @@ paired computer. Only an OpenClaw agent takes it for now.
   and `engine` (`openclaw` or `hermes`: the lamp's own default agent, named as it is).
 - **Refusals:** `no_grant`, "not granted: agent"; `off` as above;
   `unavailable`, "The lamp's agent isn't reachable right now." (lamp-tasks'
-  socket is down); `refused`, "This lamp's agent isn't OpenClaw, so it can't
-  take a computer's task yet." (the lamp's default engine is another), or
+  socket is down); `refused`, "This lamp's agent isn't OpenClaw or Hermes, so it
+  can't take a computer's task yet." (the lamp's default engine is another), or
   lamp-tasks' own words for its other refusals (its agent not ready, say);
   `rate`, "One task a minute and 20 a day from a computer.", with
   `retry_ms`.
@@ -1054,7 +1054,8 @@ paired computer. Only an OpenClaw agent takes it for now.
   `finished` (lamp-tasks' `idle`), `needs_input`, `stopped` or `failed`,
   and, for a task that `finished`, `result`: the agent's last words,
   untrusted text, at most 4096 bytes cut on a whole character. The door asks
-  lamp-tasks for them when the task ends (its newest observation's answer, on
+  lamp-tasks for them when the task ends (its newest observation's answer only: a later
+  observation with no answer hides an earlier one's, and the last reply step's words are used, on
   the same route that started the task, which may read only a task this door
   confirmed), because a real brain's steps carry no words on the bus. Both reads
   must name the store that settled the task (task numbers are per store): an
