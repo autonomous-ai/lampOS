@@ -79,3 +79,33 @@ To reproduce, run the ignored Rust test `replay_s0_end_interim` with `LAMP_S0_TI
 There are only two plays where both the ordinary replay packet and the actual acoustic interval can be compared. On play 15 the measured 2,508.5 ms exceeded the ordinary replay’s 2,440 ms by 68.5 ms. On play 43 the corresponding numbers were 5,716.5 and 5,546 ms, a difference of 170.5 ms. These differences include both the input-clock discrepancy and the packet-to-sound interval. The complete-short-answer export recovered zero more plays. [Holder’s repeat and per-play recording bases](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7527362406)
 
 Applying the matching-End saving only to its own timed reply gives **2,151.5 ms for play 15** and **5,307.5 ms for play 43**, conditional on an unchanged remainder. Only play 43 had a verified direct opening. Across the 13 host replies accepted by both judges, applying each observed residual as a constant gives a **2,214.5–2,316.5 ms** p50 sensitivity if every eligible End interim matches, or **2,659.5–2,761.5 ms** if each differs. The median packet times used here are 2,146 and 2,591 ms. Only play 43 is common to the 13 judged passes and the two timed room replies. This extrapolation has no measured coverage on the other 12 judged passes and provides no confidence interval. Friday's measured p50 and p90 require the paired lamp recordings.
+
+## Was a usable interim ready at ordinary End on the same questions?
+
+With a local recognizer running on two new synthetic readings of each of the 22 matched questions, **paired savings were 0 ms p50 and 308 ms p90 for each voice**. The preceding perfect-interim experiment establishes what the engine can save on a match. These readings test how often that condition holds under a measured host decode schedule.
+
+| Host voice, 22 questions each | Interim ready by End | Matched the final | Extra chats on a mismatch | First packet p50 / p90, ms |
+|---|---:|---:|---:|---:|
+| Ordinary End, no preparation | — | — | 0 | 2,498 / 4,015 |
+| Samantha, latest ready interim | 21 | 6 | 15 | 2,498 / 3,753 |
+| Daniel, latest ready interim | 15 | 5 | 10 | 2,498 / 3,814 |
+| Samantha, also require no later detected speech | 7 | 6 | 1 | 2,498 / 3,753 |
+| Daniel, also require no later detected speech | 6 | 4 | 2 | 2,498 / 4,015 |
+
+Each row uses its own play's already measured ordinary-End engine pair. A ready interim that matched the full decode selects the matching arm. A different interim selects the measured discard and retry. A missing interim takes the ordinary path. Both sides use the same frozen answer and assume the same backend speed. The simulation includes no pre-End final offer or provider congestion. No first packet reached 1,500 ms. The stricter rule reduced wasted chats in these recordings, and it lost one useful Daniel interim.
+
+Only 11 Samantha and zero Daniel final decodes reproduced the entire scripted line, including the address, under the production letter-and-digit comparison. These counts include address errors even when the rest of the question was recognizable. In one Daniel recording, “ounces” also changed to “answers.” Five Samantha final decodes both reproduced the whole question and had a frozen answer accepted by both prior judges. Their modeled p50 remained 2,468 ms with either arm. These checks leave the live Nova interim rate and Friday answer quality open.
+
+### Reproduce the host observation
+
+The two local Mac voices rendered the existing scripts into 16 kHz mono files. The host front end applied the original replay's −19 dBFS median speech level, deterministic noise, near-speech floor and production VAD. Each track starts 300 ms before its first positive block for recognition. The last positive block plus that play's observed s0 detector wait defines its synthetic End. Before End, a preview can start after 150 ms of quiet and 500 ms of voiced blocks. At most two attempts run serially, and the second needs another 150 ms of voice. Only a decode that finished before End can be used. Requiring no later speech checks the intervening VAD blocks strictly through End.
+
+The [44 frozen observations](end-readiness.jsonl) retain the synthetic transcripts, waveform and PCM digests, VAD bits, gain, and each decode's submission and completion times. The timing summary uses nearest rank. The first command reproduces it from the observed times. The second checks the original voice assets and repeats the offline recognition using faster-whisper 1.2.1, CTranslate2 4.9.2 and Systran base.en revision 3d3d5dee26484f91867d81cb899cfcf72b96be6c. Decode wall time varies with host load.
+
+```sh
+python3.12 -I end_readiness.py end-readiness.jsonl
+python3.12 -I repeat_end_readiness.py WORK_DIR --local-model BASE_EN_DIR > repeated.jsonl
+python3.12 -I end_readiness.py repeated.jsonl
+```
+
+A second offline decode verified all 44 PCM hashes, reproduced all 44 full transcripts and gave the same offer counts, match counts, and packet percentiles for both voices.
