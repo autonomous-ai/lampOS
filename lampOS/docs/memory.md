@@ -4491,13 +4491,17 @@ each. Queueing the exchange until the stop clears would not fix it: the
 turn's own context then held more than 64 of the person's sources, more than
 an exchange may link, so it could not be linked to all it may carry.
 
-With the switch (on only, off unless set, needs `LAMP_MEMORY_JOURNAL_RESUMES`)
+With the switch (on only, off unless set, on in the product, #9797; needs
+`LAMP_MEMORY_JOURNAL_RESUMES`, on in the product too)
 the turn before the bound opens fresh instead: once the sources added since
 the last snapshot leave less than 20 (two recalls of ten), the second route's
 next session is a fresh one by the stop's own resume path, and the resume
 line says `why=sources_near_bound`. A snapshot alone never asks for one. A
 turn that adds more than 20 ids, or a snapshot of more than 44, still stops
-journalling as before; Live's reconnect is unchanged.
+journalling as before; Live's reconnect is unchanged. Beside it,
+`LAMP_MEMORY_EXCHANGE_WAIT=on` (on in the product, #9797) lets a finished
+exchange wait up to 250 ms for a context a turn's lookup holds, where it was
+dropped at once (`remember::context_for_exchange`; switches.md).
 
 ### A look kept with its question (`LAMP_LOOK_KEPT_WITH_ASK=on`, #7814)
 
