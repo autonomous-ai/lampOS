@@ -1114,6 +1114,14 @@ impl Thread {
             !goes_on_in_ask && self.exchanges.back().map(|last| last.request) != Some(request);
         if opening && crate::not_speech::names_a_function(text) {
             self.unsaid = Some(request);
+            // Nothing of this answer is kept: said so with
+            // `LAMP_MEMORY_LOOKUP_DEBUG` on (#9674's no-answer rows).
+            if let Some(line) = crate::remember::exchange_lost_line(
+                Some(request),
+                "its answer opened with a function's name",
+            ) {
+                eprintln!("lamp-voice provider: {line}");
+            }
             return;
         }
         // A whole call later in an answer is left out, in however many
