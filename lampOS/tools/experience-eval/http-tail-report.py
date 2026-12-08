@@ -47,9 +47,14 @@ def read_block(path, enabled, start):
             raise ValueError(f"{path.name}: unexpected arm, order, response or request shape")
         first, content = number(row["event_ms"]), number(row["content_ms"])
         tokens, cached = number(row["prompt_tokens"]), number(row["cached_tokens"])
+        opens = int(row["opens"])
+        open_ms = None if row["open_ms"] == "None" else number(row["open_ms"])
+        if opens != 1 and open_ms is not None:
+            raise ValueError(f"{path.name}: duration not attributable to a single opening")
         if index:
             measured[expected[index]] = dict(head=head[3], event=first, content=content, end=int(row["end_ms"]),
-                                              bytes=head[0], tokens=tokens, cached=cached, conn=conn)
+                                              bytes=head[0], tokens=tokens, cached=cached, conn=conn, opens=opens, open_ms=open_ms,
+                                              after_head=content-head[3])
     return measured, tails
 
 
@@ -66,7 +71,10 @@ def report(folder):
             raise ValueError(f"request shape/token count differs for pair {i}")
     for enabled, arm in enumerate(arms):
         print(f"enabled={enabled} scored={len(arm)} new={sum(r['conn']=='new' for r in arm.values())}")
-        for key in ("head", "event", "content", "end", "bytes", "tokens", "cached"):
+        opened = [row["open_ms"] for row in arm.values() if row["open_ms"] is not None]
+        print(f"  timed_single_opens={len(opened)} open_ms_p50_p90={percentiles(opened) if opened else 'n/a'}")
+        print(f"  actual_openings={sum(row['opens'] for row in arm.values())} without_open={sum(row['opens']==0 for row in arm.values())}")
+        for key in ("head", "after_head", "event", "content", "end", "bytes", "tokens", "cached"):
             print(f"  {key}_p50_p90={percentiles(r[key] for r in arm.values())}")
     for key in ("head", "event", "content", "end"):
         print(f"paired_on_minus_off_{key}_ms_p50_p90={percentiles(arms[1][i][key]-arms[0][i][key] for i in range(50))}")

@@ -120,6 +120,7 @@ async fn replay(reply: Reply, pairs: usize) -> [Vec<usize>; 2] {
             let index = i.saturating_sub(1);
             let messages = fixture.messages(index);
             let expected = chat.body(&messages).to_string();
+            let (opens_before, _) = chat.probe_connection();
             let start = Instant::now();
             let mut stream = chat.send(&messages).await.unwrap();
             let head = start.elapsed();
@@ -133,6 +134,12 @@ async fn replay(reply: Reply, pairs: usize) -> [Vec<usize>; 2] {
             let end = start.elapsed();
             let (id, arrival, body) = requests.recv().await.unwrap();
             assert_eq!(body, expected.as_bytes());
+            let fresh = sockets[arm].last() != Some(&id);
+            let (opens_after, duration) = chat.probe_connection();
+            assert_eq!(opens_after - opens_before, u64::from(fresh));
+            if fresh {
+                assert!(duration.is_some());
+            }
             sockets[arm].push(id);
             if i != 0 {
                 for (times, interval) in timings.iter_mut().zip([arrival - start, head, first, end])

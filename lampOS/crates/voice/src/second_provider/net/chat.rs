@@ -583,6 +583,16 @@ impl Chat {
         })
     }
 
+    /// For a sequential probe using a dedicated client. Compare the opening
+    /// counts before and after one send to attribute a single completed open.
+    pub(crate) fn probe_connection(&self) -> (u64, Option<std::time::Duration>) {
+        let duration = match self.opens.newest() {
+            Some(super::watch::Opening::Opened(duration)) => Some(duration),
+            _ => None,
+        };
+        (self.opens.began(), duration)
+    }
+
     /// The request's body, with the tools declared now, as narrowed for
     /// its messages.
     #[cfg(test)]

@@ -52,7 +52,7 @@ impl Opens {
         self.0.began.load(Ordering::SeqCst)
     }
 
-    fn newest(&self) -> Option<Opening> {
+    pub(super) fn newest(&self) -> Option<Opening> {
         self.0.newest.lock().ok().and_then(|newest| *newest)
     }
 
