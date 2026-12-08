@@ -44,6 +44,7 @@ class FakeLamp(FakeBridge):
                  slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
                  slow_delay: float = 2.0) -> None:
         self._emissions: deque[tuple[float, str, float]] = deque(maxlen=512)
+        self._tick_timings: deque[tuple[float, str, float]] = deque(maxlen=512)
         super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
         self.think_fast_text = think_fast_text
         self.slow_answer = slow_answer
@@ -188,18 +189,28 @@ class FakeLamp(FakeBridge):
         next_tick = start + 0.1
         next_classes = start + 0.5
         classes_n = 0
-        while not self._stop.wait(max(0.0, next_tick - time.monotonic())):
-            n += 1
+        while True:
+            wait_started = time.monotonic()
+            requested = max(0.0, next_tick - wait_started)
+            if self._stop.wait(requested):
+                break
             now = time.monotonic()
+            self._tick_timings.append((now, "wait_overshoot", max(0.0, now - wait_started - requested)))
+            n += 1
             next_tick += 0.1
             if next_tick <= now:  # discard elapsed deadlines after an overrun
                 next_tick = now + 0.1
+            keep_started = time.monotonic()
             self._keep_all()
+            kept_at = time.monotonic()
+            self._tick_timings.append((kept_at, "keep_all", kept_at - keep_started))
             if n % 2 == 0:
                 self.emit("expression/state", self.kept["expression/state"])
             if n % 10 == 0:
                 self.emit("light/state", self.kept["light/state"])
                 self.emit("air/state", self.kept["air/state"])
+            states_at = time.monotonic()
+            self._tick_timings.append((states_at, "state_sends", states_at - kept_at))
             if self.senses_quiet:
                 continue
             t = now - start
@@ -250,6 +261,15 @@ class FakeLamp(FakeBridge):
                 "last_age_s": round(now - rows[-1][0], 4) if rows else None,
                 "max_gap_s": round(max((b[0] - a[0] for a, b in zip(rows, rows[1:])), default=0), 4),
                 "max_send_s": round(max((elapsed for _, elapsed in rows), default=0), 4),
+            }
+        ticks = self._tick_timings.copy()
+        result["scheduler"] = {}
+        for stage in ("wait_overshoot", "keep_all", "state_sends"):
+            durations = [elapsed for at, name, elapsed in ticks if name == stage and now - at <= 8.0]
+            result["scheduler"][stage] = {
+                "count": len(durations),
+                "max_s": round(max(durations, default=0), 4),
+                "total_s": round(sum(durations), 4),
             }
         return result
 
