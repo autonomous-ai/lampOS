@@ -332,6 +332,20 @@ on this computer's Python. It is on port 8765, or a free one if that is taken; `
 another. `lm mirror` shows it in 3D; `--mirror DIR`
 serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
+From kit 0.1.62 it writes what the lamp would do, as it does it (with `--background`, into its
+log):
+
+```text
+sim: says: Welcome back
+sim: nods
+sim: light red, level 2
+sim: does not play "moonwalk": not a gesture this body has
+```
+
+`body/joint_states` follows a gesture or a move while it plays. A lamp answers `body/mood` and
+`body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
+read; the simulated lamp refuses such a request and says why (kit 0.1.62).
+
 To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
 
 ```sh
