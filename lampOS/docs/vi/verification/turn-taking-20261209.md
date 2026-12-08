@@ -7,8 +7,8 @@ sự đồng ý của người giữ đèn trên đúng SHA và PLAYING trên #8
 
 ## Bản đóng gói
 
-`turn-taking-kit-20261209-v3.tgz`: 2.449.480 byte, 133 mục.
-SHA256: `0b67f0bb54c20c713126a527e4bc6313f72d42e0e7af522ec2d9b1f8dd1a2745`.
+`turn-taking-kit-20261209-v4.tgz`: 2.788.351 byte, 158 mục.
+SHA256: `9e522eec2c8170d1e586759bac271700263366a5254cb3b46b02e8638e1c208c`.
 [artifact.json](../../verification/turn-taking-20261209/artifact.json) ghi khóa;
 `CONTENTS.json` băm từng tệp nội dung. Gói nằm trong `.harness/` của Fourth.
 Không đưa Python, tệp âm thanh hay bản ghi riêng tư vào Git. Gói chỉ chứa mã,
@@ -24,9 +24,9 @@ systemd, âm lượng, tắt tiếng hay công tắc của nhánh thử.
 ## Các lượt và ràng buộc lúc chạy
 
 Lịch: lamp-dbda, 07:30–08:30 GMT+7 ngày 9/12. Biên nhận thực tế lúc 07:25 phải
-xác nhận bản 18533 theo lịch, với byte voice/name đang chạy và đã cài trùng
-bản phát hành. Ràng buộc 18439/18503 được giữ để tái hiện, không cho phép tự
-đổi build đã đặt. Sáu tệp nguồn giống nhau giữa cả ba bản; điều này không
+xác nhận bản 18572 theo lịch, với byte voice/name đang chạy và đã cài trùng
+bản phát hành. Ràng buộc 18439/18503/18533 được giữ để tái hiện, không cho phép tự
+đổi build đã đặt. Sáu tệp nguồn giống nhau giữa cả bốn bản; điều này không
 chứng minh danh tính tiến trình đang chạy.
 
 Kế hoạch có 48 lần thử đầu tiên: 30 lượt No/Wait/cough (mỗi loại năm lần mỗi
@@ -34,7 +34,7 @@ nhánh), sáu lượt cảnh chính xác, mười lượt nói chuyện với ng
 lượt đáp ngắn. Nhánh `on` chạy trước `words`. Không dùng lần thử lại để thay
 lần đầu thất bại. Tệp ho và cảnh read-10/read-14/cc-01 còn thiếu được giữ null/
 chưa chạy; không tạo vật thay thế. Giữ nguyên 13 tệp lời nói tổng hợp từ v2; không tạo
-hay phát thêm cho bản thay thế. Sáu lần kiểm tra build/nhánh đều giữ 16 lượt
+hay phát thêm cho bản thay thế. Tám lần kiểm tra build/nhánh đều giữ 16 lượt
 bị từ chối vì thiếu tài sản.
 
 Ngân sách trường hợp xấu nhất là 2.520 giây. Hai nhánh dùng chung giới hạn
@@ -102,27 +102,27 @@ khi được đọc. Bật on/cut-in là công việc riêng.
 
 ## Kiểm tra trên máy chủ
 
-V3 chỉ thêm pin phát hành/mã nguồn 18533 và danh sách build được chấp nhận
+V4 chỉ thêm pin phát hành/mã nguồn 18572 và danh sách build được chấp nhận
 trong bốn tệp Python cục bộ. Giữ nguyên quy tắc owner, hủy, khả năng reader,
 tài sản, chấm điểm và dọn dẹp. Diff đầy đủ nằm trong
-`host-audit-v3/production-diff.patch`. Không đổi gói v2 hay bằng chứng cũ.
+`host-audit-v4/production-diff.patch`. Không đổi gói v2/v3 hay bằng chứng cũ.
 
 Sáu tệp producer được kiểm tra độc lập rồi so lại với Git chính xác và nguồn
-v2. Bản 18533 là commit `3d3a8a46891f83dd68e1f5f20c50f9b47d86c390`;
-manifest SHA256 `c252374ff668c7264994232bb9907eba0a7d786c006a984ca8bd7a9e50ab5452`.
-Voice SHA256 `4a1a95a02150a3289c16c5aaeae354ee9758b9dd63251ec220bdc0310590528c`.
+v3. Bản 18572 là commit `4a4279679eaecbb48c74e9dc14021c168a344e68`;
+manifest SHA256 `53433901424eea8a060892c49cdb5b509091051f50546fec241fad8a7b97d96e`.
+Voice SHA256 `8a4503426fe9485f5347939705f0f36860ccbe61942690cf4a740a35c466e70f`.
 Đây không phải bằng chứng build tái lập, chữ ký đã xác minh hay runtime thực.
 
-Giải nén mới xác minh 132 tệp nội dung; 167 kiểm thử và bốn kiểm thử dọn dẹp
-giả lập đều đạt. Tám kiểm thử mới bao phủ 18533 và từ chối build/binary/runtime
-sai, đổi manifest/nguồn hoặc bản kế tiếp chưa cho phép. Sáu kiểm tra build/nhánh
+Giải nén mới xác minh 157 tệp nội dung; 175 kiểm thử và bốn kiểm thử dọn dẹp
+giả lập đều đạt. Tám kiểm thử mới bao phủ 18572 và từ chối build/binary/runtime
+sai, đổi manifest/nguồn hoặc bản kế tiếp chưa cho phép. Tám kiểm tra build/nhánh
 giữ 48 lượt, 16 từ chối tài sản và 2.520 giây. Audit hook ghi nhận không có
 lần gọi tiến trình/mạng thật, âm thanh hay mô hình. Chưa chạy đèn, chưa xác
 nhận âm học hay mục tiêu.
 
-[Tests đã duyệt v2](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7513511192)
-và năm lỗi HOLD cũ. Kết quả đó không tự chuyển sang gói mới: V3 cần KIT READ-OK
+[Tests đã duyệt v3](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7516553784).
+Kết quả và sự đồng ý cho 18533 không chuyển sang v4. V4 cần KIT READ-OK
 trên đúng SHA và sự đồng ý cùng SHA của người giữ đèn trước khi chạy.
-V1 vẫn HOLD; observer chỉ ghi là việc riêng.
+V1 vẫn HOLD; v2/v3 không dùng cho lịch này. Observer chỉ ghi là việc riêng.
 
 [English](../../verification/turn-taking-20261209/README.md).
