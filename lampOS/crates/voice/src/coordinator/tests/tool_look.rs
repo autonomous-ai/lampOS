@@ -193,3 +193,20 @@ fn a_push_drops_the_held_look_wanted_or_parked() {
     );
     assert_eq!(pushed_looks(None, Some((4, 0)), parked(4)), (false, false));
 }
+
+/// #9612's re-review (P1): a look call in a turn whose model called a
+/// linked service first stands. "What's on my calendar, and what's this I'm
+/// holding?" calls `service_read`, then `take_a_look`; the second route
+/// reports the service call before the round's look call, and the look is
+/// still the turn's. Dropping it left "Let me look." with nothing after.
+#[test]
+fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
+    let mut trace = SessionState::default();
+    let mut wanted = None;
+    let mut service_turn = None;
+    service_called(&mut service_turn, &mut wanted, None, 7, &mut trace).unwrap();
+    assert_eq!(service_turn, Some(7));
+    assert!(record_tool_look(true, 7, Some(7), None, &mut wanted, &mut trace).unwrap());
+    assert_eq!(wanted.map(|(turn, _)| turn), Some(7));
+    assert_eq!(trace.last().unwrap()["kind"], "look_asked");
+}
