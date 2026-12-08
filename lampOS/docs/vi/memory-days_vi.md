@@ -181,7 +181,7 @@ ghi chú và mỗi lần `recall` (tới mười id) đều thêm vào, và ch�
 mới xoá chúng. Id thứ 65 cũng dừng việc ghi nhật ký (`why=sources_limit`), nên
 lượt `recall` vượt qua giới hạn đó mất phần trao đổi của chính nó (art 1208f,
 8/12: cả mười lần "journalling held back" đều là lượt `recall`). Khi bật
-`LAMP_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, tắt nếu không đặt, cần
+`LAMP_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, tắt nếu không đặt, bật trong sản phẩm, cần
 `LAMP_MEMORY_JOURNAL_RESUMES`), khi các nguồn thêm từ snapshot gần nhất chỉ
 còn chừa dưới 20 trước giới hạn, phiên kế tiếp được mở mới theo đúng đường
 tiếp tục ở trên (`why=sources_near_bound`), nên lượt `recall` sau đó không còn
