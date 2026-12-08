@@ -34,6 +34,9 @@ your lamp's label in place of `lamp-1a2b`:
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
+**JavaScript or TypeScript?** After it, [set up the JS library](lampOS/dev/js/README.md#set-up): Node 22
+and one `npm install`.
+
 **Which kit you get:** that command, and the `pip` line further down, install the last published
 kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
 [Versions](lampOS/dev/CHANGELOG.md).
@@ -94,8 +97,6 @@ with lamp.listen("room/presence") as messages:
 print(pd.DataFrame(rows))
 ```
 </details>
-
-JavaScript? Node 22 or newer: [set up the JS library](lampOS/dev/js/README.md).
 
 **An AI agent?** In Claude Code (or any MCP client), then ask it to make your lamp say hello and nod:
 

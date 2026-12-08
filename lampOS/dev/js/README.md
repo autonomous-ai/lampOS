@@ -227,6 +227,23 @@ Errors are the Python library's: `LampError`, and under it `NotConnected`, `Serv
 bridge said the call failed, in its words), `Timeout`, `UnknownService` and `UnknownTopic` (each
 naming a near name when there is one). A name no topic can have is a `RangeError` at once.
 
+To stop after a while, call `close()` from a timer. Loops just finish; a call still waiting rejects with
+`NotConnected`, which names the service and shows your line, so catch it where you stop:
+
+```js
+import * as lamp from "lampos-kit";
+
+const l = await lamp.connect();
+setTimeout(() => l.close(), 10_000);   // stop after 10 seconds
+try {
+  await l.call("voice/say", { text: "Wave at me" });
+  for await (const gesture of l.listen("body/gesture")) console.log(gesture);
+} catch (error) {
+  if (!(error instanceof lamp.NotConnected)) throw error;
+  console.log(error.message);
+}
+```
+
 What each topic holds and each service takes: [the reference](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/reference/README.md), the same
 catalog the tests here run through. The wire itself: [wire.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/reference/wire.md).
 

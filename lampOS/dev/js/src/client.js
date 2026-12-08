@@ -212,8 +212,9 @@ export class Lamp {
     const encoding = requestEncoding(this._services.get(serviceId));
     if (encoding !== "json") return Promise.reject(new LampError(`${service} takes ${encoding}; this library speaks JSON`));
     const callId = ++this._ids;
+    const asked = new Error(); // where the program made this call, for the error if the connection ends first
     return new Promise((resolve, reject) => {
-      const pending = { service, resolve, reject, timer: undefined };
+      const pending = { service, resolve, reject, asked, timer: undefined };
       if (timeout !== null && timeout !== undefined) {
         pending.timer = setTimeout(() => {
           this._calls.delete(callId);
@@ -380,7 +381,7 @@ export class Lamp {
     if (this._ready) this._ready(why);
     for (const pending of this._calls.values()) {
       clearTimeout(pending.timer);
-      pending.reject(why);
+      pending.reject(unanswered(why, pending));
     }
     this._calls.clear();
     for (const listened of this._topics.values()) for (const inbox of listened.inboxes) inbox.end(why);
@@ -628,6 +629,13 @@ class Inbox {
       });
     }
   }
+}
+
+/** Why a call under way failed when the connection ended: which one, with the program's own line in the stack. */
+function unanswered(why, { service, asked }) {
+  const error = new NotConnected(`${why.message} before ${service} answered`, { cause: why });
+  error.stack = [`${error.name}: ${error.message}`, ...String(asked.stack).split("\n").slice(1)].join("\n");
+  return error;
 }
 
 function checkTopic(name) {
