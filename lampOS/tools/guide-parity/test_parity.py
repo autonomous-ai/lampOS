@@ -208,6 +208,18 @@ def recording(**change):
     return {**base, **change}
 
 
+@pytest.mark.parametrize("yaws,away", [([0.19, -0.04], None), ([0.19, 0.19], 0.19), ([-0.034], None)])
+def test_a_base_turned_to_someone_is_waited_for(yaws, away):
+    assert run.turned_away({"base_yaw": yaw} for yaw in yaws) == away
+
+
+def test_a_base_that_stays_turned_ends_the_wait_after_a_minute():
+    ticks = iter([0.0, 30.0, 61.0])
+    poses = iter([{"base_yaw": 0.19}] * 9)
+    assert run.turned_away(poses, lambda: next(ticks)) == 0.19
+    assert len(list(poses)) == 7
+
+
 def test_the_same_run_matches():
     assert compare(recording(), recording()) == []
 
