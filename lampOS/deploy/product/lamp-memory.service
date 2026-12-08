@@ -36,6 +36,13 @@ Environment=LAMP_MEMORY_TIERS=shadow
 # asks it, which lamp-voice.service's same switch sends. Both read with --memory-days; their rows in docs/switches.md.
 Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on
 Environment=LAMP_MEMORY_RECALL_FUSED=on
+# Meaning search's local model (#9388, docs/memory-days.md "Meaning search"): all-MiniLM-L6-v2 at revision 1110a243,
+# placed here by deploy/product/models.json (models-2026-12-08) and refused unless both files match these SHA-256s.
+# Read only with LAMP_MEMORY_SEMANTIC=on, which stays unset: off, nothing reads them, and a lamp that has not fetched
+# the files yet starts as before.
+Environment=LAMP_MEMORY_SEMANTIC_MODEL=/opt/lampOS/memory/models/semantic
+Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256=6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452
+Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s
