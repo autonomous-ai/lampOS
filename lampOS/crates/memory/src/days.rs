@@ -1265,7 +1265,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
     ) -> Result<(Vec<Entry>, bool)> {
-        let (records, more) = self.find_more(person, ask, false, false, wider)?;
+        let (records, more) = self.find_more(person, ask, &[], false, false, wider)?;
         let mut entries: Vec<Entry> = records.into_iter().filter_map(|r| r.legacy()).collect();
         entries.sort_by_key(|r| (r.at_unix_ms(), r.id()));
         Ok((entries, more))
@@ -1286,25 +1286,28 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<Vec<Record>> {
-        Ok(self.search_wider_more(person, ask, history, wider)?.0)
+        Ok(self.search_wider_more(person, ask, &[], history, wider)?.0)
     }
 
     /// [`Self::search_wider`], and whether there was more than it gives
-    /// ([`Self::find_more`]).
+    /// ([`Self::find_more`]); with `also`, the query's other words searched
+    /// too, into one list (#9773).
     pub fn search_wider_more(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        if ask
-            .query
-            .is_none_or(|query| search::query_with(query, wider.second).is_none())
+        // Nothing to search for in the query nor in any other word.
+        let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
+        if ask.query.is_none()
+            || words().all(|query| search::query_with(query, wider.second).is_none())
         {
             return Ok((Vec::new(), false));
         }
-        let (records, more) = self.find_more(person, ask, true, history, wider)?;
+        let (records, more) = self.find_more(person, ask, also, true, history, wider)?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
@@ -1413,18 +1416,56 @@ impl Days {
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
+    /// With `also` (#9773), the query and each of those other words are
+    /// searched alike, the same person, day, kinds and rules, and merged into
+    /// one list: each record at the best rank any of them gave it, a tie to
+    /// the newer id; then the same `limit` and `max_bytes`.
     fn find_more(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        also: &[String],
+        observations: bool,
+        history: bool,
+        wider: Wider,
+    ) -> Result<(Vec<Record>, bool)> {
+        let ids = if also.is_empty() {
+            self.ranked_ids(person, ask, observations, history, wider)?
+        } else {
+            // ponytail: best rank, not #9681's fusion, which this base lacks.
+            let mut best = std::collections::HashMap::new();
+            for query in ask.query.into_iter().chain(also.iter().map(String::as_str)) {
+                let one = Ask {
+                    query: Some(query),
+                    ..*ask
+                };
+                let ids = self.ranked_ids(person, &one, observations, history, wider)?;
+                for (rank, id) in ids.into_iter().enumerate() {
+                    let at = best.entry(id).or_insert(rank);
+                    *at = (*at).min(rank);
+                }
+            }
+            let mut ids: Vec<u64> = best.keys().copied().collect();
+            ids.sort_by_key(|id| (best[id], std::cmp::Reverse(*id)));
+            ids
+        };
+        self.within(person, ask, ids, wider)
+    }
+
+    /// The ids one search or recall matches, best first, one past `limit`
+    /// at most ([`Self::find_more`]).
+    fn ranked_ids(
         &self,
         person: &Person,
         ask: &Ask<'_>,
         observations: bool,
         history: bool,
         wider: Wider,
-    ) -> Result<(Vec<Record>, bool)> {
+    ) -> Result<Vec<u64>> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
         let expression = query.and_then(|query| search::query_with(query, wider.second));
         if query.is_some() && expression.is_none() {
-            return Ok((vec![], false));
+            return Ok(vec![]);
         }
         let day = ask.day.map(|d| d.to_string());
         // One day is a span from it to itself; `day_to` without a first day
@@ -1463,6 +1504,18 @@ impl Days {
                 |r| r.get::<_, u64>(0),
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(ids)
+    }
+
+    /// `ids`' records within `limit` and `max_bytes`, and whether more
+    /// matched than they give ([`Self::find_more`]).
+    fn within(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        ids: Vec<u64>,
+        wider: Wider,
+    ) -> Result<(Vec<Record>, bool)> {
         let limit = ask.limit.min(50);
         let mut more = ids.len() > limit;
         let mut result = vec![];
