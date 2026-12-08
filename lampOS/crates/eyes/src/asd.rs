@@ -4,16 +4,20 @@
 //!
 //! With [`ENVIRONMENT`] on, and `LAMP_EYES_SPEAKING_HEARD`, `LAMP_EYES_NPU`'s
 //! `,asd` and the voice's MFCC socket (`LAMP_VOICE_MFCC_FOR_EYES`): while the
-//! voice hears a line, every camera frame (25 a second) gives each near face
-//! (one or two, [`crate::who::NEAR_ENOUGH`] tall) a 112 x 112 grey crop, cut
-//! as Light-ASD's own `Columbia_test.py` cuts it ([`crop`]); the last 2 s of
-//! crops stay in memory only ([`Ring`]), never written anywhere. Each second
-//! of a line, a face's 25 crops go to lamp-npu's `asd_visual`, the same
-//! second's 100 MFCC frames from the voice to `asd_audio`
-//! ([`crate::npu::asd`]), and the two embeddings to the [`Head`] here on the
-//! CPU: Light-ASD's two GRUs and its classifier. A frame scored over
-//! [`ASD_BAR`] reads speaking; a face whose second has at least half its
-//! frames over it is read `yes`, else `no` ([`Verdicts`]). The speaking read
+//! voice hears a line, every camera frame (25 a second; libjpeg-turbo decodes
+//! only the faces' region, [`decode_for_faces`]) gives each near face (one or
+//! two, [`crate::who::NEAR_ENOUGH`] tall) a 112 x 112 grey crop, cut as
+//! Light-ASD's own `Columbia_test.py` cuts it ([`crop`]), [`LOOKAHEAD_FRAMES`]
+//! after the frame came, its box the median of the frames on both sides and
+//! moved between looks ([`between`]); the last 2 s of crops stay in memory
+//! only ([`Ring`]), never written anywhere. A lone face is read every
+//! [`HOP_US`], two every second: a face's last 25 crops go to lamp-npu's
+//! `asd_visual`, the same second's 100 MFCC frames from the voice to
+//! `asd_audio` ([`crate::npu::asd`]), and the two embeddings to the [`Head`]
+//! here on the CPU: Light-ASD's two GRUs and its classifier. A frame read twice
+//! scores the mean of both ([`merged`]); a frame scored over [`ASD_BAR`] reads
+//! speaking; a face whose read has at least half its frames over it is read
+//! `yes`, else `no` ([`Verdicts`]). The speaking read
 //! takes that verdict for [`FRESH_US`] (`speaking::Mouths::set_asd`); with
 //! none, outside lines, or when any part fails, #9796's reading
 //! (`LAMP_EYES_SPEAKING_HEARD`) decides, said once and counted every minute.
@@ -49,6 +53,15 @@ pub const ASD_BAR: f32 = 0.0;
 pub const CROP_SCALE: f64 = 0.40;
 /// Boxes a face's crop centre and size are the median of.
 pub const SMOOTHING: usize = 13;
+/// Frames the read waits before it crops one (0.2 s at 25 a second): the
+/// crop's box is then the median over frames on both sides of it, and a
+/// box held between two looks is moved toward the next look, as
+/// Columbia_test smooths over the whole track. A verdict comes 0.2 s later.
+pub const LOOKAHEAD_FRAMES: usize = 5;
+/// A lone near face is read every half second, its frames' scores the mean
+/// of the two seconds that cover them (AMI's held-out meeting: 0.9% false
+/// against 2.0% at the same bar, #9827).
+pub const HOP_US: u64 = 500_000;
 /// How long crops and MFCCs are kept: the last 2 s, in memory.
 pub const RING_US: u64 = 2_000_000;
 /// One read's span: a second.
@@ -453,6 +466,175 @@ pub fn normalise(crops: &[u8]) -> Vec<f32> {
 
 /// A camera frame's grey (luma), decoded whole: the fallback when no
 /// partial decode is had.
+/// A frame's grey decoded by libjpeg-turbo, maybe only a region of it.
+#[derive(Debug)]
+pub struct Decoded {
+    /// The region's top left in the frame's pixels.
+    pub origin: (usize, usize),
+    /// The whole frame's size.
+    pub frame: (usize, usize),
+    pub width: usize,
+    pub height: usize,
+    pub bytes: Vec<u8>,
+}
+
+/// How far a face's crop region is widened on each side, as a share of its
+/// size, so the box the lookahead settles on stays inside what was decoded.
+pub const REGION_MARGIN: f64 = 0.25;
+
+/// The part of a `width` x `height` frame the faces' crops need: each
+/// face's crop region ([`region`]) widened by [`REGION_MARGIN`], their
+/// union, as a half-open box `(x0, y0, x1, y1)`; `None` with no face.
+pub fn faces_region(
+    width: usize,
+    height: usize,
+    faces: &[(u32, FaceBox)],
+) -> Option<(usize, usize, usize, usize)> {
+    let mut union: Option<(usize, usize, usize, usize)> = None;
+    for (_, face) in faces {
+        let (s, y, x) = raw(face);
+        let Some((x0, y0, x1, y1)) = region(width, height, Centre { s, y, x }) else {
+            continue;
+        };
+        let (mx, my) = (
+            ((x1 - x0) as f64 * REGION_MARGIN) as usize,
+            ((y1 - y0) as f64 * REGION_MARGIN) as usize,
+        );
+        let wide = (
+            x0.saturating_sub(mx),
+            y0.saturating_sub(my),
+            (x1 + mx).min(width),
+            (y1 + my).min(height),
+        );
+        union = Some(match union {
+            None => wide,
+            Some(u) => (
+                u.0.min(wide.0),
+                u.1.min(wide.1),
+                u.2.max(wide.2),
+                u.3.max(wide.3),
+            ),
+        });
+    }
+    union
+}
+
+// The workspace denies unsafe code; this module is the one place lamp-eyes
+// calls C: libjpeg-turbo's decompressor through mozjpeg-sys. Each call is
+// libjpeg's documented order (create, source, header, start, crop/skip, read
+// scanlines, destroy in the guard's drop), on a buffer the call owns, and its
+// errors unwind as panics that `decode_region` catches.
+#[allow(unsafe_code)]
+mod turbo {
+    //! libjpeg-turbo's grey decode, its errors as Rust panics caught at the
+    //! edge, never its `exit`.
+    use mozjpeg_sys::*;
+
+    /// libjpeg's error exit: a panic, caught by [`super::decode_region`].
+    unsafe extern "C-unwind" fn error_exit(cinfo: &mut jpeg_common_struct) {
+        let code = unsafe { (*cinfo.err).msg_code };
+        std::panic::resume_unwind(Box::new(format!("libjpeg error {code}")));
+    }
+
+    /// Warnings (a corrupt frame's) are counted by libjpeg, never printed.
+    unsafe extern "C-unwind" fn output_message(_cinfo: &mut jpeg_common_struct) {}
+
+    struct Guard(jpeg_decompress_struct);
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            unsafe { jpeg_destroy_decompress(&mut self.0) };
+        }
+    }
+
+    /// The grey of `jpeg`, only `want(width, height)`'s region of it, or all.
+    pub fn decode(
+        jpeg: &[u8],
+        want: impl FnOnce(usize, usize) -> Option<(usize, usize, usize, usize)>,
+    ) -> super::Decoded {
+        // The error manager outlives the decompressor, which points at it.
+        let mut err: Box<jpeg_error_mgr> = Box::new(unsafe { std::mem::zeroed() });
+        unsafe { jpeg_std_error(&mut err) };
+        err.error_exit = Some(error_exit);
+        err.output_message = Some(output_message);
+        let mut guard = Guard(unsafe { std::mem::zeroed() });
+        let cinfo = &mut guard.0;
+        cinfo.common.err = &mut *err;
+        unsafe {
+            jpeg_create_decompress(cinfo);
+            jpeg_mem_src(cinfo, jpeg.as_ptr(), jpeg.len() as _);
+            jpeg_read_header(cinfo, 1);
+        }
+        cinfo.out_color_space = J_COLOR_SPACE::JCS_GRAYSCALE;
+        unsafe { jpeg_start_decompress(cinfo) };
+        let frame = (cinfo.output_width as usize, cinfo.output_height as usize);
+        let (x0, y0, x1, y1) = want(frame.0, frame.1).unwrap_or((0, 0, frame.0, frame.1));
+        let (mut xoff, mut width) = (x0 as JDIMENSION, (x1 - x0) as JDIMENSION);
+        if x0 > 0 || x1 < frame.0 {
+            // Moves the left edge back to the iMCU boundary and widens.
+            unsafe { jpeg_crop_scanline(cinfo, &mut xoff, &mut width) };
+        }
+        if y0 > 0 {
+            unsafe { jpeg_skip_scanlines(cinfo, y0 as JDIMENSION) };
+        }
+        let stride = cinfo.output_width as usize;
+        let rows = y1 - y0;
+        let mut bytes = vec![0u8; stride * rows];
+        let mut read = 0;
+        while read < rows && (cinfo.output_scanline as usize) < frame.1 {
+            let mut row = bytes[read * stride..].as_mut_ptr();
+            let got = unsafe { jpeg_read_scanlines(cinfo, &mut row, 1) } as usize;
+            if got == 0 {
+                break;
+            }
+            read += got;
+        }
+        bytes.truncate(read * stride);
+        super::Decoded {
+            origin: (xoff as usize, y0),
+            frame,
+            width: stride,
+            height: read,
+            bytes,
+        }
+    }
+}
+
+/// [`turbo::decode`] with its panics caught: the faces' region of a frame,
+/// grey, or the reason it couldn't be decoded.
+pub fn decode_region(
+    jpeg: &[u8],
+    want: impl FnOnce(usize, usize) -> Option<(usize, usize, usize, usize)>,
+) -> Result<Decoded, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| turbo::decode(jpeg, want))).map_err(
+        |panic| {
+            panic
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_else(|| "libjpeg failed".to_owned())
+        },
+    )
+}
+
+/// A frame for the read: libjpeg-turbo's grey of the faces' region
+/// ([`faces_region`]), or zune-jpeg's whole grey if libjpeg fails; `None`
+/// when neither decodes it.
+pub fn decode_for_faces(jpeg: &[u8], faces: &[(u32, FaceBox)]) -> Option<Decoded> {
+    decode_region(jpeg, |width, height| faces_region(width, height, faces))
+        .ok()
+        .filter(|decoded| decoded.height > 0)
+        .or_else(|| {
+            let (width, height, bytes) = decode_grey(jpeg).ok()?;
+            Some(Decoded {
+                origin: (0, 0),
+                frame: (width, height),
+                width,
+                height,
+                bytes,
+            })
+        })
+}
+
 pub fn decode_grey(jpeg: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
     use zune_jpeg::{
         JpegDecoder,
@@ -506,6 +688,12 @@ impl Ring {
     /// with none takes the crop nearest its end. `None` with more than
     /// [`MOST_MISSING_FRAMES`] empty slots.
     pub fn second(&self, end_us: u64) -> Option<Vec<u8>> {
+        self.second_missing(end_us, MOST_MISSING_FRAMES)
+    }
+
+    /// [`Ring::second`], with `most_missing` empty slots allowed (a read of
+    /// one frame in `every` leaves the others' slots empty by design).
+    pub fn second_missing(&self, end_us: u64, most_missing: usize) -> Option<Vec<u8>> {
         let start = end_us.checked_sub(WINDOW_US)?;
         let inside: Vec<&(u64, Vec<u8>)> = self
             .crops
@@ -531,7 +719,7 @@ impl Ring {
             };
             out.extend_from_slice(&chosen.1);
         }
-        (missing <= MOST_MISSING_FRAMES).then_some(out)
+        (missing <= most_missing).then_some(out)
     }
 }
 
@@ -732,6 +920,9 @@ pub struct Job {
     pub jpeg: Vec<u8>,
     /// Each near face's passing id and box, in the frame's pixels.
     pub faces: Vec<(u32, FaceBox)>,
+    /// Whether these boxes are a look's made since the last frame offered
+    /// (otherwise the last look's, held).
+    pub look: bool,
 }
 
 /// One face's last read second.
@@ -811,11 +1002,119 @@ impl Counts {
 /// One face's state in the worker.
 #[derive(Debug, Default)]
 struct Face {
-    smoother: Smoother,
     ring: Ring,
     /// When its next second is due to be read.
     due_us: Option<u64>,
     last_us: u64,
+    /// The raw centres of its last cropped frames, newest last: the past
+    /// half of its median.
+    past: VecDeque<(f64, f64, f64)>,
+    /// Its box at the last look already cropped, and when.
+    last_look: Option<(u64, (f64, f64, f64))>,
+    /// Its last read second's frame scores, by that second's end.
+    last_read: Option<(u64, Vec<f32>)>,
+}
+
+/// A read second's frame scores, each the mean with the previous read's
+/// score of the same frame where the two seconds overlap (a half-second
+/// hop reads most frames twice).
+pub fn merged(previous: Option<&(u64, Vec<f32>)>, end_us: u64, scores: &[f32]) -> Vec<f32> {
+    let Some((previous_end, previous_scores)) = previous else {
+        return scores.to_vec();
+    };
+    let n = scores.len() as u64;
+    scores
+        .iter()
+        .enumerate()
+        .map(|(k, score)| {
+            let at = end_us.saturating_sub((n - 1 - k as u64) * FRAME_US);
+            if at > *previous_end || previous_end - at >= n * FRAME_US {
+                return *score;
+            }
+            let back = ((previous_end - at + FRAME_US / 2) / FRAME_US) as usize;
+            match previous_scores.len().checked_sub(1 + back) {
+                Some(j) => (score + previous_scores[j]) / 2.0,
+                None => *score,
+            }
+        })
+        .collect()
+}
+
+/// How the read smooths a face's box and how often it reads a face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Smoothing {
+    /// Frames waited before a frame is cropped ([`LOOKAHEAD_FRAMES`]); 0
+    /// reads the past only, over [`SMOOTHING`] boxes.
+    pub lookahead: usize,
+    /// Between two looks, the box moves in a straight line from the one to
+    /// the other instead of holding the first (needs `lookahead`).
+    pub interpolate: bool,
+    /// A face's next second is read this long after its last while it is
+    /// the only near face; with two, a second ([`WINDOW_US`]), so the NPU's
+    /// visual asks (about 0.28 s each) stay under its time.
+    pub hop_us: u64,
+    /// One frame in this many is decoded and cropped (1: all 25 a second;
+    /// 2: 12.5, each crop standing for two of the second's 25 slots).
+    pub every: usize,
+}
+
+impl Default for Smoothing {
+    fn default() -> Self {
+        Self {
+            lookahead: LOOKAHEAD_FRAMES,
+            interpolate: true,
+            hop_us: HOP_US,
+            every: 1,
+        }
+    }
+}
+
+/// A frame waiting for the frames after it.
+struct Pending {
+    at_us: u64,
+    width: usize,
+    height: usize,
+    grey: Vec<u8>,
+    origin: (usize, usize),
+    frame: (usize, usize),
+    faces: Vec<(u32, FaceBox)>,
+    look: bool,
+}
+
+/// A box as its crop's half size and centre.
+fn raw(face: &FaceBox) -> (f64, f64, f64) {
+    (
+        f64::from((face.y2 - face.y1).max(face.x2 - face.x1)) / 2.0,
+        f64::from(face.y1 + face.y2) / 2.0,
+        f64::from(face.x1 + face.x2) / 2.0,
+    )
+}
+
+/// A box at `at_us` on the straight line from one look's box to the next
+/// one's; `None` outside the span between them.
+pub fn between(
+    from: (u64, (f64, f64, f64)),
+    to: (u64, (f64, f64, f64)),
+    at_us: u64,
+) -> Option<(f64, f64, f64)> {
+    let ((from_us, a), (to_us, b)) = (from, to);
+    if to_us <= from_us || at_us <= from_us || at_us >= to_us {
+        return None;
+    }
+    let t = (at_us - from_us) as f64 / (to_us - from_us) as f64;
+    Some((
+        a.0 + (b.0 - a.0) * t,
+        a.1 + (b.1 - a.1) * t,
+        a.2 + (b.2 - a.2) * t,
+    ))
+}
+
+fn centre_of(boxes: &[(f64, f64, f64)]) -> Centre {
+    Centre {
+        s: median(boxes.iter().map(|b| b.0)),
+        y: median(boxes.iter().map(|b| b.1)),
+        x: median(boxes.iter().map(|b| b.2)),
+    }
 }
 
 /// The encoders' two asks: lamp-npu's, or in a replay, the Mac's.
@@ -894,6 +1193,11 @@ pub struct Reader<E: Encoders> {
     /// The audio embeddings of the last second asked, by its start: one ask
     /// serves every face read over the same second.
     audio_cache: Option<(u64, Vec<f32>)>,
+    smoothing: Smoothing,
+    /// Frames waiting for the [`Smoothing::lookahead`] frames after them.
+    pending: VecDeque<Pending>,
+    /// Frames offered, for [`Smoothing::every`].
+    offered: u64,
 }
 
 impl<E: Encoders> Reader<E> {
@@ -910,12 +1214,23 @@ impl<E: Encoders> Reader<E> {
             verdicts,
             counts,
             audio_cache: None,
+            smoothing: Smoothing::default(),
+            pending: VecDeque::new(),
+            offered: 0,
         }
     }
 
-    /// One frame's grey (or a region of it at `origin`) with its faces:
-    /// each face's crop into its ring, and each face whose second is due
-    /// read with `sound`.
+    /// The same read with another [`Smoothing`] (a replay's experiments).
+    pub fn with_smoothing(mut self, smoothing: Smoothing) -> Self {
+        self.smoothing = smoothing;
+        self
+    }
+
+    /// One frame's grey (or a region of it at `origin`) with its faces and
+    /// whether they are a fresh look's. It waits for the
+    /// [`Smoothing::lookahead`] frames after it; each frame that has them is
+    /// cropped, and each face whose second is due is read with `sound`.
+    #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
         at_us: u64,
@@ -923,25 +1238,119 @@ impl<E: Encoders> Reader<E> {
         origin: (usize, usize),
         frame: (usize, usize),
         faces: &[(u32, FaceBox)],
+        look: bool,
         sound: &Sound,
     ) -> Vec<(u32, Verdict, Vec<f32>)> {
+        self.offered += 1;
+        if self.smoothing.every > 1
+            && !(self.offered - 1).is_multiple_of(self.smoothing.every as u64)
+        {
+            return Vec::new();
+        }
+        self.pending.push_back(Pending {
+            at_us,
+            width: grey.width,
+            height: grey.height,
+            grey: grey.bytes.to_vec(),
+            origin,
+            frame,
+            faces: faces.to_vec(),
+            look,
+        });
+        let mut read = Vec::new();
+        while self.pending.len() > self.smoothing.lookahead {
+            let next = self.pending.pop_front().expect("not empty");
+            read.extend(self.crop_and_read(next, sound));
+        }
+        read
+    }
+
+    /// A face's raw box at `at_us` between its last look and the next one
+    /// among the waiting frames, on the straight line between them.
+    fn moved(&self, id: u32, at_us: u64, held: (f64, f64, f64)) -> (f64, f64, f64) {
+        let Some((from_us, from)) = self.faces.get(&id).and_then(|face| face.last_look) else {
+            return held;
+        };
+        let next = self.pending.iter().find_map(|later| {
+            later
+                .look
+                .then(|| later.faces.iter().find(|(other, _)| *other == id))
+                .flatten()
+                .map(|(_, face_box)| (later.at_us, raw(face_box)))
+        });
+        let Some(to) = next else {
+            return held;
+        };
+        between((from_us, from), to, at_us).unwrap_or(held)
+    }
+
+    fn crop_and_read(&mut self, this: Pending, sound: &Sound) -> Vec<(u32, Verdict, Vec<f32>)> {
+        let at_us = this.at_us;
         self.faces
             .retain(|_, face| at_us.saturating_sub(face.last_us) <= FORGET_US);
+        let grey = Grey {
+            width: this.width,
+            height: this.height,
+            bytes: &this.grey,
+        };
         let mut read = Vec::new();
-        for (id, face_box) in faces {
+        for (id, face_box) in &this.faces {
+            let mut now = raw(face_box);
+            if this.look {
+                // A fresh look is its own box.
+            } else if self.smoothing.interpolate {
+                now = self.moved(*id, at_us, now);
+            }
+            // The median's window: the past's, this one and the waiting
+            // frames' held boxes (as many after as before when it can).
+            let lookahead = self.smoothing.lookahead;
+            let after: Vec<(f64, f64, f64)> = self
+                .pending
+                .iter()
+                .take(lookahead)
+                .filter_map(|later| {
+                    later
+                        .faces
+                        .iter()
+                        .find(|(other, _)| other == id)
+                        .map(|(_, b)| raw(b))
+                })
+                .collect();
             let face = self.faces.entry(*id).or_default();
             face.last_us = at_us;
-            let centre = face.smoother.push(*face_box);
-            if let Some(crop) = crop(grey, origin, frame, centre) {
+            let before_keep = if lookahead == 0 {
+                SMOOTHING - 1
+            } else {
+                lookahead
+            };
+            let mut window: Vec<(f64, f64, f64)> = face.past.iter().copied().collect();
+            window.push(now);
+            window.extend(after);
+            let centre = centre_of(&window);
+            face.past.push_back(now);
+            while face.past.len() > before_keep {
+                face.past.pop_front();
+            }
+            if this.look {
+                face.last_look = Some((at_us, raw(face_box)));
+            }
+            if let Some(crop) = crop(&grey, this.origin, this.frame, centre) {
                 face.ring.push(at_us, crop);
                 self.counts.lock().expect("counts").crops += 1;
             }
+            let hop = if this.faces.len() > 1 {
+                WINDOW_US
+            } else {
+                self.smoothing.hop_us
+            };
             let due = *face.due_us.get_or_insert(at_us + WINDOW_US);
             if at_us < due {
                 continue;
             }
-            face.due_us = Some(at_us + WINDOW_US);
-            let Some(crops) = face.ring.second(at_us) else {
+            face.due_us = Some(at_us + hop);
+            let every = self.smoothing.every.max(1);
+            let most_missing = MOST_MISSING_FRAMES + FRAMES - FRAMES.div_ceil(every);
+            let Some(crops) = face.ring.second_missing(at_us, most_missing) else {
                 self.counts.lock().expect("counts").few_frames += 1;
                 continue;
             };
@@ -969,7 +1378,8 @@ impl<E: Encoders> Reader<E> {
                 self.counts.lock().expect("counts").npu_failed += 1;
                 continue;
             };
-            let v = verdict(&scores, at_us);
+            let v = verdict(&merged(face.last_read.as_ref(), at_us, &scores), at_us);
+            face.last_read = Some((at_us, scores.clone()));
             {
                 let mut counts = self.counts.lock().expect("counts");
                 counts.seconds += 1;
@@ -984,9 +1394,10 @@ impl<E: Encoders> Reader<E> {
         read
     }
 
-    /// Faces' crops are dropped: the line ended.
+    /// Faces' crops are dropped, and frames still waiting: the line ended.
     pub fn line_over(&mut self) {
         self.faces.clear();
+        self.pending.clear();
         self.audio_cache = None;
     }
 }
@@ -1039,14 +1450,14 @@ impl Asd {
                     }
                     last_at = job.at_us;
                     let began = Instant::now();
-                    let Ok((width, height, grey)) = decode_grey(&job.jpeg) else {
+                    let Some(decoded) = decode_for_faces(&job.jpeg, &job.faces) else {
                         worker_counts.lock().expect("counts").undecoded += 1;
                         continue;
                     };
                     let picture = Grey {
-                        width,
-                        height,
-                        bytes: &grey,
+                        width: decoded.width,
+                        height: decoded.height,
+                        bytes: &decoded.bytes,
                     };
                     {
                         let mut counts = worker_counts.lock().expect("counts");
@@ -1057,9 +1468,10 @@ impl Asd {
                     reader.frame(
                         job.at_us,
                         &picture,
-                        (0, 0),
-                        (width, height),
+                        decoded.origin,
+                        decoded.frame,
                         &job.faces,
+                        job.look,
                         &heard,
                     );
                 }

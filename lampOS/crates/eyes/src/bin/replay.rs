@@ -32,7 +32,7 @@ use lamp_eyes::{
 use serde::Deserialize;
 
 const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
-lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR]
+lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off]
 
 Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
@@ -60,7 +60,10 @@ default, made new).
 With --asd, a recording at 25 frames a second (DIR/frames.bin, DIR/faces.jsonl and DIR/mfcc.f32,
 lamp_eyes::asd::replay) goes through the lamp's own Light-ASD read (LAMP_EYES_SPEAKING_ASD), its
 two encoders run by tract from their ONNX files and its head from asd_head_f32.bin; it writes
-scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).";
+scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
+--lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
+smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
+zune-jpeg instead of the faces' region with libjpeg-turbo, as the lamp does.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

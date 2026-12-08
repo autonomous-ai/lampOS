@@ -1716,6 +1716,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // The last look's near faces, in the frame's pixels, for the read's
     // crops of every frame until the next look.
     let mut asd_faces: Vec<(u32, lamp_eyes::asd::FaceBox)> = Vec::new();
+    // Whether `asd_faces` is a look's not yet offered with a frame: the read
+    // moves a held box toward the next look's.
+    let mut asd_fresh = false;
     if who.is_some()
         && let Some(bus) = bus_out.as_mut()
     {
@@ -3003,6 +3006,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     at_us,
                                     jpeg: frame[..newest].to_vec(),
                                     faces: asd_faces.clone(),
+                                    look: std::mem::take(&mut asd_fresh),
                                 });
                             }
                         }
@@ -3528,6 +3532,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             bus.saw(&faces, &opens, picture.filled, now);
                             if asd.is_some() {
                                 let (width, height) = (opened_mode.0 as f32, opened_mode.1 as f32);
+                                asd_fresh = true;
                                 asd_faces = bus
                                     .near_faces()
                                     .into_iter()

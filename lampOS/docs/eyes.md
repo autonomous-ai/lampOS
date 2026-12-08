@@ -4217,28 +4217,65 @@ with the known face's id the eyes keep beside the known file
   model: whether a face's lips move in time with the sound heard. While the
   voice hears a line and one or two faces are near, every camera frame (25 a
   second) gives each a 112 x 112 grey crop, cut as Light-ASD's own
-  Columbia_test cuts it (`asd::crop`: the box's median centre and size over
-  its last 13, padded with 110, a square of 2.8 half sizes, OpenCV's bilinear
-  to 224, the middle 112), kept 2 s in memory and never written (`asd::Ring`).
-  Each second of a line, a face's 25 crops go to lamp-npu's `asd_visual`, the
-  same second's 100 MFCC frames, which the voice sends the eyes alone on
-  `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`), to
-  `asd_audio`, and the two 25 x 128 embeddings to Light-ASD's two GRUs and
-  classifier here on the CPU (`asd::Head`, its weights `asd_head_f32.bin`).
-  A frame over `ASD_BAR` (0) reads speaking; a second with half its frames
-  over it is `yes` (reason `asd`), else `no`, and stands 1.5 s. Without a
-  verdict (outside lines, no sound from the voice, too few frames, lamp-npu
-  failing, each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading
-  decides. It runs on a thread of its own: a frame it has no room for is
-  dropped, never waited for. Development numbers, offline, the lamp's own
-  code (`lamp-eyes-replay --asd`, its encoders by tract): on AMI's held-out
-  meeting, 84.7% of talking caught and 1.4% of silent stretches read
-  speaking (1.9% of a listener's), against #9796's 75.6% and 16.7%; the
-  offline study's 90.6% and 1.0% average 1, 2 and 4 s chunks where the lamp
-  reads 1 s. Decoding each 1280 x 960 frame whole costs about 19 ms on the
-  lamp (2.7 ms on the Mac), about half a core while a line is heard; a
-  partial decode of the faces' rows is the next step. Host tests
-  (`asd::tests`, `npu::asd::tests`); not run on a lamp.
+  Columbia_test cuts it (`asd::crop`: padded with 110, a square of 2.8 half
+  sizes, OpenCV's bilinear to 224, the middle 112), kept 2 s in memory and
+  never written (`asd::Ring`).
+  - **The frame:** libjpeg-turbo (`mozjpeg-sys`) decodes only the faces'
+    region, grey: each face's crop region widened by a quarter on each side
+    (`asd::faces_region`, `REGION_MARGIN`), cut to whole blocks across and
+    skipped rows down (`jpeg_crop_scanline`, `jpeg_skip_scanlines`).
+    zune-jpeg's whole decode is the fallback if libjpeg fails. libjpeg's
+    errors are caught as panics, never its exit.
+  - **The box:** a frame is cropped 5 frames (0.2 s) after it came
+    (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
+    and after it, and a box held between two looks moves on the straight line
+    to the next look's (`asd::between`). Columbia_test smooths over the whole
+    track; the lamp has 0.2 s of it.
+  - **The read:** a lone near face is read every half second (`HOP_US`), two
+    faces every second, so the NPU's visual asks (about 0.28 s each) stay
+    under its time. Each read sends a face's last 25 crops to lamp-npu's
+    `asd_visual`, the same second's 100 MFCC frames, which the voice sends the
+    eyes alone on `/run/lampos-voice-eyes/mfcc.sock`
+    (`LAMP_VOICE_MFCC_FOR_EYES`), to `asd_audio`, and the two 25 x 128
+    embeddings to Light-ASD's two GRUs and classifier here on the CPU
+    (`asd::Head`, its weights `asd_head_f32.bin`). A frame read twice scores
+    the mean of its two reads (`asd::merged`).
+  - **The verdict:** a frame over `ASD_BAR` (0) reads speaking; a read with
+    half its frames over it is `yes` (reason `asd`), else `no`, and stands
+    1.5 s. It comes 0.2 s after the frames it judges. Without a verdict
+    (outside lines, no sound from the voice, too few frames, lamp-npu failing,
+    each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
+  - It runs on a thread of its own: a frame it has no room for is dropped,
+    never waited for.
+
+  **Development numbers,** offline, the lamp's own code
+  (`lamp-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
+  (IS1009a, four close-ups), by `asd_eval.py` at W 1 s, caught / false:
+
+  | The read | Bar 0 (`ASD_BAR`) | Bar −0.1 | Bar −0.2 |
+  |---|---|---|---|
+  | #9796's rule | 75.6 / 16.7 | | |
+  | Looks' boxes held, the past's 13, a read a second (#9827's first) | 85.0 / 1.5 | 88.5 / 2.9 | 92.7 / 4.3 |
+  | + the lookahead and the boxes moved between looks | 88.9 / 2.0 | 92.7 / 3.2 | 93.7 / 4.6 |
+  | **+ a lone face read every half second (as shipped)** | **88.5 / 0.9** | **90.9 / 1.6** | **94.4 / 3.1** |
+  | Boxes from YuNet on every frame, the lookahead, a read a second | 88.2 / 0.9 | 91.6 / 1.8 | 94.1 / 2.6 |
+  | One frame in two (12.5 a second) | 80.8 / 1.1 | 83.3 / 2.1 | 86.4 / 3.0 |
+  | The offline study (ASD.md: 1, 2 and 4 s chunks averaged) | 90.6 / 1.0 | | 95.8 / 2.0 |
+
+  So detection on every frame isn't needed: moving the looks' boxes does as
+  well, without its NPU time. 12.5 frames a second loses 8 points. A
+  listener's false reads at bar 0: 1.1%.
+
+  **Cost while a line is heard,** a 1280 x 960 MJPEG frame on the Mac:
+  zune-jpeg's whole grey decode 2.9 ms; libjpeg-turbo's whole frame 2.65 ms;
+  a face's region with its margin (640 x 640) 1.74 ms; two faces' span
+  (1120 x 640) 1.87 ms. Entropy decoding reads every block whichever region is
+  asked for, so the region saves about 40%, not more; DCT scaling saves little
+  on top. On the lamp, by the Mac-to-lamp scale used before (×7), about 30% of a
+  core while a line is heard, against about 48% for the whole decode. The NPU,
+  one face: two visual asks a second, about 0.56 s of it.
+
+  Host tests (`asd::tests`, `npu::asd::tests`); not run on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a

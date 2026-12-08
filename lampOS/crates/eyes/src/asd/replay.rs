@@ -17,8 +17,8 @@
 //! `{"face": id, "end_us": T, "scores": [25 numbers], "yes": bool}`.
 
 use super::{
-    Counts, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES, MfccRecord,
-    Reader, SIDE, Sound, Verdicts, decode_grey,
+    Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
+    MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_for_faces, decode_grey,
 };
 use crate::npu::Failure;
 use std::{
@@ -90,6 +90,14 @@ impl Encoders for Tract {
 struct FacesLine {
     at_us: u64,
     faces: Vec<[f64; 5]>,
+    /// 1 when this frame's boxes came from a look (the prep's every 6th
+    /// frame, or every frame); without it every frame counts as a look.
+    #[serde(default = "a_look")]
+    look: u8,
+}
+
+fn a_look() -> u8 {
+    1
 }
 
 /// The recording's sound: its start and its frames.
@@ -130,6 +138,8 @@ pub fn replay<E: Encoders>(
     out: &Path,
     head: Head,
     encoders: E,
+    smoothing: Smoothing,
+    region: bool,
 ) -> Result<Summary, String> {
     let (mfcc_start, mfcc) = read_mfcc(&dir.join("mfcc.f32"))?;
     let faces = BufReader::new(
@@ -150,7 +160,8 @@ pub fn replay<E: Encoders>(
         encoders,
         Arc::new(Verdicts::default()),
         counts.clone(),
-    );
+    )
+    .with_smoothing(smoothing);
     let mut sound = Sound::default();
     let mut fed = 0usize;
     let mut summary = Summary::default();
@@ -215,17 +226,34 @@ pub fn replay<E: Encoders>(
             continue;
         }
         let began = std::time::Instant::now();
-        let (width, height, grey) = decode_grey(&jpeg)?;
+        let decoded = if region {
+            decode_for_faces(&jpeg, &near).ok_or_else(|| "a frame not decoded".to_owned())?
+        } else {
+            let (width, height, bytes) = decode_grey(&jpeg)?;
+            Decoded {
+                origin: (0, 0),
+                frame: (width, height),
+                width,
+                height,
+                bytes,
+            }
+        };
         let picture = Grey {
-            width,
-            height,
-            bytes: &grey,
+            width: decoded.width,
+            height: decoded.height,
+            bytes: &decoded.bytes,
         };
         summary.decode_crop_us += began.elapsed().as_micros() as u64;
         let began = std::time::Instant::now();
-        for (id, verdict, scores) in
-            reader.frame(at_us, &picture, (0, 0), (width, height), &near, &sound)
-        {
+        for (id, verdict, scores) in reader.frame(
+            at_us,
+            &picture,
+            decoded.origin,
+            decoded.frame,
+            &near,
+            line.look != 0,
+            &sound,
+        ) {
             summary.seconds += 1;
             summary.yes += u64::from(verdict.yes);
             writeln!(
@@ -248,6 +276,14 @@ pub fn replay<E: Encoders>(
 pub fn main(args: &[String]) -> Result<(), String> {
     let mut rest = args.iter();
     let (mut dir, mut visual, mut audio, mut head, mut out) = (None, None, None, None, None);
+    let mut smoothing = Smoothing::default();
+    // As the lamp: libjpeg-turbo's grey of the faces' region.
+    let mut region = true;
+    let number = |flag: &str, value: &str| {
+        value
+            .parse::<u64>()
+            .map_err(|_| format!("{flag} takes a whole number, not {value}"))
+    };
     while let Some(flag) = rest.next() {
         let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -256,6 +292,23 @@ pub fn main(args: &[String]) -> Result<(), String> {
             "--audio" => audio = Some(value.clone()),
             "--head" => head = Some(value.clone()),
             "--out" => out = Some(value.clone()),
+            "--lookahead" => smoothing.lookahead = number(flag, value)? as usize,
+            "--interpolate" => {
+                smoothing.interpolate = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    other => return Err(format!("--interpolate takes on or off, not {other}")),
+                }
+            }
+            "--hop-ms" => smoothing.hop_us = number(flag, value)? * 1000,
+            "--every" => smoothing.every = number(flag, value)?.max(1) as usize,
+            "--region" => {
+                region = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    other => return Err(format!("--region takes on or off, not {other}")),
+                }
+            }
             other => return Err(format!("{other} is not known")),
         }
     }
@@ -267,7 +320,14 @@ pub fn main(args: &[String]) -> Result<(), String> {
     )?;
     let head = Head::load(Path::new(&need(head, "--head")?))?;
     let out = out.unwrap_or_else(|| format!("{dir}/asd-replay"));
-    let summary = replay(Path::new(&dir), Path::new(&out), head, encoders)?;
+    let summary = replay(
+        Path::new(&dir),
+        Path::new(&out),
+        head,
+        encoders,
+        smoothing,
+        region,
+    )?;
     let per = |us: u64, n: u64| {
         if n > 0 {
             us as f64 / n as f64 / 1000.0

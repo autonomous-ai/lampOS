@@ -424,6 +424,17 @@ impl Encoders for StandIn {
 
 /// A head that scores a frame by its added embedding's first number: the
 /// GRUs and GELUs zero, the classifier reading straight through.
+/// The read as it was before the lookahead: the past's 13 boxes, a box
+/// held between looks, a face read once a second.
+fn past_only() -> Smoothing {
+    Smoothing {
+        lookahead: 0,
+        interpolate: false,
+        hop_us: WINDOW_US,
+        every: 1,
+    }
+}
+
 fn see_through_head() -> Head {
     let n = EMBEDDING;
     let mut head =
@@ -476,7 +487,8 @@ fn a_face_read_for_a_second_of_a_line_gets_a_verdict_and_without_sound_none() {
         },
         verdicts.clone(),
         counts.clone(),
-    );
+    )
+    .with_smoothing(past_only());
     let start = 50_000_000;
     let sound = sound_for(start - 200_000, 2);
     let mut read = Vec::new();
@@ -487,6 +499,7 @@ fn a_face_read_for_a_second_of_a_line_gets_a_verdict_and_without_sound_none() {
             (0, 0),
             (width, height),
             &faces,
+            true,
             &sound,
         ));
     }
@@ -505,7 +518,8 @@ fn a_face_read_for_a_second_of_a_line_gets_a_verdict_and_without_sound_none() {
         },
         Arc::new(Verdicts::default()),
         counts.clone(),
-    );
+    )
+    .with_smoothing(past_only());
     let read: Vec<_> = (0..30u64)
         .flat_map(|frame| {
             reader.frame(
@@ -514,6 +528,7 @@ fn a_face_read_for_a_second_of_a_line_gets_a_verdict_and_without_sound_none() {
                 (0, 0),
                 (width, height),
                 &faces,
+                true,
                 &sound,
             )
         })
@@ -529,7 +544,8 @@ fn a_face_read_for_a_second_of_a_line_gets_a_verdict_and_without_sound_none() {
         },
         Arc::new(Verdicts::default()),
         counts.clone(),
-    );
+    )
+    .with_smoothing(past_only());
     let silent = Sound::default();
     let read: Vec<_> = (0..30u64)
         .flat_map(|frame| {
@@ -539,6 +555,7 @@ fn a_face_read_for_a_second_of_a_line_gets_a_verdict_and_without_sound_none() {
                 (0, 0),
                 (width, height),
                 &faces,
+                true,
                 &silent,
             )
         })
@@ -575,7 +592,8 @@ fn when_the_npu_fails_no_verdict_is_given_and_it_is_counted() {
         },
         verdicts.clone(),
         counts.clone(),
-    );
+    )
+    .with_smoothing(past_only());
     let start = 50_000_000;
     let sound = sound_for(start - 200_000, 2);
     for frame in 0..30u64 {
@@ -587,6 +605,7 @@ fn when_the_npu_fails_no_verdict_is_given_and_it_is_counted() {
                     (0, 0),
                     (width, height),
                     &faces,
+                    true,
                     &sound
                 )
                 .is_empty()
@@ -623,7 +642,8 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
         },
         Arc::new(Verdicts::default()),
         counts,
-    );
+    )
+    .with_smoothing(past_only());
     let start = 50_000_000;
     let sound = sound_for(start - 500_000, 6);
     for frame in 0..20u64 {
@@ -633,6 +653,7 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
             (0, 0),
             (width, height),
             &faces,
+            true,
             &sound,
         );
     }
@@ -648,6 +669,7 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
                 (0, 0),
                 (width, height),
                 &faces,
+                true,
                 &sound,
             )
         })
@@ -679,6 +701,7 @@ fn with_no_npu_and_no_voice_the_read_never_blocks_the_eyes_and_says_nothing_yes(
                     y2: 50.0,
                 },
             )],
+            look: frame % 6 == 0,
         });
     }
     assert!(
@@ -691,4 +714,310 @@ fn with_no_npu_and_no_voice_the_read_never_blocks_the_eyes_and_says_nothing_yes(
         0,
         "nothing written beside the sockets"
     );
+}
+
+#[test]
+fn a_box_between_two_looks_moves_on_the_line_from_one_to_the_next() {
+    let from = (1_000_000u64, (10.0, 100.0, 200.0));
+    let to = (1_240_000u64, (20.0, 160.0, 260.0));
+    let half = between(from, to, 1_120_000).expect("inside");
+    assert!(
+        (half.0 - 15.0).abs() < 1e-9
+            && (half.1 - 130.0).abs() < 1e-9
+            && (half.2 - 230.0).abs() < 1e-9
+    );
+    // At either look, or outside the span, the held box stands.
+    assert_eq!(between(from, to, 1_000_000), None);
+    assert_eq!(between(from, to, 1_240_000), None);
+    assert_eq!(between(from, to, 2_000_000), None);
+    assert_eq!(between(to, from, 1_120_000), None);
+}
+
+/// A reader of a still synthetic face over `frames` frames from `start`,
+/// with `smoothing`; the seconds it read.
+fn read_frames(smoothing: Smoothing, frames: u64) -> Vec<(u32, Verdict, Vec<f32>)> {
+    let (width, height, bytes) = synthetic();
+    let grey = Grey {
+        width,
+        height,
+        bytes: &bytes,
+    };
+    let faces = [(
+        9u32,
+        FaceBox {
+            x1: 50.0,
+            y1: 30.0,
+            x2: 110.0,
+            y2: 90.0,
+        },
+    )];
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let mut reader = Reader::new(
+        head,
+        StandIn {
+            audio: 0.0,
+            fail: false,
+            asked: 0,
+        },
+        Arc::new(Verdicts::default()),
+        Arc::new(Mutex::new(Counts::default())),
+    )
+    .with_smoothing(smoothing);
+    let start = 50_000_000;
+    let mut sound = Sound::default();
+    let mut fed = start - 200_000;
+    let mut read = Vec::new();
+    for frame in 0..frames {
+        // The voice's MFCCs as they come, a block of 100 ms at a time.
+        while fed <= start + frame * FRAME_US + 100_000 {
+            sound.push(&MfccRecord {
+                at_us: fed,
+                line: 1,
+                frames: vec![[0.0; MFCC]; 10],
+            });
+            fed += 100_000;
+        }
+        read.extend(reader.frame(
+            start + frame * FRAME_US,
+            &grey,
+            (0, 0),
+            (width, height),
+            &faces,
+            frame % 6 == 0,
+            &sound,
+        ));
+    }
+    read
+}
+
+#[test]
+fn with_the_lookahead_a_frame_is_cropped_five_frames_later_and_its_second_read_then() {
+    // The past only: the first second is read at frame 25 (1 s after frame 0).
+    assert_eq!(read_frames(past_only(), 26).len(), 1);
+    // The lamp's: frame 25 is cropped once frame 30 arrives.
+    assert!(read_frames(Smoothing::default(), 30).is_empty());
+    let read = read_frames(Smoothing::default(), 31);
+    assert_eq!(read.len(), 1);
+    assert_eq!(
+        read[0].1.at_us,
+        50_000_000 + 25 * FRAME_US,
+        "the verdict is the cropped frame's"
+    );
+}
+
+#[test]
+fn a_half_second_hop_reads_a_face_twice_a_second() {
+    let hop = Smoothing {
+        hop_us: WINDOW_US / 2,
+        ..Smoothing::default()
+    };
+    // Frames 0..80 (3.2 s): seconds read at frames 25, 37.5→38, 50, 63, 75.
+    let read = read_frames(hop, 80 + LOOKAHEAD_FRAMES as u64);
+    assert_eq!(read.len(), 5);
+    let once = Smoothing {
+        hop_us: WINDOW_US,
+        ..Smoothing::default()
+    };
+    assert_eq!(read_frames(once, 80 + LOOKAHEAD_FRAMES as u64).len(), 3);
+    // The lamp's: a lone face every half second.
+    assert_eq!(Smoothing::default().hop_us, HOP_US);
+}
+
+#[test]
+fn one_frame_in_two_still_reads_a_second_with_each_crop_standing_for_two_slots() {
+    let every = Smoothing {
+        every: 2,
+        ..Smoothing::default()
+    };
+    let read = read_frames(every, 60);
+    assert!(!read.is_empty(), "a second of 13 crops is read");
+    // Without the allowance a second of 13 crops would be too few.
+    let ring_of_13 = {
+        let mut ring = Ring::default();
+        for k in 0..13u64 {
+            ring.push(1_000_000 + k * 2 * FRAME_US, a_crop(k as u8));
+        }
+        ring
+    };
+    let end = 1_000_000 + 24 * FRAME_US;
+    assert!(ring_of_13.second(end).is_none());
+    assert!(
+        ring_of_13
+            .second_missing(end, MOST_MISSING_FRAMES + FRAMES - FRAMES.div_ceil(2))
+            .is_some()
+    );
+}
+
+#[test]
+fn overlapping_seconds_average_the_frames_they_share() {
+    let end = 10_000_000u64;
+    let first: Vec<f32> = (0..25).map(|k| k as f32).collect();
+    // Alone: as read.
+    assert_eq!(merged(None, end, &first), first);
+    // 13 frames (520 ms) later, as a half-second hop lands on a frame: its
+    // first 12 frames are the first second's last 12.
+    let second = vec![100.0f32; 25];
+    let later = end + 13 * FRAME_US;
+    let both = merged(Some(&(end, first.clone())), later, &second);
+    // Frame k of the later second is at later - (24 - k) * 40 ms.
+    assert_eq!(both[0], (100.0 + 13.0) / 2.0);
+    assert_eq!(both[11], (100.0 + 24.0) / 2.0);
+    assert_eq!(both[12], 100.0);
+    assert_eq!(both[24], 100.0);
+    // A second with no overlap: as read.
+    assert_eq!(
+        merged(Some(&(end, first)), end + 2_000_000, &second),
+        second
+    );
+}
+
+#[test]
+fn the_faces_region_holds_each_faces_crop_region_and_a_margin() {
+    let faces = [
+        (
+            1u32,
+            FaceBox {
+                x1: 500.0,
+                y1: 300.0,
+                x2: 700.0,
+                y2: 500.0,
+            },
+        ),
+        (
+            2u32,
+            FaceBox {
+                x1: 100.0,
+                y1: 200.0,
+                x2: 200.0,
+                y2: 300.0,
+            },
+        ),
+    ];
+    let (x0, y0, x1, y1) = faces_region(1280, 960, &faces).expect("a region");
+    for (_, face) in &faces {
+        let (s, y, x) = (
+            f64::from((face.y2 - face.y1).max(face.x2 - face.x1)) / 2.0,
+            f64::from(face.y1 + face.y2) / 2.0,
+            f64::from(face.x1 + face.x2) / 2.0,
+        );
+        let (a0, b0, a1, b1) = region(1280, 960, Centre { s, y, x }).expect("its region");
+        assert!(x0 <= a0 && y0 <= b0 && x1 >= a1 && y1 >= b1);
+    }
+    assert!(x1 <= 1280 && y1 <= 960);
+    assert_eq!(faces_region(1280, 960, &[]), None);
+}
+
+/// A noisy grey test frame as a camera-like JPEG.
+fn noisy_jpeg(width: u16, height: u16) -> (Vec<u8>, Vec<u8>) {
+    let mut grey = Vec::with_capacity(usize::from(width) * usize::from(height));
+    let mut seed = 12345u32;
+    for y in 0..usize::from(height) {
+        for x in 0..usize::from(width) {
+            seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+            let noise = (seed >> 24) as usize % 40;
+            grey.push(((x / 7 + y / 5 + noise) % 256) as u8);
+        }
+    }
+    let mut rgb = Vec::with_capacity(grey.len() * 3);
+    for v in &grey {
+        rgb.extend([*v, *v, *v]);
+    }
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 90)
+        .encode(&rgb, width, height, jpeg_encoder::ColorType::Rgb)
+        .expect("encodes");
+    (jpeg, grey)
+}
+
+#[test]
+fn a_region_decode_gives_the_whole_decodes_pixels_inside_it() {
+    let (jpeg, _) = noisy_jpeg(640, 480);
+    let whole = decode_region(&jpeg, |_, _| None).expect("whole");
+    assert_eq!(
+        (whole.width, whole.height, whole.origin, whole.frame),
+        (640, 480, (0, 0), (640, 480))
+    );
+    let part = decode_region(&jpeg, |_, _| Some((203, 101, 411, 333))).expect("part");
+    assert_eq!(part.frame, (640, 480));
+    // The left edge moves back to a block's boundary; the rows are exact.
+    assert!(part.origin.0 <= 203 && part.origin.1 == 101);
+    assert!(part.origin.0 + part.width >= 411 && part.height == 333 - 101);
+    for y in 0..part.height {
+        for x in 0..part.width {
+            let (fx, fy) = (part.origin.0 + x, part.origin.1 + y);
+            assert_eq!(
+                part.bytes[y * part.width + x],
+                whole.bytes[fy * whole.width + fx],
+                "pixel {fx},{fy}"
+            );
+        }
+    }
+    // Against zune-jpeg's whole decode: the same picture, to rounding.
+    let (w, h, zune) = decode_grey(&jpeg).expect("zune");
+    assert_eq!((w, h), (640, 480));
+    let worst = whole
+        .bytes
+        .iter()
+        .zip(&zune)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(worst <= 3, "libjpeg against zune: {worst}");
+}
+
+#[test]
+fn a_broken_frame_is_an_error_never_an_exit() {
+    let (jpeg, _) = noisy_jpeg(64, 48);
+    assert!(decode_region(b"not a jpeg", |_, _| None).is_err());
+    assert!(
+        decode_region(&jpeg[..20], |_, _| None).is_err() || {
+            // libjpeg may give a short frame instead of an error for a cut one.
+            decode_region(&jpeg[..20], |_, _| None).is_ok()
+        }
+    );
+    // decode_for_faces falls back to zune, and gives None when neither can.
+    assert!(decode_for_faces(b"not a jpeg", &[]).is_none());
+}
+
+#[test]
+fn a_crop_from_libjpegs_face_region_is_the_crop_from_the_whole_frame() {
+    let (jpeg, _) = noisy_jpeg(640, 480);
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 250.0,
+            y1: 150.0,
+            x2: 370.0,
+            y2: 270.0,
+        },
+    )];
+    let whole = decode_region(&jpeg, |_, _| None).expect("whole");
+    let part = decode_for_faces(&jpeg, &faces).expect("part");
+    assert!(part.width < 640 || part.height < 480, "only the region");
+    let (s, y, x) = (60.0, 210.0, 310.0);
+    let c = Centre { s, y, x };
+    let from_whole = crop(
+        &Grey {
+            width: whole.width,
+            height: whole.height,
+            bytes: &whole.bytes,
+        },
+        (0, 0),
+        (640, 480),
+        c,
+    )
+    .expect("crop");
+    let from_part = crop(
+        &Grey {
+            width: part.width,
+            height: part.height,
+            bytes: &part.bytes,
+        },
+        part.origin,
+        part.frame,
+        c,
+    )
+    .expect("crop");
+    assert_eq!(from_whole, from_part);
 }
