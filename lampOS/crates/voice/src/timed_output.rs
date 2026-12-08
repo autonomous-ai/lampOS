@@ -3,11 +3,14 @@
 //! This worker has no capture, reference, detector, STT, conversational provider,
 //! tool runner or say socket. Rendering is bounded on one ordinary thread;
 //! only the separate scheduled grant reaches the final PCM boundary.
+#[cfg(test)]
+use crate::scenario_clock::monotonic_us;
 use crate::{
     process::{SessionDirectory, Worker, new_boot},
     transport::WorkerChannels,
 };
 use lamp_audio::scheduled::ScheduledSpeaker;
+#[cfg(not(test))]
 use lamp_ipc::monotonic_us;
 use lamp_schedule::delivery::PreparedToken;
 use lamp_turn_owner::{
@@ -50,13 +53,29 @@ impl WaitOutput {
     #[cfg(test)]
     pub(crate) fn recording_fixture() -> (Self, std::thread::JoinHandle<(usize, SessionDirectory)>)
     {
+        // This recorder participates in the caller's frozen scenario. Its
+        // IPC receiver must not age commands on host time while durable
+        // Schedule setup runs on the caller. Real child cleanup remains on
+        // the host clock, bounded by the same scenario watchdog.
+        assert!(crate::scenario_clock::is_active());
+        let at_us = monotonic_us();
+        let deadline = crate::scenario_clock::host_deadline().unwrap();
         let directory = SessionDirectory::create().unwrap();
         let fixtures = SessionDirectory::create().unwrap();
         let (worker, mut peer, input) = Worker::cooperative_fixture(&fixtures.path, ROLE);
         let issuer = ScheduledOutputIssuer::new(new_boot().unwrap(), worker.boot);
         let peer = std::thread::spawn(move || {
+            let _clock = crate::scenario_clock::Scope::enter_at(
+                deadline.saturating_duration_since(std::time::Instant::now()),
+                at_us,
+            )
+            .unwrap();
             let mut prepared = 0;
             loop {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "recording peer exceeded scenario watchdog"
+                );
                 match peer.control.receive::<Command>().unwrap() {
                     Some(Command::Stop {}) => {
                         // The child may exit only after the peer closes its
@@ -738,6 +757,36 @@ mod tests {
         thread,
         time::Instant,
     };
+
+    /// The clock repair does not grant a wider freshness window: the same
+    /// first Stop command still fails if the receiver is two seconds ahead.
+    #[test]
+    fn recording_fixture_rejects_mismatched_clock_after_setup() {
+        let directory = SessionDirectory::create().unwrap();
+        let controller = new_boot().unwrap();
+        let worker = new_boot().unwrap();
+        let mut parent =
+            WorkerChannels::bind(&directory.path, ROLE, controller, worker, false).unwrap();
+        let mut peer =
+            WorkerChannels::bind(&directory.path, ROLE, controller, worker, true).unwrap();
+        parent.connect(&directory.path, ROLE, false).unwrap();
+        peer.connect(&directory.path, ROLE, true).unwrap();
+        let sent_at = 10_000_000;
+        {
+            let _clock =
+                crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), sent_at).unwrap();
+            parent.control.send(&Command::Stop {}).unwrap();
+        }
+        let _clock =
+            crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), sent_at + 2_000_000)
+                .unwrap();
+        let error = peer.control.receive::<Command>().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        let why = error.to_string();
+        assert!(why.contains("sent 2000000 us before now"), "{why}");
+        assert!(why.contains("bound 1000000 us"), "{why}");
+        assert!(why.contains("same boot true"), "{why}");
+    }
 
     fn token(id: u64) -> PreparedToken {
         PreparedToken {

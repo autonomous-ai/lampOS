@@ -2027,11 +2027,16 @@ fn closed_reminder_offered_before_stop_or_touch_is_held_before_admission() {
     use lamp_msgs::{
         ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture, HoldTier,
     };
-    for touch in [false, true] {
+    for (touch, setup_age_us) in [(false, 0), (true, 0), (false, 2_000_000), (true, 2_000_000)] {
+        // Backdating models two seconds of setup deterministically, without
+        // sleeping or widening the product's one-second first-command bound.
+        // Both Stop and touch retain every admission and durable-hold check.
         // Keep the ordering clock fixed while real durable Schedule writes
         // run. This case tests Stop ordering, not host fsync latency against
         // the separate 50 ms physical-source evidence boundary.
-        let _clock = crate::scenario_clock::Scope::enter(Duration::from_secs(10)).unwrap();
+        let fixture_at = lamp_ipc::monotonic_us().checked_sub(setup_age_us).unwrap();
+        let _clock =
+            crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), fixture_at).unwrap();
         let (output, peer) = crate::timed_output::WaitOutput::recording_fixture();
         let (mut fixture, offer) = RoundtripFixture::requested_closed();
         let at = monotonic_us();
@@ -2118,7 +2123,10 @@ fn closed_reminder_offered_before_stop_or_touch_is_held_before_admission() {
         )
         .unwrap();
         let (prepared, fixtures) = peer.join().unwrap();
-        assert_eq!(prepared, 0, "touch={touch}: no Prepare after stop");
+        assert_eq!(
+            prepared, 0,
+            "touch={touch}, setup_age_us={setup_age_us}: no Prepare after stop"
+        );
         std::fs::remove_dir(&fixtures.path).unwrap();
         fixture.return_parent(reminders.into_inner().unwrap());
         assert!(fixture.received().iter().any(
