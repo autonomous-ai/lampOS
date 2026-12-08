@@ -932,6 +932,28 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// #9681 with #9390 F2: the conversation going on (`not_ids`) is never
+    /// given by meaning or names either, as the keyword search never gives it.
+    #[test]
+    fn a_fused_recall_never_gives_the_conversation_going_on() {
+        let (mut store, dir) = open("fused-not-ids");
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
+            .unwrap();
+        store.enable_recall_fused();
+        for query in ["blue", "Lantern"] {
+            let recall = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{query}","limit":6,"fused":true,"stem":true,"not_ids":[{crab}]}}"#
+            );
+            assert!(answered(&mut store, &recall).0.is_empty(), "{query}");
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 2);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// #9681, Reviewer 1's P2-2: fused at the most a search gives (50), with
     /// nothing found by meaning or names, 51 matches of a span still say
     /// `more`, as unfused.
