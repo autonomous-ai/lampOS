@@ -27,6 +27,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 - `lm echo --count N` ends after N messages.
 - `lm login` with no one to type the email or the code says what to give, with no traceback.
+- A move or call that cannot be read says what it takes, and the body's refusals of a move are in degrees by joint.
 
 ## 0.1.58 · not released yet
 
