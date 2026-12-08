@@ -4,6 +4,8 @@
 
 159 supplied tests plus four unchanged mocked cleanup tests pass from a fresh extraction; all 106 payload hashes match. Two original wrong-owner runs now fail at the intended owner join. Four old tails fail direct cancellation proof; the old positive omitted authority-issued evidence, while new source-complete Take and continuation controls pass. Four local build/arm validations retain 48 first attempts, 16 missing-asset refusals and 2,520 seconds. No actual device, audio, network, model or process call in the audited host checks. Tests' exact replacement read is pending; holder yes/PLAYING and real 07:25 build remain separate. No goal qualification.
 
+Tests subsequently issued [KIT READ-OK](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7513511192) at 17:09 for exact v2 head/archive, lifting all five findings; v1 remains held. Their independent parent rerun passes 159 supplied + four mocked cleanup + 47 independent checks. [Checkpoint](https://github.com/autonomous-ai/lampOS/issues/9680#issuecomment-7513536261) records it. The Team Lead has the exact cleared SHA for its holder gate; no new device permission or goal result follows.
+
 Observer work continues under the existing Record setting. Native focused tests pass 69/69 after shortening TMPDIR for macOS Unix socket limits; formatting and strict clippy in progress. All Cargo output is on /Volumes/LampSSD/cargo-target/fourth-asker-observer; old private/tmp target removed after stopping its owned build, as PM requested. No lamp action. All three observer helpers and both kit-fix helpers are closed after their answers.
 
 ## 2026-12-08 — Wait-words kit sealed; record-only observer next
