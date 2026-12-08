@@ -2190,6 +2190,27 @@ fn the_product_forgets_what_was_just_kept() {
     );
 }
 
+/// A recall turn's exchange is kept in the product (#9797): a finished
+/// exchange waits briefly for a busy context (`LAMP_MEMORY_EXCHANGE_WAIT`)
+/// and the next session opens fresh before the 64-source bound
+/// (`LAMP_MEMORY_RENEW_BEFORE_BOUND`, with `LAMP_MEMORY_JOURNAL_RESUMES`).
+#[test]
+fn the_product_keeps_a_recall_turns_exchange() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        "Environment=LAMP_MEMORY_EXCHANGE_WAIT=on",
+        "Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
+        "Environment=LAMP_MEMORY_JOURNAL_RESUMES=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
+}
+
 /// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
 /// lamp-control) is off in the product until the merged all-on memory
 /// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
