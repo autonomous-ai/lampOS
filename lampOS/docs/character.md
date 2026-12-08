@@ -358,3 +358,9 @@ answers remain allowed. This is an instruction change, not an output cut. See
 [the development comparison and its limits](evaluation/reply-focus-20261208.md)
 and [the Vietnamese note](vi/evaluation/reply-focus-20261208.md). The separate
 custom instruction file described above retains its existing replacement rules.
+
+The brevity follow-up asks for one short factual-answer sentence, usually 5 to
+15 words, retaining requested names, numbers and essential qualifiers. Accuracy
+and requested detail may need more. Missing facts get one brief sentence without
+a passage recap. There is no hard output cap or truncation. See [the measured follow-up](evaluation/reply-brevity-20261208.md)
+and [its Vietnamese report](vi/evaluation/reply-brevity-20261208.md).

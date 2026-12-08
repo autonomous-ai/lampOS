@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. Answer short factual questions with only the requested fact and necessary qualifier. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. If it does not establish the requested fact, say so briefly instead of supplying a related fact. Correct a false premise briefly. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. "
+        ", whatever language you hear, and respond to their meaning. For a short factual question, use one short sentence, usually 5 to 15 words, with the requested names, numbers and essential qualifiers. Stop after that fact. Give more detail when asked or needed for accuracy; no lookup preface or unrequested background. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. Answer ordinary paraphrases without disputing their wording. If the passage does not establish the requested fact, say what is missing in one brief sentence without reciting surrounding facts. Correct only a premise that prevents an accurate answer. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -129,13 +129,13 @@ mod tests {
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1588,
-                "ab0103bbefc00a9fcb97037ca0dd0a72299ff56dfbec16494cb727f995810185",
+                1879,
+                "906531322260dfc5ef2df2761810287e0c87a0609b70228b30dbde76bc6277f4",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1644,
-                "2d1f91176be1c15be561ea79215316415d06af8e348d65edaaab2c35d1aaaa7d",
+                1935,
+                "906d9fb3254395faa8c176d795070cf2cb3455d49dd54cfe3771136e1ac25472",
             ),
         ] {
             assert_eq!(instruction.len(), length);

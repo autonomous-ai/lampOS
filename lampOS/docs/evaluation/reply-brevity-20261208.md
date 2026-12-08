@@ -1,0 +1,240 @@
+# Reply brevity: development follow-up, 8 December 2026
+
+This follows #9844's reviewed grounding revision at
+`be092abaccef3ebb48912a1ea21caefd94c82619`. The current revision keeps passage grounding and asks for the requested fact,
+including its number/name, with only qualifications needed for accuracy. It omits
+unrequested background and avoids disputing ordinary paraphrases. The default for a short factual answer is one sentence, usually 5 to 15 words;
+accuracy and requested detail may need more. This is not a universal one-sentence
+requirement. No output truncation, sentence parser, token limit, tool
+permission or streaming change is added.
+
+The v5 diagnostic had ten non-good candidate replies and four unsuitable-length
+judgments. Three are padding: uncertainty-047 repeats a six-district list,
+facts-046 adds an unobserved lookup preface, and context-049 adds an unnecessary
+disclaimer. Context-050 is an incomplete answer despite being short; it remains
+a separate substantive miss, not proof of verbosity. The frozen criteria are
+unchanged. Earlier results remain in [the grounding report](reply-focus-20261208.md).
+
+## Frozen v6 comparison
+
+The baseline is the reviewed #9844 v5 instruction, not #9711's earlier wording.
+Both arms use the same unchanged 18217 host spoken worker with typed-STT fixtures,
+30 public development requests, fresh state, and one first attempt per question.
+Calls run serially with alternating arm order. No held-out request or reference
+is changed. Two non-author judges receive a newly shuffled anonymous packet;
+all identity fields must be completed before the two seals are scored.
+
+Before collection, the targets are at least 28/30 suitable length and 22/30
+correct in the audited text view, all three named padding cases suitable, and
+preservation of the two v5 grounding repairs (uncertainty-043 and -050). Track
+the missed-country answer separately. First-text median must remain within
++10% in both the clean-completion and audited-text views. Also report P90 and
+turn-completion time. These are development thresholds, not product guarantees.
+
+Primary scores retain every failed attempt in the 30-item denominators. The
+separate text view uses the unchanged completion audit, including verified
+forced reaping for a cleanup error. It does not turn cleanup or delivery into
+success. The same runtime binaries remain on LampSSD; local test/build work
+finishes before collection. Shared-host load and remote-model variability remain.
+This is neither an audible timing measurement nor a human/two-lamp result.
+
+Evidence: `/tmp/third-9695-development-v6`. #9844's
+reviewed head, #9711's sealed candidate and both evening kits are unchanged.
+
+## V6 result: shorter, but worse quality
+
+The broader one-sentence revision failed. Two independent sealed reviews covered
+all 60 answers/30 pairs; packet canonical digest
+`cb4e79f924fa31844176b84455f5990012a065012c924db5c7d776890a2f365b`.
+Review digests: `136fc3de812559c6b60c8bf458c93ae236164b82cf3baa486c85f07581139ef1`
+and `8794d87924ca4e6fda127f5785e48f1ad436dcf859f5ac01e97e82764a3a972d`.
+Neither judge reported known identity.
+
+| Measure | #9844 v5 baseline | V6 candidate |
+|---|---:|---:|
+| Good, all outcomes | 19/30 | 16/30 |
+| Correct, all outcomes | 23/30 | 18/30 |
+| Good, audited text | 19/30 | 17/30 |
+| Correct, audited text | 23/30 | 19/30 |
+| Suitable length, audited text | 23/30 | 25/30 |
+| Both judges prefer, complete-text pairs | 6/30 | 5/30 |
+| Clean / forced-cleanup / missing reply | 29 / 1 / 0 | 27 / 2 / 1 |
+| Median first text, clean completions | 1,536 ms | 1,466 ms |
+| P90 first text, clean completions | 2,980.6 ms | 2,572.8 ms |
+| Median first text, audited text | 1,536 ms | 1,487 ms |
+| P90 first text, audited text | 2,958.8 ms | 2,507.4 ms |
+| Median turn completion, audited text | 3,038.5 ms | 2,692 ms |
+| Median reply words, audited text | 17 | 15 |
+
+The primary score retains all three cleanup errors and the candidate's missing
+uncertainty-045 reply. The separate audit establishes 30 baseline / 29 candidate
+complete texts, not successful delivery or cleanup. The missing reply is not
+replaced. Four baseline/five candidate reference disputes remain withheld.
+
+Two of the three padding cases improve; uncertainty-047 still adds the district
+list. Both v5 grounding repairs pass, but other factual/passage judgments regress.
+Context-050 still gives the wrong country. First-text medians improve 4.6% on
+clean completions and 3.2% on audited text, but 28/30 suitable-length and 22/30
+correctness targets fail. This revision must not ship on this result. Local 380
+tests, Mac/ARM64 strict Clippy and formatting passed; they do not repair quality.
+
+## Narrower v7 revision, frozen before collection
+
+V7 restores #9844's exact stated/directly-entailed-fact and missing-fact clauses.
+It adds stopping after the requested point, no lookup preface or extra example
+unless asked, and corrections without lists/recaps. It does not impose a general
+one-sentence rule. V6's tested source and every capture/review remain unchanged.
+
+The baseline is still #9844 v5. The same 30 development requests, first-attempt
+policy, alternating order, worker hashes, rubric, reference withholding and
+targets above apply. This is another development iteration, not a held-out
+validation or replacement for v6. Evidence: `/tmp/third-9695-development-v7`.
+Results follow below.
+
+## V7 result: partial gain, targets still missed
+
+Both sealed reads cover 60 answers/30 pairs, with no known identities. Packet:
+`c85a2951e29bef7d7f4f4e318863c0ccd3d4046f57addd94182efd1ea8586adf`.
+Reviews: `a167a9eacaae704d7490c44d805ec1683d8f796d3174b439c9a289d5a0f28431`
+and `70ab338398a98e81fc3a4d3241a923f387dee4cd2295a430034a4d32140934bd`.
+
+| Measure | #9844 v5 baseline | V7 candidate |
+|---|---:|---:|
+| Good, all outcomes | 12/30 | 15/30 |
+| Correct, all outcomes | 15/30 | 16/30 |
+| Good, audited text | 15/30 | 19/30 |
+| Correct, audited text | 19/30 | 21/30 |
+| Suitable length, audited text | 23/30 | 25/30 |
+| Both judges prefer, audited text | 2/30 | 4/30 |
+| Normal / forced-cleanup outcomes | 24 / 6 | 23 / 7 |
+| Median first text, clean completions | 1,220 ms | 1,254 ms |
+| P90 first text, clean completions | 1,775.3 ms | 1,438 ms |
+| Median first text, audited text | 1,220 ms | 1,258.5 ms |
+| P90 first text, audited text | 1,915 ms | 1,446.8 ms |
+| Median turn completion, audited text | 2,544.5 ms | 2,428.5 ms |
+| Median reply words, audited text | 18.5 | 15 |
+
+All 60 texts pass the unchanged audit, but the 13 shutdown errors remain failures
+in primary scores. Six reference disputes per arm remain withheld. Among the
+19 pairs with normal completion in both arms, good replies are 9 → 13; among
+all 30 audited-text pairs, five improve and one regresses. First-text median
+increases 2.8% for normal completion and 3.2% for audited text, inside the limit.
+
+The district-list and lookup-preface cases now pass. The context-049 answer
+still disputes a supported paraphrase before answering it. Both v5 grounding
+repairs pass, and context-050 now supplies the requested country. Correctness
+21/30, suitable length 25/30 and only two of three padding cases pass: the
+frozen targets still fail. No complete-fix or release claim follows this gain.
+All 380 tests, formatting and strict Mac/ARM64 Clippy pass.
+
+## V8 revision, frozen before collection
+
+V8 requests the requested fact including its number/name, then only qualifications
+needed for accuracy. It preserves stated/directly-entailed grounding, accepts
+ordinary paraphrases without disputing wording, and limits corrections to premises
+that prevent an accurate answer. It adds no answer-specific facts, examples,
+threshold changes or output truncation. The same baseline, 30 requests, targets,
+worker, first-attempt policy and judging process apply. V6 and V7 remain intact.
+Evidence: `/tmp/third-9695-development-v8`. Results follow below.
+
+## V8 result: correctness recovered, brevity failed
+
+All 60 first attempts completed normally, so primary and audited-text scores
+agree. Packet `b552d8269a6d8eedfea007de931752218d962b1031ea1717c7b340cd56c03147`;
+review seals `1a5820a24632af00bf7809c34af039dfdf8634aca1cf4c540bc11f7365224b1f`
+and `d2057075c1938e2bb95d74c87f5608aa0e9514eb81827e160b6b2d8adf090543`.
+Both judges covered all 60 answers/30 pairs, with no known identities.
+
+| Measure | #9844 v5 baseline | V8 candidate |
+|---|---:|---:|
+| Good | 18/30 | 17/30 |
+| Correct | 20/30 | 23/30 |
+| Suitable length | 23/30 | 22/30 |
+| In character | 26/30 | 27/30 |
+| Both judges prefer | 7/30 | 4/30 |
+| Normal completions | 30/30 | 30/30 |
+| Median first text | 1,292 ms | 1,299.5 ms |
+| P90 first text | 1,866.7 ms | 1,521.9 ms |
+| Median turn completion | 2,323 ms | 2,371 ms |
+| Median reply words | 17.5 | 15.5 |
+
+Three pairs improve and four regress. Five baseline/six candidate reference
+disputes remain withheld. Correctness and first-text targets pass (+0.6% median);
+28/30 length and two named padding cases fail. The lookup-preface target passes,
+but the district-list and context-049 answers still add unnecessary material.
+Both grounding repairs and the missing-country case pass. Shorter median text
+is not a quality gain: this is not a qualifying fix. All 380 tests, formatting
+and strict Mac/ARM64 Clippy passed before collection. An initial missing-Cargo
+PATH failure happened before execution; the corrected environment passed.
+
+## V9 revision, frozen before collection
+
+V9 keeps v8's grounding, ordinary-paraphrase handling and requested substance.
+Short factual answers default to one short sentence, usually 5 to 15 words,
+with essential names, numbers and qualifiers. Requested detail and accuracy may
+need more. A missing fact gets one brief sentence without reciting surrounding
+facts. This is wording, not a hard output/token cap or post-generation truncation.
+Same baseline, 30 requests, targets, serial alternating order, fresh state,
+first attempts and independent judges. All prior experiments remain intact.
+Evidence: `/tmp/third-9695-development-v9`. Results follow below.
+
+## V9 result: measurable partial gain, not ready
+
+Two independent sealed reads cover all 60 answers/30 pairs, no known identities.
+Packet: `feed575aad791b8bdd5a5ea8864ab4ca8a224a51b4487b86cdae1fba963b373b`.
+Review seals: `71c7d735a8d386093319a5f51f6fbe8a59401381558f94214298b0baa1b05739`
+and `b8d81932b8fc1720b22ca97227247150469e2c8e43839b19c6d72ceeb63e80be`.
+
+| Measure | #9844 v5 baseline | V9 candidate |
+|---|---:|---:|
+| Good, all outcomes | 15/30 | 18/30 |
+| Correct, all outcomes | 19/30 | 19/30 |
+| Suitable length, all outcomes | 20/30 | 23/30 |
+| In character, all outcomes | 26/30 | 25/30 |
+| Good, audited text | 15/30 | 21/30 |
+| Correct, audited text | 20/30 | 22/30 |
+| Suitable length, audited text | 20/30 | 27/30 |
+| In character, audited text | 27/30 | 29/30 |
+| Both judges prefer, audited text | 4/30 | 8/30 |
+| Normal / forced-cleanup outcomes | 28 / 2 | 26 / 4 |
+| Median first text, clean completions | 1,318 ms | 1,337 ms |
+| P90 first text, clean completions | 2,130.8 ms | 1,511 ms |
+| Median first text, audited text | 1,392 ms | 1,337 ms |
+| P90 first text, audited text | 1,965.6 ms | 1,535 ms |
+| Median turn completion, audited text | 2,585 ms | 2,328.5 ms |
+| Median reply words, audited text | 18.5 | 13 |
+
+All 60 texts pass the unchanged audit. Primary scores retain the six cleanup
+failures. In the 24 pairs with normal completion on both arms, good replies are
+15 → 17. In all 30 audited-text pairs, seven improve and one regresses. Seven
+baseline/five candidate reference disputes remain withheld. Clean-completion
+first-text median rises 1.4%; audited-text median falls 4.0%. Both meet the limit.
+Brief local mocked-admission and owned-child kit tests overlapped this shared-host
+collection around 18:55–18:57; no Rust build overlapped. Timing is not isolated,
+causal, acoustic or target-hardware evidence. No attempt was replaced.
+
+The lookup-preface and context-049 padding targets pass. Uncertainty-047 still
+lists six districts after saying the requested location is absent. Correctness
+22/30 and both grounding repairs pass, but suitable length 27/30 misses the frozen
+28/30 target. The separate context-050 answer incorrectly omits the passage's
+country; it is short but incomplete. Facts-043 still invents episode precision.
+The sole good-to-not-good regression is facts-048's unsupported narrowing of an
+end date. Do not infer a historical fact from the model's answer or this audit.
+
+This remains a **draft partial fix**, not a completed brevity repair or release
+recommendation. V6–V9 are successive development tuning on the same 30 requests,
+with fresh stochastic baselines and one capture per arm per question. Their
+variation is visible above; the selected result is not an independent validation.
+No request, reference or rubric was changed; no held-out question was replayed.
+No human preference, two-lamp result, tool execution, audible delivery or Fast
+runtime behavior was established by these host text comparisons.
+
+Validation for the final source: `cargo fmt --all --check`;
+`cargo test -q -j 4 -p lamp-msgs -- --test-threads=2` (380 tests/doctests);
+`cargo clippy -q -j 4 -p lamp-msgs --all-targets --message-format=short -- -D warnings`;
+the same Clippy command with `--target aarch64-unknown-linux-gnu`; `git diff --check`.
+All passed before collection except the final docs-only whitespace recheck.
+Build output stayed on LampSSD. The private source/wording/run hash projection is
+`/tmp/third-9695-development-v9/wording-run-receipt.json`, SHA256
+`360db6bad08d35d3c9ec875e13fdfee6a950ecacd97ee57035d4a97ca9261483`;
+it is author-generated, not independent runtime attestation.
