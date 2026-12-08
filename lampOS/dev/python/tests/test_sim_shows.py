@@ -169,3 +169,17 @@ def test_lm_mirror_over_ssh_gives_the_tunnel_line(sim, monkeypatch, capsys):
 def test_a_movement_sent_as_a_mood_is_pointed_to_gesture(sim):
     with pytest.raises(lamp.ServiceError, match='did you mean "gesture"\\? It is one of nod, '):
         sim[1].call("body/mood", {"mood": "happy"})
+
+
+@pytest.mark.parametrize("server, to", [
+    ("192.0.2.10", "you@192.0.2.10"),
+    ("2001:db8::7", "you@2001:db8::7"),
+    ("127.0.0.1", "you@<this-host> (<this-host>: the name you ssh to)"),
+    ("::1", "you@<this-host> (<this-host>: the name you ssh to)"),
+    ("::ffff:127.0.0.1", "you@<this-host> (<this-host>: the name you ssh to)"),
+    ("UNKNOWN", "you@<this-host> (<this-host>: the name you ssh to)"),
+])
+def test_the_tunnel_line_names_the_host_ssh_came_to(monkeypatch, server, to):
+    monkeypatch.setenv("SSH_CONNECTION", f"192.0.2.7 50000 {server} 22")
+    monkeypatch.setattr(getpass, "getuser", lambda: "you")
+    assert cli._tunnel("127.0.0.1", 8765).splitlines()[-1] == f"      ssh -L 8765:127.0.0.1:8765 {to}"

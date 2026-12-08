@@ -1107,12 +1107,22 @@ def _mirror(args: argparse.Namespace) -> int:
 
 def _tunnel(host: str, port: int) -> str | None:
     """Over SSH, a page on this computer's own address is out of the browser's reach: the line to
-    run on your own computer, with this port and this computer's address as SSH came to it."""
+    run on your own computer, with this port and this computer's address as SSH came to it, or
+    <this-host> where that is only its own (SSH through a jump host or a tunnel)."""
     came = os.environ.get("SSH_CONNECTION", "").split()
     if host not in ("127.0.0.1", "localhost", "::1") or len(came) != 4:
         return None
+    to = came[2]
+    try:
+        address = ipaddress.ip_address(to.split("%")[0])
+        address = getattr(address, "ipv4_mapped", None) or address
+        if address.is_loopback or address.is_unspecified:
+            to = "<this-host>"
+    except ValueError:
+        to = "<this-host>"
+    named = "" if to == came[2] else " (<this-host>: the name you ssh to)"
     return (f"{_name()}: over SSH, run this on your own computer, then open http://127.0.0.1:{port}/ there:\n"
-            f"      ssh -L {port}:127.0.0.1:{port} {getpass.getuser()}@{came[2]}")
+            f"      ssh -L {port}:127.0.0.1:{port} {getpass.getuser()}@{to}{named}")
 
 
 def _ls(args: argparse.Namespace) -> int:

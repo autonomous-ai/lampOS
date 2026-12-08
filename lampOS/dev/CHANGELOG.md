@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.76 · not released yet
+
+- `lm mirror` over SSH: where the address SSH came to is only this computer's own, its `ssh -L`
+  line says `<this-host>`.
+
 ## 0.1.75 · not released yet
 
 - `lm app pack -o` to a path that cannot be written says so, with no traceback.
