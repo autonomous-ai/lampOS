@@ -14,11 +14,16 @@ struct Row {
     events: Vec<(f64, String, Option<String>)>,
     final_ms: u64,
     first_ms: u64,
+    #[serde(default)]
+    offsets: Option<Vec<u64>>,
+    #[serde(default)]
+    synthesis_us: u64,
     pieces: Vec<String>,
 }
 
 struct ResultRow {
     after_words: u64,
+    audio_after_words: u64,
     spoken: Vec<String>,
     requests: usize,
     selected: Vec<Message>,
@@ -56,6 +61,8 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         heard: Mutex::new([Ok(row.words.clone())].into()),
         live_early: Mutex::new(Some(rx)),
         finish_after: Some(Duration::from_millis(row.final_ms)),
+        replay_offsets: row.offsets.clone(),
+        speech_after: Some(Duration::from_micros(row.synthesis_us)),
         first_event_after: Some(Duration::from_millis(row.first_ms)),
         chats: Mutex::new(answers),
         ..Script::default()
@@ -66,7 +73,8 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         .cutting_first_words(4)
         .taking_simple_calls()
         .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)))
-        .preparing(arm != "ordinary");
+        .preparing(arm != "ordinary")
+        .measuring_provider_stages(row.offsets.is_some());
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     let first = row.events.first().map_or(row.end_ms as f64, |e| e.0);
@@ -99,6 +107,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         tx.send(end).unwrap();
     }
     let mut elapsed = None;
+    let mut audio_after_words = None;
     loop {
         match tokio::time::timeout(Duration::from_secs(15), engine.next())
             .await
@@ -107,8 +116,10 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
             ProviderOutput::Stages {
                 words_ms: Some(words),
                 chat_ms: Some(first),
+                audio_ms: Some(audio),
                 ..
             } => {
+                audio_after_words = audio.checked_sub(words);
                 elapsed = Some(
                     first
                         .checked_sub(words)
@@ -123,6 +134,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     assert!(calls.lock().unwrap().is_empty());
     let asked = script.asked.lock().unwrap();
     ResultRow {
+        audio_after_words: audio_after_words.expect("audio stage"),
         after_words: elapsed.expect("words and first chat event"),
         spoken: script.spoken.lock().unwrap().clone(),
         requests: asked.len(),
@@ -151,6 +163,8 @@ async fn a_pause_chat_needs_the_exact_final_user_text_and_the_same_prompt() {
             events,
             final_ms: 320,
             first_ms: 500,
+            offsets: None,
+            synthesis_us: 0,
             pieces: vec!["It is noon.".into()],
         };
         let off = run(&row, "ordinary").await;
@@ -225,4 +239,38 @@ async fn pause_chat_refreshes_memory_on_a_case_sensitive_correction() {
     assert!(asked[0].contains(&Message::system("MEMORY A")));
     assert!(asked[1].contains(&Message::system("MEMORY B")));
     assert!(!asked[1].contains(&Message::system("MEMORY A")));
+}
+
+#[tokio::test]
+#[ignore = "requires the pinned token and synthesis cadence fixture"]
+async fn paired_end_only_packets() {
+    let data = std::fs::read_to_string(std::env::var("LAMP_END_PACKET_CASES").unwrap()).unwrap();
+    let rows: Vec<Row> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    // Two independent turns may wait for their fixture services at the same time.
+    futures_util::stream::iter(rows)
+        .for_each_concurrent(2, |row| async move {
+            let (standard, candidate) = if row.order == "ascending" {
+                (run(&row, "end").await, run(&row, "end_fixed_note").await)
+            } else {
+                let candidate = run(&row, "end_fixed_note").await;
+                (run(&row, "end").await, candidate)
+            };
+            assert_eq!(standard.selected, candidate.selected);
+            assert_eq!(standard.spoken, candidate.spoken);
+            println!(
+                "END_PACKETS {}",
+                json!({
+                    "play": row.play, "voice": row.voice, "order": row.order,
+                    "packet_ms": [standard.audio_after_words, candidate.audio_after_words],
+                    "first_text_ms": [standard.after_words, candidate.after_words],
+                    "requests": [standard.requests, candidate.requests],
+                    "spoken": candidate.spoken
+                })
+            );
+        })
+        .await;
 }

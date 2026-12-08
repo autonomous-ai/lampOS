@@ -75,3 +75,27 @@ From the composed Cargo workspace, set READER to `analysis/clocks/read_clocks.py
 cargo test --locked --offline -j 1 -p lamp-voice --lib stage_clocks -- --test-threads=1 --nocapture > sample.log 2>&1
 python3.12 -I docs/verification/pause-chat-9658/check_end_clock_samples.py "$READER" sample.log
 ```
+
+## Paced first packet with End-only and the ordinary prepared control
+
+Both arms use prepared chat, the fixed simple-call instruction and the provider-stage instrumentation on the combined host tree. The control receives the ordinary interim event. The candidate receives the End-only interim at the same ordinary End. The host schedules the measured local token intervals and the available play-specific s0 phrase-to-provider-packet waits. The replay covered 21 questions in each voice and order. Each paired trial selected identical final messages and emitted the same pieces in the same order. The test allowed at most two simultaneous turns. The ascending group ran the control first and the descending group ran the candidate first.
+
+| Synthetic reading and order | Paired packet saving p50 / p90 | Chats, control / End-only | Conditional played-reference to packet p50 / p90 |
+|---|---:|---:|---:|
+| Daniel, ascending | 329 / 391 ms | 42 / 23 | 2,420 / 4,159 ms |
+| Daniel, descending | 328 / 390 ms | 42 / 23 | 2,423 / 4,159 ms |
+| Samantha, ascending | 320 / 370 ms | 42 / 22 | 2,349 / 4,158 ms |
+| Samantha, descending | 323 / 364 ms | 42 / 22 | 2,352 / 4,164 ms |
+
+The projections use the 18 complete cue-free question references with matched endpoints, carrying over the measured per-play packet saving from the corresponding host pair. They assume comparable original control-stage timing and hold the other s0 intervals fixed. All four groups had 0/18 within 1,500 ms. Both judges accepted the full answer on 9/21 Samantha and 11/21 Daniel plays. Each reading had three direct full passes. Intersecting these with the projection left eight and ten full-answer rows respectively and only two direct full passes per voice. None of those rows reached the packet target.
+
+The original Friday sampling frame contains 37 distinct questions. Of these, 29 have an s0 answered ledger row, 19 have a complete-question receipt, two have room time and one qualifies as direct. The first two Friday blocks contained 19 distinct questions and zero original acoustic measurements. The third contains the original strict play 43; the fourth contains the continuous-prefix play 15. Preserve the preselected order and count a truncated or unscorable run explicitly. The original s0 outcomes give neither arm of Friday’s acoustic comparison.
+
+[All 84 paired rows](end-packet-rows.jsonl) · [Cohort and block summaries](end-packet-summary.jsonl)
+
+Generate the case file from the [pinned cadence fixture](https://github.com/autonomous-ai/lampOS/blob/6514681b2/lampOS/docs/verification/pause-chat-9658/packet.py) using the holder ledger and stage export. Its SHA-256 is `a5b6a30bac29df7100b73f6996b860c33d92433f134d119054b4e0fa35cb7b28`. Then run from the composed Cargo workspace.
+
+```sh
+LAMP_END_PACKET_CASES="$CASES" cargo test --locked --offline -j 1 -p lamp-voice --lib paired_end_only_packets -- --ignored --nocapture --test-threads=1 > end-packets.log 2>&1
+python3.12 docs/verification/pause-chat-9658/end_packet_report.py end-packets.log "$CASES" "$HOLDER" "$FRIDAY_ORDER"
+```

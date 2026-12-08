@@ -110,6 +110,7 @@ struct Script {
     /// Each of a chat's events waits this long (on the test's clock), as a
     /// streamed reply's pieces come apart.
     piece_gap: Option<Duration>,
+    replay_offsets: Option<Vec<u64>>,
     /// Speech of this sentence starts late.
     slow: Option<&'static str>,
     /// How late `slow` starts: 30 ms unless set.
@@ -320,6 +321,21 @@ impl Services for Script {
             .unwrap()
             .pop_front()
             .or(self.first_event_after);
+        if let Some(times) = self.replay_offsets.clone() {
+            let stream = stream::once(async move {
+                tokio::time::sleep(delay.unwrap_or_default()).await;
+                let origin = tokio::time::Instant::now();
+                let waits = times.clone();
+                stream::iter(events.into_iter().enumerate()).then(move |(i, event)| {
+                    let at = waits.get(i).copied().or_else(|| waits.last().copied()).unwrap_or(0);
+                    async move {
+                        tokio::time::sleep_until(origin + Duration::from_millis(at)).await;
+                        event
+                    }
+                })
+            }).flatten().boxed();
+            return stream;
+        }
         let gap = self.piece_gap;
         let scripted = stream::once(async move {
             if let Some(delay) = delay {

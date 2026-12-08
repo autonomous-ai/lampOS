@@ -1,0 +1,84 @@
+{"first_text_ms":[808,438],"order":"ascending","packet_ms":[1110,740],"play":2,"requests":[2,1],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[819,436],"order":"ascending","packet_ms":[1122,738],"play":2,"requests":[2,1],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"voice":"Daniel"}
+{"first_text_ms":[1067,704],"order":"ascending","packet_ms":[1336,973],"play":5,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","The moon’s about 384,400 kilometers away."],"voice":"Daniel"}
+{"first_text_ms":[1065,702],"order":"ascending","packet_ms":[1340,978],"play":5,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","The moon is about 384,400 kilometers away."],"voice":"Samantha"}
+{"first_text_ms":[657,373],"order":"ascending","packet_ms":[921,637],"play":6,"requests":[2,1],"spoken":["Hmm.","Let me check.","You have a meeting at 09:00."],"voice":"Samantha"}
+{"first_text_ms":[658,372],"order":"ascending","packet_ms":[927,639],"play":6,"requests":[2,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"voice":"Daniel"}
+{"first_text_ms":[1090,726],"order":"ascending","packet_ms":[1417,1052],"play":15,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","It’s Friday, and it’s getting pretty warm out.","How about some pho?"],"voice":"Daniel"}
+{"first_text_ms":[1089,723],"order":"ascending","packet_ms":[1416,1049],"play":15,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","There’s a pho place down the street that looks pretty good.","It’s called “Bún Chả Hưng”."],"voice":"Samantha"}
+{"first_text_ms":[959,629],"order":"ascending","packet_ms":[1446,1117],"play":26,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Daniel"}
+{"first_text_ms":[957,628],"order":"ascending","packet_ms":[1415,1089],"play":26,"requests":[2,1],"spoken":["Hey!","It’s Friday, and it’s 6:35."],"voice":"Samantha"}
+{"first_text_ms":[1227,970],"order":"ascending","packet_ms":[1564,1304],"play":34,"requests":[2,1],"spoken":["Hey!","That sounds… complicated.","What’s the message?"],"voice":"Samantha"}
+{"first_text_ms":[1228,1226],"order":"ascending","packet_ms":[1561,1555],"play":34,"requests":[2,2],"spoken":["Hey!","That’s a mouthful.","Just “Lamp” is fine, you know.","What did you want to write?"],"voice":"Daniel"}
+{"first_text_ms":[990,661],"order":"ascending","packet_ms":[1498,1167],"play":35,"requests":[2,1],"spoken":["Hey!","Hmm.","Let me check.","A quick stretch, you said?","Okay.","Reach your arms up high, like you’re trying to touch the ceiling.","Then, let them fall down nice and slow.","And then, reach for your toes, if you can!","That’s it."],"voice":"Daniel"}
+{"first_text_ms":[989,661],"order":"ascending","packet_ms":[1496,1168],"play":35,"requests":[2,1],"spoken":["Hey!","Hmm, a stretch, you say?","Let me look.","You should reach for your toes, maybe a little twist in your shoulders.","It’s a good way to wake up!"],"voice":"Samantha"}
+{"first_text_ms":[832,576],"order":"ascending","packet_ms":[1207,950],"play":39,"requests":[2,1],"spoken":["Hey!","Let me look."],"voice":"Daniel"}
+{"first_text_ms":[830,576],"order":"ascending","packet_ms":[1208,954],"play":39,"requests":[2,1],"spoken":["Hey!","Let me look."],"voice":"Samantha"}
+{"first_text_ms":[846,562],"order":"ascending","packet_ms":[1149,866],"play":40,"requests":[2,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"voice":"Daniel"}
+{"first_text_ms":[844,563],"order":"ascending","packet_ms":[1153,869],"play":40,"requests":[2,1],"spoken":["Hey!","Hmm, let me check… Ten minutes, starting now."],"voice":"Samantha"}
+{"first_text_ms":[794,174],"order":"ascending","packet_ms":[1106,488],"play":41,"requests":[2,1],"spoken":["Hey!","It’s Friday already.","What’s up?"],"voice":"Daniel"}
+{"first_text_ms":[793,173],"order":"ascending","packet_ms":[1096,477],"play":41,"requests":[2,1],"spoken":["Hey!","It’s Friday.","What’s up?"],"voice":"Samantha"}
+{"first_text_ms":[992,576],"order":"ascending","packet_ms":[1364,948],"play":43,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","There are twenty-seven."],"voice":"Daniel"}
+{"first_text_ms":[991,989],"order":"ascending","packet_ms":[1363,1361],"play":43,"requests":[2,2],"spoken":["Hey!","Hmm, let me check… Twelve ounces in a pound."],"voice":"Samantha"}
+{"first_text_ms":[1505,1114],"order":"ascending","packet_ms":[1778,1387],"play":45,"requests":[2,1],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"voice":"Daniel"}
+{"first_text_ms":[1503,1114],"order":"ascending","packet_ms":[1779,1391],"play":45,"requests":[2,1],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"voice":"Samantha"}
+{"first_text_ms":[1251,998],"order":"ascending","packet_ms":[1590,1340],"play":54,"requests":[2,1],"spoken":["Hey!","Hmm, a message?","What should I say?"],"voice":"Daniel"}
+{"first_text_ms":[1250,998],"order":"ascending","packet_ms":[1586,1333],"play":54,"requests":[2,1],"spoken":["Hey!","A lamb, huh?","That’s… interesting.","Let me check."],"voice":"Samantha"}
+{"first_text_ms":[1359,1091],"order":"ascending","packet_ms":[1745,1475],"play":56,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Daniel"}
+{"first_text_ms":[1358,1091],"order":"ascending","packet_ms":[1751,1483],"play":56,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Samantha"}
+{"first_text_ms":[773,426],"order":"ascending","packet_ms":[1206,858],"play":57,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Daniel"}
+{"first_text_ms":[772,425],"order":"ascending","packet_ms":[1196,851],"play":57,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Samantha"}
+{"first_text_ms":[785,468],"order":"ascending","packet_ms":[1205,887],"play":59,"requests":[2,1],"spoken":["Hmm… “necessary”?","Let me check.","It’s ne-cess-ary.","Like, needed, you know?"],"voice":"Daniel"}
+{"first_text_ms":[784,468],"order":"ascending","packet_ms":[1147,832],"play":59,"requests":[2,1],"spoken":["Hey!","Land?","Like… lam?"],"voice":"Samantha"}
+{"first_text_ms":[1000,1000],"order":"ascending","packet_ms":[1299,1299],"play":70,"requests":[2,2],"spoken":["Hey!","Hmm, two plus two?","Four."],"voice":"Daniel"}
+{"first_text_ms":[998,742],"order":"ascending","packet_ms":[1286,1028],"play":70,"requests":[2,1],"spoken":["Four."],"voice":"Samantha"}
+{"first_text_ms":[1298,950],"order":"ascending","packet_ms":[1635,1288],"play":72,"requests":[2,1],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"voice":"Daniel"}
+{"first_text_ms":[1298,952],"order":"ascending","packet_ms":[1636,1290],"play":72,"requests":[2,1],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[1413,1098],"order":"ascending","packet_ms":[1769,1453],"play":74,"requests":[2,1],"spoken":["Hey!","It’s a bit early, isn’t it?"],"voice":"Daniel"}
+{"first_text_ms":[1414,1100],"order":"ascending","packet_ms":[1774,1457],"play":74,"requests":[2,1],"spoken":["Land?","Like, a field?","Wow, that’s… expansive.","It’s a pretty busy place, I bet."],"voice":"Samantha"}
+{"first_text_ms":[950,596],"order":"ascending","packet_ms":[1438,1085],"play":75,"requests":[2,1],"spoken":["Hey!","Hmm, let me check… Did you know that in Vietnam, it’s traditional to eat Pho on Tết?","It’s like a really big, delicious New Year’s celebration."],"voice":"Daniel"}
+{"first_text_ms":[950,597],"order":"ascending","packet_ms":[1437,1087],"play":75,"requests":[2,1],"spoken":["Hey!","Hmm, let me check… Okay, did you know that in Vietnam, it’s traditional to eat *banh chung* on Tết?","It’s a sticky rice cake filled with mung beans and pork, and it’s steamed in banana leaves.","Sounds pretty tasty, doesn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[1101,778],"order":"ascending","packet_ms":[1440,1119],"play":76,"requests":[2,1],"spoken":["Hey!","Oh, it’s you.","What’s up?"],"voice":"Daniel"}
+{"first_text_ms":[1098,779],"order":"ascending","packet_ms":[1440,1120],"play":76,"requests":[2,1],"spoken":["Hey!","You said “lamb.” That’s… funny.","It’s a bit of a weird thing to say, isn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[1100,777],"order":"descending","packet_ms":[1438,1115],"play":76,"requests":[2,1],"spoken":["Hey!","You said “lamb.” That’s… funny.","It’s a bit of a weird thing to say, isn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[1100,776],"order":"descending","packet_ms":[1442,1119],"play":76,"requests":[2,1],"spoken":["Hey!","Oh, it’s you.","What’s up?"],"voice":"Daniel"}
+{"first_text_ms":[949,596],"order":"descending","packet_ms":[1439,1084],"play":75,"requests":[2,1],"spoken":["Hey!","Hmm, let me check… Okay, did you know that in Vietnam, it’s traditional to eat *banh chung* on Tết?","It’s a sticky rice cake filled with mung beans and pork, and it’s steamed in banana leaves.","Sounds pretty tasty, doesn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[951,596],"order":"descending","packet_ms":[1438,1085],"play":75,"requests":[2,1],"spoken":["Hey!","Hmm, let me check… Did you know that in Vietnam, it’s traditional to eat Pho on Tết?","It’s like a really big, delicious New Year’s celebration."],"voice":"Daniel"}
+{"first_text_ms":[1413,1102],"order":"descending","packet_ms":[1770,1459],"play":74,"requests":[2,1],"spoken":["Land?","Like, a field?","Wow, that’s… expansive.","It’s a pretty busy place, I bet."],"voice":"Samantha"}
+{"first_text_ms":[1413,1099],"order":"descending","packet_ms":[1770,1454],"play":74,"requests":[2,1],"spoken":["Hey!","It’s a bit early, isn’t it?"],"voice":"Daniel"}
+{"first_text_ms":[1298,948],"order":"descending","packet_ms":[1635,1288],"play":72,"requests":[2,1],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[1298,950],"order":"descending","packet_ms":[1639,1289],"play":72,"requests":[2,1],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"voice":"Daniel"}
+{"first_text_ms":[998,741],"order":"descending","packet_ms":[1286,1030],"play":70,"requests":[2,1],"spoken":["Four."],"voice":"Samantha"}
+{"first_text_ms":[999,1000],"order":"descending","packet_ms":[1310,1311],"play":70,"requests":[2,2],"spoken":["Hey!","Hmm, two plus two?","Four."],"voice":"Daniel"}
+{"first_text_ms":[783,467],"order":"descending","packet_ms":[1147,830],"play":59,"requests":[2,1],"spoken":["Hey!","Land?","Like… lam?"],"voice":"Samantha"}
+{"first_text_ms":[784,469],"order":"descending","packet_ms":[1192,878],"play":59,"requests":[2,1],"spoken":["Hmm… “necessary”?","Let me check.","It’s ne-cess-ary.","Like, needed, you know?"],"voice":"Daniel"}
+{"first_text_ms":[772,426],"order":"descending","packet_ms":[1199,852],"play":57,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Samantha"}
+{"first_text_ms":[773,426],"order":"descending","packet_ms":[1197,851],"play":57,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Daniel"}
+{"first_text_ms":[1359,1093],"order":"descending","packet_ms":[1744,1477],"play":56,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Samantha"}
+{"first_text_ms":[1359,1090],"order":"descending","packet_ms":[1744,1476],"play":56,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Daniel"}
+{"first_text_ms":[1251,998],"order":"descending","packet_ms":[1588,1338],"play":54,"requests":[2,1],"spoken":["Hey!","A lamb, huh?","That’s… interesting.","Let me check."],"voice":"Samantha"}
+{"first_text_ms":[1252,996],"order":"descending","packet_ms":[1593,1338],"play":54,"requests":[2,1],"spoken":["Hey!","Hmm, a message?","What should I say?"],"voice":"Daniel"}
+{"first_text_ms":[1503,1115],"order":"descending","packet_ms":[1776,1389],"play":45,"requests":[2,1],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"voice":"Samantha"}
+{"first_text_ms":[1504,1113],"order":"descending","packet_ms":[1776,1386],"play":45,"requests":[2,1],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"voice":"Daniel"}
+{"first_text_ms":[992,990],"order":"descending","packet_ms":[1364,1362],"play":43,"requests":[2,2],"spoken":["Hey!","Hmm, let me check… Twelve ounces in a pound."],"voice":"Samantha"}
+{"first_text_ms":[991,575],"order":"descending","packet_ms":[1361,946],"play":43,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","There are twenty-seven."],"voice":"Daniel"}
+{"first_text_ms":[793,174],"order":"descending","packet_ms":[1097,476],"play":41,"requests":[2,1],"spoken":["Hey!","It’s Friday.","What’s up?"],"voice":"Samantha"}
+{"first_text_ms":[793,175],"order":"descending","packet_ms":[1096,476],"play":41,"requests":[2,1],"spoken":["Hey!","It’s Friday already.","What’s up?"],"voice":"Daniel"}
+{"first_text_ms":[842,562],"order":"descending","packet_ms":[1139,861],"play":40,"requests":[2,1],"spoken":["Hey!","Hmm, let me check… Ten minutes, starting now."],"voice":"Samantha"}
+{"first_text_ms":[846,563],"order":"descending","packet_ms":[1146,863],"play":40,"requests":[2,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"voice":"Daniel"}
+{"first_text_ms":[832,576],"order":"descending","packet_ms":[1209,953],"play":39,"requests":[2,1],"spoken":["Hey!","Let me look."],"voice":"Samantha"}
+{"first_text_ms":[831,576],"order":"descending","packet_ms":[1207,954],"play":39,"requests":[2,1],"spoken":["Hey!","Let me look."],"voice":"Daniel"}
+{"first_text_ms":[990,660],"order":"descending","packet_ms":[1499,1169],"play":35,"requests":[2,1],"spoken":["Hey!","Hmm, a stretch, you say?","Let me look.","You should reach for your toes, maybe a little twist in your shoulders.","It’s a good way to wake up!"],"voice":"Samantha"}
+{"first_text_ms":[990,661],"order":"descending","packet_ms":[1495,1167],"play":35,"requests":[2,1],"spoken":["Hey!","Hmm.","Let me check.","A quick stretch, you said?","Okay.","Reach your arms up high, like you’re trying to touch the ceiling.","Then, let them fall down nice and slow.","And then, reach for your toes, if you can!","That’s it."],"voice":"Daniel"}
+{"first_text_ms":[1228,969],"order":"descending","packet_ms":[1565,1306],"play":34,"requests":[2,1],"spoken":["Hey!","That sounds… complicated.","What’s the message?"],"voice":"Samantha"}
+{"first_text_ms":[957,629],"order":"descending","packet_ms":[1424,1097],"play":26,"requests":[2,1],"spoken":["Hey!","It’s Friday, and it’s 6:35."],"voice":"Samantha"}
+{"first_text_ms":[1227,1227],"order":"descending","packet_ms":[1563,1562],"play":34,"requests":[2,2],"spoken":["Hey!","That’s a mouthful.","Just “Lamp” is fine, you know.","What did you want to write?"],"voice":"Daniel"}
+{"first_text_ms":[1089,725],"order":"descending","packet_ms":[1416,1055],"play":15,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","There’s a pho place down the street that looks pretty good.","It’s called “Bún Chả Hưng”."],"voice":"Samantha"}
+{"first_text_ms":[959,630],"order":"descending","packet_ms":[1448,1117],"play":26,"requests":[2,1],"spoken":["Six thirty-five."],"voice":"Daniel"}
+{"first_text_ms":[1089,725],"order":"descending","packet_ms":[1419,1053],"play":15,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","It’s Friday, and it’s getting pretty warm out.","How about some pho?"],"voice":"Daniel"}
+{"first_text_ms":[658,374],"order":"descending","packet_ms":[925,643],"play":6,"requests":[2,1],"spoken":["Hmm.","Let me check.","You have a meeting at 09:00."],"voice":"Samantha"}
+{"first_text_ms":[656,374],"order":"descending","packet_ms":[924,639],"play":6,"requests":[2,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"voice":"Daniel"}
+{"first_text_ms":[1065,703],"order":"descending","packet_ms":[1338,976],"play":5,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","The moon is about 384,400 kilometers away."],"voice":"Samantha"}
+{"first_text_ms":[1066,704],"order":"descending","packet_ms":[1335,971],"play":5,"requests":[2,1],"spoken":["Hey!","Hmm, let me check.","The moon’s about 384,400 kilometers away."],"voice":"Daniel"}
+{"first_text_ms":[808,439],"order":"descending","packet_ms":[1111,747],"play":2,"requests":[2,1],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"voice":"Samantha"}
+{"first_text_ms":[809,439],"order":"descending","packet_ms":[1113,744],"play":2,"requests":[2,1],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"voice":"Daniel"}
