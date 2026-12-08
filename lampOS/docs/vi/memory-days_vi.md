@@ -383,8 +383,8 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
-Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt; đọc khi khởi
-động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
+Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
+unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
 biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa), vốn giữ thứ tự của phép gộp,
 được xếp theo số từ khớp trên cả danh sách gộp và giữ 3 chỗ cuối trong mỗi 10
 chỗ của giới hạn (`limit * 3 / 10`, làm tròn lên) cho các kết quả tìm theo nghĩa
@@ -2574,13 +2574,14 @@ có số đếm. Thời gian yên lặng đặt được bằng `LAMP_MEMORY_NIG
 lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
 được báo một lần và giữ 20 phút.
 
-## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
+## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
 
 Phần 1 của #9388: tìm điều một người quen đã nhờ giữ theo nghĩa, không chỉ
 theo chữ ("tôi thích món tráng miệng nào?" tìm ra "I love apple crumble");
 phần 2: `recall` của giọng nói hỏi nó (xem dưới). Tắt trừ khi môi trường của
-lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; không có
-trong unit sản phẩm.
+lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; bật trong unit
+lamp-memory và lamp-voice của sản phẩm, đường dẫn và SHA-256 của model nằm
+trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
 
 - **Chỗ nối.** `crates/memory/src/semantic.rs`: một trait `Semantic`
   (`index`, `forget`, `find`) nhận người, id và chữ, không bao giờ nhận
@@ -2691,10 +2692,10 @@ trong unit sản phẩm.
   byte), Apache-2.0, từ release `models-2026-12-08`.
   `deploy/product/models.json` đặt cả hai vào
   `/opt/lampOS/memory/models/semantic` ([install.md](../install.md)), và
-  `lamp-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256. Công
-  tắc vẫn không đặt ở đó: tắt thì không gì đọc chúng, và đèn chưa tải về vẫn
-  khởi động như trước. Mỗi đèn tải 90 MB một lần và giữ lại, bật hay tắt.
-- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, tắt).** Với
+  `lamp-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256, và bật
+  công tắc (#9920): đèn chưa tải về thì nói ra và tìm theo chữ. Mỗi đèn tải
+  90 MB một lần và giữ lại.
+- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, bật trong sản phẩm).** Với
   `on` (chỉ `on`; giá trị khác ngoài rỗng hay `off` được nói ra và tìm theo
   nghĩa vẫn tắt), cùng `LAMP_MEMORY_SEMANTIC=on` với backend local, các lượt
   trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`
