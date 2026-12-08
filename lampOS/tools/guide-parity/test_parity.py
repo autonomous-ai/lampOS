@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay, _Link  # noqa: E402
-from run import hide_words, kept, light, own_light, put_back, source, stand  # noqa: E402
+from run import fill_room, hide_words, kept, light, own_light, put_back, source, stand  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -110,6 +111,18 @@ def test_a_models_words_cut_or_joined_onto_one_line_are_still_its_words():
     said = "Dim the lights and settle in with a warm drink."
     assert hide_words(said, answer, set()) == shape(said)
     assert hide_words("warm", answer, set()) == "warm"  # a program's own short word stays
+
+
+def test_a_virtual_room_gets_a_person_or_says_why_not(monkeypatch):
+    asked = []
+
+    def ran(command, **_):
+        asked.append(command[2:])
+        return subprocess.CompletedProcess(command, len(asked) - 1, "", "no virtual lamp is running")
+
+    monkeypatch.setattr(subprocess, "run", ran)
+    assert fill_room() is None and fill_room() == "no virtual lamp is running"
+    assert asked == [["sim", "people", "1"]] * 2
 
 
 def recording(**change):
