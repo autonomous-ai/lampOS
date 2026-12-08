@@ -1,3 +1,11 @@
+## 2026-12-09 — Second privacy read; optional card read; older host run closed
+
+[Builder3 second privacy READ-OK c7534209690](https://github.com/autonomous-ai/lampOS/pull/9917#issuecomment-7534209690) clears exact428337eb79/kitcf26f0fb source and kit:68 payload/12 source pins, fresh80 supplied plus15 independent qualifier controls, isolated bus152 pass/5 explicitly ignored, fmt/strictClippy. Evidence seal42cb1014. Read is source/privacy only. Current75minute native16541 and ARMbuild/test watcher38310 remain pending; other current hosted checks completed successfully. No staging/use clearance.
+
+[R3 optional-card text READ-OK c7533881439](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7533881439) clears set-aside b7e4d42d. Active CARD-WED0b5f57dd/CAPTURE0 remains. Only11:00/16:00 cuts after all required successes;17:00 cutoff; published release by20:30; authorized21:00 staging; never segmentc. No source/archive change.
+
+[#9905 06:00 report c7534010724](https://github.com/autonomous-ai/lampOS/pull/9905#issuecomment-7534010724) keeps exact204072003d draft behind Tests HOLD and #9901-first dependency. [Terminal old-host result c7534212575](https://github.com/autonomous-ai/lampOS/pull/9905#issuecomment-7534212575): native61308 exited101 at clean6ac721cc0d; fmt/affectedClippy/workspacebuild pass, affectedtests fail22 tests across7 targets. Full log SHA2edaab6ec69fd8032c6e4fec37723d3a69ec1ea8a9a66c8973880e972d3feb44; .harness/bus-name-terminal-host-20261209.json pins script/status/log. Linux-only assumptions, host differences, timing/readiness and evidence assertions observed, without assigning every cause or waiving failures. No kill needed; current native ARM evidence stays separate.
+
 ## 2026-12-09 — V4 source/kit READ-OK; optional card remains set aside
 
 [R3 c7533678091](https://github.com/autonomous-ai/lampOS/pull/9917#issuecomment-7533678091) clears exact428337eb79 / archivecf26f0fb source+kit, extending v3 source read while retaining deployment/load HOLD. Fresh17 Rust cases pass;68payload/12Git source pins match; unchanged80-kit-test evidence is carried by byte identity, not rerun. EN/VI deadline/card changes read. Author reverified fullarchive hash; helper/Lead received exactreplacementpath/hash/read.
