@@ -538,6 +538,16 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LookHeld {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -659,6 +669,8 @@ impl FixtureProvider {
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
+            | ProviderInput::LookHeld { .. }
+            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. }
             | ProviderInput::WokenByName { .. } => {}
@@ -900,6 +912,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookNoCall { request, .. }
+        | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
@@ -1364,6 +1377,7 @@ mod timed_tests {
                     look: false,
                     search: false,
                     quoted: false,
+                    look_of: None,
                 },
             )
             .unwrap();
@@ -1405,6 +1419,7 @@ mod timed_tests {
                         look: false,
                         search: false,
                         quoted: false,
+                        look_of: None,
                     },
                 )
                 .is_err()

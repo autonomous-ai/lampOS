@@ -297,6 +297,16 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LookHeld {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -357,7 +367,13 @@ impl Gate {
     }
 
     /// Output of a request goes only to its owner while input is retained.
+    /// A carried look's end (`LookCarried`) goes for a line just retired too:
+    /// it says only that the look ended, so the coordinator never sends it
+    /// on after the line (the independent re-review's P3 on #9756).
     fn may_send(&self, now_us: u64, event: &ProviderOutput) -> io::Result<()> {
+        if matches!(event, ProviderOutput::LookCarried { .. }) {
+            return Ok(());
+        }
         let Some(request) = output_request(event) else {
             return Ok(());
         };
@@ -5464,6 +5480,33 @@ pub fn serve(
         } else {
             (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
         };
+        // A look parked by a spoken line with words goes with that line, its
+        // still read with the same bounds and its age, to tell it is the
+        // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
+        // `LAMP_LOOK_OUTLASTS_WORDLESS`).
+        if crate::sight::look_carries_still_on() {
+            if !crate::sight::look_outlasts_wordless_on() {
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
+                );
+            } else if !files.look_full {
+                // Without a full look the eyes' file is the working frame,
+                // no look's still: nothing is carried (the review's P3 on
+                // #9756).
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (LAMP_LOOK_FULL and LAMP_EYES_LOOK_FILE): no still is carried"
+                );
+            } else {
+                eprintln!(
+                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
+                );
+                let path = path.clone();
+                engine = engine.carrying_parked_looks(Arc::new(move || {
+                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                        .map(|(jpeg, _)| jpeg)
+                }));
+            }
+        }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
         }));
@@ -18328,11 +18371,11 @@ pub async fn run(
                 engine.submit(command);
             }
         }
-        // Output kept waiting for a request since retired is dropped.
+        // Output kept waiting for a request since retired is dropped, but a
+        // carried look's end ([`keeps_pending`]).
         if pending
             .as_ref()
-            .and_then(output_request)
-            .is_some_and(|request| request <= gate.retired_through)
+            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
         {
             pending = None;
         }
@@ -18399,6 +18442,17 @@ pub async fn run(
             pending = Some(event);
         }
     }
+}
+
+/// Whether the output the worker holds waiting for credit (`pending`) still
+/// goes once requests up to `retired_through` are retired: one of a retired
+/// request is dropped, except a carried look's end (`LookCarried`), which
+/// must reach the coordinator so it never sends that look on after the line
+/// (the independent re-review's P3 on #9756). Held, it blocks later output,
+/// so it reaches the coordinator before the newer line's end.
+fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
+    matches!(event, ProviderOutput::LookCarried { .. })
+        || output_request(event).is_none_or(|request| request > retired_through)
 }
 
 #[cfg(test)]
@@ -27185,6 +27239,75 @@ mod tests {
         assert!(turn <= gate.retired_through);
     }
 
+    /// The independent re-review's P3 on #9756, through the worker: a carried
+    /// look's end (`LookCarried`) held with no output credit (`pending`) when
+    /// a newer line's owner is installed, retiring its line, is kept
+    /// ([`keeps_pending`]), and once credit comes `send_or_discard` and
+    /// `may_send` send it on to the coordinator. Another output of the
+    /// retired line held so is still dropped.
+    #[tokio::test]
+    async fn a_carried_looks_end_held_for_credit_goes_out_though_a_newer_line_retired_its_own() {
+        let (mut gate, mut owner, mut engine, mut parent, mut worker, _directory, turn) =
+            stalled_controller(0, true);
+        // No credit left: both initial packets spent.
+        gate.flow.record_sent().unwrap();
+        gate.flow.record_sent().unwrap();
+        let carried = ProviderOutput::LookCarried {
+            request: turn,
+            session: 1,
+            look: 1,
+        };
+        let now = monotonic_us();
+        assert!(
+            !gate
+                .send_or_discard(&engine, now, &carried, |event| worker
+                    .data
+                    .send_with(event, || now))
+                .unwrap()
+        );
+        let mut pending = Some(carried);
+        // Room sound: a newer line's owner, installed before credit comes.
+        let at = MonoTime::from_micros(now);
+        let until = MonoTime::from_micros(now + 100_000);
+        owner
+            .set_capture(at, CaptureState::RetainingUntil(until))
+            .unwrap();
+        owner
+            .set_admission(at, AdmissionState::OpenUntil(until))
+            .unwrap();
+        let newer = owner.admit(at, AdmittedInput::NewTurn).unwrap().turn();
+        gate.install(now, owner.snapshot(at).unwrap(), &mut engine)
+            .unwrap();
+        assert!(newer > turn && turn <= gate.retired_through);
+        // As the output loop judges what it holds.
+        if pending
+            .as_ref()
+            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
+        {
+            pending = None;
+        }
+        let pending = pending.expect("a carried look's end is kept");
+        gate.flow.grant(3).unwrap();
+        assert!(
+            gate.send_or_discard(&engine, now, &pending, |event| worker
+                .data
+                .send_with(event, || now))
+                .unwrap()
+        );
+        assert!(matches!(
+            parent.data.receive_with::<ProviderOutput>(|| now).unwrap(),
+            Some(ProviderOutput::LookCarried { request, look: 1, .. }) if request == turn
+        ));
+        // Any other output of the retired line held so is dropped.
+        assert!(!keeps_pending(
+            &ProviderOutput::TurnComplete {
+                request: turn,
+                idle: true,
+            },
+            gate.retired_through
+        ));
+    }
+
     /// The same 600 ms stall of the whole board (#7224): the second worker
     /// stalled with the controller, so when it wakes the coordinator's gap
     /// snapshot is already queued and the line sent just before the stall
@@ -27840,6 +27963,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -28991,6 +29115,7 @@ mod tests {
             look: false,
             search: false,
             quoted,
+            look_of: None,
         };
         for scopes_context in [false, true] {
             let mut thread = crate::thread::Thread::new();
@@ -29036,6 +29161,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
