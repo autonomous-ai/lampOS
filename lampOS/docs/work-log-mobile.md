@@ -4,6 +4,21 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 14:54 +07: #9807's app part ready, ecm-sds-mobile #496
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- The PM approved items 1 to 3 at 14:48, with the busy words as I wrote
+  them, and revised Done when: the lamp's page within a minute, straight
+  away when the walk is done and by Continue otherwise.
+- Item 3 (`57c94450`): `not-quiet` reads "Lamp was busy, so it didn't
+  update. It'll try again soon." for Auto update on and lamps without
+  `auto`; Auto update off keeps "Update ready, waiting for Update now".
+  `autoReadySays` removed.
+- #496 out of draft at `57c94450`. Analyze at baseline; 278 update and
+  setup-update tests pass; device tests only `main`'s 10. Next: a merge,
+  a TestFlight build, then the PM's booked lamp check.
+
 ## 2026-12-08 14:48 +07: #9807 taken; app PR #496 (Continue out of "Getting ready…", no wait after a walk)
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
