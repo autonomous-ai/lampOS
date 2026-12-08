@@ -38,7 +38,7 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=lamp-phonon
 NoNewPrivileges=yes
-# The model and voices it fetched and checked; a reset wipes them.
+# The model and voices it fetched and checked; a reset keeps them (no person's data).
 StateDirectory=lampos-phonon
 StateDirectoryMode=0700
 # The socket's folder: only root (the voice) and this user reach it.
