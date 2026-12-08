@@ -1,0 +1,99 @@
+name: lampOS Mirror
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/mirror/**'
+      - 'lampOS/lamp-school/src/lamp/**'
+      - '.github/workflows/lampos-mirror.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/mirror/**'
+      - 'lampOS/lamp-school/src/lamp/**'
+      - '.github/workflows/lampos-mirror.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-mirror-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  mirror:
+    name: Mirror build, unit and browser tests (local fake bridge)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: lampOS/dev/mirror
+    env:
+      CI: 'true'
+      NODE_OPTIONS: '--v8-pool-size=2'
+      UV_THREADPOOL_SIZE: '2'
+      GOMAXPROCS: '2'
+      PYTHONNOUSERSITE: '1'
+      PYTHONPATH: ''
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: lampOS/dev/mirror/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies and the local fake bridge
+        run: |
+          npm ci --no-audit --no-fund
+          npm run fake:setup
+          npx --no-install playwright install --with-deps chromium
+      - name: Typecheck and build Mirror (including lamp-school imports)
+        run: npm run build
+      - name: Unit tests
+        # Same glob as npm test; Node's reporter options must precede it.
+        run: node --test --test-concurrency=1 --test-timeout=60000 --test-reporter=junit --test-reporter-destination=unit.xml "tests/unit/*.test.ts"
+      - name: Browser specifications against local fake bridges
+        env:
+          MIRROR_SHOTS: ${{ runner.temp }}/mirror-shots
+        run: npm run test:e2e
+      - name: Require every suite, without skipped cases
+        if: ${{ !cancelled() }}
+        run: |
+          python - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          # Floors from the existing suites: losing a file or cases must not make CI green.
+          reports = {
+              'unit.xml': {'address.test.ts': 4, 'fresh.test.ts': 13, 'link.test.ts': 22, 'listen.test.ts': 11},
+              'test-results/browser.xml': {'bandwidth.spec.ts': 3, 'mirror.spec.ts': 2, 'review.spec.ts': 14, 'switch.spec.ts': 4},
+          }
+          for report, required in reports.items():
+              cases = list(ET.parse(report).iter('testcase'))
+              assert cases, f'{report}: no test cases'
+              assert not any(c.find(tag) is not None for c in cases for tag in ('skipped', 'failure', 'error')), f'{report}: skipped or failed cases'
+              counts = Counter(Path(c.get('file') or c.get('classname', '')).name for c in cases)
+              for suite, minimum in required.items():
+                  assert counts[suite] >= minimum, f'{report}: {suite} ran {counts[suite]}, expected at least {minimum}'
+              print(f'{report}: {len(cases)} cases, all required suites ran without skips')
+          PY
+      - name: Preserve reports and browser failure evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirror-test-results
+          retention-days: 7
+          path: |
+            lampOS/dev/mirror/unit.xml
+            lampOS/dev/mirror/test-results/
+            ${{ runner.temp }}/mirror-shots/

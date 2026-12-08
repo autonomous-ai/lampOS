@@ -195,6 +195,24 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   degrees, the page says disconnected when the bridge is killed, greys the topics, and recovers when it restarts.
   Screenshots: `~/lamp-tools/lamp-sdk/viewer-shots/` (MIRROR_SHOTS overrides).
 
+## Continuous integration
+
+`.github/workflows/lampos-mirror.yml` runs on Mirror changes, its imported
+`lamp-school/src/lamp/` modules, and the workflow itself, for pull requests and
+pushes to `lamp-voice` (also manually). Ubuntu 24.04 uses Node 24, Python 3.12,
+`npm ci`, `npm run fake:setup`, and `npx --no-install playwright install --with-deps chromium`.
+`npm run build` typechecks and rebuilds the page before the Node unit suite
+(`tests/unit/*.test.ts`, as in `npm test`) and `npm run test:e2e`.
+Only the local fake bridges run; the committed model asset is used without running `npm run model`.
+
+With `CI=true`, Playwright uses its pinned headless Chromium, refuses `test.only`
+and an already-running server, and has a ten-minute total deadline, one worker and no retries.
+In CI, unit tests use one process at a time and a 60-second timeout per file. JUnit checks require
+at least the current case count in every unit/browser file (50 unit and 23 browser cases),
+and reject skips and failures; intentional suite reductions must update those floors in review.
+Reports, screenshots and browser failure evidence are kept for seven days. CI writes screenshots
+to `MIRROR_SHOTS` under the runner temporary directory and has only read permission on the repository.
+
 ## Not verified, and what to do next, in order
 
 1. **With the real lamp-bridge** (`~/code/lampos-kit-bridge`, branch `first/kit-bridge`): seen working on a lamp
