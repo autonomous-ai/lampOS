@@ -111,6 +111,15 @@ async fn server(
 
 #[tokio::test]
 async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
+    check_selected_chat_clocks(false).await;
+}
+
+#[tokio::test]
+async fn end_only_stage_clocks_belong_only_to_the_answered_chat() {
+    check_selected_chat_clocks(true).await;
+}
+
+async fn check_selected_chat_clocks(at_end: bool) {
     let question = "What is two plus two?";
     for (enabled, early, retry, posts) in [
         (false, None, false, 1),
@@ -122,9 +131,11 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
         let (url, serving) = server(posts, REPLY, None, false).await;
         let gate = Arc::new(FinishGate::default());
         let read_text = Arc::new(Notify::new());
+        let (send, receive) = mpsc::unbounded_channel();
         let service = Arc::new(Local {
             script: Script {
                 heard: Mutex::new([Ok(question.to_owned())].into()),
+                live_early: Mutex::new(at_end.then_some(receive)),
                 early: Mutex::new(
                     [early
                         .map(|s| vec![net::Early::Words(s.to_owned())])
@@ -148,9 +159,18 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
         .announcing(false)
         .preparing(early.is_some())
         .measuring_provider_stages(enabled);
+        if at_end {
+            engine = engine
+                .taking_simple_calls()
+                .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)));
+        }
         engine.submit(start(1));
         engine.submit(audio(1, 1));
+        let decision = monotonic_us();
         engine.submit(end(1));
+        if at_end && let Some(words) = early {
+            send.send(net::Early::EndWords(words.to_owned())).unwrap();
+        }
         let test = async {
             if early.is_some() {
                 read_text.notified().await;
@@ -172,6 +192,15 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
             assert_eq!(*service.script.spoken.lock().unwrap(), vec!["Four."]);
             let clocks = stages.unwrap();
             assert_eq!(clocks.is_some(), enabled);
+            if at_end {
+                println!(
+                    "END_CLOCK_SAMPLE {}",
+                    json!({
+                        "enabled": enabled, "offered": early.is_some(), "exact": early == Some(question),
+                        "retry": retry, "decision": decision, "observed": monotonic_us(), "clocks": clocks
+                    })
+                );
+            }
             if let Some(c) = clocks {
                 let final_us = c.stt_final_ready_us.unwrap();
                 if retry {

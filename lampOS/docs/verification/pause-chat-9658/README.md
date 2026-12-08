@@ -60,3 +60,18 @@ python3.12 "$D/report.py" --logs "$WORK/field.log" "$WORK/local.log" "$WORK/fiel
 ```
 
 The checked-in [speech events](speech.jsonl) and [chat streams](replies.jsonl) are synthetic. To collect new speech events use `capture_speech.py FIXTURE_DIR WAV_DIR VOSK_MODEL_DIR` with NumPy and Vosk installed locally. The [fixture directory](https://github.com/autonomous-ai/lampOS/tree/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658) contains the reference PCM hashes, VAD and regeneration helper. The general English model is `vosk-model-small-en-us-0.15`, archive SHA-256 `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`. The [frozen chat setup](https://github.com/autonomous-ai/lampOS/blob/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658/capture_chat_clock.py) pins the local model and character. Recognition and model generation are host validation tools.
+
+## End-only preparation with Friday’s provider clocks
+
+This host tree combines the two exact reviewed heads, #9918 `54ce6e759` and #9914 `bbc7b4b99`. Git merged them without conflicts (tree `703f506ee2a90f1b84b0475b864bd2b94b1ad4a4` before adding test controls). The Nova transport’s 54 native tests passed on the combined tree.
+
+The additional engine control uses the fixed simple-call prompt and submits End before delivering the native End-only interim event from a fixture. The engine uses the production HTTP client over loopback. The test holds finalization until the private chat has received its text, then supplies either matching or corrected words. Ordinary finalization, disabled clocks and a retried selected request run alongside those two cases. Every case speaks the same answer.
+
+The archive’s clock reader received each engine sample with its actual decision-call and observation timestamps, a fixture session/request envelope and an answered-room ledger with synthetic identities. On the matched request, the selected text arrived before finalization and all post-final chat waits were zero. On correction, the selected POST followed finalization and its non-overlapping intervals reconciled to the final-to-text wait. A retry retained the STT mark and two-post count, while the disabled case had no clock map. All six stage-clock controls and all five reader outcomes passed on the initial sampled run and five repeats. These checks exercise selection and reporting on host loopback. The build, service timing and room result on Friday still need verification. [One numeric sample](end-clock-sample.jsonl)
+
+From the composed Cargo workspace, set READER to `analysis/clocks/read_clocks.py` from the [sealed analysis archive](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7534459218).
+
+```sh
+cargo test --locked --offline -j 1 -p lamp-voice --lib stage_clocks -- --test-threads=1 --nocapture > sample.log 2>&1
+python3.12 -I docs/verification/pause-chat-9658/check_end_clock_samples.py "$READER" sample.log
+```
