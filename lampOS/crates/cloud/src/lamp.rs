@@ -968,7 +968,16 @@ impl Lamp for Real {
     }
 
     fn skills(&self) -> Option<crate::skills::Places> {
-        self.skills.clone()
+        let mut places = self.skills.clone()?;
+        // The parts this lamp lacks, read as lamp-skills reads them (#9668).
+        if std::env::var(lamp_skills::NEEDS_ENVIRONMENT).is_ok_and(|value| value == "on")
+            && let Some(health) = self
+                .latest(lamp_msgs::Health::TOPIC)
+                .and_then(|message| message.parse::<lamp_msgs::Health>().ok())
+        {
+            places.lacked = lamp_skills::parts_lacked(&health);
+        }
+        Some(places)
     }
 
     fn changes(&self) -> Option<std::sync::Arc<crate::settings::Changes>> {
