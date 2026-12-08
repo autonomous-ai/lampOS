@@ -15,10 +15,13 @@ case $cmd in
     [[ $body == '# ee9784-ab '* ]] && { t=${body%%$'\n'*}; t=${t#\# ee9784-ab }; printf '%s\n' "$body" >"$W/ab-${t// /-}.sh"; }
     case $body in
       '# ee9784-ab pre'*) [[ -e $W/pre-bad ]] && echo "PRE-BAD /var/lib/ee9784-ab is there"; echo AB-PRE-DONE ;;
-      '# ee9784-ab read'*) arm=$(cat "$W/arm" 2>/dev/null)   # the #9820-only config: lamp-body, one key
+      '# ee9784-ab read'*) arm=$(cat "$W/arm" 2>/dev/null)   # #9820's lamp-body + the reminder policy on the installed skills, policy, voice
         if [[ $arm == B ]]; then sha=$(cat "$W/ab-sha"); [[ -e $W/b-exe-mismatch ]] && sha=$(printf 'd%.0s' {1..64}); v=on
         else sha=$(printf '9%.0s' {1..64}); [[ -e $W/unstaged && -e $W/ab-putback-fail ]] && sha=$(printf '8%.0s' {1..64}); v=unset; fi
-        echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo AB-READ ;;
+        ask=LAMP_SKILLS_ASK=skip w=LAMP_REMINDER_WAITS_FOR_POLICY=unset; [[ $arm == B ]] && ask=LAMP_SKILLS_ASK=policy w=LAMP_REMINDER_WAITS_FOR_POLICY=on
+        sp=LAMP_SCHEDULE_SPEAK=skill; [[ -e $W/no-schedule-speak ]] && sp=LAMP_SCHEDULE_SPEAK=unset
+        echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo "lamp-skills active $(printf '7%.0s' {1..64}) $ask $w"
+        echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"; echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
         [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; echo STAGED-OK ;;
       '# ee9784-ab arm '*) a=${body#\# ee9784-ab arm }; echo "${a:0:1}" >"$W/arm"; echo ARM-OK ;;

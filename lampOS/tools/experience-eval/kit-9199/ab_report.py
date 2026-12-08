@@ -6,8 +6,10 @@
 
 Per arm: bad moments known/unknown per row (bad_moments.score of each block, summed), per scene answered counts, the
 Implicit block (wakes, turns, stray turns, cut_ins, yields), first answer audio p50/p90 (the journal's "first answer
-audio N ms") and the A/C/E play-end -> speaker latency p50/p90, and the perk-up: lamp-name's heard-its-name line to
-lamp-body's "gesture called" (the Lead 8 Dec: #9820 can hold the reflex up to 1 s). Then
+audio N ms") and the A/C/E play-end -> speaker latency p50/p90, the perk-up (First, #7570 16:49): the call's start (an
+accepted wake's time less its began_ms_ago) to lamp-body's first "gesture called", body turns without a line (stray
+turns; B's not-turned), B's held-for-the-line ms (#9820 c80b650f4f), self-started skill runs (the Policy's moment
+decisions, each skill say's outcome), each arm's lamp-body exe sha (arms.txt) and the installed build. Then
 bad_moments.compare(A blocks, B blocks), paired by pair number; with B at zero events it gives ratio_at_least.
 Exit 0 when every pair has both arms on one build, else 2 (the report is still printed).
 """
@@ -32,22 +34,70 @@ IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields")
 
 # #9820 c80b650f4f: with LAMP_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.
 HELD = re.compile(r"lamp-body: a name hearing taken as a call (\d+) ms after it")
+BEGAN = re.compile(r"began_ms_ago=(\d+)")
 
 
 def perk_ups(events):
-    """Seconds each call was held before the body took it (#9820's line), else from each wake to the first unused
-    'gesture called' within PERK_CAP_S after it. With neither line, none: the body takes a call at once by code."""
-    held = [int(m[1]) / 1000 for e in events for m in [HELD.search(e[2])] if m]
-    if held:
-        return held
+    """Seconds from each call's start (an accepted wake's time less its began_ms_ago) to lamp-body's first
+    'gesture called' (the first body move, bus_out.rs tell_told) within PERK_CAP_S after the wake (First, #7570)."""
     called = sorted(e[0] for e in events if score.RX["body_called"].search(e[2]))
     out = []
-    for w in sorted(e[0] for e in events if score.RX["wake"].search(e[2])):
+    for e in sorted(e for e in events if score.RX["wake"].search(e[2])):
+        w, began = e[0], BEGAN.search(e[2])
         hit = next((t for t in called if 0 <= t - w <= PERK_CAP_S), None)
         if hit is not None:
             called.remove(hit)
-            out.append(round(hit - w, 3))
+            out.append(round(hit - (w - int(began[1]) / 1000 if began else w), 3))
     return out
+
+
+# Self-started skill runs (First, #7570 16:49): the Policy's moment decisions on what the lamp starts itself (B asks it:
+# LAMP_SKILLS_ASK=policy) and each skill say's outcome from the voice (both arms), as journal_counts keeps them.
+MOMENT = re.compile(r"lamp-policy: moment decision .*? act=(\w+) choice=(\w+) .*?(?: after (\d+) alike)?$")
+SAY = re.compile(r"lamp-skills: skill:[^:]+: say: (\w+)")
+
+
+def skill_runs(events):
+    """{'policy <act> <choice>': n (folded alike lines counted), 'say <outcome>': n}."""
+    out = {}
+    for e in events:
+        m, s = MOMENT.search(e[2]), SAY.search(e[2])
+        if m:
+            k = f"policy {m[1]} {m[2]}"
+            out[k] = out.get(k, 0) + 1 + int(m[3] or 0)
+        elif s:
+            k = f"say {s[1]}"
+            out[k] = out.get(k, 0) + 1
+    return out
+
+
+def arm_exes(folder):
+    """{arm: sorted lamp-body exe sha12s} from row-9784.sh's arms.txt beside the blocks folder (its readbacks)."""
+    out, arm = {"A": set(), "B": set()}, None
+    try:
+        with open(os.path.join(folder, "..", "arms.txt")) as f:
+            for line in f:
+                h = re.match(r"\S+ arm ([AB])\b", line)
+                if h:
+                    arm = h[1]
+                elif arm and line.startswith("lamp-body "):
+                    out[arm].add(line.split()[2][:12])
+    except OSError:
+        pass
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def installed_build(folder):
+    try:
+        with open(os.path.join(folder, "..", "state-before.txt")) as f:
+            return next((l.strip() for l in f if l.startswith("build ")), "build unread")
+    except OSError:
+        return "build unread (no state-before.txt)"
+
+
+def held_ms(events):
+    """B only (#9820 c80b650f4f): the ms each hearing was held for the voice's line before the body took it."""
+    return [int(m[1]) for e in events for m in [HELD.search(e[2])] if m]
 
 
 def blocks(folder):
@@ -61,7 +111,7 @@ def blocks(folder):
 
 def arm_summary(items):
     out = {"blocks": [], "rows": {}, "scenes": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
-           "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "wakes": 0}
+           "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {}}
     for _, label, result, events in items:
         out["blocks"].append(label)
         for name, row in result["bad_moments"]["rows"].items():
@@ -79,8 +129,11 @@ def arm_summary(items):
         out["ace_latency_s"] += [l["latency_s"] for l in result.get("lines", [])
                                  if l.get("scene") in ("A", "C", "E") and l.get("latency_s") is not None]
         out["perk_up_s"] += perk_ups(events)
+        out["held_ms"] += held_ms(events)
+        for k, v in skill_runs(events).items():
+            out["skills"][k] = out["skills"].get(k, 0) + v
         out["wakes"] += sum(1 for e in events if score.RX["wake"].search(e[2]))
-    for k in ("first_audio_ms", "ace_latency_s", "perk_up_s"):
+    for k in ("first_audio_ms", "ace_latency_s", "perk_up_s", "held_ms"):
         xs = out.pop(k)
         out[k] = {"n": len(xs), "p50": pct(xs, .5), "p90": pct(xs, .9)}
     return out
@@ -104,12 +157,16 @@ def report(folder):
            "A": arm_summary([arms["A"][p] for p in pairs]), "B": arm_summary([arms["B"][p] for p in pairs])}
     out["compare"] = bad_moments.compare([arms["A"][p][2]["bad_moments"] for p in pairs],
                                          [arms["B"][p][2]["bad_moments"] for p in pairs])
+    out["installed"] = installed_build(folder)
+    for arm, shas in arm_exes(folder).items():
+        out[arm]["body_exe"] = shas
     out["ok"] = bool(pairs) and not single and len(builds) == 1
     return out
 
 
 def text(r):
-    lines = [f"AB pairs {r['pairs']} (unpaired {r['unpaired_blocks'] or 'none'}), build(s) {', '.join(r['builds']) or 'none'}"]
+    lines = [f"AB pairs {r['pairs']} (unpaired {r['unpaired_blocks'] or 'none'}), build(s) {', '.join(r['builds']) or 'none'};"
+             f" installed: {r.get('installed', 'build unread')} (B's lamp-body is #9820 on lamp-voice @5b1b06abb3)"]
     for arm in ("A", "B"):
         a = r[arm]
         lines.append(f"arm {arm} blocks {' '.join(a['blocks']) or 'none'}")
@@ -120,13 +177,13 @@ def text(r):
         f, l, p = a["first_audio_ms"], a["ace_latency_s"], a["perk_up_s"]
         lines.append(f"  first answer audio p50 {f['p50']} ms, p90 {f['p90']} ms (n={f['n']});"
                      f" A/C/E play end -> speaker p50 {l['p50']} s, p90 {l['p90']} s (n={l['n']})")
-        if p["n"]:
-            lines.append(f"  perk-up (hearing held for its line, or heard its name -> gesture called) p50 {p['p50']} s, p90 {p['p90']} s"
-                         f" (n={p['n']} of {a['wakes']} wakes)")
-        else:
-            # Stable lamp-body writes no line when it takes a call, and holds none (Sixth's HOLD, #9784).
-            lines.append(f"  perk-up: no hold line, so taken at once by code (lamp-body name_in::turned, no switch);"
-                         f" {a['wakes']} wakes, not-turned lines {a['implicit']['not_turned']}")
+        h = a["held_ms"]
+        lines.append(f"  perk-up (call start -> first body move, 'gesture called') p50 {p['p50']} s, p90 {p['p90']} s"
+                     f" (n={p['n']} of {a['wakes']} wakes)")
+        lines.append(f"  body turns without a line: stray turns {a['implicit']['stray_turns']}, not turned (B's hold let go)"
+                     f" {a['implicit']['not_turned']}; held for the line p50 {h['p50']} ms, p90 {h['p90']} ms (n={h['n']})")
+        lines.append("  self-started skill runs: " + (", ".join(f"{k} {v}" for k, v in sorted(a["skills"].items())) or "none"))
+        lines.append(f"  lamp-body exe {', '.join(a.get('body_exe') or []) or 'unread'}")
     c = r["compare"]
     extra = "".join(f", {k} {c[k]:.3g}" for k in ("ratio_at_least", "hours_for_hundredfold") if k in c)
     lines.append(f"compare (A baseline, B new): status {c['status']}, reason {c['reason']}, ratio {c['ratio']}, "

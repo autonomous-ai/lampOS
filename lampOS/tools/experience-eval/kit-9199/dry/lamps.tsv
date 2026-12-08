@@ -2,5 +2,6 @@
 # name	lamp	host	speaker	mac	engine	note
 Kai	lamp-52e6	lamp-52e6.local	-	-	openclaw	dry
 Zed	lamp-0001	lamp-0001.local	-	-	hermes	dry
-Finn	lamp-b028	lamp-b028.local	finn	macbookpro@x	hermes	dry
+Finn	lamp-b028	lamp-b028.local	finn	macbookpro@finn-dry	hermes	dry
 Jade	lamp-361f	lamp-361f.local	jade	macbookpro@jade-dry	hermes	dry
+Nomac	lamp-0002	lamp-0002.local	nomac	macbookpro@x	hermes	dry: a speaker with no <speaker>-mac file

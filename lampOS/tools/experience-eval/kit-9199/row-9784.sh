@@ -38,17 +38,23 @@
 set -u
 NAME=row-9784 ISSUE=9784 HOLDER=seventh MACVOL=70
 KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, out-*, posts.txt: never in a repo
-LOCK_SHA=a55b878c0665
+LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + KEEP in run mode
 # ---- AB=1's arm B, pinned (this file is in the kit sha: an edit is a new kit and a new YES). One line a unit:
 #   "<unit> <sha256 of the unit's binary in the artifact, or - for the installed one> [KEY=value ...]"
-# each KEY=value an Environment= line in the unit's /run drop-in. Wed 9 Dec: #9820 only (the Lead 8 Dec 16:30); a
-# lamp-voice line waits for First's answer. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
+# each KEY=value an Environment= line in the unit's /run drop-in. Night of 8 Dec (First, #7570 16:49): #9820's lamp-body,
+# and the reminder waiting for the Policy on the installed lamp-skills, lamp-policy and lamp-voice (policy main.rs:541,
+# skills main.rs:140/1459, voice reminder_waits.rs:39), which needs LAMP_SKILLS_ASK=policy and LAMP_SCHEDULE_SPEAK=skill
+# (already in the product's lamp-voice.service: the ab-schedule-speak guard refuses a lamp without it, so B sets
+# nothing A lacks). No LAMP_HEARD_CALL_TAKES_NEXT_LINE: First's NO until #9697's run. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
 # run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
 AB_PR=9820 AB_HEAD=c80b650f4fa38fdae158f9b1d5b111efa8cf733c
 AB_RUN=48034266288 AB_ART_ID=16156952574
 ART_PIN=2ba13fc28d3310279c578c3c14c06a237a6c3d5aae089b4cd7387bfa4c5ed2e3
 AB_B=(
   "lamp-body aa4e6235c35e7be81b33bd70ea35d810ee7b61a15bbc4f8a7f121818cfca4f5b LAMP_BODY_CALL_NEEDS_LINE=on"
+  "lamp-skills - LAMP_SKILLS_ASK=policy LAMP_REMINDER_WAITS_FOR_POLICY=on"
+  "lamp-policy - LAMP_REMINDER_WAITS_FOR_POLICY=on"
+  "lamp-voice - LAMP_REMINDER_WAITS_FOR_POLICY=on LAMP_SCHEDULE_SPEAK=skill"
 )
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
 SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman
@@ -78,7 +84,7 @@ MODE=live; [[ -n ${PREFLIGHT_ONLY:-} ]] && MODE=preflight; [[ -n ${DRY:-}${STUB:
 . "$HERE/lamphost.sh"; lamp_from_table || exit 2
 HEX=${LAMP#lamp-}
 TURNF=${TURNF:-$HOME/lamp-rows/$HEX-next}
-LOCK=${LOCK_CMD:-$HOME/seventh-watch/lamp-lock.sh}
+LOCK=${LOCK_CMD:-$HOME/seventh-watch/lamp-lock-keep.sh}
 YESF=$KIT_HOME/KIT9784-YES-$HEX POSTS=$KIT_HOME/posts.txt
 RENEW_S=${RENEW_S:-240} RUN_CAP_MIN=${RUN_CAP_MIN:-90}
 PLAYAT=${PLAYAT_CMD:-$HOME/lamp-rows/v2/play-at.sh}
@@ -91,8 +97,8 @@ if [[ -n $AB ]]; then
     export DRY_KIT=$HERE   # the stub run.py scores with this kit's bad_moments
     [[ -n ${DRY_AB_SHA:-} ]] && for i in "${!AB_B[@]}"; do set -- ${AB_B[$i]}; [[ $2 == - ]] || { u=$1; shift 2; AB_B[$i]="$u $DRY_AB_SHA${*:+ $*}"; }; done
   fi
-  AB_UNITS=
-  for l in "${AB_B[@]}"; do set -- $l; AB_UNITS="$AB_UNITS $1"
+  AB_UNITS= AB_BIN_UNITS=
+  for l in "${AB_B[@]}"; do set -- $l; AB_UNITS="$AB_UNITS $1"; [[ $2 == - ]] || AB_BIN_UNITS="$AB_BIN_UNITS $1"
     [[ $1 =~ ^lamp-[a-z-]+$ && ( $2 == - || $2 =~ ^[0-9a-f]{64}$ ) ]] || { echo "REFUSED: AB_B line '$l': not '<unit> <sha256|-> [KEY=value ...]'"; exit 64; }
     shift 2; for k in "$@"; do [[ $k =~ ^[A-Z_][A-Z0-9_]*=[A-Za-z0-9._:/-]*$ ]] || { echo "REFUSED: AB_B '$l': '$k' is not KEY=value"; exit 64; }; done; done
   AB_UNITS=${AB_UNITS# }; [[ -n $AB_UNITS && ${#AB_B[@]} == $(tr ' ' '\n' <<<"$AB_UNITS" | sort -u | grep -c .) ]] || { echo "REFUSED: AB_B is empty or names a unit twice"; exit 64; }
@@ -168,7 +174,7 @@ EOF
 pre_sh() { local u; echo '# ee9784-ab pre'
   echo "test -e $SD && echo 'PRE-BAD $SD is there'; ls /run/systemd/system/*.service.d/$CONF 2>/dev/null | sed 's/^/PRE-BAD left: /'"
   echo "systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1 | grep -q -- ' --apply on' || echo 'PRE-BAD lamp-update has no --apply on'"
-  for u in $AB_UNITS; do echo "c=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${c#ExecStart=}; c=\${c%% *}; case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"PRE-BAD $u starts \$c\";; esac"; done
+  for u in $AB_BIN_UNITS; do echo "c=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${c#ExecStart=}; c=\${c%% *}; case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"PRE-BAD $u starts \$c\";; esac"; done
   echo 'echo AB-PRE-DONE'; }
 # read (read only): one line a unit, "<unit> <active> <sha256 of /proc/<MainPID>/exe> KEY=value|KEY=unset ..."
 read_sh() { local l u k; echo '# ee9784-ab read'
@@ -192,8 +198,8 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "tr '\\0' ' ' </proc/\$(systemctl show -p MainPID --value lamp-update)/cmdline 2>/dev/null | grep -q -- ' --apply off' || { echo 'STAGE-STOP the running lamp-update has no --apply off'; exit 3; }"
   for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2
     echo "x=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${x#ExecStart=}; c=\${c%% *}; b="
-    echo "case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"STAGE-STOP $u starts \$c\"; exit 3;; esac"
     if [[ $w != - ]]; then
+      echo "case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"STAGE-STOP $u starts \$c\"; exit 3;; esac"
       echo "install -d -m 0755 $SD/$u; cp -as \"\$(readlink -f \${c%/*})/.\" $SD/$u/; b=$SD/$u/$u"
       echo "test -L \$b || { echo \"STAGE-STOP \$b is not a link\"; exit 3; }; rm -f \$b; install -m 0755 /tmp/ee9784-$u \$b; rm -f /tmp/ee9784-$u"
       echo "echo \"$w  \$b\" | sha256sum -c --quiet || { echo 'STAGE-STOP the staged $u is not ${w:0:12}'; exit 3; }"; fi
@@ -266,6 +272,8 @@ if [[ -n $AB ]]; then
   x=$(pre_sh | q 'sudo -n bash -s' 2>&1); guard ab-lamp-files "$(tr '\n' ';' <<<"$x" | cut -c1-200)" "$([[ $x == *AB-PRE-DONE* && $x != *PRE-BAD* ]] && echo pass || echo REFUSE)"
   AB0=$(abread); n=0; for u in $AB_UNITS; do grep -qE "^$u active [0-9a-f]{64}( [A-Z_][A-Z0-9_]*=[^ ]*)*$" <<<"$AB0" && n=$((n + 1)); done
   guard ab-units "as found: $(tr '\n' ';' <<<"${AB0:-unread}")" "$([[ $n == "${#AB_B[@]}" ]] && echo pass || echo REFUSE)"
+  guard ab-schedule-speak "lamp-voice as found: $(grep -o 'LAMP_SCHEDULE_SPEAK=[^ ]*' <<<"$AB0" || echo unread)" \
+    "$(grep -q '^lamp-voice .* LAMP_SCHEDULE_SPEAK=skill\( \|$\)' <<<"$AB0" && echo pass || echo REFUSE)"
 fi
 guard empty-room "EMPTY_ROOM=${EMPTY_ROOM:-unset}, speaker $LSPEAKER: diagnostics $([[ -n ${EMPTY_ROOM:-} && $LSPEAKER == - ]] && echo run || echo skipped)" NOTE
 if [[ $MODE == preflight ]]; then
@@ -279,11 +287,15 @@ turn_clear() { local line rest
   line=$(sed -n 1p "$TURNF" 2>/dev/null); [[ ${line%%[ ;,]*} == "$NAME" ]] || { log "turn: line 1 '${line:-empty}' is not ours: left as is"; return 0; }
   rest=; [[ $line == *"; then "* ]] && rest=${line#*; then }
   { printf '%s\n' "$rest" | grep .; tail -n +2 "$TURNF"; } >"$TURNF.ee9784"; mv "$TURNF.ee9784" "$TURNF"; log "turn: line 1 cleared (left: ${rest:-nothing})"; }
+# A put-back STOP: line 1 says so (ours replaced; a builder's line kept below it), so no row starts before a look.
+turn_stop() { local line; line=$(sed -n 1p "$TURNF" 2>/dev/null)
+  { echo "PUTBACK-STOP $NAME: look at the lamp"; [[ ${line%%[ ;,]*} == "$NAME" ]] || printf '%s\n' "$line" | grep .; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.ee9784"
+  mv "$TURNF.ee9784" "$TURNF"; log "turn: line 1 PUTBACK-STOP $NAME"; }
 if [[ $TURN == write ]]; then
   { echo "$NAME (seventh) $LNAME: $WHAT"; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.ee9784" && mv "$TURNF.ee9784" "$TURNF"; log "turn: line 1 written"; fi
 "$LOCK" "$LAMP" try "$HOLDER" "$SESSION" "$WHAT" >>"$OUT/log.txt" 2>&1 || { turn_clear; echo "RESULT: REFUSED $NAME on $LAMP: the lock was not taken; out $OUT"; exit 2; }
 log "lock taken: $HOLDER $SESSION"
-RES= PY= RENEWER= STOPREQ= STAGED= AB_PB=
+RES= PY= RENEWER= STOPREQ= STAGED= AB_PB= PBSTOP=
 stop_py() { [[ -n $PY ]] && kill -0 "$PY" 2>/dev/null && { pkill -TERM -P "$PY"; kill -TERM "$PY"; }; return 0; }
 finish() { local pb= x
   trap - EXIT INT TERM
@@ -298,9 +310,13 @@ finish() { local pb= x
   diff "$OUT/state-before.txt" "$OUT/state-after.txt" >"$OUT/state-diff.txt" || pb="$pb; not as found: $(grep '^[<>]' "$OUT/state-diff.txt" | head -n 4 | tr '\n' ' ')"
   [[ -e $OUT/lock-lost ]] && RES="STOPPED: the lock was lost mid-run ($(cat "$OUT/lock-lost")); ${RES:-}"
   if [[ -n $pb ]]; then RES="STOPPED: put-back not OK, look at the lamp before any other row, lock KEPT:${pb#;}; ${RES:-no verdict}"
+    # lamp-lock-keep.sh's convention (Sixth 17:53): a reason in $LAMP_LOCK_KEEP when run under its run mode; the lease
+    # lapses 600 s after the last renew either way, so the real hold is the -next line 1 (kept by turn_stop below).
+    [[ -n ${LAMP_LOCK_KEEP:-} ]] && echo "$NAME put-back STOP on $LAMP:${pb#;}" | cut -c1-200 >"$LAMP_LOCK_KEEP"
+    PBSTOP=1
   else RES="${RES:-VOID: ended with no verdict}; put-back OK (${STAGED:+AB drop-ins + stage off, $AB_UNITS exe/values as found, }restore, test-made 0, build/exe/run files/speaker/mute = as found)"
     "$LOCK" "$LAMP" release "$HOLDER" "$SESSION" >>"$OUT/log.txt" 2>&1 && log "lock released" || RES="$RES; lock release FAILED"; fi
-  turn_clear
+  if [[ -n $PBSTOP ]]; then turn_stop; else turn_clear; fi
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
 macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }

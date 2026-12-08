@@ -31,6 +31,17 @@ PRODUCT = [
     ("lamp-body", "lamp-body: step 812 gesture called", "lamp-body: gesture called"),
     ("lamp-body", "lamp-body: a name hearing with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)",
      "lamp-body: a name hearing with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"),
+    # name_in.rs line_said (#9820 c80b650f4f): the B arm's perk-up delay must survive sanitize with its ms.
+    ("lamp-body", "lamp-body: a name hearing taken as a call 420 ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)",
+     "lamp-body: a name hearing taken as a call 420 ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)"),
+    # The perk-up's call start (First, #7570): the wake keeps began_ms_ago, not its score.
+    ("lamp-name", "lamp-name: heard its name: score=0.950 began_ms_ago=300",
+     "lamp-name: accepted-wake counts-only began_ms_ago=300"),
+    # Self-started skill runs (policy.rs:429; skills main.rs:2785): closed words and numbers; the skill and why dropped.
+    ("lamp-policy", "lamp-policy: moment decision ask=42 about=moment act=reminder choice=wait hold=talking by=rule "
+     "shadow=false after 3 alike", "lamp-policy: moment decision ask=42 about=moment act=reminder choice=wait "
+     "hold=talking by=rule shadow=false after 3 alike"),
+    ("lamp-skills", "lamp-skills: skill:stretch: say: dropped (the asker stopped)", "lamp-skills: skill:-: say: dropped"),
 ]
 
 

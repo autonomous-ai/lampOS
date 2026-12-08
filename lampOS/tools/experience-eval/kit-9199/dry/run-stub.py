@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, os.environ["DRY_KIT"])
 import bad_moments  # noqa: E402
+import journal_counts  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--label")
@@ -41,14 +42,37 @@ result = {"mode": "played", "build": "18407", "label": args.label, "switches": a
 result["bad_moments"] = bad_moments.score(result)
 with open(base + ".json", "w") as f:
     json.dump(result, f)
-t, lag, boot = time.time(), 0.4, "boot-" + "0" * 32
+t = time.time()
+# Every line through run.py's own filter, as the lamp's journal JSON (Sixth's 17:50 HOLD: a kept-looking line written
+# straight into .journal bypassed sanitize). A call began 300 ms before its wake line; the body's first move (stable's
+# "step N gesture called") 0.2 s after the wake in A, 0.6 s in B (held 400 ms for the line, #9820).
+body = 0.2 if arm == "A" else 0.6
+
+
+def kept(unit, at, message):
+    line = journal_counts.sanitize(json.dumps({
+        "_SYSTEMD_UNIT": unit + ".service", "_PID": "2", "_BOOT_ID": "0" * 32,
+        "__REALTIME_TIMESTAMP": str(int(at * 1_000_000)), "MESSAGE": message}))
+    assert line, f"sanitize dropped {unit}: {message}"
+    return line if line.endswith("\n") else line + "\n"
+
+
 with open(base + ".journal", "w") as f:
     for i in range(3):
         w = t + 30 * i
-        f.write(f"{w:.6f} {boot} lamp-name[1]: lamp-name: accepted-wake counts-only\n")
-        if arm == "B":   # stable's lamp-body writes nothing when it takes a call; #9820 c80b650f4f says the ms held
-            f.write(f"{w + lag:.6f} {boot} lamp-body[2]: lamp-body: a name hearing taken as a call {int(lag * 1000)} ms "
-                    f"after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)\n")
-        f.write(f"{w + 3:.6f} {boot} lamp-voice[3]: lamp-voice second: request {i + 1} first answer audio "
+        f.write(kept("lamp-name", w, "lamp-name: heard its name: score=0.950 began_ms_ago=300"))
+        if arm == "B":
+            f.write(kept("lamp-body", w + 0.4, "lamp-body: a name hearing taken as a call 400 ms after it, on the "
+                                               "voice's line (LAMP_BODY_CALL_NEEDS_LINE)"))
+        f.write(kept("lamp-body", w + body, "lamp-body: step 812 gesture called"))
+        f.write(f"{w + 3:.6f} boot-{'0' * 32} lamp-voice[3]: lamp-voice second: request {i + 1} first answer audio "
                 f"{1500 + 100 * i} ms after the words were heard\n")
+    # Self-started skill runs: A (LAMP_SKILLS_ASK=skip) says a stretch over a talk; B asks the Policy, which holds it.
+    if arm == "A":
+        f.write(kept("lamp-skills", t + 95, "lamp-skills: skill:stretch: say: dropped (the asker stopped)"))
+    else:
+        f.write(kept("lamp-policy", t + 95, "lamp-policy: moment decision ask=7 about=addon act=unprompted choice=wait "
+                                             "hold=talking by=rule shadow=false"))
+        f.write(kept("lamp-policy", t + 99, "lamp-policy: moment decision ask=9 about=moment act=reminder choice=wait "
+                                             "hold=talking by=rule shadow=false after 2 alike"))
 print(f"written {base}.json")

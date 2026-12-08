@@ -27,22 +27,38 @@ One baseline night run on a team lamp: scenes A-E on the installed build, nothin
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
 Mac beside the lamp at volume 70; with `EMPTY_ROOM=1` also `diagnostics.py`'s blocks (no microphone).
 
-`AB=1` (for Wed 9 Dec) runs the interleaved A/B instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one
-`run.py` run each, on one lamp in one session. Arm A is the installed build as is; arm B adds the `AB_B` config at the
-top of `row-9784.sh` (pinned in the kit sha): one line a unit, `<unit> <artifact binary sha256 or -> [KEY=value ...]`.
-Today it is #9820 only: lamp-body from the PR's ARM64 artifact (`AB_RUN`, `AB_ART_ID`, zip digest `ART_PIN`, read with
-`gh api` and checked by sha) and `LAMP_BODY_CALL_NEEDS_LINE=on`. Staging (once): the dead-man (`systemd-run` timer
-running the put-back) first, lamp-update held at `--apply off`, the binary in `/var/lib/ee9784-ab` (a `cp -as` of its
-current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf` drop-in in or out, restarts the units and reads back
-`/proc/<pid>/exe` sha256 and the environ values (a mismatch is STOPPED). `ab_report.py` scores the blocks per arm (bad
-moments, scenes, Implicit, first audio, perk-up = heard its name -> gesture called; on the B arm the ms #9820 (c80b650f4f) journals each call held for its line; stable holds none, so A is "at once by code") and runs `bad_moments.compare`.
+`AB=1` (the night of 8 Dec on Finn, lamp-b028, installed stable 18533; the Lead 18:04) runs the interleaved A/B
+instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one `run.py` run each, on one lamp in one session.
+Arm A is the installed build as is; arm B adds the `AB_B` config at the top of `row-9784.sh` (pinned in the kit sha):
+one line a unit, `<unit> <artifact binary sha256 or -> [KEY=value ...]`. Per First (#7570, 16:49):
+- lamp-body from #9820's ARM64 artifact (head c80b650f4f, on lamp-voice @5b1b06abb3: if the installed build's lamp-body
+  has another base, B differs from A by more than #9820; the report prints both arms' lamp-body exe sha and the
+  installed build so that shows) with `LAMP_BODY_CALL_NEEDS_LINE=on`; `AB_RUN`, `AB_ART_ID`, zip digest `ART_PIN`,
+  read with `gh api` and checked by sha;
+- the reminder waiting for the Policy on the installed binaries: lamp-skills `LAMP_SKILLS_ASK=policy
+  LAMP_REMINDER_WAITS_FOR_POLICY=on`, lamp-policy and lamp-voice `LAMP_REMINDER_WAITS_FOR_POLICY=on`. It needs
+  `LAMP_SCHEDULE_SPEAK=skill`, already in the product's lamp-voice.service: the `ab-schedule-speak` guard refuses a lamp
+  whose lamp-voice runs without it, so B sets nothing A lacks;
+- no `LAMP_HEARD_CALL_TAKES_NEXT_LINE` (First: off until #9697's run).
+
+Staging (once): the dead-man (`systemd-run` timer running the put-back) first, lamp-update held at `--apply off`, the
+binary in `/var/lib/ee9784-ab` (a `cp -as` of its current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf`
+drop-in in or out of every `AB_B` unit, restarts them all (both arms) and reads back `/proc/<pid>/exe` sha256 and the
+environ values (a mismatch is STOPPED; `arms.txt` keeps each readback). `ab_report.py` scores the blocks per arm: bad
+moments (the main score), scenes, Implicit, first audio; the perk-up = the call's start (an accepted wake's time less
+its `began_ms_ago`, kept by `journal_counts.sanitize`) to lamp-body's first `step N gesture called` (stable writes it:
+bus_out.rs tell_told); body turns without a line (stray turns, B's not-turned); B's ms held for the line (#9820's
+"taken as a call N ms after it"); self-started skill runs (lamp-policy's `moment decision ... act= choice=` lines,
+folded alike ones counted, and each lamp-skills say's outcome: spoken, dropped, refused, ...); each arm's lamp-body exe
+sha and the installed build; then `bad_moments.compare`. The kit follows lamp-skills too. A night slot needs no
+`DAYTIME_OK`; `DAYTIME_OK=1` (by V2's YES) still allows a day slot.
 Kai is refused for AB (its memory would keep the scenes).
 
 ```
 LAMP=lamp-52e6 ./row-9784.sh sha                   # the kit's sha12: line 1 of V2's YES file
 LAMP=lamp-52e6 PREFLIGHT_ONLY=1 ./row-9784.sh      # every read and guard, nothing changed
 LAMP=lamp-52e6 [EMPTY_ROOM=1] ./row-9784.sh        # live, 22:00-07:00
-LAMP=lamp-361f AB=1 [PAIRS=2] ./row-9784.sh        # the interleaved A/B, same YES/turn/lock/night rules
+LAMP=lamp-b028 AB=1 [PAIRS=2] ./row-9784.sh        # the interleaved A/B on Finn, same YES/turn/lock/night rules
 ./dry-9784.sh                                      # stubs only (dry/): writes dry-9784.txt
 ```
 
@@ -50,7 +66,10 @@ Kept in `~/lamp-rows/seventh-9784/` (`KIT_HOME`), never in a repo: the frozen co
 sha12 covers every `.py`/`.sh` of the kit but the tests and the DRY's), V2's `KIT9784-YES-<hex>` (line 1 = the sha12),
 `posts.txt` (START/END lines) and `out-*` (log, results, state before/after). The turn line is
 `~/lamp-rows/<hex>-next` (written when empty, refused when another's, our line 1 cleared at the end); the lock is
-`~/seventh-watch/lamp-lock.sh` (try, renew, release; kept when the put-back fails). The put-back runs `lamp/restore.sh`
+`~/seventh-watch/lamp-lock-keep.sh` (pinned 4595f83830aa: lamp-lock.sh plus KEEP in run mode; try, renew,
+release; kept when the put-back fails). A put-back STOP writes its reason into `$LAMP_LOCK_KEEP` when set (run mode),
+and replaces our turn line 1 with `PUTBACK-STOP row-9784: look at the lamp` (a builder's line stays below it): a kept
+lock lapses 600 s after its last renew, so that line is the real hold. The put-back runs `lamp/restore.sh`
 again and diffs `lamp/state.sh` before and after (build, running exe sha256 of the six units, every file under
 `/run/systemd/system`, Speaker, live mute): any difference is STOPPED with the lock kept. Lamp-side scripts reach
 lamp-actions through `lamp/call.sh`, sent inline, so nothing is written on the lamp but `/run/lampos-eval`.

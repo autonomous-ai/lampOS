@@ -4,6 +4,7 @@ import re
 WAKE = re.compile(r"lamp-name: heard its name: score=(\d+\.\d{3}) began_ms_ago=(\d+)(?: rescued=(?:yes|no))?(?: after_speech_ms=\d+)?")
 REMINDER = re.compile(r"lamp-voice schedule-consumer: reminder id ([1-9]\d*) delivery ([1-9]\d*): (.+)")
 OFFER = re.compile(r"due, offered to the voice \(attempt ([1-9]\d*)(?:, late)?(?:, [1-9]\d* more as late in the same line)?(?:, said as a repeat)?\)")
+KEPT_WAKE = re.compile(r"lamp-name: accepted-wake counts-only(?: began_ms_ago=\d+)?")
 COMPLETIONS = {
     "said; its completion is kept, to be acknowledged",
     "said in one line with another late one; its completion is kept, to be acknowledged",
@@ -15,10 +16,11 @@ def canonical(unit, message):
     timing = reminder_timing.canonical(unit, message)
     if timing is not None:
         return timing
-    if unit == 'lamp-name' and WAKE.fullmatch(message):
-        # Preserve time and event identity, not acoustic features.
-        return 'lamp-name: accepted-wake counts-only'
-    if unit == 'lamp-name' and message == 'lamp-name: accepted-wake counts-only':
+    wake = WAKE.fullmatch(message) if unit == 'lamp-name' else None
+    if wake:
+        # Preserve time and event identity, not acoustic features; began_ms_ago dates the call's start (#9784 perk-up).
+        return f'lamp-name: accepted-wake counts-only began_ms_ago={int(wake[2])}'
+    if unit == 'lamp-name' and KEPT_WAKE.fullmatch(message):
         return message
     if unit != 'lamp-voice':
         return None
@@ -38,7 +40,7 @@ def false_wakes(events, start, end, uncertainty, *, complete):
     """Count accepted wake emissions inside a measured no-call block, including its tail."""
     count = boundary = 0
     for ts, unit, message in events:
-        if unit != 'lamp-name' or canonical(unit, message) != 'lamp-name: accepted-wake counts-only':
+        if unit != 'lamp-name' or not KEPT_WAKE.fullmatch(canonical(unit, message) or ''):
             continue
         if start + uncertainty < ts < end - uncertainty:
             count += 1

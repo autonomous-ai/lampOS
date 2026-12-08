@@ -12,7 +12,8 @@ VOICE = r'lamp-voice(?: second| provider)?: '
 # voice coordinator.rs "a yield's words came" / "a yield ended before its words came", second_provider/worker.rs
 # keep_heard "... words were played, ... before it was cut", second_provider.rs "it began over the lamp's answer",
 # name main.rs "passed over a hearing that began while the lamp spoke", body bus_out.rs tell_told "step N gesture
-# called" (the CALLED clip), body name_in.rs (#9820) "a name hearing with no line within 1000 ms: not turned".
+# called" (the CALLED clip), body name_in.rs (#9820) "a name hearing with no line within 1000 ms: not turned" and (c80b650f4f) "a name hearing
+# taken as a call N ms after it, on the voice's line".
 EVENTS = {
     'lamp-voice': [
         (re.compile(r"lamp-voice: a yield's words came(?:: \d+ words?, (?:held as a yield with no words|a stop phrase"
@@ -36,6 +37,19 @@ EVENTS = {
         (re.compile(r'lamp-body: (?:step \d+ )?gesture called'), lambda m: 'lamp-body: gesture called'),
         (re.compile(r'lamp-body: a name hearing with no line within (\d+) ms: not turned \(LAMP_BODY_CALL_NEEDS_LINE\)'),
          lambda m: f'lamp-body: a name hearing with no line within {int(m[1])} ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)'),
+        (re.compile(r"lamp-body: a name hearing taken as a call (\d+) ms after it, on the voice's line \(LAMP_BODY_CALL_NEEDS_LINE\)"),
+         lambda m: f"lamp-body: a name hearing taken as a call {int(m[1])} ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)"),
+    ],
+    # #9784 (First, #7570 16:49): self-started skill runs held or dropped, per arm. lamp-policy policy.rs:429 (closed
+    # words and numbers only, kept as is); lamp-skills main.rs:2785 + :6330 a skill's say outcome, the skill's name and
+    # the why dropped.
+    'lamp-policy': [
+        (re.compile(r'lamp-policy: moment decision ask=\d+ about=\w+ act=(?:news|reminder|unprompted|other) choice=\w+ '
+                    r'hold=\w+ by=(?:rule|model) shadow=(?:true|false)(?: after \d+ alike)?'), lambda m: m[0]),
+    ],
+    'lamp-skills': [
+        (re.compile(r"lamp-skills: skill:[\w.-]+: say: (?:([a-z_]+)(?: \(.*\))?|(the voice's say service was not reached).*)"),
+         lambda m: f"lamp-skills: skill:-: say: {m[1] or 'not_reached'}"),
     ],
 }
 
@@ -56,7 +70,7 @@ def sanitize(raw):
         try:
             item=json.loads(raw)
             service=item.get('_SYSTEMD_UNIT','')
-            if service not in {f'lamp-{part}.service' for part in ('voice','name','policy','actions','controls','schedule','body')}:
+            if service not in {f'lamp-{part}.service' for part in ('voice','name','policy','actions','controls','schedule','body','skills')}:
                 return None
             boot=item.get('_BOOT_ID'); pid=item.get('_PID'); stamp=item.get('__REALTIME_TIMESTAMP')
             if not (isinstance(stamp,str) and re.fullmatch('[0-9]+',stamp) and 10**14 <= int(stamp) < 10**17):

@@ -48,8 +48,9 @@ check another-turn 'has "GUARD turn: .* is another.s -> REFUSE"' 'has "RESULT: R
 world ours lamp-0001; printf '%s\n' "row-9784 (seventh) Zed; then fifth gate" "second line" >"$T"; kit lamp-0001
 check own-turn-cleared 'has "put-back OK"' '[[ $(sed -n 1p "$T") == "fifth gate" && $(sed -n 2p "$T") == "second line" ]]'
 
-world pbfail lamp-0001; touch "$W/putback-fail"; kit lamp-0001
+world pbfail lamp-0001; touch "$W/putback-fail"; : >"$TOP/pbfail/keep"; kit lamp-0001 LAMP_LOCK_KEEP="$TOP/pbfail/keep"
 check putback-fail-stopped 'has "RESULT: STOPPED: put-back not OK"' 'has "lock KEPT"' '! logs lock.log release' \
+  'grep -q "^row-9784 put-back STOP on lamp-0001: not as found" "$TOP/pbfail/keep"' '[[ $(sed -n 1p "$T") == "PUTBACK-STOP row-9784: look at the lamp" ]]' \
   '[[ -e $W/lock ]]' 'grep -q " END lamp-0001: STOPPED" "$H/posts.txt"' '[[ $(cat $W/macvol) == 35 ]]'
 
 world kai lamp-52e6; kit lamp-52e6
@@ -72,8 +73,8 @@ check remote-speaker-unreachable-refused 'has "GUARD mac-volume: jade.s Mac .* u
 world jadefail lamp-361f; touch "$W/play-fail"; kit lamp-361f
 check remote-play-fails-void 'has "VOID: run.py rc 5 (PLAY-FAIL"' 'has "put-back OK"' '! has "DONE: baseline scored"'
 
-world finn lamp-b028; kit lamp-b028
-check remote-speaker-no-mac-file-refused 'has "GUARD mac-volume: finn.s Mac (no .*finn-mac) at unread"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
+world nomac lamp-0002; kit lamp-0002
+check remote-speaker-no-mac-file-refused 'has "GUARD mac-volume: nomac.s Mac (no .*nomac-mac) at unread"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
 
 world day lamp-0001; DRY_HOUR=14 kit lamp-0001
 check daytime 'has "GUARD night: hour 14 .* -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
@@ -99,10 +100,20 @@ kab() { local l=$1; shift; kit "$l" AB=1 DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA=
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
-check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body exe/values as found"' \
+check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body lamp-skills lamp-policy lamp-voice exe/values as found"' \
   '[[ $(grep -o "arm [AB] readback" "$O/log.txt" | tr -d "\n") == "arm A readbackarm B readbackarm A readbackarm B readbackarm A readback" ]]' \
   '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 4 ]]' 'grep -q "arm A blocks A1 A2" "$O/ab-report.txt"' \
-  'grep -q "perk-up: no hold line, so taken at once by code" "$O/ab-report.txt"' 'grep -q "perk-up (hearing held for its line, or heard its name -> gesture called) p50 0.4 s" "$O/ab-report.txt"' \
+  '[[ $(grep -c "perk-up (call start -> first body move, .gesture called.) p50 0.5 s, p90 0.5 s (n=6 of 6 wakes)" "$O/ab-report.txt") == 1 ]]' \
+  'grep -q "perk-up (call start -> first body move, .gesture called.) p50 0.9 s, p90 0.9 s (n=6 of 6 wakes)" "$O/ab-report.txt"' \
+  'grep -q "held for the line p50 400.0 ms, p90 400.0 ms (n=6)" "$O/ab-report.txt"' 'grep -q "held for the line p50 None ms, p90 None ms (n=0)" "$O/ab-report.txt"' \
+  'grep -q "self-started skill runs: say dropped 2$" "$O/ab-report.txt"' 'grep -q "self-started skill runs: policy reminder wait 6, policy unprompted wait 2$" "$O/ab-report.txt"' \
+  'grep -q "lamp-body exe 999999999999$" "$O/ab-report.txt"' 'grep -q "lamp-body exe ${ABSHA:0:12}$" "$O/ab-report.txt"' 'grep -q "installed: build 18407" "$O/ab-report.txt"' \
+  'grep -q "lamp-skills active 7* LAMP_SKILLS_ASK=policy LAMP_REMINDER_WAITS_FOR_POLICY=on" "$O/arms.txt"' \
+  'grep -q "lamp-voice active f* LAMP_REMINDER_WAITS_FOR_POLICY=on LAMP_SCHEDULE_SPEAK=skill" "$O/arms.txt"' \
+  'grep -q "lamp-policy active d* LAMP_REMINDER_WAITS_FOR_POLICY=unset" "$O/arms.txt"' \
+  'grep -q "echo .Environment=LAMP_SKILLS_ASK=policy.; echo .Environment=LAMP_REMINDER_WAITS_FOR_POLICY=on.; } >/var/lib/ee9784-ab/dropins/lamp-skills.conf" "$W/stage-body.txt"' \
+  '! grep -q "STAGE-STOP lamp-skills starts\|STAGE-STOP lamp-voice starts" "$W/stage-body.txt"' 'grep -q "systemctl restart lamp-body lamp-skills lamp-policy lamp-voice" "$W/ab-arm-A.sh"' \
+  'grep -q "GUARD ab-schedule-speak: .* -> pass" "$O/log.txt"' \ \
   'grep -q "reason zero_events.*ratio_at_least" "$O/ab-report.txt"' 'grep -q "implicit: wakes 6, turns 6, stray_turns 0" "$O/ab-report.txt"' \
   'grep -q "first answer audio p50" "$O/ab-report.txt"' 'grep -q "scene A: answered 2/4" "$O/ab-report.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-body" | cut -d" " -f1) == "$ABSHA" ]]' \
@@ -118,7 +129,7 @@ check ab-dead-man-armed-first '[[ -n $dm && -n $first && $dm -lt $first ]]' 'gre
   'grep -q "staging: .*dead-man: active" "$O/log.txt"'
 
 check ab-lamp-scripts-parse '[[ $(ls "$W"/ab-*.sh | wc -l) -eq 6 ]]' 'for f in "$W"/ab-*.sh; do bash -n "$f" || exit 1; done' \
-  'bash -c "$(grep "^install -d -m 0755 /var/lib/ee9784-ab /var/lib" "$W/ab-stage.sh" | sed "s|>/var/lib/ee9784-ab/back.sh.*| | sh -n|; s|^install[^;]*; ||")"'
+  'bash -c "$(grep "^install -d -m 0755 /var/lib/ee9784-ab /var/lib" "$W/ab-stage.sh" | sed "s#>/var/lib/ee9784-ab/back.sh.*# | sh -n#; s#^install[^;]*; ##")"'
 
 world abstage lamp-0001; abart abstage; touch "$W/stage-fail"; kab lamp-0001; O=$(outd)
 check ab-staging-fail-void 'has "RESULT: VOID: staging not confirmed (STAGE-STOP lamp-update has no --apply on (DRY))"' 'has "put-back OK (AB drop-ins"' \
@@ -129,9 +140,23 @@ check ab-b-exe-mismatch-stopped 'has "RESULT: STOPPED: arm B is not running as i
   '[[ $(ls "$O"/blocks/*-ab-A1-*.json 2>/dev/null | grep -vc plays) == 1 && -z $(ls "$O"/blocks/*-ab-B1-* 2>/dev/null) ]]' \
   'has "put-back OK (AB drop-ins"' '[[ -s $W/back-body.txt ]]' 'grep -q " END lamp-0001: STOPPED: arm B" "$H/posts.txt"'
 
-world abpb lamp-0001; abart abpb; touch "$W/ab-putback-fail"; kab lamp-0001
+world abpb lamp-0001; abart abpb; touch "$W/ab-putback-fail"; : >"$TOP/abpb/keep"; kab lamp-0001 LAMP_LOCK_KEEP="$TOP/abpb/keep"
 check ab-putback-miss-stopped-lock-kept 'has "RESULT: STOPPED: put-back not OK, look at the lamp before any other row, lock KEPT: AB units not as found: readback .lamp-body active 8888"' \
-  '! logs lock.log release' '[[ -e $W/lock ]]' 'grep -q " END lamp-0001: STOPPED: put-back not OK" "$H/posts.txt"'
+  '! logs lock.log release' '[[ -e $W/lock ]]' 'grep -q " END lamp-0001: STOPPED: put-back not OK" "$H/posts.txt"' \
+  'grep -q "^row-9784 put-back STOP on lamp-0001: AB units not as found" "$TOP/abpb/keep"' '[[ $(sed -n 1p "$T") == "PUTBACK-STOP row-9784: look at the lamp" ]]'
+
+world abss lamp-0001; abart abss; touch "$W/no-schedule-speak"; kab lamp-0001
+check ab-no-schedule-speak-refused 'has "GUARD ab-schedule-speak: lamp-voice as found: LAMP_SCHEDULE_SPEAK=unset -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "' '[[ ! -e $W/stage-body.txt ]]'
+
+world abfinn lamp-b028; abart abfinn; DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-finn-night-remote-speaker 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "GUARD night: hour 23 .* -> pass"' 'has "GUARD mac-volume: finn.s Mac (macbookpro@finn-dry) at 45"' \
+  'has "put-back OK"' 'logs lock.log "release seventh row-9784"'
+
+world abfinnday lamp-b028; abart abfinnday; DRY_HOUR=19 kab lamp-b028 DAYTIME_OK=1
+check ab-finn-daytime-ok 'has "GUARD night: hour 19, DAYTIME_OK=1: .* -> NOTE"' 'has "RESULT: DONE: AB scored"'
+
+world abfinnnoon lamp-b028; abart abfinnnoon; DRY_HOUR=19 kab lamp-b028
+check ab-finn-evening-without-daytime-ok-refused 'has "GUARD night: hour 19 .* -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
 
 world abkai lamp-52e6; abart abkai; kab lamp-52e6
 check ab-kai-refused 'has "GUARD ab-lamp: lamp-52e6 (Kai) -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "' '[[ ! -e $W/stage-body.txt ]]'

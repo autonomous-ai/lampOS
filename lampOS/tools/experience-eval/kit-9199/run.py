@@ -18,7 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = os.environ.get("LAMP_SSH_TARGET", "LAMP_SSH_TARGET-not-set")
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none",
        "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", HOST]
-UNITS = ["lamp-voice", "lamp-name", "lamp-policy", "lamp-actions", "lamp-controls", "lamp-schedule", "lamp-body"]
+UNITS = ["lamp-voice", "lamp-name", "lamp-policy", "lamp-actions", "lamp-controls", "lamp-schedule", "lamp-body",
+         "lamp-skills"]
 lines, lock = [], threading.Condition()
 LOG = None
 PLAYS_PATH = None
