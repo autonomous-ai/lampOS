@@ -203,6 +203,16 @@ def test_an_app_folder_checks_and_packs_as_the_reader_takes_it(tmp_path):
     assert apps.check(out).ok, apps.check(out).errors
 
 
+def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(tmp_path):
+    folder = tmp_path / "my-app"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "my_app.py").write_text("")
+    (folder / "app.json").write_text('{"title": "My app", "version": "1.0.0", "colour": "red"}')
+    errors = apps.check(folder).errors
+    assert "app.json: unknown field 'colour'" in errors and "app.json: no 'min_build'" in errors
+    assert not any("lamp-skill.json" in line for line in errors)
+
+
 @pytest.mark.parametrize(
     "change, said",
     [

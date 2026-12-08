@@ -417,6 +417,10 @@ skills off.
 
 ## Publish your app
 
+**Outside developers:** read [Can I ship today?](../../dev/ship.md) first. The
+upload below is on, but it needs an Autonomous account and there is no
+developer sign-up to point to.
+
 **Live:** the Store's developer upload has been on in production since
 20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
 and apps have been submitted to it with this CLI. Every SDK app goes to the
