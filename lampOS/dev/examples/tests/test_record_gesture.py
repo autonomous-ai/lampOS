@@ -10,6 +10,10 @@ import time
 import lamp
 import pytest
 
+# GitHub's hosted macOS runner holds a thread up for as long as 2 s: added to upper bounds on
+# elapsed time there only (the library's tests do the same, python/tests/conftest.py).
+STALL = 2.0 if sys.platform == "darwin" else 0.0
+
 
 def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
     demo = load("new_gesture")
@@ -256,7 +260,7 @@ def test_folded_start_can_complete_after_six_seconds(bridge, load):
     start = time.monotonic()
     try:
         load("new_gesture").main()
-        assert 6 <= time.monotonic() - start < 9
+        assert 6 <= time.monotonic() - start < 9 + STALL
         assert len(bridge.calls) == 1
     finally:
         done.set()

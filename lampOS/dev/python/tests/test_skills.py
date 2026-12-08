@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import lamp_bridge
+from conftest import STALL, lamp_bridge
 from fake_bridge import FakeBridge
 
 import lamp
@@ -296,20 +296,22 @@ def test_a_pushs_timeout_counts_from_when_its_files_have_gone_out(kit, conn, tmp
 
     send = ClientConnection.send
 
+    budget = 0.3 + STALL
+
     def slow_upload(self, message, *args, **kwargs):
         if isinstance(message, bytes) and b'"files"' in message:
-            time.sleep(0.4)  # the files take longer to go out than the whole timeout
+            time.sleep(budget + 0.1)  # the files take longer to go out than the whole timeout
         return send(self, message, *args, **kwargs)
 
     monkeypatch.setattr(ClientConnection, "send", slow_upload)
     # 64 KiB: 2 s to go out at the slowest the library allows for, which the upload's 0.4 s is not.
     folder = a_skill(tmp_path / "pep-talk", **{"words.txt": "w" * 64 * 1024})
     kit.delay = 0.1
-    assert skills.push_skill(folder, timeout=0.3)["on"] is True
-    assert skills.check_skill(folder, timeout=0.3)["ok"] is True
-    kit.delay = 0.5  # an answer slower than its own timeout still fails
-    with pytest.raises(lamp.Timeout, match="^skills/check did not answer within 0.3 s$"):
-        skills.check_skill(folder, timeout=0.3)
+    assert skills.push_skill(folder, timeout=budget)["on"] is True
+    assert skills.check_skill(folder, timeout=budget)["ok"] is True
+    kit.delay = budget + STALL + 0.2  # an answer slower than its own timeout still fails
+    with pytest.raises(lamp.Timeout, match=f"^skills/check did not answer within {budget:g} s$"):
+        skills.check_skill(folder, timeout=budget)
 
 
 def test_list_skills_and_remove_skill(kit, bridge, conn, tmp_path):
