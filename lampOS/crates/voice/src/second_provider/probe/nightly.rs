@@ -469,13 +469,16 @@ fn looks<M: Memory, K: Model>(night: &mut Night<Jobs<M>, Still, K>, what: &str) 
 /// The voice's own night ([`Night`]: its prepare, prompt, model call,
 /// apply and bounds) for `past`'s day on the night after it, then for its
 /// week's chapter on the first night after the week: the night's clock set
-/// to that night's 03:30 local, the lamp quiet with the slide open. Lines
-/// of counts and job ids only.
+/// to that night's 03:30 local, the lamp quiet with the slide open. With
+/// `summaries` (the live night's [`nightly::SUMMARY_ENVIRONMENT`]), the
+/// person's summary is asked after the day's apply, as the live night asks
+/// it. Lines of counts and job ids only.
 pub fn past_night<M: Memory, K: Model>(
     memory: M,
     model: K,
     local: LocalTime,
     past: &Past,
+    summaries: bool,
 ) -> io::Result<Vec<String>> {
     let now = Arc::new(AtomicU64::new(0));
     let memory = Jobs {
@@ -486,10 +489,7 @@ pub fn past_night<M: Memory, K: Model>(
     let clock = Arc::clone(&now);
     night.clock = Box::new(move || clock.load(Ordering::Relaxed));
     night.switches = Switches::from_environment();
-    // The person's summary after the night's apply, as the live night
-    // writes it with LAMP_MEMORY_NIGHTLY_SUMMARY on.
-    night.summaries =
-        nightly::switched_on(std::env::var(nightly::SUMMARY_ENVIRONMENT).ok().as_deref());
+    night.summaries = summaries;
     night.log = Arc::new(|_| {});
     let mut lines = Vec::new();
     if let Some(day) = past.day {
@@ -542,7 +542,17 @@ pub fn run_past(second_config: &Path, past: &Past) -> io::Result<()> {
     );
     let model = nightly::relay_of(&config).map_err(io::Error::other)?;
     let local = LocalTime::zone("system")?;
-    for line in past_night(nightly::Socket(past.socket.clone()), model, local, past)? {
+    // The person's summary after the night's apply, as the live night
+    // writes it with LAMP_MEMORY_NIGHTLY_SUMMARY on.
+    let summaries =
+        nightly::switched_on(std::env::var(nightly::SUMMARY_ENVIRONMENT).ok().as_deref());
+    for line in past_night(
+        nightly::Socket(past.socket.clone()),
+        model,
+        local,
+        past,
+        summaries,
+    )? {
         println!("{line}");
     }
     Ok(())
@@ -748,6 +758,10 @@ mod tests {
                         json!({"ok":true,"input":{"job":"w3","person":line["person"],"week":line["week"]}})
                     }
                     Some("weekly_apply") => json!({"ok":true,"accepted":1,"reasons":{}}),
+                    Some("summary_prepare") => json!({"ok":true,"input":{"job":"s4",
+                        "person":line["person"],"most_bytes":1024,"previous":null,
+                        "items":[{"id":9,"kind":"episode","day":"2026-11-25","text":"moved flat"}]}}),
+                    Some("summary_apply") => json!({"ok":true,"accepted":1,"reasons":{}}),
                     _ => json!({"ok":false}),
                 };
                 kept.lock().unwrap().push(line);
@@ -796,6 +810,7 @@ mod tests {
             Says,
             LocalTime::Offset(7 * 60),
             &past,
+            false,
         )
         .unwrap();
         let _ = std::fs::remove_file(&socket);
@@ -830,5 +845,75 @@ mod tests {
             ]
         );
         assert!(lines.iter().all(|line| !line.contains("moved")));
+    }
+
+    /// With summaries on, the past night asks the person's summary after the
+    /// day's apply and before the week, as the live night does (#9774:
+    /// without it the kit's month of past nights kept no summary), and says
+    /// whether it was kept; with them off it asks none.
+    #[test]
+    fn a_past_night_with_summaries_on_keeps_the_persons_summary() {
+        let socket = std::env::temp_dir().join(format!("past-sum-{}.sock", std::process::id()));
+        let sent = fake_memory(&socket);
+        let past = past_of(&words(&[
+            "--nightly",
+            "--socket",
+            socket.to_str().unwrap(),
+            "--person",
+            PERSON,
+            "--day",
+            "2026-11-25",
+        ]))
+        .unwrap()
+        .unwrap();
+        let on = past_night(
+            nightly::Socket(socket.clone()),
+            Says,
+            LocalTime::Offset(7 * 60),
+            &past,
+            true,
+        )
+        .unwrap();
+        let ops_on: Vec<String> = sent
+            .lock()
+            .unwrap()
+            .drain(..)
+            .map(|line| line["op"].as_str().unwrap().to_owned())
+            .collect();
+        let off = past_night(
+            nightly::Socket(socket.clone()),
+            Says,
+            LocalTime::Offset(7 * 60),
+            &past,
+            false,
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(&socket);
+        let ops_off: Vec<String> = sent
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|line| line["op"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            ops_on,
+            [
+                "nightly_prepare",
+                "nightly_apply",
+                "summary_prepare",
+                "summary_apply"
+            ]
+        );
+        assert_eq!(
+            on[1],
+            "day 2026-11-25: nightly run=2 summary kept, reasons none; jobs s4"
+        );
+        assert_eq!(
+            on[2],
+            "day 2026-11-25: nightly run=3 ended NoWork; jobs none"
+        );
+        assert_eq!(ops_off, ["nightly_prepare", "nightly_apply"]);
+        assert_eq!(off.len(), 2);
+        assert!(off.iter().all(|line| !line.contains("summary")));
     }
 }
