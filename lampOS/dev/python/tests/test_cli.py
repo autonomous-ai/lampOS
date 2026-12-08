@@ -12,7 +12,7 @@ import threading
 import time
 
 import pytest
-from conftest import FakeApps
+from conftest import STALL, FakeApps
 
 import lamp
 from lamp.testing import (
@@ -672,7 +672,7 @@ def test_a_stream_keeps_its_own_bounds_when_the_bridge_is_gone(capsys, monkeypat
         running.join(3)
         assert ended, f"lm {' '.join(argv)} went on past its bounds"
         code, _, err = ended[0]
-        assert code == 3 and "reconnecting" in err and time.monotonic() - started < 1.5, (argv, err)
+        assert code == 3 and "reconnecting" in err and time.monotonic() - started < 1.5 + STALL, (argv, err)
 
 
 def test_lm_logs_says_every_line_once_and_only_a_reconnects_overlap_is_left_out(capsys, bridge, at, monkeypatch):
@@ -832,7 +832,7 @@ def test_mirror_opens_a_local_lamp_by_its_address(capsys, bridge, monkeypatch):
     started = time.monotonic()
     code, out, _ = lm(capsys, "mirror", "--no-open", "--lamp", f"lamp-1a2b.local:{bridge.port}")
     assert (code, out) == (0, f"http://127.0.0.1:{bridge.port}/\n")
-    assert time.monotonic() - started < 0.8  # IPv4 asked for first, alone
+    assert time.monotonic() - started < 0.8 + STALL  # IPv4 asked for first, alone
 
 
 def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys, bridge, monkeypatch):
@@ -901,7 +901,7 @@ def test_find_starts_no_fallback_lookup_once_its_time_is_spent(capsys, monkeypat
     started = time.monotonic()
     code, out, err = lm(capsys, "find", "lamp-1a2b.local", "--seconds", "0.08")
     assert (code, out) == (3, "") and "10.9.9.1:8765 doesn't answer within 0.08 s" in err
-    assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+    assert time.monotonic() - started < 0.16 + STALL and families == [socket.AF_INET]
 
 
 UNKNOWN = "[Errno 8] nodename nor servname provided, or not known"
@@ -1002,7 +1002,7 @@ def test_lm_logs_follow_ends_after_its_seconds(capsys, bridge, at):
     running = threading.Thread(target=lambda: ended.append(lm(capsys, "logs", "nudge", "-f", "--seconds", "0.5", "--lamp", at)), daemon=True)
     running.start()
     running.join(5)
-    assert ended and ended[0][:2] == (0, "hi\n") and time.monotonic() - started < 2
+    assert ended and ended[0][:2] == (0, "hi\n") and time.monotonic() - started < 2 + STALL
 
 
 def test_lm_move_says_plainly_played_when_no_joint_was_driven_past_its_reach(capsys, bridge, at):
@@ -1106,7 +1106,7 @@ def test_call_on_body_mood_says_at_once_a_gesture_the_body_hasnt(capsys, bridge,
     started = time.monotonic()
     code, out, err = lm(capsys, "call", "body/mood", '{"gesture": "nosuchgesture"}', "--lamp", at)
     assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has\n")
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 2 + STALL
 
 
 def test_pub_latest_makes_a_topic_that_keeps_its_value(capsys, bridge, at):

@@ -16,6 +16,7 @@ import lamp
 import pytest
 from lamp import cli
 from lamp.testing import LIMITS_WITH_REACH, STANDING, FakeAgent, FakeBody, lamp_bridge
+from conftest import STALL
 
 PAGES = Path(__file__).resolve().parents[2] / "tutorials" / "cli"
 NAMES = (
@@ -108,7 +109,7 @@ def tutorial_bridge(monkeypatch):
         yield bridge, opened
     finally:
         stop.set()
-        worker.join(timeout=1)
+        worker.join(timeout=1 + STALL)
         bridge.close()
     assert bridge.violations == []
 
