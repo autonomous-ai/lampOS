@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# native-sim-bundle.sh BIN_DIR OS_ARCH OUT_DIR: packs the five binaries of the native virtual lamp
+# into OUT_DIR/lamp-sim-OS_ARCH.tar.gz (and its .sha256), then runs the unpacked bundle with the
+# developer kit and says its size and start time. Used by .github/workflows/lampos-sim-bundle.yml.
+set -euo pipefail
+bin=$1 name=lamp-sim-$2 out=$3
+repo=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$out"; out=$(cd "$out" && pwd)
+work=$(mktemp -d)
+sim=
+dir=
+trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || true; }; rm -rf "$work" ${dir:+"$dir"}' EXIT
+
+mkdir "$work/$name"
+for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills; do
+  cp "$bin/$part" "$work/$name/"
+  strip "$work/$name/$part"
+done
+tar -C "$work" -czf "$out/$name.tar.gz" "$name"
+(cd "$out" && { sha256sum "$name.tar.gz" 2>/dev/null || shasum -a 256 "$name.tar.gz"; } > "$name.tar.gz.sha256")
+
+# The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it.
+mkdir "$work/run"; tar -C "$work/run" -xzf "$out/$name.tar.gz"
+# The lamp's folder: short and under a private parent (Unix socket paths, lamp-body's lock).
+mkdir -p -m 700 "$HOME/.lampsim"; dir="$HOME/.lampsim/bundle-$$"
+now() { python3 -c 'import time; print(time.monotonic())'; }
+start=$(now)
+LAMP_SIM_SPEAKER=silent "$work/run/$name/lamp-sim" run "$dir" --kit=8799 --listen 127.0.0.1:7799 2> "$work/sim.log" &
+sim=$!
+for _ in $(seq 1 300); do grep -q 'lamp-sim: up on' "$work/sim.log" && break; kill -0 "$sim" 2>/dev/null || break; sleep 0.1; done
+grep -q 'lamp-sim: up on' "$work/sim.log" || { cat "$work/sim.log"; echo "the lamp did not come up" >&2; exit 1; }
+up=$(python3 -c "print(f'{$(now) - $start:.1f}')")
+grep -q 'the developer kit is on 127.0.0.1:8799' "$work/sim.log" || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
+LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src" python3 -m lamp.cli hello
+kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
+
+bytes() { wc -c < "$1" | tr -d ' '; }
+total=0; for part in "$work/run/$name"/*; do total=$((total + $(bytes "$part"))); done
+echo "$name: $((total / 1000000)) MB unpacked, $(($(bytes "$out/$name.tar.gz") / 1000000)) MB to download, up with the kit in $up s" | tee "$out/$name.txt"
