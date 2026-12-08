@@ -1161,6 +1161,38 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// Ranked by match count, ten lines sharing the asked word fill the
+    /// answer and the line only meaning finds goes last, past it; with
+    /// `LAMP_MEMORY_FUSED_INTERLEAVE` it takes one of the last 3 places.
+    #[test]
+    fn fused_interleave_ranks_a_meaning_only_line_into_a_full_answer() {
+        const MEAL: &str = "crab salad for dinner, a lovely meal";
+        for interleave in [false, true] {
+            let (mut store, dir) = open(&format!("fused-interleave-{interleave}"));
+            on(&mut store);
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            if interleave {
+                store.enable_fused_interleave();
+            }
+            for n in 0..12 {
+                let line = format!("dish rack number {n} by the window needs a screw");
+                store.remember(&olivia(), NOW, &line).unwrap();
+            }
+            store.remember(&olivia(), NOW, MEAL).unwrap();
+            ready(&mut store);
+            let found = searched(&mut store, &olivia(), "dish", 10);
+            assert_eq!(found.len(), 10);
+            assert_eq!(
+                found.iter().any(|text| text == MEAL),
+                interleave,
+                "{found:?}"
+            );
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
     /// A meaning search that fails.
     struct Broken;
 
