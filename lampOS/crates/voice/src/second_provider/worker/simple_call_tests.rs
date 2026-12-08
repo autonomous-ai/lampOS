@@ -1541,3 +1541,397 @@ fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
     );
     assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
 }
+
+/// `LAMP_NAME_WORDS_SHADOW` (#9697): a line with lamp-name's hearing at its
+/// start is counted with what its words began with, and its verdict is the
+/// one rule's, the same with the shadow off. A line with no hearing at its
+/// start counts nothing. (A near hearing comes from the bus's `name/near`;
+/// which of the two is counted is `name_words::hearing`'s own test.)
+#[test]
+fn simple_call_the_words_shadow_counts_a_start_hearing_and_changes_no_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_words::{Band, Began};
+    let call = |shadow: bool, heard: &str, hearing: Option<(u64, f32)>| {
+        let mut heeding = heeding(true, None);
+        if shadow {
+            // No bus here: near hearings cannot be read, and it says so.
+            assert!(!heeding.shadowing_name_words());
+        }
+        let now = monotonic_us();
+        let names = hearing
+            .map(|(into_us, score)| vec![(now + into_us, score)])
+            .unwrap_or_default();
+        // As the route notes a line's own words before the rule.
+        crate::second_provider::name_words::raw(9, heard);
+        let verdict = judged(
+            &mut heeding,
+            9,
+            now,
+            heard,
+            signs(None, Room::Unknown, names),
+        );
+        (verdict, heeding.name_words_last)
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (heard, hearing, verdict, counted) in [
+        (
+            "Hey Lamp, what time is it?",
+            Some((100_000, 0.97)),
+            None,
+            Some((9, (Band::Bar, 0.97), Began::GreetingLamp, true)),
+        ),
+        (
+            "Hey, Lynn.",
+            Some((100_000, 0.98)),
+            None,
+            Some((9, (Band::Bar, 0.98), Began::GreetingAnotherName, true)),
+        ),
+        (
+            "OK Lamp, turn the light on.",
+            Some((1_500_000, 0.91)),
+            None,
+            Some((9, (Band::Bar, 0.91), Began::OkLamp, true)),
+        ),
+        ("Hey Lamp, what time is it?", None, held, None),
+        ("Hey, Lynn.", Some((3_000_000, 0.98)), held, None),
+    ] {
+        assert_eq!(
+            call(true, heard, hearing),
+            (verdict, counted),
+            "{heard:?} {hearing:?}"
+        );
+        assert_eq!(
+            call(false, heard, hearing),
+            (verdict, None),
+            "off: {heard:?} {hearing:?}"
+        );
+    }
+}
+
+/// `LAMP_NAME_WORDS_SHADOW` with `LAMP_NAME_NEAR` (Reviewer 1 on #9714): the
+/// speech to text wrote "Hey Light, what time is it?", lamp-name heard near
+/// at 0.62, and the first word was made the name before the rule
+/// (`named_near`), so the rule's words are "Hey Lamp, …". The shadow counts
+/// what the line's own words began with, another name: a word mended by the
+/// hearing is no second sign beside it. With nothing noted for the request,
+/// it counts the rule's words.
+#[test]
+fn simple_call_the_words_shadow_counts_the_words_as_written_not_as_mended() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_words::{self, Band, Began};
+    let counted = |request: u64| {
+        let mut heeding = heeding(true, None);
+        assert!(!heeding.shadowing_name_words());
+        heeding.name_words_near = Some(0.62);
+        let now = monotonic_us();
+        let verdict = judged(
+            &mut heeding,
+            request,
+            now,
+            "Hey Lamp, what time is it?",
+            signs(None, Room::Unknown, Vec::new()),
+        );
+        (verdict, heeding.name_words_last)
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    name_words::raw(41, "Hey Light, what time is it?");
+    assert_eq!(name_words::raw_began(41), Some(Began::GreetingAnotherName));
+    assert_eq!(
+        counted(41),
+        (
+            held,
+            Some((41, (Band::Near, 0.62), Began::GreetingAnotherName, false))
+        )
+    );
+    // Another request's note is not this one's.
+    assert_eq!(name_words::raw_began(42), None);
+    assert_eq!(
+        counted(42),
+        (
+            held,
+            Some((42, (Band::Near, 0.62), Began::GreetingLamp, false))
+        )
+    );
+}
+
+/// A line judged with the words rule (`LAMP_NAME_WORDS`): lamp-name's steps
+/// in its window (each `(us into the line, score)`), the hearing lamp-name
+/// itself said, if any, the line's own words, and its wake segment's second
+/// read when one came back.
+fn ruled_by_the_words(
+    steps: &[(u64, f32)],
+    said: Option<f32>,
+    heard: &str,
+    segment: Option<&str>,
+) -> Option<&'static str> {
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::{Bars, Read, opening};
+    let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+        Bars::FROZEN,
+    ));
+    let mut heeding = heeding(true, None);
+    heeding.ruling_by_name_words(Arc::clone(&rule));
+    let now = monotonic_us();
+    for (into_us, score) in steps {
+        rule.step(now + into_us, *score);
+    }
+    if let Some(words) = segment {
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], now + 2_700_000);
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1, "one segment to read");
+            ruled.back(due[0].0, Read::Back(opening(words)));
+        });
+    }
+    // As the route notes a line's own words before the rule.
+    rule.words(9, heard);
+    let names = said
+        .map(|score| vec![(now + 100_000, score)])
+        .unwrap_or_default();
+    judged(
+        &mut heeding,
+        9,
+        now,
+        heard,
+        signs(None, Room::Unknown, names),
+    )
+}
+
+/// `LAMP_NAME_WORDS` (#9697), every path of the frozen rule at the line's
+/// verdict: a hearing under lamp-name's bar is a call by the words, and one
+/// at it that passes no path is none.
+#[test]
+fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let called: Option<&'static str> = None;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    let rise = |top: f32| vec![(500_000, 0.35_f32.min(top)), (580_000, top)];
+    // (steps' top, lamp-name's own hearing, the line's words, the segment's
+    // read) -> the verdict
+    for (top, said, heard, segment, verdict) in [
+        // Sure by sound, whatever the words.
+        (0.9995, Some(0.9995), "What time is it?", None, called),
+        // The line's own words, from 0.1: lamp-name itself said nothing.
+        (0.12, None, "Hey Lamp, what time is it?", None, called),
+        (0.5, None, "Hi Lam, what time is it?", None, called),
+        (0.95, Some(0.95), "Okay, hello Lamp.", None, called),
+        // A vowel-only word and the name, from 0.5.
+        (0.55, None, "A lamp, what time is it?", None, called),
+        (0.45, None, "A lamp, what time is it?", None, held),
+        // The segment's second read: the call's words from 0.3…
+        (
+            0.35,
+            None,
+            "Halem, what time is it?",
+            Some("Hey Lamp."),
+            called,
+        ),
+        // …a greeting from 0.7…
+        (0.75, None, "Halem, what time is it?", Some("Hey."), called),
+        (0.65, None, "Halem, what time is it?", Some("Hey."), held),
+        // …one or two words from 0.8.
+        (0.85, None, "Halem, what time is it?", Some("Halem"), called),
+        // The second read's "OK Lamp" overrules neither a line whose own
+        // words open with the call nor a sure hearing (the first builder's
+        // ruling on #9732).
+        (
+            0.95,
+            Some(0.95),
+            "Hey Lamp, turn the light on.",
+            Some("Okay Lamp"),
+            called,
+        ),
+        (0.75, None, "Halem, what time is it?", Some("Halem"), held),
+    ] {
+        assert_eq!(
+            ruled_by_the_words(&rise(top), said, heard, segment),
+            verdict,
+            "{top} {heard:?} {segment:?}"
+        );
+    }
+}
+
+/// `LAMP_NAME_WORDS` (#9697), every refusal: a hearing at lamp-name's own
+/// bar, a call today, is none when no path holds; "OK Lamp" in the line's
+/// own read is never one, nor in the second read where that read decides;
+/// and words alone, with no step of lamp-name's, open nothing.
+#[test]
+fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    let rise = |top: f32| vec![(500_000, 0.35_f32.min(top)), (580_000, top)];
+    for (top, said, heard, segment) in [
+        // 0.9 to under 0.999 with other words, another name, or a read
+        // that opens nothing.
+        (0.95, Some(0.95), "What time is the meeting?", None),
+        (0.998, Some(0.998), "Hey Lynn, are you coming?", None),
+        (
+            0.95,
+            Some(0.95),
+            "What time is the meeting?",
+            Some("What time is"),
+        ),
+        (0.95, Some(0.95), "What time is the meeting?", Some("")),
+        // OK Lamp: the line's own words, even at a sure score; the
+        // segment's read under it.
+        (0.9995, Some(0.9995), "OK Lamp, turn the light on.", None),
+        (0.95, Some(0.95), "OK Lamp, turn the light on.", None),
+        (
+            0.95,
+            Some(0.95),
+            "OK Lamp, turn the light on.",
+            Some("Hey Lamp"),
+        ),
+        (
+            0.95,
+            Some(0.95),
+            "What time is the meeting?",
+            Some("Okay Lamp"),
+        ),
+        // Under every bar.
+        (0.09, None, "Hey Lamp, what time is it?", None),
+    ] {
+        assert_eq!(
+            ruled_by_the_words(&rise(top), said, heard, segment),
+            held,
+            "{top} {heard:?} {segment:?}"
+        );
+    }
+    // No step of lamp-name's at all: the words open nothing, and a hearing
+    // lamp-name said with no step read (run without --steps) is no call.
+    assert_eq!(
+        ruled_by_the_words(&[], None, "Hey Lamp, what time is it?", None),
+        held
+    );
+    assert_eq!(
+        ruled_by_the_words(&[], Some(0.97), "Hey Lamp, what time is it?", None),
+        held
+    );
+    // A step outside the line's window (0.3 s before it to 2.5 s after its
+    // start) is not its hearing.
+    assert_eq!(
+        ruled_by_the_words(&[(2_600_000, 0.9995)], None, "What time is it?", None),
+        held
+    );
+}
+
+/// The switch off: today's verdicts, the same lines as above. lamp-name's
+/// own hearing is the call whatever the words, and words with no hearing
+/// are none.
+#[test]
+fn simple_call_without_the_words_rule_the_verdicts_are_todays() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    let today = |said: Option<f32>, heard: &str| {
+        let mut heeding = heeding(true, None);
+        let now = monotonic_us();
+        let names = said
+            .map(|score| vec![(now + 100_000, score)])
+            .unwrap_or_default();
+        judged(
+            &mut heeding,
+            9,
+            now,
+            heard,
+            signs(None, Room::Unknown, names),
+        )
+    };
+    for (said, heard, verdict) in [
+        (Some(0.95), "What time is the meeting?", None),
+        (Some(0.998), "Hey Lynn, are you coming?", None),
+        (Some(0.95), "OK Lamp, turn the light on.", None),
+        (Some(0.9995), "OK Lamp, turn the light on.", None),
+        (None, "Hey Lamp, what time is it?", held),
+        (None, "A lamp, what time is it?", held),
+    ] {
+        assert_eq!(today(said, heard), verdict, "{said:?} {heard:?}");
+    }
+}
+
+/// `LAMP_NAME_WORDS` (#9697): no hearing opens a call without a line the
+/// voice took, at any score. A call lamp-name heard with no line of its own,
+/// which `LAMP_HEARD_CALL_TAKES_NEXT_LINE` makes the next line's, is none
+/// with the rule on, sure or not; with the rule off it is that line's call.
+#[test]
+fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for score in [0.902, 0.9995] {
+        for ruled in [false, true] {
+            let mut heeding = heeding(true, None);
+            heeding.taking_the_line_after_a_heard_call();
+            if ruled {
+                let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+                    Bars::DEFAULT,
+                ));
+                // The hearing's own steps, 3.2 s before the line: in no line.
+                rule.step(at(12_960), score);
+                heeding.ruling_by_name_words(rule);
+            }
+            let question = judged_over(
+                &mut heeding,
+                29,
+                (at(16_210), at(17_580)),
+                "What is eight minus two?",
+                signs(None, Room::Quiet, vec![(at(12_960), score)]),
+            );
+            assert_eq!(
+                question,
+                if ruled { held } else { None },
+                "{score} with the rule {ruled}"
+            );
+        }
+    }
+}
+
+/// `LAMP_NAME_WORDS` at its defaults: the second read's two loose paths are
+/// off, so a greeting or a short read opens nothing at any score under
+/// sure, and the read's own "Hey Lamp" still does.
+#[test]
+fn simple_call_the_words_rules_defaults_leave_the_two_loose_paths_off() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::{Bars, Read, opening};
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (top, segment, verdict) in [
+        (0.94, "Hey.", held),
+        (0.998, "Hey, what", held),
+        (0.99, "Halem", held),
+        (0.84, "Hail am", held),
+        (0.35, "Hey Lamp.", None),
+    ] {
+        let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::DEFAULT,
+        ));
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        let now = monotonic_us();
+        rule.step(now + 500_000, 0.32);
+        rule.step(now + 580_000, top);
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], now + 2_700_000);
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1);
+            ruled.back(due[0].0, Read::Back(opening(segment)));
+        });
+        rule.words(9, "Halem, what time is it?");
+        assert_eq!(
+            judged(
+                &mut heeding,
+                9,
+                now,
+                "Halem, what time is it?",
+                signs(None, Room::Unknown, vec![(now + 100_000, top)]),
+            ),
+            verdict,
+            "{top} {segment:?}"
+        );
+    }
+}

@@ -180,9 +180,9 @@ Who writes it at onboarding is not built (below).
 
 ## The owner's language (#4473 (a), the voice side)
 
-The lamp speaks English, Vietnamese, Japanese, Chinese, Korean or French
-(#8381), as the owner chooses (`crates/voice/src/language.rs`). The setting
-is one line, `en`, `vi`, `ja`, `zh`, `ko` or `fr`, in the file `LAMP_LANGUAGE_FILE` names; the
+The lamp speaks English, Vietnamese, Japanese, Chinese, Korean, French
+(#8381) or Danish (#9703), as the owner chooses (`crates/voice/src/language.rs`). The setting
+is one line, `en`, `vi`, `ja`, `zh`, `ko`, `fr` or `da`, in the file `LAMP_LANGUAGE_FILE` names; the
 product's unit names `/etc/lampOS/setup/language`. Each process reads it as
 it starts, so a change takes effect at the voice's next start. Writing it
 from the app (`lamp-cloud`, root's change helper) is not built yet: its
@@ -198,7 +198,7 @@ value this build doesn't know (said in the journal) is English: the
 speech-to-text query, the character, the voice and its model are
 exactly what they were.
 
-For `vi`, `ja`, `zh`, `ko` or `fr`:
+For `vi`, `ja`, `zh`, `ko`, `fr` or `da`:
 
 | Part | What changes | Where |
 |---|---|---|
@@ -206,6 +206,7 @@ For `vi`, `ja`, `zh`, `ko` or `fr`:
 | The character | "Always speak English" becomes "Always speak Vietnamese", "Japanese", "Mandarin Chinese, in simplified characters" or "Korean"; a character without the rule gets it at its end. The call name stays "Lamp" | `ProviderConfig::instruction` |
 | The voice (ElevenLabs only) | vi, ja, zh: `eleven_flash_v2_5`, over `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), with V1's first voice for the language (`system/domain/device.go`): Ngan (vi), Shizuka (ja), Amy (zh). Speech tags are then off, as for any model that does not read them. ko: English's model, `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), kept (only where the unit names it: without the variable Korean keeps the configured `tts_model`, and with neither falls to `eleven_flash_v2_5`; every unit in `deploy/` that runs the second route names v4), so the speech tags stay on as in English, in Kanna's voice (`5I7B1di44aCL15NkP0jn`). V1 had no Korean voice; Kanna and v4 are a Korean native speaker's picks from a listening test ([#4473](https://github.com/autonomous-ai/lampOS/issues/4473#issuecomment-6535649111)): `eleven_flash_v2_5` drops the pitch at the end of a Korean sentence | `SecondConfig::with_environment`, `Language::voice`, `Language::speech_model` |
 | French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. With `LAMP_NAME_NEAR`, a French line opening "Et non,", "Hé non," or "Eh non," (everyday French: "Et non, je ne viens pas.") is the name only with lamp-name's near hearing (0.5 or more) and a face turned to the lamp, as a word of the name's shape is. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `second_provider::french_call_set_off`, `language::FRENCH_TIME` |
+| Danish (#9703) | `da`: Nova-3 hears it; the character says "Always speak Danish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Danish, in the voice French has, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Danish voice, and none is picked until a Danish speaker's listening test. Latin script, as Vietnamese and French: a turn heard in another script is asked again; no stop words. The name: the Danish call is "Hey Lamp", as in English and French, read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hej lampe, …", "Lampen er i stykker." and a bare "Lampe." are none). Deepgram `da` may write the English "Hey" as "Hej": "Hej Lamp, …" opens a line as "Hey Lamp, …" does, "Lamp" a whole word. What else `da` writes for the call is not seen on a lamp yet, so there are no stand-ins and no near-hearing reading as French's "Et non,". Danish is told after the character how to say a time (`DANISH_TIME`): the English "half past three" turned word by word is « halv tre », which is 2:30 in Danish; 3:30 is « halv fire » | `Language::voice`, `Language::speech_model`, `attention::written`, `language::DANISH_TIME` |
 | English-only gates | #926: a cut-in with no English word is no fragment in any of them; Vietnamese, written in the Latin script, still asks again for a turn heard in another script, while Japanese, Chinese and Korean have no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
 | The lamp's name | heard as English hears it, unchanged, and also as the language's speech to text writes it (#4473: on lamp-52e6 on 30 Oct, with `ja`, "Hey Lamp. 今何時ですか？" came back as 「エイランク、今何時ですか。」 and was not answered). Each clause (split at any punctuation, 、 and 。 too) is read past greetings at its start; the name itself counts opening a clause, a stand-in (also an everyday word) only set off, alone in its clause past any greetings (a greeting alone is not enough: "Ê làm bài tập chưa?", 「エイランクだね。」 are none). `ja`: greetings ヘイ, エイ, a (Latin, 「Aランク。」 on lamp-52e6, #4554; 「Aランクだね。」 is none); name ランプ, らんぷ, not with more katakana or ー right after (「ランプシェード」 is none, 「ランプを消して」 a call); stand-ins ランク, マンプ (「ヘイ、マンプ。」 on lamp-52e6, #4554; 「マンプス」 is none), in any clause: 「今何時ですか。ランク。」 is a call. Also 前, only as the line's whole first token with no greeting, followed by punctuation, a space or the line's end (「前、今何時？」, 「前。ちょっと…」, 「前 今夜は…」 on lamp-52e6, #4866): 前 is a common word (「前に言ったけど」, 「前回」, 「この前の話」, 「駅の前で」, a bare 「前。」 as "forward." later in a line), so 前 joined to the next character, past a filler (「はい、前。」) or past the first clause is none. Seen on lamp-52e6 but missed on purpose: 「前のプレゼントを…」 (the call merged into a word) and 「はい、前。…」, taken over answering room talk that opens with 前の. `zh`: greetings 嘿, 嗨; name 兰普, 蓝普, "Lamp" with no space after a greeting, and anything after it ("兰普现在几点" is a call). `ko`: greeting 헤이; name 램프, 렘프, "야" attached ("렘프야"); with a subject or object particle (가, 를, 이, 은, 는, 의, 도) it is talk about the lamp ("램프가 고장났어." is none). `vi`: greetings hey, hây, hê, ê, này; stand-ins lam, lăm, làm, lắm, lem, whole words, and everyday one-word replies, so only in the line's first clause, greeted ("Hây lăm, …", "Hây lăm.") or with more clauses after ("Làm, mấy giờ rồi?"); a bare one, greeted in a clause of its own or not ("Làm!", "Lắm.", "Này, làm.", "Nhiều không? Lắm."), is no call and never the name alone. Every language also takes "hey". The sound inside a word is no call (「クランクを回す」, 「캠프」). It reaches the wake and address checks (`called`, `called_by_name_on`, `called_by_real_name`, which takes the name and not a stand-in), `begins_with_the_name` (greeted or set off), `only_the_name`, and onboarding how_you_sound's call by text (`second_provider::name_alone`). The key term stays "Lamp" in every language | `attention::calls_as_written`, `attention::only_the_name_as_written` |
 | The first route (Live) | stays English: only the `second` worker is given `LAMP_LANGUAGE_FILE` | `process::second_route_worker_environment` |
@@ -248,8 +249,9 @@ each line plays exactly as before.
 | The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_ASK_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, lamp-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
 
 The words are `language::FIXED_LINES`, one row per English line with its
-Vietnamese, Japanese, Chinese, Korean and French (#8381, the lamp's words
-feminine, as its voice, and the person "vous"); "Wi-Fi" and the pinhole's
+Vietnamese, Japanese, Chinese, Korean, French (#8381, the lamp's words
+feminine, as its voice, and the person "vous") and Danish (#9703, the person
+"du"); "Wi-Fi" and the pinhole's
 "reset" stay as they are printed. At start the cache warms the owner's
 lines first, thirty-four today (`FIXED_LINES`), then the English two
 (`TtsCache::warm_lines`), on its
@@ -8192,7 +8194,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `LAMP_LOOK_FULL`), spoken turns are offered `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
-  (`worker::LOOK_CALL_NOTE`). When point-light is offered in the same
+  (`worker::LOOK_CALL_NOTE`). The look's description names what they
+  see, something shown and how something looks (`worker::LOOK_DESCRIPTION`).
+  With `LAMP_LOOK_ASKED_ABOUT=on` it also names a question about something
+  in front of the lamp that only seeing it answers: what it is, its colour,
+  how many, what it says or costs (`worker::LOOK_DESCRIPTION_ASKED_ABOUT`).
+  On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
+  looked. Offline, the look set's questions looked 90 % of the time without
+  it and 98 % with it, and no question that needs no look did either way
+  (switches.md). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
@@ -9999,3 +10009,95 @@ Every other line is the model's call. With an app running, the model is offered 
 ## How an installed app is used (#7415, `LAMP_APP_HELP`, off)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`lamp_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With the switch on and a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the switch on, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); off, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_is_only_for_a_start_with_app_help_on`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+
+## Which hearing of the name is a call (#9697, `LAMP_NAME_WORDS`, off)
+
+Off unless set to `on`, in no unit, and only with `LAMP_SIMPLE_CALL=on`.
+Without it, lamp-name's own hearing at its bar (0.9) at a line's start is the
+call, whatever the words. With it, the worker rules each line's hearing by
+its sound and by what the speech to text wrote
+(`second_provider::name_rule`, run by `second_provider::name_ruler`):
+
+- **Only in a line the voice took.** No hearing opens a call without one, at
+  any score. A sure hearing that fell in no line is said in the journal
+  (`path=no_line`) and opens nothing.
+- The hearing's score is lamp-name's highest step (`name/step`,
+  `lamp-name --steps 0.1`) from 0.3 s before the line's first sound to 2.5 s
+  after it, as known when the line's words are final.
+- It is a call when it is **sure** (0.999 or more); or **the line's own
+  words**, as written, open with hey/hi/hello and Lamp/Lam/Lamb, one filler
+  word before allowed (0.1 or more); or they open with **a vowel-only word
+  and the name** (0.5 or more); or **a second read of the wake segment
+  alone** opens in either of those ways (0.3 to under 0.999).
+- A hearing of 0.9 to under 0.999 that passes none of these is no longer a
+  call.
+
+The first row that holds decides, and only the last waits for the second
+read:
+
+| The line's own read | Hearing | Waits for the second read? |
+|---|---|---|
+| opens with "OK Lamp" | any | no: never a call |
+| opens with the call, or a vowel-only word and the name | at its bar or over | no: a call at once |
+| anything else | 0.999 or over (sure) | no: a call at once |
+| anything else | 0.3 to under 0.999 | yes: the second read decides, and "OK Lamp" there is no call |
+
+So the second read's "OK Lamp" overrules neither a sure hearing nor a line
+whose own words open with the call. On lamp-dbda's 800 plays of 8 Dec it
+said "OK Lamp" for 0 of the 297 lines whose own read opened with the call,
+and for 1 of the 120 sure hearings, a real call; the line's own read said it
+for 71 of the 82 "OK Lamp" plays (the first builder's ruling on #9732).
+
+The wake segment is 1.4 s before to 0.45 s after the first step at 0.3. It
+is cut only from the sound of the turn in hand, which the worker is already
+sending to the same speech to text, and goes on a stream of its own as soon
+as its sound is whole; nothing else of the room is sent. A line the second
+read decides waits for it at most 3.0 s from when it was sent; late or
+failed, the line is ruled without it, and the journal counts it. Every
+other line is ruled when its words are final, with no wait, whether a
+second read was sent for it or not.
+
+Each second read belongs to its turn. The turn's end, a stop, a mute, a
+privacy change and the voice's own end each end it: from then on not one
+more block of the turn's sound is sent, whether the read's stream was still
+opening or its queue was full, and a result that comes afterwards counts
+for nothing. While the microphone or the camera is not allowed, no sound is
+kept for a second read at all. The three openings "Hey Lamp",
+"Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
+
+Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
+each a score or `off`): `0.999,0.1,0.5,0.3,off,off`. The last two are the
+second read's loose paths, a read that opens with a greeting and a read of
+one or two words. The rule was frozen with them at 0.7 and 0.8; on
+lamp-dbda's own recording of 8 Dec they opened all four of the rule's calls
+in a played meeting, so they are off unless set.
+
+No word is kept or written: a read is reduced to what it opens with (a class
+and a word count) where it arrives, and the journal's line for a ruled line
+holds those and the score: `request N: name words: call path=line score=0.412
+line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
+The row in [switches.md](switches.md) has the measurements.
+
+**A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
+switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
+hearing in no line still opens no call at any score. For each such hearing
+at 0.5 or over the journal gets one line of numbers saying how bright its
+sound was, since a call said at the lamp keeps more of its sound above 2 kHz
+than speech from across a room does:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 (path=no_line)`
+
+It keeps numbers, never sound. Of each 10 ms block the coordinator hears,
+three numbers are worked out over the newest 512 samples (32 ms): the
+energy, the power from 150 Hz to 1 kHz, and the power from 2 kHz to 7 kHz.
+The last 320 frames of them (3.2 s) are held in memory, never sent and never
+written, and are emptied on a privacy change and on any break in the
+microphone's sound. The measure is over the 297 frames that end 0.2 s after
+the hearing's top step: the quietest 15% are the floor, frames more than 8
+dB over it are active, and `bright_db` is the high band's mean over its
+floor against the low band's, over the active frames. Under 12 active
+frames the line says `not measurable`; when lamp-name's steps came too late
+for the hearing's own frames it measures the newest and says `late_ms`. A
+hearing counts as in a line when a line the voice took holds any of its
+steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
+after its first sound at the least.

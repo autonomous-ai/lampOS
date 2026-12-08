@@ -3,8 +3,9 @@
 # so a team on a Mac or a Linux laptop runs ONE command and has a lamp, its 3D page and a door for its own program.
 #   build (from the repository root):  docker build -f lampOS/tools/virtual-lamp/Dockerfile -t lampos-virtual .
 #   run:                               lampOS/tools/virtual-lamp-docker.sh   (it sets the ports, the folder and the user)
-# The first build is 20 to 25 minutes (lamp-control pulls in the voice crate); the cargo registry and target are cache
-# mounts, so a rebuild after a change is minutes. Multi-arch (linux/amd64, linux/arm64): build each natively, never under QEMU.
+# The first build is 20 to 25 minutes (lamp-control pulls in the voice crate). The cargo layer sees only what cargo compiles (the workspace files, crates/ and the few
+# folders the crates embed), and the cargo registry and target are cache mounts, so a change to the page, the scripts, the docs or the SDK does not touch it, and a change to
+# one crate rebuilds that crate and what depends on it. Multi-arch (linux/amd64, linux/arm64): build each natively, never under QEMU.
 ARG RUST_VERSION=1.96.0
 ARG NODE_VERSION=24
 
@@ -13,42 +14,131 @@ FROM node:${NODE_VERSION}-bookworm-slim AS node
 # The SDK with its one dependency (ws), installed once here so the runtime image needs no npm.
 FROM node:${NODE_VERSION}-bookworm-slim AS sdk
 WORKDIR /sdk
-COPY lampOS/sdk/js/ ./
+COPY lampOS/sdk/js/package.json ./
 RUN npm install --omit=dev --omit=optional --no-audit --no-fund
+COPY lampOS/sdk/js/ ./
+
+# The MuJoCo body's lamp model (`--body mujoco`, tools/mujoco): built from the CAD once here, with the build-only packages (trimesh, scipy ...) left behind.
+FROM debian:bookworm-slim AS mujoco-model
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY lampOS/tools/mujoco/ ./lampOS/tools/mujoco/
+COPY lampOS/docs/lamp.model.json ./lampOS/docs/lamp.model.json
+COPY robots/lamp/hardware/cad/glb/lamp.glb ./robots/lamp/hardware/cad/glb/lamp.glb
+RUN python3 -m venv /venv-build \
+ && /venv-build/bin/pip install --no-cache-dir -r lampOS/tools/mujoco/requirements-build.txt \
+ && /venv-build/bin/python lampOS/tools/mujoco/lamp/build_assets.py --out /model
+
+# OpenClaw, the lamp's own agent, as lamp-update leaves it (crates/update/src/openclaw_install.rs): Node 24.22.2 and the package tree of its shipped lockfile
+# (openclaw and the SearXNG plugin at 2026.11.2, `npm ci --ignore-scripts`), under the product's own folder names. The package step is finished once here.
+FROM node:24.22.2-bookworm-slim AS openclaw
+WORKDIR /var/lib/lampos-openclaw/npm
+COPY lampOS/crates/update/openclaw/package.json lampOS/crates/update/openclaw/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund \
+ && HOME=/tmp OPENCLAW_STATE_DIR=/tmp/openclaw-state ./node_modules/.bin/openclaw --version
 
 FROM rust:${RUST_VERSION}-bookworm AS builder
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config ca-certificates \
  && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-COPY lampOS/ ./lampOS/
-ARG JOBS=4
+WORKDIR /src/lampOS
+# What cargo reads, and nothing else: the workspace files, the vendored and patched crates, the crates, and the folders the crates embed with include_str!
+# (deploy/, skills/ and dev/product/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map of the twin).
+# The page, the scripts, the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not
+# listed here is a build error ("couldn't read ..."): add it here.
+COPY lampOS/Cargo.toml lampOS/Cargo.lock lampOS/rust-toolchain.toml ./
+COPY lampOS/.cargo ./.cargo
+COPY lampOS/vendor ./vendor
+COPY lampOS/third_party ./third_party
+COPY lampOS/deploy ./deploy
+COPY lampOS/skills ./skills
+COPY lampOS/docs/lamp.model.json lampOS/docs/skill-format.md ./docs/
+COPY lampOS/sdk/python/src ./sdk/python/src
+COPY lampOS/sdk/python/README.md ./sdk/python/README.md
+COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
+COPY lampOS/crates ./crates
+# A workspace member outside crates/ (the dev bridge): cargo reads its manifest to load the workspace; nothing here builds it.
+COPY lampOS/dev/bridge ./dev/bridge
+# lamp-update's lib includes dev/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
+COPY lampOS/dev/product ./dev/product
+# Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
+# The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
+# built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
+# input are kept in the cache (target/.src.sum), and only what differs from them is touched. With no sums yet (a cache from before, or a new one) everything is touched.
+ARG JOBS=2
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
-    cd lampOS \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills \
+    for m in $(awk '/^members *=/{f=1} f{print} f && /\]/{exit}' Cargo.toml | grep -o '"[^"]*"' | tr -d '"'); do \
+      [ -f "$m/Cargo.toml" ] || { echo "the workspace member $m is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
+    done \
+ && find crates dev deploy skills docs sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+ && if [ -f target/.src.sum ]; then \
+      LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
+    else \
+      find crates dev deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
+    fi \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
+ && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills; do install -m 0755 "target/release/$part" /out/; done
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done \
+ && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
 
 FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
+# python3 and libosmesa6 are for `--body mujoco`: MuJoCo's head camera renders in software (OSMesa) here, no GPU needed.
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates python3 python3-venv libosmesa6 tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /bin/bash lamp \
  && mkdir -p /home/lamp/.config/lampos
+# lamp-voice's start asks /usr/bin/systemctl whether the lamp's legacy services (hal, os-server, led-*) still own the device, and refuses
+# without one. A container has no systemd and none of those units: this stand-in answers `is-active` as an absent unit does (exit 3) and
+# nothing else, so the guard passes for the one reason it can be true here.
+RUN printf '%s\n' '#!/bin/sh' '# stand-in systemctl for the lamp container: no systemd here, so no unit is active' \
+      'case "$1" in is-active) exit 3 ;; *) echo "systemctl: no systemd in this container" >&2; exit 1 ;; esac' > /usr/bin/systemctl \
+ && chmod 0755 /usr/bin/systemctl
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /out/ /usr/local/bin/
-# The SDK and the try-it page; the rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
-COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
+# The rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
 COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb
+# The MuJoCo body (tools/mujoco: the world and the lamp model) with its python (the run set of packages only) and the model built above.
+COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
+RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
+COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
+# lamp-mcp and the Python SDK (lamp pair), in a venv of their own: OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into
+# openclaw.json) so its say, light and look calls reach THIS lamp through a pairing minted at each start (docs/openclaw-quickstart.md).
+COPY lampOS/sdk/python /tmp/lampos-sdk/python
+COPY lampOS/sdk/mcp /tmp/lampos-sdk/mcp
+RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
+COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
+# OpenClaw under the product's paths (lamp-tasks and the gateway name them): Node 24.22.2 where OpenClaw's PATH has it, the package tree, and the folders the lamp's agent
+# writes (state, the forwarder's token, lamp-tasks' store) open to whichever user the container runs as: there is no `lampos` user here, one user runs it all.
+COPY --from=openclaw /var/lib/lampos-openclaw /var/lib/lampos-openclaw
+COPY --from=openclaw /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node
+COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
+RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks \
+ && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
+# lamp-tasks insists on a Harness program (--harness, a regular root-owned executable nobody else can write) even with no Harness: this stub says nothing is signed in, so the
+# lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
+RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
+ && chmod 0755 /usr/local/bin/harness
+# The folders the lamp's own services keep their state in (/var/lib/lampOS/voice: the speech cache, the task news told, the history marks; consent, skills, light ...): on a lamp
+# they are root's, in a container the services run as whichever user the launcher chose, and without them open to it each start logged "not kept: Permission denied" lines
+# and kept nothing (the speech cache, 3 Dec; the task news told, sim-1). Open as the folders above are (one user runs it all here).
+RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 0777 /var/lib/lampOS /var/lib/lampOS/voice /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent
+# The SDK and the try-it page come after every step that installs something (the venvs, OpenClaw), so a change to the page re-runs none of them.
+COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
-COPY lampOS/tools/virtual-lamp/pair-host.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair-host.mjs
+COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
+COPY lampOS/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).
-ENV LAMPOS_CONTAINER=1 HOME=/home/lamp
+ENV LAMPOS_CONTAINER=1 HOME=/home/lamp MUJOCO_GL=osmesa
 # The door (the SDK, lamp-mcp, OpenClaw) and the page. Publish them on 127.0.0.1 only: -p 127.0.0.1:7731:7731.
 EXPOSE 7731 8737
 ENTRYPOINT ["/usr/local/bin/lamp-container"]

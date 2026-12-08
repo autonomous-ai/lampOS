@@ -1945,6 +1945,7 @@ mod tests {
             Language::Chinese,
             Language::Korean,
             Language::French,
+            Language::Danish,
         ] {
             let dir = scratch(&format!("owners-{}", language.code()));
             let (cache, calls) = counted(&dir, "Rachel");

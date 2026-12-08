@@ -21,7 +21,7 @@ of the lines addressed to a similar name.
 
 ## The process
 
-    lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--not-while-speaking on|off] [--rescue-model ABSOLUTE_FILE --rescue-sha256 HEX [--rescue-gate SCORE]] [--near SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]
+    lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--not-while-speaking on|off] [--rescue-model ABSOLUTE_FILE --rescue-sha256 HEX [--rescue-gate SCORE]] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]
     lamp-name check MODELS_DIR [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model FILE --rescue-sha256 HEX [--rescue-gate SCORE]] FILE...
 
 | Option | What it is | If left out |
@@ -38,6 +38,7 @@ of the lines addressed to a similar name.
 | `--rescue-gate` | A score from 0.05 to 0.95 | 0.5 |
 | `--stop-least` | A score from 0.5 to 1: also run `stop.onnx` (beside the others, its SHA-256 checked) on the same embeddings, and publish `stop/heard` at the step its score first reaches this, then nothing new for 1 s ([stop-word.md](stop-word.md), #1555). In `check`, a `FILE stop SECONDS SCORE` line per hearing | off: `stop.onnx` is not loaded |
 | `--near` | A score from 0.05 to under `--least`: also say each hearing that reaches this lower bar on `name/near`, when it is over, with its highest score; `name/heard` and `name/rising` are as without it. `LAMP_NAME_NEAR=on` in its environment, with no `--near`, is `--near 0.5` (the voice's second route reads it beside a line's first word, [second-voice.md](second-voice.md)) | off |
+| `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`LAMP_NAME_WORDS`, #9697, [switches.md](switches.md)). Never a step of sound from while the lamp spoke or within its tail (with `--not-while-speaking on`), and one from while the body moved only at `--moving-least`. `name/heard`, `name/rising` and `name/near` are as without it | off |
 | `--moving-least` | A score over `--least`, to 1: a hearing that began while the body played a gesture (`body/gesture` said `began`, and not yet `over` or `dropped`), or within 0.8 s before or after, is said on `name/heard`, `name/rising` and `name/near` only at this bar; the journal says "passed over a hearing that began while the body moved", and the minute line counts them (`passed_over_moving_in_all`). The body's own shifts at rest (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`) and its `scanning` leave the bar as it is. A `began` whose end is never heard stops counting 17 s after it (longer than any clip plays at any energy level, `dance_hype` at level 5 about 16 s). **What it costs:** a person who calls the lamp while it plays a gesture is still heard at this bar, but a usual call, scoring 0.95 to 0.98, is not heard as calling it for as long as the gesture plays (up to about 16 s, `dance_hype` at level 5), and 0.99 is not measured yet against a real "Lamp" said during a dance. `LAMP_NAME_MOVING_LEAST=on` in its environment, with no `--moving-least`, is `--moving-least 0.99` (#4208: on lamp-a0ae, with nobody in the room, its name was heard at 0.945 to 0.978 in its own gestures' motor noise) | off: a hearing goes out at `--least` whatever the body does |
 | `--bus-root` | The bus's directory | `LAMP_BUS_ROOT`, or `/run/lampos-bus` |
 
@@ -52,6 +53,7 @@ end it with 1 before it listens to anything.
 | `name/rising` | `lamp_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
 | `name/heard` | `lamp_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
 | `name/near` | `lamp_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone |
+| `name/step` | `lamp_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
 | `diagnostics` | `lamp_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
 **Said twice (#782).** A hearing is said on `name/heard` when the score
@@ -554,6 +556,8 @@ worked out), and the start after a rest counts in the next steps'
 | Quiet calls from a loudspeaker at about 0.5 m, one synthetic voice (52e6, 1 Dec) | 34 of 40 | 19 of 40 |
 
 **Why it ships, and at 0.9 (2 Dec):** on the full played wake test (500 calls and 200 non-calls in 34 voices on lamp-52e6, a lamp no model trained on), heylamp-7 heard 403 calls against the October model's 357 (paired, p = 0.001), with no more false wakes (33 against 29 of 200). Besides that, the lamp sits on a desk beside the person, on their left or right, while they work; calling it from across the room is out of scope (the product owner, 1 Dec, #8907). At the desk, heylamp-7 heard one person's real calls at least as well as the October model, and the lead's own 10 of 10; it wakes on what isn't a call two to five times less. A bar sweep from 0.5 to 0.95 found no bar under 0.9 that keeps the false wakes at half of the October model's at 0.9, so the bar stays 0.9.
+
+**What the words say beside a hearing (`LAMP_NAME_WORDS_SHADOW=on`, #9697, off unless set).** On lamp-52e6's own recording of 30 Nov (800 plays in voices no model trained on, replayed offline at the product's settings), heylamp-7 heard 340 of 400 calls and woke on 19 of 400 lines that weren't calls. 36 of the 60 missed calls scored 0.5 to 0.9, and 15 of the 19 false wakes began with other words ("OK Lamp", "Hey Lynn"). The voice's switch counts, for each line with a hearing at its start, the hearing's band and score and what the words began with ([switches.md](switches.md)): a shadow that changes no verdict and writes no words. The replay is `crates/name/examples/name_replay.rs`.
 
 **Still open:** calls said while the lamp is answering (0 of 8 above), with a fix behind a switch that's off (#8907); and quiet real voices, which every model misses more often than loud ones, so the next model learns from real voices.
 

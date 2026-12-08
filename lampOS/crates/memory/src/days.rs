@@ -380,6 +380,8 @@ impl Days {
         this.import()?;
         this.epoch = history_epoch(&mut this.db)?;
         this.clean_legacy()?;
+        // A summary on a row an older build forgot goes before any is told.
+        crate::summaries::stale(&this.db)?;
         this.maintain(now)?;
         Ok(this)
     }
@@ -571,7 +573,11 @@ impl Days {
         // their source exchanges (`nightly::expire`).
         crate::nightly::expire(&tx, &today, &day, self.now)?;
         crate::chapters::expire(&tx, self.now)?;
+        crate::summaries::expire(&tx, self.now)?;
         descendants(&tx, Some(&event))?;
+        // Rows aging out leave a nightly summary's sources; the summary
+        // stays (#9395). A forget's `erase` still takes it.
+        crate::summaries::retire(&tx)?;
         let count = erase(&tx)?;
         tx.execute(
             "DELETE FROM sessions WHERE opened_unix_ms<?",
@@ -1193,6 +1199,52 @@ impl Days {
         }
         entries.reverse();
         Ok(entries)
+    }
+
+    /// `person`'s own app facts (#7415), each with its source
+    /// (`app:<name>`), for a forget about a thing alone (`kept
+    /// {app_facts}`): never the hits note's list. Newest first up to
+    /// `max_bytes` of the entries as the answer gives them (JSON, id, time
+    /// and source with each text), so a page always fits the voice's answer
+    /// cap (Tests' P2 on #9333: text bytes alone let 15,600 bytes of short
+    /// facts serialize to 51,517); below `before` when given, given oldest
+    /// first, and whether more were left out past the bytes.
+    pub fn kept_app_facts(
+        &self,
+        person: &Person,
+        max_bytes: usize,
+        before: Option<u64>,
+    ) -> Result<(Vec<(Kept, String)>, bool)> {
+        let mut statement=self.db.prepare("SELECT e.id,e.at_unix_ms,e.text,a.source FROM entries e JOIN app_facts a ON a.rid=e.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND e.id<?2 ORDER BY e.id DESC")?;
+        let before = before.map_or(i64::MAX, |id| i64::try_from(id).unwrap_or(i64::MAX));
+        let rows = statement.query_map(params![person.as_str(), before], |r| {
+            Ok((
+                Kept {
+                    id: r.get(0)?,
+                    at_unix_ms: r.get(1)?,
+                    text: r.get(2)?,
+                },
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut entries = vec![];
+        let mut room = max_bytes.min(16384);
+        let mut more = false;
+        for row in rows {
+            let row = row?;
+            // The entry as `days_protocol` answers it, and its comma.
+            let mut entry = serde_json::to_value(&row.0).unwrap_or_default();
+            entry["source"] = serde_json::Value::from(row.1.as_str());
+            let bytes = entry.to_string().len() + 1;
+            if bytes > room {
+                more = true;
+                break;
+            }
+            room -= bytes;
+            entries.push(row);
+        }
+        entries.reverse();
+        Ok((entries, more))
     }
 
     pub fn recall(&self, person: &Person, ask: &Ask<'_>) -> Result<Vec<Entry>> {
@@ -4267,6 +4319,7 @@ fn empty(
     )?;
     crate::nightly::empty(tx, person)?;
     crate::chapters::empty(tx, person)?;
+    crate::summaries::empty(tx, person)?;
     // A role they asked the lamp to play goes with everything else of theirs.
     tx.execute(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
@@ -4565,6 +4618,9 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         )?;
         tx.execute("DELETE FROM jobs WHERE person=?", [&person])?;
     }
+    // A nightly summary resting on any row going goes with it (#9395);
+    // `maintain` retired the rows that only age out first.
+    crate::summaries::gone(tx)?;
     tx.execute(
         "DELETE FROM search WHERE rowid IN (SELECT rid FROM doomed)",
         [],

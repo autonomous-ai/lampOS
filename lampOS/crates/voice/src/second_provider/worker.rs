@@ -1865,6 +1865,14 @@ pub(crate) const LOOK_CALL_NOTE: &str = " When you would look, call take_a_look:
 /// both, as examples, in one line.
 pub(crate) const MEMORY_CALLS_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For something from an earlier conversation, call recall.";
 
+/// [`MEMORY_CALLS_NOTE`] with `LAMP_MEMORY_HITS_TOLD`
+/// ([`crate::remember::HITS_TOLD_ENVIRONMENT`], #9390): recall for the
+/// person's own life and anything they told, not only "an earlier
+/// conversation" (recall was called on 50% of asks; 70% of the answers
+/// with no call were don't-knows, plain questions about their life not
+/// taken for an earlier conversation).
+pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For anything about the person's own life or anything they told you, call recall before you say you don't know.";
+
 /// Told after [`MEMORY_CALLS_NOTE`] (#4339's third long run on lamp-06c1,
 /// 30 Oct: 3 recalls in 96 turns; "I don't have anything" four times about
 /// the person's own life while it was kept, observed or in a talk note, and
@@ -1959,7 +1967,12 @@ pub(crate) fn call_note(by_name: bool) -> &'static str {
 pub(crate) fn spoken_character(character: &str, look_by_call: bool, memory: bool) -> String {
     let look = if look_by_call { LOOK_CALL_NOTE } else { "" };
     let (memory, before) = if memory {
-        (MEMORY_CALLS_NOTE, RECALL_BEFORE_NOT_KNOWING)
+        let calls = if crate::remember::hits_told_on() {
+            MEMORY_CALLS_TOLD_NOTE
+        } else {
+            MEMORY_CALLS_NOTE
+        };
+        (calls, RECALL_BEFORE_NOT_KNOWING)
     } else {
         ("", "")
     };
@@ -1973,13 +1986,38 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
     look_tool_with(crate::look_told::told_on())
 }
 
-/// [`look_tool`], with its arguments when `told`.
+/// [`look_tool`], with its arguments when `told`; its description names
+/// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
+/// ([`look_description`]).
 pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
-        description: "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.".into(),
+        description: look_description(crate::look_told::about_on()).into(),
         parameters: told.then(crate::look_told::parameters),
         silent: false,
+    }
+}
+
+/// The look's description as it was: what they see, something shown, how
+/// something looks.
+pub(crate) const LOOK_DESCRIPTION: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
+
+/// With `LAMP_LOOK_ASKED_ABOUT` (`about`), the look's description also names
+/// a question about a thing in view that only seeing it answers. On
+/// lamp-6baf (7 Dec, the look set's run) 2 of 11 colour and count questions
+/// looked, against 11 of 12 on 4 Dec: "I can't tell the colour of something
+/// I haven't looked at". Run offline on the set's 100 questions through the
+/// route's model, 3 times each: looks for colour and count questions went
+/// from 73 % to 98 %, reading from 76 % to 89 %, all 87 look questions from
+/// 90 % to 98 %, and the 13 that need no look stayed at 0 %.
+pub(crate) const LOOK_DESCRIPTION_ASKED_ABOUT: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, asks how they or something looks, or asks about something in front of you that only seeing it can answer, such as what it is, what colour it is, how many there are, what it says or what it costs. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
+
+/// The look's description, [`LOOK_DESCRIPTION_ASKED_ABOUT`] when `about`.
+pub(crate) fn look_description(about: bool) -> &'static str {
+    if about {
+        LOOK_DESCRIPTION_ASKED_ABOUT
+    } else {
+        LOOK_DESCRIPTION
     }
 }
 
@@ -4516,6 +4554,21 @@ pub fn serve(
                 "lamp-voice second: each spoken turn is told what memory holds that may fit its words ({})",
                 crate::remember::HITS_ENVIRONMENT
             );
+            if crate::remember::hits_told_on() {
+                eprintln!(
+                    "lamp-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
+                    crate::remember::HITS_JOURNAL,
+                    crate::remember::HITS_TOLD_DAYS,
+                    crate::remember::HITS_TOLD_ENVIRONMENT
+                );
+            } else if crate::remember::hits_journal_on() {
+                eprintln!(
+                    "lamp-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
+                    crate::remember::HITS_JOURNAL,
+                    crate::remember::HITS_JOURNAL_DAYS,
+                    crate::remember::HITS_JOURNAL_ENVIRONMENT
+                );
+            }
             let who = hits_who;
             engine = engine.remembering(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();
@@ -4525,8 +4578,10 @@ pub fn serve(
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
-                // (#820): each moment at its own offset.
-                let note = crate::remember::hits_note_counted(
+                // (#820): each moment at its own offset. With
+                // `LAMP_MEMORY_HITS_JOURNAL` (#9390), the same scope's
+                // journal of the last week after the kept things.
+                let (note, journal) = crate::remember::turn_hits_note(
                     &socket,
                     person.as_deref(),
                     heard,
@@ -4535,7 +4590,7 @@ pub fn serve(
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
-                    "lamp-voice second: {}",
+                    "lamp-voice second: {}{}",
                     crate::remember::hits_journal_line(
                         request,
                         note.as_ref().map(|(_, count)| *count),
@@ -4544,7 +4599,8 @@ pub fn serve(
                         person.as_deref(),
                         now_unix_ms,
                         crate::local_time::system(),
-                    )
+                    ),
+                    crate::remember::hits_journal_counts(journal),
                 );
                 note.map(|(note, _)| note)
             }));
@@ -4575,9 +4631,11 @@ pub fn serve(
                 let now_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
-                let note = crate::remember::hits_note_counted(
+                // With `LAMP_MEMORY_HITS_TOLD` (#9390), what they told
+                // too, their own scope only.
+                let (note, told) = crate::remember::dont_know_note(
                     &socket,
-                    Some(&person),
+                    &person,
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
@@ -4586,10 +4644,11 @@ pub fn serve(
                 // per-path turn counts (#2510 take 1 c).
                 let count = note.as_ref().map(|(_, count)| *count).unwrap_or_default();
                 eprintln!(
-                    "lamp-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={} ({})",
+                    "lamp-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
                     started.elapsed().as_millis(),
                     count.told,
                     count.bytes,
+                    crate::remember::hits_journal_counts(told),
                     crate::dont_know::ENVIRONMENT
                 );
                 note.map(|(note, _)| note)
@@ -6037,6 +6096,68 @@ pub fn serve(
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.taking_the_line_after_a_heard_call();
+            }
+        }
+        // The words beside the hearing at a line's start, as counts
+        // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
+        if crate::second_provider::name_words::on(
+            std::env::var(crate::second_provider::name_words::ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        ) {
+            let near = heeding
+                .lock()
+                .is_ok_and(|mut heeding| heeding.shadowing_name_words());
+            eprintln!(
+                "lamp-voice second: each line with a hearing of the name at its start is one journal line of counts: the hearing's band and score, what the words began with, and whether it was answered; no words are written and no verdict changes; only with LAMP_SIMPLE_CALL; near hearings {} ({})",
+                if near {
+                    "are read (name/near)"
+                } else {
+                    "cannot be read, so only hearings at the bar are counted"
+                },
+                crate::second_provider::name_words::ENVIRONMENT
+            );
+        }
+        // Which hearing of the name is a call, by its sound and the words
+        // (`LAMP_NAME_WORDS=on`, only with `LAMP_SIMPLE_CALL`, #9697).
+        if crate::second_provider::name_rule::on(
+            std::env::var(crate::second_provider::name_rule::ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        ) {
+            use crate::second_provider::name_rule::{BARS_ENVIRONMENT, Bars, ENVIRONMENT};
+            let given = std::env::var(BARS_ENVIRONMENT).ok();
+            let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
+                eprintln!(
+                    "lamp-voice second: {BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
+                );
+                Bars::DEFAULT
+            });
+            match files
+                .bus_root
+                .as_deref()
+                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
+            {
+                Some(Ok(rule)) => {
+                    let rule = Arc::new(rule);
+                    if let Ok(mut heeding) = heeding.lock() {
+                        heeding.ruling_by_name_words(Arc::clone(&rule));
+                    }
+                    engine = engine.ruling_by_name_words(rule);
+                    eprintln!(
+                        "lamp-voice second: a hearing of the name is a call by the words rule, and only in a line the voice took: sure by its score; or its line's own words open with a greeting and the name; or with a vowel-only word and the name; or a second read of its wake segment alone opens so, or with a greeting, or holds one or two words; each from its bar ({}), a path that is off never; never when the line's own words open with OK Lamp, nor when the second read does where it decides; a hearing at lamp-name's bar that passes none is no call. lamp-name must say its steps from {} or under (--steps). No word is kept ({ENVIRONMENT}, {BARS_ENVIRONMENT})",
+                        bars.told(),
+                        bars.lowest()
+                            .map_or("no score: every path is off".to_owned(), |score| score
+                                .to_string())
+                    );
+                }
+                Some(Err(why)) => eprintln!(
+                    "lamp-voice second: the words rule is off: lamp-name's steps cannot be taken from the bus: {why} ({ENVIRONMENT})"
+                ),
+                None => eprintln!(
+                    "lamp-voice second: the words rule is off: there is no bus to read lamp-name's steps from ({ENVIRONMENT})"
+                ),
             }
         }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
@@ -9443,6 +9564,26 @@ pub(crate) struct Heeding {
     /// ([`Self::taking_the_line_after_a_heard_call`]), only with
     /// `simple_call`.
     heard_call_takes_next: bool,
+    /// `LAMP_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
+    /// line the one rule judges with a hearing at its start is one journal
+    /// line of counts ([`crate::second_provider::name_words`]).
+    name_words_shadow: bool,
+    /// In a test, lamp-name's near hearing at the next line's start, there
+    /// being no bus to read `name/near` from.
+    #[cfg(test)]
+    pub(crate) name_words_near: Option<f32>,
+    /// The last line the words shadow counted: its request, the hearing,
+    /// what the words began with and whether it was answered.
+    /// `LAMP_NAME_WORDS=on` ([`Self::ruling_by_name_words`]): the words
+    /// rule's running parts. Which hearings are calls is its ruling
+    /// ([`crate::second_provider::name_rule`]).
+    name_rule: Option<Arc<crate::second_provider::name_ruler::Ruler>>,
+    name_words_last: Option<(
+        u64,
+        (crate::second_provider::name_words::Band, f32),
+        crate::second_provider::name_words::Began,
+        bool,
+    )>,
     /// With it, the hearings not placed yet, the lines judged lately and the
     /// call no line took ([`HeardCalls`]).
     heard_calls: HeardCalls,
@@ -10944,6 +11085,11 @@ impl Heeding {
             name_or_follow_up: false,
             simple_call: false,
             heard_call_takes_next: false,
+            name_words_shadow: false,
+            name_rule: None,
+            name_words_last: None,
+            #[cfg(test)]
+            name_words_near: None,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
             policy_ask: None,
@@ -11433,6 +11579,30 @@ impl Heeding {
     /// starts only from a call a line was let out by.
     pub(crate) fn taking_the_line_after_a_heard_call(&mut self) {
         self.heard_call_takes_next = true;
+    }
+
+    /// `LAMP_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
+    /// each line the one rule judges, lamp-name's hearing at its start is
+    /// put beside what its words began with, in the journal, as counts
+    /// ([`crate::second_provider::name_words`], #9697). A shadow: the
+    /// verdict stands and no word is written. It reads `name/near`
+    /// ([`Self::hearing_near`]); whether that can be read.
+    pub(crate) fn shadowing_name_words(&mut self) -> bool {
+        self.name_words_shadow = true;
+        self.hearing_near()
+    }
+
+    /// `LAMP_NAME_WORDS=on` (#9697), only with [`Self::taking_simple_calls`]:
+    /// which hearing of the name is a call is `rule`'s ruling on each line,
+    /// by lamp-name's steps in the line's window and what the speech to
+    /// text wrote ([`crate::second_provider::name_rule`]): a hearing at
+    /// lamp-name's own bar that passes none of its paths is no call, and
+    /// one under it that passes one is.
+    pub(crate) fn ruling_by_name_words(
+        &mut self,
+        rule: Arc<crate::second_provider::name_ruler::Ruler>,
+    ) {
+        self.name_rule = Some(rule);
     }
 
     /// With [`Self::taking_simple_calls`], put each line's verdict beside
@@ -12162,6 +12332,11 @@ impl Heeding {
     /// Hearings are kept [`NEAR_KEPT_US`], so a line asks of its own start
     /// whatever came since.
     pub(crate) fn near_name(&mut self, began_us: u64) -> Option<f32> {
+        self.near_name_within(began_us, crate::attention::NAME_AT_THE_START_US)
+    }
+
+    /// [`Self::near_name`], to `after_us` after `began_us`.
+    fn near_name_within(&mut self, began_us: u64, after_us: u64) -> Option<f32> {
         let (near, kept) = self.near.as_mut()?;
         let now_us = monotonic_us();
         let now_ms = unix_ms(SystemTime::now());
@@ -12177,7 +12352,7 @@ impl Heeding {
         }
         kept.retain(|(at, _)| now_us.saturating_sub(*at) <= NEAR_KEPT_US);
         let from = began_us.saturating_sub(NEAR_BEFORE_US);
-        let until = began_us.saturating_add(crate::attention::NAME_AT_THE_START_US);
+        let until = began_us.saturating_add(after_us);
         kept.iter()
             .filter(|(at, _)| (from..=until).contains(at))
             .map(|(_, score)| *score)
@@ -14249,9 +14424,20 @@ impl Heeding {
         // its own last words make for the line after it.
         self.heard_call_for = None;
         if self.simple_call && self.heard_call_takes_next {
+            // `LAMP_NAME_WORDS` (#9697): no hearing opens a call without a
+            // line the voice took, at any score, so none is a call waiting
+            // for the line after it. (On lamp-dbda on 8 Dec, with nothing
+            // played, lamp-name heard its name 12 times in 28 minutes, 0.90
+            // to 0.997, from other desks; the voice cut no line for any.)
+            let none = Vec::new();
+            let names = if self.name_rule.is_some() {
+                &none
+            } else {
+                &signs.names
+            };
             self.heard_call_for = self
                 .heard_calls
-                .question_of((began_us, ended_us), heard, &signs.names)
+                .question_of((began_us, ended_us), heard, names)
                 .map(|call_us| (request, call_us));
         }
         for (at_us, score) in signs.names {
@@ -14868,6 +15054,16 @@ impl Heeding {
                 .as_ref()
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
                 .is_some_and(|faces| faces <= 1);
+        // `LAMP_NAME_WORDS_SHADOW`: lamp-name's best near hearing at the
+        // line's start, read before the rule; only with the switch.
+        let shadow_near = if self.name_words_shadow && self.simple_call {
+            let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
+            #[cfg(test)]
+            let near = near.or(self.name_words_near.take());
+            near
+        } else {
+            None
+        };
         let attention = &mut self.attention;
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
@@ -15090,6 +15286,25 @@ impl Heeding {
         // renews the window.
         let simple = self.simple_call;
         if simple {
+            // `LAMP_NAME_WORDS` (#9697): whether the hearing in the line's
+            // window is a call is the words rule's, before the one rule
+            // reads it. With no step of lamp-name's there it has nothing to
+            // rule on, and a hearing lamp-name said all the same is no call.
+            if let Some(rule) = self.name_rule.clone() {
+                match rule.rule(request, seen.began_us) {
+                    Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
+                    Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
+                    None => {
+                        if attention.heard_at_the_start().is_some() {
+                            eprintln!(
+                                "lamp-voice second: request {request}: name words: no call path=no_steps: lamp-name said a hearing at its start and no step of it was read: is lamp-name run with --steps? ({})",
+                                crate::second_provider::name_rule::ENVIRONMENT
+                            );
+                        }
+                        attention.name_turned_down_by_the_words_rule();
+                    }
+                }
+            }
             let own = Self::simple_verdict(
                 attention,
                 self.said_until_us,
@@ -15111,6 +15326,26 @@ impl Heeding {
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
+            // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
+            // start beside what its words began with, as counts in the
+            // journal. Never a word, and the verdict stands.
+            if self.name_words_shadow
+                && let Some(hearing) = crate::second_provider::name_words::hearing(
+                    attention.heard_at_the_start(),
+                    shadow_near,
+                )
+            {
+                // The line's own words as written, not the rule's, which may
+                // hold a name mended by this very hearing (`LAMP_NAME_NEAR`).
+                let began = crate::second_provider::name_words::raw_began(request)
+                    .unwrap_or_else(|| crate::second_provider::name_words::began_with(&seen.heard));
+                let answered = matches!(own, crate::attention::Verdict::Play(_));
+                eprintln!(
+                    "{}",
+                    crate::second_provider::name_words::line(request, hearing, began, answered)
+                );
+                self.name_words_last = Some((request, hearing, began, answered));
             }
             // `LAMP_VOICE_ASK_POLICY` (#9152 step 4): the verdict is put
             // beside the policy's own decision on the same line, in the
@@ -15906,7 +16141,7 @@ fn memory_context_carried(
                 sessions.taken(changed || quiet || kept, fresh, whose.as_deref())
             }
             Some(socket) => crate::remember::told_for_session(socket, 0, whose.as_deref()),
-            None => crate::remember::told(),
+            None => crate::remember::told_for(whose.as_deref()),
         };
         tell(now, person, line, memory, carried, named)
     };
@@ -37132,6 +37367,7 @@ mod tests {
             Language::Chinese,
             Language::Korean,
             Language::French,
+            Language::Danish,
         ] {
             assert!(!super::says_at_once(true, Some(language)), "{language:?}");
         }
@@ -37234,6 +37470,36 @@ mod tests {
         assert!(here(crate::app_help::APP_HELP));
         let off = super::answered_here_with_app_help(super::answered_here(None), false);
         assert!(!off(crate::app_help::APP_HELP));
+    }
+
+    /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): the rules ask for recall about
+    /// the person's own life and anything they told, not only an earlier
+    /// conversation, and say nothing else new; off, as before.
+    #[test]
+    fn the_told_switch_asks_recall_before_a_dont_know_about_their_life() {
+        crate::remember::set_hits_told_for_test(true);
+        let on = super::spoken_character("CHARACTER", false, true);
+        crate::remember::set_hits_told_for_test(false);
+        let off = super::spoken_character("CHARACTER", false, true);
+        assert!(off.contains(super::MEMORY_CALLS_NOTE));
+        assert!(!on.contains(super::MEMORY_CALLS_NOTE));
+        assert!(on.ends_with(&format!(
+            "{}{}",
+            super::MEMORY_CALLS_TOLD_NOTE,
+            super::RECALL_BEFORE_NOT_KNOWING
+        )));
+        assert!(super::MEMORY_CALLS_TOLD_NOTE.contains(
+            "For anything about the person's own life or anything they told you, call recall before you say you don't know."
+        ));
+        assert_eq!(
+            on.replace(super::MEMORY_CALLS_TOLD_NOTE, super::MEMORY_CALLS_NOTE),
+            off
+        );
+        // Without a memory, no rule either way.
+        crate::remember::set_hits_told_for_test(true);
+        let none = super::spoken_character("CHARACTER", false, false);
+        crate::remember::set_hits_told_for_test(false);
+        assert!(!none.contains("call recall"));
     }
 
     #[test]

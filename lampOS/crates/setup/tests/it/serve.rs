@@ -355,7 +355,7 @@ fn setup_saves_a_language_the_lamp_speaks_after_the_zone() {
         body["language"] = language;
         check(&request(body), &config).unwrap().language
     };
-    for code in ["en", "vi", "ja", "zh", "ko", "fr"] {
+    for code in ["en", "vi", "ja", "zh", "ko", "fr", "da"] {
         assert_eq!(with(json!(code)), Some(code));
     }
     assert_eq!(with(json!(" ko\n")), Some("ko"), "trimmed");

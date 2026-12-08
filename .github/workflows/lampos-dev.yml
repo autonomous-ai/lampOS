@@ -1,0 +1,222 @@
+name: lampOS developer kit
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'README.md'
+      - 'lampOS/dev/**'
+      - 'lampOS/Cargo.toml'
+      - 'lampOS/Cargo.lock'
+      - 'lampOS/.cargo/**'
+      - 'lampOS/crates/bus/**'
+      - 'lampOS/crates/msgs/**'
+      - 'lampOS/crates/ipc/**'
+      - '.github/workflows/lampos-dev.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'README.md'
+      - 'lampOS/dev/**'
+      - 'lampOS/Cargo.toml'
+      - 'lampOS/Cargo.lock'
+      - 'lampOS/.cargo/**'
+      - 'lampOS/crates/bus/**'
+      - 'lampOS/crates/msgs/**'
+      - 'lampOS/crates/ipc/**'
+      - '.github/workflows/lampos-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-dev-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  kit:
+    name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, python: '3.10', bridge: false}
+          - {os: ubuntu-24.04, python: '3.12', bridge: true}
+          - {os: macos-15, python: '3.12', bridge: true}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONNOUSERSITE: '1'
+      PYTHONPATH: ''
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # The front page too: a guide test reads it.
+      - name: Export committed lampOS and the front page, outside the parent checkout
+        run: |
+          mkdir "$RUNNER_TEMP/kit-source"
+          git archive HEAD README.md lampOS | tar -x -C "$RUNNER_TEMP/kit-source"
+          echo "KIT_ROOT=$RUNNER_TEMP/kit-source/lampOS" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/kit-target" >> "$GITHUB_ENV"
+          python -m venv "$RUNNER_TEMP/kit-venv"
+          echo "$RUNNER_TEMP/kit-venv/bin" >> "$GITHUB_PATH"
+      # From the checkout, not through a source distribution: the wheel takes Mirror's pages from ../mirror/dist (setup.py).
+      - name: Build a wheel
+        run: |
+          cd "$KIT_ROOT"
+          # jsonschema: the kit's [check] extra, which lm app check's skill.toml tests need.
+          python -m pip install build pytest jsonschema
+          python -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
+          python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
+          python -m pip check
+      - name: Check installed module, type marker and kit-only console scripts
+        run: |
+          cd "$RUNNER_TEMP"
+          cat > kit-import-check.py <<'PY'
+          import importlib.metadata as md
+          from pathlib import Path
+          import lamp
+          assert all(callable(getattr(lamp, name)) for name in ('connect', 'topics', 'services', 'listen', 'subscribe', 'latest', 'publish', 'call', 'think_fast', 'think_slow', 'close'))
+          assert Path(lamp.__file__).with_name('py.typed').is_file()
+          owners = md.packages_distributions()['lamp']
+          assert len(owners) == 1 and owners[0] != 'lampos'
+          new = md.distribution(owners[0])
+          assert new.read_text('top_level.txt').split() == ['lamp']
+          assert {e.name: e.value for e in new.entry_points if e.group == 'console_scripts'} == {
+              'lm': 'lamp.cli:main', 'lampctl': 'lamp.cli:main'}
+          files = {Path(new.locate_file(f)).resolve() for f in new.files}
+          assert Path(lamp.__file__).resolve() in files
+          assert 'site-packages' in lamp.__file__
+          assert not any(str(f).startswith(('lampos/', 'lampkit/')) for f in new.files)
+          print('installed lamp module and lm/lampctl; no SDK namespace or lamp CLI installed')
+          PY
+          python -I kit-import-check.py
+      - name: Library tests and runnable guide examples, using the installed wheel
+        run: |
+          cd "$RUNNER_TEMP"
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/python/tests"
+      - name: Hackathon starter examples, using the installed wheel
+        run: |
+          cd "$RUNNER_TEMP"
+          # Required after #9429 integrates: no conditional skip for missing examples.
+          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/examples/tests"
+      - name: Beginner tutorials, using the installed wheel
+        run: |
+          cd "$RUNNER_TEMP"
+          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/tutorials/tests"
+      - name: Fresh source installation using the guide package path
+        run: |
+          python -m venv "$RUNNER_TEMP/guide-venv"
+          "$RUNNER_TEMP/guide-venv/bin/python" -m pip install "$KIT_ROOT/dev/python"
+          "$RUNNER_TEMP/guide-venv/bin/python" -m pip check
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/guide-venv/bin/python" -I kit-import-check.py
+      - name: Conformance verdict negative controls
+        run: |
+          cd "$RUNNER_TEMP"
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/tests/test_conformance.py" "$KIT_ROOT/dev/tests/test_coverage.py"
+      - name: Rust toolchain for host bridge checks
+        if: matrix.bridge
+        run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
+      - name: Standalone bridge formatting, lint, unit tests and executable
+        if: matrix.bridge
+        run: |
+          cd "$KIT_ROOT"
+          cargo +1.96.0 fmt -p lamp-bridge --check
+          cargo +1.96.0 clippy --locked -q -p lamp-bridge --all-targets -- -D warnings
+          cargo +1.96.0 test --locked -q -p lamp-bridge
+          cargo +1.96.0 build --locked -q -p lamp-bridge --bin lamp-bridge
+      - name: Bridge/client transport against local fake producers
+        if: matrix.bridge
+        env:
+          LAMP_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/lamp-bridge
+        run: |
+          cd "$RUNNER_TEMP"
+          # Required suite: a missing directory/no tests is a failure, never a skip.
+          # Contract: loopback only, private short temporary socket paths, no lamp.
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/tests/test_bridge_client.py" --junitxml="$RUNNER_TEMP/kit-conformance.xml"
+          python -I - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ['RUNNER_TEMP'], 'kit-conformance.xml')).getroot()
+          cases = list(root.iter('testcase'))
+          assert cases, 'no conformance cases ran'
+          assert not any(c.find('skipped') is not None for c in cases), 'conformance must run without skips'
+          PY
+
+  kit-js:
+    name: lampOS kit for JavaScript — ${{ matrix.os }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, node: '22'}
+          - {os: ubuntu-24.04, node: '24'}
+          - {os: macos-15, node: '22'}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONNOUSERSITE: '1'
+      PYTHONPATH: ''
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Export committed lampOS, outside the parent checkout
+        run: |
+          mkdir "$RUNNER_TEMP/kit-source"
+          git archive HEAD README.md lampOS | tar -x -C "$RUNNER_TEMP/kit-source"
+          echo "KIT_ROOT=$RUNNER_TEMP/kit-source/lampOS" >> "$GITHUB_ENV"
+          python -m venv "$RUNNER_TEMP/kit-venv"
+          echo "LAMP_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
+      # The simulated lamp the tests run against is the kit's own lm sim, from its wheel.
+      - name: Install the kit's wheel for lm sim
+        run: |
+          cd "$KIT_ROOT"
+          "$LAMP_PYTHON" -m pip install build
+          "$LAMP_PYTHON" -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
+          "$LAMP_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
+      - name: Every topic and service by name against lm sim, and the two libraries together
+        run: |
+          cd "$KIT_ROOT/dev/js"
+          node --test --test-timeout=60000 test/*.test.js
+      - name: The packed package installs and imports, with no dependencies
+        run: |
+          cd "$KIT_ROOT/dev/js"
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/js-install" && cd "$RUNNER_TEMP/js-install"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/lampos-kit-*.tgz
+          test -z "$(ls node_modules | grep -v '^lampos-kit$')"
+          node --input-type=module -e '
+            import * as lamp from "lampos-kit";
+            for (const name of ["connect", "topicProblem", "LampError", "NotConnected", "ServiceError", "Timeout", "UnknownService", "UnknownTopic"]) {
+              if (!lamp[name]) throw new Error(`lampos-kit exports no ${name}`);
+            }
+            console.log("lampos-kit installs and imports");'
+      - name: The generated types hold what a program writes (tsc, strict)
+        run: |
+          cd "$RUNNER_TEMP/js-install"
+          cp "$KIT_ROOT/dev/js/test/types-check.ts" .
+          npx -y -p typescript@5 tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --lib es2022,esnext.disposable,esnext.asynciterable types-check.ts

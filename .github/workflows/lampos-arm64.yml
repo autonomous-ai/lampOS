@@ -19,18 +19,16 @@ name: lampOS on ARM64
 # 43145807401). Doc tests, the two tests with their own harness, the binaries'
 # artifact and the cache come from the build job only.
 #
-# The realtime group (tests that wait on the real clock, 977 s of the 1,191 s
-# of test time on 2026-10-15; nextest group `realtime` in
-# lampOS/.config/nextest.toml) runs only in the full run: every night, started
-# from main by .github/workflows/lampos-nightly.yml as a manual run of this
-# workflow on lamp-voice with `full`. It builds cold, with no cache (below).
-# A failed full run opens an issue. See
-# lampOS/docs/realtime-tests.md.
+# Profile `pr` includes the realtime group in every selected package, serially
+# within each runner. A full manual run uses `default`, four shards and a cold
+# build. The historical nightly dispatcher on main is not registered on the
+# current default branch; automatic full-run coverage is not established here.
+# See lampOS/docs/realtime-tests.md.
 #
-#            | runners | profile   | tests at once | realtime | crates tested
-# pull req.  | 1       | `pr`      | one per core  | skipped  | its own, their users, three readers (below)
-# lamp-voice | 3       | `pr`      | one per core  | skipped  | all (binaries for updates.md; on the Studio when route says so)
-# full       | 4       | `default` | one           | run      | all (cold: no cache)
+#            | runners | profile   | tests at once | crates tested
+# pull req.  | 1       | `pr`      | one per core  | affected, reverse users, three mandatory readers
+# lamp-voice | 3       | `pr`      | one per core  | all (or one runner on the Studio)
+# full       | 4       | `default` | one           | all (cold: no cache)
 #
 # A train's pull request (first/train-*) tests every crate, as lamp-voice's
 # push does; when lamp-voice's push is its merge with the same tree, the push
@@ -73,7 +71,7 @@ name: lampOS on ARM64
 # when it found nothing to restore, as before: nothing else saves a cache it
 # may read (its own, its base's or main's; the reviewer on #2454).
 #
-# Without the realtime group a pull request's tests run on one runner, as many
+# A pull request's tests run on one runner, as many
 # at once as it has cores. lamp-voice's push tests every
 # crate, 17.5 minutes on one runner by 11 Nov (42969353741), so it takes three,
 # each running the build job's archive in parallel (#6320, #6512); on the Studio's one slot it
@@ -86,7 +84,7 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    paths: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
   # A pull request that changes only docs a build never reads skips this run (the
   # project lead, 19 Oct 2026, #1711): the docs' and the role files' Markdown. The
   # docs that code or tests read are named again below, so a change to one still
@@ -120,6 +118,7 @@ on:
       - 'lampOS/docs/updates.md'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'
+      - '.github/scripts/lampos-pr-crates-test.py'
       - '.github/scripts/lampos-source-times.py'
       - '.github/scripts/lampos-route*.py'
       - '.github/scripts/lampos-publish*.py'
@@ -266,6 +265,9 @@ jobs:
       contents: read
     outputs:
       picked: ${{ steps.scope.outputs.filter }}
+      picked_mode: ${{ steps.scope.outputs.mode }}
+      picked_args: ${{ steps.scope.outputs.args }}
+      picked_members: ${{ steps.scope.outputs.members }}
     steps:
       - name: system packages
         # A fresh runner's unattended-upgrades can hold dpkg's lock as the job
@@ -299,6 +301,8 @@ jobs:
         with:
           # A pull request's merge commit and its first parent (lamp-voice), for the crates it changes.
           fetch-depth: 2
+      - name: selector regression and source-read contracts
+        run: python3 -B -I .github/scripts/lampos-pr-crates-test.py
       - name: Rust 1.96.0
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
@@ -357,7 +361,15 @@ jobs:
       - name: which crates a pull request tests
         id: scope
         if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'first/train-')
-        run: python3 -I .github/scripts/lampos-pr-crates.py
+        run: |
+          # Only the planner may fail open to full coverage; tests/builds still fail.
+          plan=$(mktemp "$RUNNER_TEMP/lampos-plan.XXXXXX")
+          trap 'rm -f "$plan"' EXIT
+          if ! GITHUB_OUTPUT="$plan" python3 -B -I .github/scripts/lampos-pr-crates.py; then
+            printf 'mode=full\nargs=--workspace\nfilter=all()\nmembers=\n' > "$plan"
+            echo 'planner-crash: running the full workspace' >&2
+          fi
+          cat "$plan" >> "$GITHUB_OUTPUT"
       # Every test binary of the workspace, built here once; the test job's runners
       # run it without compiling (#6512). Nothing else runs before its upload but the
       # cache save, so the shards start once it is up (#6556).
@@ -639,19 +651,24 @@ jobs:
         with:
           name: lampos-arm64-tests
           path: ${{ runner.temp }}
-      - name: test (full run, every test one at a time; otherwise without the realtime group, in parallel)
+      - name: test (full run, every test one at a time; otherwise selected packages, including realtime)
         working-directory: lampOS
         # The two tests with their own harness (harness = false) cannot be listed by nextest; arm64-release runs them.
-        # Profile `pr` skips the realtime group (lampOS/.config/nextest.toml); the -E below is intersected with it.
+        # Profile `pr` includes realtime tests in the selected packages; the group stays serial.
         # A full run uses `default`: every test, one at a time. A pull request's picked crates narrow the -E.
         # On the Studio's 20-vCPU VM, 8 at a time: at 20, tests with a real 2 s bound were starved
         # (runs 40803036942 and 40807983463, 29 Oct); GitHub-hosted's 4 cores pass every one.
         env:
-          PICKED: ${{ needs.arm64.outputs.picked }}
+          PICKED_FILTER: ${{ needs.arm64.outputs.picked }}
+          PICKED_MODE: ${{ needs.arm64.outputs.picked_mode }}
+          PICKED_ARGS: ${{ needs.arm64.outputs.picked_args }}
+          PICKED_MEMBERS: ${{ needs.arm64.outputs.picked_members }}
         run: |
           echo "cores: $(nproc)"
           filter='not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))'
-          if [ -n "$PICKED" ]; then filter="$filter & ($PICKED)"; fi
+          # Missing or inconsistent transport selects all; no empty selection.
+          picked=$(python3 -B -I ../.github/scripts/lampos-pr-crates.py --filter) || picked='all()'
+          filter="$filter & ($picked)"
           # The archive extracts to target/, where the build job's paths (CARGO_BIN_EXE_*) point.
           cargo-nextest nextest run --archive-file "$RUNNER_TEMP/lampos-tests.tar.zst" \
             --workspace-remap . --extract-to . --extract-overwrite \
@@ -917,7 +934,7 @@ jobs:
           cargo run --locked --manifest-path .github/tools/lampos-promote/Cargo.toml --bin lampos-notes -- --sequence "$PROMOTE_SEQUENCE"
 
   # A full run that fails opens an issue (or comments on the open one), so a
-  # realtime test broken by a merge is not left unseen: no other run has it.
+  # full-workspace or cold-build failure is not left unseen.
   report-full-run-failure:
     needs: [arm64, arm64-release, arm64-test]
     if: failure() && inputs.full && !inputs.promote_sequence
@@ -931,7 +948,7 @@ jobs:
       BODY: >-
         The full ARM64 run (realtime tests included) failed on ${{ github.ref_name }} at
         ${{ github.sha }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
-        Pull requests and merges skip the realtime group (lampOS/docs/realtime-tests.md),
+        Pull requests include realtime tests in selected packages (lampOS/docs/realtime-tests.md),
         so the change that broke it may have passed its own run.
         The full run builds cold and lamp-voice's publication build uses the cache (#6021):
         if a test fails here that passed in lamp-voice's run of the same commit, publication

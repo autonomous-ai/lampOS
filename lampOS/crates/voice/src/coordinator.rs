@@ -10861,6 +10861,9 @@ fn conversation_with_gate_inner(
                 break;
             };
             heard_a_frame(controls);
+            // `LAMP_NAME_WORDS`: a privacy change empties the shadow
+            // measure's numbers (`name_bright`).
+            crate::name_bright::privacy(frame.privacy_generation);
             // A privacy gap ridden (#2602): from its lapse no frame is taken,
             // including those capture still reads inside its lease, and after
             // it none read before the reopen.
@@ -16806,6 +16809,10 @@ fn observe_prospective_heard(
     own: Option<f32>,
     at_us: u64,
 ) -> Result<(AdmissionUpdate, bool)> {
+    // `LAMP_NAME_WORDS`: three numbers of each block heard, never its
+    // sound, for the shadow measure of a hearing of the name in no line
+    // (`name_bright`); unset, nothing.
+    crate::name_bright::heard(&observation.samples, observation.captured_at_us);
     mask.remember_read(
         observation.sequence,
         first_read_us,
@@ -16834,6 +16841,17 @@ fn observe_prospective_heard(
         ));
     }
     let activity = detector.push_heard(observation, probability, own);
+    // `LAMP_NAME_WORDS`: the lines the voice takes, for the shadow measure
+    // of a hearing of the name in none (`name_bright`).
+    match &activity {
+        Activity::Start(blocks) => {
+            if let Some(first) = blocks.first() {
+                crate::name_bright::line_began(first.captured_at_us);
+            }
+        }
+        Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
+        _ => {}
+    }
     // Speech heard stops the memory's nightly pass at once
     // (`LAMP_MEMORY_NIGHTLY`); off, one load.
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {

@@ -40,6 +40,7 @@ mod music_scope;
 mod music_warm_name;
 mod name_carries;
 mod name_near;
+mod name_words_rule;
 mod needs_face_said;
 mod not_for_me_words;
 mod nudge_claim;
@@ -79,6 +80,13 @@ struct Script {
     /// `LAMP_SECOND_TURN_LANGUAGE`), in order, none for the lamp's own.
     languages: Mutex<Vec<Option<crate::turn_language::TurnLanguage>>>,
     listen_error: Option<net::Error>,
+    /// How long each stream takes to open, in the order they are asked for.
+    listen_after: Mutex<VecDeque<Option<Duration>>>,
+    /// While set, every stream but the first opened refuses each block as
+    /// a full queue does.
+    later_queues_full: Arc<AtomicBool>,
+    /// The samples each stream took, in the order they were asked for.
+    samples_each: Mutex<Vec<Arc<AtomicUsize>>>,
     heard: Mutex<VecDeque<net::Result<String>>>,
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
@@ -174,6 +182,8 @@ struct ScriptListener {
     sent: AtomicUsize,
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
+    full: Option<Arc<AtomicBool>>,
+    own: Arc<AtomicUsize>,
 }
 impl Listener for ScriptListener {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
@@ -191,6 +201,14 @@ impl Listener for ScriptListener {
         !self.closed.load(Ordering::Relaxed)
     }
     fn send(&self, samples: &[i16]) -> net::Result<()> {
+        if self
+            .full
+            .as_ref()
+            .is_some_and(|full| full.load(Ordering::SeqCst))
+        {
+            return Err(net::Error::Protocol("the stream's queue is full"));
+        }
+        self.own.fetch_add(samples.len(), Ordering::SeqCst);
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
         if self.drops_after.is_some_and(|after| sent > after) {
             return Err(net::Error::Transport("speech-to-text stream"));
@@ -233,7 +251,10 @@ impl Services for Script {
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-        self.listened.fetch_add(1, Ordering::Relaxed);
+        let earlier = self.listened.fetch_add(1, Ordering::Relaxed);
+        let after = self.listen_after.lock().unwrap().pop_front().flatten();
+        let own = Arc::new(AtomicUsize::new(0));
+        self.samples_each.lock().unwrap().push(own.clone());
         let result = match &self.listen_error {
             Some(error) => Err(error.clone()),
             // A listener kept for a line the script never plays hears none.
@@ -253,9 +274,16 @@ impl Services for Script {
                 sent: AtomicUsize::new(0),
                 flushed: self.flushed.clone(),
                 said: self.said.lock().unwrap().pop_front().unwrap_or_default(),
+                full: (earlier > 0).then(|| self.later_queues_full.clone()),
+                own,
             }) as Box<dyn Listener>),
         };
-        Box::pin(async move { result })
+        Box::pin(async move {
+            if let Some(after) = after {
+                tokio::time::sleep(after).await;
+            }
+            result
+        })
     }
 
     fn chat_without(
@@ -8358,6 +8386,7 @@ fn the_usage_limit_line_has_each_language() {
         Language::Chinese,
         Language::Korean,
         Language::French,
+        Language::Danish,
     ] {
         assert_ne!(
             fixed_in(Some(language), DOWN_LINE_LIMIT),
@@ -10496,6 +10525,31 @@ fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     let told = super::worker::look_tool_with(true).parameters.unwrap();
     assert!(told["properties"]["question"].is_object());
     assert!(told["properties"]["told"].is_object());
+}
+
+/// `LAMP_LOOK_ASKED_ABOUT` (the look set's run on lamp-6baf, 7 Dec: 2 of 11
+/// colour and count questions looked): with the switch the look's
+/// description also names a question about a thing in view; off, it is
+/// the description as it was, word for word.
+#[test]
+fn the_look_asked_about_names_questions_about_a_thing_in_view() {
+    assert_eq!(
+        super::worker::look_description(false),
+        super::worker::LOOK_DESCRIPTION
+    );
+    let about = super::worker::look_description(true);
+    for words in [
+        "Look with your eye at what is in front of you",
+        "what colour it is",
+        "how many there are",
+        "what it says",
+        "what it costs",
+        "Never for looking something up on the web",
+        "never moves your head",
+    ] {
+        assert!(about.contains(words), "{words}: {about}");
+    }
+    assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "LAMP_LOOK_ASKED_ABOUT");
 }
 
 /// A skill's answer's note for its picture: the words after "When the

@@ -1,0 +1,1578 @@
+//! Which hearings of the lamp's name are calls, by their sound and by what
+//! the speech to text wrote (`LAMP_NAME_WORDS=on`, #9697; only with
+//! `LAMP_SIMPLE_CALL`). The rule as the PM froze it on 8 Dec 2026 (#9697,
+//! comment 7490995218), in its form for the shipped head (C1). Nothing here
+//! keeps or writes a word: a read is reduced to an [`Opening`] at once, and
+//! the journal's lines are made of classes, counts and scores.
+//!
+//! A hearing is a call when any of these holds ([`decide`]):
+//! - **sure**: its score is [`Bars::sure`] (0.999) or more;
+//! - **the line's words**: the line it falls in opens with hey/hi/hello and
+//!   Lamp/Lam/Lamb, one filler word before allowed, and it scored
+//!   [`Bars::line`] (0.1) or more;
+//! - **a vowel-only word and the name** open the line ("A lamp", "Hey" heard
+//!   as "Eh"), and it scored [`Bars::vowel`] (0.5) or more;
+//! - **a second read of the wake segment alone**, for a score of
+//!   [`Bars::segment`] (0.3) or more: it opens as either of the two above;
+//!   or it opens with a greeting and the score is [`Bars::greeting`] (0.7)
+//!   or more; or it holds one or two words and the score is [`Bars::short`]
+//!   (0.8) or more.
+//!
+//! Never a call: either read opening with "OK Lamp". A hearing at lamp-name's
+//! own bar that passes none of these is no longer a call.
+//!
+//! Why these: on lamp-52e6's recording of the 800 held-out plays (30 Nov)
+//! the product's bar alone heard 344 of 400 calls and woke 6.1 times an hour
+//! of public talk; this rule on the same head heard 367 and woke 0.87 times
+//! an hour (the PM's stand-in table in that comment).
+
+/// The switch, in the second worker's environment: `on` exactly.
+pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
+/// The rule's six bars, in [`Bars`]' order, comma-separated.
+pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
+
+/// The three openings a call is written with, given to the speech to text
+/// as key terms when the switch is on.
+pub const KEY_TERMS: [&str; 3] = ["Hey Lamp", "Hi Lamp", "Hello Lamp"];
+
+/// The second read's sound: from this long before a hearing's start…
+pub const SEGMENT_BEFORE_US: u64 = 1_400_000;
+/// …to this long after it.
+pub const SEGMENT_AFTER_US: u64 = 450_000;
+
+/// Whether the switch is on, from its value.
+pub fn on(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// The score bars of the rule's paths. A path with no bar is off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bars {
+    /// Sure by sound alone.
+    pub sure: Option<f32>,
+    /// With the line's words opening as the call.
+    pub line: Option<f32>,
+    /// With the line opening with a vowel-only word and the name.
+    pub vowel: Option<f32>,
+    /// For a second read of the wake segment at all.
+    pub segment: Option<f32>,
+    /// With the segment's read opening with a greeting.
+    pub greeting: Option<f32>,
+    /// With the segment's read holding one or two words.
+    pub short: Option<f32>,
+}
+
+impl Bars {
+    /// The bars as the rule was frozen on the stand-in (#9697, 8 Dec).
+    pub const FROZEN: Self = Self {
+        sure: Some(0.999),
+        line: Some(0.1),
+        vowel: Some(0.5),
+        segment: Some(0.3),
+        greeting: Some(0.7),
+        short: Some(0.8),
+    };
+
+    /// The bars unless set: the frozen ones without the second read's two
+    /// loose paths. On lamp-dbda's own recording of 8 Dec (the 800 held-out
+    /// plays and the meeting twice, 1.78 h of talk) all four calls the
+    /// frozen rule opened in the meeting came from those two: a greeting at
+    /// 0.7 (2) and one or two words at 0.8 (2). Without them it opened 1
+    /// call in the 1.78 h.
+    pub const DEFAULT: Self = Self {
+        greeting: None,
+        short: None,
+        ..Self::FROZEN
+    };
+
+    /// The bars from [`BARS_ENVIRONMENT`]'s value: six of them,
+    /// `sure,line,vowel,segment,greeting,short`, each a score from 0.05 to
+    /// 1 or `off`. Unset: [`Self::DEFAULT`]. Anything else is refused
+    /// whole, and the default ones stand.
+    pub fn from(value: Option<&str>) -> Result<Self, &'static str> {
+        let Some(value) = value else {
+            return Ok(Self::DEFAULT);
+        };
+        let bars: Vec<Option<f32>> = value
+            .split(',')
+            .map(|bar| match bar.trim() {
+                "off" => Ok(None),
+                score => score
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|score| (0.05..=1.0).contains(score))
+                    .map(Some)
+                    .ok_or("a bar is a score from 0.05 to 1, or off"),
+            })
+            .collect::<Result<_, _>>()?;
+        let [sure, line, vowel, segment, greeting, short] = bars[..] else {
+            return Err("not six bars");
+        };
+        Ok(Self {
+            sure,
+            line,
+            vowel,
+            segment,
+            greeting,
+            short,
+        })
+    }
+
+    /// The lowest score any path reads: lamp-name's `--steps` must be at it
+    /// or under for the rule to see those hearings. None with every path off.
+    pub fn lowest(&self) -> Option<f32> {
+        [self.sure, self.line, self.vowel, self.segment]
+            .into_iter()
+            .flatten()
+            .reduce(f32::min)
+    }
+
+    /// The bars as the journal says them.
+    pub fn told(&self) -> String {
+        let told = |bar: Option<f32>| bar.map_or("off".to_owned(), |score| score.to_string());
+        format!(
+            "sure={} line={} vowel={} segment={} greeting={} short={}",
+            told(self.sure),
+            told(self.line),
+            told(self.vowel),
+            told(self.segment),
+            told(self.greeting),
+            told(self.short)
+        )
+    }
+}
+
+/// Whether `score` is at `bar`: never at one that is off.
+fn at(score: f32, bar: Option<f32>) -> bool {
+    bar.is_some_and(|bar| score >= bar)
+}
+
+const GREETINGS: [&str; 3] = ["hey", "hi", "hello"];
+const NAMES: [&str; 2] = ["lamp", "lamps"];
+const NEAR_NAMES: [&str; 4] = ["lam", "lamb", "lamm", "lambs"];
+/// Said before a call and no part of it; any number of them.
+const FILLERS: [&str; 8] = ["um", "uh", "oh", "so", "well", "hmm", "er", "ah"];
+/// The skeletons of the one more word a call may have before its greeting
+/// ("okay", "and", "right", "so", "well", "a"…).
+const FILLER_SKELETONS: [&str; 10] = ["k", "m", "_", "s", "wl", "n", "nd", "rt", "lrt", "kk"];
+/// The skeletons of the name as it is written: Lamp, Lam, Lamb.
+const NAME_SKELETONS: [&str; 3] = ["lmp", "lm", "lmb"];
+
+/// What a read began with, by class. Never the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    GreetingLamp,
+    GreetingLamOrLamb,
+    OkLamp,
+    GreetingAnotherName,
+    Other,
+    NoWords,
+}
+
+impl Class {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GreetingLamp => "greeting_lamp",
+            Self::GreetingLamOrLamb => "greeting_lam_or_lamb",
+            Self::OkLamp => "ok_lamp",
+            Self::GreetingAnotherName => "greeting_another_name",
+            Self::Other => "other",
+            Self::NoWords => "no_words",
+        }
+    }
+}
+
+/// What a read's words open with: flags and a count, as the lamp-side probe
+/// of 7 Dec classed them (`stt_openings`), which the rule was frozen on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Opening {
+    pub class: Class,
+    /// How many words the read holds, fillers too.
+    pub words: usize,
+    /// Its first word after the fillers is hey, hi or hello.
+    pub greeting_first: bool,
+    /// The call's own words open it: a greeting and the name, at most one
+    /// filler word before them.
+    pub calls: bool,
+    /// A vowel-only word and the name open it.
+    pub vowel_and_name: bool,
+}
+
+/// Lower-case words of a-z and apostrophes; everything else parts them.
+fn tokens(words: &str) -> Vec<String> {
+    let plain: String = words
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'a'..='z' | '\'' => c,
+            '\u{2019}' => '\'',
+            _ => ' ',
+        })
+        .collect();
+    plain
+        .split_whitespace()
+        .map(|token| token.trim_matches('\'').to_owned())
+        .filter(|token| !token.is_empty())
+        .collect()
+}
+
+/// A token's consonant skeleton: its letters without a, e, i, o, u, y and
+/// w, and without h unless it is the first; a repeated letter once; at most
+/// 4 of them. `-` for no token, `_` for a token that leaves none.
+fn skeleton(token: Option<&String>) -> String {
+    let Some(token) = token else {
+        return "-".to_owned();
+    };
+    let mut kept = String::new();
+    let letters = token.chars().filter(char::is_ascii_lowercase);
+    for (index, letter) in letters.enumerate() {
+        if !"aeiouyw".contains(letter) && (letter != 'h' || index == 0) && !kept.ends_with(letter) {
+            kept.push(letter);
+        }
+    }
+    kept.truncate(4);
+    if kept.is_empty() {
+        kept.push('_');
+    }
+    kept
+}
+
+/// What `words`, a read as the speech to text wrote it, opens with.
+pub fn opening(words: &str) -> Opening {
+    let all = tokens(words);
+    let fillers = all
+        .iter()
+        .take_while(|token| FILLERS.contains(&token.as_str()))
+        .count();
+    let rest = &all[fillers..];
+    let is = |set: &[&str], token: Option<&String>| {
+        token.is_some_and(|token| set.contains(&token.as_str()))
+    };
+    let greeting_first = is(&GREETINGS, rest.first());
+    let class = if all.is_empty() {
+        Class::NoWords
+    } else if greeting_first && is(&NAMES, rest.get(1)) {
+        Class::GreetingLamp
+    } else if greeting_first && is(&NEAR_NAMES, rest.get(1)) {
+        Class::GreetingLamOrLamb
+    } else if is(&["ok", "okay"], rest.first()) && is(&NAMES, rest.get(1)) {
+        Class::OkLamp
+    } else if greeting_first && rest.len() > 1 {
+        Class::GreetingAnotherName
+    } else {
+        Class::Other
+    };
+    Opening::of(
+        class,
+        all.len(),
+        greeting_first,
+        rest.iter().take(3).any(|token| is(&NAMES, Some(token))),
+        &skeleton(rest.first()),
+        &skeleton(rest.get(1)),
+    )
+}
+
+impl Opening {
+    /// An opening from what the probe's rows hold of a read: its class, its
+    /// word count, whether a greeting is first, whether "Lamp" is among the
+    /// first three words, and the first two words' skeletons, all after the
+    /// fillers.
+    pub fn of(
+        class: Class,
+        words: usize,
+        greeting_first: bool,
+        name_in_first_three: bool,
+        first: &str,
+        second: &str,
+    ) -> Self {
+        let calls = matches!(class, Class::GreetingLamp | Class::GreetingLamOrLamb)
+            || (FILLER_SKELETONS.contains(&first)
+                && matches!(second, "h" | "hl")
+                && name_in_first_three);
+        Self {
+            class,
+            words,
+            greeting_first,
+            calls,
+            vowel_and_name: first == "_" && NAME_SKELETONS.contains(&second),
+        }
+    }
+}
+
+/// The path a hearing is a call by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Path {
+    Sure,
+    Line,
+    LineVowel,
+    Segment,
+    SegmentGreeting,
+    SegmentShort,
+}
+
+impl Path {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sure => "sure",
+            Self::Line => "line",
+            Self::LineVowel => "line_vowel",
+            Self::Segment => "segment",
+            Self::SegmentGreeting => "segment_greeting",
+            Self::SegmentShort => "segment_short",
+        }
+    }
+}
+
+/// Why a hearing is no call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// A read opened with "OK Lamp".
+    OkLamp,
+    /// No path held.
+    NoPath,
+    /// The voice took no line for it: no hearing opens a call without one,
+    /// at any score.
+    NoLine,
+}
+
+impl Refused {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OkLamp => "ok_lamp",
+            Self::NoPath => "no_path",
+            Self::NoLine => "no_line",
+        }
+    }
+}
+
+/// The rule on one hearing: its score, what the line's own words open with
+/// (`line`; None when no line's words are back) and what a second read of
+/// its wake segment opens with (`segment`; None when there is none, or it
+/// came late or failed).
+///
+/// The first of these that holds decides, and only the last reads the
+/// second read (the first builder's ruling on #9732, from lamp-dbda's 800
+/// plays of 8 Dec: the second read said "OK Lamp" for 0 of the 297 lines
+/// whose own words opened with the call, and for 1 of the 120 sure
+/// hearings, a real call):
+///
+/// 1. the line's own words open with "OK Lamp": never a call;
+/// 2. sure by its score: a call;
+/// 3. the line's own words open with the call, or with a vowel-only word
+///    and the name, each from its bar: a call;
+/// 4. the second read, for a score from the segment's bar: "OK Lamp" there
+///    is no call; opening as the call is one, and so are its two loose
+///    paths when their bars are set.
+pub fn decide(
+    score: f32,
+    line: Option<&Opening>,
+    segment: Option<&Opening>,
+    bars: &Bars,
+) -> Result<Path, Refused> {
+    if let Some(decided) = decided_by_the_line(score, line, bars) {
+        return decided;
+    }
+    if let Some(segment) = segment
+        && at(score, bars.segment)
+    {
+        if segment.class == Class::OkLamp {
+            return Err(Refused::OkLamp);
+        }
+        if segment.calls || segment.vowel_and_name {
+            return Ok(Path::Segment);
+        }
+        if at(score, bars.greeting) && segment.greeting_first {
+            return Ok(Path::SegmentGreeting);
+        }
+        if at(score, bars.short) && (1..=2).contains(&segment.words) {
+            return Ok(Path::SegmentShort);
+        }
+    }
+    Err(Refused::NoPath)
+}
+
+/// What the score and the line's own words decide with no second read
+/// ([`decide`]'s 1 to 3): None when only the second read can make it a
+/// call. A line so decided waits for no second read and ignores one.
+pub fn decided_by_the_line(
+    score: f32,
+    line: Option<&Opening>,
+    bars: &Bars,
+) -> Option<Result<Path, Refused>> {
+    if line.is_some_and(|line| line.class == Class::OkLamp) {
+        return Some(Err(Refused::OkLamp));
+    }
+    if at(score, bars.sure) {
+        return Some(Ok(Path::Sure));
+    }
+    let line = line?;
+    if at(score, bars.line) && line.calls {
+        return Some(Ok(Path::Line));
+    }
+    if at(score, bars.vowel) && line.vowel_and_name {
+        return Some(Ok(Path::LineVowel));
+    }
+    None
+}
+
+/// Whether `score`'s hearing needs a second read of its wake segment: the
+/// segment's bar or over, and not sure by sound alone.
+pub fn reads_the_segment(score: f32, bars: &Bars) -> bool {
+    at(score, bars.segment) && !at(score, bars.sure)
+}
+
+/// How the second read of a hearing's segment ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// It was not asked for.
+    None,
+    /// Its words came back in time.
+    Back(Opening),
+    /// It did not come back in time.
+    Late,
+    /// It failed.
+    Failed,
+}
+
+impl Read {
+    pub fn opening(&self) -> Option<&Opening> {
+        match self {
+            Self::Back(opening) => Some(opening),
+            _ => None,
+        }
+    }
+
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Back(opening) => opening.class.as_str(),
+            Self::Late => "late",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// The journal's line for one ruled hearing: the path or the refusal, the
+/// score, each read's class and word count, and how long the call waited
+/// for the rule from the hearing's start. No words.
+pub fn ruled(
+    request: Option<u64>,
+    ruling: Result<Path, Refused>,
+    score: f32,
+    line: Option<&Opening>,
+    segment: &Read,
+    after_ms: u64,
+) -> String {
+    let of = request.map_or_else(
+        || "no line".to_owned(),
+        |request| format!("request {request}"),
+    );
+    let (call, how) = match ruling {
+        Ok(path) => ("call", path.as_str()),
+        Err(refused) => ("no call", refused.as_str()),
+    };
+    let count = |read: Option<&Opening>| read.map_or(0, |read| read.words);
+    format!(
+        "lamp-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms} ({ENVIRONMENT})",
+        line.map_or("none", |line| line.class.as_str()),
+        count(line),
+        segment.as_str(),
+        count(segment.opening()),
+    )
+}
+
+/// Scores are kept this long: a line's window and a read's wait are inside it.
+pub const STEPS_KEPT_US: u64 = 20_000_000;
+/// A step at the segment's bar after this long with none there begins a new
+/// wake segment: a call's scores stay up about a second with no gap.
+pub const SEGMENT_APART_US: u64 = 1_000_000;
+
+/// lamp-name's scores at the rule's lowest bar or over, each with the time
+/// of its sound (`name/step`): what the bench ruled on, so the product rules
+/// on the same numbers. A hearing's score for a line is the highest step in
+/// the line's window so far; its wake segment is cut around the first step
+/// at the segment's bar.
+#[derive(Debug, Default)]
+pub struct Steps {
+    /// (the sound's time, its score), in time's order.
+    kept: std::collections::VecDeque<(u64, f32)>,
+    /// When each wake segment began: the first step at the segment's bar
+    /// after [`SEGMENT_APART_US`] with none there.
+    segments: std::collections::VecDeque<u64>,
+    /// The newest step at the segment's bar.
+    last_at_the_bar: Option<u64>,
+}
+
+impl Steps {
+    /// A step of `score` for the sound at `at_us`. The wake segment's start
+    /// when this step begins one.
+    pub fn push(&mut self, at_us: u64, score: f32, bars: &Bars) -> Option<u64> {
+        let after = self.kept.partition_point(|(at, _)| *at <= at_us);
+        self.kept.insert(after, (at_us, score));
+        let newest = self.kept.back().map_or(at_us, |(at, _)| *at);
+        while self
+            .kept
+            .front()
+            .is_some_and(|(at, _)| at.saturating_add(STEPS_KEPT_US) < newest)
+        {
+            self.kept.pop_front();
+        }
+        while self
+            .segments
+            .front()
+            .is_some_and(|at| at.saturating_add(STEPS_KEPT_US) < newest)
+        {
+            self.segments.pop_front();
+        }
+        if !at(score, bars.segment) {
+            return None;
+        }
+        let begins = self
+            .last_at_the_bar
+            .is_none_or(|last| at_us > last.saturating_add(SEGMENT_APART_US));
+        self.last_at_the_bar = Some(self.last_at_the_bar.map_or(at_us, |last| last.max(at_us)));
+        if begins {
+            self.segments.push_back(at_us);
+            Some(at_us)
+        } else {
+            None
+        }
+    }
+
+    /// The highest step of the sound from `from_us` to `to_us`, so far.
+    pub fn best(&self, from_us: u64, to_us: u64) -> Option<f32> {
+        self.kept
+            .iter()
+            .filter(|(at, _)| (from_us..=to_us).contains(at))
+            .map(|(_, score)| *score)
+            .reduce(f32::max)
+    }
+
+    /// The time of the newest step's sound.
+    pub fn newest(&self) -> u64 {
+        self.kept.back().map_or(0, |(at, _)| *at)
+    }
+
+    /// The first wake segment begun from `from_us` to `to_us`.
+    pub fn segment(&self, from_us: u64, to_us: u64) -> Option<u64> {
+        self.segments
+            .iter()
+            .copied()
+            .find(|at| (from_us..=to_us).contains(at))
+    }
+}
+
+/// A line's window for its hearing: from this long before its first sound…
+pub const LINE_BEFORE_US: u64 = 300_000;
+/// …to this long after it.
+pub const LINE_AFTER_US: u64 = 2_500_000;
+/// The second read is waited for this long from when it was sent; then the
+/// hearing is ruled without it.
+pub const SEGMENT_WAIT: std::time::Duration = std::time::Duration::from_millis(3_000);
+
+/// The most of a turn's sound kept for a wake segment: 5 s.
+const SOUND_KEPT: usize = 16_000 * 5;
+/// A wake segment with less sound than this is not read: 0.6 s.
+const SEGMENT_LEAST: usize = 16_000 * 6 / 10;
+/// A wake segment no turn's sound reached in this long is read by nobody.
+const SEGMENT_UNHEARD_US: u64 = 5_000_000;
+/// The most wake segments followed at once.
+const READINGS_KEPT: usize = 16;
+
+/// A wake segment's second read, as it goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Reading {
+    /// Its sound is not whole yet.
+    Waiting,
+    /// Sent at this time for this request's turn; its words are waited for.
+    Sent(std::time::Instant, u64),
+    Done(Read),
+}
+
+/// What the rule knows while the voice runs: lamp-name's steps, the sound
+/// of the turn in hand (only what the voice already sends to the speech to
+/// text, nothing more of the room), and each wake segment's second read.
+/// No word is ever in it.
+#[derive(Debug, Default)]
+pub struct Ruled {
+    steps: Steps,
+    /// The turn in hand's sound, and the time of its last sample.
+    sound: std::collections::VecDeque<i16>,
+    sound_of: Option<u64>,
+    sound_end_us: u64,
+    /// Each wake segment's start and its read.
+    readings: std::collections::VecDeque<(u64, Reading)>,
+    /// Sure hearings no line has been ruled with yet: when each began and
+    /// its best score.
+    sure: std::collections::VecDeque<(u64, f32)>,
+    /// Turns through this request are over or were stopped: no sound of
+    /// theirs is kept or read again.
+    retired_through: u64,
+    /// Second reads that came too late, and that failed.
+    pub late: u64,
+    pub failed: u64,
+}
+
+impl Ruled {
+    /// A step of lamp-name's (`name/step`).
+    pub fn step(&mut self, at_us: u64, score: f32, bars: &Bars) {
+        if at(score, bars.sure) {
+            match self.sure.back_mut() {
+                Some((began, best)) if at_us <= began.saturating_add(SEGMENT_APART_US) => {
+                    *best = best.max(score);
+                }
+                _ => {
+                    if self.sure.len() == READINGS_KEPT {
+                        self.sure.pop_front();
+                    }
+                    self.sure.push_back((at_us, score));
+                }
+            }
+        }
+        if let Some(segment) = self.steps.push(at_us, score, bars) {
+            if self.readings.len() == READINGS_KEPT {
+                self.readings.pop_front();
+            }
+            self.readings.push_back((segment, Reading::Waiting));
+        }
+    }
+
+    /// `samples` of `request`'s turn, the last of them heard at `end_us`:
+    /// what the voice sends to the speech to text for the line.
+    pub fn sound(&mut self, request: u64, samples: &[i16], end_us: u64) {
+        if request <= self.retired_through {
+            return;
+        }
+        if self.sound_of != Some(request) {
+            self.sound.clear();
+            self.sound_of = Some(request);
+        }
+        self.sound.extend(samples.iter().copied());
+        let over = self.sound.len().saturating_sub(SOUND_KEPT);
+        self.sound.drain(..over);
+        self.sound_end_us = end_us;
+    }
+
+    /// The wake segments whose sound is whole now, each with its start: to
+    /// be sent for their second read, at `now`. One whose hearing is sure
+    /// already is not read, and neither is one no turn's sound holds.
+    pub fn due(&mut self, bars: &Bars, now: std::time::Instant) -> Vec<(u64, Vec<i16>)> {
+        let mut out = Vec::new();
+        let sound_us = self.sound.len() as u64 * 1_000_000 / 16_000;
+        let sound_from_us = self.sound_end_us.saturating_sub(sound_us);
+        for (segment, reading) in &mut self.readings {
+            if *reading != Reading::Waiting {
+                continue;
+            }
+            let (from, to) = (
+                segment.saturating_sub(SEGMENT_BEFORE_US),
+                segment.saturating_add(SEGMENT_AFTER_US),
+            );
+            if self.sound_end_us < to {
+                if self.steps.newest().saturating_sub(*segment) > SEGMENT_UNHEARD_US {
+                    *reading = Reading::Done(Read::None);
+                }
+                continue;
+            }
+            let best = self
+                .steps
+                .best(segment.saturating_sub(LINE_AFTER_US), to)
+                .unwrap_or(0.0);
+            let at = |us: u64| (us.saturating_sub(sound_from_us) * 16 / 1_000) as usize;
+            let (first, last) = (at(from.max(sound_from_us)), at(to).min(self.sound.len()));
+            if !reads_the_segment(best, bars) || last.saturating_sub(first) < SEGMENT_LEAST {
+                *reading = Reading::Done(Read::None);
+                continue;
+            }
+            out.push((*segment, self.sound.range(first..last).copied().collect()));
+            *reading = Reading::Sent(now, self.sound_of.unwrap_or(0));
+        }
+        out
+    }
+
+    /// The second read of the segment begun at `segment_us` ended as `read`.
+    /// One already given up as late stays late.
+    pub fn back(&mut self, segment_us: u64, read: Read) {
+        if let Some((_, reading)) = self
+            .readings
+            .iter_mut()
+            .find(|(segment, _)| *segment == segment_us)
+            && matches!(reading, Reading::Sent(..))
+        {
+            self.failed += u64::from(read == Read::Failed);
+            self.late += u64::from(read == Read::Late);
+            *reading = Reading::Done(read);
+        }
+    }
+
+    /// The turns through `through` are over, or were stopped, muted or made
+    /// private: their kept sound goes, no wake segment of theirs is read,
+    /// and a read of theirs still out is given up, so its result, if one
+    /// comes, puts nothing back ([`Self::back`] takes only a read still
+    /// out). No later sound of theirs is kept.
+    pub fn retire(&mut self, through: u64) {
+        self.retired_through = self.retired_through.max(through);
+        let in_hand = self.sound_of.is_some_and(|of| of <= through);
+        if in_hand {
+            self.sound.clear();
+            self.sound_of = None;
+        }
+        for (_, reading) in &mut self.readings {
+            match reading {
+                Reading::Sent(_, of) if *of <= through => *reading = Reading::Done(Read::None),
+                // Only the turn in hand's sound could have been cut for it.
+                Reading::Waiting if in_hand => *reading = Reading::Done(Read::None),
+                _ => {}
+            }
+        }
+    }
+
+    /// [`Self::retire`] for every turn so far: a mute, a privacy change or
+    /// the voice's end.
+    pub fn retire_all(&mut self) {
+        let through = self.sound_of.unwrap_or(0).max(
+            self.readings
+                .iter()
+                .filter_map(|(_, reading)| match reading {
+                    Reading::Sent(_, of) => Some(*of),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0),
+        );
+        self.retire(through);
+    }
+
+    /// The sure hearings that fell before the window of the line begun at
+    /// `began_us` and in no line's: the voice took no line for them, so
+    /// they opened nothing. Each score, once.
+    pub fn no_line(&mut self, began_us: u64) -> Vec<f32> {
+        let (from, _) = Self::window(began_us);
+        let mut out = Vec::new();
+        while let Some((at, score)) = self.sure.front().copied()
+            && at < from
+        {
+            self.sure.pop_front();
+            out.push(score);
+        }
+        out
+    }
+
+    /// The window of a line begun at `began_us`.
+    pub fn window(began_us: u64) -> (u64, u64) {
+        (
+            began_us.saturating_sub(LINE_BEFORE_US),
+            began_us.saturating_add(LINE_AFTER_US),
+        )
+    }
+
+    /// Until when the line begun at `began_us`, whose own words open with
+    /// `line`, waits for its segment's second read: none when no read of
+    /// its is out, and none when the score and the line's own words decide
+    /// it already ([`decided_by_the_line`]): only a line the second read
+    /// decides waits for it.
+    pub fn waits_until(
+        &self,
+        began_us: u64,
+        line: Option<&Opening>,
+        bars: &Bars,
+    ) -> Option<std::time::Instant> {
+        let (from, to) = Self::window(began_us);
+        let score = self.steps.best(from, to)?;
+        if decided_by_the_line(score, line, bars).is_some() {
+            return None;
+        }
+        let segment = self.steps.segment(from, to)?;
+        self.readings
+            .iter()
+            .find(|(of, _)| *of == segment)
+            .and_then(|(_, reading)| match reading {
+                Reading::Sent(sent, _) => Some(*sent + SEGMENT_WAIT),
+                _ => None,
+            })
+    }
+
+    /// The rule on the line begun at `began_us`, whose own words open with
+    /// `line` (None: no words are back): the hearing's score, the ruling and
+    /// its segment's read. None when lamp-name gave no step in its window:
+    /// there is no hearing to rule on. A read still out, of a line only it decides, is late from now on.
+    pub fn rule(
+        &mut self,
+        began_us: u64,
+        line: Option<&Opening>,
+        bars: &Bars,
+    ) -> Option<(f32, Result<Path, Refused>, Read)> {
+        let (from, to) = Self::window(began_us);
+        self.sure.retain(|(at, _)| !(from..=to).contains(at));
+        let score = self.steps.best(from, to)?;
+        // Decided with no second read: one still out is not waited for, not
+        // read and not counted late.
+        if let Some(decided) = decided_by_the_line(score, line, bars) {
+            return Some((score, decided, Read::None));
+        }
+        let read = match self.steps.segment(from, to).and_then(|segment| {
+            self.readings
+                .iter_mut()
+                .find(|(of, _)| *of == segment)
+                .map(|(_, reading)| reading)
+        }) {
+            Some(Reading::Done(read)) => *read,
+            Some(reading @ Reading::Sent(..)) => {
+                *reading = Reading::Done(Read::Late);
+                self.late += 1;
+                Read::Late
+            }
+            Some(Reading::Waiting) | None => Read::None,
+        };
+        Some((score, decide(score, line, read.opening(), bars), read))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const B: Bars = Bars::FROZEN;
+
+    #[test]
+    fn the_switch_is_on_exactly() {
+        assert!(on(Some("on")));
+        for off in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
+            assert!(!on(off), "{off:?}");
+        }
+    }
+
+    #[test]
+    fn the_bars_are_the_default_ones_unless_six_are_given_and_each_may_be_off() {
+        assert_eq!(Bars::from(None), Ok(Bars::DEFAULT));
+        assert_eq!(
+            Bars::from(Some("0.999,0.1,0.5,0.3,off,off")),
+            Ok(Bars::DEFAULT)
+        );
+        assert_eq!(
+            Bars::from(Some("0.999,0.1,0.5,0.3,0.7,0.8")),
+            Ok(Bars::FROZEN)
+        );
+        assert_eq!(
+            Bars::DEFAULT.told(),
+            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off"
+        );
+        let set = Bars::from(Some("0.99, 0.2,0.6,0.4,0.75,0.85")).unwrap();
+        assert_eq!(
+            (
+                set.sure,
+                set.line,
+                set.vowel,
+                set.segment,
+                set.greeting,
+                set.short
+            ),
+            (
+                Some(0.99),
+                Some(0.2),
+                Some(0.6),
+                Some(0.4),
+                Some(0.75),
+                Some(0.85)
+            )
+        );
+        assert_eq!(set.lowest(), Some(0.2));
+        assert_eq!(Bars::FROZEN.lowest(), Some(0.1));
+        assert_eq!(
+            Bars::from(Some("0.999,off,off,off,off,off"))
+                .unwrap()
+                .lowest(),
+            Some(0.999)
+        );
+        assert_eq!(
+            Bars::from(Some("off,off,off,off,off,off"))
+                .unwrap()
+                .lowest(),
+            None
+        );
+        for not in ["", "on", "0.999", "0.999,0.1,0.5,0.3,0.7", "1,1,1,1,1,1,1"] {
+            assert!(Bars::from(Some(not)).is_err(), "{not:?}");
+        }
+        for not in [
+            "0.999,0.01,0.5,0.3,0.7,0.8",
+            "1.5,0.1,0.5,0.3,0.7,0.8",
+            "NaN,0.1,0.5,0.3,0.7,0.8",
+            "0.999,0.1,0.5,0.3,0.7,OFF",
+        ] {
+            assert!(Bars::from(Some(not)).is_err(), "{not:?}");
+        }
+    }
+
+    /// Each bar off shuts its own path and no other.
+    #[test]
+    fn a_path_whose_bar_is_off_opens_no_call() {
+        let call = opening("Hey Lamp");
+        let vowel = opening("A lamp");
+        // A greeting and more than two words, so only the greeting's path
+        // can open it.
+        let greeting = opening("Hey, what time");
+        let short = opening("Halem");
+        let long = opening("What time is it");
+        let off = |bars: &str| Bars::from(Some(bars)).unwrap();
+        // sure
+        let bars = off("off,0.1,0.5,0.3,0.7,0.8");
+        assert_eq!(decide(1.0, None, None, &bars), Err(Refused::NoPath));
+        assert_eq!(decide(1.0, Some(&call), None, &bars), Ok(Path::Line));
+        assert!(reads_the_segment(1.0, &bars), "nothing is sure");
+        // line
+        let bars = off("0.999,off,0.5,0.3,0.7,0.8");
+        assert_eq!(decide(0.95, Some(&call), None, &bars), Err(Refused::NoPath));
+        assert_eq!(decide(0.95, Some(&vowel), None, &bars), Ok(Path::LineVowel));
+        assert_eq!(
+            decide(0.95, Some(&long), Some(&call), &bars),
+            Ok(Path::Segment)
+        );
+        // vowel
+        let bars = off("0.999,0.1,off,0.3,0.7,0.8");
+        assert_eq!(
+            decide(0.95, Some(&vowel), None, &bars),
+            Err(Refused::NoPath)
+        );
+        assert_eq!(decide(0.95, Some(&call), None, &bars), Ok(Path::Line));
+        // segment: no second read at all, whatever its two loose bars are
+        let bars = off("0.999,0.1,0.5,off,0.7,0.8");
+        assert!(!reads_the_segment(0.95, &bars));
+        for read in [&call, &vowel, &greeting, &short] {
+            assert_eq!(
+                decide(0.95, Some(&long), Some(read), &bars),
+                Err(Refused::NoPath)
+            );
+        }
+        // greeting and short, the default: the read's own call still opens
+        for bars in [off("0.999,0.1,0.5,0.3,off,0.8"), Bars::DEFAULT] {
+            assert_eq!(
+                decide(0.998, None, Some(&greeting), &bars),
+                Err(Refused::NoPath)
+            );
+            assert_eq!(decide(0.35, None, Some(&call), &bars), Ok(Path::Segment));
+            assert_eq!(decide(0.35, None, Some(&vowel), &bars), Ok(Path::Segment));
+        }
+        assert_eq!(
+            decide(0.85, None, Some(&short), &off("0.999,0.1,0.5,0.3,off,0.8")),
+            Ok(Path::SegmentShort)
+        );
+        for bars in [off("0.999,0.1,0.5,0.3,0.7,off"), Bars::DEFAULT] {
+            assert_eq!(
+                decide(0.998, None, Some(&short), &bars),
+                Err(Refused::NoPath)
+            );
+        }
+        assert_eq!(
+            decide(
+                0.75,
+                None,
+                Some(&greeting),
+                &off("0.999,0.1,0.5,0.3,0.7,off")
+            ),
+            Ok(Path::SegmentGreeting)
+        );
+        // OK Lamp refuses whatever is off.
+        assert_eq!(
+            decide(1.0, Some(&opening("OK Lamp")), None, &Bars::DEFAULT),
+            Err(Refused::OkLamp)
+        );
+    }
+
+    /// The probe's own cases (`stt_openings`), by what the rule reads of them.
+    #[test]
+    fn a_read_is_classed_by_its_first_words_after_the_fillers() {
+        use Class::*;
+        // (words, class, word count, greeting first, calls, vowel and name)
+        for (words, class, count, greeting, calls, vowel) in [
+            (
+                "Hey, Lamp. What's the time?",
+                GreetingLamp,
+                5,
+                true,
+                true,
+                false,
+            ),
+            ("Um, uh, hello lamps!", GreetingLamp, 4, true, true, false),
+            (
+                "So, hi Lamb, are you there",
+                GreetingLamOrLamb,
+                6,
+                true,
+                true,
+                false,
+            ),
+            ("HEY LAM", GreetingLamOrLamb, 2, true, true, false),
+            ("Okay, lamp.", OkLamp, 2, false, false, false),
+            ("OK Lamps", OkLamp, 2, false, false, false),
+            (
+                "Hey Alexa, stop.",
+                GreetingAnotherName,
+                3,
+                true,
+                false,
+                false,
+            ),
+            ("Hi Liam", GreetingAnotherName, 2, true, false, false),
+            (
+                "Hello lampshade",
+                GreetingAnotherName,
+                2,
+                true,
+                false,
+                false,
+            ),
+            ("Hello.", Other, 1, true, false, false),
+            ("Halem, what time is it", Other, 5, false, false, false),
+            ("Okay, then.", Other, 2, false, false, false),
+            ("What time is it, lamp?", Other, 5, false, false, false),
+            ("Turn the lamp on", Other, 4, false, false, false),
+            ("Uh.", Other, 1, false, false, false),
+            (" ... 42 !", NoWords, 0, false, false, false),
+            ("", NoWords, 0, false, false, false),
+            // One filler word before the greeting is still the call.
+            (
+                "Okay, hey Lamp, what's the weather?",
+                Other,
+                6,
+                false,
+                true,
+                false,
+            ),
+            ("And hey lamp", Other, 3, false, true, false),
+            ("Now, hello Lamp.", Other, 3, false, true, false),
+            ("Right, hello Lamp.", Other, 3, false, false, false),
+            // Two are not, and neither is the name further on.
+            ("Okay and hey lamp", Other, 4, false, false, false),
+            (
+                "Okay, hey can you see the lamp",
+                Other,
+                7,
+                false,
+                false,
+                false,
+            ),
+            // A vowel-only word and the name.
+            ("A lamp.", Other, 2, false, false, true),
+            ("Eh, Lam, what time is it", Other, 6, false, false, true),
+            ("I, Lamb", Other, 2, false, false, true),
+            ("A lamps", Other, 2, false, false, false),
+            ("The lamp", Other, 2, false, false, false),
+        ] {
+            assert_eq!(
+                opening(words),
+                Opening {
+                    class,
+                    words: count,
+                    greeting_first: greeting,
+                    calls,
+                    vowel_and_name: vowel,
+                },
+                "{words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_skeleton_is_the_consonants_kept() {
+        for (token, kept) in [
+            ("hey", "h"),
+            ("hello", "hl"),
+            ("lamp", "lmp"),
+            ("lamb", "lmb"),
+            ("okay", "k"),
+            ("a", "_"),
+            ("why", "_"),
+            ("right", "rgt"),
+            ("lampshade", "lmps"),
+        ] {
+            assert_eq!(skeleton(Some(&token.to_owned())), kept, "{token}");
+        }
+        assert_eq!(skeleton(None), "-");
+    }
+
+    /// Every path, at its bar and just under it.
+    #[test]
+    fn each_path_opens_a_call_at_its_bar_and_not_under_it() {
+        let call = opening("Hey Lamp, what time is it?");
+        let lam = opening("Hi Lam");
+        let filler = opening("Okay, hey Lamp");
+        let vowel = opening("A lamp");
+        let greeting = opening("Hey, what");
+        let greeting_name = opening("Hey Lynn, are you coming?");
+        let short = opening("Halem");
+        let two = opening("Hail am");
+        let long = opening("What time is it");
+        let none = opening("");
+        // Sure: by sound alone, whatever the words or with none.
+        assert_eq!(decide(0.999, None, None, &B), Ok(Path::Sure));
+        assert_eq!(decide(1.0, Some(&long), Some(&long), &B), Ok(Path::Sure));
+        assert_eq!(decide(0.9989, None, None, &B), Err(Refused::NoPath));
+        // The line's words.
+        for line in [&call, &lam, &filler] {
+            assert_eq!(decide(0.1, Some(line), None, &B), Ok(Path::Line));
+            assert_eq!(decide(0.95, Some(line), None, &B), Ok(Path::Line));
+            assert_eq!(decide(0.09, Some(line), None, &B), Err(Refused::NoPath));
+        }
+        // A vowel-only word and the name.
+        assert_eq!(decide(0.5, Some(&vowel), None, &B), Ok(Path::LineVowel));
+        assert_eq!(decide(0.49, Some(&vowel), None, &B), Err(Refused::NoPath));
+        // The segment's second read: the call's words or a vowel and the name.
+        for segment in [&call, &lam, &filler, &vowel] {
+            assert_eq!(
+                decide(0.3, Some(&long), Some(segment), &B),
+                Ok(Path::Segment)
+            );
+            assert_eq!(decide(0.3, None, Some(segment), &B), Ok(Path::Segment));
+            assert_eq!(
+                decide(0.29, Some(&long), Some(segment), &B),
+                Err(Refused::NoPath)
+            );
+        }
+        // …a greeting.
+        for segment in [&greeting, &greeting_name] {
+            assert_eq!(
+                decide(0.7, None, Some(segment), &B),
+                Ok(Path::SegmentGreeting)
+            );
+            assert_eq!(decide(0.69, None, Some(segment), &B), Err(Refused::NoPath));
+        }
+        // …one or two words.
+        for segment in [&short, &two] {
+            assert_eq!(decide(0.8, None, Some(segment), &B), Ok(Path::SegmentShort));
+            assert_eq!(decide(0.79, None, Some(segment), &B), Err(Refused::NoPath));
+        }
+        // No words in the segment's read, or many, open nothing.
+        for segment in [&none, &long] {
+            assert_eq!(decide(0.99, None, Some(segment), &B), Err(Refused::NoPath));
+        }
+    }
+
+    /// What lamp-name alone calls today and the rule does not.
+    #[test]
+    fn a_hearing_at_lamp_names_bar_that_passes_no_path_is_no_call() {
+        let other = opening("What time is the meeting tomorrow");
+        let lynn = opening("Hey Lynn, are you coming to lunch?");
+        let none = opening("");
+        for score in [0.9, 0.95, 0.998] {
+            assert_eq!(decide(score, None, None, &B), Err(Refused::NoPath));
+            for line in [&other, &lynn, &none] {
+                assert_eq!(decide(score, Some(line), None, &B), Err(Refused::NoPath));
+                assert_eq!(
+                    decide(score, Some(line), Some(&other), &B),
+                    Err(Refused::NoPath)
+                );
+                assert_eq!(
+                    decide(score, Some(line), Some(&none), &B),
+                    Err(Refused::NoPath)
+                );
+            }
+        }
+        // The line's "Hey Lynn" opens nothing; only the segment's greeting
+        // does, at its own bar.
+        assert_eq!(decide(0.95, Some(&lynn), None, &B), Err(Refused::NoPath));
+    }
+
+    #[test]
+    fn ok_lamp_in_the_lines_own_read_is_never_a_call_and_in_the_second_only_where_it_decides() {
+        let ok = opening("OK Lamp, turn the light on.");
+        let call = opening("Hey Lamp");
+        let vowel = opening("A lamp");
+        let long = opening("What time is it");
+        // The line's own read: a veto on every path, at every score.
+        for score in [0.3, 0.9, 0.999, 1.0] {
+            assert_eq!(decide(score, Some(&ok), None, &B), Err(Refused::OkLamp));
+            assert_eq!(
+                decide(score, Some(&ok), Some(&call), &B),
+                Err(Refused::OkLamp)
+            );
+            assert_eq!(
+                decided_by_the_line(score, Some(&ok), &B),
+                Some(Err(Refused::OkLamp))
+            );
+        }
+        // The second read's: no call where the second read decides.
+        for score in [0.3, 0.9, 0.998] {
+            assert_eq!(decide(score, None, Some(&ok), &B), Err(Refused::OkLamp));
+            assert_eq!(
+                decide(score, Some(&long), Some(&ok), &B),
+                Err(Refused::OkLamp)
+            );
+            assert_eq!(decided_by_the_line(score, Some(&long), &B), None);
+            // It overrules no line whose own words open with the call.
+            assert_eq!(decide(score, Some(&call), Some(&ok), &B), Ok(Path::Line));
+        }
+        assert_eq!(
+            decide(0.6, Some(&vowel), Some(&ok), &B),
+            Ok(Path::LineVowel)
+        );
+        // Nor a sure hearing.
+        for score in [0.999, 1.0] {
+            assert_eq!(decide(score, None, Some(&ok), &B), Ok(Path::Sure));
+            assert_eq!(decide(score, Some(&long), Some(&ok), &B), Ok(Path::Sure));
+        }
+        // "Okay, hey Lamp" is the call.
+        assert_eq!(
+            decide(0.4, Some(&opening("Okay, hey Lamp")), None, &B),
+            Ok(Path::Line)
+        );
+    }
+
+    #[test]
+    fn the_segment_is_read_from_its_bar_to_under_sure() {
+        assert!(!reads_the_segment(0.29, &B));
+        assert!(reads_the_segment(0.3, &B));
+        assert!(reads_the_segment(0.95, &B));
+        assert!(!reads_the_segment(0.999, &B));
+    }
+
+    #[test]
+    fn the_journal_line_holds_classes_and_counts_and_no_words() {
+        let line = opening("Hey Lynn, the password is swordfish");
+        let segment = Read::Back(opening("Hey Lamp"));
+        let said = ruled(
+            Some(7),
+            Ok(Path::Segment),
+            0.4123,
+            Some(&line),
+            &segment,
+            1840,
+        );
+        assert_eq!(
+            said,
+            "lamp-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840 (LAMP_NAME_WORDS)"
+        );
+        assert!(!said.to_lowercase().contains("lynn") && !said.contains("swordfish"));
+        assert_eq!(
+            ruled(None, Err(Refused::NoPath), 0.95, None, &Read::Late, 3000),
+            "lamp-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000 (LAMP_NAME_WORDS)"
+        );
+        assert_eq!(
+            ruled(
+                Some(9),
+                Err(Refused::OkLamp),
+                0.97,
+                Some(&opening("Okay Lamp")),
+                &Read::Failed,
+                0
+            ),
+            "lamp-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0 (LAMP_NAME_WORDS)"
+        );
+    }
+
+    #[test]
+    fn the_steps_give_a_windows_best_so_far_and_each_wake_segments_start() {
+        let mut steps = Steps::default();
+        assert_eq!(steps.best(0, u64::MAX), None);
+        // A call: 0.1 at 5.00 s, 0.3 first at 5.08 s, its top at 5.40 s.
+        assert_eq!(steps.push(5_000_000, 0.12, &B), None);
+        assert_eq!(steps.push(5_080_000, 0.34, &B), Some(5_080_000));
+        assert_eq!(steps.best(4_700_000, 7_500_000), Some(0.34), "so far");
+        assert_eq!(steps.push(5_160_000, 0.81, &B), None);
+        assert_eq!(steps.push(5_400_000, 0.97, &B), None);
+        // A woken grid's score comes late, for an earlier sound.
+        assert_eq!(steps.push(5_240_000, 0.9, &B), None);
+        assert_eq!(steps.best(4_700_000, 7_500_000), Some(0.97));
+        assert_eq!(steps.best(5_100_000, 5_300_000), Some(0.9));
+        assert_eq!(steps.best(5_500_000, 7_500_000), None);
+        assert_eq!(steps.segment(4_700_000, 7_500_000), Some(5_080_000));
+        assert_eq!(steps.segment(5_100_000, 7_500_000), None);
+        // Within a second of the last step at the bar: the same segment.
+        assert_eq!(steps.push(6_300_000, 0.5, &B), None);
+        // Over a second after: a new one. Under the bar begins none.
+        assert_eq!(steps.push(7_200_000, 0.2, &B), None);
+        assert_eq!(steps.push(7_400_000, 0.4, &B), Some(7_400_000));
+        assert_eq!(steps.segment(5_100_000, 7_500_000), Some(7_400_000));
+        // Nothing is kept past its time.
+        assert_eq!(steps.push(40_000_000, 0.15, &B), None);
+        assert_eq!(steps.best(0, 30_000_000), None);
+        assert_eq!(steps.segment(0, 30_000_000), None);
+        assert_eq!(steps.best(0, u64::MAX), Some(0.15));
+    }
+
+    /// A line's hearing through the second read, as the voice runs it.
+    fn heard(ruled: &mut Ruled, began_us: u64, scores: &[f32]) {
+        for (index, score) in scores.iter().enumerate() {
+            ruled.step(began_us + 80_000 * index as u64, *score, &B);
+        }
+    }
+
+    #[test]
+    fn a_segment_is_read_once_its_sound_is_whole_and_ruled_when_it_is_back() {
+        let now = std::time::Instant::now();
+        let mut ruled = Ruled::default();
+        // The line began at 10.0 s; the name's score rose at 10.5 s.
+        heard(&mut ruled, 10_500_000, &[0.2, 0.45, 0.62, 0.55]);
+        // 0.3 s of the turn's sound before the line, then to 10.9 s: the
+        // segment's end, 10.58 + 0.45 s, is not in it yet.
+        ruled.sound(4, &vec![7; 16_000 * 12 / 10], 10_900_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert_eq!(ruled.waits_until(10_000_000, None, &B), None);
+        ruled.sound(4, &vec![9; 3_200], 11_100_000);
+        let due = ruled.due(&B, now);
+        assert_eq!(due.len(), 1);
+        let (segment, sound) = &due[0];
+        assert_eq!(*segment, 10_580_000);
+        // From the turn's first sound, 9.7 s (the segment's 1.4 s before
+        // reach back to 9.18 s, before the turn: not sent), to 11.03 s.
+        assert_eq!(sound.len(), 16 * 1_330);
+        assert_eq!((sound[0], sound[sound.len() - 1]), (7, 9));
+        assert!(ruled.due(&B, now).is_empty(), "once");
+        assert_eq!(
+            ruled.waits_until(10_000_000, None, &B),
+            Some(now + SEGMENT_WAIT)
+        );
+        // Only a line the second read decides waits for it: not one whose
+        // own words open with the call, a vowel-only word and the name, or
+        // "OK Lamp".
+        assert_eq!(
+            ruled.waits_until(10_000_000, Some(&opening("Halem, what time")), &B),
+            Some(now + SEGMENT_WAIT)
+        );
+        for decided in ["Hey Lamp, what time is it?", "A lamp.", "OK Lamp."] {
+            assert_eq!(
+                ruled.waits_until(10_000_000, Some(&opening(decided)), &B),
+                None,
+                "{decided}"
+            );
+        }
+        ruled.back(10_580_000, Read::Back(opening("Hey Lamp")));
+        assert_eq!(ruled.waits_until(10_000_000, None, &B), None);
+        let line = opening("Halem, what time is it");
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&line), &B),
+            Some((0.62, Ok(Path::Segment), Read::Back(opening("Hey Lamp"))))
+        );
+        // Another line, with no step in its window: no hearing to rule on.
+        assert_eq!(ruled.rule(20_000_000, Some(&line), &B), None);
+    }
+
+    #[test]
+    fn a_late_or_failed_second_read_is_no_call_and_is_counted() {
+        let now = std::time::Instant::now();
+        let line = opening("What time is it");
+        // Late: ruled while the read is out, and its words coming after
+        // change nothing.
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.95, 0.97]);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert_eq!(ruled.due(&B, now).len(), 1);
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&line), &B),
+            Some((0.97, Err(Refused::NoPath), Read::Late))
+        );
+        ruled.back(10_500_000, Read::Back(opening("Hey Lamp")));
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&line), &B),
+            Some((0.97, Err(Refused::NoPath), Read::Late))
+        );
+        assert_eq!((ruled.late, ruled.failed), (1, 0));
+        // Failed.
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.95, 0.97]);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert_eq!(ruled.due(&B, now).len(), 1);
+        ruled.back(10_500_000, Read::Failed);
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&line), &B),
+            Some((0.97, Err(Refused::NoPath), Read::Failed))
+        );
+        assert_eq!((ruled.late, ruled.failed), (0, 1));
+        // The line's own words open a call without it: the read still out
+        // is not read, and not counted late.
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.4]);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert_eq!(ruled.due(&B, now).len(), 1);
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&opening("Hey Lamp, hi")), &B),
+            Some((0.4, Ok(Path::Line), Read::None))
+        );
+        assert_eq!((ruled.late, ruled.failed), (0, 0));
+    }
+
+    #[test]
+    fn a_sure_hearing_and_one_under_the_segments_bar_have_no_second_read() {
+        let now = std::time::Instant::now();
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.5, 0.9995]);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert_eq!(
+            ruled.rule(10_000_000, None, &B),
+            Some((0.9995, Ok(Path::Sure), Read::None))
+        );
+        // Its line's own words opening with OK Lamp: no call.
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&opening("OK Lamp")), &B),
+            Some((0.9995, Err(Refused::OkLamp), Read::None))
+        );
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.15, 0.29]);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&opening("Hi Lam")), &B),
+            Some((0.29, Ok(Path::Line), Read::None))
+        );
+    }
+
+    /// Only a turn's own sound is ever cut: a hearing no turn holds is not
+    /// read, and another turn's sound is not this one's.
+    #[test]
+    fn a_segment_is_cut_from_its_own_turns_sound_only() {
+        let now = std::time::Instant::now();
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.6]);
+        assert!(ruled.due(&B, now).is_empty(), "no turn");
+        // A turn whose sound begins after the segment's end holds none of it.
+        ruled.sound(5, &vec![1; 16_000], 13_000_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert_eq!(
+            ruled.rule(10_000_000, None, &B),
+            Some((0.6, Err(Refused::NoPath), Read::None))
+        );
+        // A new turn starts its sound afresh.
+        let mut ruled = Ruled::default();
+        ruled.sound(4, &vec![1; 16_000 * 3], 9_000_000);
+        heard(&mut ruled, 10_500_000, &[0.6]);
+        ruled.sound(5, &vec![2; 16_000], 11_000_000);
+        let due = ruled.due(&B, now);
+        assert_eq!(due.len(), 1);
+        assert!(due[0].1.iter().all(|sample| *sample == 2));
+        assert_eq!(due[0].1.len(), 16_000 * 95 / 100);
+        // Steps going on with no turn: the segment is let go after 5 s.
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.6]);
+        ruled.step(16_000_000, 0.12, &B);
+        assert!(ruled.due(&B, now).is_empty());
+        ruled.sound(6, &vec![1; 16_000 * 5], 12_000_000);
+        assert!(ruled.due(&B, now).is_empty(), "let go");
+    }
+
+    /// No hearing opens a call without a line the voice took, at any score:
+    /// a sure one that fell in no line's window is told once, as no call.
+    #[test]
+    fn a_sure_hearing_in_no_line_is_told_once_and_opens_nothing() {
+        let mut ruled = Ruled::default();
+        // Sure at 3.0 s, and again at 6.0 s; a line begins at 10.0 s with a
+        // sure hearing of its own.
+        heard(&mut ruled, 3_000_000, &[0.5, 0.9995, 0.9999]);
+        heard(&mut ruled, 6_000_000, &[0.9992]);
+        heard(&mut ruled, 10_400_000, &[0.9996]);
+        assert_eq!(ruled.no_line(10_000_000), vec![0.9999, 0.9992]);
+        assert_eq!(ruled.no_line(10_000_000), Vec::<f32>::new(), "once");
+        assert_eq!(
+            ruled.rule(10_000_000, None, &B),
+            Some((0.9996, Ok(Path::Sure), Read::None))
+        );
+        // The line's own is not told as no line's by the next line.
+        assert_eq!(ruled.no_line(30_000_000), Vec::<f32>::new());
+        // With sure off nothing is sure, so nothing is told.
+        let off = Bars::from(Some("off,0.1,0.5,0.3,off,off")).unwrap();
+        let mut ruled = Ruled::default();
+        ruled.step(3_000_000, 1.0, &off);
+        assert_eq!(ruled.no_line(10_000_000), Vec::<f32>::new());
+    }
+
+    /// The first builder's ruling on #9732: a line the score or its own
+    /// words decide waits for no second read, ignores one that is back, and
+    /// counts one still out as nothing.
+    #[test]
+    fn a_line_decided_without_the_second_read_neither_waits_for_it_nor_reads_it() {
+        let now = std::time::Instant::now();
+        let sent = |ruled: &mut Ruled| {
+            heard(ruled, 10_500_000, &[0.45, 0.62, 0.55]);
+            ruled.sound(4, &vec![7; 16_000 * 2], 11_500_000);
+            assert_eq!(ruled.due(&B, now).len(), 1);
+        };
+        // Sure only after the read was sent.
+        let mut ruled = Ruled::default();
+        sent(&mut ruled);
+        heard(&mut ruled, 10_900_000, &[0.9995]);
+        let long = opening("What time is it?");
+        assert_eq!(ruled.waits_until(10_000_000, Some(&long), &B), None);
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&long), &B),
+            Some((0.9995, Ok(Path::Sure), Read::None))
+        );
+        assert_eq!((ruled.late, ruled.failed), (0, 0));
+        // The line's own words, above the segment's bar, with the read out,
+        // and with it back as "OK Lamp".
+        for (line, path) in [
+            ("Hey Lamp, what time is it?", Path::Line),
+            ("A lamp, what time is it?", Path::LineVowel),
+        ] {
+            for back in [false, true] {
+                let mut ruled = Ruled::default();
+                sent(&mut ruled);
+                if back {
+                    ruled.back(10_500_000, Read::Back(opening("OK Lamp")));
+                }
+                let line = opening(line);
+                assert_eq!(ruled.waits_until(10_000_000, Some(&line), &B), None);
+                assert_eq!(
+                    ruled.rule(10_000_000, Some(&line), &B),
+                    Some((0.62, Ok(path), Read::None))
+                );
+                assert_eq!((ruled.late, ruled.failed), (0, 0));
+            }
+        }
+    }
+
+    /// Reviewer-three's P2 on #9732: a turn over, stopped, muted or made
+    /// private takes its kept sound and its reads with it, and a result
+    /// that comes afterwards puts nothing back.
+    #[test]
+    fn a_retired_turns_sound_and_reads_go_and_a_late_result_restores_nothing() {
+        let now = std::time::Instant::now();
+        let long = opening("What time is it?");
+        for all in [false, true] {
+            // A read out for request 4.
+            let mut ruled = Ruled::default();
+            heard(&mut ruled, 10_500_000, &[0.45, 0.62, 0.55]);
+            ruled.sound(4, &vec![7; 16_000 * 2], 11_500_000);
+            assert_eq!(ruled.due(&B, now).len(), 1);
+            if all {
+                ruled.retire_all();
+            } else {
+                ruled.retire(4);
+            }
+            assert_eq!(ruled.waits_until(10_000_000, Some(&long), &B), None);
+            ruled.back(10_500_000, Read::Back(opening("Hey Lamp")));
+            assert_eq!(
+                ruled.rule(10_000_000, Some(&long), &B),
+                Some((0.62, Err(Refused::NoPath), Read::None)),
+                "the result came after: no evidence"
+            );
+            assert_eq!((ruled.late, ruled.failed), (0, 0));
+            // A segment waiting for its sound is never cut from sound
+            // heard before, nor from more of the retired turn's.
+            let mut ruled = Ruled::default();
+            heard(&mut ruled, 10_500_000, &[0.45, 0.62]);
+            ruled.sound(4, &vec![7; 16_000], 10_700_000);
+            assert!(ruled.due(&B, now).is_empty(), "not whole yet");
+            if all {
+                ruled.retire_all();
+            } else {
+                ruled.retire(4);
+            }
+            ruled.sound(4, &vec![7; 16_000], 11_700_000);
+            assert!(ruled.due(&B, now).is_empty());
+            // The next turn's own hearing is read as ever.
+            heard(&mut ruled, 20_500_000, &[0.45, 0.62]);
+            ruled.sound(5, &vec![7; 16_000 * 2], 21_500_000);
+            assert_eq!(ruled.due(&B, now).len(), 1);
+        }
+        // Retiring an older turn leaves the turn in hand's read alone.
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.45, 0.62, 0.55]);
+        ruled.sound(4, &vec![7; 16_000 * 2], 11_500_000);
+        assert_eq!(ruled.due(&B, now).len(), 1);
+        ruled.retire(3);
+        ruled.back(10_500_000, Read::Back(opening("Hey Lamp")));
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&long), &B),
+            Some((0.62, Ok(Path::Segment), Read::Back(opening("Hey Lamp"))))
+        );
+    }
+}

@@ -1,6 +1,6 @@
 # The lamp developer reference
 
-- [topics.md](topics.md): every topic the lamp's sources name (143; a lamp lists about 130, `lm ls`, as what runs on it adds its own and some are off on a product lamp), grouped by body, senses, people and the room, voice, light, brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so for every other (below).
+- [topics.md](topics.md): every topic the lamp's sources name (144; a lamp lists about 130, `lm ls`, as what runs on it adds its own and some are off on a product lamp), grouped by body, senses, people and the room, voice, light, brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so for every other (below).
 - [services.md](services.md): every service of the bridge (24), its request and response, with an example each.
 
 **Most programs need only these:**

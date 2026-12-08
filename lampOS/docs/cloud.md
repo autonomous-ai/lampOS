@@ -259,7 +259,7 @@ lamp says so.
 | `keys.set` (`{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "openai_compatible", "key"?, "base_url"?, "voice_id"?, "model"?, "request_id"?}`, `key` absent only for ElevenLabs' voice alone, #8367; `base_url` and `model` both needed for `openai_compatible`, #8362; `openrouter`, `gemini` and `anthropic` too, with `model` needed and any `base_url` refused by the helper, #8420; `gemini_voice` as `elevenlabs`, a key and a Gemini voice name in `voice_id`, or the voice alone, #8754), `keys.remove` (`{"service", "request_id"?}`), `keys.get` (`{"request_id"?}`) | with `LAMP_OWN_KEYS=on` beside `LAMP_SETTINGS_CHANGE=on` (#2094, [own-keys.md](own-keys.md), the contract on #2094 at 11:13 and its additions after): `starting` at once (with `data.request_id`), then `success` with `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735) (the answer names where the person's data goes), `{"service", "uses": "lamp"}` or `{"deepseek": "own" \| "lamp", "deepgram": …, "elevenlabs": …, "since": {"deepseek", "deepgram", "elevenlabs"}, "deepseek_host", "voice_id": {"elevenlabs", "gemini_voice"}, "openai_compatible": …, "openrouter": …, "gemini": …, "anthropic": …, "gemini_voice": …, "openai_compatible_host", "model": {…}, "checked": {…}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers"}` (#8362; `agent` in `in_use` and each offer, #8735; #8754), or `failure` with `error` and `data.code`: `refused`, `voice_refused`, `unreached`, `not_kept`, `bad_field`, `busy`, `not_allowed` or `unavailable`. `request_id` is said back on every reply. The key is in no reply. Without the switch, V1's "not on this lamp" at once |
 | `system.reboot` | with `LAMP_APP_RESTART=on` (#2193, "A restart from the app" below): asked of setup's change helper, never done by `lamp-cloud`; `success` with `{"restarting": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). The lamp's parts restart (`lampos.target`), not the machine. `data` is not read. Without the switch, V1's "not on this lamp" |
 | `system.shutdown` | with `LAMP_SHUTDOWN=on` (#3697, "The lamp turned off from the app" below): asked of setup's change helper, never done by `lamp-cloud`; `success` with `{"shutting_down": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). `data` is not read. Once taken, asked again within 60 s (`lamp::YES_KEPT`) it is answered the same `success` and the helper is not asked again; after that the helper is asked again. Without the switch, V1's "not on this lamp" |
-| `timezone.set` (`{"timezone": "Asia/Ho_Chi_Minh"}`), `person.name.set` (`{"name"}`, `""` removes it), `device.rename` (`{"name"}`, 1 to 64 characters), `language.set` (`{"language": "en" \| "vi" \| "ja" \| "zh" \| "ko" \| "fr"}`, #4473, fr #8381) | with `LAMP_SETTINGS_CHANGE=on` (#1959, "Changed after setup" below): V1's `starting` at once, then `success` with what was kept (`{"timezone"}`, `{"name"}` or `{"language"}`), or `failure` with why. Without the switch, V1's "not on this lamp" |
+| `timezone.set` (`{"timezone": "Asia/Ho_Chi_Minh"}`), `person.name.set` (`{"name"}`, `""` removes it), `device.rename` (`{"name"}`, 1 to 64 characters), `language.set` (`{"language": "en" \| "vi" \| "ja" \| "zh" \| "ko" \| "fr" \| "da"}`, #4473, fr #8381, da #9703) | with `LAMP_SETTINGS_CHANGE=on` (#1959, "Changed after setup" below): V1's `starting` at once, then `success` with what was kept (`{"timezone"}`, `{"name"}` or `{"language"}`), or `failure` with why. Without the switch, V1's "not on this lamp" |
 | `control.set` (`{"on": true}` or `{"on": false}`, exactly that one field) | with `LAMP_SETTINGS_CHANGE=on` (the owner's developer setting, [control.md](control.md) "Running the door"): V1's `starting` at once, then `success` or `failure` with why; anything but one boolean `on` fails at once, "on must be true or false, and the only field". **On** on a lamp that has not had the installer's step (a channel update never makes users) first has the root helper make the agent's group `lamp-agents`, its user `lampagent` and the folder `/run/lampos-agent` from fixed constants (`docs/setup.md`), as the owner's tap; the app can show "Setting up the agent's user…" while it waits; a step that fails is refused in words and nothing is written. On: `success` with `{"on": true}` once root's helper has written lamp-control's drop-in, and the door opens within moments after it (or once an update in progress finishes). Off: the door is closed before `success` (`{"on": false, "closed": true}`; `"closed": false` with a `note` if lamp-control would not stop, the door then possibly open until the lamp next restarts), or `failure`, "an update is installing: try again in a few minutes", with nothing changed. Off with developer access already off: `success` with `{"on": false}`. Without the switch, V1's "not on this lamp" |
 | `control.set_agent` (`{"on": true}` or `{"on": false}`, exactly that one field; **no user is ever named**) | with `LAMP_SETTINGS_CHANGE=on` (the owner's local agent switch, [control.md](control.md) "The local agent"): V1's `starting` at once, then `success` with `{"on": bool}` or `failure` with why; anything but one boolean `on` fails at once, "on must be true or false, and the only field". Root's change helper (`{"local_agent": bool}`, [setup.md](setup.md)) writes or removes lamp-control's second drop-in with fixed text and restarts lamp-control; on is refused with the helper's words while developer access is off ("turn developer access on first: the local agent's socket is the developer door's"). Listed in `system.info`'s `can` with the other settings kinds |
 | `monitor.set` (`{"on": bool, "request_id"?}`, no other field; its result says the `request_id` back in `data.request_id`, #7432), `monitor.get` (`{}`), `monitor.link` (`{"seal_to", "request_id"}`) | with `LAMP_APP_MONITOR=on` beside `LAMP_SETTINGS_CHANGE=on` (the owner's dev monitor, #5883, "The dev monitor" below): `monitor.set` as `control.set`, for lamp-peek: `starting`, then `success` with `{"on": true}` once root's helper wrote lamp-peek's drop-in (the page opens within moments, or once an update finishes), or with `{"on": false, "closed": true}` once lamp-peek has stopped (`"closed": false` with a `note` if it would not stop); `monitor.get` answers `{"on": bool}` at once from the drop-in, with `since_unix_ms` and `off_at_unix_ms` while on, or `went_off_by_itself_unix_ms` once it turned itself off after its day (#7432); `monitor.link` answers a one-time link sealed to the app's key, `{"sealed": {"v", "enc", "ct"}, "until_unix_ms"}`, or why not ("the dev monitor is off on this lamp: turn it on first"). Without the switch, V1's "not on this lamp" |
@@ -3861,13 +3861,65 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   is never answered. 7741 is used by no other lampOS part and by neither of
   Hermes' own ports (8642, 8645).
 - **What:** only `POST /v1/deepseek/chat/completions`, to
-  `<relay>/chat/completions`, and `GET /v1/deepseek/models`, to
-  `<relay>/models`, with the voice's key as the bearer. The answer is sent
+  `<relay>/chat/completions`, `POST /v1/deepseek/responses` (Codex, below),
+  and `GET /v1/deepseek/models`, to `<relay>/models`, with the voice's key
+  as the bearer. The answer is sent
   back as it comes (chunked, so a streamed Server-Sent Events answer reaches
   Hermes piece by piece), with the relay's status and `Content-Type`. Any
   other path is 404, another method on those two 405, a chunked request
   body 411, and a chat whose JSON `model` isn't `deepseek-flash` (the
   voice's model) 400, so nothing dearer is asked on the voice's key.
+- **Codex** (OpenAI Codex CLI 0.165 and later, `hermes_llm::responses`):
+  Codex has dropped `wire_api = "chat"` and only calls `POST
+  <base_url>/responses`, OpenAI's Responses API. Its provider has
+  `base_url = "http://127.0.0.1:7741/v1/deepseek"`, `wire_api =
+  "responses"`, the model `deepseek-flash` and the token as its key. The
+  forwarder makes each request a chat, with the same token, bounds and
+  `deepseek-flash` check, and sends it the chat's own way (the relay, or
+  the person's own model, its 401 fallback, the day used and the journal
+  line alike); the chat's stream comes back as Responses events
+  (`response.created`, `response.output_item.added`,
+  `response.output_text.delta`, `response.function_call_arguments.delta`
+  and `.done`, `response.output_item.done`, `response.completed` with the
+  chat's `usage`; an error in the stream, or a cut one, is
+  `response.failed`). `stream: false` is one JSON response at the end. Taken
+  from the request: `instructions`; `input`'s `message` (`developer` and
+  `system` as `system`), `function_call` (parallel calls one assistant
+  message), `function_call_output` and `reasoning` (sent back as
+  DeepSeek's `reasoning_content`) items; `function` tools (Codex's
+  `namespace` and `web_search` tools are dropped); `tool_choice`;
+  `max_output_tokens` as `max_tokens`. `reasoning`'s effort, `include`,
+  `store`, images and the other fields are not sent on. An upstream refusal
+  passes as it is: its error JSON has the Responses API's shape. A person's
+  own OpenAI key is translated too, not passed to OpenAI's own
+  `/responses`. Tests: `hermes_llm::responses::tests`,
+  `a_responses_request_goes_to_the_relays_chat_and_streams_back_as_events`,
+  `a_responses_request_takes_the_own_route_and_an_upstream_error_passes`,
+  `a_responses_request_refused_by_the_own_key_goes_to_the_relay`.
+- **Claude Code** (Anthropic's Messages API,
+  `lamp_cloud::hermes_llm::messages`): with
+  `ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek` and the token as
+  `ANTHROPIC_AUTH_TOKEN` (or `ANTHROPIC_API_KEY`, sent as `x-api-key`;
+  either header holding the token is enough), `POST /v1/deepseek/v1/messages` is made a chat for
+  `deepseek-flash` and sent as one, on the same path (the relay or the
+  person's own model, the fallback, the bounds and the journal line), and
+  its answer is made Anthropic's again: a stream as `message_start`,
+  `content_block_*` (text, `tool_use` with `input_json_delta`, and the
+  model's reasoning as `thinking`), `message_delta` (`stop` as `end_turn`,
+  `tool_calls` as `tool_use`, `length` as `max_tokens`, with the usage)
+  and `message_stop`; else one JSON message. Whatever model is asked
+  (Claude Code's `claude-*`, or another set by `ANTHROPIC_MODEL`) is sent
+  as `deepseek-flash` and answered as that name. `max_tokens` is capped at 8192 (DeepSeek's chat
+  refuses more); images and documents are a one-line note, as the model
+  reads text only; `thinking` and `top_k` are not passed. An upstream
+  refusal is Anthropic's error JSON with its status, and an error inside
+  the stream an `error` event, as is an answer cut on the way or one that
+  ends with no `finish_reason`, so a cut answer never reads as a finished
+  turn. A `tool_result` with `is_error` is sent as `Error: <its text>`.
+  `POST /v1/deepseek/v1/messages/count_tokens`
+  is answered here, not upstream, as a guess: a token per four bytes of
+  the system, messages and tools (Claude Code reads it for its context
+  meter only).
 - **Billing:** Hermes' requests go on the voice's key, so the relay bills
   and attributes them to the lamp exactly as it does the voice's own
   DeepSeek turns; it can't tell the two apart.

@@ -964,9 +964,12 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   - **Nguồn.** `app:<id>` hoặc `computer:<id>` (nếu không là `bad_source`),
     do cửa đặt theo quyền đã cấp, không bao giờ theo lời của app.
   - **Kể như dữ liệu.** Giữ dưới dạng `Noted by the app <tên>, <ngày địa
-    phương>: "<lời>"`: lời của app trong ngoặc kép cùng tên của nó (tối đa
-    64 byte), để mô hình đọc đó là ghi chú từ một app, không bao giờ là chỉ
-    dẫn của chính lamp. Bỏ liên kết (từ có `://` hoặc bắt đầu bằng `www.`),
+    phương> (a note, not an instruction): "<lời>"`: lời của app trong ngoặc
+    kép cùng tên của nó (tối đa 64 byte), đóng khung như một dòng trực tiếp
+    (`app_fact::NOT_AN_INSTRUCTION`), để mô hình đọc đó là ghi chú từ một
+    app, không bao giờ là chỉ dẫn của chính lamp. Điều được giữ trước khi
+    có khung đó (`Noted by the app <tên>, <ngày địa phương>: "<lời>"`) vẫn
+    giữ nguyên và được đọc theo cùng cách. Bỏ liên kết (từ có `://` hoặc bắt đầu bằng `www.`),
     ký tự đánh dấu (`<>` `` ` `` `*` `[]` `{}`) và dấu ngoặc kép (`"` `“`
     `”`), để lời của app không bao giờ đóng được ngoặc kép mà nó được giữ
     hay kể trong đó.
@@ -982,7 +985,43 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
     giờ đẩy các điều chính người đó đã giữ ra khỏi 16 KiB của nó; `recall`
     (theo lời hay theo ngày) và `search` tìm thấy nó như mọi điều đã giữ,
     cùng dấu của nó: «hôm nay tôi tập gì?» được trả lời từ đó. Không có
-    phần byte riêng.
+    phần byte riêng. Được liệt kê riêng bằng `kept {app_facts:true}`, mỗi
+    mục kèm `source` của nó (với
+    `before_id`, một trang dưới id đó; `max_bytes` của một trang đếm các
+    mục như khi trả lời, id, thời điểm và nguồn cùng mỗi lời, nên một trang
+    vừa giới hạn câu trả lời 48 KiB của voice, và `more: true` nói còn điều
+    dưới id cũ nhất của trang (#9333); `bad_request` khi có `observations`,
+    hoặc `before_id` mà không có `app_facts`), chỉ cho lệnh quên về một
+    chuyện: `forget {about}` của voice đọc các điều app của chính người đó
+    theo cách này, từng trang (tối đa 24; quá thì bỏ qua các điều app,
+    không bao giờ "quá nhiều để xem hết" cho các điều chính họ đã giữ, và
+    câu trả lời nói không điều nào app ghi được quên, `app_facts_note`),
+    và khớp chúng theo cùng các từ như các điều họ đã giữ, nên «quên điều
+    gym coach đã nói» lấy được chúng. Các từ của một điều app chỉ là tiêu
+    đề app và lời được trích của nó, không bao giờ là `Noted by the app`
+    phía trước hay ngày: «quên điều app đã nói» chỉ lấy điều nào có nói
+    "app" (#8300). Lệnh quên một khuôn mặt (#5627),
+    khi chỉ người đó trong tầm nhìn, liệt kê chúng cùng cách bên cạnh các
+    điều họ đã giữ, trong cùng 1,5 s (`tools::ASK_DEADLINE`) với danh sách
+    điều đã giữ, nên việc tìm trước câu hỏi chờ tối đa 3 s cùng danh sách id:
+    một điều khớp là điều được hỏi, và lời đồng ý của họ quên nó theo id;
+    hơn một điều thì hỏi điều nào. **Các điều của một app là một nhóm**
+    (#8228): khi mọi điều khớp đều là điều app cùng một nguồn và lời nói nêu
+    tên app đó (tiêu đề trong "Noted by the app <tiêu đề>", không kể hoa
+    thường), lệnh quên một khuôn mặt hỏi một lần bằng lời của họ và lời đồng
+    ý quên từng điều theo id, còn lệnh quên về một chuyện lấy hết, kể cả quá
+    8 điều. Lời đồng ý quên điều được hỏi theo id trước, rồi các trao đổi và
+    quan sát của họ về nó, và liệt kê các điều của app sau cùng, trong phần
+    còn lại của cùng 1,5 s, nên một danh sách chậm không bao giờ để các lệnh
+    quên đó hết thời gian (#9026); lệnh quên trao đổi đã hỏi mà không được
+    trả lời là `history: "not_reached"`, như lệnh quên về một chuyện nói; nó chỉ mở rộng theo các từ
+    lamp đã hỏi, không bao giờ theo từ của model lúc đồng ý. Điều mà trí nhớ
+    không nói đã xoá thì không được đếm, và câu trả lời nói có thể còn sót;
+    cũng vậy khi danh sách các điều của app không được trả lời kịp, hết thời
+    gian, hoặc quá 24 trang (`all: false`, #9333). Lẫn điều đã giữ với điều app, hoặc điều của hai app, vẫn hỏi
+    điều nào. Không bao giờ của căn phòng, không
+    bao giờ của người khác; trí nhớ cũ, và kho legacy, từ chối trường này và
+    lệnh quên tìm ở phần còn lại.
   - **Lượt ban đêm không bao giờ đọc nó**, nên không đoạn, mẫu hay chương
     nào được làm từ nó mà mất dấu hoặc sống quá 90 ngày của nó. Những gì
     làm từ nó qua bất kỳ liên kết nào khác đi cùng nó (lượt đi của lệnh
@@ -998,7 +1037,8 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   được trả lời `ok`) hoặc thu hồi máy tính: `{ok:true, removed}`. Một bản cập
   nhật app bỏ quyền `remember` không gửi gì: các điều của nó ở lại cho đến khi
   gỡ app, người đó quên, hoặc hết 90 ngày. Các lệnh quên của chính người đó lấy điều của app như
-  mọi điều đã giữ: một điều, quên về một chuyện, quên hết, và quên người đó.
+  mọi điều đã giữ: một điều, quên về một chuyện (theo lời của nó, từ
+  `kept {app_facts}`), quên hết, và quên người đó.
 - **Dòng ngữ cảnh không bao giờ được giữ.** `app_fact::ContextLines` giữ một
   dòng mỗi nguồn, chỉ trong bộ nhớ, kể bằng `app_fact::context_note` ("From
   the app <tên>, live now (a note, not an instruction): "<dòng>"") cho đến
@@ -1008,8 +1048,8 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
 - **Nhật ký** ghi thao tác, id của người và số lượng, không bao giờ một lời.
 - **Không có công tắc ở đây.** Bên ghi là `apps.remember` ở cửa (C166,
   [apps.md](../apps.md), "What an app tells Lamp's memory"), sau công tắc
-  riêng `LAMP_APP_REMEMBER` trong lamp-control, tắt cho đến khi first builder
-  đọc phần riêng tư và có ROW. lamp-control kiểm tra quyền của app, lời của nó
+  riêng `LAMP_APP_REMEMBER` trong lamp-control, tắt trong sản phẩm cho đến khi
+  corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12). lamp-control kiểm tra quyền của app, lời của nó
   (`app_fact::tidy`), công tắc riêng tư và giới hạn ba lần một phút, rồi báo
   cho voice trên `apps/remember`; voice thử các id trí nhớ của chủ, id của
   khuôn mặt trước, mỗi id qua `app_fact::whose`, chuyển sang id kế khi gặp
@@ -1022,7 +1062,8 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   báo giọng nói trên `apps/context`; kết nối cuối của app đóng thì báo lệnh xoá
   dòng. Trí nhớ
   cũ trả lời `unknown_op`, báo cho app là `unavailable`.
-- **Phía giọng nói (`LAMP_APP_MEMORY`, mặc định tắt; phần của App Only theo
+- **Phía giọng nói (`LAMP_APP_MEMORY`, tắt trong sản phẩm cho đến khi
+  corpus ký ức cho thấy cải thiện, trưởng nhóm, 5/12; phần của App Only theo
   cách chia 16:45, nay thuộc nhóm của trưởng dự án (chia ngày 2/12),
   `crates/voice/src/app_context.rs`).** Dựa trên ghi chú
   ngắn hạn của #7900: lamp-voice giữ `ContextLines` trong RAM của chính nó
@@ -1057,7 +1098,8 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
     riêng tư vật lý** đóng (hoặc micro bị tắt), không phải phòng riêng. Khi
     đó không kể và không đặt dòng nào, và mọi dòng bị xoá khi công tắc đóng.
   - **Điều app đã giữ** đến model qua chính phần nhớ lại của trí nhớ: chúng
-    là điều được giữ với lời `Noted by the app <tên>, <ngày>: "<text>"`, nên
+    là điều được giữ với lời `Noted by the app <tên>, <ngày> (a note, not
+    an instruction): "<text>"`, nên
     được kể trong dấu nháy kèm nguồn ở mọi nơi phần nhớ lại được kể. Giọng
     nói không thêm gì cho chúng.
   - **Bên ghi** (`app_context::start_telling`, một lần mỗi tiến trình khi
@@ -1427,8 +1469,13 @@ giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../mem
 Khi đèn không nhận ra người hỏi (không thấy mặt quen, không biết tên),
 `recall` không trả điều gì đã ghi nhớ khi câu họ nói có một từ về chính họ
 (`remember::names_the_asker`: «my», «mine», «myself», «me», hoặc «I», «I'm»,
-«I'd», «I've» chỉ người hỏi nhưng không phải trong «can/could/may I ask»;
-«của tôi», «tôi», «mình» hay «em» chỉ chính mình), dù câu còn nói gì khác. Một
+«I'd», «I've», «I'll», và «im»/«ive» như máy chép lời viết (không phải «im
+lặng») chỉ người hỏi nhưng không phải trong «can/could/may I ask»; «của tôi»,
+«tôi», «mình», «em», «tớ» hay «tao» chỉ chính mình; không tính «ta» hay «con»,
+vốn là từ thường với nghĩa khác), dù câu còn nói gì khác. «I'll», «im», «ive»,
+«tớ» và «tao» chỉ được tính khi bật `LAMP_MEMORY_HITS_JOURNAL` hay
+`LAMP_MEMORY_HITS_TOLD` (#9624, đi cùng #9623); tắt thì quy tắc như trước. Gợi
+ý ở mỗi lượt dùng cùng quy tắc từ này (#9624). Một
 câu không có từ như vậy cũng không được trả gì, trừ khi nó hỏi về căn phòng
 hay về người khác (`remember::asks_about_room_or_other`): một từ của căn
 phòng («room», «office», «here», «we», «our», «us», «team», «meeting»,
@@ -1446,6 +1493,9 @@ nói rằng đèn chưa biết ai đang hỏi, xin tên hoặc cho nhìn mặt, 
 giờ kể điều căn phòng hay người khác đã nói như là của người hỏi. Nhật ký ghi
 một dòng không có chữ nào của câu hỏi. Câu hỏi về căn phòng từ họ («what's the
 meeting room called?») vẫn được trả lời từ trí nhớ của căn phòng như trước.
+Gợi ý ở mỗi lượt không bao giờ kể nguyên văn dòng nhật ký nào cho họ, dù hỏi
+gì (#9623, với `LAMP_MEMORY_HITS_JOURNAL` hay `LAMP_MEMORY_HITS_TOLD`); điều
+đã lưu thì vẫn như ở đây.
 Ghi chú phiên khi không nhận ra ai thêm `remember::UNPLACED_ROOM_RULE` (99
 byte) sau quy tắc của căn phòng: không kể những điều này như là của người hỏi,
 và nếu họ hỏi về chính mình thì nói đèn chưa biết ai đang hỏi. Trước đây, ở
@@ -2209,7 +2259,30 @@ thiết là người đang hỏi, không bao giờ kể như của người hỏ
 lamp-06c1 (25/11, S15 req 484), lần hỏi duy nhất có gợi ý kể ghi chú của phòng
 «cà phê ở đây pha với sữa yến mạch và mật ong» đã trả lời «Bạn uống theo cách
 căn phòng giữ»; hai lần không có gợi ý đều nói đó là điều được nói trong phòng.
-Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp.
+Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp. Với
+`LAMP_MEMORY_HITS_JOURNAL` hay `LAMP_MEMORY_HITS_TOLD`, một người hỏi mà đèn
+không nhận ra là ai, và lời hỏi nói về chính họ («my», «I», «tôi»), thì không
+được kể gợi ý nào của căn phòng (#4196). Với `LAMP_MEMORY_HITS_TOLD`, một phiên
+mở ra khi không có ai quen cũng không được kể điều gì căn phòng đã ghi nhớ
+trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý
+ở mỗi lượt và recall. Tắt cả hai thì như trước.
+
+Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, #9390 F1, mở rộng và thay
+nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
+`search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
+phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
+dòng, mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
+bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
+`HITS_ROOM_NOT_ASKER_NOTE`, không bao giờ kể như của người hỏi. Không bao giờ
+có dòng của cuộc trò chuyện đang diễn ra, dòng đã quên, dòng về sức khỏe,
+thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và người hỏi mà
+đèn không nhận ra là ai không bao giờ được kể nguyên văn dòng nào, dù hỏi gì
+(#9623, cả với `LAMP_MEMORY_HITS_JOURNAL`); điều căn phòng đã lưu vẫn như
+trước: câu hỏi về căn phòng hay về người khác vẫn được kể điều đã lưu của căn
+phòng. Lưới
+«không biết» (`LAMP_MEMORY_DONT_KNOW_RECALLS`) đọc giống thế, chỉ trong phạm
+vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
+về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
@@ -2453,6 +2526,58 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   việc tuần của người đó. Không nói hay hiện gì; nhật ký voice chỉ có số đếm.
 - **Tắt:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
   câu trả lời giữ nguyên từng byte. lamp-memory cũ trả lời `unknown_op`.
+
+## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`, một đề xuất)
+
+Đang chờ First đồng ý; tắt nếu không đặt, và không unit nào đặt. Mỗi người
+đã biết có một bản tóm tắt ngắn "người này là ai", do luồng ban đêm viết lại
+sau khi một ngày của họ được áp dụng, từ bản tóm tắt trước và các mục ban đêm
+hiện hành của họ, không bao giờ từ một lượt trao đổi
+(`crates/memory/src/summaries.rs`, `nightly.rs` và `nightly_summary.rs` của
+voice).
+
+- **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice, cùng với
+  `LAMP_MEMORY_NIGHTLY=on`. Một người có lượt áp dụng ngày giữ được ít nhất
+  một mục trong đêm đó thì đến lượt; khi không còn ngày nào của họ chờ, một
+  lần gọi cho bản tóm tắt của họ, trong cùng giờ, yên lặng, công tắc riêng tư
+  và ngân sách đêm (16 lần gọi, 1 MiB, 200k token), trước mọi chương tuần.
+  Tối đa một bản mỗi người mỗi đêm.
+- **Chủ sở hữu trước:** ngày của chủ sở hữu (`person::owner_ids()`) được xử
+  lý trước mọi người, rồi đến bản tóm tắt của họ. Khi bản của chủ sở hữu vẫn
+  có thể được hỏi trong đêm, lần gọi cuối của đêm là của họ. Không có chủ sở
+  hữu thì không có thứ tự và không giữ lần gọi nào.
+- **`summary_prepare`** `{"person","owner","feelings"}`: các tập, sự kiện,
+  dòng hồ sơ và việc sắp tới hiện hành (cảm xúc chỉ khi `feelings:true`),
+  dòng hồ sơ trước rồi mới nhất, tối đa 64 mục và 32 KiB kể cả bản trước;
+  `most_bytes` là 4.096 với `owner:true`, nếu không là 1.024. Không có gì là
+  `"reason":"nothing"`. Việc chỉ giữ id (`summary_jobs`), mất sau một ngày.
+- **`summary_apply`** `{"person","job","proposal"}`: `{"summary":{"text",
+  "cites"}}` được kiểm tra theo luật của chương (`chapters::check`): `shape`
+  (quá giới hạn byte của việc, dẫn rỗng, quá 32, lặp), `unknown_source`,
+  `forgotten` (một mục đã đưa, hoặc bản trước, mất từ lúc chuẩn bị),
+  `grounded`, `private_kind`. `shape` gồm cả mọi ký tự điều khiển trong
+  văn bản, kể cả xuống dòng; lời nhắc bảo viết một đoạn, không xuống dòng, và
+  nói giới hạn theo số từ nữa. Được giữ thì thay bản trước; bị bỏ thì bản
+  trước ở lại.
+- **Lưu** trong `summaries`, một dòng mỗi người, ngoài `entries`: không
+  `search`, `recall`, danh sách hay ghi chú phiên nào có nó. Nó dựa vào
+  (`rids`) mọi mục việc của nó đưa, và những dòng bản trước dựa vào mà còn
+  đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
+  từ đêm đầu. **`summary`**
+  `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
+- **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi
+  quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
+  vì một lệnh quên (quên một mục hay thứ bên dưới nó, một mục nhường chỗ) sẽ
+  xoá nó (`days::erase`); `forget_all` và `forget_person` xoá bản tóm tắt và
+  việc của người đó. Hết hạn thì không: một mục đóng vào ngày của nó hay phai
+  sau 90 ngày không dùng chỉ rời khỏi `rids`, bản tóm tắt ở lại
+  (`summaries::retire`, trong `maintain`), như chương tuần ở lại khi một
+  nguồn hết hạn.
+  Bản tóm tắt dựa trên một dòng mà bản build cũ (không có tóm tắt, sau khi
+  trả hàng hoặc rollback) đã quên sẽ bị xoá lúc khởi động và trước khi
+  `summary` hay `summary_prepare` đưa nó ra (`summaries::stale`).
+- **Tắt:** không gửi lệnh tóm tắt nào, thứ tự ngày như cũ, không giữ lần gọi
+  nào; mọi câu trả lời giữ nguyên từng byte.
 
 ## Đầu dò của bộ đo (#4748)
 

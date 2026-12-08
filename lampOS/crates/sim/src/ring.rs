@@ -2,7 +2,7 @@
 //! `light/request`, and the camera's and microphone's marks it must show
 //! (`light/mark`) and say it showed (`light/mark_drawn`). The 32 pixels are
 //! kept for a viewer. No SPI, no timing of a real WS2812 chain.
-use lamp_bus::{Bus, Kind, Publisher, Subscriber};
+use lamp_bus::{Bus, Publisher, Subscriber};
 use lamp_msgs::{
     Light, LightPattern, LightRequest, MarkKind, PatternKind, RingMark, RingMarkDrawn,
 };
@@ -58,8 +58,8 @@ impl Ring {
         Ok(Ring {
             requests: bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?,
             marks: bus.subscribe_typed(RingMark::TOPIC, SOURCE, RingMark::TYPE)?,
-            drawn: bus.publisher("light/drawn", Kind::Latest, SOURCE)?,
-            state: bus.publisher(Light::TOPICS[1], Kind::Latest, SOURCE)?,
+            drawn: bus.publisher_declared("light/drawn", &Light::declaration(), SOURCE)?,
+            state: bus.publisher_declared(Light::TOPICS[1], &Light::declaration(), SOURCE)?,
             mark_drawn: bus.publisher_declared(
                 RingMarkDrawn::TOPIC,
                 &RingMarkDrawn::declaration(),
@@ -424,6 +424,17 @@ mod tests {
             fade_ms: None,
             pixels: None,
         }
+    }
+
+    #[test]
+    fn the_ring_says_what_it_shows_as_a_light() {
+        let (_ring, _asker, _clock, root) = asked("typed");
+        let bus = Bus::new(&root).unwrap();
+        for topic in ["light/drawn", Light::TOPICS[1]] {
+            let declared = bus.declaration(topic).unwrap();
+            assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(Light::TYPE));
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

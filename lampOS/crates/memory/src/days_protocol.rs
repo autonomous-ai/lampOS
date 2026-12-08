@@ -314,6 +314,32 @@ enum Extra {
         #[serde(default)]
         day_to: Option<String>,
     },
+    /// Nightly summaries (#9395): a known person's previous summary and
+    /// current items (`Days::summary_prepare`). `owner` and `feelings` are
+    /// off unless sent.
+    SummaryPrepare {
+        #[serde(default)]
+        person: Who,
+        #[serde(default)]
+        owner: bool,
+        #[serde(default)]
+        feelings: bool,
+    },
+    /// Nightly summaries (#9395): the model's one summary, checked
+    /// (`Days::summary_apply`).
+    SummaryApply {
+        #[serde(default)]
+        person: Who,
+        job: String,
+        #[serde(default)]
+        proposal: Value,
+    },
+    /// Nightly summaries (#9395): a known person's current summary
+    /// (`Days::summary`).
+    Summary {
+        #[serde(default)]
+        person: Who,
+    },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
     /// are not read by the night (`Days::forget_mark`, El's option 2 on
@@ -807,8 +833,40 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
             person,
             max_bytes,
             observations,
+            app_facts,
+            before_id,
         } => {
             let person = one(person)?;
+            // A forget about a thing's own listing (#7415): the person's app
+            // facts alone, by the same ids, a page below `before_id`.
+            if app_facts {
+                if observations {
+                    return Err(Error::new(
+                        "bad_request",
+                        "app_facts lists app facts alone, without observations",
+                    ));
+                }
+                let (facts, more) = store.kept_app_facts(
+                    &person,
+                    max_bytes.unwrap_or(4096).min(16384) as usize,
+                    before_id,
+                )?;
+                let (entries, sources): (Vec<_>, Vec<_>) = facts.into_iter().unzip();
+                let mut answer = value(Response::Kept { entries });
+                // More below this page's oldest id, past `max_bytes`.
+                answer["more"] = json!(more);
+                // Each fact's source (`app:<name>`), so a forget about an
+                // app's words takes that app's facts together (#8228).
+                if let Some(entries) = answer["entries"].as_array_mut() {
+                    for (entry, source) in entries.iter_mut().zip(sources) {
+                        entry["source"] = json!(source);
+                    }
+                }
+                return Ok(answer);
+            }
+            if before_id.is_some() {
+                return Err(Error::new("bad_request", "before_id pages app_facts only"));
+            }
             let kept = store.kept_with(
                 &person,
                 max_bytes.unwrap_or(4096).min(16384) as usize,
@@ -1333,6 +1391,20 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             };
             json!({"ok":true,"chapters":store.chapters(&one(person)?, days)?})
         }
+        Extra::SummaryPrepare {
+            person,
+            owner,
+            feelings,
+        } => match store.summary_prepare(&one(person)?, owner, feelings)? {
+            Some(input) => json!({"ok":true,"input":input}),
+            None => json!({"ok":true,"reason":"nothing"}),
+        },
+        Extra::SummaryApply {
+            person,
+            job,
+            proposal,
+        } => store.summary_apply(&one(person)?, &job, &proposal)?,
+        Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
@@ -1617,6 +1689,9 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "weekly_prepare",
             "weekly_apply",
             "chapters",
+            "summary_prepare",
+            "summary_apply",
+            "summary",
             "forget_mark",
             "role_set",
             "role_end",

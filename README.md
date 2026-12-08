@@ -8,12 +8,23 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
+**One command** (Mac or Linux): turn on **Connect SDK** (step 2), then run this with your lamp's
+name from its label in place of `lamp-1a2b`. It installs the kit and your lamp nods once.
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
+```
+
+A lamp put to sleep won't nod: tap its head first.
+
+**Or step by step.**
+
 **1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
 run `brew install python@3.12` and use `python3.12` below.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.51/lampos_kit-0.1.51-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.54/lampos_kit-0.1.54-py3-none-any.whl
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
