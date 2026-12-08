@@ -6,12 +6,14 @@ It has no dependencies: it uses the platform's own `WebSocket`.
 
 ## Set up
 
-**No lamp?** With the Python kit [installed](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/README.md#1-set-up), run `lm sim` in a second
-terminal and use the `LAMP=…` it prints, here and below. It answers as a lamp does and writes what
-the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser. Is `lm sim`
-on another computer you reach over `ssh`? From yours, run
-`ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port `lm sim` printed, both times) and open
-`http://127.0.0.1:8765/`.
+**No lamp?** With the Python kit
+[installed](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/README.md#1-set-up),
+run `lm sim --background` and use the `export LAMP=…` line it prints, here and below; `lm sim stop`
+ends it. (The released kit has no `--background` yet: run `lm sim` in a second terminal.) It answers
+as a lamp does and writes what the lamp would do, in the background into the file it names;
+`lm mirror`, with the same `LAMP`, opens its page in your browser. Is `lm sim` on another computer
+you reach over `ssh`? From yours, run `ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port
+`lm sim` printed, both times) and open `http://127.0.0.1:8765/`.
 
 You need Node 22 or newer (`node --version`) and `git`.
 
@@ -91,6 +93,7 @@ import * as lamp from "lampos-kit";
 const l = await lamp.connect("lamp-xxxx.local");        // or LAMP=… in the environment
 console.log(await l.latest("room/presence"));          // a topic's kept value
 console.log(await l.call("voice/say", { text: "Hello" }));
+console.log(await l.call("actions/call", { name: "light_colour", args: { colour: "blue" } }));  // the light
 for await (const gesture of l.listen("body/gesture", { seconds: 5 })) console.log(gesture);
 l.publish("demo/hello", { text: "hi" });
 l.close();
