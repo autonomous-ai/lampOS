@@ -142,8 +142,43 @@ if __name__ == "__main__":
     lamp.run(main)
 ```
 
+### Train it on what the app hears
+
+Those numbers came from made-up examples of the level. To learn from your own sounds as the app will
+hear them, save as `train_sudden.py` and run `python train_sudden.py` (it writes the app's numbers):
+
+```python
+import json
+from pathlib import Path
+
+import lamp
+from sklearn.linear_model import LogisticRegression
+
+lamp.connect()
+rows, labels = [], []
+for label, kind in ((0, "soft taps"), (1, "loud claps")):
+    input(f"Press Enter, then make 5 {kind}, one at a time. ")
+    with lamp.listen("ears/sudden") as sounds:
+        for number, sound in enumerate(sounds, 1):
+            rows.append([sound["peak_db"] - sound["floor_db"]])
+            labels.append(label)
+            print(f"{number}: {rows[-1][0]:.0f} dB above the room")
+            if number == 5:
+                break
+model = LogisticRegression().fit(rows, labels)
+numbers = {"weight": float(model.coef_[0][0]), "bias": float(model.intercept_[0])}
+Path("loud-app/src/weights.json").write_text(json.dumps(numbers))
+print("saved loud-app/src/weights.json")
+```
+
+On `lm sim`, make each sound from a second terminal (`-48` for a soft one, `-20` for a loud one):
+`lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'`.
+
+### Check, run, push
+
 `lm app check loud-app` reads it, and `lm app pack loud-app` packs it. To run it you need the
-[SDK](../sdk/python/README.md#install) too; in a clone, with the `uv` that Set up installed:
+[SDK](../sdk/python/README.md#install) too, with the `uv` that Set up installed. Run these in the
+clone's folder (where `ls` shows `lampOS/`):
 
 ```sh
 uv venv --python 3.12 ~/lampos-venv

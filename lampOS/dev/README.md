@@ -19,6 +19,9 @@ git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com
 cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
 ```
 
+These pages' `lampOS/…` paths start in the folder you are then in (from above it they read
+`lampOS/lampOS/…`). This page is the guide; `lampOS/README.md` is about what runs on the lamp.
+
 > **No lamp?** Three steps:
 > 1. Run the one command below without the lamp's name (end it at `| sh`). It installs the kit, says
 >    no lamp answered, and prints an `export PATH=…` line: paste it.
@@ -59,8 +62,7 @@ and one `npm install`.
 kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
 [Versions](CHANGELOG.md).
 
-Or from a clone (the two lines above), which installs the clone's kit, not the last release. (These
-pages' `lampOS/…` paths start in the folder `git clone` made.)
+Or from a clone (the two lines above), which installs the clone's kit, not the last release:
 
 ```sh
 sh lampOS/dev/start.sh lamp-1a2b
@@ -123,7 +125,9 @@ claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
 
 Its tools are named after the services: `voice_say`, `body_mood`, `body_gaze`, `think_fast`,
 `think_slow`, `lamp_read` (one topic), `lamp_publish`, `apps_deploy`, `skills_push` and more.
-In the terminal the same one is `lm call body/mood` (there is no `lm body_mood`).
+In the terminal the same one is `lm call body/mood` (there is no `lm body_mood`). A gesture is
+`body_mood` too (`{"gesture": "nod"}`): there is no gesture tool. No agent here? Call a tool yourself:
+`lm mcp --try body_mood '{"gesture": "nod"}' --allow-actions`.
 `--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
 `lm sim` too.
 [Claude Desktop, Cursor and the rest of what it can do](cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
