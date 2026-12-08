@@ -99,6 +99,17 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             arm.compare(self.digest, *rows)
 
+    def test_reboot_and_reused_invocation_between_arms_fail(self):
+        for key, value in (
+            ("system_boot", "12345678-aaaa-bbbb-cccc-123456789abc"),
+            ("invocation", self.rows[0]["invocation"]),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                rows = copy.deepcopy(self.rows)
+                for sample in rows[2:]:
+                    sample[key] = value
+                arm.compare(self.digest, *rows)
+
     def test_hash_changes_with_other_settings_and_arguments(self):
         _, base = arm.settings(self.flags, b"voice\0")
         for env, argv in (
