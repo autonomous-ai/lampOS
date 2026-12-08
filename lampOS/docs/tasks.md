@@ -5401,6 +5401,9 @@ one runner (a fresh home per run, the token as a file) with no new rules:
     resolver, usually the router. A single-label name (`printer`, `nas`) and any name under
     `in-addr.arpa`/`ip6.arpa` that isn't a whole public address are
     answered `REFUSED` and never leave.
+  - **Host DNS fixtures** reserve UDP and TCP together on one loopback port.
+    A TCP collision releases the temporary UDP socket and tries another port,
+    at most 20 times; this changes no product resolver or egress rule.
   - **Bounds and words**: at most 16 pipes at once each side, 10 s to
     connect, 60 s with no byte, nothing past the run's deadline. Bytes are
     never logged; a line is fixed text and an address's class, never the
