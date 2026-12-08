@@ -3,7 +3,9 @@ name: lampOS virtual lamp bundle
 # The virtual lamp as binaries a developer downloads and runs with no Docker
 # (lampOS/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge and lamp-skills for
 # Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
-# Artifacts only: nothing is published as a release or to a feed.
+# When a kit release (tag lampos-kit-*) is published, the two bundles and their .sha256 are built
+# from its tag's commit, which must be on lamp-voice, and attached to it. By hand, with a tag,
+# lamp-voice's bundles are attached to that kit release. Every other run keeps artifacts only.
 on:
   push:
     branches: [lamp-voice]
@@ -18,6 +20,13 @@ on:
       - 'lampOS/tools/native-sim*.sh'
       - '.github/workflows/lampos-sim-bundle.yml'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'A kit release to attach the bundles to (lampos-kit-X.Y.Z); empty: none'
+        required: false
+        type: string
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -29,6 +38,7 @@ concurrency:
 jobs:
   bundle:
     name: lampOS virtual lamp bundle — ${{ matrix.platform }}
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'lampos-kit-')
     strategy:
       fail-fast: false
       matrix:
@@ -79,3 +89,35 @@ jobs:
           path: ${{ runner.temp }}/bundle/
           if-no-files-found: error
           retention-days: 30
+
+  # The only job that may write: it runs no code of the checkout, it moves the built files.
+  attach:
+    name: lampOS virtual lamp bundle — on the kit's release
+    needs: bundle
+    if: >-
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'lampos-kit-'))
+      || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: only lamp-voice's code goes on a kit release
+        run: |
+          case $TAG in lampos-kit-*) ;; *) echo "not a kit release: $TAG"; exit 1 ;; esac
+          state=$(gh api "repos/$GH_REPO/compare/lamp-voice...$GITHUB_SHA" -q .status)
+          case $state in identical | behind) ;; *) echo "$GITHUB_SHA is not on lamp-voice ($state)"; exit 1 ;; esac
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lamp-sim-*
+          merge-multiple: true
+          path: bundles
+      - name: attach both bundles and their checksums
+        working-directory: bundles
+        run: |
+          for platform in linux-x64 macos-arm64; do sha256sum -c "lamp-sim-$platform.tar.gz.sha256"; done
+          gh release upload "$TAG" lamp-sim-*.tar.gz lamp-sim-*.tar.gz.sha256 --clobber
