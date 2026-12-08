@@ -3826,6 +3826,8 @@ fn second_route_worker_environment(
         crate::dont_know::ENVIRONMENT,
         // A don't-know the hits miss runs the recall tool's recall (#9390).
         crate::dont_know::RECALL_TOOL_ENVIRONMENT,
+        // That recall's bound, a number of ms or `hits` the worker reads.
+        crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
         // A keep with a near spelling of a heard word asks first (C37).
@@ -4335,6 +4337,7 @@ mod tests {
             crate::second_provider::NAMED_ALWAYS_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
+            crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::heard::NEAR_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
@@ -5811,6 +5814,8 @@ mod tests {
                     "150"
                 } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
                     "250"
+                } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
+                    "400"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
@@ -6267,6 +6272,7 @@ mod tests {
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on",
+                    "LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_EXCHANGE_WAIT=on",
