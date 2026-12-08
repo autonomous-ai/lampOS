@@ -17,7 +17,7 @@ import { Lamp, SPEAKER_RATES, wavSamples } from './client.js';
 import { find } from './discovery.js';
 import { Keyring, oldPairingIsForgotten } from './keys.js';
 import { PORT } from './schema.js';
-import { fake } from './fake.js';
+import { FAKE_LAMP_NAME, fake } from './fake.js';
 
 const USAGE = `usage: lamp find
        lamp pair CODE --pin PIN [--host HOST] [--port PORT] [--name NAME]
@@ -59,7 +59,10 @@ try {
 const { values, positionals } = parsed;
 const [command, arg, third, fourth] = positionals;
 
-const running = (app) => (app.stopped || app.started === false ? 'stopped' : 'running');
+const running = (app, lamp) => {
+  if (app.stopped || app.started === false) return 'stopped';
+  return lamp.name === FAKE_LAMP_NAME ? 'kept, not run (fake lamp)' : 'running';
+};
 
 // 'alive' (it answers hello), the refusal's code ('unpaired', 'wrong_lamp', ...) or 'unknown' (no answer).
 async function oldPairingIs(old, keyring) {
@@ -179,7 +182,7 @@ async function main() {
     try {
       if (arg === 'push') {
         const app = await lamp.pushApp(third);
-        console.log(`${app.name} ${app.version} pushed${app.updated ? ', replacing the one before' : ''}, ${running(app)}`);
+        console.log(`${app.name} ${app.version} pushed${app.updated ? ', replacing the one before' : ''}, ${running(app, lamp.info)}`);
       } else {
         await lamp.removeApp(third);
         console.log(`${third} removed`);
@@ -190,7 +193,7 @@ async function main() {
   } else if (command === 'app' && arg === 'list') {
     const lamp = await Lamp.connect(third);
     try {
-      for (const app of await lamp.apps()) console.log(`${app.name}\t${app.version}\t${running(app)}`);
+      for (const app of await lamp.apps()) console.log(`${app.name}\t${app.version}\t${running(app, lamp.info)}`);
     } finally {
       await lamp.close();
     }

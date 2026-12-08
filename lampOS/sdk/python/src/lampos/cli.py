@@ -110,7 +110,7 @@ async def _fake(args) -> int:
     # given here so --ros works today; schema.grants() picks it up once that schema change lands.
     grants = (*schema.grants(), "bus") if ros and "bus" not in schema.grants() else schema.grants()
     async with FakeLamp(
-        grants=grants, name="Fake lamp (lamp fake)", refuses=refuses, ros=ros
+        grants=grants, name=_FAKE_LAMP, refuses=refuses, ros=ros
     ) as fake:
         pairing = await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring())
         print(f"a fake lamp at {fake.host}:{fake.port}, paired as {pairing.client} in {Keyring().folder}", flush=True)
@@ -189,22 +189,28 @@ async def _skill_remove(args) -> int:
     return 0
 
 
-def _running(app: dict) -> str:
-    return "stopped" if app.get("stopped") or app.get("started") is False else "running"
+# The name `lamp fake` gives its lamp: it keeps a pushed app and never runs it.
+_FAKE_LAMP = "Fake lamp (lamp fake)"
+
+
+def _running(app: dict, lamp: dict) -> str:
+    if app.get("stopped") or app.get("started") is False:
+        return "stopped"
+    return "kept, not run (fake lamp)" if lamp.get("name") == _FAKE_LAMP else "running"
 
 
 async def _app_push(args) -> int:
     async with await Lamp.connect(args.lamp) as lamp:
         app = await lamp.push_app(args.package)
     again = ", replacing the one before" if app.get("updated") else ""
-    print(f"{app.get('name')} {app.get('version')} pushed{again}, {_running(app)}")
+    print(f"{app.get('name')} {app.get('version')} pushed{again}, {_running(app, lamp.info)}")
     return 0
 
 
 async def _app_list(args) -> int:
     async with await Lamp.connect(args.lamp) as lamp:
         for app in await lamp.apps():
-            print(f"{app.get('name')}\t{app.get('version')}\t{_running(app)}")
+            print(f"{app.get('name')}\t{app.get('version')}\t{_running(app, lamp.info)}")
     return 0
 
 

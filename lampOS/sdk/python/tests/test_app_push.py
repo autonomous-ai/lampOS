@@ -235,5 +235,12 @@ def test_lamp_app_push_list_and_remove_print_as_the_skill_commands_do(tmp_path):
             signed = await lamp_cli(home, "app", "push", str(app_tar(tmp_path / "s", signed=True)))
             assert (signed[0], signed[2]) == (1, "lamp: refused: it carries lamp-skill.sig: a pushed app is unsigned")
             assert fake.asked("app.remove") == [{"name": "english-lessons"}]
+        # `lamp fake`'s own lamp keeps a pushed app and never runs it: say so, not "running".
+        async with FakeLamp(grants=("speak", "skills"), name="Fake lamp (lamp fake)") as fake:
+            home = tmp_path / "fake-home"
+            await paired(fake, home)
+            package = str(app_tar(tmp_path / "fake-pkg"))
+            assert (await lamp_cli(home, "app", "push", package))[1] == "english-lessons 1.2.0 pushed, kept, not run (fake lamp)"
+            assert (await lamp_cli(home, "app", "list"))[1] == "english-lessons\t1.2.0\tkept, not run (fake lamp)"
 
     run(go())

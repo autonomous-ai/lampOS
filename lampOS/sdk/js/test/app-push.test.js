@@ -157,3 +157,19 @@ test("the app-only grants are the Rust reader's own (remember, turns, report)", 
   const { APP_ONLY_GRANTS } = await import('../src/push.js');
   assert.deepEqual(APP_ONLY_GRANTS, [constant('REMEMBER_GRANT'), constant('TURNS_GRANT'), constant('REPORT_GRANT')]);
 });
+
+test('on `lamp fake`, a pushed app is said to be kept, not running', async () => {
+  const CLI = new URL('../src/cli.js', import.meta.url).pathname;
+  const fake = await FakeLamp.start({ grants: ['speak', 'skills'], name: 'Fake lamp (lamp fake)' });
+  const home = folder();
+  try {
+    await Lamp.pair(fake.code, fake.host, { pin: fake.pin, port: fake.port, keyring: new Keyring(home) });
+    const lamp = (...args) => new Promise((resolve) => {
+      execFile(process.execPath, [CLI, ...args], { env: { ...process.env, LAMPOS_HOME: home } }, (error, stdout, stderr) => {
+        resolve([error ? error.code : 0, stdout.trim(), stderr.trim()]);
+      });
+    });
+    assert.deepEqual(await lamp('app', 'push', appTar()), [0, 'english-lessons 1.2.0 pushed, kept, not run (fake lamp)', '']);
+    assert.equal((await lamp('app', 'list'))[1], 'english-lessons\t1.2.0\tkept, not run (fake lamp)');
+  } finally { await fake.stop(); }
+});

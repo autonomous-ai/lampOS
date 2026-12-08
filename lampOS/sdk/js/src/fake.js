@@ -9,12 +9,15 @@ import { FakeLamp, LAMP_CONTROL_REFUSES, handTrack } from './testing.js';
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
+// The name `lamp fake` gives its lamp: it keeps a pushed app and never runs it.
+export const FAKE_LAMP_NAME = 'Fake lamp (lamp fake)';
+
 // `everything`: answer every op; by default it refuses what lamp-control
 // doesn't route yet, as a lamp does (`play`; `joints` past yaw and pitch).
 // `hands`: a hand waves for 3 s after each arrival (examples/follow-hand.js).
 export async function fake({ every = 10, cycles, everything = false, hands = false } = {}) {
   const refuses = everything ? {} : { ...LAMP_CONTROL_REFUSES };
-  const lamp = await FakeLamp.start({ grants: schema.grants, name: 'Fake lamp (lamp fake)', refuses });
+  const lamp = await FakeLamp.start({ grants: schema.grants, name: FAKE_LAMP_NAME, refuses });
   try {
     const keyring = new Keyring();
     const pairing = await Lamp.pair(lamp.code, lamp.host, { pin: lamp.pin, port: lamp.port, keyring });
