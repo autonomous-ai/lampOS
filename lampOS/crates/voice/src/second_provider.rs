@@ -86,10 +86,13 @@ pub mod probe;
 mod second_try;
 mod services;
 pub mod speech_tags;
+mod stage_clocks;
 mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
+/// Enable numeric, request-bound HTTP and STT observations for the second route.
+pub const STAGE_CLOCKS_ENVIRONMENT: &str = "LAMP_SECOND_STAGE_CLOCKS";
 pub use second_try::{CHAT_SECOND_TRY_ENVIRONMENT, ChatTold, SECOND_TRY_AFTER, second_try_on};
 pub use services::{
     CHAT_WARM_ENVIRONMENT, Listener, Net, RELAY_ROUTES_ENVIRONMENT, Routable,
@@ -2421,6 +2424,7 @@ struct Shared {
     /// With `LAMP_SECOND_CHAT_SECOND_TRY=on`: how long after the words a first
     /// round with no response head goes once more ([`Engine::trying_the_chat_twice`]).
     second_try: Option<Duration>,
+    measure_stages: bool,
     /// A test's copy of each second-try journal line.
     #[cfg(test)]
     second_try_journal: Option<Arc<Mutex<Vec<String>>>>,
@@ -5939,6 +5943,7 @@ impl Engine {
                 written_wait: false,
                 begin: begin_limits(false),
                 second_try: None,
+                measure_stages: false,
                 #[cfg(test)]
                 second_try_journal: None,
                 resend: None,
@@ -7487,6 +7492,13 @@ impl Engine {
     pub fn preparing(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.prepare = on;
+        }
+        self
+    }
+
+    pub(crate) fn measuring_provider_stages(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.measure_stages = on;
         }
         self
     }
@@ -10036,7 +10048,7 @@ impl Engine {
                         None,
                         picture,
                         Vec::new(),
-                        Times::new(begun),
+                        Times::new(begun, shared.measure_stages),
                         None,
                         None,
                     )
@@ -10113,7 +10125,7 @@ impl Engine {
                         None,
                         None,
                         Vec::new(),
-                        Times::new(Instant::now()),
+                        Times::new(Instant::now(), shared.measure_stages),
                         None,
                         None,
                     )
@@ -11342,7 +11354,9 @@ async fn spoken(
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
-            shared.stages(request, &Times::new(begun)).await;
+            shared
+                .stages(request, &Times::new(begun, shared.measure_stages))
+                .await;
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
@@ -11430,7 +11444,7 @@ async fn spoken(
                         }
                     }
                     if let Err(error) = listener.send(&samples) {
-                        shared.stages(request, &Times::new(begun)).await;
+                        shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
                 }
@@ -11447,7 +11461,7 @@ async fn spoken(
         }
     }
     let finishing = Instant::now();
-    let times = Times::new(finishing);
+    let times = Times::new(finishing, shared.measure_stages);
     // A line admitted as the room's with the camera allowed (#2807): the
     // known face the cache names as of its end is looked for from the end
     // itself, not once the words are back, which on a lamp is often past the
@@ -11482,7 +11496,13 @@ async fn spoken(
     tokio::pin!(finish);
     let finished = loop {
         tokio::select! {
-            finished = &mut finish => break finished,
+            finished = &mut finish => {
+                if shared.measure_stages && finished.is_ok()
+                    && let Ok(mut marks) = times.lock() {
+                    marks.stt_final_ready_us = Some(monotonic_us());
+                }
+                break finished
+            },
             Some(said) = next_early(&mut early) => {
                 prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
             }
@@ -16096,6 +16116,7 @@ struct Prepared {
     remembered: Option<String>,
     messages: Vec<Message>,
     events: mpsc::UnboundedReceiver<net::Result<ChatEvent>>,
+    wire: Option<stage_clocks::Wire>,
     at: Instant,
     task: Option<JoinHandle<()>>,
     /// How far it got, with `LAMP_SECOND_CHAT_SECOND_TRY`, for round 1's line.
@@ -16129,7 +16150,11 @@ impl Prepared {
         messages.push(Message::user(words.clone()));
         let watch = shared.second_try.map(|_| net::Watch::default());
         let reach = watch.as_ref().map(net::Watch::reach);
-        let mut chat = chat_watching(shared, scope, messages.clone(), watch);
+        let wire = shared.measure_stages.then(stage_clocks::Wire::default);
+        let mut chat = stage_clocks::Wire::observing(
+            wire.as_ref(),
+            chat_watching(shared, scope, messages.clone(), watch),
+        );
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             while let Some(event) = chat.next().await {
@@ -16145,6 +16170,7 @@ impl Prepared {
             remembered,
             messages,
             events,
+            wire,
             at: Instant::now(),
             task: Some(task),
             reach,
@@ -16737,6 +16763,8 @@ fn begin_within(heard: bool, written_wait: bool, spoken: Duration) -> Duration {
 /// request's line end as this route got it, a written one's start).
 struct Times {
     from: Instant,
+    stt_final_ready_us: Option<u64>,
+    wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
     cue: Option<u64>,
     chat: Option<u64>,
@@ -16744,9 +16772,11 @@ struct Times {
 }
 
 impl Times {
-    fn new(from: Instant) -> Arc<Mutex<Self>> {
+    fn new(from: Instant, measure: bool) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             from,
+            stt_final_ready_us: None,
+            wire: measure.then(stage_clocks::Wire::default),
             words: None,
             cue: None,
             chat: None,
@@ -16772,6 +16802,14 @@ impl Shared {
             cue_ms: times.cue,
             chat_ms: times.chat,
             audio_ms: times.audio,
+            provider_clocks: times
+                .wire
+                .as_ref()
+                .and_then(stage_clocks::Wire::snapshot)
+                .map(|mut wire| {
+                    wire.stt_final_ready_us = times.stt_final_ready_us;
+                    wire
+                }),
         }) else {
             return true;
         };
@@ -22990,6 +23028,11 @@ async fn answer(
                     if watch.is_some() {
                         first_reach.clone_from(&prepared.reach);
                     }
+                    if shared.measure_stages
+                        && let Ok(mut times) = writing_times.lock()
+                    {
+                        times.wire.clone_from(&prepared.wire);
+                    }
                     prepared.into_events()
                 }
                 _ => chat_watching(shared, scope.as_ref(), messages.clone(), watch.clone()),
@@ -23027,6 +23070,15 @@ async fn answer(
                 stream = racing;
                 tries = Some(kept);
             }
+            let round_wire = if shared.measure_stages && round == 1 {
+                writing_times
+                    .lock()
+                    .ok()
+                    .and_then(|times| times.wire.clone())
+            } else {
+                None
+            };
+            stream = stage_clocks::Wire::observing(round_wire.as_ref(), stream);
             let mut first = true;
             let mut split = Sentences::default();
             let mut text = String::new();
@@ -23343,7 +23395,10 @@ async fn answer(
                                     "lamp-voice second: request {request} lost on the network ({error}): the link is back, asked once more"
                                 );
                                 from = tokio::time::Instant::now();
-                                stream = chat_for(shared, scope.as_ref(), messages.clone());
+                                stream = stage_clocks::Wire::observing(
+                                    round_wire.as_ref(),
+                                    chat_for(shared, scope.as_ref(), messages.clone()),
+                                );
                                 continue;
                             }
                         }

@@ -756,6 +756,7 @@ impl Chat {
         // One poll sets it going: there the client takes a kept connection, or
         // begins to open a new one. It says so for a request that never
         // answers too, which waiting for its response would not.
+        let wire = super::super::stage_clocks::Wire::post_polled();
         let polled =
             std::future::poll_fn(|context| std::task::Poll::Ready(going.as_mut().poll(context)))
                 .await;
@@ -777,6 +778,9 @@ impl Chat {
         if let Some(watch) = watch {
             watch.reach().answer_began();
         }
+        if let Some(wire) = &wire {
+            wire.success_headers();
+        }
         // What was asked and how soon the service began to answer, without
         // words (#1712, the first builder at 18:26: the chat's first event
         // came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the probe).
@@ -790,6 +794,7 @@ impl Chat {
             if second { "; the second try" } else { "" }
         );
         Ok(ChatStream {
+            wire,
             response,
             lines: Lines::default(),
             deltas: Deltas::default(),
@@ -925,6 +930,7 @@ fn answer_told(
 }
 
 pub struct ChatStream {
+    wire: Option<super::super::stage_clocks::Wire>,
     response: reqwest::Response,
     lines: Lines,
     deltas: Deltas,
@@ -975,6 +981,13 @@ impl ChatStream {
                     }
                 }
                 None => self.ready.extend(self.deltas.end()?),
+            }
+            if let Some(wire) = self.wire.take_if(|_| {
+                self.ready
+                    .iter()
+                    .any(|event| matches!(event, ChatEvent::Text(text) if !text.trim().is_empty()))
+            }) {
+                wire.first_text();
             }
             if self.first.is_none()
                 && self
