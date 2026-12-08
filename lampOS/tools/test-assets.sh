@@ -83,6 +83,16 @@ fetch() {
   ((limit > 0)) && lines=$(head -n "$limit" <<<"$lines")
 
   local sha path got kept=0 got_n=0
+  # Check every line before writing anything: a 64-hex sha, then a relative
+  # path with no ".." segment, so nothing lands outside <dest>.
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    path=${line:66}
+    if [[ ! $line =~ ^[0-9a-f]{64}\ \ . || $path == /* || /$path/ == */../* ]]; then
+      echo "bad manifest line (refused, nothing fetched): $line" >&2; exit 1
+    fi
+  done <<<"$lines"
+
   while IFS= read -r line; do
     [[ -n $line ]] || continue
     sha=${line:0:64} path=${line:66}
