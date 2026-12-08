@@ -184,9 +184,13 @@ class FakeLamp(FakeBridge):
     def _tick(self) -> None:
         n = 0
         start = time.monotonic()
-        while not self._stop.wait(0.1):
+        next_tick = start + 0.1
+        while not self._stop.wait(max(0.0, next_tick - time.monotonic())):
             n += 1
             now = time.monotonic()
+            next_tick += 0.1
+            if next_tick <= now:  # discard elapsed deadlines after an overrun
+                next_tick = now + 0.1
             self._keep_all()
             if n % 2 == 0:
                 self.emit("expression/state", self.kept["expression/state"])
