@@ -6155,6 +6155,22 @@ pub fn serve(
                             .map_or("no score: every path is off".to_owned(), |score| score
                                 .to_string())
                     );
+                    if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
+                        let taken = heeding
+                            .lock()
+                            .map_err(|_| "the rule's state is lost".to_owned())
+                            .and_then(|mut heeding| heeding.taking_quiet_calls());
+                        match taken {
+                            Ok(()) => eprintln!(
+                                "lamp-voice second: a hearing of the name in no line that the quiet path rules a call (name/quiet) is one: the next line with words is its question ({})",
+                                crate::name_bright::QUIET_ENVIRONMENT
+                            ),
+                            Err(why) => eprintln!(
+                                "lamp-voice second: the quiet path is off here: its calls cannot be read from the bus: {why} ({})",
+                                crate::name_bright::QUIET_ENVIRONMENT
+                            ),
+                        }
+                    }
                 }
                 Some(Err(why)) => eprintln!(
                     "lamp-voice second: the words rule is off: lamp-name's steps cannot be taken from the bus: {why} ({ENVIRONMENT})"
@@ -9582,6 +9598,12 @@ pub(crate) struct Heeding {
     /// rule's running parts. Which hearings are calls is its ruling
     /// ([`crate::second_provider::name_rule`]).
     name_rule: Option<Arc<crate::second_provider::name_ruler::Ruler>>,
+    /// `LAMP_NAME_QUIET` ([`Self::taking_quiet_calls`]): the hearings in no
+    /// line that the coordinator's quiet path ruled calls (`name/quiet`),
+    /// and those read and not yet given to a line's judgement: when each
+    /// began, by this process's clock, and its score.
+    quiet: Option<lamp_bus::Subscriber>,
+    quiet_heard: Vec<(u64, f32)>,
     name_words_last: Option<(
         u64,
         (crate::second_provider::name_words::Band, f32),
@@ -10890,6 +10912,32 @@ const TIED_BY_ITS_WORDS: &str = "its words tie it: they ask for the lamp's own w
 /// three short lines can fill.
 const SAID_KEPT: usize = 4;
 
+/// [`Heeding::quiet_calls`], over its parts.
+fn quiet_calls_read(
+    ruled: bool,
+    quiet: Option<&mut lamp_bus::Subscriber>,
+    heard: &mut Vec<(u64, f32)>,
+) -> Vec<(u64, f32)> {
+    if !ruled {
+        return Vec::new();
+    }
+    if let Some(quiet) = quiet {
+        let now_us = monotonic_us();
+        let now_ms = unix_ms(SystemTime::now());
+        for _ in 0..NAMES_READ {
+            let Ok(Some(message)) = quiet.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(name) = message.parse::<lamp_msgs::NameHeard>() {
+                let ago_ms =
+                    now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(name.ago_ms);
+                heard.push((now_us.saturating_sub(ago_ms * 1_000), name.score));
+            }
+        }
+    }
+    std::mem::take(heard)
+}
+
 /// Hearings of the name read in one turn's judgement; more wait for the next.
 const NAMES_READ: usize = 64;
 /// `LAMP_NAME_NEAR`: a near hearing counts for a line's first word from
@@ -11091,6 +11139,8 @@ impl Heeding {
             heard_call_takes_next: false,
             name_words_shadow: false,
             name_rule: None,
+            quiet: None,
+            quiet_heard: Vec::new(),
             name_words_last: None,
             #[cfg(test)]
             name_words_near: None,
@@ -11607,6 +11657,37 @@ impl Heeding {
         rule: Arc<crate::second_provider::name_ruler::Ruler>,
     ) {
         self.name_rule = Some(rule);
+    }
+
+    /// `LAMP_NAME_QUIET=on` (#9697), only with [`Self::ruling_by_name_words`]:
+    /// a hearing in no line that the coordinator's quiet path ruled a call
+    /// ([`crate::name_bright::quiet`]: sure by its score, or at lamp-name's
+    /// bar with a bright sound) is a call as lamp-name's own hearing in no
+    /// line is without the words rule: the next line with words is its
+    /// question ([`HeardCalls`]). Whether its calls can be read from the bus.
+    pub(crate) fn taking_quiet_calls(&mut self) -> Result<(), String> {
+        let (bus, _) = self.bus.as_ref().ok_or("there is no bus")?;
+        let quiet = bus
+            .subscribe_typed(
+                lamp_msgs::NameHeard::QUIET_TOPIC,
+                "second",
+                lamp_msgs::NameHeard::TYPE,
+            )
+            .map_err(|why| why.to_string())?;
+        self.quiet = Some(quiet);
+        Ok(())
+    }
+
+    /// The quiet path's calls not yet given to a line's judgement: those
+    /// waiting, and those on the bus now. None is one without the words
+    /// rule.
+    #[cfg(test)]
+    fn quiet_calls(&mut self) -> Vec<(u64, f32)> {
+        quiet_calls_read(
+            self.name_rule.is_some(),
+            self.quiet.as_mut(),
+            &mut self.quiet_heard,
+        )
     }
 
     /// With [`Self::taking_simple_calls`], put each line's verdict beside
@@ -14433,7 +14514,13 @@ impl Heeding {
             // for the line after it. (On lamp-dbda on 8 Dec, with nothing
             // played, lamp-name heard its name 12 times in 28 minutes, 0.90
             // to 0.997, from other desks; the voice cut no line for any.)
-            let none = Vec::new();
+            // `LAMP_NAME_QUIET`: but for those the quiet path ruled calls,
+            // sure or bright; without that switch there is none.
+            let none = quiet_calls_read(
+                self.name_rule.is_some(),
+                self.quiet.as_mut(),
+                &mut self.quiet_heard,
+            );
             let names = if self.name_rule.is_some() {
                 &none
             } else {

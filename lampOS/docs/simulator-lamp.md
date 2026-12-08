@@ -58,8 +58,9 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
   in `models/`) can run on the host feeds later; v1 does not need them for the protocol.
 - Senses the developer kit's programs listen to (`crates/sim/src/senses.rs`), with no model and no microphone:
-  `ears/level` ten a second (a quiet room at -55 dBFS, `own_voice` while the lamp speaks and half a second after);
-  `lamp-sim clap DIR` is one loud tenth there and one short `ears/sudden`; `room/activity` once a second and at
+  `ears/level` ten a second (a quiet room at -55 dBFS, `own_voice` while the lamp speaks and half a second after;
+  not said with `--real-voice`, whose microphone is real); `lamp-sim clap DIR` is one loud tenth there and one short
+  `ears/sudden` (with `--real-voice` only the latter; two given at once are two, a quiet tenth apart); `room/activity` once a second and at
   once on a change, from the `people` count (`away` or `at_desk`, never leaning in or head down; a gap under 120 s
   keeps the sitting); `room/stood_up` once, 2 s after the last one left (no side); `lamp-sim sat MINUTES DIR`
   makes this sitting that old. A program that senses these has not been tried on a real room.
