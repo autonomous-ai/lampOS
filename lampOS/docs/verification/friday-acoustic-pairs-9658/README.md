@@ -54,3 +54,15 @@ python3.12 -I test_verify_play_inputs.py
 ```
 
 The synthetic check exercises all 74 slots and both accepted manifest path forms. It also checks rejection of wrong IDs, missing or duplicated pins, altered WAVs and an altered manifest. Verification of the actual 37 retained WAVs still requires the holder’s files.
+
+### Rebuild the offline analysis archive
+
+The host analysis archive is 204,800 bytes, SHA-256 `4ef72bd1acd870cf34e676b4c9d004404802962d9c90abf0bf102f0167926e69`. The builder copies exact Git blobs for the paired scorer, room exporter, timeline joiner, four-clock reader and reference-bank check. It includes the source commit for each file and a checksum inventory. Use a fresh output path.
+
+```sh
+python3.12 -I build_analysis_bundle.py friday-analysis.tar
+tar -xf friday-analysis.tar
+(cd analysis && shasum -a 256 -c SHA256SUMS)
+```
+
+Two builds produced identical bytes. A clean extraction reproduced the paired five-question synthetic recordings through the offline word decoder, room exporter, whole-answer check and block comparison. All five acoustic pairs and all three corroborated-content pairs recovered the planted 200 ms at p50 and p90. The complete comparison matched the earlier bound result. The extracted Node tests (9), clock tests (5), whole-answer tests (3) and reference-bank tests (3) passed. The holder’s local decoder environment and model are external inputs. Friday’s operational kit also needs the promoted executable, verified settings, recording and playback controls, and its fresh kit read.
