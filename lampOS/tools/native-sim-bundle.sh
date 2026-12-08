@@ -31,7 +31,7 @@ for _ in $(seq 1 300); do grep -q 'lamp-sim: up on' "$work/sim.log" && break; ki
 grep -q 'lamp-sim: up on' "$work/sim.log" || { cat "$work/sim.log"; echo "the lamp did not come up" >&2; exit 1; }
 up=$(python3 -c "print(f'{$(now) - $start:.1f}')")
 grep -q 'the developer kit is on 127.0.0.1:8799' "$work/sim.log" || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
-LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src" python3 -m lamp.cli hello
+LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" python3 -m lamp.cli hello
 kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
 
 bytes() { wc -c < "$1" | tr -d ' '; }
