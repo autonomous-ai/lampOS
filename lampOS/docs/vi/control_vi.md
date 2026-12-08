@@ -87,7 +87,7 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 
 ### Lần chạy thử của một lần tạo
 
-(#8157, #8180) `{"mint": {"try": [QUYỀN...], "run": RUN_ID}}` cấp token cho bản nháp trước khi được giữ, dưới tên skill `make-try`, đánh dấu là chạy thử. Quyền là của chính bản nháp, mỗi quyền một lần, trong đó có camera và microphone (#8180: lượt thử có các quyền đã khai báo, như lần chạy thật); `net` bị bỏ (không phải quyền của token: lamp-tasks cho lượt thử đường ra ngoài riêng), còn `skills` làm việc cấp token bị từ chối (`task_yes::try_grants_of`). Mỗi thao tác của lượt thử được làm thật trong phạm vi quyền của nó, đúng như lần chạy của một skill, trừ `say`: không thao tác nào bị trả lời từ bản giả hay bị từ chối vì là lượt thử, `service.write` được gửi tới lamp-services (tắt khi dịch vụ liên kết tắt, như mọi lần chạy), và ghi chú nó giữ vẫn còn sau khi nó kết thúc. `say` của nó (nguyên văn hay diễn đạt lại) là thao tác duy nhất không được gửi đi: giọng giữ lượt của một lần tạo bằng giọng nói cho tới khi lần tạo trả lời, và lần tạo chờ lượt thử, nên một câu gửi tới giọng sẽ tự chờ chính nó cho tới khi lượt thử bị dừng sau 30 s. Câu được kiểm như mọi `say` (có chữ, không ký tự điều khiển, tối đa `SAY_MAX_BYTES`, bằng `MOST_WORDS_BYTES` của giọng), nên câu giọng sẽ từ chối thì bị từ chối và không được đếm; câu được nhận thì được trả lời ngay, `{"to": "make"}`, với `done` là `finished`, và được đếm kèm lời của nó (`Parts::say_tried`), để người dùng nghe lời đó sau lần tạo, trong câu báo đã thử. Khi lần chạy kết thúc, `{"end": {"run": RUN_ID}}` trả lời `{"ended": BOOL, "said": N, "said_first": TEXT}`: `said_first` là lời của câu `say` đầu tiên được nói trọn của client lần chạy, trên một dòng, tối đa 120 ký tự (`parts::SAID_FIRST_CHARS`, `Parts::said_take_first`, #8180: điều lượt thử báo cho người dùng là nó đã làm), bỏ đi khi không có câu nào.
+(#8157, #8180) `{"mint": {"try": [QUYỀN...], "run": RUN_ID}}` cấp token cho bản nháp trước khi được giữ, dưới tên skill `make-try`, đánh dấu là chạy thử. Quyền là của chính bản nháp, mỗi quyền một lần, trong đó có camera và microphone (#8180: lượt thử có các quyền đã khai báo, như lần chạy thật); `net` bị bỏ (không phải quyền của token: lamp-tasks cho lượt thử đường ra ngoài riêng), còn `skills` làm việc cấp token bị từ chối (`task_yes::try_grants_of`). Mỗi thao tác của lượt thử được làm thật trong phạm vi quyền của nó, đúng như lần chạy của một skill, trừ `say`: không thao tác nào bị trả lời từ bản giả hay bị từ chối vì là lượt thử, `service.write` được gửi tới lamp-services (tắt khi dịch vụ liên kết tắt, như mọi lần chạy), và ghi chú nó giữ vẫn còn sau khi nó kết thúc. `say` của nó (nguyên văn hay diễn đạt lại) là thao tác duy nhất không được gửi đi: giọng giữ lượt của một lần tạo bằng giọng nói cho tới khi lần tạo trả lời, và lần tạo chờ lượt thử, nên một câu gửi tới giọng sẽ tự chờ chính nó cho tới khi lượt thử bị dừng sau 30 s. Lời của câu được kiểm như mọi `say` (có chữ, không ký tự điều khiển, tối đa `SAY_MAX_BYTES`, bằng `MOST_WORDS_BYTES` của giọng), nên câu giọng sẽ từ chối thì bị từ chối và không được đếm; câu được nhận thì được trả lời ngay, `{"to": "make"}`, với `done` là `finished`, và được đếm kèm lời của nó (`Parts::say_tried`), để người dùng nghe lời đó sau lần tạo, trong câu báo đã thử. Vì không bao giờ được nói trực tiếp, nó không bị giữ bởi giờ yên lặng của đèn (#9899); `sound` và `turn.start` của lượt thử thì có. Khi lần chạy kết thúc, `{"end": {"run": RUN_ID}}` trả lời `{"ended": BOOL, "said": N, "said_first": TEXT}`: `said_first` là lời của câu `say` đầu tiên được nói trọn của client lần chạy, trên một dòng, tối đa 120 ký tự (`parts::SAID_FIRST_CHARS`, `Parts::said_take_first`, #8180: điều lượt thử báo cho người dùng là nó đã làm), bỏ đi khi không có câu nào.
 
 ### Token cho skill run: lệnh ghi cố định
 
@@ -132,14 +132,18 @@ một giây, `say`/`sound` 6 lần một phút và 60 lần một giờ, `expres
 một phút, tối đa 16 cụm từ, mỗi cụm tối đa 64 ký tự.
 
 **Giờ yên lặng cho skill run (#7625, `LAMP_CONTROL_QUIET_RUNS`, bật trừ khi
-đúng `off`):** `say`, `sound` và `turn.start` của một skill run trên run
-socket bị từ chối `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a
+đúng `off`):** `say` (trừ `say` của lượt chạy thử của một lần tạo, xem
+dưới), `sound` và `turn.start` của một skill run trên run socket bị từ chối `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a
 skill's run") trong đúng khung giờ yên lặng mà lamp-skills và đường "told"
 đọc (`lamp_local_time::quiet_hours`, hiện là `QuietWindow::DEFAULT`; chưa có
 cài đặt của chủ), không bao giờ là khung riêng của lamp-control, và cả khi
 chưa biết giờ địa phương của đèn. Một run do trigger hay lịch hẹn không thể
 nói lúc nửa đêm, và `say` của chính run ngay sau một yêu cầu bằng giọng nói
-ban đêm cũng không: cổng của run không có khoảng mở. Câu trả lời ban đêm cho
+ban đêm cũng không: cổng của run không có khoảng mở. Riêng `say` của lượt
+chạy thử của một lần tạo thì không bị giữ (#9899): nó không bao giờ được nói
+trực tiếp, mà sau lần tạo, trong câu báo đã thử (#8180); nếu bị từ chối, mọi
+lần tạo ban đêm có skill biết nói đều hỏng lượt thử. `sound` và `turn.start`
+của nó vẫn bị giữ như mọi run. Câu trả lời ban đêm cho
 một yêu cầu bằng giọng nói chỉ đến qua đường "told" (một run trả câu trả lời
 về, với quyền `-read` qua Harness), nơi giữ giờ yên lặng và mở nó 5 phút sau
 lúc hỏi ([tasks.md](../tasks.md)). Lời `hello` của run nói khung giờ trong
