@@ -1,13 +1,13 @@
 {
   "schema": "kr4-meeting-artifact/1",
-  "archive": "kr4-live-meeting-scorer-20261208-v4.tgz",
-  "sha256": "2a5d0e13150a7168869ee49438d0346f481eb43da5f2a92762c9161ac6b122d3",
-  "bytes": 30620,
+  "archive": "kr4-live-meeting-scorer-20261208-v4-r1.tgz",
+  "sha256": "36f24dceb3f7bdca8c553b10645be30af2160ede7c86eed9174fc3c0be6047d5",
+  "bytes": 31863,
   "members": 10,
   "files": {
     "score_meetings.py": {
-      "bytes": 38288,
-      "sha256": "fd9e7fe9b5d04ef4ecc0d3021a224d0bd73824a6fa93dc4bc060fecb5ff68ebb"
+      "bytes": 38608,
+      "sha256": "27a01c5dd770ce39b7eb966945c25a06658ed8ae0d7b72a715b38743c5fc0277"
     },
     "test_score_meetings.py": {
       "bytes": 13812,
@@ -18,45 +18,45 @@
       "sha256": "976004cd823e7c5e98d5ba48e4037568e24cb337e2bcc135eb42cfc10655d771"
     },
     "test_v4.py": {
-      "bytes": 19983,
-      "sha256": "f8a1238b49715aa95a5922ff45637cb435f75ffe04490cbbb8c8044c1bb1f813"
+      "bytes": 22978,
+      "sha256": "507c7d25f9c1fa2417b96dd542589ba9f48ed0d6cd34cba46869c857340d4388"
     },
     "PROTOCOL.md": {
-      "bytes": 15980,
-      "sha256": "091e540c943204bf93bd2f43d63c892be0a7d03ceb1a52618083acfbcafaf67e"
+      "bytes": 16625,
+      "sha256": "3deb429ae26820b68d52121f384495cf382781c36d827c918fe8be50405cbf54"
     },
     "SOURCE.json": {
       "bytes": 1769,
       "sha256": "ad37944c4a78be8a82c9bf103a67ef53fe2ba94a1e7520d5574df7d6160190b4"
     },
     "HOST-CHECKS.txt": {
-      "bytes": 905,
-      "sha256": "be3d4b19dda205573554c33b86e5b5f61a94b663b0702ccf0a339bc9aa28639e"
+      "bytes": 1434,
+      "sha256": "d615c7edd99031255273f5b1cde77ddc4d785bbeb2e506986b996447d9563979"
     },
     "host-tests.txt": {
-      "bytes": 8439,
-      "sha256": "fd7406edd40e1dbcfb7d04a4d97c68e289387db98a80c828c6ec1d2052b151ed"
+      "bytes": 8847,
+      "sha256": "68200b0f2a9b9f1785d545324ff2d448873b7693b1ed4a345e81c240116ff5c2"
     },
     "AUDIT.txt": {
-      "bytes": 590,
-      "sha256": "7ce74596dc4c4aad554738ce1cafb9447391b012b59905bf78fd92ffada57f92"
+      "bytes": 955,
+      "sha256": "9b04dfdec580d2d022c1c799b021d24841904fe90edbd16d9c802bfc5f246d07"
     }
   },
   "runtime": "Python 3.12",
   "protocol": "kr4-meeting-diagnostic/3",
-  "host_tests": 62,
+  "host_tests": 65,
   "device_verified": false,
   "eligible_for_goal": false,
   "source_commit": "4a4279679eaecbb48c74e9dc14021c168a344e68",
-  "previous_archive": "kr4-live-meeting-scorer-20261208-v3.tgz",
-  "previous_sha256": "b044a99633eea732edb350be3186b0bf112c5d248b5f73f4771cbc09d88f5325",
-  "independent_host_audit": "producer-contract read; final exact artifact read pending",
+  "previous_archive": "kr4-live-meeting-scorer-20261208-v4.tgz",
+  "previous_sha256": "2a5d0e13150a7168869ee49438d0346f481eb43da5f2a92762c9161ac6b122d3",
+  "independent_host_audit": "v4 HOLD c7521426823 repaired; replacement exact artifact read pending",
   "arm_contract_comment": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7510465517",
   "replay_checkpoint": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7506941296",
-  "fresh_extraction_tests": 62,
   "documentation_links": {
     "documents": 214,
     "local_links": 2572,
     "broken": 0
-  }
+  },
+  "fresh_extraction_tests": 65
 }

@@ -1,8 +1,19 @@
-# Meeting event diagnostics v4 — 8 December
+# Meeting event diagnostics v4-r1 — 8 December
 
 Fourth's work for [#9660](https://github.com/autonomous-ai/lampOS/issues/9660),
 assigned in [the Queue](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7506574735).
 The retained recordings stay local and read-only. This does not change the lamp.
+
+## V4-r1 replacement after KIT READ HOLD
+
+Tests found that a consumed input disappearing during the final hash check
+left hearing/playout rates visible on an unknown arm in v4 (SHA `2a5d0e13`).
+That archive remains retained and must not be used. V4-r1 finalizes validity
+after exception handling: a final hash error or changed digest makes every
+arm rate unknown, including the printed side rates, while preserving parsed
+counts in JSON. Three regressions cover missing, unreadable and changed files
+across settings, journal and playout inputs (nine cases). The replacement
+requires its own exact artifact read; prior reads do not transfer.
 
 ## What the live scorer measures
 
