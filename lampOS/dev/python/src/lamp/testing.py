@@ -37,6 +37,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import ipaddress
 import sys
 import tempfile
 import struct
@@ -56,6 +57,40 @@ from websockets.sync.server import ServerConnection, serve
 from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
+_ORIGIN = re.compile(r"(https?|wss?)://(\[[^\]/?#@ ]+\]|[^:/?#@ \[\]]+)(?::([0-9]{1,5}))?", re.IGNORECASE)
+
+
+def page_allowed(origin: str | None, local: tuple[Any, ...]) -> bool:
+    """Whether a WebSocket whose ``Origin`` is ``origin`` (None: no such header, as from every
+    library and lm) may open, for a connection that reached this computer at ``local``: lamp-bridge's
+    rule (dev/bridge/src/origin.rs). A browser's page is taken from this computer (localhost, any
+    port) or from this bridge's own address or name at its port; any other site is not."""
+    if origin is None:
+        return True
+    parsed = _ORIGIN.fullmatch(origin.strip())
+    if parsed is None:
+        return False
+    scheme, host, port = parsed.groups()
+    host = host.strip("[]").rstrip(".").lower()
+    address, own = _address(host), _address(str(local[0]))
+    if host == "localhost" or (address is not None and address.is_loopback):
+        return True
+    if int(port or (443 if scheme.lower() in ("https", "wss") else 80)) != local[1]:
+        return False
+    if address is not None:
+        return address == own
+    name = socket.gethostname().rstrip(".").lower()
+    return host in (name, name.split(".")[0] + ".local")
+
+
+def _address(host: str) -> Any:
+    """``host`` as an IP address, an IPv4 one written as IPv6 as the IPv4; None when it is a name."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    return getattr(address, "ipv4_mapped", None) or address
+
 NO_ANSWER = object()  # a service handler's return for a call it never answers
 
 
@@ -320,7 +355,10 @@ class FakeBridge:
     def _http(self, connection: ServerConnection, request: Any) -> Any:
         """A plain GET on the same port, as the bridge serves pages: /pip/ when it has one."""
         if request.headers.get("Upgrade", "").lower() == "websocket":
-            return None
+            origin = next(iter(request.headers.get_all("Origin")), None)
+            if page_allowed(origin, connection.socket.getsockname()):
+                return None
+            return connection.respond(403, "a browser page of another site\n")
         if request.path == "/pip/" and self.pip_page is not None:
             return _html(connection, self.pip_page)
         path = request.path.split("?", 1)[0]

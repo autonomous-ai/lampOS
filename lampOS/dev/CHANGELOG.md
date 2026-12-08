@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.70 · not released yet
+
+- `lm sim` takes a browser page only from this computer or its own, as a lamp does.
+
 ## 0.1.69 · not released yet
 
 - `lm sim`: its joints follow a mood and, while listening or speaking, a face; `camera/jpeg` is a
