@@ -8,18 +8,18 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
     exit 2
 fi
 repo=autonomous-ai/lampOS
-head=1ad671d9865c2a2acb6d7c0f4dc44ac07abd1a56
-tree=98a5605ecd7dfeaefc31126ce568b7fe2c4438ee
+head=98c9a04d630b27eff5255e3f314efe37f29fc1b9
+tree=54585401680e465e7711ede4b12e7b865fd03d94
 new=$1
 zip=${2:-}
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 if [ -z "$zip" ]; then
     zip=$scratch/arm64.zip
-    gh api "repos/$repo/actions/artifacts/16155285014/zip" > "$zip"
+    gh api "repos/$repo/actions/artifacts/16158160551/zip" > "$zip"
 fi
 actual=$(shasum -a 256 "$zip" | cut -d ' ' -f 1)
-[ "$actual" = "31591ee0f243ebc969a971895f410002118c02d0c50e3bdc22f960fd32e7718f" ] || { echo 'wrong ARM64 artifact digest' >&2; exit 1; }
+[ "$actual" = "192f2ff41c1a75d51ea24c27cbe641b48ab7169f6463b2e526f8a5be4421202c" ] || { echo 'wrong ARM64 artifact digest' >&2; exit 1; }
 [ "$(unzip -p "$zip" TREE)" = "$tree" ] || { echo 'wrong built tree' >&2; exit 1; }
 unzip -p "$zip" lamp-voice > "$scratch/lamp-voice"
 for name in http-tail-probe.sh http-tail-report.py; do
@@ -27,9 +27,9 @@ for name in http-tail-probe.sh http-tail-report.py; do
         "repos/$repo/contents/lampOS/tools/experience-eval/$name?ref=$head" > "$scratch/$name"
 done
 cat > "$scratch/SHA256SUMS" <<'SUMS'
-cb1118eb847ca2a33dfca137802cfcf4b71c5cc2c6c43409ca4fb3105e35e3b8  lamp-voice
-868e104553f617ebc169fb9b122b88a0335624829883d2171b4558782c04859a  http-tail-probe.sh
-3b67e112a58139daa54ff6f51c0accdf4b98281a0135c73eafc9ee8768c66171  http-tail-report.py
+7a262230dddb233366306bb46791cae81793c1dbc574076e87281f8a96c93c68  lamp-voice
+e86e2fee1a25ff8577b989aea5cfa050f118a8b10682d33ad8fe9c5099cdec18  http-tail-probe.sh
+37eddb7b93309bcca22f0c5bffc727aff2bd22882283fe4f000a1b5a28ae84f6  http-tail-report.py
 SUMS
 (cd "$scratch" && shasum -a 256 -c SHA256SUMS)
 mkdir "$new"
