@@ -4521,8 +4521,9 @@ runs its script itself: no agent, no Harness, no prompt
   (`[lamp-tasks] each run gets its own cgroup under …` or
   `[lamp-tasks] runs have no own cgroup: …`). Off Linux (a developer's Mac,
   its tests) a run goes on with the per-process caps alone, and so on Linux
-  with `LAMP_TASKS_RUN_CGROUP=off` exactly, which only the virtual lamp's
-  container sets (its `/sys/fs/cgroup` is read-only, so it cannot make one):
+  with `LAMP_TASKS_RUN_CGROUP=off` exactly, meant for the virtual lamp's
+  container (its `/sys/fs/cgroup` is read-only, so it cannot make one; nothing
+  sets it yet, and the fence's `unshare` is still refused there):
   the fence's caps, its time limit and its output cap hold and there is no
   total, said at start (`[lamp-tasks] runs have no own cgroup:
   LAMP_TASKS_RUN_CGROUP=off …`); the product never sets it.
