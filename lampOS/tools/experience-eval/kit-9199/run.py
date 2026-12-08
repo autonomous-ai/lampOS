@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# The experience eval (first builder, 30 Nov 2026): plays the scene kit near lamp-dbda from this Mac, follows the
+# The experience eval (first builder, 30 Nov 2026): plays the scene kit near a lamp from this Mac, follows the
 # lamp's journals, puts the lamp back, and scores. Or, with --real-use HOURS, scores the lamp's last hours of real use
 # without playing anything. Counts and times only: no person's words are read or kept.
 import argparse, json, os, random, subprocess, sys, threading, time, datetime
 from contextlib import contextmanager
 import math
+import shlex
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,11 +13,11 @@ import scenes, score  # noqa: E402
 import journal_counts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOST = "orangepi@" + os.environ.get("LAMP_HOST", "LAMP_HOST-not-set")  # the lamp's address is not kept in the repo
-SSH = ["ssh", "-i", os.path.expanduser("~/.ssh/lamp_4ace_voice"), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
-       "-o", "ControlPath=none", "-o", "StrictHostKeyChecking=yes",
-       "-o", "UserKnownHostsFile=" + os.path.expanduser("~/.ssh/lamp_dbda_known_hosts"),
-       "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", HOST]
+# user@host from the team's lamp table (lamphost.sh, set by run.sh / row-9784.sh); no lamp is kept in the repo.
+# The team kits' options; the clock batch opens its own ControlMaster (clock_connection).
+HOST = os.environ.get("LAMP_SSH_TARGET", "LAMP_SSH_TARGET-not-set")
+SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none",
+       "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", HOST]
 UNITS = ["lamp-voice", "lamp-name", "lamp-policy", "lamp-actions", "lamp-controls", "lamp-schedule"]
 lines, lock = [], threading.Condition()
 LOG = None
@@ -51,9 +52,14 @@ def lamp(cmd, stdin=None, timeout=120):
     return (r.stdout + r.stderr).strip()
 
 
-def lamp_script(name, *args):
+def lamp_source(name):
     with open(os.path.join(HERE, "lamp", name)) as f:
-        return lamp("bash -s " + " ".join(args), stdin=f.read())
+        return f.read()
+
+
+def lamp_script(name, *args):
+    """lamp/call.sh first, so every script has call() without a helper file on the lamp."""
+    return lamp("bash -s " + " ".join(args), stdin=lamp_source("call.sh") + lamp_source(name))
 
 
 @contextmanager
@@ -270,9 +276,8 @@ def quiet_gap(last_end_lamp, offset, gap=22.0):
 
 
 def actions(name, args):
-    cmd = (f"sudo -n -u lampos python3 - {name} '{json.dumps(args)}' '{{\"everyone\":true}}' "
-           f"< /var/tmp/actions-call-1128.py")
-    out = lamp(cmd, timeout=30)
+    out = lamp("bash -s", stdin=lamp_source("call.sh") +
+               f"call {name} {shlex.quote(json.dumps(args))} '{{\"everyone\":true}}'\n", timeout=30)
     log(f"ACTIONS {name}")
     return out
 
@@ -400,7 +405,6 @@ def run_main():
     ap.add_argument("--switches", default="as installed")
     ap.add_argument("--scenes", default="A,B,C,D,E")
     ap.add_argument("--pause", type=float, default=2.0, help="scene B: seconds between the call and its question (2.0 as on 30 Nov; a natural pause is about 3)")
-    ap.add_argument("--installed-wake", action="store_true", help="pause dbda's heylamp-4 trial for the run")
     ap.add_argument("--no-day-zone", action="store_true", help="don't bind a daytime zone over lamp-voice at night")
     ap.add_argument("--real-use", type=float, default=0.0, help="score the last N hours of real use; play nothing")
     ap.add_argument("--span", default="", help="with --real-use: 'YYYY-MM-DD HH:MM,YYYY-MM-DD HH:MM' local, instead of the last N hours")
@@ -429,10 +433,11 @@ def run_main():
         if not os.path.isfile(os.path.join(args.answer_model, "model.bin")):
             ap.error("local answer model is missing; prepare it before the run")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
-    os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
+    results = os.environ.get("EVAL_RESULTS") or os.path.join(HERE, "results")  # a frozen kit is read-only
+    os.makedirs(results, exist_ok=True)
     build = lamp("sudo -n grep -o -E '\"sequence\": *[0-9]+' /var/lib/lampos-update/state.json | head -n 1 "
                  "| grep -o -E '[0-9]+$'") or "unknown"
-    base = os.path.join(HERE, "results", f"{build}-{args.label}-{stamp}")
+    base = os.path.join(results, f"{build}-{args.label}-{stamp}")
     LOG = base + ".log"
     PLAYS_PATH = base + ".plays.json"
     if args.real_use:
@@ -457,7 +462,7 @@ def run_main():
             events = score.parse(lamp(cmd, timeout=300).splitlines())
             seen = {(e[0], e[2]) for e in events}
             events = sorted(events + [e for e in local if (e[0], e[2]) not in seen])
-            source = ("the lamp's journal, which drops hours on lamp-dbda (no lines 17:45-18:00 on 30 Nov), plus "
+            source = ("the lamp's journal, which can drop hours (lamp-dbda: no lines 17:45-18:00 on 30 Nov), plus "
                       "this Mac's collector from " + (datetime.datetime.fromtimestamp(min(e[0] for e in local))
                                                       .strftime("%H:%M") if local else "never"))
         reqs = score.requests(events)
@@ -485,7 +490,7 @@ def run_main():
     if "REFUSE" in precheck_log:
         log("REFUSED: a reminder or timer is due during the run"); return 3
     night = datetime.datetime.now().hour >= 22 or datetime.datetime.now().hour < 7
-    prep = (["installed-wake"] if args.installed_wake else []) + (["day-zone"] if night and not args.no_day_zone else [])
+    prep = ["day-zone"] if night and not args.no_day_zone else []
     plays, reminder, rc, offset = [], {}, 0, 0.0
     duration = 0.0
     phase_start = phase_end = None

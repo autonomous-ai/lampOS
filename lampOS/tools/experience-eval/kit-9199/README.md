@@ -59,7 +59,7 @@ overlap unknown until an event identifies its answer; the next speaker event is
 only a candidate. No words, pictures, names or raw verdict explanations enter new score
 output; verdict reasons become fixed classes.
 
-Local tooling on this Mac, kept out of every repo and worktree. It plays a fixed scene kit near lamp-dbda with `say`,
+Local tooling on this Mac, kept out of every repo and worktree. It plays a fixed scene kit near a lamp (`LAMP=lamp-xxxx`, from the team's lamp table) with `say`,
 follows the lamp's journals (lamp-voice, lamp-name, lamp-policy, lamp-actions, lamp-controls), puts the lamp back,
 and scores. It works in counts and times only: lamp-voice's journal carries word counts, not words, and nothing here
 reads a person's words.
@@ -92,16 +92,17 @@ reads a person's words.
   - wakes;
   - Jev decisions.
 - **On the lamp** (`lamp/`):
+  - `call.sh` is sent ahead of each script: it brings `call()` for lamp-actions' socket, so no helper file is kept on the lamp;
   - `precheck.sh [mark]` reads volume, softvol, drop-ins and pending reminders, and with `mark` refuses if one is due within 60 min;
-  - `prepare.sh installed-wake day-zone` pauses the heylamp-4 trial and binds a daytime zone over lamp-voice for a night run;
-  - `restore.sh` undoes both and cancels only what the run made.
+  - `prepare.sh day-zone` binds a daytime zone over lamp-voice for a night run;
+  - `restore.sh` undoes it (moving the kit's own files aside, never `rm`) and cancels only what the run made;
+  - `state.sh` reads what the team kit's put-back compares (`row-9784.sh`, README-FIRST.md).
 
   Never reboots, never touches journald.
 - **If a run dies part-way:**
   ```
-  ssh … orangepi@<dbda> 'bash -s' < lamp/restore.sh
+  cat lamp/call.sh lamp/restore.sh | ssh orangepi@<host from lamps.tsv> 'bash -s'
   ```
-  That is the usual key-only line from `run.py`'s `SSH`.
 
 ## Local answer judging and nightly comparison
 

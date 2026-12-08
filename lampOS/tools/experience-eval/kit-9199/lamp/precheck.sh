@@ -1,12 +1,12 @@
 #!/bin/bash
-# Runs ON lamp-dbda: reads the state a run must start from and puts back after. Changes nothing except recording the
-# highest reminder id in /run/lampos-eval/start-max-id (so restore.sh cancels only what the run makes).
+# Runs ON the lamp, after lamp/call.sh (it brings call()): reads the state a run must start from and puts back after.
+# Changes nothing except, with mark, recording the highest reminder id in /run/lampos-eval/start-max-id (so
+# restore.sh cancels only what the run makes).
 #   precheck.sh            reads
 #   precheck.sh mark       also records the starting id and refuses (exit 3) if a reminder or timer is due in 60 min
 set -u
-U=/run/lampos-eval; sudo -n mkdir -p $U
-A=/var/tmp/actions-call-1128.py
-call() { sudo -n -u lampos python3 - "$@" < $A 2>&1; }
+U=/run/lampos-eval
+type call >/dev/null 2>&1 || { echo "REFUSE: call() missing (send lamp/call.sh first)"; exit 9; }
 echo "time $(date +%s.%N | cut -c1-14) build $(sudo -n grep -o -E '"sequence": *[0-9]+' /var/lib/lampos-update/state.json | head -n 1 | grep -o -E '[0-9]+$')"
 echo "volume $(call volume_level '{}' '{"everyone":true}' | grep -o -E '"volume":[0-9]+')"
 echo "softvol $(amixer -c 0 sget Speaker 2>/dev/null | grep -o -E '\[[0-9]+%\]' | head -n 1) $(amixer -c 2 sget Speaker 2>/dev/null | grep -o -E '\[[0-9]+%\]' | head -n 1)"
@@ -22,6 +22,7 @@ print("pending reminders and timers:", len(items), "max id:", max([int(i.get("id
 for it in items:
     print("  id", it.get("id"), "kind", it.get("kind"), "due", it.get("due_clock"), it.get("due_day"))'
 if [ "${1:-}" = mark ]; then
+  sudo -n mkdir -p $U
   maxid=$(echo "$page" | python3 -c '
 import json, sys
 d = json.loads(sys.stdin.read() or "{}")
