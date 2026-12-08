@@ -359,6 +359,8 @@ lock: the lamp's door asks no password, and a program you let the agent deploy c
 ## `ros2` · Your lamp in ROS 2 (0.1.59)
 
 Every topic and service under `/lamp/` on this computer's ROS 2, until Ctrl-C.
+Only this computer can reach them; `--lan` opens them to every ROS node on your
+network ([what that allows](ros2/README.md#who-can-reach-it)).
 It needs ROS (Jazzy), which pip does not bring:
 
 ```sh

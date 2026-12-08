@@ -8,6 +8,10 @@ on the lamp).
 - ``/lamp/<service>`` is the lamp's service, of type lamp_ros_msgs/srv/Json (dev/ros2/lamp_ros_msgs,
   built once). Without that package the topics work and the services are off, saying so.
 
+Whoever finds these may use the lamp with this computer's pairing, so they are kept to this
+computer: ROS's middleware (Fast DDS) is given the loopback interface and shared memory only.
+``--lan`` leaves ROS's own settings, which reach the whole network.
+
 rclpy comes with ROS, not from pip: source ROS (``source /opt/ros/jazzy/setup.bash``) before this.
 """
 
@@ -16,8 +20,10 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
 import sys
 import threading
+from pathlib import Path
 from typing import Any
 
 from . import client
@@ -39,7 +45,29 @@ NO_SERVICES = (
 )
 
 
-def run(target: str, *, namespace: str = "lamp", publish: tuple[str, ...] = ()) -> None:
+def _reach(lan: bool) -> str:
+    """Set who may reach this node, before rclpy.init reads it; says it for the start line."""
+    if lan:
+        return "open to every ROS node on your network (--lan)"
+    rmw = os.environ.get("RMW_IMPLEMENTATION", "")
+    if rmw and not rmw.startswith("rmw_fastrtps"):
+        raise LampError(
+            f"lm ros2 can keep the lamp to this computer only with Fast DDS, ROS's own default, and "
+            f"RMW_IMPLEMENTATION is {rmw}: unset it for this terminal, or --lan to open the lamp to your network"
+        )
+    # The transports are what keeps others out: a discovery range alone still answers a host that
+    # names this computer in ROS_STATIC_PEERS. Over what the shell says, so nothing left in it opens it.
+    only = str(Path(__file__).with_name("ros2_this_computer.xml"))
+    os.environ["FASTRTPS_DEFAULT_PROFILES_FILE"] = os.environ["FASTDDS_DEFAULT_PROFILES_FILE"] = only
+    os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
+    for name in ("ROS_STATIC_PEERS", "ROS_DISCOVERY_SERVER"):
+        os.environ.pop(name, None)
+    if os.environ.get("ROS_DISTRO") in ("foxy", "galactic", "humble"):  # before the range existed
+        os.environ["ROS_LOCALHOST_ONLY"] = "1"
+    return "kept to this computer (--lan opens it to your network)"
+
+
+def run(target: str, *, namespace: str = "lamp", publish: tuple[str, ...] = (), lan: bool = False) -> None:
     """Bridge the lamp at ``target`` into ROS 2 until Ctrl-C. LampError when ROS isn't here."""
     try:
         import rclpy
@@ -49,11 +77,13 @@ def run(target: str, *, namespace: str = "lamp", publish: tuple[str, ...] = ()) 
 
     # Every name of the reference is offered, so one this lamp hasn't said yet is nobody's typo.
     logging.getLogger("lamp").addFilter(lambda record: not str(record.msg).startswith("lamp: no topic"))
+    reach = _reach(lan)
     lamp = client.connect(target)  # a lamp that isn't there is said before ROS starts
     rclpy.init(args=[])
     bridge = None
     try:
         bridge = _Bridge(target, lamp, namespace.strip("/"), publish)
+        bridge.node.get_logger().info(reach)
         executor = MultiThreadedExecutor(num_threads=16)  # the lamp takes 16 calls at once
         executor.add_node(bridge.node)
         executor.spin()

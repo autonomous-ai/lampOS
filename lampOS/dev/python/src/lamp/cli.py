@@ -211,6 +211,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
     ros2 = command("ros2", _ros2, "your lamp's topics and services in ROS 2 on this computer, until Ctrl-C (needs ROS)")
     _lamp_argument(ros2)
+    ros2.add_argument("--lan", action="store_true",
+                      help="let ROS nodes on other computers use the lamp through this one (default: this computer only)")
     ros2.add_argument("--namespace", default="lamp", help="the ROS namespace they are under (default: lamp)")
     ros2.add_argument("--publish", action="append", default=[], metavar="TOPIC",
                       help="also take /lamp/pub/TOPIC for a topic of your own, not on the lamp yet (repeatable)")
@@ -989,7 +991,7 @@ def _mcp(args: argparse.Namespace) -> int:
 def _ros2(args: argparse.Namespace) -> int:
     from . import ros2
 
-    ros2.run(_target(args), namespace=args.namespace, publish=tuple(args.publish))
+    ros2.run(_target(args), namespace=args.namespace, publish=tuple(args.publish), lan=args.lan)
     return 0
 
 
