@@ -63,6 +63,13 @@ On both sides the end pose is read once no joint has moved more than 0.01 rad (a
 2 s, and after 30 s as it is then (`run.py`, `still`). A pose the lamp holds still for 2 s is read as
 the end, also one it leaves later: a real lamp keeps its head raised for some seconds after a talk.
 
+## What may differ in time
+
+- A gap between two actions: 0.5 s or 20 %, whichever is larger.
+- A move's step (`step_ms`, a beat a program measured): 20 ms or 2 %, whichever is larger.
+- `p4-focus-buddy` also by 1 s: it looks at the room once a second and the scripted senses tick once a
+  second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
+
 ## What it can and cannot show
 
 - One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
@@ -82,8 +89,9 @@ the recordings were made before the end pose was read once still.
 | virtual side | silent programs (21) | speaking or think (7) |
 |---|---|---|
 | `lamp-voice` + `lamp-actions` | 16 | 1 |
-| candidate with the kit's camera, no `lamp-expression` | 15 | not run |
-| the same with `lamp-expression`, two runs | 16 and 17 | not run |
+| candidate with the kit's camera, no `lamp-expression` | 16 | not run |
+| the same with `lamp-expression`, two runs | 18 and 18 | not run |
 
-The two runs of the last row differ in one program, `p4-focus-buddy` (one step 4 s or 5 s apart).
+The two runs of the last row agree on every program; the three that differ are the same in both
+(`py08`, `cli06`: no model key; `py05`: the lamp's recording was read before its pose was still).
 Without `lamp-actions` the container cannot change its light for a program at all.
