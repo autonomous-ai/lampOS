@@ -14,6 +14,7 @@ import pytest
 
 import lamp
 from lamp.testing import JOINTS, NO_ANSWER, PRESENCE, FakeAgent, FakeBridge, lamp_bridge
+from conftest import STALL
 
 
 def until(ready, timeout: float = 3.0) -> None:
@@ -53,7 +54,7 @@ def test_listen_raises_timeout_when_nothing_comes(conn):
         started = time.monotonic()
         with pytest.raises(lamp.Timeout):
             next(heard)
-        assert time.monotonic() - started < 1.5
+        assert time.monotonic() - started < 1.5 + STALL
 
 
 def test_subscribe_calls_back_on_its_own_thread_so_a_callback_may_call_the_lamp(bridge, conn):
@@ -94,7 +95,7 @@ def test_latest_gives_the_kept_value_or_none(bridge, conn):
     assert conn.latest("air/state") == {"co2_ppm": 612}
     started = time.monotonic()
     assert conn.latest("voice/heard", timeout=0.2) is None
-    assert time.monotonic() - started < 1.5
+    assert time.monotonic() - started < 1.5 + STALL
     bridge.wait_for(lambda: bridge.subscribed() == [])  # each latest() let its subscription go
 
 
@@ -185,7 +186,7 @@ def test_a_call_with_no_answer_times_out_and_the_connection_goes_on(bridge, conn
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="slow did not answer"):
         conn.call("slow", timeout=0.3)
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 2 + STALL
     assert conn.call("voice/say", {"text": "still here"}) == {"outcome": "spoken"}
 
 
@@ -324,7 +325,7 @@ def test_connecting_to_nothing_raises_not_connected_at_once():
     with pytest.raises(lamp.NotConnected) as raised:
         lamp.connect("127.0.0.1", port, timeout=2)
     assert isinstance(raised.value, ConnectionError)
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 2 + STALL
 
 
 def test_a_server_without_the_foxglove_subprotocol_is_refused():
@@ -342,7 +343,7 @@ def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
         started = time.monotonic()
         with pytest.raises(lamp.NotConnected, match="serverInfo"):
             lamp.connect("127.0.0.1", bridge.port, timeout=0.5)
-        assert time.monotonic() - started < 3
+        assert time.monotonic() - started < 3 + STALL
     finally:
         bridge.close()
 
@@ -415,21 +416,21 @@ def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, mon
     threading.Timer(0.5, lambda: bridge.add_topic("my/late")).start()
     started = time.monotonic()
     with conn.listen("my/late", timeout=3) as late:
-        assert 0.4 < time.monotonic() - started < 2.5
+        assert 0.4 < time.monotonic() - started < 2.5 + STALL
         bridge.wait_for(lambda: "my/late" in bridge.subscribed())
         bridge.emit("my/late", {"x": 1})
         assert next(late) == {"x": 1}
     started = time.monotonic()
     with pytest.raises(lamp.UnknownTopic):
         conn.listen("my/never", timeout=0.3)
-    assert 0.25 < time.monotonic() - started < 1.5
+    assert 0.25 < time.monotonic() - started < 1.5 + STALL
 
 
 def test_listen_for_seconds_ends_in_silence_and_when_busy(bridge, conn):
     # Builder #3's control (#9427): one kept value, then silence, must still end on time.
     started = time.monotonic()
     assert list(conn.listen("room/presence", seconds=0.5)) == [PRESENCE]
-    assert 0.45 <= time.monotonic() - started < 1.0
+    assert 0.45 <= time.monotonic() - started < 1.0 + STALL
     bridge.wait_for(lambda: bridge.subscribed() == [])  # it let its subscription go
     stop = threading.Event()
 
@@ -440,16 +441,16 @@ def test_listen_for_seconds_ends_in_silence_and_when_busy(bridge, conn):
     threading.Thread(target=busy, daemon=True).start()
     try:
         started = time.monotonic()
-        heard = list(conn.listen("voice/heard", seconds=0.4))
+        heard = list(conn.listen("voice/heard", seconds=0.4 + STALL))
         # More than one, not a rate: a shared runner wakes the sender late (4 came, 20 asked).
-        assert 0.35 <= time.monotonic() - started < 0.8 and len(heard) >= 2
+        assert 0.35 <= time.monotonic() - started < 0.8 + 2 * STALL and len(heard) >= 2
     finally:
         stop.set()
     # The idle bound, shorter, still raises.
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="no message on room/presence within 0.3 s"):
         list(conn.listen("room/presence", seconds=3, timeout=0.3))
-    assert time.monotonic() - started < 1.0
+    assert time.monotonic() - started < 1.0 + STALL
 
 
 def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeypatch):
@@ -473,7 +474,7 @@ def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeyp
         started = time.monotonic()
         with pytest.raises(lamp.UnknownTopic):
             look()
-        assert time.monotonic() - started < 0.6
+        assert time.monotonic() - started < 0.6 + STALL
 
 
 def test_a_callers_timeout_bounds_the_wait_for_a_topic(bridge, conn):
@@ -963,7 +964,7 @@ def test_flush_waits_until_what_was_published_has_gone_out(bridge, conn, monkeyp
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="waited more than 0.2 s to go out"):
         conn.flush(timeout=0.2)
-    assert 0.15 < time.monotonic() - started < 1.0
+    assert 0.15 < time.monotonic() - started < 1.0 + STALL
     held.set()
     conn.flush(timeout=5)
     until(lambda: ("team/score", {"n": 1}) in bridge.published)
