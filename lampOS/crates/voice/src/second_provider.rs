@@ -10581,11 +10581,8 @@ impl Engine {
             self.turn = None;
         }
         let retired = self.retired_through;
-        // A carried look's end stays, as [`Self::current_output`] keeps it.
-        self.urgent.retain(|event| {
-            matches!(event, ProviderOutput::LookCarried { .. })
-                || output_request(event).is_none_or(|r| r > retired)
-        });
+        self.urgent
+            .retain(|event| output_request(event).is_none_or(|r| r > retired));
     }
 
     /// Requests up to `through` were stopped, not cut by a newer line: the

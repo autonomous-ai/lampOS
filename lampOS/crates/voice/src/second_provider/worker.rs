@@ -18241,11 +18241,11 @@ pub async fn run(
                 engine.submit(command);
             }
         }
-        // Output kept waiting for a request since retired is dropped.
+        // Output kept waiting for a request since retired is dropped, but a
+        // carried look's end ([`keeps_pending`]).
         if pending
             .as_ref()
-            .and_then(output_request)
-            .is_some_and(|request| request <= gate.retired_through)
+            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
         {
             pending = None;
         }
@@ -18312,6 +18312,17 @@ pub async fn run(
             pending = Some(event);
         }
     }
+}
+
+/// Whether the output the worker holds waiting for credit (`pending`) still
+/// goes once requests up to `retired_through` are retired: one of a retired
+/// request is dropped, except a carried look's end (`LookCarried`), which
+/// must reach the coordinator so it never sends that look on after the line
+/// (the independent re-review's P3 on #9756). Held, it blocks later output,
+/// so it reaches the coordinator before the newer line's end.
+fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
+    matches!(event, ProviderOutput::LookCarried { .. })
+        || output_request(event).is_none_or(|request| request > retired_through)
 }
 
 #[cfg(test)]
@@ -27096,6 +27107,75 @@ mod tests {
         assert!(worker.data.receive::<ProviderInput>().unwrap().is_none());
         // The stalled turn's output is retired, dropped unsent.
         assert!(turn <= gate.retired_through);
+    }
+
+    /// The independent re-review's P3 on #9756, through the worker: a carried
+    /// look's end (`LookCarried`) held with no output credit (`pending`) when
+    /// a newer line's owner is installed, retiring its line, is kept
+    /// ([`keeps_pending`]), and once credit comes `send_or_discard` and
+    /// `may_send` send it on to the coordinator. Another output of the
+    /// retired line held so is still dropped.
+    #[tokio::test]
+    async fn a_carried_looks_end_held_for_credit_goes_out_though_a_newer_line_retired_its_own() {
+        let (mut gate, mut owner, mut engine, mut parent, mut worker, _directory, turn) =
+            stalled_controller(0, true);
+        // No credit left: both initial packets spent.
+        gate.flow.record_sent().unwrap();
+        gate.flow.record_sent().unwrap();
+        let carried = ProviderOutput::LookCarried {
+            request: turn,
+            session: 1,
+            look: 1,
+        };
+        let now = monotonic_us();
+        assert!(
+            !gate
+                .send_or_discard(&engine, now, &carried, |event| worker
+                    .data
+                    .send_with(event, || now))
+                .unwrap()
+        );
+        let mut pending = Some(carried);
+        // Room sound: a newer line's owner, installed before credit comes.
+        let at = MonoTime::from_micros(now);
+        let until = MonoTime::from_micros(now + 100_000);
+        owner
+            .set_capture(at, CaptureState::RetainingUntil(until))
+            .unwrap();
+        owner
+            .set_admission(at, AdmissionState::OpenUntil(until))
+            .unwrap();
+        let newer = owner.admit(at, AdmittedInput::NewTurn).unwrap().turn();
+        gate.install(now, owner.snapshot(at).unwrap(), &mut engine)
+            .unwrap();
+        assert!(newer > turn && turn <= gate.retired_through);
+        // As the output loop judges what it holds.
+        if pending
+            .as_ref()
+            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
+        {
+            pending = None;
+        }
+        let pending = pending.expect("a carried look's end is kept");
+        gate.flow.grant(3).unwrap();
+        assert!(
+            gate.send_or_discard(&engine, now, &pending, |event| worker
+                .data
+                .send_with(event, || now))
+                .unwrap()
+        );
+        assert!(matches!(
+            parent.data.receive_with::<ProviderOutput>(|| now).unwrap(),
+            Some(ProviderOutput::LookCarried { request, look: 1, .. }) if request == turn
+        ));
+        // Any other output of the retired line held so is dropped.
+        assert!(!keeps_pending(
+            &ProviderOutput::TurnComplete {
+                request: turn,
+                idle: true,
+            },
+            gate.retired_through
+        ));
     }
 
     /// The same 600 ms stall of the whole board (#7224): the second worker

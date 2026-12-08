@@ -8324,9 +8324,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   is not, and waits for its look turn or for being let go. A look's turn takes only
   the parked ask of the look it goes on: the coordinator names that look
   with the turn (`Written`'s `look_of`, sent only for a look's turn), and an
-  ask of another look, or a turn naming none, takes nothing. A carry of a look the coordinator no longer
-  holds, or from a line not in hand, changes nothing and is said
-  (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12 such answers
+  ask of another look, or a turn naming none, takes nothing. A carry is taken only from a line told that
+  look on its session (`LookHeld`), in hand or not: the route lets the
+  look go as it tells it, and a newer line may have the hand by then, so
+  the tell still goes out for a line just retired and the coordinator
+  takes it (`look_carried` says `in_hand`). A carry of a look the
+  coordinator no longer holds, or from a line never told it, changes
+  nothing and is said (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12 such answers
   were right against 0 of 12, and "never mind…" and "Stop, forget it." were
   heeded 3 times of 4 each, both with the still sent; a stop now sends
   none. `LAMP_SECOND_SKILL_LOOK`

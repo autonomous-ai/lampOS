@@ -10377,8 +10377,8 @@ fn conversation_with_gate_inner(
                 // A spoken line carried the still of the look it parked
                 // (`LAMP_LOOK_CARRIES_STILL`): that look is answered in the
                 // line's turn and never goes on after it, whatever the line's
-                // answer plays (a stop plays nothing). Only the line's own
-                // turn, in hand on its session.
+                // answer plays (a stop plays nothing). Only from a line told
+                // that look on its session (`LookHeld`), in hand or not.
                 ProviderOutput::LookCarried {
                     request,
                     session,
