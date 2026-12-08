@@ -4690,13 +4690,25 @@ pub fn caller_is_lamp_skills(caller: Option<&lamp_ipc::caller::Caller>) -> bool 
 }
 
 /// `same-user`: the virtual lamp's container has no systemd to name
-/// [`CALLER_UNIT`], so any caller run as lamp-tasks' own user is taken. No
-/// product unit sets it.
+/// [`CALLER_UNIT`], so any caller run as lamp-tasks' own user is taken.
+/// Honoured only with `LAMPOS_CONTAINER=1`; no product unit sets it.
 pub const SKILL_CALLER: &str = "LAMP_TASKS_SKILL_CALLER";
 
 /// [`SKILL_CALLER`]'s check: lamp-tasks' own uid, whatever unit.
 pub fn caller_is_same_user(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
     caller.is_some_and(|caller| caller.uid == rustix::process::geteuid().as_raw())
+}
+
+/// The caller check for [`SKILL_CALLER`]'s value and `LAMPOS_CONTAINER`'s.
+pub fn skill_caller(
+    switch: Option<&str>,
+    container: Option<&str>,
+) -> fn(Option<&lamp_ipc::caller::Caller>) -> bool {
+    if switch == Some("same-user") && container == Some("1") {
+        caller_is_same_user
+    } else {
+        caller_is_lamp_skills
+    }
 }
 
 /// lamp-skills' hand-overs served: one line a connection, answered with
@@ -4793,11 +4805,12 @@ impl HandOvers {
             // The lamp's Hermes work folder, where an agent skill's run gets
             // its fresh folder.
             work: Some(HermesRunner::lamp(home).folder),
-            caller: if std::env::var(SKILL_CALLER).as_deref() == Ok("same-user") {
-                caller_is_same_user
-            } else {
-                caller_is_lamp_skills
-            },
+            caller: skill_caller(
+                std::env::var(SKILL_CALLER).ok().as_deref(),
+                std::env::var(crate::skill_run::CONTAINER_ENV)
+                    .ok()
+                    .as_deref(),
+            ),
             net: net.then(|| {
                 std::sync::Arc::new(crate::skill_make::NetRunner {
                     make: crate::skill_make::net_runner(home),
