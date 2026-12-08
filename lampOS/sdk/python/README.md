@@ -4,7 +4,8 @@ The Python client for the lamp's v1 control protocol
 ([docs/control.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.md),
 messages in
 [control.schema.json](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.schema.json)).
-It runs on your computer, never on a lamp.
+It runs on your computer, never on a lamp. Its command is `lamp`; the guide's kit has its own, `lm`
+([which tool when](../../dev/README.md#which-tool-when)).
 
 **New here?** [docs/develop.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/develop.md) is the 10-minute quick-start: the fake lamp, a first program, pairing, lamp-mcp and skills.
 

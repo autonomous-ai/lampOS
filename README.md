@@ -235,6 +235,14 @@ cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
 A full clone fails to check out where git's settings require Git LFS and `git-lfs` is not installed:
 `git status` then shows every file as deleted. Install `git-lfs`, or clone as above.
 
+## Which tool when
+
+Two commands look alike. **`lm`** is this guide's kit (`lampos-kit`, `import lamp`): your program talks
+to your own lamp's topics and services over your network, or to `lm sim`. Start here. **`lamp`** is
+the [SDK](lampOS/dev/../sdk/python/README.md) (`lampos`), for what ships to lamps: it pairs a computer with a lamp
+with the permissions the owner gives, pushes apps and skills, and has its own fake lamp (`lamp fake`).
+`lm app check`/`pack` and `lamp app check`/`pack` do the same.
+
 ## Reference
 
 - [The Python library](lampOS/dev/python/README.md): every call.
