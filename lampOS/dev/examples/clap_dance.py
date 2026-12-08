@@ -16,7 +16,9 @@ def main(address=None):
         danced = float("-inf")
         for sound in lamp.listen("ears/sudden"):
             if sound.get("short") and monotonic() - danced > 2:  # not its own motors, just after
+                print("A clap: it sways...", flush=True)
                 lamp.move(SWAY, step_ms=500, name="kit-sway", wait=True, timeout=20)
+                print("...and laughs.", flush=True)
                 lamp.gesture("laugh", wait=True, timeout=20)
                 danced = monotonic()
 
