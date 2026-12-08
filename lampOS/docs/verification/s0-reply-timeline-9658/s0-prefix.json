@@ -1,0 +1,2778 @@
+{
+  "segment": "s0",
+  "room_export_present": true,
+  "unmatched_events": 79,
+  "ambiguous_events": 0,
+  "replies": [
+    {
+      "boot": "01801c8cf6370984",
+      "play": 2,
+      "request": 4,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 3,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380225001887,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380226571014,
+        "speaker_write": 380226585287,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 365,
+        "cue_ms": null,
+        "chat_first_ms": 1167,
+        "first_answer_audio_ms": 1565
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 365,
+        "words_to_first_event": 802,
+        "first_event_to_provider_audio": 398
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 678,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 3,
+      "request": 5,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 4,
+      "reason": "capture_gap",
+      "receipt": "different_recognized_words",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380258519377,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380260392437,
+        "speaker_write": 380260405875,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 359,
+        "cue_ms": null,
+        "chat_first_ms": 1451,
+        "first_answer_audio_ms": 1868
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 359,
+        "words_to_first_event": 1092,
+        "first_event_to_provider_audio": 417
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 4,
+      "request": 7,
+      "session": null,
+      "verdict_seq": 6,
+      "reason": "multiple_verdicts",
+      "receipt": null,
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380293886221,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380296651383,
+        "speaker_write": 380296657012,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 1261,
+        "cue_ms": null,
+        "chat_first_ms": 2421,
+        "first_answer_audio_ms": 2760
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 1261,
+        "words_to_first_event": 1160,
+        "first_event_to_provider_audio": 339
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 932,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 5,
+      "request": 8,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 7,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380322540399,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380324299761,
+        "speaker_write": 380324307311,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 357,
+        "cue_ms": null,
+        "chat_first_ms": 1416,
+        "first_answer_audio_ms": 1754
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 357,
+        "words_to_first_event": 1059,
+        "first_event_to_provider_audio": 338
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 686,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 6,
+      "request": 9,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 8,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380408197429,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380409745787,
+        "speaker_write": 380409758921,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 277,
+        "cue_ms": null,
+        "chat_first_ms": 927,
+        "first_answer_audio_ms": 1543
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 277,
+        "words_to_first_event": 650,
+        "first_event_to_provider_audio": 616
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 1005,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 14,
+      "request": 16,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 15,
+      "reason": "capture_gap",
+      "receipt": "different_recognized_words",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380522240182,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380524121746,
+        "speaker_write": 380524130796,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 231,
+        "cue_ms": null,
+        "chat_first_ms": 1336,
+        "first_answer_audio_ms": 1876
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 231,
+        "words_to_first_event": 1105,
+        "first_event_to_provider_audio": 540
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 15,
+      "request": 17,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 16,
+      "reason": "measured",
+      "receipt": "complete_question",
+      "direct": false,
+      "qualified": false,
+      "marks_us": {
+        "last_input": 380613001539,
+        "endpoint": 380613386205,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380615430825,
+        "speaker_write": 380615442637,
+        "heard": 380615510039
+      },
+      "relative_ms": {
+        "last_input": 0,
+        "endpoint": 384.666,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 2429.286,
+        "speaker_write": 2441.098,
+        "heard": 2508.5
+      },
+      "route_offsets_ms": {
+        "words_ms": 358,
+        "cue_ms": null,
+        "chat_first_ms": 1440,
+        "first_answer_audio_ms": 2040
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 358,
+        "words_to_first_event": 1082,
+        "first_event_to_provider_audio": 600
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 594,
+      "total_ms": 2508.5,
+      "parts": [
+        {
+          "from": "last_input",
+          "to": "endpoint",
+          "unresolved": false,
+          "ms": 384.666,
+          "share": 15.334502690851105
+        },
+        {
+          "from": "endpoint",
+          "to": "answer_packet",
+          "unresolved": true,
+          "ms": 2044.62,
+          "share": 81.50767390871039
+        },
+        {
+          "from": "answer_packet",
+          "to": "speaker_write",
+          "unresolved": false,
+          "ms": 11.812,
+          "share": 0.47087901136137134
+        },
+        {
+          "from": "speaker_write",
+          "to": "heard",
+          "unresolved": false,
+          "ms": 67.402,
+          "share": 2.6869443890771376
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 16,
+      "request": 18,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 17,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380649814027,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380651218883,
+        "speaker_write": 380651224348,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 274,
+        "cue_ms": null,
+        "chat_first_ms": 1018,
+        "first_answer_audio_ms": 1400
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 274,
+        "words_to_first_event": 744,
+        "first_event_to_provider_audio": 382
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 26,
+      "request": 27,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 26,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380765135849,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380766948240,
+        "speaker_write": 380766966415,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 324,
+        "cue_ms": null,
+        "chat_first_ms": 1276,
+        "first_answer_audio_ms": 1810
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 324,
+        "words_to_first_event": 952,
+        "first_event_to_provider_audio": 534
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2369,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 29,
+      "request": 30,
+      "session": null,
+      "verdict_seq": 29,
+      "reason": "answered_noncall",
+      "receipt": null,
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380809143938,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380811383791,
+        "speaker_write": 380811407735,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 306,
+        "cue_ms": null,
+        "chat_first_ms": 1622,
+        "first_answer_audio_ms": 2234
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 306,
+        "words_to_first_event": 1316,
+        "first_event_to_provider_audio": 612
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 561,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 34,
+      "request": 34,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 33,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380868586985,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380870782950,
+        "speaker_write": 380870798455,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 252,
+        "cue_ms": null,
+        "chat_first_ms": 1473,
+        "first_answer_audio_ms": 2191
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 252,
+        "words_to_first_event": 1221,
+        "first_event_to_provider_audio": 718
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 744,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 35,
+      "request": 35,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 34,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380899223442,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380901298118,
+        "speaker_write": 380901330069,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 323,
+        "cue_ms": null,
+        "chat_first_ms": 1306,
+        "first_answer_audio_ms": 2068
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 323,
+        "words_to_first_event": 983,
+        "first_event_to_provider_audio": 762
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 683,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 36,
+      "request": 36,
+      "session": null,
+      "verdict_seq": 35,
+      "reason": "multiple_onsets_or_wait_cue",
+      "receipt": null,
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380935789842,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380938260328,
+        "speaker_write": null,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 297,
+        "cue_ms": 1834,
+        "chat_first_ms": 1876,
+        "first_answer_audio_ms": 2465
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 297,
+        "words_to_first_event": 1579,
+        "first_event_to_provider_audio": 589
+      },
+      "route_end_us": null,
+      "cue_status": "present",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 838,
+      "total_ms": null,
+      "parts": [],
+      "warnings": [
+        "unattributed_first_write"
+      ]
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 39,
+      "request": 39,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 38,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 380989018648,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 380990603200,
+        "speaker_write": 380990612215,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 250,
+        "cue_ms": null,
+        "chat_first_ms": 1075,
+        "first_answer_audio_ms": 1580
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 250,
+        "words_to_first_event": 825,
+        "first_event_to_provider_audio": 505
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 716,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 40,
+      "request": 40,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 39,
+      "reason": "capture_gap",
+      "receipt": "different_recognized_words",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381020854627,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381022440613,
+        "speaker_write": 381022452532,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 277,
+        "cue_ms": null,
+        "chat_first_ms": 1115,
+        "first_answer_audio_ms": 1582
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 277,
+        "words_to_first_event": 838,
+        "first_event_to_provider_audio": 467
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2272,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 41,
+      "request": 41,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 40,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381056222001,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381058072697,
+        "speaker_write": 381058081958,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 613,
+        "cue_ms": null,
+        "chat_first_ms": 1399,
+        "first_answer_audio_ms": 1847
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 613,
+        "words_to_first_event": 786,
+        "first_event_to_provider_audio": 448
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 1118,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 43,
+      "request": 43,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 42,
+      "reason": "measured",
+      "receipt": "complete_question",
+      "direct": true,
+      "qualified": true,
+      "marks_us": {
+        "last_input": 381092978631,
+        "endpoint": 381093369491,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381098518550,
+        "speaker_write": 381098524180,
+        "heard": 381098695131
+      },
+      "relative_ms": {
+        "last_input": 0,
+        "endpoint": 390.86,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 5539.919,
+        "speaker_write": 5545.549,
+        "heard": 5716.5
+      },
+      "route_offsets_ms": {
+        "words_ms": 410,
+        "cue_ms": null,
+        "chat_first_ms": 1394,
+        "first_answer_audio_ms": 5146
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 410,
+        "words_to_first_event": 984,
+        "first_event_to_provider_audio": 3752
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 608,
+      "total_ms": 5716.5,
+      "parts": [
+        {
+          "from": "last_input",
+          "to": "endpoint",
+          "unresolved": false,
+          "ms": 390.86,
+          "share": 6.83740050730342
+        },
+        {
+          "from": "endpoint",
+          "to": "answer_packet",
+          "unresolved": true,
+          "ms": 5149.059,
+          "share": 90.0736289687746
+        },
+        {
+          "from": "answer_packet",
+          "to": "speaker_write",
+          "unresolved": false,
+          "ms": 5.63,
+          "share": 0.09848683635091401
+        },
+        {
+          "from": "speaker_write",
+          "to": "heard",
+          "unresolved": false,
+          "ms": 170.951,
+          "share": 2.990483687571066
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 45,
+      "request": 45,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 44,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381136918044,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381139149253,
+        "speaker_write": 381139163535,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 384,
+        "cue_ms": null,
+        "chat_first_ms": 1881,
+        "first_answer_audio_ms": 2225
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 384,
+        "words_to_first_event": 1497,
+        "first_event_to_provider_audio": 344
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 1011,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 53,
+      "request": 50,
+      "session": null,
+      "verdict_seq": 49,
+      "reason": "unattributed_playout",
+      "receipt": null,
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381239858971,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381242029482,
+        "speaker_write": 381242036660,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 291,
+        "cue_ms": null,
+        "chat_first_ms": 1779,
+        "first_answer_audio_ms": 2166
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 291,
+        "words_to_first_event": 1488,
+        "first_event_to_provider_audio": 387
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 54,
+      "request": 52,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 50,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381280026335,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381282009236,
+        "speaker_write": 381282017659,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 248,
+        "cue_ms": null,
+        "chat_first_ms": 1492,
+        "first_answer_audio_ms": 1979
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 248,
+        "words_to_first_event": 1244,
+        "first_event_to_provider_audio": 487
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 623,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 55,
+      "request": 53,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 51,
+      "reason": "capture_gap",
+      "receipt": "unverified_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381311560939,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381315668103,
+        "speaker_write": 381315678226,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 421,
+        "cue_ms": null,
+        "chat_first_ms": 3720,
+        "first_answer_audio_ms": 4102
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 421,
+        "words_to_first_event": 3299,
+        "first_event_to_provider_audio": 382
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2259,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 56,
+      "request": 54,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 52,
+      "reason": "capture_gap",
+      "receipt": "different_recognized_words",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381341176407,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381343198169,
+        "speaker_write": 381343208487,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 263,
+        "cue_ms": null,
+        "chat_first_ms": 1616,
+        "first_answer_audio_ms": 2015
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 263,
+        "words_to_first_event": 1353,
+        "first_event_to_provider_audio": 399
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 739,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 57,
+      "request": 55,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 53,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381372843777,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381374438729,
+        "speaker_write": 381374448985,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 341,
+        "cue_ms": null,
+        "chat_first_ms": 1107,
+        "first_answer_audio_ms": 1588
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 341,
+        "words_to_first_event": 766,
+        "first_event_to_provider_audio": 481
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 627,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 59,
+      "request": 57,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 55,
+      "reason": "capture_gap",
+      "receipt": "different_recognized_words",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381412580110,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381414234538,
+        "speaker_write": 381414248658,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 309,
+        "cue_ms": null,
+        "chat_first_ms": 1086,
+        "first_answer_audio_ms": 1650
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 309,
+        "words_to_first_event": 777,
+        "first_event_to_provider_audio": 564
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1054,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 64,
+      "request": 62,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 60,
+      "reason": "capture_gap",
+      "receipt": "different_recognized_words",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381493946427,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381495922016,
+        "speaker_write": 381495931985,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 327,
+        "cue_ms": null,
+        "chat_first_ms": 1578,
+        "first_answer_audio_ms": 1971
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 327,
+        "words_to_first_event": 1251,
+        "first_event_to_provider_audio": 393
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 69,
+      "request": 67,
+      "session": null,
+      "verdict_seq": 65,
+      "reason": "answered_noncall",
+      "receipt": null,
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381554869604,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381556873262,
+        "speaker_write": 381556902908,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 289,
+        "cue_ms": null,
+        "chat_first_ms": 1500,
+        "first_answer_audio_ms": 1998
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 289,
+        "words_to_first_event": 1211,
+        "first_event_to_provider_audio": 498
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1468,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 70,
+      "request": 68,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 66,
+      "reason": "ask_cancellation_poor",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381585482962,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381587203856,
+        "speaker_write": 381587222384,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 251,
+        "cue_ms": null,
+        "chat_first_ms": 1243,
+        "first_answer_audio_ms": 1717
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 251,
+        "words_to_first_event": 992,
+        "first_event_to_provider_audio": 474
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 738,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 72,
+      "request": 70,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 68,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381621700643,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381623716563,
+        "speaker_write": 381623724108,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 342,
+        "cue_ms": null,
+        "chat_first_ms": 1633,
+        "first_answer_audio_ms": 2012
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 342,
+        "words_to_first_event": 1291,
+        "first_event_to_provider_audio": 379
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1295,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 74,
+      "request": 72,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 70,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381664799888,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381666924327,
+        "speaker_write": 381666933624,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 308,
+        "cue_ms": null,
+        "chat_first_ms": 1715,
+        "first_answer_audio_ms": 2121
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 308,
+        "words_to_first_event": 1407,
+        "first_event_to_provider_audio": 406
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2354,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 75,
+      "request": 73,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 71,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381703475981,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381705579830,
+        "speaker_write": 381705595569,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 348,
+        "cue_ms": null,
+        "chat_first_ms": 1291,
+        "first_answer_audio_ms": 2098
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 348,
+        "words_to_first_event": 943,
+        "first_event_to_provider_audio": 807
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 766,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    },
+    {
+      "boot": "01801c8cf6370984",
+      "play": 76,
+      "request": 74,
+      "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+      "verdict_seq": 72,
+      "reason": "capture_gap",
+      "receipt": "complete_question",
+      "direct": null,
+      "qualified": false,
+      "marks_us": {
+        "last_input": null,
+        "endpoint": 381746443598,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": 381748217293,
+        "speaker_write": 381748225612,
+        "heard": null
+      },
+      "relative_ms": {
+        "last_input": null,
+        "endpoint": null,
+        "final_words": null,
+        "chat_sent": null,
+        "first_text": null,
+        "answer_packet": null,
+        "speaker_write": null,
+        "heard": null
+      },
+      "route_offsets_ms": {
+        "words_ms": 319,
+        "cue_ms": null,
+        "chat_first_ms": 1414,
+        "first_answer_audio_ms": 1768
+      },
+      "route_intervals_ms": {
+        "line_end_to_words": 319,
+        "words_to_first_event": 1095,
+        "first_event_to_provider_audio": 354
+      },
+      "route_end_us": null,
+      "cue_status": "reported_absent",
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2240,
+      "total_ms": null,
+      "parts": [],
+      "warnings": []
+    }
+  ],
+  "parts": [
+    {
+      "from": "last_input",
+      "to": "endpoint",
+      "unresolved": false,
+      "ms": {
+        "n": 2,
+        "p50": 384.666,
+        "p90": 390.86
+      },
+      "share": {
+        "n": 2,
+        "p50": 6.83740050730342,
+        "p90": 15.334502690851105
+      }
+    },
+    {
+      "from": "endpoint",
+      "to": "final_words",
+      "unresolved": false,
+      "ms": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      },
+      "share": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      }
+    },
+    {
+      "from": "endpoint",
+      "to": "answer_packet",
+      "unresolved": true,
+      "ms": {
+        "n": 2,
+        "p50": 2044.62,
+        "p90": 5149.059
+      },
+      "share": {
+        "n": 2,
+        "p50": 81.50767390871039,
+        "p90": 90.0736289687746
+      }
+    },
+    {
+      "from": "final_words",
+      "to": "chat_sent",
+      "unresolved": false,
+      "ms": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      },
+      "share": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      }
+    },
+    {
+      "from": "chat_sent",
+      "to": "first_text",
+      "unresolved": false,
+      "ms": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      },
+      "share": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      }
+    },
+    {
+      "from": "first_text",
+      "to": "answer_packet",
+      "unresolved": false,
+      "ms": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      },
+      "share": {
+        "n": 0,
+        "p50": null,
+        "p90": null
+      }
+    },
+    {
+      "from": "answer_packet",
+      "to": "speaker_write",
+      "unresolved": false,
+      "ms": {
+        "n": 2,
+        "p50": 5.63,
+        "p90": 11.812
+      },
+      "share": {
+        "n": 2,
+        "p50": 0.09848683635091401,
+        "p90": 0.47087901136137134
+      }
+    },
+    {
+      "from": "speaker_write",
+      "to": "heard",
+      "unresolved": false,
+      "ms": {
+        "n": 2,
+        "p50": 67.402,
+        "p90": 170.951
+      },
+      "share": {
+        "n": 2,
+        "p50": 2.6869443890771376,
+        "p90": 2.990483687571066
+      }
+    }
+  ],
+  "qualified_stage_ranking": [],
+  "qualified_common_parts": [
+    {
+      "from": "last_input",
+      "to": "endpoint",
+      "unresolved": false,
+      "ms": {
+        "n": 1,
+        "p50": 390.86,
+        "p90": 390.86
+      },
+      "share": {
+        "n": 1,
+        "p50": 6.83740050730342,
+        "p90": 6.83740050730342
+      }
+    },
+    {
+      "from": "endpoint",
+      "to": "answer_packet",
+      "unresolved": true,
+      "ms": {
+        "n": 1,
+        "p50": 5149.059,
+        "p90": 5149.059
+      },
+      "share": {
+        "n": 1,
+        "p50": 90.0736289687746,
+        "p90": 90.0736289687746
+      }
+    },
+    {
+      "from": "answer_packet",
+      "to": "speaker_write",
+      "unresolved": false,
+      "ms": {
+        "n": 1,
+        "p50": 5.63,
+        "p90": 5.63
+      },
+      "share": {
+        "n": 1,
+        "p50": 0.09848683635091401,
+        "p90": 0.09848683635091401
+      }
+    },
+    {
+      "from": "speaker_write",
+      "to": "heard",
+      "unresolved": false,
+      "ms": {
+        "n": 1,
+        "p50": 170.951,
+        "p90": 170.951
+      },
+      "share": {
+        "n": 1,
+        "p50": 2.990483687571066,
+        "p90": 2.990483687571066
+      }
+    }
+  ],
+  "route_intervals_ms": {
+    "line_end_to_words": {
+      "n": 31,
+      "p50": 319,
+      "p90": 410
+    },
+    "words_to_first_event": {
+      "n": 31,
+      "p50": 1092,
+      "p90": 1488
+    },
+    "first_event_to_provider_audio": {
+      "n": 31,
+      "p50": 474,
+      "p90": 718
+    }
+  },
+  "coverage": {
+    "played": 80,
+    "unplayed": 0,
+    "plays_with_answered_verdict": 31,
+    "answered_ledger": 31,
+    "trace_only": 0,
+    "ledger_without_acoustic": 29,
+    "timed_outside_qualified_group": 1
+  },
+  "target": {
+    "target_ms": 1500,
+    "qualified": 1,
+    "within": 0,
+    "median_rank": 1,
+    "additional_needed": 1,
+    "nearest": [
+      {
+        "boot": "01801c8cf6370984",
+        "play": 43,
+        "request": 43,
+        "session": "4b2e70a863fd499fb6020f8ea00dbffd",
+        "verdict_seq": 42,
+        "total_ms": 5716.5,
+        "needed_ms": 4216.5
+      }
+    ],
+    "overlapping": 0
+  },
+  "acoustic": {
+    "n": 2,
+    "p50": 2508.5,
+    "p90": 5716.5
+  },
+  "quality_qualified": {
+    "n": 1,
+    "p50": 5716.5,
+    "p90": 5716.5
+  },
+  "holder_export": {
+    "endpoint_rows": 94,
+    "plays": 80,
+    "multiple_endpoint_plays": 1,
+    "kind_rows": 9570,
+    "joined_by_turn": 137,
+    "joined_by_window": 0,
+    "unresolved_records": 5
+  },
+  "holder_endpoints": [
+    {
+      "play": 1,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 3,
+      "at_us": 380140604771,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1568,
+      "flag": "match"
+    },
+    {
+      "play": 2,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 4,
+      "at_us": 380225001887,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 678,
+      "flag": "match"
+    },
+    {
+      "play": 3,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 3,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 5,
+      "at_us": 380258519377,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1934,
+      "flag": "later"
+    },
+    {
+      "play": 4,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 7,
+      "at_us": 380293886221,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 932,
+      "flag": "match"
+    },
+    {
+      "play": 5,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 8,
+      "at_us": 380322540399,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 686,
+      "flag": "match"
+    },
+    {
+      "play": 6,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 9,
+      "at_us": 380408197429,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 1005,
+      "flag": "match"
+    },
+    {
+      "play": 7,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 10,
+      "at_us": 380442663691,
+      "detector_quiet_ms": 600,
+      "reference_to_endpoint_ms": 803,
+      "flag": "match"
+    },
+    {
+      "play": 8,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 11,
+      "at_us": 380450334462,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 746,
+      "flag": "match"
+    },
+    {
+      "play": 9,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 12,
+      "at_us": 380458066621,
+      "detector_quiet_ms": 540,
+      "reference_to_endpoint_ms": 783,
+      "flag": "match"
+    },
+    {
+      "play": 10,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 13,
+      "at_us": 380465899020,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 694,
+      "flag": "match"
+    },
+    {
+      "play": 11,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 12,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 12,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 14,
+      "at_us": 380485281481,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1970,
+      "flag": "later"
+    },
+    {
+      "play": 13,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 15,
+      "at_us": 380511736986,
+      "detector_quiet_ms": 950,
+      "reference_to_endpoint_ms": 1212,
+      "flag": "match"
+    },
+    {
+      "play": 14,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 14,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 16,
+      "at_us": 380522240182,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1845,
+      "flag": "later"
+    },
+    {
+      "play": 15,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 17,
+      "at_us": 380613386205,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 594,
+      "flag": "match"
+    },
+    {
+      "play": 16,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 16,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 18,
+      "at_us": 380649814027,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1667,
+      "flag": "later"
+    },
+    {
+      "play": 17,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 19,
+      "at_us": 380677328581,
+      "detector_quiet_ms": 420,
+      "reference_to_endpoint_ms": 737,
+      "flag": "match"
+    },
+    {
+      "play": 18,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 19,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 20,
+      "at_us": 380693692553,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1575,
+      "flag": "match"
+    },
+    {
+      "play": 20,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 21,
+      "at_us": 380718047394,
+      "detector_quiet_ms": 600,
+      "reference_to_endpoint_ms": 839,
+      "flag": "match"
+    },
+    {
+      "play": 21,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 22,
+      "at_us": 380724499232,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 634,
+      "flag": "match"
+    },
+    {
+      "play": 22,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 23,
+      "at_us": 380736280658,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1448,
+      "flag": "match"
+    },
+    {
+      "play": 23,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 24,
+      "at_us": 380741701879,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 756,
+      "flag": "match"
+    },
+    {
+      "play": 24,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 25,
+      "at_us": 380749383092,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1647,
+      "flag": "match"
+    },
+    {
+      "play": 25,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 26,
+      "at_us": 380756896449,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 725,
+      "flag": "match"
+    },
+    {
+      "play": 26,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 27,
+      "at_us": 380765135849,
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2369,
+      "flag": "match"
+    },
+    {
+      "play": 27,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 28,
+      "at_us": 380794213132,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 393,
+      "flag": "match"
+    },
+    {
+      "play": 28,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 29,
+      "at_us": 380802544721,
+      "detector_quiet_ms": 780,
+      "reference_to_endpoint_ms": 1103,
+      "flag": "match"
+    },
+    {
+      "play": 29,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 30,
+      "at_us": 380809143938,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 561,
+      "flag": "match"
+    },
+    {
+      "play": 30,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 31,
+      "at_us": 380840581120,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1578,
+      "flag": "match"
+    },
+    {
+      "play": 31,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 32,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 32,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 32,
+      "at_us": 380854973732,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1831,
+      "flag": "later"
+    },
+    {
+      "play": 33,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 33,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 33,
+      "at_us": 380860825059,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1546,
+      "flag": "later"
+    },
+    {
+      "play": 34,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 34,
+      "at_us": 380868586985,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 744,
+      "flag": "match"
+    },
+    {
+      "play": 35,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 35,
+      "at_us": 380899223442,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 683,
+      "flag": "match"
+    },
+    {
+      "play": 36,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 36,
+      "at_us": 380935789842,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 838,
+      "flag": "match"
+    },
+    {
+      "play": 37,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 37,
+      "at_us": 380972218311,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 744,
+      "flag": "match"
+    },
+    {
+      "play": 38,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 38,
+      "at_us": 380980839170,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 730,
+      "flag": "match"
+    },
+    {
+      "play": 39,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 39,
+      "at_us": 380989018648,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 716,
+      "flag": "match"
+    },
+    {
+      "play": 40,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 40,
+      "at_us": 381020854627,
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2272,
+      "flag": "match"
+    },
+    {
+      "play": 41,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 41,
+      "at_us": 381056222001,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 1118,
+      "flag": "match"
+    },
+    {
+      "play": 42,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 42,
+      "at_us": 381085258682,
+      "detector_quiet_ms": 600,
+      "reference_to_endpoint_ms": 891,
+      "flag": "match"
+    },
+    {
+      "play": 43,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 43,
+      "at_us": 381093369491,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 608,
+      "flag": "match"
+    },
+    {
+      "play": 44,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 44,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 44,
+      "at_us": 381130876643,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1878,
+      "flag": "later"
+    },
+    {
+      "play": 45,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 45,
+      "at_us": 381136918044,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 1011,
+      "flag": "match"
+    },
+    {
+      "play": 46,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 46,
+      "at_us": 381168324804,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1323,
+      "flag": "match"
+    },
+    {
+      "play": 47,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 48,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 47,
+      "at_us": 381180617171,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 625,
+      "flag": "match"
+    },
+    {
+      "play": 49,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 50,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 51,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 48,
+      "at_us": 381203731465,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 481,
+      "flag": "match"
+    },
+    {
+      "play": 52,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 49,
+      "at_us": 381230956370,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1517,
+      "flag": "match"
+    },
+    {
+      "play": 53,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 53,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 50,
+      "at_us": 381239858971,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1865,
+      "flag": "later"
+    },
+    {
+      "play": 54,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 52,
+      "at_us": 381280026335,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 623,
+      "flag": "match"
+    },
+    {
+      "play": 55,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 53,
+      "at_us": 381311560939,
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2259,
+      "flag": "match"
+    },
+    {
+      "play": 56,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 54,
+      "at_us": 381341176407,
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 739,
+      "flag": "match"
+    },
+    {
+      "play": 57,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 55,
+      "at_us": 381372843777,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 627,
+      "flag": "match"
+    },
+    {
+      "play": 58,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 56,
+      "at_us": 381402460594,
+      "detector_quiet_ms": 600,
+      "reference_to_endpoint_ms": 858,
+      "flag": "match"
+    },
+    {
+      "play": 59,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 57,
+      "at_us": 381412580110,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1054,
+      "flag": "match"
+    },
+    {
+      "play": 60,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 58,
+      "at_us": 381444436460,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 761,
+      "flag": "match"
+    },
+    {
+      "play": 61,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 59,
+      "at_us": 381469413484,
+      "detector_quiet_ms": 970,
+      "reference_to_endpoint_ms": 1265,
+      "flag": "match"
+    },
+    {
+      "play": 62,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 62,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 60,
+      "at_us": 381476982897,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 2229,
+      "flag": "later"
+    },
+    {
+      "play": 63,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 61,
+      "at_us": 381484204983,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1169,
+      "flag": "match"
+    },
+    {
+      "play": 64,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 64,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 62,
+      "at_us": 381493946427,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1849,
+      "flag": "later"
+    },
+    {
+      "play": 65,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 63,
+      "at_us": 381525473452,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 750,
+      "flag": "match"
+    },
+    {
+      "play": 66,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 64,
+      "at_us": 381531945086,
+      "detector_quiet_ms": 600,
+      "reference_to_endpoint_ms": 1100,
+      "flag": "match"
+    },
+    {
+      "play": 67,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 65,
+      "at_us": 381539614094,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 667,
+      "flag": "match"
+    },
+    {
+      "play": 68,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 68,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 66,
+      "at_us": 381547949075,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1758,
+      "flag": "later"
+    },
+    {
+      "play": 69,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 67,
+      "at_us": 381554869604,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1468,
+      "flag": "match"
+    },
+    {
+      "play": 70,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 68,
+      "at_us": 381585482962,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 738,
+      "flag": "match"
+    },
+    {
+      "play": 71,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 71,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 69,
+      "at_us": 381613711018,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1740,
+      "flag": "later"
+    },
+    {
+      "play": 72,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 70,
+      "at_us": 381621700643,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1295,
+      "flag": "match"
+    },
+    {
+      "play": 73,
+      "ordinal": null,
+      "session": null,
+      "turn": null,
+      "at_us": null,
+      "detector_quiet_ms": null,
+      "reference_to_endpoint_ms": null,
+      "flag": "missing"
+    },
+    {
+      "play": 73,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 71,
+      "at_us": 381655897851,
+      "detector_quiet_ms": 1500,
+      "reference_to_endpoint_ms": 1668,
+      "flag": "later"
+    },
+    {
+      "play": 74,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 72,
+      "at_us": 381664799888,
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2354,
+      "flag": "match"
+    },
+    {
+      "play": 75,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 73,
+      "at_us": 381703475981,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 766,
+      "flag": "match"
+    },
+    {
+      "play": 76,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 74,
+      "at_us": 381746443598,
+      "detector_quiet_ms": 2000,
+      "reference_to_endpoint_ms": 2240,
+      "flag": "match"
+    },
+    {
+      "play": 77,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 75,
+      "at_us": 381772648514,
+      "detector_quiet_ms": 600,
+      "reference_to_endpoint_ms": -976,
+      "flag": "interior"
+    },
+    {
+      "play": 77,
+      "ordinal": 2,
+      "session": "4b2e70a8",
+      "turn": 76,
+      "at_us": 381774218624,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 594,
+      "flag": "match"
+    },
+    {
+      "play": 78,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 77,
+      "at_us": 381781669670,
+      "detector_quiet_ms": 400,
+      "reference_to_endpoint_ms": 753,
+      "flag": "match"
+    },
+    {
+      "play": 79,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 78,
+      "at_us": 381789671583,
+      "detector_quiet_ms": 500,
+      "reference_to_endpoint_ms": 831,
+      "flag": "match"
+    },
+    {
+      "play": 80,
+      "ordinal": 1,
+      "session": "4b2e70a8",
+      "turn": 79,
+      "at_us": 381798493424,
+      "detector_quiet_ms": 1200,
+      "reference_to_endpoint_ms": 1266,
+      "flag": "match"
+    }
+  ]
+}
