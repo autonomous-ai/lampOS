@@ -301,6 +301,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         if arguments.taste_rules {
             store.enable_taste_rules().map_err(io::Error::other)?;
         }
+        // A found line's later change joins the answer, off unless exactly `on`.
+        if std::env::var(lamp_memory::days::CORRECTION_PULL_SWITCH).as_deref() == Ok("on") {
+            store.enable_correction_pull();
+            log("correction_pull=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store
