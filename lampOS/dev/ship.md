@@ -9,11 +9,13 @@ account; these tools cannot make one, and there is no developer sign-up to point
 |---|---|---|
 | Check it | `lm app check my-app` | Works: no account, no lamp, no network. |
 | Pack it | `lm app pack my-app` | Works the same way: writes `my-app-1.0.0.tar`, unsigned. |
-| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../sdk/python/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development; not on `lm sim` or the virtual lamp. |
+| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../sdk/python/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../sdk/python/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push but does not run your code; `lm sim` and the virtual lamp take no app push. |
 | Send it to the Store | `lm app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
 To try your program with no lamp, run it against `lm sim` as an ordinary program.
+
+Not sure why some commands start with `lm` and others with `lamp`? See [which tool when](README.md#which-tool-when).
 
 ## Your app's folder
 
