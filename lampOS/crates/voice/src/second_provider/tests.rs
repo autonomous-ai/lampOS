@@ -24885,6 +24885,167 @@ async fn a_carried_look_goes_back_unless_the_line_answers_it_or_stops_it() {
     }
 }
 
+/// The re-review's P2 on #9756: a look a line carries is let go, never put
+/// back, once that line can no longer answer it: a mute or a privacy close
+/// (`privacy`, which took only looks asked or parked before), its line
+/// stopped or retired, the coordinator letting it go (`LookLetGo`), or its
+/// task gone (the engine gone, the task aborted: dropped). A later look turn
+/// then finds nothing parked to take. Only a line still carrying it, whose
+/// answer played nothing, puts it back, and never over a look parked since.
+#[tokio::test]
+async fn a_carried_look_is_let_go_never_put_back_once_its_line_cannot_answer_it() {
+    let ask = |request: u64| crate::look_told::LookAsk {
+        session: 1,
+        request,
+        args: crate::look_told::LookArgs::from_args(&json!({"question":"what is this?"})),
+        heard: "what is this?".into(),
+        asker: None,
+    };
+    let fresh = || {
+        let mut engine = skill_looking(Arc::new(Script::default()), "{}")
+            .parking_looks_for_wordless_lines(true)
+            .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))));
+        engine.privacy((true, 1, true, 1));
+        engine
+    };
+    let parked = |engine: &Engine| engine.shared.look_parked.lock().unwrap().is_some();
+    let carried = |engine: &Engine| engine.shared.look_carrying.lock().unwrap().is_some();
+    let let_go = ProviderInput::LookLetGo {
+        request: 9302,
+        privacy_generation: 1,
+        look: 9301,
+    };
+
+    type End = Box<dyn Fn(&mut Engine)>;
+    let ends: [(&str, End); 5] = [
+        (
+            "a mute",
+            Box::new(|engine| engine.privacy((true, 1, false, 1))),
+        ),
+        (
+            "a privacy close",
+            Box::new(|engine| engine.privacy((false, 2, true, 1))),
+        ),
+        ("a stop", Box::new(|engine| engine.stop_through(9302))),
+        ("a retire", Box::new(|engine| engine.retire_through(9302))),
+        (
+            "the coordinator",
+            Box::new(move |engine| engine.submit(let_go.clone())),
+        ),
+    ];
+    for (label, end) in ends {
+        let mut engine = fresh();
+        let shared = engine.shared.clone();
+        let carrying = Carrying::new(&shared, 9302, 1, ask(9301), Instant::now());
+        assert!(carried(&engine), "{label}");
+        end(&mut engine);
+        assert!(!carried(&engine), "{label}");
+        // Its answer played nothing, then its task ended: nothing goes back.
+        carrying.put_back("its answer played nothing");
+        drop(carrying);
+        assert!(!parked(&engine), "{label}");
+        assert!(engine.take_parked_look(9303).is_none(), "{label}");
+    }
+
+    // Its task gone before its answer: let go as it is dropped.
+    let engine = fresh();
+    let shared = engine.shared.clone();
+    drop(Carrying::new(&shared, 9302, 1, ask(9301), Instant::now()));
+    assert!(!carried(&engine) && !parked(&engine));
+
+    // Still carried, its answer played nothing: back as parked, and its drop
+    // after changes nothing.
+    let engine = fresh();
+    let shared = engine.shared.clone();
+    let carrying = Carrying::new(&shared, 9302, 1, ask(9301), Instant::now());
+    carrying.put_back("its answer played nothing");
+    drop(carrying);
+    assert!(parked(&engine) && !carried(&engine));
+
+    // A look parked since stays; the carried one is let go.
+    let engine = fresh();
+    let shared = engine.shared.clone();
+    let carrying = Carrying::new(&shared, 9302, 1, ask(9301), Instant::now());
+    *engine.shared.look_parked.lock().unwrap() = Some((ask(9303), Instant::now()));
+    carrying.put_back("its answer played nothing");
+    drop(carrying);
+    assert_eq!(
+        engine
+            .shared
+            .look_parked
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|(ask, _)| ask.request),
+        Some(9303)
+    );
+    assert!(!carried(&engine));
+
+    // The coordinator letting a look go that no line carries yet: the route's
+    // parked ask of it goes too, and its tell with the line.
+    let mut engine = fresh();
+    *engine.shared.look_parked.lock().unwrap() = Some((ask(9301), Instant::now()));
+    *engine.shared.look_held.lock().unwrap() = Some((9302, 9301, 77));
+    engine.submit(ProviderInput::LookLetGo {
+        request: 9302,
+        privacy_generation: 1,
+        look: 9301,
+    });
+    assert!(!parked(&engine));
+    assert!(engine.shared.look_held.lock().unwrap().is_none());
+    // Another look's let-go leaves this one alone.
+    *engine.shared.look_parked.lock().unwrap() = Some((ask(9301), Instant::now()));
+    engine.submit(ProviderInput::LookLetGo {
+        request: 9302,
+        privacy_generation: 1,
+        look: 9999,
+    });
+    assert!(parked(&engine));
+}
+
+/// The re-review's P2 on #9756: a stop said over a parked look ("Stop,
+/// forget it.") ends the look and never sends its still: the model is asked
+/// the words alone, and the coordinator is told the look ended
+/// (`LookCarried`), so it never goes on after the stop.
+#[tokio::test]
+async fn a_stop_over_a_parked_look_ends_it_and_never_sends_its_still() {
+    const LINE: &str = "Stop, forget it.";
+    let (mut engine, script) =
+        parked_by_a_wordless_line(vec![vec![Ok(ChatEvent::Done)]], LINE).await;
+    engine.submit(start(9213));
+    engine.submit(held(9213, 9211, 77));
+    engine.submit(audio(9213, 1));
+    engine.submit(end(9213));
+    let (carried, _, _) = carried_and_first_audio(&mut engine, 9213).await;
+    assert_eq!(carried, Some((9213, 1, 9211)));
+    assert!(!the_line_saw_a_picture(&script));
+    assert!(engine.shared.look_parked.lock().unwrap().is_none());
+    assert!(engine.shared.look_carrying.lock().unwrap().is_none());
+}
+
+/// The re-review's P3 on #9756: a carried look its line did not answer is
+/// back as parked before the line's end is told (`TurnComplete`), so the
+/// coordinator finds it there when it sends the look on.
+#[tokio::test]
+async fn a_carried_look_is_back_before_its_line_is_told_over() {
+    let (mut engine, _) =
+        parked_by_a_wordless_line(vec![vec![Ok(ChatEvent::Done)]], "Three screen. One screen.")
+            .await;
+    engine.submit(start(9213));
+    engine.submit(held(9213, 9211, 77));
+    engine.submit(audio(9213, 1));
+    engine.submit(end(9213));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("the turn ends");
+        if let ProviderOutput::TurnComplete { request: 9213, .. } = event {
+            assert!(engine.shared.look_parked.lock().unwrap().is_some());
+            break;
+        }
+    }
+}
+
 /// [`carry_parked_look`]'s rules (`LAMP_LOOK_CARRIES_STILL`): off, nothing
 /// is carried; a newer look asked wins; and a look not told held with this
 /// line, of another session, past [`PARKED_ASK_KEPT`], with another still

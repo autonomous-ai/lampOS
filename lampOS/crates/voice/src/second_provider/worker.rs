@@ -302,6 +302,11 @@ impl Gate {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,

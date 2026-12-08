@@ -543,6 +543,11 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -665,6 +670,7 @@ impl FixtureProvider {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::LookHeld { .. }
+            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. }
             | ProviderInput::WokenByName { .. } => {}

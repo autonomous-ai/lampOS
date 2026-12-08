@@ -8284,17 +8284,30 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   notes (with `LAMP_LOOK_TOLD`, what they asked and told) and `CARRY_NOTE`
   naming the line, which tells the model to do only what the line asks if
   it says to stop or asks for something else, and otherwise to answer what
-  it was asked from what it sees. The look ends there only once the line
-  answers it: at the answer's first audio, or at its end when the line is
-  a stop, the coordinator is told (`LookCarried`, before that audio), and
-  the look is said carried (`look_carried`) and never goes on after the
-  line. An answer that plays nothing (a silent decline, a failure), or a
-  still the chat refuses, puts the look back as parked, so it goes on as
-  `LAMP_LOOK_OUTLASTS_WORDLESS` alone would. A carry of a look the
-  coordinator no longer holds, or from a line not in hand, changes nothing
-  and is said (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12
-  such answers were right against 0 of 12, and "never mind…" and "Stop,
-  forget it." were heeded 3 times of 4 each. `LAMP_SECOND_SKILL_LOOK`
+  it was asked from what it sees. A line that is a stop (`says_stop`,
+  "Stop, forget it.") carries no still: the look the coordinator holds is
+  ended with it and the model is asked the words alone
+  (`stop_parked_look`). The look ends there only once the line answers
+  it: at the answer's first audio, or at its end when the line is a stop,
+  the coordinator is told (`LookCarried`, before that audio), and the look
+  is said carried (`look_carried`) and never goes on after the line. An
+  answer that plays nothing (a silent decline, a failure), or a still the
+  chat refuses, puts the look back as parked before the line's end is told
+  (`TurnComplete`), so it goes on as `LAMP_LOOK_OUTLASTS_WORDLESS` alone
+  would. The look a line carries is held where a mute or a privacy close
+  (`privacy`), the line stopped or retired, or its task gone reach it
+  (`Shared::look_carrying`): each lets it go, its asking exchange kept as
+  it stands, and nothing puts it back as parked after, so no later look
+  turn takes it. When the coordinator drops a look it told held with a
+  line before that line answered it (the lines that parked it did not end
+  in time, one of them played, a newer look, a push), it tells the route
+  (`LookLetGo`, `look_let_go_told`), which carries it no more and lets go
+  its own parked ask of it. A carry of a look the coordinator no longer
+  holds, or from a line not in hand, changes nothing and is said
+  (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12 such answers
+  were right against 0 of 12, and "never mind…" and "Stop, forget it." were
+  heeded 3 times of 4 each, both with the still sent; a stop now sends
+  none. `LAMP_SECOND_SKILL_LOOK`
   works only with a full look; without one it says so at the start and
   does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",

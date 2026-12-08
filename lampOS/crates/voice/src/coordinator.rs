@@ -5214,6 +5214,7 @@ fn flush_provider_input_with(
             | ProviderInput::Onboarding { request, .. }
             | ProviderInput::TurnOpened { request, .. }
             | ProviderInput::LookHeld { request, .. }
+            | ProviderInput::LookLetGo { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::WokenByName { request, .. }
@@ -7934,6 +7935,9 @@ fn conversation_with_gate_inner(
     // A look parked by a newer line that began before it went
     // (`LAMP_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
     let mut look_parked: Option<ParkedLook> = None;
+    // The line told the look held as it began (`LookHeld`), and that look:
+    // dropped before the line answers it, the route is told (`LookLetGo`).
+    let mut look_held_told: Option<(u64, u64)> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -9236,6 +9240,14 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"look_dropped","turn":turn,"by":"tool","why":crate::search_pushed::WHY,"at_us":clock}),
                 )?;
+                tell_look_let_go(
+                    &mut look_held_told,
+                    turn,
+                    &mut provider_queue,
+                    snapshot.microphone_generation(),
+                    trace,
+                    clock,
+                )?;
             }
             body_pushed = its_turn;
             record(
@@ -9401,6 +9413,9 @@ fn conversation_with_gate_inner(
                 submission_draining = admission.draining();
                 look_wanted = None;
                 look_parked = None;
+                // The route lets go a look it carries by the stop or the
+                // mute itself (`stop_through`, `privacy`): nothing to tell.
+                look_held_told = None;
                 answer_opening = None;
                 second_look = crate::second_look::SecondLook::default()
                     .with_the_note(crate::called::on())
@@ -10376,6 +10391,7 @@ fn conversation_with_gate_inner(
                         if look_held.is_some_and(|(turn, _, _)| turn == carried) {
                             look_held = None;
                         }
+                        look_held_told.take_if(|(_, look)| *look == carried);
                         record(
                             trace,
                             json!({"kind":"look_carried","turn":carried,"by_turn":request,"at_us":monotonic_us()}),
@@ -12479,6 +12495,7 @@ fn conversation_with_gate_inner(
                                 look: held,
                                 still,
                             });
+                            look_held_told = Some((request, held));
                             record(
                                 trace,
                                 json!({"kind":"look_held_told","turn":held,"by_turn":request,"at_us":at_us}),
@@ -14036,6 +14053,14 @@ fn conversation_with_gate_inner(
                             trace,
                             json!({"kind":"look_dropped","turn":turn,"by":"parked","why":PARKED_LOOK_OVERTAKEN,"at_us":clock}),
                         )?;
+                        tell_look_let_go(
+                            &mut look_held_told,
+                            turn,
+                            &mut provider_queue,
+                            snapshot.microphone_generation(),
+                            trace,
+                            clock,
+                        )?;
                     }
                 }
                 Parked::Dropped(why) => {
@@ -14044,6 +14069,17 @@ fn conversation_with_gate_inner(
                     record(
                         trace,
                         json!({"kind":"look_dropped","turn":turn,"by":"parked","why":why,"at_us":clock}),
+                    )?;
+                    // Told held with a line that has not answered it yet
+                    // ("did not end in time" after `LookHeld`): the route
+                    // carries it no more (the re-review's P3 on #9756).
+                    tell_look_let_go(
+                        &mut look_held_told,
+                        turn,
+                        &mut provider_queue,
+                        snapshot.microphone_generation(),
+                        trace,
+                        clock,
                     )?;
                 }
             }
@@ -18186,6 +18222,32 @@ impl ParkedLook {
 /// Why a parked look that would go on is dropped: a newer look was asked
 /// while it was parked, and that one goes ([`ParkedLook`]).
 pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
+
+/// A look `turn` the coordinator dropped: when it was told held with a line
+/// (`LookHeld`, `told`), the route is told it is let go (`LookLetGo`), so
+/// that line never carries it after (the re-review's P3 on #9756), and it is
+/// said (`look_let_go_told`).
+fn tell_look_let_go(
+    told: &mut Option<(u64, u64)>,
+    turn: u64,
+    queue: &mut VecDeque<ProviderInput>,
+    privacy_generation: u64,
+    trace: &mut SessionState,
+    at_us: u64,
+) -> Result<()> {
+    let Some((line, look)) = told.take_if(|(_, look)| *look == turn) else {
+        return Ok(());
+    };
+    queue.push_back(ProviderInput::LookLetGo {
+        request: line,
+        privacy_generation,
+        look,
+    });
+    record(
+        trace,
+        json!({"kind":"look_let_go_told","turn":look,"by_turn":line,"at_us":at_us}),
+    )
+}
 
 /// The look held as a line begins, for `LAMP_LOOK_CARRIES_STILL` (`carries`):
 /// the one parked, or else the one about to go, and the id its still was

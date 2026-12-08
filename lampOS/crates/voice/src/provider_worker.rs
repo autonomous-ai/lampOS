@@ -954,6 +954,18 @@ pub enum ProviderInput {
         look: u64,
         still: u64,
     },
+    /// The look told held with the line `request` (`LookHeld`) let go by the
+    /// coordinator before that line answered it: the lines that parked it
+    /// did not end in time, one of them played, a newer look was asked, or a
+    /// push. The route carries it no more, lets go one it carries now, never
+    /// putting it back, and lets go its own parked ask of it
+    /// (`LAMP_LOOK_CARRIES_STILL`, the re-review's P3 on #9756). The Live
+    /// worker takes nothing from it.
+    LookLetGo {
+        request: u64,
+        privacy_generation: u64,
+        look: u64,
+    },
     WalkUnderWay {
         request: u64,
         privacy_generation: u64,
@@ -1064,6 +1076,7 @@ impl ProviderInput {
             | Self::Onboarding { request, .. }
             | Self::TurnOpened { request, .. }
             | Self::LookHeld { request, .. }
+            | Self::LookLetGo { request, .. }
             | Self::WalkUnderWay { request, .. }
             | Self::LongMakeHeard { request, .. }
             | Self::WokenByName { request, .. }
@@ -1110,6 +1123,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::LookHeld {
+                privacy_generation, ..
+            }
+            | Self::LookLetGo {
                 privacy_generation, ..
             }
             | Self::WalkUnderWay {
@@ -6972,6 +6988,7 @@ impl InputHandoff {
             ProviderInput::WalkUnderWay { .. } => {}
             // The second route's (`LAMP_LOOK_CARRIES_STILL`).
             ProviderInput::LookHeld { .. } => {}
+            ProviderInput::LookLetGo { .. } => {}
             // The second route retains the original onboarding make binding.
             ProviderInput::LongMakeHeard { .. } => {}
             // Onboarding's sentence (#1803): from now its words and the

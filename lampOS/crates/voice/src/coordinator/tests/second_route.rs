@@ -487,7 +487,12 @@ fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
     let mine: Vec<_> = inputs
         .iter()
         .filter(|input| request_of(input) == request)
-        .filter(|input| !matches!(input, ProviderInput::LookHeld { .. }))
+        .filter(|input| {
+            !matches!(
+                input,
+                ProviderInput::LookHeld { .. } | ProviderInput::LookLetGo { .. }
+            )
+        })
         .collect();
     assert!(
         matches!(mine.first(), Some(ProviderInput::Start { .. })),
@@ -521,6 +526,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::LookHeld { request, .. }
+        | ProviderInput::LookLetGo { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::WokenByName { request, .. }
@@ -8687,6 +8693,16 @@ fn a_note_that_needs_the_model_ends_a_refusal_only_once_answered() {
 /// as `second_line`, with `LAMP_LOOK_OUTLASTS_WORDLESS` on or off; a push
 /// on the body from `push` on, if given, with the search's note on.
 fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
+    parked_look_with(outlasts, second_line, push, |_| {})
+}
+
+/// [`parked_look`], its script changed by `change` before the run.
+fn parked_look_with(
+    outlasts: bool,
+    second_line: Live,
+    push: Option<When>,
+    change: impl FnOnce(&mut Script),
+) -> Run {
     let root = PathBuf::from(format!("/tmp/lv-park-loop-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -8714,7 +8730,7 @@ fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
     TEST_EYES_ANSWER.set(true);
     TEST_LOOK_NOTE.set(push.is_some());
     TEST_LOOK_OUTLASTS.set(outlasts);
-    let run = run(Script {
+    let mut script = Script {
         only: true,
         second: false,
         second_looks: true,
@@ -8730,7 +8746,9 @@ fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
         mute_at_frame: Some(1_100),
         written: Written::Said(6),
         ..Script::question(Live::Answer(60))
-    });
+    };
+    change(&mut script);
+    let run = run(script);
     TEST_LOOK_OUTLASTS.set(false);
     TEST_LOOK_NOTE.set(false);
     TEST_EYES_ANSWER.set(false);
@@ -8900,6 +8918,78 @@ fn a_look_carried_by_a_line_never_goes_on_after_it() {
             !carries,
             "{label}"
         );
+    }
+}
+
+/// The re-review's P3 on #9756, through the coordinator's loop with
+/// `LAMP_LOOK_CARRIES_STILL` on. A look told held with the line over "Let me
+/// look." (`look_held_told`) that the coordinator drops before that line
+/// answers it is told the route let go (`LookLetGo`, `look_let_go_told`):
+/// the line outlasting the park ("did not end in time") and a push. A mute
+/// or a hand Stop over the line cancels it in the loop: the look is never
+/// resumed after, no look turn goes, and a carry the line still tells is
+/// said unheld; the route lets the carried look go by the stop or the mute
+/// itself (`stop_through`, `privacy`).
+#[test]
+fn a_look_the_coordinator_drops_is_let_go_by_the_route_too() {
+    let _one = super::pilot_faults::one_session();
+    TEST_LOOK_CARRIES.set(true);
+    // The line over "Let me look." lasts 17 s: the park is dropped at 15 s.
+    let timed_out = parked_look_with(true, Live::Unclear, None, |script| {
+        script.speak_again_bursts = Some((1, 1, 1_700));
+        script.mute_at_frame = Some(2_600);
+        script.limit = Duration::from_secs(60);
+    });
+    // Pushed 300 ms into that line.
+    let pushed = parked_look(true, Live::Unclear, Some(When::SpokeAgain(30)));
+    // Muted 7 s in, during a 9-s line over it, and a hand Stop 300 ms into
+    // the line; either line would carry the look.
+    let muted = parked_look_with(true, Live::Carried(1), None, |script| {
+        script.speak_again_bursts = Some((1, 1, 900));
+        script.mute_at_frame = Some(700);
+    });
+    let stopped = parked_look_with(true, Live::Carried(1), None, |script| {
+        script.speak_again_bursts = Some((1, 1, 200));
+        script.murmur = Some(When::SpokeAgain(25));
+        script.hand_stop = Some(5);
+    });
+    TEST_LOOK_CARRIES.set(false);
+
+    for (label, run, why) in [
+        (
+            "timed out",
+            &timed_out,
+            json!("the lines that parked it did not end in time"),
+        ),
+        ("pushed", &pushed, json!(crate::search_pushed::WHY)),
+    ] {
+        let label = format!("{label}\n{}", run.summary());
+        run.assert_clean();
+        let told = run.events("look_held_told");
+        assert!(!told.is_empty(), "{label}");
+        let dropped = looks_dropped(run);
+        assert_eq!(dropped.len(), 1, "{label}");
+        assert_eq!((&dropped[0].0, &dropped[0].2), (&json!(1), &why), "{label}");
+        let let_go = run.events("look_let_go_told");
+        assert_eq!(let_go.len(), 1, "{label}");
+        assert_eq!(let_go[0]["turn"], 1, "{label}");
+        assert_eq!(
+            let_go[0]["by_turn"],
+            told.last().unwrap()["by_turn"],
+            "{label}"
+        );
+        assert!(run.events("look_resumed").is_empty(), "{label}");
+        assert!(look_turns(run).is_empty(), "{label}");
+    }
+
+    for (label, run) in [("muted", &muted), ("stopped", &stopped)] {
+        let label = format!("{label}\n{}", run.summary());
+        assert!(!run.events("look_parked").is_empty(), "{label}");
+        assert!(!run.events("look_held_told").is_empty(), "{label}");
+        assert!(run.events("look_carried").is_empty(), "{label}");
+        assert!(run.events("look_resumed").is_empty(), "{label}");
+        assert!(look_turns(run).is_empty(), "{label}");
+        assert!(run.events("look_full_still").is_empty(), "{label}");
     }
 }
 

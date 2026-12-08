@@ -2845,6 +2845,12 @@ struct Shared {
     /// turn and its still's ask id. Only that look, with that still, may go
     /// with that line ([`carry_parked_look`]).
     look_held: Mutex<Option<(u64, u64, u64)>>,
+    /// The parked look a spoken line carries now ([`Carrying`]): out of
+    /// [`Shared::look_parked`] until the line answers it, put back or let
+    /// go. Here, not in the line's task, so a mute or privacy close, a stop,
+    /// a retire or the coordinator letting it go reach it too (the
+    /// re-review's P2 on #9756).
+    look_carrying: Mutex<Option<CarriedLook>>,
     /// How many times [`Shared::look_note`] has been set: a note's mark.
     look_note_set: AtomicU64,
     /// The mark of the note kept with the parked look, 0 for none: letting
@@ -5062,6 +5068,37 @@ struct Written {
 impl Shared {
     /// The note for a parked look's picture, let go with it: only the note
     /// kept when it was parked, never one a newer look set since.
+    /// The look a line carries, when `which` holds for it, let go (`why`),
+    /// never put back as parked: its note goes, and its asking exchange no
+    /// longer waits for the look's words and is kept at once, as it stands
+    /// (Twelve's P2 on #8019). For a mute or privacy close, a stop, a
+    /// retire, the coordinator letting it go, or its line's task gone (the
+    /// re-review's P2 on #9756). True when one was let go.
+    fn let_go_carried(&self, which: impl Fn(&CarriedLook) -> bool, why: &str) -> bool {
+        let Some(carried) = self
+            .look_carrying
+            .lock()
+            .ok()
+            .and_then(|mut carrying| carrying.take_if(|carried| which(carried)))
+        else {
+            return false;
+        };
+        eprintln!(
+            "lamp-voice second: request {}: the look parked from request {} it carried is let go: {why} (LAMP_LOOK_CARRIES_STILL)",
+            carried.line, carried.ask.request
+        );
+        self.let_go_parked_note();
+        let waited = crate::thread::THREAD.lock().is_ok_and(|mut thread| {
+            let waited = thread.waits_for_look(carried.ask.request);
+            thread.look_let_go(carried.ask.request);
+            waited
+        });
+        if waited {
+            crate::remember::finished(carried.ask.request);
+        }
+        true
+    }
+
     fn let_go_parked_note(&self) {
         let kept = self.look_parked_note.swap(0, Ordering::SeqCst);
         if kept != 0
@@ -6127,6 +6164,7 @@ impl Engine {
                 look_outlasts: false,
                 carry_still: None,
                 look_held: Mutex::new(None),
+                look_carrying: Mutex::new(None),
                 look_note_set: AtomicU64::new(0),
                 look_parked_note: AtomicU64::new(0),
                 look_told: false,
@@ -6415,6 +6453,12 @@ impl Engine {
     /// (`why`): its asking exchange no longer waits for the look's words and
     /// is kept at once, as it stands (Twelve's P2 on #8019).
     fn let_go_look(&self, through: u64, why: &str) {
+        // One a line carries now goes too, never put back (the re-review's
+        // P2 on #9756).
+        self.shared.let_go_carried(
+            |carried| carried.line <= through || carried.ask.request <= through,
+            why,
+        );
         if let Some((parked, _)) = self
             .shared
             .look_parked
@@ -9903,6 +9947,36 @@ impl Engine {
                     *held = Some((request, look, still));
                 }
             }
+            // The coordinator let that look go before the line answered it
+            // (its parked lines did not end in time, one of them played, a
+            // newer look, a push): it is carried no more, and the route's
+            // own parked ask of it goes too, so no later look turn takes it
+            // (the re-review's P3 on #9756).
+            ProviderInput::LookLetGo { request, look, .. } => {
+                if let Ok(mut held) = self.shared.look_held.lock() {
+                    held.take_if(|(line, of, _)| *line == request && *of == look);
+                }
+                self.shared.let_go_carried(
+                    |carried| carried.line == request && carried.ask.request == look,
+                    "the coordinator let it go",
+                );
+                if let Some((ask, _)) = self
+                    .shared
+                    .look_parked
+                    .lock()
+                    .ok()
+                    .and_then(|mut parked| parked.take_if(|(ask, _)| ask.request == look))
+                {
+                    eprintln!(
+                        "lamp-voice second: request {}: its parked look was let go: the coordinator let it go (LAMP_LOOK_CARRIES_STILL)",
+                        ask.request
+                    );
+                    self.let_go_parked_note();
+                    if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                        thread.look_let_go(ask.request);
+                    }
+                }
+            }
             // The walk under way or not (#5931): this process's own, read
             // as the model's words are said ([`crate::onboarding::model_words`]).
             ProviderInput::WalkUnderWay {
@@ -10406,6 +10480,12 @@ impl Engine {
             *proof = None;
         }
         self.cut_short(self.retired_through);
+        // A look a retired line carried goes, never put back (the
+        // re-review's P2 on #9756).
+        self.shared.let_go_carried(
+            |carried| carried.line <= self.retired_through,
+            "its line was retired",
+        );
         if self
             .turn
             .as_ref()
@@ -10452,6 +10532,10 @@ impl Engine {
         }
         self.let_go_cut("a stop came after it");
         self.let_go_holding_line(through);
+        // A look a stopped line carried goes, never put back (the
+        // re-review's P2 on #9756).
+        self.shared
+            .let_go_carried(|carried| carried.line <= through, "its line was stopped");
         // A look asked is not dropped here: an authority with no owner
         // also comes as the asking turn ends ("Let me look." said), before
         // the look's picture comes with the next request (lamp-06c1, ROW on
@@ -17497,6 +17581,43 @@ fn carry_parked_look(
     Some((jpeg, ask, since))
 }
 
+/// A stop said over a parked look (`LAMP_LOOK_CARRIES_STILL`,
+/// [`says_stop`]): the look the coordinator still held as this line began,
+/// taken out of [`Shared::look_parked`] with no still read or sent, so the
+/// stop ends it and the model never sees it (the re-review's P2 on #9756:
+/// "Stop, forget it." with the still was heeded 3 of 4 in the replay).
+/// `None` where [`carry_parked_look`] would give none, whatever the scopes:
+/// ending a look keeps nothing.
+fn stop_parked_look(
+    shared: &Shared,
+    request: u64,
+    session: u64,
+) -> Option<(crate::look_told::LookAsk, Instant)> {
+    shared.carry_still.as_ref()?;
+    if shared.look_asked.lock().ok()?.is_some() {
+        return None;
+    }
+    let (_, look, _) = shared
+        .look_held
+        .lock()
+        .ok()?
+        .filter(|(line, _, _)| *line == request)?;
+    let mut parked = shared.look_parked.lock().ok()?;
+    let (ask, since) = parked.as_ref()?;
+    if ask.session != session || ask.request != look || since.elapsed() > PARKED_ASK_KEPT {
+        return None;
+    }
+    let found = parked.take()?;
+    drop(parked);
+    if let Ok(mut held) = shared.look_held.lock() {
+        held.take();
+    }
+    eprintln!(
+        "lamp-voice second: request {request}: the look parked from request {look} ends with this stop, its still not sent (LAMP_LOOK_CARRIES_STILL)"
+    );
+    Some(found)
+}
+
 /// Whether a carried look's answer, kept in the line's `scope`, is kept
 /// where the look's own turn would keep it (`Engine::look_turn`): with no
 /// memory scope, as before; a room's ask only in the room's; an asker's
@@ -17553,29 +17674,73 @@ fn carry_keeps_scope(
     }
 }
 
+/// A parked look a spoken line carries ([`Shared::look_carrying`]): the
+/// line, the look's ask, and when it was parked.
+struct CarriedLook {
+    line: u64,
+    ask: crate::look_told::LookAsk,
+    since: Instant,
+}
+
 /// A parked look carried by a spoken line (`LAMP_LOOK_CARRIES_STILL`),
-/// held while the line's answer shows whether it answered it: at the
-/// answer's first audio, or at its end when the line was a stop
-/// ([`says_stop`]), the look ends there ([`Carrying::ended`]). Otherwise,
-/// when the answer plays nothing (a silent decline, a failure, a still the
-/// chat refused), it is put back as parked ([`Carrying::put_back`], also on
-/// drop), so the coordinator may still send it, as
-/// `LAMP_LOOK_OUTLASTS_WORDLESS` alone does (the review's P2 on #9756).
+/// held in [`Shared::look_carrying`] while the line's answer shows whether
+/// it answered it: at the answer's first audio, or at its end when the line
+/// was a stop ([`says_stop`]), the look ends there ([`Carrying::ended`]).
+/// When the answer plays nothing (a silent decline, a failure, a still the
+/// chat refused), it is put back as parked before the turn's end is told
+/// ([`Carrying::put_back`]), so the coordinator may still send it, as
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` alone does (the review's P2 on #9756). A
+/// mute or privacy close, a stop, a retire or the coordinator letting it go
+/// take it out first ([`Shared::let_go_carried`]); its task gone or aborted
+/// lets it go on drop, never putting it back (the re-review's P2 on #9756).
 struct Carrying<'a> {
     shared: &'a Shared,
     request: u64,
     session: u64,
-    held: Mutex<Option<(crate::look_told::LookAsk, Instant)>>,
 }
 
-impl Carrying<'_> {
+impl<'a> Carrying<'a> {
+    /// The line `request` in `session` carries `ask`, parked `since`. One
+    /// another line still carried is let go first.
+    fn new(
+        shared: &'a Shared,
+        request: u64,
+        session: u64,
+        ask: crate::look_told::LookAsk,
+        since: Instant,
+    ) -> Self {
+        shared.let_go_carried(|_| true, "a newer line carries a look");
+        if let Ok(mut carrying) = shared.look_carrying.lock() {
+            *carrying = Some(CarriedLook {
+                line: request,
+                ask,
+                since,
+            });
+        }
+        Self {
+            shared,
+            request,
+            session,
+        }
+    }
+
+    /// The look this line still carries, taken out.
+    fn take(&self) -> Option<(crate::look_told::LookAsk, Instant)> {
+        self.shared
+            .look_carrying
+            .lock()
+            .ok()?
+            .take_if(|carried| carried.line == self.request)
+            .map(|carried| (carried.ask, carried.since))
+    }
+
     /// The look ends with this line: the coordinator is told
     /// (`LookCarried`), before the answer's first audio, so it never sends
     /// the look after the line; its note is let go and its asking exchange
-    /// kept as it stands, as a look let go is. False when the coordinator is
-    /// gone.
+    /// kept as it stands, as a look let go is. Nothing when it was let go
+    /// already. False when the coordinator is gone.
     async fn ended(&self) -> bool {
-        let Some((ask, _)) = self.held.lock().ok().and_then(|mut held| held.take()) else {
+        let Some((ask, _)) = self.take() else {
             return true;
         };
         self.shared.let_go_parked_note();
@@ -17601,33 +17766,42 @@ impl Carrying<'_> {
     }
 
     /// The line did not answer it (`why`): put back as parked, as it was,
-    /// unless another look has been parked since (then it is let go).
+    /// unless another look has been parked since (then it is let go, its
+    /// exchange kept as it stands). Nothing when it is no longer carried: a
+    /// mute or privacy close, a stop, a retire or the coordinator let it go
+    /// first ([`Shared::let_go_carried`]), and nothing puts it back then.
     fn put_back(&self, why: &str) {
-        let Some((ask, since)) = self.held.lock().ok().and_then(|mut held| held.take()) else {
-            return;
-        };
-        eprintln!(
-            "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
-            self.request, ask.request
-        );
         let back = self.shared.look_parked.lock().is_ok_and(|mut parked| {
-            parked.is_none() && {
-                *parked = Some((ask.clone(), since));
-                true
-            }
+            parked.is_none()
+                && self
+                    .take()
+                    .map(|(ask, since)| {
+                        eprintln!(
+                            "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
+                            self.request, ask.request
+                        );
+                        *parked = Some((ask, since));
+                    })
+                    .is_some()
         });
         if !back {
-            self.shared.let_go_parked_note();
-            if let Ok(mut thread) = crate::thread::THREAD.lock() {
-                thread.look_let_go(ask.request);
-            }
+            self.shared.let_go_carried(
+                |carried| carried.line == self.request,
+                "another look was parked since",
+            );
         }
     }
 }
 
 impl Drop for Carrying<'_> {
+    /// Its line's task ended before the look was answered or put back (the
+    /// engine gone, the line retired or stopped, its task aborted): let go,
+    /// never put back.
     fn drop(&mut self) {
-        self.put_back("its answer played nothing");
+        self.shared.let_go_carried(
+            |carried| carried.line == self.request,
+            "its line ended before it answered it",
+        );
     }
 }
 
@@ -21864,10 +22038,19 @@ async fn answer(
     // words for after the line (`LAMP_LOOK_CARRIES_STILL`,
     // [`carry_parked_look`]), before the app's photo, as a look's picture
     // goes before it.
+    // A stop said over a parked look ends it with no still sent
+    // ([`stop_parked_look`]); any other line may carry it.
+    let stop_line = heard && says_stop(&said);
     let found = match (&picture, &spoken) {
-        (None, Some(turn)) if heard => {
+        (None, Some(turn)) if heard && !stop_line => {
             carry_parked_look(shared, request, turn.session, scope.as_ref())
                 .map(|found| (found, turn.session))
+        }
+        _ => None,
+    };
+    let stopped = match (&picture, &spoken) {
+        (None, Some(turn)) if stop_line => {
+            stop_parked_look(shared, request, turn.session).map(|found| (found, turn.session))
         }
         _ => None,
     };
@@ -21877,12 +22060,7 @@ async fn answer(
         (Some(jpeg), _) => (Some(jpeg), false, None, None),
         (None, Some(((jpeg, ask, since), session))) => {
             let note = carry_note(&said, shared.look_told.then_some(&ask.args));
-            let carrying = Carrying {
-                shared,
-                request,
-                session,
-                held: Mutex::new(Some((ask, since))),
-            };
+            let carrying = Carrying::new(shared, request, session, ask, since);
             (Some(jpeg), false, Some(note), Some(carrying))
         }
         (None, None) if heard => {
@@ -21893,9 +22071,12 @@ async fn answer(
         }
         (None, None) => (None, false, None, None),
     };
-    // A carried look's line that is a stop ends the look even when its
-    // answer plays nothing (a stop heeded, `says_stop`).
-    let carried_stop = carrying.is_some() && says_stop(&said);
+    let carrying = carrying.or_else(|| {
+        stopped.map(|((ask, since), session)| Carrying::new(shared, request, session, ask, since))
+    });
+    // A stop said over a parked look ends it even when its answer plays
+    // nothing (a stop heeded).
+    let carried_stop = stop_line && carrying.is_some();
     // Whether the line names the lamp, known without the model: the name
     // in its words, its name detector's note, or a wake by name before it
     // (#7346: after the first usage-limit line, only such a line hears it).
@@ -27604,9 +27785,9 @@ async fn answer(
         wrote
     };
     let ended = tokio::try_join!(writing, saying);
-    // A stop said with a carried look, its answer silent: the look ends with
-    // it. Any other line that played nothing puts it back as its
-    // [`Carrying`] is dropped.
+    // A stop said over a parked look, its answer silent: the look ends with
+    // it. Any other line that played nothing puts it back before its turn's
+    // end is told (below).
     if carried_stop && let Some(carrying) = carrying.as_ref() {
         let _ = carrying.ended().await;
     }
@@ -27858,6 +28039,12 @@ async fn answer(
         },
         Err(Stop::Gone) => return,
     };
+    // A carried look the line did not answer goes back as parked before the
+    // turn's end is told, so the coordinator finds it there when it sends
+    // the look on (the re-review's P3 on #9756).
+    if let Some(carrying) = carrying.as_ref() {
+        carrying.put_back("its answer played nothing");
+    }
     // Its turn over: nothing of it is carried.
     if let Ok(mut in_flight) = shared.in_flight.lock() {
         in_flight.take_if(|carried| carried.request == request);
