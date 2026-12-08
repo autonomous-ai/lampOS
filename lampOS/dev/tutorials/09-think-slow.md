@@ -40,7 +40,7 @@ Step: <agent progress text>
 Final: <final answer>
 ```
 
-`lm sim` prints three steps, then `Final: Sunny tomorrow, 24 C.`
+`lm sim` prints three steps, then `Final: Here is a stand-in plan, …`
 A shipped lamp sends no steps: you see only `Final:`.
 Add `say=True` to have the lamp say it, at a quiet moment with someone there.
 Ctrl-C or the timeout ends your wait, not the agent's task.

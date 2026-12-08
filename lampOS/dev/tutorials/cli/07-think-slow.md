@@ -32,7 +32,7 @@ working
 step 0: Reading the request
 step 1: Looking it up
 step 2: Writing the answer
-Sunny tomorrow, 24 C.
+Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early.
 ```
 
 A lamp as shipped sends no steps, only states and the answer.
