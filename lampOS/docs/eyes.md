@@ -4124,7 +4124,7 @@ with the known face's id the eyes keep beside the known file
   set, off in the product, scholes-P3, part of #9157).** A window the mesh read on
   every look is judged by whether its lips opened and shut, not by the
   look-to-look score: `yes` when at least two (`LIPS_LEAST_OPEN`) fit looks
-  read `mouth_open` at 0.015 or more (`MESH_SPEAKING_AT`) and the readings
+  read `mouth_open` at 0.015 or more (`LIPS_OPEN_AT`, its own bar, the same value as `MESH_SPEAKING_AT` today) and the readings
   cross at least once between that and 0.008 (`LIPS_SHUT_AT`; a reading
   between the two leaves the side as it was); `no` otherwise; fewer than
   five fit looks (`LEAST_LOOKS`) `unknown` (`few_fit_looks`). A look is fit
