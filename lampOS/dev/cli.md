@@ -180,6 +180,15 @@ played nod
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
 A group's name, such as `lm call skills`, lists the services in it and how to call one.
 
+## `say` · Have the lamp say a sentence
+
+```sh
+lm say 'Time for a short walk.'
+```
+
+The words are said as written (`voice/say`). It prints the lamp's answer, and fails when the lamp
+didn't say them (muted, dropped or refused), saying why.
+
 ## `fast` · Ask the voice model
 
 Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
@@ -373,7 +382,7 @@ more:
 
 | Flag | Adds |
 |---|---|
-| `--allow-actions` | What moves, speaks, lights, deploys, removes, spends a model call or writes: `voice_say`, `body_mood`, `actions_call`, `apps_deploy`, `lamp_publish` and the rest. Each says what it does at the head of its description. |
+| `--allow-actions` | What moves, speaks, lights, deploys, removes, spends a model call or writes: `voice_say`, `body_mood`, `actions_call`, `apps_deploy`, `lamp_publish` and the rest. Each says what it does at the head of its description. A `body_mood` gesture or move the body drops is the tool's error, with the body's reason. |
 | `--allow-private` | What holds people's words, pictures or faces, which your agent would send to its model: topics such as `voice/heard`, `camera/jpeg` and `humans/faces/tracked`, app logs, and reminders. A topic this kit doesn't know, a program's own included, counts as private. Publishing on `privacy/…` or `voice/permission` needs it too. |
 
 `eyes_who`, `schedule_call`, `tasks_call` and `lamp_socket` need both. There is one tool for each

@@ -1248,3 +1248,15 @@ def test_a_call_or_move_that_cannot_be_read_says_what_it_takes(capsys, argv, hin
         code = exit.code
     assert code == 2
     assert hint in capsys.readouterr().err
+
+
+def test_say_asks_the_voice_for_the_words_and_fails_when_they_were_not_said(bridge, capsys):
+    heard = []
+    outcome = {"outcome": "spoken"}
+    bridge.add_service("voice/say", lambda request: heard.append(request) or dict(outcome))
+    at = f"127.0.0.1:{bridge.port}"
+    assert cli.main(["say", "Time", "for a walk", "--lamp", at]) == 0
+    assert heard == [{"text": "Time for a walk"}]
+    outcome["outcome"] = "muted"
+    assert cli.main(["say", "Hi", "--lamp", at]) == 1
+    assert "the lamp didn't say it: muted" in capsys.readouterr().err

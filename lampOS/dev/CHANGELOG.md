@@ -34,6 +34,8 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 - `lm sim` writes what the lamp does, takes `light/command`, is at rest for `lm doctor`, and refuses a
   `body/mood` or `body/gaze` the body would drop.
 - `lm app check` of a folder names `app.json`, not `lamp-skill.json`.
+- `lm say 'words'`.
+- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
 - `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
 
 ## 0.1.59 · not released yet
