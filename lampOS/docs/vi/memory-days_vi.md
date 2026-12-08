@@ -2433,13 +2433,14 @@ phòng. Lưới
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
-Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt) cùng công tắc trên,
+Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt; bật trong
+`lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó) cùng công tắc trên,
 một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
 khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ: đèn là căn phòng
 riêng với chủ của nó (Leo 9/11). Không bao giờ là dòng của lần tìm của căn
 phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`: khóa hay
 token, mật khẩu, mã PIN, số thẻ, số tài khoản, hay từ tám chữ số trở lên). Với
-`LAMP_MEMORY_TOLD_RANKED=on`, một dòng lần tìm đã xếp hạng được kể dù không
+`LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
 chung chữ nào với câu hỏi. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
