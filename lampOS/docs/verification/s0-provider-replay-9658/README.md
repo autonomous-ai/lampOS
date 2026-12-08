@@ -109,3 +109,40 @@ python3.12 -I end_readiness.py repeated.jsonl
 ```
 
 A second offline decode verified all 44 PCM hashes, reproduced all 44 full transcripts and gave the same offer counts, match counts, and packet percentiles for both voices.
+
+## How much can a faster chat route change?
+
+On the 13 frozen answers accepted by both judges, a host-local chat stream reduced median detector-to-packet time from **2,591 ms to 1,530 or 1,538 ms**, depending on play order. All 22 questions produced exactly the same spoken pieces in both orders as in the earlier replay. The first content from the local model arrived in 69 ms at the median across all 22 requests in each order. The first request after model load took 1,961 ms and is included. These are measurements of the Mac model and a host engine replay. The production lamp uses a different service and prompt.
+
+| Ordinary admission, no early chat | Profiles | Packet p50 / p90, ms | Within 1,500 ms |
+|---|---:|---:|---:|
+| Original s0 timing profile and frozen reply | 22 | 2,498 / 4,015 | 0 |
+| Local chat, ascending play order | 22 | 1,553 / 2,966 | 9 |
+| Local chat, descending play order | 22 | 1,538 / 2,819 | 10 |
+| Original, both judges accepted the frozen answer | 13 | 2,591 / 4,015 | 0 |
+| Local chat, same accepted answers, ascending | 13 | 1,530 / 2,966 | 6 |
+| Local chat, same accepted answers, descending | 13 | 1,538 / 2,926 | 6 |
+
+The real voice engine retained each play's ordinary admission, STT wait, four-word speech release and calibrated synthesis delay. Only the chat timing and token stream were replaced. Each arm issued exactly one chat and zero tools. Both model runs used a single local llama.cpp server, first in ascending play order, then immediately in descending order. The turn at the reversal repeats; it saw an especially warm prefix. The server received the frozen Gemma model, character, synthetic clock and no tools. Previous judges' results apply only to unchanged spoken pieces. The comparison cannot establish parity between Gemma and the production provider.
+
+### Lower bound from the lamp trace
+
+Subtract the entire provider-reported words-to-first-chat-event duration from each observed interval, holding the rest of that same reply fixed. This is a deliberately optimistic test of a faster chat path. The removed time includes dispatch, and the event may be empty or a tool event. The packet and decision stamps come from the trace; the provider's original line-end timestamp remains unknown.
+
+| Start and end | Complete questions | Observed p50 / p90, ms | If that entire interval vanished, p50 / p90, ms | Within 1,500 ms at that limit |
+|---|---:|---:|---:|---:|
+| Detector quiet to answer packet | 18 | 2,444.6 / 4,124.4 | 1,362.6 / 2,860.4 | 12 |
+| Played reference last word to answer packet | 18 | 2,757.7 / 4,478.4 | 1,745.2 / 3,229.4 | 6 |
+| Room sound to room sound | 2 | 2,508.5 / 5,716.5 | 1,426.5 / 4,732.5 | 1 |
+| Room sound to room sound with verified direct opening | 1 | 5,716.5 / 5,716.5 | 4,732.5 / 4,732.5 | 0 |
+
+On the played-reference clock, even this limit leaves **245.2 ms** to remove elsewhere at the median. On play 43, the only verified direct opening, its first chat event preceded its first answer packet by **3,752 ms** on the provider clock. Improving the connection to chat alone cannot address that interval. A successful Wednesday connection-reuse probe should therefore be evaluated alongside its measured reply coverage and another cut before translating it into a Friday acoustic expectation.
+
+The [44 real local streams](chat-clock-streams.jsonl) and [engine packet results](chat-clock-replay.json) retain both orders. To reproduce from this directory, run the first command to regenerate the streams on a Mac with the pinned GGUF, or use the frozen streams directly. Set the two paths shown when running the Rust test from the lampOS crate workspace. The last command reads the frozen engine output and the holder ledger and prints all per-clock bounds. Each group uses nearest-rank percentiles.
+
+```sh
+python3.12 -I capture_chat_clock.py MODEL.gguf > measured-streams.jsonl
+LAMP_S0_TIMELINE=/path/to/s0-prefix.json LAMP_S0_CHAT_CLOCK=/path/to/chat-clock-streams.jsonl \
+  cargo test --locked -p lamp-voice --lib replay_s0_measured_chat_clock -- --ignored --nocapture
+python3.12 -I chat_clock_report.py /path/to/s0-prefix.json
+```

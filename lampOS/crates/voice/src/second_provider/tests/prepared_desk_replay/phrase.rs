@@ -518,3 +518,115 @@ async fn replay_s0_end_interim() {
         }
     }
 }
+
+/// Drive the full generated stream through ordinary admission, preserving each
+/// play's original endpoint, finalization and calibrated synthesis waits.
+#[tokio::test(start_paused = true)]
+#[ignore = "requires the retained s0 ledger and measured local chat streams"]
+async fn replay_s0_measured_chat_clock() {
+    #[derive(Deserialize)]
+    struct Capture {
+        order: String,
+        play: u64,
+        first_after_load: bool,
+        #[serde(flatten)]
+        stream: Stream,
+    }
+    let path = std::env::var("LAMP_S0_TIMELINE").unwrap();
+    let ledger: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let replies = ledger["replies"].as_array().unwrap();
+    let corpus: Corpus = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/first-phrase-9658/streams.json"
+    )))
+    .unwrap();
+    let measured: Vec<serde_json::Value> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/s0-provider-replay-9658/matched-questions.json"
+    )))
+    .unwrap();
+    let captures = std::fs::read_to_string(std::env::var("LAMP_S0_CHAT_CLOCK").unwrap()).unwrap();
+    let mut seen = std::collections::BTreeSet::new();
+    for line in captures.lines() {
+        let capture: Capture = serde_json::from_str(line).unwrap();
+        assert!(seen.insert((capture.order.clone(), capture.play)));
+        let evidence: Vec<_> = replies
+            .iter()
+            .filter(|r| r["play"] == capture.play)
+            .collect();
+        let [reply] = evidence.as_slice() else {
+            panic!("expected unique play")
+        };
+        assert_eq!(reply["cue_status"], "reported_absent");
+        let (stage, _) = joined_profile(reply, false).unwrap();
+        let matched = measured
+            .iter()
+            .find(|r| r["play"] == capture.play && r["arrival_ms"] == 500)
+            .unwrap();
+        let voice_ms = matched["speech_ms"].as_u64().unwrap();
+        let id = format!("s0-{}", capture.play);
+        let case = corpus.requests.iter().find(|c| c.id == id).unwrap();
+        assert_eq!(case.early, case.ask);
+        let first = capture.stream.pieces[0].at_ms;
+        let fresh = Corpus {
+            requests: vec![],
+            streams: BTreeMap::from([(case.ask.clone(), capture.stream)]),
+        };
+        let ordinary = run(stage, case, &corpus, None, 4, voice_ms).await;
+        assert_eq!(serde_json::json!(ordinary.packet_ms), matched["off_ms"]);
+        let floor = run(
+            StageRow {
+                words_to_event: 0,
+                ..stage
+            },
+            case,
+            &corpus,
+            None,
+            4,
+            voice_ms,
+        )
+        .await;
+        assert_eq!(floor.pieces, ordinary.pieces);
+        assert_eq!(
+            floor.packet_ms.unwrap() + stage.words_to_event,
+            ordinary.packet_ms.unwrap()
+        );
+        let local = run(
+            StageRow {
+                words_to_event: first,
+                ..stage
+            },
+            case,
+            &fresh,
+            None,
+            4,
+            voice_ms,
+        )
+        .await;
+        assert_eq!(
+            (ordinary.chats, local.chats, local.early_chats, local.tools),
+            (1, 1, 0, 0)
+        );
+        println!(
+            "CHAT_CLOCK {}",
+            serde_json::json!({
+                "order":capture.order,"play":capture.play,"first_after_load":capture.first_after_load,
+                "historical_words_to_event_ms":stage.words_to_event,"local_first_content_ms":first,
+                "ordinary_packet_ms":ordinary.packet_ms,"zero_wait_packet_ms":floor.packet_ms,
+                "local_packet_ms":local.packet_ms,"same_spoken_pieces":ordinary.pieces==local.pieces,
+                "two_judges_pass_frozen":matched["both_judges_pass"],
+                "complete_question":reply["receipt"]=="complete_question",
+                "reference_to_endpoint_ms":reply["reference_to_endpoint_ms"],"detector_quiet_ms":stage.quiet,
+                "measured_room_ms":reply["total_ms"],"room_qualified":reply["qualified"]
+            })
+        );
+    }
+    let expected: std::collections::BTreeSet<_> = measured
+        .iter()
+        .filter(|r| r["arrival_ms"] == 500 && r["off_ms"].is_number())
+        .flat_map(|r| {
+            ["ascending", "descending"].map(|order| (order.to_owned(), r["play"].as_u64().unwrap()))
+        })
+        .collect();
+    assert_eq!(seen, expected);
+}
