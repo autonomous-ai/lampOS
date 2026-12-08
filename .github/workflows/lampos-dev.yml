@@ -225,3 +225,47 @@ jobs:
           cd "$RUNNER_TEMP/js-install"
           cp "$KIT_ROOT/dev/js/test/types-check.ts" .
           npx -y -p typescript@5 tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --lib es2022,esnext.disposable,esnext.asynciterable types-check.ts
+
+  kit-ros2:
+    name: lampOS kit in ROS 2 Jazzy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the kit and build the one service type
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends python3-venv
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths lampOS/dev/ros2/lamp_ros_msgs --build-base /tmp/ros-build --install-base /opt/lamp_ros --merge-install
+          # A venv that sees ROS's own packages: pip can't replace the system's.
+          python3 -m venv --system-site-packages /opt/kit-venv
+          /opt/kit-venv/bin/pip install ./lampOS/dev/python 'pytest>=8' jsonschema
+          echo /opt/kit-venv/bin >> "$GITHUB_PATH"
+      - name: lm ros2 tests, none skipped
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /opt/lamp_ros/setup.bash
+          # ROS's own pytest plugins don't load in a newer pytest.
+          cd /tmp && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q -p no:cacheprovider "$GITHUB_WORKSPACE/lampOS/dev/python/tests/test_ros2.py" --junitxml=/tmp/ros2.xml
+          ! grep -q '<skipped' /tmp/ros2.xml
+      - name: Every topic and service seen from ROS 2 against lm sim
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /opt/lamp_ros/setup.bash
+          export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+          lm sim --port 8977 > /tmp/sim.log 2>&1 &
+          sleep 3
+          lm ros2 --lamp 127.0.0.1:8977 --publish demo/ros2_check > /tmp/ros2.log 2>&1 &
+          sleep 3
+          (cd lampOS/dev/tests && python3 ros2_coverage.py | tee /tmp/coverage.txt) || { cat /tmp/ros2.log; exit 1; }
+          grep -q '^publish round trip: heard' /tmp/coverage.txt
+          grep -q '^service call apps/list: ok' /tmp/coverage.txt
