@@ -9503,8 +9503,11 @@ local (the lamp's zone), quiet with the slide open, so the pass runs as it
 would have that night, past the voice's three days back. With `--chapters
 --week MONDAY` it then makes that week's chapter as on the first night
 after it (that Monday 03:30 a week on), from the nightly items already
-kept; run the week's days first. One line a look: Days' accepted and
-dropped counts per kind and reasons, or the chapter kept or not, with the
+kept; run the week's days first. With `LAMP_MEMORY_NIGHTLY_SUMMARY=on` in
+its environment, the night then writes the person's nightly summary as the
+live night does (the staged owner's asked as the owner's). One line a
+look: Days' accepted and dropped counts per kind and reasons, the chapter
+or the summary kept or not, with the
 job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
 the day. Days keeps its own clock, so it still refuses a day after today
 or a week not yet over, and what it keeps is dated as now. Without these

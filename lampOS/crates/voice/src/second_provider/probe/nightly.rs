@@ -99,6 +99,11 @@ impl Lamp for Still {
     fn at_lamp(&self) -> Option<String> {
         None
     }
+    // The staged owner's summary is asked as the owner's, as the live
+    // night (`nightly::Told`) asks it.
+    fn owners(&self) -> Vec<String> {
+        crate::person::owner_ids()
+    }
 }
 
 /// Without a nightly memory: the day's input made here, and the model's
@@ -259,6 +264,10 @@ pub fn verdict(run: u32, step: &Step, proposed: Option<[u64; 6]>) -> String {
             "nightly run={run} chapter {}, reasons {reasons}",
             if *kept { "kept" } else { "not kept" }
         ),
+        (Step::Summary { kept, reasons }, _) => format!(
+            "nightly run={run} summary {}, reasons {reasons}",
+            if *kept { "kept" } else { "not kept" }
+        ),
         (step, _) => format!("nightly run={run} ended {step:?}"),
     }
 }
@@ -410,6 +419,10 @@ impl<M: Memory> Memory for Jobs<M> {
         let answer = self.memory.weekly(line);
         self.kept(answer)
     }
+    fn summary(&mut self, line: &Value) -> Option<Value> {
+        let answer = self.memory.summary(line);
+        self.kept(answer)
+    }
 }
 
 /// Unix ms of the local `minute` of local `day`. ponytail: the offset is
@@ -442,6 +455,7 @@ fn looks<M: Memory, K: Model>(night: &mut Night<Jobs<M>, Still, K>, what: &str) 
             step,
             Step::Applied(_)
                 | Step::Chapter { .. }
+                | Step::Summary { .. }
                 | Step::Emptied(_)
                 | Step::Nothing
                 | Step::Unanswered
@@ -472,6 +486,10 @@ pub fn past_night<M: Memory, K: Model>(
     let clock = Arc::clone(&now);
     night.clock = Box::new(move || clock.load(Ordering::Relaxed));
     night.switches = Switches::from_environment();
+    // The person's summary after the night's apply, as the live night
+    // writes it with LAMP_MEMORY_NIGHTLY_SUMMARY on.
+    night.summaries =
+        nightly::switched_on(std::env::var(nightly::SUMMARY_ENVIRONMENT).ok().as_deref());
     night.log = Arc::new(|_| {});
     let mut lines = Vec::new();
     if let Some(day) = past.day {
