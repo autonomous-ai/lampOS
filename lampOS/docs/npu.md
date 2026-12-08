@@ -354,6 +354,16 @@ them, only a development lamp runs them, by path.
   alone), privacy rule, framing and thread as `faces`. A visual run takes
   about 0.30 s on lamp-6baf's NPU, the audio one about 2 ms
   (`ASD-NPU.md`, `vpm_run`).
+- **Measured on lamp-6baf through this socket** (8 Dec, this build's
+  lamp-npu with both models by path, on its own sockets and bus in
+  `/var/tmp`, the asker in `lamp-eyes.service`'s cgroup; the running units
+  untouched):
+  - 12 one-second chunks of AMI's held-out meeting (6 talking, 6 silent),
+    24 asks, all answered;
+  - the features are bit for bit `vpm_run`'s on the same int16 inputs
+    (largest difference 0), and within cosine 0.9999998 of the Mac's ONNX;
+  - the NPU took 281 ms for a visual run and 2.1 ms for an audio one (p50),
+    286 ms and 2.8 ms for the whole ask.
 
 ### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
 
