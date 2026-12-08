@@ -1333,7 +1333,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
     ) -> Result<(Vec<Entry>, bool)> {
-        let (records, more) = self.find_more(person, ask, false, false, wider)?;
+        let (records, more) = self.find_more(person, ask, &[], false, false, wider)?;
         let mut entries: Vec<Entry> = records.into_iter().filter_map(|r| r.legacy()).collect();
         entries.sort_by_key(|r| (r.at_unix_ms(), r.id()));
         Ok((entries, more))
@@ -1354,25 +1354,28 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<Vec<Record>> {
-        Ok(self.search_wider_more(person, ask, history, wider)?.0)
+        Ok(self.search_wider_more(person, ask, &[], history, wider)?.0)
     }
 
     /// [`Self::search_wider`], and whether there was more than it gives
-    /// ([`Self::find_more`]).
+    /// ([`Self::find_more`]); with `also`, the query's other words searched
+    /// too, into one list (#9773).
     pub fn search_wider_more(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        if ask
-            .query
-            .is_none_or(|query| search::query_with(query, wider.second).is_none())
+        // Nothing to search for in the query nor in any other word.
+        let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
+        if ask.query.is_none()
+            || words().all(|query| search::query_with(query, wider.second).is_none())
         {
             return Ok((Vec::new(), false));
         }
-        let (records, more) = self.find_more(person, ask, true, history, wider)?;
+        let (records, more) = self.find_more(person, ask, also, true, history, wider)?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
@@ -1481,23 +1484,37 @@ impl Days {
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
+    /// With `also` (#9773), the query and each of those other words are
+    /// keyword-searched alike, the same person, day, kinds and rules, and
+    /// merged into one list: each record at the best rank any of them gave
+    /// it, a tie to the newer id.
     fn find_more(
         &self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         observations: bool,
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        let query = ask.query.filter(|q| !q.trim().is_empty());
-        let expression = query.and_then(|query| {
-            if wider.stem {
-                search::query_stemmed(query, wider.second)
-            } else {
-                search::query_with(query, wider.second)
-            }
-        });
-        if query.is_some() && expression.is_none() {
+        // A query's words as searched, and its expression.
+        let words = |query: Option<&str>| -> (Option<String>, Option<String>) {
+            let query = query.filter(|q| !q.trim().is_empty());
+            let expression = query.and_then(|query| {
+                if wider.stem {
+                    search::query_stemmed(query, wider.second)
+                } else {
+                    search::query_with(query, wider.second)
+                }
+            });
+            (query.map(str::to_owned), expression)
+        };
+        let (query, expression) = words(ask.query);
+        let query = query.as_deref();
+        // #9773: the other words, each the same way.
+        let others: Vec<_> = also.iter().map(|word| words(Some(word))).collect();
+        let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
+        if query.is_some() && !any_expression {
             return Ok((vec![], false));
         }
         let day = ask.day.map(|d| d.to_string());
@@ -1506,7 +1523,7 @@ impl Days {
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
         // A guest's lines only (#8639): the room's, never a person's own.
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
-        let sql = match (expression.is_some(), guest) {
+        let pick = |expression: bool| match (expression, guest) {
             (true, false) => {
                 "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
@@ -1524,12 +1541,13 @@ impl Days {
         let limit = ask.limit.min(50);
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
-        let by_match = self.rank_match_first && expression.is_some();
+        let by_match = self.rank_match_first && any_expression;
         let asked = if by_match { RANK_POOL } else { limit + 1 };
-        let mut statement = self.db.prepare(sql)?;
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
-        let mut find = |expression: &Option<String>| {
-            statement
+        let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
+            Ok(self
+                .db
+                .prepare(pick(expression.is_some()))?
                 .query_map(
                     params![
                         expression,
@@ -1544,16 +1562,48 @@ impl Days {
                     ],
                     |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
                 )?
-                .collect::<rusqlite::Result<Vec<_>>>()
+                .collect::<rusqlite::Result<Vec<_>>>()?)
         };
-        let mut found = find(&expression)?;
-        // `stem`: the prefix fallback only when the stemmed query found
-        // nothing (#9390 F2).
-        if found.is_empty()
-            && wider.stem
-            && let Some(prefix) = query.and_then(|query| search::query_prefix(query, wider.second))
-        {
-            found = find(&Some(prefix))?;
+        // One query's keyword hits; none for words without an expression
+        // (only an `also` word can leave the query so, #9773).
+        let keyword =
+            |query: Option<&str>, expression: &Option<String>| -> Result<Vec<(u64, String)>> {
+                if query.is_some() && expression.is_none() {
+                    return Ok(vec![]);
+                }
+                let mut found = find(expression)?;
+                // `stem`: the prefix fallback only when the stemmed query found
+                // nothing (#9390 F2).
+                if found.is_empty()
+                    && wider.stem
+                    && let Some(prefix) =
+                        query.and_then(|query| search::query_prefix(query, wider.second))
+                {
+                    found = find(&Some(prefix))?;
+                }
+                Ok(found)
+            };
+        let mut found = keyword(query, &expression)?;
+        if !others.is_empty() {
+            // #9773: each id at the best rank any word gave it, a tie to the
+            // newer id. ponytail: best rank, not a fusion of its own.
+            let mut best = std::collections::HashMap::new();
+            for (rank, (id, day)) in found.into_iter().enumerate() {
+                best.insert(id, (rank, day));
+            }
+            for (query, expression) in &others {
+                for (rank, (id, day)) in keyword(query.as_deref(), expression)?
+                    .into_iter()
+                    .enumerate()
+                {
+                    let at = best.entry(id).or_insert((rank, day));
+                    at.0 = at.0.min(rank);
+                }
+            }
+            let mut merged: Vec<_> = best.into_iter().collect();
+            merged.sort_by_key(|&(id, (rank, _))| (rank, std::cmp::Reverse(id)));
+            merged.truncate(asked);
+            found = merged.into_iter().map(|(id, (_, day))| (id, day)).collect();
         }
         let mut more = found.len() > limit;
         let records: Vec<Record> = if by_match {
@@ -1566,7 +1616,12 @@ impl Days {
                     Ok((record, day))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            rank_match_first(query.unwrap_or_default(), pool)
+            // #9773: an `also` word's matches count as the query's.
+            let counted = std::iter::once(query.unwrap_or_default())
+                .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
+                .collect::<Vec<_>>()
+                .join(" ");
+            rank_match_first(&counted, pool)
         } else {
             found
                 .into_iter()
