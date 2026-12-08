@@ -76,6 +76,8 @@ pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
 mod held_rename;
 pub mod limit_local;
 pub mod link;
+pub mod name_rule;
+pub mod name_ruler;
 pub mod name_words;
 pub mod net;
 mod own_echo;
@@ -2749,6 +2751,9 @@ struct Shared {
     /// lamp-name's near hearings, for a line's first word
     /// ([`Engine::hearing_the_name_near`]).
     name_near: Option<NameNear>,
+    /// The words rule's running parts ([`Engine::ruling_by_name_words`],
+    /// `LAMP_NAME_WORDS`, #9697).
+    name_rule: Option<Arc<name_ruler::Ruler>>,
     /// Told the request whose line `name_near` ruled not the name
     /// ([`Engine::telling_near_not_the_name`], #8092).
     near_not_the_name: Option<RuledNotTheName>,
@@ -5519,6 +5524,8 @@ struct Turn {
     marks: Arc<Marks>,
     task: JoinHandle<()>,
     memory_scope: Option<crate::memory_scope::RequestScope>,
+    /// `LAMP_NAME_WORDS`: the rule, told when this turn is over.
+    name_rule: Option<Arc<name_ruler::Ruler>>,
 }
 
 /// Whether a request was judged in a busy room (`worker::Heeding`).
@@ -5787,6 +5794,12 @@ impl Drop for Turn {
     fn drop(&mut self) {
         self.memory_scope.take();
         self.task.abort();
+        // `LAMP_NAME_WORDS`: a turn over, stopped or given up for the next
+        // takes its second read with it. Nothing of its sound is sent after
+        // (Reviewer-three's P2 on #9732).
+        if let Some(rule) = &self.name_rule {
+            rule.retire(self.request);
+        }
     }
 }
 
@@ -6045,6 +6058,7 @@ impl Engine {
                 name_refused: Mutex::new(None),
                 one_speaker: None,
                 name_near: None,
+                name_rule: None,
                 near_not_the_name: None,
                 wordless_bar: None,
                 wordless_by_own_words: false,
@@ -6179,6 +6193,15 @@ impl Engine {
         // P2 on #8019).
         if !(now.0 && now.2) {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
+        }
+        // `LAMP_NAME_WORDS`: a privacy close, a mute, or any change of the
+        // permission or its generation ends every second read at once, and
+        // while either is not allowed no sound is kept for one.
+        if let Some(rule) = &self.shared.name_rule {
+            rule.privacy(
+                !(now.0 && now.2),
+                self.privacy.is_some_and(|was| was != now),
+            );
         }
         if self.privacy.replace(now).is_some_and(|was| was != now) {
             if let Ok(mut proof) = self.shared.setup_authority.lock() {
@@ -7343,6 +7366,18 @@ impl Engine {
     pub fn telling_one_speaker(mut self, same: SameSpeaker, kept: LineKept) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.one_speaker = Some((same, kept));
+        }
+        self
+    }
+
+    /// `LAMP_NAME_WORDS=on` (#9697): each turn's sound is given to `rule`
+    /// for a wake segment's second read, a line's own words as written are
+    /// told to it, and a line waits for its segment's read before it is
+    /// judged ([`name_ruler::Ruler`]). Without it, as before. Before any
+    /// turn only.
+    pub fn ruling_by_name_words(mut self, rule: Arc<name_ruler::Ruler>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_rule = Some(rule);
         }
         self
     }
@@ -9166,6 +9201,11 @@ impl Engine {
                 if request > self.retired_through {
                     self.keep_a_coming_name();
                 }
+                // `LAMP_NAME_WORDS`: every turn before this one is over for
+                // its second read, kept for a coming name or not.
+                if let Some(rule) = &self.shared.name_rule {
+                    rule.retire(request.saturating_sub(1));
+                }
                 if !self.begin(request, session) {
                     return;
                 }
@@ -9561,6 +9601,7 @@ impl Engine {
                     marks,
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
                 });
             }
             ProviderInput::Audio {
@@ -9579,6 +9620,16 @@ impl Engine {
                 room(|room| room.hearing(monotonic_us()));
                 if let Some(hearing) = &self.shared.hearing {
                     hearing(request, Heard::Samples(&samples));
+                }
+                // `LAMP_NAME_WORDS`: the turn's sound, for a wake segment's
+                // second read.
+                if let Some(rule) = &self.shared.name_rule {
+                    rule.sound(
+                        &self.shared.services,
+                        request,
+                        &samples,
+                        read_completed_at_us,
+                    );
                 }
                 if let Ok(mut said) = turn.said.lock() {
                     if said.0 == 0 {
@@ -10007,6 +10058,7 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
                 });
             }
             ProviderInput::Reminder {
@@ -10083,6 +10135,7 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
                 });
             }
         }
@@ -10158,6 +10211,13 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
+        // `LAMP_NAME_WORDS`: the retired turns' second reads end here, at
+        // the retirement itself and not only when the turn is dropped: a
+        // turn kept running for its coming name (`keep_a_coming_name`) is
+        // never dropped here (Reviewer-three's P2 on #9732).
+        if let Some(rule) = &self.shared.name_rule {
+            rule.retire(self.retired_through);
+        }
         if let Ok(mut proof) = self.shared.setup_authority.lock()
             && proof.is_some_and(|(request, _)| request <= through)
         {
@@ -10192,6 +10252,10 @@ impl Engine {
         // rule, so a later line, told of the stop or not, never starts a
         // fresh 20 s (Reviewer-three's P2 on #8892).
         self.shared.went_quiet();
+        // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
+        if let Some(rule) = &self.shared.name_rule {
+            rule.retire(through);
+        }
         let stopped = self
             .shared
             .in_flight
@@ -12465,6 +12529,10 @@ async fn spoken(
     // `LAMP_NAME_WORDS_SHADOW` counts what these words began with, as the
     // speech to text wrote them: noted here, before any are put in or mended.
     name_words::raw(request, &text);
+    // `LAMP_NAME_WORDS`: what they open with is the rule's line read.
+    if let Some(rule) = &shared.name_rule {
+        rule.words(request, &text);
+    }
     // What was heard in this request is told as heard; the model is asked
     // with the words of the one it goes on from before them.
     let went_on = before
@@ -12950,6 +13018,18 @@ async fn spoken(
         });
     // The rule judges this very line (`carried_past_silent_undone`).
     let heed_ran = shared.heed.is_some() && !echoed && !empty && !held && !care_caught;
+    // `LAMP_NAME_WORDS`: a line only the second read of its wake segment
+    // decides waits for one that is out, at most `name_rule::SEGMENT_WAIT`
+    // from when it was sent. Sure by its score, or its own words opening
+    // with the call or with "OK Lamp", it waits for nothing.
+    if heed_ran && let Some(rule) = &shared.name_rule {
+        let own = said.lock().map_or(0, |said| said.0);
+        let began = match &name_of {
+            Some(name) if name.said_from != 0 && own != 0 => own.min(name.said_from),
+            _ => own,
+        };
+        rule.settle(request, began).await;
+    }
     let mut heeded = match &shared.heed {
         _ if echoed => Some(OWN_ECHO_HELD),
         _ if care_caught => None,

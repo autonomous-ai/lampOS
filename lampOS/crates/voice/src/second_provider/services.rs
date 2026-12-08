@@ -159,6 +159,12 @@ pub trait Listener: Send {
     /// The final words; empty when nothing was heard.
     /// `request` names the turn in the journal.
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>>;
+    /// The final words of a read that is no request's line (a wake
+    /// segment's second read, `LAMP_NAME_WORDS`, #9697): no journal line
+    /// of a request's end, and tallied as no request's.
+    fn finish_aside(self: Box<Self>) -> BoxFuture<'static, net::Result<String>> {
+        self.finish(0)
+    }
     /// The words it has before they are final, for one taker; none from a
     /// listener that never has any.
     fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
@@ -200,6 +206,9 @@ impl Listener for SttStream {
     }
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>> {
         Box::pin(SttStream::finish(*self, request))
+    }
+    fn finish_aside(self: Box<Self>) -> BoxFuture<'static, net::Result<String>> {
+        Box::pin(SttStream::finished(*self))
     }
 }
 

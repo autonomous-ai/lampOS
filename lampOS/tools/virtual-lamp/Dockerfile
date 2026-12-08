@@ -126,10 +126,15 @@ RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampo
 # lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
 RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
  && chmod 0755 /usr/local/bin/harness
+# The folders the lamp's own services keep their state in (/var/lib/lampOS/voice: the speech cache, the task news told, the history marks; consent, skills, light ...): on a lamp
+# they are root's, in a container the services run as whichever user the launcher chose, and without them open to it each start logged "not kept: Permission denied" lines
+# and kept nothing (the speech cache, 3 Dec; the task news told, sim-1). Open as the folders above are (one user runs it all here).
+RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 0777 /var/lib/lampOS /var/lib/lampOS/voice /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent
 # The SDK and the try-it page come after every step that installs something (the venvs, OpenClaw), so a change to the page re-runs none of them.
 COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
+COPY lampOS/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).

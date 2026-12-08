@@ -423,7 +423,9 @@ and apps have been submitted to it with this CLI. Every SDK app goes to the
 Store this way: `lamp login`, `lamp app check`, `lamp app pack`,
 `lamp app submit`, `lamp app status`, `lamp app request-public`. An app
 (format 2, [docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a
-skill (format 1) goes on through the lamp (`lamp skill push`).
+skill (format 1) goes on through the lamp (`lamp skill push`). The kit's
+`lm app check|pack|submit` and `lm login|logout` do the same, with the same
+rules and messages and the same kept sign-in ([dev/cli.md](../../dev/cli.md#app--send-an-app-to-the-store)).
 
 **Where it goes:** production, with nothing to set. The CLI signs in at
 `https://apiv2.autonomous.ai/api/v1/customers` and uploads to

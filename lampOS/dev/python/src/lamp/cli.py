@@ -18,6 +18,7 @@ same command by a longer name).
                                                   a move in degrees from standing: a look right, then left
     lm deploy nudge.py                            run a program on the lamp (a file, or a folder)
     lm apps | logs nudge -f | start | stop | rm nudge   the programs on the lamp
+    lm app check my-app | pack my-app | submit my-app   an app for the Store (lm login first to submit)
 
 Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
 for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped
@@ -301,9 +302,15 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         ("rm", _rm, "stop a program and remove it from the lamp"),
     ):
         command(verb, run, text).add_argument("name")
+    from . import info_cli  # lm info <name>, from catalog.json
+
+    info_cli.add(command)
     from . import skill_cli  # lm skill check|push|ls|rm, in a module of its own
 
     skill_cli.add(command, common)
+    from . import app_cli  # lm app check|pack|submit, lm login|logout: the Store, in a module of its own
+
+    app_cli.add(command, common)
     return parser
 
 
@@ -915,7 +922,7 @@ def _sim(args: argparse.Namespace) -> int:
     a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
-    from . import testing  # websockets' server: only here
+    from . import sim_services, testing  # websockets' server: only here
 
     try:
         bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
@@ -931,6 +938,8 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
+    testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
+    sim_services.SimServices(bridge)  # last: every other service in the reference
     if not args.fast:
         testing.presence_said(bridge)  # fresh every second, as a lamp's is
     # A lamp's ears, there from the start: a program listening for claps hears the first one

@@ -19,7 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model ABSOLUTE_FILE --rescue-sha256 HEX [--rescue-gate SCORE]] [--near SCORE] [--moving-least SCORE] [--sleep-source mic2/sleep_audio] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model FILE --rescue-sha256 HEX [--rescue-gate SCORE]] FILE...";
+const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model ABSOLUTE_FILE --rescue-sha256 HEX [--rescue-gate SCORE]] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--sleep-source mic2/sleep_audio] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model FILE --rescue-sha256 HEX [--rescue-gate SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
@@ -43,6 +43,11 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
   --near        also say each hearing that reaches this lower bar, 0.05 to under --least,
                 on name/near when it is over, with its highest score; nothing else changes.
                 LAMP_NAME_NEAR=on is --near 0.5. Off unless set
+  --steps       also say every step's score at this or over, 0.05 to under 1, on name/step
+                as it comes, with the time of its sound: what the voice's words rule reads
+                (LAMP_NAME_WORDS, #9697). Never a step of sound from while the lamp spoke
+                (--not-while-speaking), and while the body moved only at --moving-least.
+                Nothing else changes. Off unless set
   --moving-least  a hearing that began while the body played a gesture (body/gesture),
                 or within 0.8 s after, is said only at this higher bar, over --least, to 1.
                 LAMP_NAME_MOVING_LEAST=on is --moving-least 0.99. Off unless set
@@ -125,6 +130,8 @@ struct Arguments {
     not_while_speaking: bool,
     /// `--near`: the lower bar of the hearings said on `name/near`.
     near: Option<f32>,
+    /// `--steps`: the lowest score of the steps said on `name/step`.
+    steps: Option<f32>,
     /// `--moving-least`: the bar while the body moves (#4208), over `--least`.
     moving_least: Option<f32>,
     /// `--sleep-source`: the sleep's own sound, heard beside the microphone's
@@ -209,6 +216,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     let mut rescue = RescueGiven::default();
     let mut not_while_speaking = None;
     let mut near = None;
+    let mut steps = None;
     let mut moving_least = None;
     let mut sleep_source = None;
     while let Some(option) = arguments.next() {
@@ -249,6 +257,9 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
             "--step-ms" => step_ms.replace(step_of(&value)?).is_some(),
             "--wake" => wake.replace(wake_of(&value)?).is_some(),
             "--near" => near.replace(near_of(&value)?).is_some(),
+            "--steps" => steps
+                .replace(near_of(&value).map_err(|_| "--steps is a score from 0.05 to under 1")?)
+                .is_some(),
             "--moving-least" => moving_least
                 .replace(
                     value
@@ -304,6 +315,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         rescue: rescue.done()?,
         not_while_speaking: not_while_speaking.unwrap_or(false),
         near,
+        steps,
         moving_least,
         sleep_source,
         bus,
@@ -576,6 +588,17 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         None => None,
     };
+    // Each step at `--steps` or over, for the voice's words rule (#9697).
+    let mut step_heard: Option<Publisher> = match arguments.steps {
+        Some(least) => {
+            log(&format!(
+                "steps={least}: each step's score at that or over is said on {}",
+                NameHeard::STEP_TOPIC
+            ));
+            Some(bus.publisher_declared(NameHeard::STEP_TOPIC, &NameHeard::declaration(), NAME)?)
+        }
+        None => None,
+    };
     let mut stop_heard: Option<Publisher> = match arguments.stop_least {
         Some(_) => {
             Some(bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), NAME)?)
@@ -714,6 +737,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         let mut name_said = None;
         let mut near_said = None;
+        // This pass's steps at `--steps` or over: each sound's time and score.
+        let mut steps_said: Vec<(Instant, f32)> = Vec::new();
         if let Some(message) = message
             && failed.is_none()
         {
@@ -781,6 +806,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                     log(&format!("heard a stop word: score={:.3}", heard.score));
                                 }
                                 let judged = judged(&mut rescue, step, &score);
+                                if arguments.steps.is_some_and(|least| judged >= least) {
+                                    steps_said.push((of, judged));
+                                }
                                 name_said = name_said.or(hearings.score_of(judged, of, now));
                                 if let Some(nears) = nears.as_mut() {
                                     near_said = near_said.or(nears.score_of(judged, of, now));
@@ -902,6 +930,23 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             ));
             rescued_in_hearing = false;
         }
+        if let Some(publisher) = step_heard.as_mut() {
+            for (of, score) in steps_said {
+                if says_step(
+                    voice.is_some() && speaking.covers(of, now),
+                    moving.covers(of, now),
+                    score,
+                    arguments.moving_least,
+                ) {
+                    let step = NameHeard {
+                        score: score.clamp(0.0, 1.0),
+                        ago_ms: u32::try_from(now.saturating_duration_since(of).as_millis())
+                            .unwrap_or(u32::MAX),
+                    };
+                    let _ = publisher.publish_json(at_us(now), &step);
+                }
+            }
+        }
         if now.duration_since(reported) >= Duration::from_millis(950) {
             reported = now;
             let coming = last_sound.is_some_and(|at| now.duration_since(at) < GAP);
@@ -920,6 +965,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 let _ = publisher.alive();
             }
             if let Some(publisher) = near_heard.as_mut() {
+                let _ = publisher.alive();
+            }
+            if let Some(publisher) = step_heard.as_mut() {
                 let _ = publisher.alive();
             }
         }
@@ -968,6 +1016,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
 /// The sound of a step `back` steps before the one that came `now`: each
 /// step is 80 ms ([`lamp_name::hear::STEP`] at 16 kHz). `now` when the
 /// clock can't reach that far back.
+/// Whether a step of `score` is said on `name/step`: never one of sound from
+/// while the lamp spoke (`spoke`), and one from while the body moved
+/// (`moved`) only at `--moving-least`, as a hearing is.
+fn says_step(spoke: bool, moved: bool, score: f32, moving_least: Option<f32>) -> bool {
+    !(spoke || moved && moving_least.is_some_and(|least| score < least))
+}
+
 fn sound_at(now: Instant, back: u64) -> Instant {
     let step_us = lamp_name::hear::STEP as u64 * 1_000_000 / 16_000;
     now.checked_sub(Duration::from_micros(step_us.saturating_mul(back)))
@@ -1398,6 +1453,41 @@ mod tests {
     /// flag or, with the switch `on` and no flag, 0.5; off otherwise. A run
     /// of scores that reaches it and not the bar is a near hearing only:
     /// `name/heard` and `name/rising` are as without it.
+    /// `--steps` (#9697): off unless set, a score from 0.05 to under 1, once.
+    /// A step of the lamp's own speech is never said, and one from while
+    /// the body moved only at `--moving-least`.
+    #[test]
+    fn steps_are_said_from_their_score_up_and_never_the_lamps_own_speech() {
+        let steps = |text: &str| of(text).map(|read| read.unwrap().steps);
+        assert_eq!(steps("--models /m"), Ok(None));
+        assert_eq!(steps("--models /m --steps 0.1"), Ok(Some(0.1)));
+        assert_eq!(steps("--models /m --near 0.5 --steps 0.05"), Ok(Some(0.05)));
+        for refused in [
+            "--models /m --steps 0.01",
+            "--models /m --steps 1",
+            "--models /m --steps on",
+            "--models /m --steps 0.1 --steps 0.2",
+        ] {
+            assert!(of(refused).is_err(), "{refused}");
+        }
+        // (spoke, moved, score, --moving-least) -> said
+        for (spoke, moved, score, moving_least, said) in [
+            (false, false, 0.12, None, true),
+            (false, false, 0.12, Some(0.97), true),
+            (true, false, 0.999, None, false),
+            (true, true, 0.999, Some(0.97), false),
+            (false, true, 0.5, Some(0.97), false),
+            (false, true, 0.97, Some(0.97), true),
+            (false, true, 0.5, None, true),
+        ] {
+            assert_eq!(
+                says_step(spoke, moved, score, moving_least),
+                said,
+                "{spoke} {moved} {score} {moving_least:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_near_bar_says_hearings_under_the_bar_and_changes_nothing_else() {
         let near = |text: &str| of(text).map(|read| read.unwrap().near);
@@ -1566,6 +1656,7 @@ mod tests {
                 rescue: None,
                 not_while_speaking: false,
                 near: None,
+                steps: None,
                 moving_least: None,
                 sleep_source: None,
                 bus: None,
@@ -1586,6 +1677,7 @@ mod tests {
                 rescue: None,
                 not_while_speaking: false,
                 near: None,
+                steps: None,
                 moving_least: None,
                 sleep_source: None,
                 bus: Some("/run/lampos-bus".into()),

@@ -10070,3 +10070,95 @@ Every other line is the model's call. With an app running, the model is offered 
 ## How an installed app is used (#7415, `LAMP_APP_HELP`, off)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`lamp_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With the switch on and a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the switch on, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); off, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_is_only_for_a_start_with_app_help_on`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+
+## Which hearing of the name is a call (#9697, `LAMP_NAME_WORDS`, off)
+
+Off unless set to `on`, in no unit, and only with `LAMP_SIMPLE_CALL=on`.
+Without it, lamp-name's own hearing at its bar (0.9) at a line's start is the
+call, whatever the words. With it, the worker rules each line's hearing by
+its sound and by what the speech to text wrote
+(`second_provider::name_rule`, run by `second_provider::name_ruler`):
+
+- **Only in a line the voice took.** No hearing opens a call without one, at
+  any score. A sure hearing that fell in no line is said in the journal
+  (`path=no_line`) and opens nothing.
+- The hearing's score is lamp-name's highest step (`name/step`,
+  `lamp-name --steps 0.1`) from 0.3 s before the line's first sound to 2.5 s
+  after it, as known when the line's words are final.
+- It is a call when it is **sure** (0.999 or more); or **the line's own
+  words**, as written, open with hey/hi/hello and Lamp/Lam/Lamb, one filler
+  word before allowed (0.1 or more); or they open with **a vowel-only word
+  and the name** (0.5 or more); or **a second read of the wake segment
+  alone** opens in either of those ways (0.3 to under 0.999).
+- A hearing of 0.9 to under 0.999 that passes none of these is no longer a
+  call.
+
+The first row that holds decides, and only the last waits for the second
+read:
+
+| The line's own read | Hearing | Waits for the second read? |
+|---|---|---|
+| opens with "OK Lamp" | any | no: never a call |
+| opens with the call, or a vowel-only word and the name | at its bar or over | no: a call at once |
+| anything else | 0.999 or over (sure) | no: a call at once |
+| anything else | 0.3 to under 0.999 | yes: the second read decides, and "OK Lamp" there is no call |
+
+So the second read's "OK Lamp" overrules neither a sure hearing nor a line
+whose own words open with the call. On lamp-dbda's 800 plays of 8 Dec it
+said "OK Lamp" for 0 of the 297 lines whose own read opened with the call,
+and for 1 of the 120 sure hearings, a real call; the line's own read said it
+for 71 of the 82 "OK Lamp" plays (the first builder's ruling on #9732).
+
+The wake segment is 1.4 s before to 0.45 s after the first step at 0.3. It
+is cut only from the sound of the turn in hand, which the worker is already
+sending to the same speech to text, and goes on a stream of its own as soon
+as its sound is whole; nothing else of the room is sent. A line the second
+read decides waits for it at most 3.0 s from when it was sent; late or
+failed, the line is ruled without it, and the journal counts it. Every
+other line is ruled when its words are final, with no wait, whether a
+second read was sent for it or not.
+
+Each second read belongs to its turn. The turn's end, a stop, a mute, a
+privacy change and the voice's own end each end it: from then on not one
+more block of the turn's sound is sent, whether the read's stream was still
+opening or its queue was full, and a result that comes afterwards counts
+for nothing. While the microphone or the camera is not allowed, no sound is
+kept for a second read at all. The three openings "Hey Lamp",
+"Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
+
+Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
+each a score or `off`): `0.999,0.1,0.5,0.3,off,off`. The last two are the
+second read's loose paths, a read that opens with a greeting and a read of
+one or two words. The rule was frozen with them at 0.7 and 0.8; on
+lamp-dbda's own recording of 8 Dec they opened all four of the rule's calls
+in a played meeting, so they are off unless set.
+
+No word is kept or written: a read is reduced to what it opens with (a class
+and a word count) where it arrives, and the journal's line for a ruled line
+holds those and the score: `request N: name words: call path=line score=0.412
+line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
+The row in [switches.md](switches.md) has the measurements.
+
+**A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
+switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
+hearing in no line still opens no call at any score. For each such hearing
+at 0.5 or over the journal gets one line of numbers saying how bright its
+sound was, since a call said at the lamp keeps more of its sound above 2 kHz
+than speech from across a room does:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 (path=no_line)`
+
+It keeps numbers, never sound. Of each 10 ms block the coordinator hears,
+three numbers are worked out over the newest 512 samples (32 ms): the
+energy, the power from 150 Hz to 1 kHz, and the power from 2 kHz to 7 kHz.
+The last 320 frames of them (3.2 s) are held in memory, never sent and never
+written, and are emptied on a privacy change and on any break in the
+microphone's sound. The measure is over the 297 frames that end 0.2 s after
+the hearing's top step: the quietest 15% are the floor, frames more than 8
+dB over it are active, and `bright_db` is the high band's mean over its
+floor against the low band's, over the active frames. Under 12 active
+frames the line says `not measurable`; when lamp-name's steps came too late
+for the hearing's own frames it measures the newest and says `late_ms`. A
+hearing counts as in a line when a line the voice took holds any of its
+steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
+after its first sound at the least.

@@ -57,6 +57,15 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   (no `--ring-channel-ceiling`, no `LAMP_RING_EYE`).
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
   in `models/`) can run on the host feeds later; v1 does not need them for the protocol.
+- Senses the developer kit's programs listen to (`crates/sim/src/senses.rs`), with no model and no microphone:
+  `ears/level` ten a second (a quiet room at -55 dBFS, `own_voice` while the lamp speaks and half a second after);
+  `lamp-sim clap DIR` is one loud tenth there and one short `ears/sudden`; `room/activity` once a second and at
+  once on a change, from the `people` count (`away` or `at_desk`, never leaning in or head down; a gap under 120 s
+  keeps the sitting); `room/stood_up` once, 2 s after the last one left (no side); `lamp-sim sat MINUTES DIR`
+  makes this sitting that old. A program that senses these has not been tried on a real room.
+- The stand-in voice (`crates/sim/src/voice.rs`, only where the real voice does not run) says `voice/state`
+  (`speaking` while it plays, else `resting`), each word-for-word line on `voice/line`, and a `voice/privacy` lease
+  every 10 ms saying the lamp is not private.
 - A MuJoCo body (`lamp-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
   simulated servos keep their registers, goals and speed caps, and after each step take their present position
   and load from a MuJoCo world (`tools/mujoco`) listening on SOCKET. So the real `lamp-body` reads what the

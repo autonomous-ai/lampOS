@@ -108,3 +108,27 @@ jobs:
       # Checks the setup.sh SKILLS_CATALOG block that TestCatalogMatchesTree cannot see.
       - name: skill catalog matches the skills/ tree
         run: python3 scripts/skills/gen_catalog.py --check
+
+  # Observation only: no needs/output/if connection to the four required jobs.
+  shadow-plan:
+    name: V1 ownership — shadow only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Observe hypothetical V1 selection (never skip checks)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REVISION: ${{ github.event.before }}
+          HEAD_REVISION: ${{ github.sha }}
+        run: |
+          plan=$(mktemp "$RUNNER_TEMP/v1-shadow.XXXXXX")
+          if ! python3 -B -I scripts/ci/plan_jobs.py --summary > "$plan"; then
+            printf '%s\n' '<pre>{"shadow":true,"mode":"full","jobs":["go","imager","python","web"],"reasons":["planner-crash"],"base":"unavailable","head":"unavailable","changes":[]}</pre>' > "$plan"
+          fi
+          cat "$plan" >> "$GITHUB_STEP_SUMMARY"
