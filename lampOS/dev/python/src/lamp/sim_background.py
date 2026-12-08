@@ -1,6 +1,6 @@
-"""``lm sim --background`` and ``lm sim stop``: the simulated lamp in a session of its own, so it
-outlives the terminal (or SSH session) that started it; and a note of each one running in a
-terminal, so ``lm sim stop`` ends those too.
+"""``lm sim --background``, ``status`` and ``stop``: the simulated lamp in a session of its own, so
+it outlives the terminal (or SSH session) that started it; and a note of each one running in a
+terminal, so ``lm sim status`` names those and ``lm sim stop`` ends them too.
 
 One in the background per user. A running one holds a lock on a file it was given, so "running" means
 that process and no other: a pid left over from before a restart is never signalled."""
@@ -142,6 +142,21 @@ def _in_terminals() -> list[tuple[Path, dict]]:
             if isinstance(said.get("pid"), int) and isinstance(said.get("lamp"), str):
                 found.append((note, said))
     return found
+
+
+def running(port: int | None = None) -> list[dict]:
+    """Your simulated lamps now: ``lamp``, and ``where`` it runs (``background`` or ``terminal``)."""
+    found = []
+    held = _lock()
+    if held is not None:
+        os.close(held)
+    else:
+        said = _said()
+        if said is None:
+            raise SimFailed("a background lm sim is starting: try again in a moment")
+        found.append({"lamp": str(said.get("lamp")), "where": "background"})
+    found += [{"lamp": said["lamp"], "where": "terminal"} for _, said in _in_terminals()]
+    return [each for each in found if port is None or each["lamp"].endswith(f":{port}")]
 
 
 def stop(port: int | None = None) -> str | None:

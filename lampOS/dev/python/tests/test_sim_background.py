@@ -41,6 +41,9 @@ def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
         again = lm(tmp_path, "--json", "sim", "--background")
         assert json.loads(again.stdout)["lamp"] == f"127.0.0.1:{port}"
         pid = json.loads(again.stdout)["pid"]
+        assert lm(tmp_path, "sim", "status").stdout == f"the simulated lamp at 127.0.0.1:{port}, in the background\n"
+        said = json.loads(lm(tmp_path, "--json", "sim", "status").stdout)
+        assert said == {"running": [{"lamp": f"127.0.0.1:{port}", "where": "background"}]}
         assert os.getsid(pid) == pid  # a session of its own: no hang-up reaches it
     finally:
         stopped = lm(tmp_path, "sim", "stop")
@@ -48,6 +51,7 @@ def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", port), timeout=1)
     assert lm(tmp_path, "sim", "stop").stdout == "no lm sim is running\n"
+    assert lm(tmp_path, "sim", "status").stdout == "no lm sim is running\n"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="--background is for macOS and Linux")
@@ -120,6 +124,8 @@ def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_
     first, second = free_port(), free_port()
     runs = [foreground(tmp_path, first), foreground(tmp_path, second)]
     try:
+        seen = lm(tmp_path, "sim", "status").stdout
+        assert all(f"the simulated lamp at 127.0.0.1:{each}, in a terminal" in seen for each in (first, second))
         both = lm(tmp_path, "sim", "stop")
         assert both.returncode == 1 and "2 simulated lamps run in terminals" in both.stderr
         assert lm(tmp_path, "sim", "stop", "--port", str(second)).stdout == f"stopped the simulated lamp at 127.0.0.1:{second}\n"

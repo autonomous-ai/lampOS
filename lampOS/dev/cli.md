@@ -378,6 +378,8 @@ The first prints the same `export LAMP=` line and returns; the lamp stays up aft
 or SSH session ends. One runs in the background at a time: a second `--background` says where it
 is. `lm sim stop` ends it and the programs deployed on it. With none in the background it ends one
 running in a terminal (kit 0.1.69); with several, `lm sim stop --port N` says which.
+`lm sim status` names yours that run, and where (kit 0.1.85). In a script,
+`eval "$(lm sim --background)"` sets `LAMP` to it, whatever its port.
 
 ## `mcp` · Your lamp as tools for an agent (0.1.58)
 

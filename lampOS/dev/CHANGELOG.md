@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.85 · not released yet
+
+- `lm sim status`: your simulated lamps that run, and where. The dance in the start page sets
+  `LAMP` from `lm sim --background` itself, not from a fixed port.
+
 ## 0.1.84 · not released yet
 
 - `lm` with no command lists the commands.

@@ -211,8 +211,7 @@ roll), on `lm sim` too: [Move and light](lampOS/dev/tutorials/cli/05-move-and-li
 **Make it dance** (no lamp needed, from a clone, all in one terminal):
 
 ```sh
-lm sim --background                          # prints an export LAMP=… line and where it writes
-export LAMP=127.0.0.1:8765                   # that line
+eval "$(lm sim --background)"                # starts it and sets LAMP to where it is
 . "$(uv tool dir)/lampos-kit/bin/activate"   # Python on
 python lampOS/dev/examples/clap_dance.py &   # listens for a clap
 sleep 2

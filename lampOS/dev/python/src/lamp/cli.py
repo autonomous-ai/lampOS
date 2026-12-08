@@ -220,7 +220,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
-    sim.add_argument("what", nargs="?", choices=["stop"], help="stop: end the one --background started, else the one in a terminal (--port says which)")
+    sim.add_argument("what", nargs="?", choices=["status", "stop"],
+                     help="status: yours that run, and where; stop: end the one --background started, else the one in a terminal (--port says which)")
     sim.add_argument("--port", type=int, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
@@ -969,7 +970,7 @@ def _sim(args: argparse.Namespace) -> int:
     a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
-    if args.what == "stop" or args.background:
+    if args.what or args.background:
         return _sim_background(args)
     from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
@@ -1039,6 +1040,15 @@ def _sim_background(args: argparse.Namespace) -> int:
     from . import sim_background
 
     try:
+        if args.what == "status":
+            running = sim_background.running(args.port)
+            if args.json:
+                _print_json({"running": running})
+            elif not running:
+                print("no lm sim is running")
+            for each in [] if args.json else running:
+                print(f"the simulated lamp at {each['lamp']}, in {'the background' if each['where'] == 'background' else 'a terminal'}")
+            return OK
         if args.what == "stop":
             ended = sim_background.stop(args.port)
             if args.json:
@@ -1052,7 +1062,8 @@ def _sim_background(args: argparse.Namespace) -> int:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         said, started = sim_background.start(options)
     except sim_background.SimFailed as error:
-        return _fail(FAILED, f"no background simulated lamp: {error}", args.json)
+        said = "can't say what runs" if args.what == "status" else "no background simulated lamp"
+        return _fail(FAILED, f"{said}: {error}", args.json)
     if args.json:
         _print_json(said)
     else:
