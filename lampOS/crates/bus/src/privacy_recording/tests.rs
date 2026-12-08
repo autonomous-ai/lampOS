@@ -259,6 +259,23 @@ fn full_capture_ready_stop_hash_and_expired_metadata_are_bound() {
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
+    // Equality with receipt is valid clock evidence; equality with STOP is
+    // separately refused. A genuine post witness must fit the whole chain.
+    assert_eq!(
+        rows[0]["header"]["at_us"],
+        rows[0]["received"]["monotonic_us"]
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row["header"]["at_us"].as_u64().unwrap()
+                <= row["received"]["monotonic_us"].as_u64().unwrap())
+    );
+    assert!(
+        rows.last().unwrap()["header"]["at_us"].as_u64().unwrap()
+            > receipt["stop_requested_at"]["monotonic_us"]
+                .as_u64()
+                .unwrap()
+    );
     assert_eq!(rows[1]["header"]["seq"], 2);
     assert_eq!(rows[1]["expired"], true);
     assert_eq!(rows[1]["clock_status"], "unclocked");
@@ -538,4 +555,101 @@ fn equal_microsecond_frame_does_not_acknowledge_stop() {
         receipt["stop_requested_at"]["monotonic_us"]
     );
     assert_eq!(receipt["rows"], 5);
+}
+
+// Regression from Reviewer 3 c7532852103. Queue the future-dated frame
+// before creating STOP; the same monotonic clock has not reached its stamp.
+
+#[test]
+fn pre_stop_queued_future_frame_cannot_acknowledge_stop() {
+    let f = Fixture::new();
+    fs::create_dir_all(&f.root).unwrap();
+    let directory = f.root.join("capture");
+    let target = directory.clone();
+    let (blocked_tx, blocked_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let release_rx = std::sync::Mutex::new(release_rx);
+    let samples = AtomicU64::new(0);
+    // Calls: start, first validation, ready_at, readiness receipt end, second validation.
+    // Pause in second validation AFTER readiness, queue seq3, then create STOP.
+    let bus = f.bus.clone().clocks(
+        || 100_000,
+        move || {
+            let call = samples.fetch_add(1, Ordering::SeqCst) + 1;
+            if call == 5 {
+                blocked_tx.send(()).unwrap();
+                release_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            }
+            100_000_000
+        },
+    );
+    let worker = std::thread::spawn(move || record(&bus, &target, 10, 1));
+    let socket = wait_socket(&f);
+    let sender = UnixDatagram::unbound().unwrap();
+    sender
+        .send_to(&datagram(1, valid_payload(1)), &socket)
+        .unwrap();
+    wait_file(&directory.join("readiness.json"));
+    sender
+        .send_to(&datagram(2, valid_payload(2)), &socket)
+        .unwrap();
+    blocked_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let mut p = valid_payload(3);
+    p["stamp"]["at_us"] = serde_json::json!(100_001_000);
+    p["observed_us"] = serde_json::json!(100_001_000);
+    p["expires_at_us"] = serde_json::json!(100_051_000);
+    sender.send_to(&datagram(3, p), &socket).unwrap();
+    fresh_file(&directory.join("STOP")).unwrap();
+    release_tx.send(()).unwrap();
+    let accepted = worker.join().unwrap().unwrap();
+    let receipt = read_json(&directory.join("receipt.json"));
+    println!("pre-STOP queued frame: accepted={accepted}, receipt={receipt}");
+    assert!(!accepted, "future frame certified STOP: {receipt}");
+    assert_eq!(receipt["stop_reason"], "integrity");
+    assert_eq!(receipt["stop_requested_at"]["monotonic_us"], 100_000_000);
+    assert_eq!(receipt["end"]["monotonic_us"], 100_000_000);
+    assert_eq!(receipt["last"]["at_us"], 100_001_000);
+    assert_eq!(receipt["counters"]["unknown_clock"], 1);
+}
+
+#[test]
+fn even_one_microsecond_future_is_clock_invalid_before_readiness() {
+    for clocked_header in [false, true] {
+        let f = Fixture::new();
+        fs::create_dir_all(&f.root).unwrap();
+        let directory = f.root.join("capture");
+        let target = directory.clone();
+        let bus = f.bus.clone();
+        let worker = std::thread::spawn(move || record(&bus, &target, 10, 1));
+        let socket = wait_socket(&f);
+        let mut p = valid_payload(1);
+        p["stamp"]["at_us"] = serde_json::json!(100_000_001);
+        p["observed_us"] = serde_json::json!(100_000_001);
+        p["expires_at_us"] = serde_json::json!(100_050_001);
+        let mut bytes = datagram(1, p);
+        if clocked_header {
+            let split = bytes.iter().position(|b| *b == b'\n').unwrap();
+            let mut header: serde_json::Value = serde_json::from_slice(&bytes[..split]).unwrap();
+            header["clock"] = serde_json::json!("6a1c2b3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+            let payload = bytes[split + 1..].to_vec();
+            bytes = serde_json::to_vec(&header).unwrap();
+            bytes.push(b'\n');
+            bytes.extend(payload);
+        }
+        UnixDatagram::unbound()
+            .unwrap()
+            .send_to(&bytes, socket)
+            .unwrap();
+        let accepted = worker.join().unwrap().unwrap();
+        let receipt = read_json(&directory.join("receipt.json"));
+        assert!(!accepted, "{receipt}");
+        assert_eq!(receipt["stop_reason"], "integrity");
+        assert_eq!(receipt["counters"]["unknown_clock"], 1);
+        assert_eq!(receipt["rows"], 1);
+        assert!(!directory.join("readiness.json").exists());
+    }
 }
