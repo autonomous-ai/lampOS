@@ -10,6 +10,10 @@ You need Node 22 or newer (`node --version`) and `git`. The library is not on np
 `npm install lampos-kit` finds nothing: fetch its folder from the `lamp-voice` branch and install
 that in your project.
 
+No Node, or an older one? Get it from [nodejs.org](https://nodejs.org/en/download), or with
+[nvm](https://github.com/nvm-sh/nvm), which needs no `sudo`: `nvm install 22`. Ubuntu 24.04's own
+`apt` package is Node 18, too old.
+
 ```sh
 git clone --depth 1 --filter=blob:none --sparse --branch lamp-voice https://github.com/autonomous-ai/lampOS.git lampOS-kit
 git -C lampOS-kit sparse-checkout set lampOS/dev/js
@@ -61,6 +65,31 @@ console.log(await l.call("voice/say", { text: "Hello" }));
 for await (const gesture of l.listen("body/gesture", { seconds: 5 })) console.log(gesture);
 l.publish("demo/hello", { text: "hi" });
 l.close();
+```
+
+## Act when something changes
+
+`listen` gives every message, not only the changes. The lamp says some `latest` topics again and
+again with nothing new in them, so that you can tell they are still true: `room/presence` comes at
+least once a second. To act on a change, keep the field you care about and compare:
+
+```js
+import * as lamp from "lampos-kit";
+
+const l = await lamp.connect();
+let was;
+for await (const { someone } of l.listen("room/presence")) {
+  if (was === false && someone) console.log(await l.call("body/mood", { gesture: "nod" }));
+  was = someone;
+}
+```
+
+It nods once each time somebody comes back, until you stop it with Ctrl-C. On `lm sim`, play the
+person from a second terminal (with the same `LAMP=…`):
+
+```sh
+lm pub room/presence '{"someone": false, "nobody_s": 90}'
+lm pub room/presence '{"someone": true, "nobody_s": 0}'
 ```
 
 ## What it gives
