@@ -10687,9 +10687,8 @@ static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
 /// journal's and the told searches): [`HITS_WITHIN_MS_ENVIRONMENT`], read
 /// once, else [`HITS_WITHIN`].
 pub fn hits_within() -> Duration {
-    *HITS_WITHIN_SET.get_or_init(|| {
-        hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref())
-    })
+    *HITS_WITHIN_SET
+        .get_or_init(|| hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
 }
 
 /// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value as a bound.
@@ -11934,11 +11933,7 @@ fn hits_with_journal_told(
     };
     // With the told switch, each search its own bound (#9390 nudge).
     let bound = || {
-        if told_on {
-            Some(hits_within())
-        } else {
-            left()
-        }
+        if told_on { Some(hits_within()) } else { left() }
     };
     // A search (stemmed, the conversation going on left out:
     // [`send_with_stem`]) and whether it was cut: no answer once its bound
@@ -32758,14 +32753,8 @@ mod tests {
     #[test]
     fn the_told_lines_notes_count_a_lines_times_from_its_day_only_with_the_switch() {
         set_told_said_day_for_test(false);
-        assert_eq!(
-            told_lines_note(true),
-            HITS_TOLD_NOTE
-        );
-        assert_eq!(
-            told_lines_note(false),
-            HITS_JOURNAL_NOTE
-        );
+        assert_eq!(told_lines_note(true), HITS_TOLD_NOTE);
+        assert_eq!(told_lines_note(false), HITS_JOURNAL_NOTE);
         set_told_said_day_for_test(true);
         let told = told_lines_note(true);
         let journal = told_lines_note(false);
