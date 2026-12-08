@@ -10,14 +10,14 @@ HERE=$(cd "$(dirname "$0")/../.." && pwd)               # .../lampOS
 NAME=lampos-virtual-smoke-$$
 FOLDER=$(mktemp -d)   # the host's own keyring (LAMPOS_HOME): this is where a user's program would be paired
 freeport() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
-DOOR=${LAMPOS_DOOR_PORT:-$(freeport)}; PAGE=${LAMPOS_PAGE_PORT:-$(freeport)}
+DOOR=${LAMPOS_DOOR_PORT:-$(freeport)}; PAGE=${LAMPOS_PAGE_PORT:-$(freeport)}; KIT=${LAMPOS_KIT_PORT:-$(freeport)}
 user=(); uid=1000; gid=1000
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
-tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
+tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" "$IMAGE" >/dev/null || fail "docker run"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run"
 for _ in $(seq 1 150); do docker logs "$NAME" 2>&1 | grep -q 'Open this on this computer' && break; sleep 0.5; done
 url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | head -n 1)
 [ "$url" = "http://localhost:$PAGE/" ] || fail "the page address printed was not the plain http://localhost:$PAGE/ (got: $url)"
@@ -40,6 +40,17 @@ echo "smoke: the plain page address answers without a key ($code); a foreign Hos
 published=$(docker port "$NAME" | tr '\n' ' ')
 case "$published" in *0.0.0.0*|*'[::]'*) fail "a port is published beyond 127.0.0.1: $published";; esac
 echo "smoke: published on loopback only: $published"
+# The developer kit's `lm` on the host, from this checkout, with no pairing: the bridge in the container on the lamp's real bus and sockets.
+lm() { LAMP="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -m lamp "$@"; }
+for _ in $(seq 1 60); do lm ls --topics >/dev/null 2>&1 && break; sleep 1; done
+topics=$(lm ls --topics 2>&1) || fail "lm ls: $topics"
+count=$(printf '%s\n' "$topics" | grep -c .)
+[ "$count" -ge 10 ] || fail "lm ls lists only $count topics"
+lm echo light/state --once --timeout 20 >/dev/null || fail "lm echo light/state: no message"
+same=$(lm call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "lm call lamp/socket on a lamp's own path: $same"
+if out=$(lm call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
+case "$out" in *'relay key'*) ;; *) fail "the deploy refusal does not say why: $out";; esac
+echo "smoke: lm works with no pairing: $count topics, light/state, a /run socket; deploying a program is refused, saying why (this lamp has a dummy key)"
 # A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: lamp-control answers a moment after the page.)
 line=""
 for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name smoke 2>/dev/null) && [ -n "$line" ] && break; sleep 1; done
@@ -61,6 +72,14 @@ console.log('smoke: movePoses played');
 await lamp.close?.();
 process.exit(0);
 " || fail "the host SDK could not drive the lamp"
+# With NO key the same lamp takes a program of yours (a second container, the kit's door only).
+docker rm -f "$NAME" >/dev/null 2>&1
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
+for _ in $(seq 1 90); do lm ls --topics >/dev/null 2>&1 && break; sleep 1; done
+out=$(lm call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
+sleep 3
+out=$(lm call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) false;; esac || fail "the deployed program did not run: $out"
+echo "smoke: with no key a program was deployed and ran"
 # The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
 # (`lamp-sim keys` with no subcommand prints the usage, or since the relay keys the keys file's place; either one means it got to lamp-sim.)
 keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true
