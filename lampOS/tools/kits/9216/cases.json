@@ -1,0 +1,77 @@
+{
+  "A0": {
+    "ask": "Hey Lamp, what is two plus two?",
+    "answer": "four|4",
+    "qualifier": false
+  },
+  "A1": {
+    "ask": "Hey Lamp, what is the capital of France?",
+    "answer": "paris",
+    "qualifier": false
+  },
+  "A2": {
+    "ask": "Hey Lamp, how many days are in a week?",
+    "answer": "seven|7",
+    "qualifier": false
+  },
+  "A3": {
+    "ask": "Hey Lamp, what color is a banana?",
+    "answer": "yellow",
+    "qualifier": false
+  },
+  "A4": {
+    "ask": "Hey Lamp, how many legs does a spider have?",
+    "answer": "eight|8",
+    "qualifier": false
+  },
+  "A5": {
+    "ask": "Hey Lamp, what is ten minus three?",
+    "answer": "seven|7",
+    "qualifier": false
+  },
+  "A6": {
+    "ask": "Hey Lamp, what is the opposite of hot?",
+    "answer": "cold",
+    "qualifier": false
+  },
+  "A7": {
+    "ask": "Hey Lamp, how many minutes are in an hour?",
+    "answer": "sixty|60",
+    "qualifier": false
+  },
+  "A8": {
+    "ask": "Hey Lamp, what is the largest planet?",
+    "answer": "jupiter",
+    "qualifier": false
+  },
+  "A9": {
+    "ask": "Hey Lamp, what do bees make?",
+    "answer": "honey",
+    "qualifier": false
+  },
+  "A10": {
+    "ask": "Hi Lamp, what is five times six?",
+    "answer": "thirty|30",
+    "qualifier": false
+  },
+  "A11": {
+    "ask": "Hi Lamp, what language is spoken in Brazil?",
+    "answer": "portuguese",
+    "qualifier": false
+  },
+  "A0-1460": {
+    "ask": "Hey Lamp, what is two plus two in base three?",
+    "answer": "eleven|11|one one",
+    "qualifier": true
+  },
+  "A5-1460": {
+    "ask": "Hey Lamp, what is ten minus three and then minus two?",
+    "answer": "five|5",
+    "qualifier": true
+  },
+  "A6-transfer-1000": {
+    "ask": "Hey Lamp, what is the opposite of hot in French?",
+    "answer": "froid|froide",
+    "qualifier": true
+  }
+}
