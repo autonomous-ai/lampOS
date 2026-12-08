@@ -250,6 +250,48 @@ pub struct Wider<'a> {
     pub alias: bool,
 }
 
+/// The switch lamp-memory reads from its own environment (#9762).
+pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
+
+/// How many rows a word search reads to rank by match count (#9762).
+/// ponytail: a fixed pool; an entry the index ranks past it is never seen,
+/// raise it if a store's word searches fill it.
+const RANK_POOL: usize = 200;
+
+/// `pool` (in the index's order: score, then newest) ordered by how many of
+/// `query`'s distinct content words ([`search::content_words`]) each holds,
+/// most first; ties keep the index's order, and among an equal count one
+/// entry per day goes first, then the rest (#9762).
+fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
+    let words = search::content_words(query);
+    let mut counted: Vec<(usize, Record, String)> = pool
+        .into_iter()
+        .map(|(record, day)| {
+            let held =
+                search::content_words(&format!("{} {} {}", record.heard, record.said, record.text));
+            let count = words.iter().filter(|word| held.contains(word)).count();
+            (count, record, day)
+        })
+        .collect();
+    // Stable: an equal count keeps the index's order.
+    counted.sort_by_key(|(count, _, _)| std::cmp::Reverse(*count));
+    let mut ranked = Vec::with_capacity(counted.len());
+    let mut group = vec![];
+    let mut counted = counted.into_iter().peekable();
+    while let Some((count, record, day)) = counted.next() {
+        group.push((record, day));
+        if counted.peek().is_some_and(|(next, _, _)| *next == count) {
+            continue;
+        }
+        let mut days = BTreeSet::new();
+        let (first, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut group)
+            .into_iter()
+            .partition(|(_, day)| days.insert(day.clone()));
+        ranked.extend(first.into_iter().chain(rest).map(|(record, _)| record));
+    }
+    ranked
+}
+
 /// No service thread or network client belongs to this store; a model only
 /// with `LAMP_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
@@ -273,6 +315,10 @@ pub struct Days {
     taste_rules: bool,
     /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
+    /// `LAMP_MEMORY_RANK_MATCH_FIRST` (#9762): a word search ranks by how
+    /// many of the query's content words an entry holds, one per day first
+    /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
+    rank_match_first: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -403,6 +449,7 @@ impl Days {
             forgot_rests_made: 0,
             unsent_asked: false,
             unsent: None,
+            rank_match_first: false,
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
@@ -553,6 +600,12 @@ impl Days {
     /// the names and places it names together ([`search::fused`], #9681).
     pub fn enable_recall_fused(&mut self) {
         self.recall_fused = true;
+    }
+
+    /// Switches `LAMP_MEMORY_RANK_MATCH_FIRST` on (#9762): word searches
+    /// (a turn's hits and a recall with words) rank by match count first.
+    pub fn enable_rank_match_first(&mut self) {
+        self.rank_match_first = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1558,8 +1611,13 @@ impl Days {
         };
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let fused = meant.filter(|_| expression.is_some());
+        // #9762: with the switch, a word search reads a wider pool and
+        // ranks it by match count ([`rank_match_first`]); off, as before.
+        let by_match = self.rank_match_first && expression.is_some();
         // Fused, more keyword hits to rank against the others.
-        let keyword_limit = if fused.is_some() {
+        let keyword_limit = if by_match {
+            RANK_POOL
+        } else if fused.is_some() {
             50
         } else {
             ask.limit.min(50) + 1
@@ -1638,15 +1696,37 @@ impl Days {
             let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             ids = search::fused(&[&ids, &meant, &named]);
         }
-        ids.truncate(ask.limit.min(50) + 1);
         let limit = ask.limit.min(50);
-        let mut more = ids.len() > limit;
+        // #9762 over the keyword pool, or the fused list when both are on.
+        let records: Vec<Record> = if by_match {
+            let pool = ids
+                .into_iter()
+                .map(|id| {
+                    let record = self
+                        .record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))?;
+                    let day: String = self.db.query_row(
+                        "SELECT day FROM entries WHERE person=?1 AND id=?2",
+                        params![person.as_str(), id],
+                        |r| r.get(0),
+                    )?;
+                    Ok((record, day))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            rank_match_first(query.unwrap_or_default(), pool)
+        } else {
+            ids.truncate(limit + 1);
+            ids.into_iter()
+                .map(|id| {
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))
+                })
+                .collect::<Result<Vec<_>>>()?
+        };
+        let mut more = records.len() > limit;
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
-        for id in ids.into_iter().take(limit) {
-            let entry = self
-                .record(person, id)?
-                .ok_or_else(|| bad("a search record is missing"))?;
+        for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
                 break;

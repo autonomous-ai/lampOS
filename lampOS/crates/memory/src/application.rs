@@ -320,6 +320,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_recall_fused();
             log("recall fused=on");
         }
+        // #9762: word searches rank by match count, off unless exactly `on`.
+        if std::env::var(lamp_memory::days::RANK_MATCH_FIRST_SWITCH).as_deref() == Ok("on") {
+            store.enable_rank_match_first();
+            log("rank_match_first=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

@@ -18,6 +18,7 @@ pub mod health_control;
 pub use health_control::protocol as fixture_protocol;
 mod binary;
 mod days;
+mod days_rank;
 mod days_recall;
 mod days_speakers;
 mod days_strength;

@@ -366,6 +366,22 @@ thoại mới hơn, để một ngày bận không che hết các ghi chú cũ (
 một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả vẫn trả theo thứ tự
 thời gian.
 
+Khi đặt `LAMP_MEMORY_RANK_MATCH_FIRST=on` trong môi trường của lamp-memory
+(#9762, tắt nếu không đặt), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
+kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
+khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
+trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
+địa phương một mục trước rồi đến phần còn lại, để một ngày bận không chiếm hết
+câu trả lời. Giới hạn, mức trần 50 và giới hạn byte không đổi, các bộ lọc người,
+phạm vi, ngày và loại cũng vậy: chỉ thứ tự của những gì SQL đã tìm thấy thay
+đổi. Bộ kiểm 30 ngày thấy dòng đã lưu có trong lần tra cứu của lượt ở 59% câu
+hỏi dưới 15 ngày và 41% câu hỏi cũ hơn, mà trên đường đi không có cửa sổ ngày
+nào: các lần trượt dài hạn là do dòng mới hơn chứa một trong các từ xếp trên.
+Tắt thì cùng truy vấn, giới hạn và thứ tự như trước, giống hệt từng byte. Câu
+hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên phần lớn từ tiếng
+Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
+tiếng Việt là việc tiếp theo trước khi bật công tắc.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
