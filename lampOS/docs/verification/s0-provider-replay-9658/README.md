@@ -289,3 +289,23 @@ LAMP_S0_TIMELINE=/path/to/s0-prefix.json \
 python3.12 concurrent_report.py
 python3.12 concurrent_report.py --repeat
 ```
+
+### How much did token delivery after first text contribute on the host?
+
+Doubling the local model’s token delivery rate after its first nonblank text saved **16–17 ms at paired p50**. Removing all recorded inter-token delays saved **31–33 ms at paired p50** and **58–63 ms at paired p90**. On the lamp, the broader verdict-to-first-phrase interval took 1,236 ms at p50. The lamp’s own token cadence is still unknown.
+
+Each comparison used both synthetic voices in both playback orders. The table shows the range of nearest-rank p50 and p90 values across the four groups. Each group had 20 calibrated plays out of 22. The clock starts at the played reference’s last word and ends at the first provider audio packet.
+
+| Token delivery after first text | p50 with s0 STT duration | p90 with s0 STT duration | p50 with local STT duration | p90 with local STT duration |
+|---|---:|---:|---:|---:|
+| Recorded intervals | 1,790–1,818 ms | 3,113–3,144 ms | 2,031–2,056 ms | 3,308–3,322 ms |
+| Twice as fast | 1,774–1,808 ms | 3,098–3,126 ms | 2,014–2,039 ms | 3,290–3,304 ms |
+| Recorded intervals removed | 1,758–1,798 ms | 3,083–3,108 ms | 1,997–2,023 ms | 3,274–3,286 ms |
+
+The engine replay held the first nonblank text arrival, final STT, fitted post-first-delta wait, speech release rules and synthesis delay fixed within each pair. The two faster arms changed only the timestamps of subsequent local model deltas. Each arm reproduced every emitted phrase, including its boundaries, and the same chat count for all 132 script and recognized-input streams. The original 12/22 recognized answers per group retained both judges’ pass. With the recorded s0 STT duration, removing token delays gave 5/20 packets within 1,500 ms per group, including four full passes and two direct full passes. With the local STT duration, none reached 1,500 ms. The measurement gives no acoustic credit for faster token delivery.
+
+Run the following from this directory with Python 3.12 and Cargo. The replay verifies the SHA-256 of the [holder ledger](https://github.com/autonomous-ai/lampOS/blob/fff239e599845983b4f12cd1de1247a07036ddf4/lampOS/docs/verification/s0-reply-timeline-9658/s0-prefix.json) and requires the recorded arm to reproduce the frozen engine output before it compares the accelerated streams.
+
+```sh
+python3.12 token_rate.py /path/to/s0-prefix.json
+```
