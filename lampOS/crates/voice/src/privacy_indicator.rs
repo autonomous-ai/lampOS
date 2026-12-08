@@ -862,17 +862,23 @@ mod tests {
         ] {
             keep(&path, look);
             let asked = std::time::Instant::now();
-            while state.look() != painted {
+            let before = loop {
                 assert!(
                     asked.elapsed() < LOOK_EVERY * 2,
                     "{look:?} not followed within {:?}",
                     LOOK_EVERY * 2
                 );
+                let before = sink.0.borrow().len();
                 fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+                // Keep authority and physical evidence fresh while waiting.
+                // `said` records the look actually painted by this step, so
+                // the count belongs to its transition, even if the watcher
+                // changed between the previous look read and the paint.
+                if state.said == Some(painted) {
+                    break before;
+                }
                 std::thread::sleep(Duration::from_millis(2));
-            }
-            let before = sink.0.borrow().len();
-            fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+            };
             let frames = sink.0.borrow();
             // A changed look is painted on the very next step.
             assert_eq!(frames.len(), before + 1, "{look:?}");
