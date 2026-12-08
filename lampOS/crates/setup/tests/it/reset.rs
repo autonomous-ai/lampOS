@@ -1313,7 +1313,7 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
 /// beside #4542: `/var/lib/lampOS/skills-dev` on #4514).
 #[test]
 fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
-    const KEPT: [(&str, &str); 10] = [
+    const KEPT: [(&str, &str); 11] = [
         // The Store apps (#7415, piece C): nothing is installed while
         // LAMP_STORE_APPS is off, which it is in the product. The wipe of
         // every app's code, data and marks is the apps' own piece 8 (the
@@ -1349,6 +1349,10 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         // PulseAudio's client setting (#4487), no one's data.
         ("/etc/pulse", "the image's sound setting"),
         ("/etc/pulse/client.conf.d", "the image's sound setting"),
+        // Phonon's `StateDirectory=` (lamp-phonon.service): the model and
+        // voices only, fetched from pinned commits and checked by sha256;
+        // no person's data. The chosen voice is in the keys the reset wipes.
+        ("/var/lib/lampos-phonon", "Phonon's model and voices only"),
     ];
     let plan: Plan =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
