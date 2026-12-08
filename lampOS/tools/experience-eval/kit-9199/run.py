@@ -209,8 +209,11 @@ def say_remote(text, voice):
         with wave.open(wav) as w:
             length = w.getnframes() / w.getframerate()
         start = now()
-        subprocess.run([PLAY_AT, wav])
+        rc = subprocess.run([PLAY_AT, wav]).returncode
         t1 = now()
+        if rc != 0:   # Sixth's HOLD 14:34: an unplayed line timed as played would score the lamp's silence as a miss
+            log("PLAY-FAIL: play-at.sh rc %d on the lamp's Mac; the run stops (VOID), never scored" % rc)
+            raise SystemExit(5)
     return max(start, t1 - length - PLAY_AT_RTT_S), t1
 
 

@@ -157,7 +157,7 @@ finish() { local pb= x
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
 macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }
-post START "$WHAT, about 50 min"
+post START "$WHAT, about 50 min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     (( SECONDS - t0 > RUN_CAP_MIN * 60 )) && { echo "RUN_CAP_MIN $RUN_CAP_MIN passed" >"$OUT/lock-lost"; break; }
@@ -167,7 +167,7 @@ EVAL_RESULTS=$OUT nice -n 5 python3 -B -I "$HERE/run.py" --label baseline --no-d
 PY=$!; echo "$PY" >"$OUT/py.pid"; wait "$PY"; RC=$?
 while [[ -n $STOPREQ ]] && kill -0 "$PY" 2>/dev/null; do wait "$PY"; done
 case $RC in 0) RES="DONE: baseline scored ($(ls "$OUT"/*-baseline-*.txt 2>/dev/null | head -n 1))";; 2) RES="VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac)";;
-  3) RES="VOID: run.py rc 3 (a reminder or timer due within 60 min)";; 4) RES="VOID: run.py rc 4 (not quiet for 12 min)";; *) RES="${RES:-VOID: run.py rc $RC}";; esac
+  3) RES="VOID: run.py rc 3 (a reminder or timer due within 60 min)";; 5) RES="VOID: run.py rc 5 (PLAY-FAIL: a line did not play on the lamp's Mac)";; 4) RES="VOID: run.py rc 4 (not quiet for 12 min)";; *) RES="${RES:-VOID: run.py rc $RC}";; esac
 log "run.py rc $RC: $RES"
 if [[ $RC == 0 && -n ${EMPTY_ROOM:-} && $LSPEAKER == - && -z $STOPREQ && ! -e $OUT/lock-lost ]]; then
   python3 -B -I "$HERE/diagnostics.py" --execute --empty-room --output "$OUT/diagnostics.json" >>"$OUT/run.txt" 2>&1 & PY=$!; echo "$PY" >"$OUT/py.pid"
