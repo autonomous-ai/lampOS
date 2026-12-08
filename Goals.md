@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 12:21.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 14:16.
 
 ## Voice · @deehw
 
@@ -21,10 +21,10 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Read ask to its read | ≤ 1 h | 18.7 h and still open: two re-reads owed by the writers of holds ([#9478](https://github.com/autonomous-ai/lampOS/pull/9478), [#9481](https://github.com/autonomous-ai/lampOS/pull/9481)); first reads 64 of 64 within 1 h, longest 54 min, 7 Dec to 8 Dec noon ([audit](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7506787763)) | Reviewer 1 | The two re-reads today 14:30 (Sixth, Fifth); a re-read ask gets the same hour, chased at 45 min; due Fri 11 Dec |
-| Problems missed in a read | 0 | 3 in 26 verdicts on 17 PRs, 7 and 8 Dec: two found after merge, one by CI before it ([audit](https://github.com/autonomous-ai/lampOS/issues/9786#issuecomment-7506767613)) | Reviewer 3 | For each miss, the check that would have caught it, added to the read, today 17:00; due Fri 11 Dec |
-| CI runs pass first time | ≥ 95% | 93.7% (1,270 of 1,355 runs), 7 Dec to 8 Dec noon ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7506738362)) | Tests | The 85 first-time failures sorted by cause today 16:00; fix the largest causes; due Fri 11 Dec |
-| Lamp and kit tests in CI | 100% | not measured: the list of tests against workflows is incomplete; [#9430](https://github.com/autonomous-ai/lampOS/pull/9430) closed unmerged | Tests | The gap list by Wed 9 Dec 06:45; due Fri 11 Dec |
+| Read ask to its read | ≤ 1 h | 21 h and still open: re-reads owed by the writers of holds on 8 PRs, oldest [#9478](https://github.com/autonomous-ai/lampOS/pull/9478); first reads 64 of 64 within 1 h, longest 54 min, 7 Dec to 8 Dec noon ([audit](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7506787763)) | Reviewer 1 | The re-reads routed to Sixth, Fifth and the first reviewer today; open asks swept at 14:30, 16:30 and 18:30, chased at 40 min; due Fri 11 Dec |
+| Problems missed in a read | 0 | 3 in 26 verdicts on 17 PRs, 7 and 8 Dec: two found after merge, one by CI before it ([audit](https://github.com/autonomous-ai/lampOS/issues/9786#issuecomment-7506767613)) | Reviewer 3 | A checklist with a check for each miss, in every read from today ([v1](https://github.com/autonomous-ai/lampOS/issues/9786#issuecomment-7506920151)); each train's tree checked at its cut; due Fri 11 Dec |
+| CI runs pass first time | ≥ 95% | 93.7% (1,270 of 1,355 runs), 7 Dec to 8 Dec noon ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7506738362)) | Tests | The 85 failures sorted: 56 the same every time, 10 races in test fixtures, 16 not yet known, 3 the runners ([causes](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7507274101)); fixes for the first two as PRs; due Fri 11 Dec |
+| Lamp and kit tests in CI | 100% | not measured as a share yet: the gap list is posted, 8 Dec ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7507031688)): Mirror and the showcase run in no workflow, six example targets, guide parity has no real references | Tests | A PR or an issue for each gap; the first share by Wed 9 Dec 07:00; due Fri 11 Dec |
 
 ## Memory and core loop · @leo-super-dev
 
@@ -32,10 +32,11 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| The owner's memory asks answered right, 30-day test | ≥ 95% word-only, ≥ 90% strict, 0 leaks, replies no more than 0.3 s slower | 82% word-only (46 of 56), 7 Dec night; 79% on one lamp this morning, a small run; strict being rescored; leaks not measured in one-person runs | memory-builder | Rank, recall and meaning-search PRs on trains; a four-lamp run tonight with a two-person leak leg; due Fri 11 Dec |
-| Fewer bad moments in the core loop | 100× fewer | not measured: paused until Fri 11 Dec, Sixth and Seventh are on the memory goal | Sixth, Seventh | Back to it after Friday; a number by Mon 14 Dec |
-| Regressions reaching stable | 0 | not measured: no counting rule yet; none seen in the three builds promoted today (18397, 18407, 18426); three gate runs void, none failed | Fifth, Reviewer-lead, reviewer-two | Gate on the next train this afternoon; the counting rule by Wed 9 Dec |
-| New memory on stable ([#9675](https://github.com/autonomous-ai/lampOS/issues/9675)) | promoted to stable | not on yet: 23 open memory PRs, 14 being rebased onto today's lamp-voice | memory-builder | First batch on today's 15:00 train; switch-on train Wed 9 Dec, gate Thu 10 Dec; due Fri 11 Dec |
+| The owner's memory asks answered right, 30-day test | ≥ 95% word-only, ≥ 90% strict, 0 leaks, replies no more than 0.3 s slower | 86% word-only (18 of 21), 52% strict, 0 leaks in one-person runs, replies 135 ms faster at p90, 8 Dec 12:31; 21 asks of the 100 a group needs ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7508418722)) | memory-builder | Tonight four lamps with the three fixes (#9773, #9774, #9797) and a two-person leak leg; due Fri 11 Dec |
+| Fewer bad moments in the core loop | 100× fewer | not measured: the ratio needs the A/B; the journals of 5 lamps, 8 Dec: 24% of answers without the name, 4 of 135 answers later than 5.0 s ([#9784](https://github.com/autonomous-ai/lampOS/issues/9784)) | Seventh | Stable's baseline on Kai tonight 22:00, the A/B Wed night; the fix for answers without the name as a PR Wed 9 Dec; first ratio Fri 11 Dec |
+| Regressions reaching stable | 0 | 0 so far by the agreed rule ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7508912237)); four builds promoted today (18397, 18407, 18426, 18439), each watched for 7 days | Fifth, Reviewer-lead | A tally on #9674, one row a promote; Fifth's daily read-only sweep of the team's lamps |
+| New memory on stable ([#9675](https://github.com/autonomous-ai/lampOS/issues/9675)) | promoted to stable | not on yet: the first batch (#9656, #9718, #9705, #9772) is on today's 15:00 train | memory-builder | Switch-on train Wed 9 Dec, gate Thu 10 Dec; due Fri 11 Dec |
+| Skill features match the architecture | 100% of features, no drift | not measured: the full list comes Wed 9 Dec; 3 drifts known today, each with its fix ([#9760](https://github.com/autonomous-ai/lampOS/pull/9760), [#9766](https://github.com/autonomous-ai/lampOS/pull/9766), [#9798](https://github.com/autonomous-ai/lampOS/issues/9798)) ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7508942842)) | Skill-builder | The list of every skill feature and the first count Wed 9 Dec; due Thu 10 Dec |
 
 ## Developer platform · @danieltran-hub
 
