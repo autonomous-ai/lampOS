@@ -167,10 +167,11 @@ console.log(presence?.someone);
 l.close();
 ```
 
-Node only strips the types. To check them:
+Node only strips the types. To check them (`@types/node` is what lets your own script use `process`
+and `node:` imports):
 
 ```sh
-npm install -D typescript@5
+npm install -D typescript@5 @types/node@22
 npx tsc --noEmit --strict --module nodenext --target es2022 --lib es2022,dom,esnext.disposable hello.mts
 ```
 
