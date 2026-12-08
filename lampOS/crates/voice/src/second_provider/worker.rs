@@ -6183,7 +6183,9 @@ pub fn serve(
                 .ok()
                 .as_deref(),
         ) {
-            use crate::second_provider::name_rule::{BARS_ENVIRONMENT, Bars, ENVIRONMENT};
+            use crate::second_provider::name_rule::{
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, MORE_ENVIRONMENT, More,
+            };
             let given = std::env::var(BARS_ENVIRONMENT).ok();
             let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
                 eprintln!(
@@ -6191,10 +6193,11 @@ pub fn serve(
                 );
                 Bars::DEFAULT
             });
+            let more = More::from(std::env::var(MORE_ENVIRONMENT).ok().as_deref());
             match files
                 .bus_root
                 .as_deref()
-                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
+                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars, more))
             {
                 Some(Ok(rule)) => {
                     let rule = Arc::new(rule);
@@ -6209,6 +6212,18 @@ pub fn serve(
                             .map_or("no score: every path is off".to_owned(), |score| score
                                 .to_string())
                     );
+                    if more != More::Off {
+                        eprintln!(
+                            "lamp-voice second: the words rule's two more steps are {}: a hearing's score is its best over its whole line, not its first 2.5 s only, and a line whose own words open with a greeting and another name is a call from {}; OK Lamp in either read is still no call{} ({MORE_ENVIRONMENT})",
+                            more.as_str(),
+                            crate::second_provider::name_rule::ANOTHER_BAR,
+                            if more == More::Shadow {
+                                ": each line's ruling stands, and what they would rule is said beside it"
+                            } else {
+                                ""
+                            }
+                        );
+                    }
                     if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
                         let taken = heeding
                             .lock()

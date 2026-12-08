@@ -16,7 +16,10 @@
 //! still opening or its queue was full, and its result, if one comes, puts
 //! nothing back (Reviewer-three's P2 on #9732).
 
-use super::name_rule::{Bars, ENVIRONMENT, Opening, Path, Read, Refused, Ruled, opening, ruled};
+use super::name_rule::{
+    Bars, ENVIRONMENT, More, Opening, Path, Read, Refused, Ruled, decide_more, more_shadowed,
+    opening, ruled,
+};
 use super::net;
 use super::services::{Listener, Services};
 use std::{
@@ -44,6 +47,8 @@ pub type Listening = futures_util::future::BoxFuture<'static, net::Result<Box<dy
 
 struct Kept {
     bars: Bars,
+    /// The two more steps: off, journalled only, or ruling.
+    more: More,
     ruled: Mutex<Ruled>,
     /// What the newest line's own words open with, and its request.
     line: Mutex<Option<(u64, Opening)>>,
@@ -78,15 +83,16 @@ pub struct Ruler {
 }
 
 impl Ruler {
-    /// With lamp-name's steps read from the bus at `root`.
-    pub fn on(root: &FilePath, bars: Bars) -> std::io::Result<Self> {
+    /// With lamp-name's steps read from the bus at `root`, and the two more
+    /// steps as `more` says ([`super::name_rule::MORE_ENVIRONMENT`]).
+    pub fn on(root: &FilePath, bars: Bars, more: More) -> std::io::Result<Self> {
         let bus = lamp_bus::Bus::new(root)?;
         let steps = bus.subscribe_typed(
             lamp_msgs::NameHeard::STEP_TOPIC,
             SUBSCRIBER,
             lamp_msgs::NameHeard::TYPE,
         )?;
-        let mut ruler = Self::unread(bars);
+        let mut ruler = Self::unread_more(bars, more);
         ruler.reader = Some(
             std::thread::Builder::new()
                 .name("lamp-voice-name-steps".to_owned())
@@ -101,9 +107,15 @@ impl Ruler {
 
     /// With no reader: steps are given by [`Self::step`].
     pub fn unread(bars: Bars) -> Self {
+        Self::unread_more(bars, More::Off)
+    }
+
+    /// [`Self::unread`], with the two more steps as `more` says.
+    pub fn unread_more(bars: Bars, more: More) -> Self {
         Self {
             kept: Arc::new(Kept {
                 bars,
+                more,
                 ruled: Mutex::new(Ruled::default()),
                 line: Mutex::new(None),
                 jobs: Mutex::new(Vec::new()),
@@ -270,6 +282,20 @@ impl Ruler {
     /// journal: the hearing's score and whether it is a call. None when
     /// lamp-name gave no step in the line's window.
     pub fn rule(&self, request: u64, began_us: u64) -> Option<(f32, Result<Path, Refused>)> {
+        self.rule_at(request, began_us, lamp_ipc::monotonic_us())
+    }
+
+    /// [`Self::rule`], ruled at `now_us` by this process's clock: with the
+    /// two more steps, the line's whole is its sound up to then. Off, as
+    /// before; journalled only, the rule's own ruling stands and a second
+    /// line says theirs; on, theirs is the ruling, with the whole line's
+    /// score.
+    pub fn rule_at(
+        &self,
+        request: u64,
+        began_us: u64,
+        now_us: u64,
+    ) -> Option<(f32, Result<Path, Refused>)> {
         let line = self.line(request);
         // Sure hearings since the last line that fell in no line: the voice
         // took none for them, and no hearing opens a call without one.
@@ -283,7 +309,23 @@ impl Ruler {
         let (score, ruling, read) = self
             .ruled()
             .rule(began_us, line.as_ref(), &self.kept.bars)?;
-        let after_ms = lamp_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
+        let after_ms = now_us.saturating_sub(began_us) / 1_000;
+        let (score, ruling) = match self.kept.more {
+            More::Off => (score, ruling),
+            more => {
+                let whole = self
+                    .ruled()
+                    .whole(began_us, now_us)
+                    .map_or(score, |whole| whole.max(score));
+                let theirs = decide_more(whole, line.as_ref(), read.opening(), &self.kept.bars);
+                if more == More::On {
+                    (whole, theirs)
+                } else {
+                    eprintln!("{}", more_shadowed(request, theirs, whole, ruling));
+                    (score, ruling)
+                }
+            }
+        };
         eprintln!(
             "{}",
             ruled(Some(request), ruling, score, line.as_ref(), &read, after_ms)
@@ -726,5 +768,53 @@ mod tests {
         ruler.retire(6);
         ruler.settle(7, 10_000_000).await;
         assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
+    }
+
+    /// #9697: the two more steps. Off and journalled only, the line is ruled
+    /// on its first 2.5 s as before; on, on its whole score, and a greeting
+    /// and another name in its own words is a call from 0.95. OK Lamp is
+    /// still no call, and other words are still no call.
+    #[test]
+    fn the_more_steps_rule_only_when_on() {
+        let ruled = |more: More, words: &str, late: f32, now_us: u64| {
+            let ruler = Ruler::unread_more(Bars::DEFAULT, more);
+            ruler.step(10_100_000, 0.2);
+            ruler.step(13_500_000, late);
+            ruler.words(7, words);
+            ruler.rule_at(7, 10_000_000, now_us)
+        };
+        let another = "Hey Sam, what time is it?";
+        for more in [More::Off, More::Shadow] {
+            assert_eq!(
+                ruled(more, another, 0.97, 15_000_000),
+                Some((0.2, Err(Refused::NoPath))),
+                "{more:?}"
+            );
+        }
+        assert_eq!(
+            ruled(More::On, another, 0.97, 15_000_000),
+            Some((0.97, Ok(Path::LineAnother)))
+        );
+        assert_eq!(
+            ruled(More::On, another, 0.94, 15_000_000),
+            Some((0.94, Err(Refused::NoPath)))
+        );
+        assert_eq!(
+            ruled(More::On, "What time is it?", 0.97, 15_000_000),
+            Some((0.97, Err(Refused::NoPath)))
+        );
+        assert_eq!(
+            ruled(More::On, "What time is it?", 0.9995, 15_000_000),
+            Some((0.9995, Ok(Path::Sure)))
+        );
+        assert_eq!(
+            ruled(More::On, "OK Lamp, lights on.", 0.9995, 15_000_000),
+            Some((0.9995, Err(Refused::OkLamp)))
+        );
+        // Ruled before the late step: the line so far only.
+        assert_eq!(
+            ruled(More::On, another, 0.97, 12_000_000),
+            Some((0.2, Err(Refused::NoPath)))
+        );
     }
 }
