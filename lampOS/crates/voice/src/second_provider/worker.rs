@@ -4980,11 +4980,11 @@ pub fn serve(
             );
             engine = engine.keeping_looks_with_their_ask(true);
         }
-        // Read at each look turn (`look_turn_note`); said once here.
         if crate::look_told::cant_tell_on() {
             eprintln!(
-                "lamp-voice second: the route's own look says first what it can't make out, and names nothing it can't clearly see (LAMP_LOOK_SAYS_CANT_TELL)"
+                "lamp-voice second: the route's own look says first what it can't make out, and names nothing it can't clearly see, or only what they told it may be (LAMP_LOOK_SAYS_CANT_TELL)"
             );
+            engine = engine.saying_cant_tell_on_looks(true);
         }
     }
     // A skill's answer that asks for a look takes the turn's full look, as

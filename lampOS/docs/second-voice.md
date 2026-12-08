@@ -8202,11 +8202,14 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
   looked. Offline, the look set's questions looked 90 % of the time without
   it and 98 % with it, and no question that needs no look did either way
-  (switches.md). With `LAMP_LOOK_SAYS_CANT_TELL=on`, the route's own look turn also says,
-  after the head-still note, to say first and plainly when it can't make out
-  what is shown or held, and never to name an object it can't clearly see
-  (`look_told::CANT_TELL_NOTE`); offline on lamp-6baf's 8 Dec stills,
-  confidently wrong 8 to 3 of 38 with correct 23 to 22 (switches.md). When point-light is offered in the same
+  (switches.md). With `LAMP_LOOK_SAYS_CANT_TELL=on`, every look turn of the route's own that has
+  its picture, a look call's or one the words began (never a skill's search), ends with the
+  can't-tell note: say first and plainly when it can't make out what is shown or held, and
+  never name an object it can't clearly see (`look_told::CANT_TELL_NOTE`, added by
+  `second_provider::with_cant_tell`). When they told the lamp what it is (`LAMP_LOOK_TOLD`'s
+  `told`), its variant keeps the told line's "it may be what they mean"
+  (`look_told::CANT_TELL_NOTE_TOLD`). Offline on 28 of lamp-6baf's 8 Dec stills (56 answers a
+  variant): confidently wrong 8 to 3 of 38, plain wrong 6 to 10, correct 23 to 22 (switches.md). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
