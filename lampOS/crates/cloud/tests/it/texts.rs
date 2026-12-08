@@ -37,7 +37,6 @@ fn lamp(name: &str, texting: bool) -> (Real, PathBuf) {
         photos: None,
         faces: None,
         face_photos: None,
-        face_app: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

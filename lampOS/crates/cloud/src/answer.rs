@@ -192,8 +192,9 @@ pub trait Lamp {
         None
     }
 
-    /// Hands what the app said of the face photos to the voice
-    /// (`onboarding/face_app`).
+    /// Hands what the app said of the face photos to the voice, on its own
+    /// socket, which takes it from lamp-cloud's process alone
+    /// (`face_capture::tell_voice`).
     fn face_app_said(&mut self, _said: &lamp_msgs::face_angles::FaceApp) -> Result<(), String> {
         Err(not_here("face.capture.choose"))
     }

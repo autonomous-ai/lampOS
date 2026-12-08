@@ -7,8 +7,9 @@
 //! `face.capture.ready`, `face.capture.ended` and `face.capture.done` on
 //! `fd_channel`, and takes `face.capture.get`, `face.capture.choose` and
 //! `face.capture.reach` on `fa_channel`, handing the app's choice and reach
-//! to the voice on the bus (`onboarding/face_app`). No MQTT message carries
-//! a picture.
+//! to the voice on its own socket beside the say service's ([`tell_voice`]),
+//! which takes a line from lamp-cloud's process alone, by its peer's
+//! cgroup: never an open bus topic. No MQTT message carries a picture.
 //!
 //! The picture goes straight from the lamp to the phone: lamp-cloud asks
 //! the eyes for the awaiting capture's preview over their socket (only
@@ -431,6 +432,36 @@ impl Photos {
             .flatten()
             .and_then(|image| base64::engine::general_purpose::STANDARD.decode(image).ok())
             .filter(|jpeg| jpeg.starts_with(&[0xff, 0xd8]))
+    }
+}
+
+/// The voice's socket for what the app said: beside its say socket
+/// (`LAMP_SAY_SOCKET`, else lamp-voice's own), `face.sock`.
+pub fn voice_socket() -> PathBuf {
+    std::env::var_os("LAMP_SAY_SOCKET")
+        .map_or_else(|| PathBuf::from(crate::settings::SAY_SOCKET), PathBuf::from)
+        .with_file_name(lamp_msgs::face_angles::APP_SOCKET_NAME)
+}
+
+/// Hands `said` to the voice at `socket`: one line out, its answer back
+/// within 2 s. `Ok` only when the voice took it.
+pub fn tell_voice(socket: &Path, said: &FaceApp) -> Result<(), String> {
+    const NOT_TOLD: &str = "the lamp could not be told just now";
+    let line = serde_json::to_string(said).map_err(|_| NOT_TOLD.to_owned())?;
+    let told = (|| -> io::Result<Value> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+        writeln!(stream, "{line}")?;
+        let mut reply = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(stream.take(1_024)), &mut reply)?;
+        serde_json::from_str(reply.trim()).map_err(io::Error::other)
+    })()
+    .map_err(|_| NOT_TOLD.to_owned())?;
+    if told.get("ok").and_then(Value::as_bool) == Some(true) {
+        Ok(())
+    } else {
+        Err(NOT_TOLD.to_owned())
     }
 }
 
@@ -1061,6 +1092,50 @@ mod tests {
             START_KIND
         );
         assert_eq!(*fake.0.lock().unwrap(), (2, 1));
+    }
+
+    /// What the app said goes to the voice's own socket as one line, and
+    /// is told taken only on the voice's `ok`.
+    #[test]
+    fn the_app_said_goes_to_the_voices_socket_and_counts_only_when_taken() {
+        use std::io::BufRead as _;
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("face.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let served = std::thread::spawn(move || {
+            let mut lines = Vec::new();
+            for answer in [r#"{"ok":true}"#, r#"{"error":"authority"}"#] {
+                let (stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(&stream, "{answer}").unwrap();
+                lines.push(line);
+            }
+            lines
+        });
+        let said = FaceApp::Choose {
+            capture_id: ID.into(),
+            choice: Choice::Keep,
+        };
+        assert_eq!(tell_voice(&socket, &said), Ok(()));
+        let reach = FaceApp::Reach {
+            walk_id: WALK,
+            reachable: true,
+        };
+        assert!(tell_voice(&socket, &reach).is_err());
+        let lines = served.join().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&lines[0]).unwrap(),
+            json!({"choose": {"capture_id": ID, "choice": "keep"}})
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&lines[1]).unwrap(),
+            json!({"reach": {"walk_id": WALK, "reachable": true}})
+        );
+        assert!(tell_voice(&dir.path().join("gone.sock"), &said).is_err());
+        assert!(voice_socket().ends_with("face.sock"));
     }
 
     #[test]

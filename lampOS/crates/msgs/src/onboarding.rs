@@ -243,13 +243,7 @@ impl FirstUpdate {
 }
 
 pub fn onboarding_topics() -> Vec<(&'static str, Declaration)> {
-    vec![
-        (OnboardingPending::TOPIC, OnboardingPending::declaration()),
-        (
-            crate::face_angles::FaceApp::TOPIC,
-            crate::face_angles::FaceApp::declaration(),
-        ),
-    ]
+    vec![(OnboardingPending::TOPIC, OnboardingPending::declaration())]
 }
 
 #[cfg(test)]

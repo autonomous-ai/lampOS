@@ -169,7 +169,7 @@ pub mod required_face;
 
 /// Face photos from four angles at setup, chosen in the app
 /// (`LAMP_FACE_ANGLES`): the angles, the voice's heartbeat state of them and
-/// what the app says of them (`onboarding/face_app`).
+/// what the app says of them, handed to the voice on its own socket.
 pub mod face_angles;
 
 /// What a Store app or a paired computer tells Lamp's memory: a kept fact

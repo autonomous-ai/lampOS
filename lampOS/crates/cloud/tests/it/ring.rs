@@ -72,7 +72,6 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
         photos: None,
         faces: None,
         face_photos: None,
-        face_app: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

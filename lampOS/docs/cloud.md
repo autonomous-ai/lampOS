@@ -3202,7 +3202,13 @@ the photo from the lamp itself over HTTPS.
     "angle_index", "decide_in_ms", "decide_by", "local": {"url":
     "https://<Wi-Fi IPv4>:8443/face/<capture_id>.jpg", "token",
     "cert_sha256"}}`. `decide_in_ms` is the time left as it is pushed;
-    `decide_by` the lamp's Unix ms for the same end, for logs. `local` is
+    `decide_by` the lamp's Unix ms for the same end, for logs. **For
+    Mobile:** `ready` is pushed as the lamp begins "Look at the photo in the
+    app…", so its decide time is first an estimate, 4 s for the line plus
+    10 s; once the line has played the lamp sets it to 10 s after the line's
+    real end, and `face.capture.get` then answers the corrected
+    `decide_in_ms`. The app may refresh its bar with a `get` after the
+    push. `local` is
     left out when the listener could not open (no Wi-Fi address, no
     certificate, the port taken): the app then can't show the photo, and
     the lamp's 10 s default keeps it.
@@ -3220,14 +3226,23 @@ the photo from the lamp itself over HTTPS.
     no longer awaiting (another, ended, or past its time), "this photo is
     no longer offered".
   - `face.capture.choose`, `{"capture_id", "choice": "keep" | "retake"}`:
-    `{"taken": true}`, handed to the voice on the bus
-    (`onboarding/face_app`); at or after `decide_by`, or once the lamp has
+    `{"taken": true}`, once the voice took it (handed over on its own
+    socket, below); at or after `decide_by`, or once the lamp has
     moved on from that capture, "too late: the lamp already moved on".
   - `face.capture.reach`, `{"walk_id", "reachable": true}` or `{"walk_id",
     "reachable": false, "why": "no_permission" | "not_same_network" |
     "other"}`: whether the app can see the photos, `{"taken": true}`,
     handed to the voice; for a walk whose face phase is not under way, "no
     face photos are being taken now". It may come again at any time.
+- **To the voice, from lamp-cloud alone.** The choice and the reach are
+  handed to the voice as one JSON line, `{"choose": {"capture_id",
+  "choice"}}` or `{"reach": {"walk_id", "reachable"}}`, on its socket beside
+  the say service's (`/run/lampos-say/face.sock`,
+  `face_capture::tell_voice`), answered `{"ok": true}`. The voice takes it
+  only from a peer in `lamp-cloud.service`, by its cgroup, as it takes the
+  app's `mic.set`; no bus topic carries it, so no other part can keep or
+  retake a photo. A voice that doesn't take it is "the lamp could not be
+  told just now".
 - **The local listener** (`face_capture::TlsDoor`): HTTPS on port 8443
   (`face_capture::PORT`), bound to the lamp's Wi-Fi address alone (the
   default route's `wl…` interface, a private address: never `0.0.0.0` and

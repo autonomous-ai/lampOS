@@ -41,7 +41,6 @@ fn lamp(name: &str, on: bool) -> (Real, PathBuf) {
         photos: None,
         faces: None,
         face_photos: None,
-        face_app: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

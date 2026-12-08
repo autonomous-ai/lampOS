@@ -91,9 +91,6 @@ pub struct Real {
     /// The face photos from four angles at setup, chosen in the app, with
     /// `LAMP_FACE_ANGLES=on` (`crate::face_capture`).
     pub face_photos: Option<std::sync::Arc<crate::face_capture::Photos>>,
-    /// The voice told what the app said of them (`onboarding/face_app`),
-    /// made at the first.
-    pub face_app: Option<lamp_bus::Publisher>,
     /// The lamp's timers and reminders for the app, with
     /// `LAMP_APP_SCHEDULE=on` (#2195, `crate::schedule`).
     pub schedule: Option<lamp_actions::schedule::Adapter>,
@@ -453,7 +450,6 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         photos: None,
         faces: None,
         face_photos: None,
-        face_app: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),
@@ -1012,21 +1008,7 @@ impl Lamp for Real {
     }
 
     fn face_app_said(&mut self, said: &lamp_msgs::face_angles::FaceApp) -> Result<(), String> {
-        use lamp_msgs::face_angles::FaceApp;
-        let bus = self
-            .bus
-            .as_ref()
-            .ok_or("the voice can't be told on this lamp")?;
-        let out = match &mut self.face_app {
-            Some(out) => out,
-            empty => empty.insert(
-                bus.publisher_declared(FaceApp::TOPIC, &FaceApp::declaration(), SOURCE)
-                    .map_err(|_| "the voice can't be told on this lamp".to_owned())?,
-            ),
-        };
-        out.publish_json(lamp_ipc::monotonic_us(), said)
-            .map(|_| ())
-            .map_err(|_| "the voice could not be told".to_owned())
+        crate::face_capture::tell_voice(&crate::face_capture::voice_socket(), said)
     }
 
     fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
@@ -1462,7 +1444,6 @@ mod tests {
             photos: None,
             faces: None,
             face_photos: None,
-            face_app: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),
@@ -1555,7 +1536,6 @@ mod tests {
             photos: None,
             faces: None,
             face_photos: None,
-            face_app: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),
@@ -1657,7 +1637,6 @@ mod tests {
             photos: None,
             faces: None,
             face_photos: None,
-            face_app: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),
@@ -1772,7 +1751,6 @@ mod tests {
             photos: None,
             faces: None,
             face_photos: None,
-            face_app: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),

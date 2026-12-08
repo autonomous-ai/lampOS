@@ -320,7 +320,6 @@ fn main() -> ExitCode {
         faces: lamp_cloud::faces::Eyes::from_environment(),
         // The face photos at setup, chosen in the app: only with LAMP_FACE_ANGLES=on.
         face_photos: lamp_cloud::face_capture::Photos::from_environment(),
-        face_app: None,
         // The lamp's timers and reminders for the app (#2195): only with LAMP_APP_SCHEDULE=on.
         schedule: lamp_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194): only with LAMP_APP_UPDATE=on.
@@ -434,7 +433,6 @@ fn main() -> ExitCode {
         photos: None,
         faces: None,
         face_photos: None,
-        face_app: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

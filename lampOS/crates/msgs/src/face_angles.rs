@@ -5,10 +5,8 @@
 //! lamp-cloud puts on the bus for the voice. Shared by the eyes, the voice
 //! and lamp-cloud, so the three read one contract. No names, no prints and
 //! no pictures travel here: only ids, angles and outcomes.
-use lamp_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 /// `on` only; off unless set, in the eyes', the voice's and lamp-cloud's
 /// units alike. In no product unit yet.
@@ -174,25 +172,21 @@ pub struct FaceCapture {
 /// The most ends a heartbeat carries: four angles of three captures each.
 pub const MOST_ENDED: usize = 12;
 
-/// What the app said, put on the bus by lamp-cloud for the voice
-/// (`onboarding/face_app`): a choice for a capture (only the voice's own
-/// offered capture is taken, and only before its `decide_by`; any other id
-/// is nothing), or whether the app can see the photos at all, for a walk.
+/// The voice's socket lamp-cloud hands what the app said to, beside the
+/// say service's socket (`/run/lampos-say/face.sock`): it takes a line only
+/// from lamp-cloud's own process, by its peer's cgroup.
+pub const APP_SOCKET_NAME: &str = "face.sock";
+
+/// What the app said, one JSON line from lamp-cloud on the voice's
+/// [`APP_SOCKET_NAME`], never a bus topic: a choice for a capture (only the
+/// voice's own offered capture is taken, and only before its `decide_by`;
+/// any other id is nothing), or whether the app can see the photos at all,
+/// for a walk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FaceApp {
     Choose { capture_id: String, choice: Choice },
     Reach { walk_id: u64, reachable: bool },
-}
-
-impl FaceApp {
-    pub const TOPIC: &'static str = "onboarding/face_app";
-    pub const TYPE: &'static str = "lamp_msgs/FaceApp";
-    pub const VERSION: u32 = 1;
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event).lasting(Duration::from_secs(10))
-    }
 }
 
 #[cfg(test)]

@@ -181,7 +181,6 @@ fn the_apps_switch_reads_the_agreed_reply_and_its_refusal() {
         photos: None,
         faces: None,
         face_photos: None,
-        face_app: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),
