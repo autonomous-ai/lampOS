@@ -24688,12 +24688,14 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
     }
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS`: only a look turn none of whose answer was
-/// said parks its ask. One whose words began, one over already, or one a
-/// stop ended parks nothing.
+/// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 and P3 on #9896): a
+/// look turn cut while it is answered parks its ask, before any of its
+/// words were sent or after some were, while its chat still streams: words
+/// sent may never have played, and the coordinator, which knows, sends the
+/// look on or not. One over already, or one a stop ended, parks nothing.
 #[tokio::test]
-async fn only_a_look_turn_cut_before_any_words_parks_its_ask() {
-    for case in ["words", "stopped"] {
+async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() {
+    for case in ["before", "words", "over", "stopped"] {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok("Lamp, can you count these for me?".to_owned())].into()),
             chats: Mutex::new(
@@ -24706,10 +24708,16 @@ async fn only_a_look_turn_cut_before_any_words_parks_its_ask() {
                         )])),
                         Ok(ChatEvent::Done),
                     ],
-                    vec![text("Three of them."), Ok(ChatEvent::Done)],
+                    if case == "words" {
+                        // Its first sentence, and then the chat goes on.
+                        vec![text("I count three of them. They are")]
+                    } else {
+                        vec![text("Three of them."), Ok(ChatEvent::Done)]
+                    },
                 ]
                 .into(),
             ),
+            hold_chat: case == "words",
             ..Script::default()
         });
         let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
@@ -24732,9 +24740,42 @@ async fn only_a_look_turn_cut_before_any_words_parks_its_ask() {
             quoted: false,
         });
         match case {
-            // Its answer's words were sent before the newer owner came.
+            // The newer owner comes before its task has run.
+            "before" => engine.retire_through(9502),
+            // Its first words were sent, its chat still under way.
             "words" => {
+                loop {
+                    let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                        .await
+                        .expect("its first words");
+                    if matches!(
+                        event,
+                        ProviderOutput::Transcript { request: Some(9502), ref text, .. }
+                            if !text.is_empty()
+                    ) {
+                        break;
+                    }
+                }
+                assert!(
+                    engine.shared.said.lock().unwrap().0 == 9502,
+                    "its words were sent"
+                );
+                engine.retire_through(9502);
+            }
+            // Its answer was over before the newer owner came, its task
+            // ended too.
+            "over" => {
                 look_and_words(&mut engine).await;
+                for _ in 0..400 {
+                    if engine
+                        .turn
+                        .as_ref()
+                        .is_none_or(|turn| turn.task.is_finished())
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
                 engine.retire_through(9502);
             }
             // A stop ended it, then a newer line began.
@@ -24743,9 +24784,257 @@ async fn only_a_look_turn_cut_before_any_words_parks_its_ask() {
                 engine.submit(start(9503));
             }
         }
+        let parks = matches!(case, "before" | "words");
+        assert_eq!(
+            engine
+                .shared
+                .look_parked
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(|(ask, _)| ask.request),
+            parks.then_some(9501),
+            "{case}: its ask parked {parks}"
+        );
+        assert_eq!(
+            engine
+                .shared
+                .look_answer_parked
+                .lock()
+                .unwrap()
+                .map(|parked| (parked.request, parked.ask)),
+            parks.then_some((9502, Some(9501))),
+            "{case}"
+        );
+        // Its note, that the head did not move, is kept with it.
+        assert_eq!(
+            engine.shared.look_note.lock().unwrap().is_some(),
+            parks,
+            "{case}: its note kept {parks}"
+        );
+    }
+}
+
+/// The Reviewer-lead's P2 on #9896: a skill's look (`look_for`,
+/// `LAMP_SECOND_SKILL_LOOK`) takes no ask of the route's own, only its
+/// skill's note for the picture ("When the picture comes: …"). Its look turn
+/// cut before any of its answer, the note alone is parked, kept as the
+/// wordless line begins, and the look turn sent on after it takes it; off,
+/// that turn has the look's note alone, as before.
+#[tokio::test]
+async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
+    const NOTE: &str = "say where it is by something near it.";
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    for parking in [true, false] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Where are my keys?".to_owned()), Ok(String::new())].into()),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            "look_for",
+                            json!({"thing": "keys"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("By the mug."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let answer = format!(
+            r#"{{"next":"Say only \"Let me take a look.\" now, in those words. When the picture comes: {NOTE}","look":true}}"#
+        );
+        let mut engine = skill_looking(script.clone(), &answer)
+            .parking_looks_for_wordless_lines(true)
+            .parking_cut_look_answers(parking)
+            .announcing(false);
+        let look_turn = |request| ProviderInput::Written {
+            search: true,
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: crate::speak_up::LOOK_FULL_NOTE.into(),
+            look: true,
+            quoted: false,
+        };
+        engine.submit(start(9601));
+        engine.submit(audio(9601, 1));
+        engine.submit(end(9601));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9601, 1, None)));
+        engine.stop_through(9601);
+        engine.submit(look_turn(9602));
+        engine.retire_through(9602);
         assert!(
             engine.shared.look_parked.lock().unwrap().is_none(),
-            "{case}: nothing parked"
+            "no ask"
+        );
+        assert_eq!(
+            engine.shared.look_answer_parked.lock().unwrap().is_some(),
+            parking,
+            "parking {parking}"
+        );
+        // Room sound: a line that comes to no words, its turn begun.
+        engine.submit(start(9603));
+        engine.submit(audio(9603, 1));
+        engine.submit(end(9603));
+        let _ = look_and_words(&mut engine).await;
+        assert_eq!(
+            engine.shared.look_note.lock().unwrap().is_some(),
+            parking,
+            "the note kept as the line began, parking {parking}"
+        );
+        engine.retire_through(9603);
+        engine.submit(look_turn(9604));
+        look_and_words(&mut engine).await;
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked.len(), 2, "parking {parking}");
+        let expected = if parking {
+            format!(
+                "{}\n\n(The skill you called for this look said what to do with the picture: {NOTE})",
+                crate::speak_up::LOOK_FULL_NOTE
+            )
+        } else {
+            crate::speak_up::LOOK_FULL_NOTE.to_owned()
+        };
+        assert_eq!(
+            asked.last().and_then(|messages| messages.last()),
+            Some(&Message::user_seeing(expected, &jpeg)),
+            "parking {parking}"
+        );
+        assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
+    }
+}
+
+/// The Reviewer-lead's P3 on #9896: the route keeps what a cut look turn
+/// parked no longer than the coordinator may send its look on. A look whose
+/// answer was first cut more than `sight::LOOK_ANSWER_OUTLASTS_FOR` before
+/// parks nothing when cut again; what was parked is let go, not taken, once
+/// its answer was first cut longer ago than `ANSWER_PARK_KEPT`; and a newer
+/// look asked lets it go at once, as the coordinator drops a parked look a
+/// newer one overtakes, so no later look turn takes the old question.
+#[tokio::test]
+async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    for case in ["cut too long ago", "kept too long", "newer look"] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, can you count these for me?".to_owned()),
+                    Ok("And what colour is this?".to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            LOOK_CALL,
+                            json!({"question":"how many are there?"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    if case == "newer look" {
+                        vec![
+                            Ok(ChatEvent::ToolCalls(vec![call(
+                                "c2",
+                                LOOK_CALL,
+                                json!({"question":"what colour is it?"}),
+                            )])),
+                            Ok(ChatEvent::Done),
+                        ]
+                    } else {
+                        vec![text("Three."), Ok(ChatEvent::Done)]
+                    },
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(true)
+            .parking_cut_look_answers(true)
+            .announcing(false);
+        let look_turn = |request| ProviderInput::Written {
+            search: false,
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: crate::speak_up::LOOK_FULL_NOTE.into(),
+            look: true,
+            quoted: false,
+        };
+        engine.submit(start(9701));
+        engine.submit(audio(9701, 1));
+        engine.submit(end(9701));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9701, 1, None)));
+        engine.stop_through(9701);
+        engine.submit(look_turn(9702));
+        let ago = |by: Duration| Instant::now().checked_sub(by).unwrap();
+        if case == "cut too long ago" {
+            // This look turn goes on from a cut first made 31 s ago.
+            engine
+                .shared
+                .look_answering
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .first_cut = Some(ago(Duration::from_secs(31)));
+        }
+        engine.retire_through(9702);
+        if case == "cut too long ago" {
+            assert!(engine.shared.look_parked.lock().unwrap().is_none());
+            assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
+            assert!(engine.shared.look_note.lock().unwrap().is_none());
+            continue;
+        }
+        assert!(engine.shared.look_answer_parked.lock().unwrap().is_some());
+        match case {
+            "kept too long" => {
+                if let Some(parked) = engine.shared.look_answer_parked.lock().unwrap().as_mut() {
+                    parked.first_cut = ago(ANSWER_PARK_KEPT + Duration::from_secs(1));
+                }
+                engine.submit(look_turn(9703));
+                look_and_words(&mut engine).await;
+                let asked = script.asked.lock().unwrap();
+                assert_eq!(
+                    asked.last().and_then(|messages| messages.last()),
+                    Some(&Message::user_seeing(
+                        crate::speak_up::LOOK_FULL_NOTE,
+                        &jpeg
+                    )),
+                    "neither its ask nor its note"
+                );
+            }
+            _ => {
+                // A line that asks a newer look of the route.
+                engine.submit(start(9703));
+                engine.submit(audio(9703, 1));
+                engine.submit(end(9703));
+                assert_eq!(look_and_words(&mut engine).await.0, Some((9703, 1, None)));
+                assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
+                assert!(engine.shared.look_parked.lock().unwrap().is_none());
+                assert_eq!(
+                    engine
+                        .shared
+                        .look_asked
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .map(|ask| ask.request),
+                    Some(9703),
+                    "the newer look's ask is the one kept"
+                );
+            }
+        }
+        assert!(
+            engine.shared.look_answer_parked.lock().unwrap().is_none(),
+            "{case}"
         );
     }
 }

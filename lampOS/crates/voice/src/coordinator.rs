@@ -8142,12 +8142,15 @@ fn conversation_with_gate_inner(
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
     // `LAMP_LOOK_ANSWER_OUTLASTS`: a look's answer turn a newer line cuts
     // before any of it played is parked as a look; only with a look parked,
-    // so only with `LAMP_LOOK_OUTLASTS_WORDLESS`.
+    // so only with `LAMP_LOOK_OUTLASTS_WORDLESS`, and only with a full look,
+    // whose still it took goes again with it: without one the look's turn
+    // takes the eyes' newest frame, which may no longer be what was asked
+    // about (the Reviewer-lead's P3 on #9896).
     let look_answer_outlasts = crate::sight::look_answer_outlasts_on();
     #[cfg(test)]
     let look_answer_outlasts =
         look_answer_outlasts || TEST_LOOK_ANSWER_OUTLASTS.with(std::cell::Cell::get);
-    let look_answer_outlasts = look_answer_outlasts && look_outlasts;
+    let look_answer_outlasts = look_answer_outlasts && look_outlasts && look.full();
     // And, left again after it, walked on by the lamp to the next place
     // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
     let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
@@ -9248,7 +9251,12 @@ fn conversation_with_gate_inner(
             eprintln!(
                 "lamp-voice: {}: the search ended{}{}",
                 crate::search_pushed::WHY,
-                if dropped.is_some() {
+                // A parked look dropped is said as such, so it never ends
+                // in silence in the journal (the Reviewer-lead's P3 on
+                // #9896).
+                if parked {
+                    "; its look parked by a newer line is dropped"
+                } else if dropped.is_some() {
                     "; its look's picture is dropped"
                 } else {
                     ""
@@ -13989,21 +13997,32 @@ fn conversation_with_gate_inner(
                 Parked::GoesOn => {
                     let turn = parked.turn;
                     look_parked = None;
-                    if look_wanted.is_none() {
-                        look_wanted = Some((turn, clock));
-                        record(
-                            trace,
-                            json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
-                        )?;
-                    } else {
-                        // A newer look was asked while it was parked (a
-                        // skill's walk step): that one goes, and this one
-                        // is dropped, said as any dropped look is (the
-                        // Reviewer-lead's P3 on #9684).
-                        record(
-                            trace,
-                            json!({"kind":"look_dropped","turn":turn,"by":"parked","why":PARKED_LOOK_OVERTAKEN,"at_us":clock}),
-                        )?;
+                    // A newer look asked while it was parked (a skill's walk
+                    // step) goes, and this one is dropped, said as any
+                    // dropped look is (the Reviewer-lead's P3 on #9684); so
+                    // is a look whose answer was first cut too long ago
+                    // (`LAMP_LOOK_ANSWER_OUTLASTS`, the Reviewer-lead's P3
+                    // on #9896). Each in the journal too.
+                    match parked_goes_on(turn, look_wanted.is_some(), look_answer, clock) {
+                        None => {
+                            look_wanted = Some((turn, clock));
+                            record(
+                                trace,
+                                json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
+                            )?;
+                        }
+                        Some(why) => {
+                            eprintln!("lamp-voice: request {turn}'s parked look is dropped: {why}");
+                            let by = if why == ANSWER_CUT_TOO_LONG {
+                                "answer"
+                            } else {
+                                "parked"
+                            };
+                            record(
+                                trace,
+                                json!({"kind":"look_dropped","turn":turn,"by":by,"why":why,"at_us":clock}),
+                            )?;
+                        }
                     }
                 }
                 Parked::Dropped(why) => {
@@ -14138,6 +14157,11 @@ fn conversation_with_gate_inner(
                             |state| rig.publish(state),
                         )?;
                         last_publish = monotonic_us();
+                        // The look's answer turn a line cut, when this one
+                        // goes again in its place (`LAMP_LOOK_ANSWER_OUTLASTS`).
+                        let cut_answer = look_answer
+                            .filter(|answer| look_answer_outlasts && answer.look == turn)
+                            .map(|answer| answer.turn);
                         // The look's own answer turn, kept with the look it
                         // answers (`LAMP_LOOK_ANSWER_OUTLASTS`).
                         if let Some(current) = reply.as_ref() {
@@ -14148,10 +14172,16 @@ fn conversation_with_gate_inner(
                             ));
                         }
                         // A search's look's turn goes on with it: the
-                        // skill's next look may be taken there.
+                        // skill's next look may be taken there. So does one
+                        // going again for its cut answer, in that turn's
+                        // place, or the search's walk would stop there (the
+                        // Reviewer-lead's P2 on #9896).
                         if by_tool.is_some()
                             && let Some(current) = reply.as_ref()
-                            && look_note.looked(turn, current.owner.turn())
+                            && (look_note.looked(turn, current.owner.turn())
+                                || cut_answer.is_some_and(|before| {
+                                    look_note.looked_again(before, current.owner.turn())
+                                }))
                         {
                             look_note::mark_search(&mut provider_queue, current.owner.turn());
                         }
@@ -18226,10 +18256,43 @@ impl LookAnswer {
             AnswerCut::Parks { look, answer }
         }
     }
+
+    /// Whether this is the answer of the look `look` and was first cut more
+    /// than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`] before `now_us`: the
+    /// look, parked and about to go on, is dropped instead, so lines of
+    /// room sound that run on never send an old still late (the
+    /// Reviewer-lead's P3 on #9896: first cut at 0 s, cut again at 29.9 s,
+    /// and its turn went at 45 s).
+    pub(crate) fn outlasted(&self, look: u64, now_us: u64) -> bool {
+        self.look == look
+            && self.first_cut_us.is_some_and(|first| {
+                now_us.saturating_sub(first)
+                    > crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_micros() as u64
+            })
+    }
 }
 
-/// Why a look whose answer a line cut is dropped, not parked: it was first
-/// cut longer ago than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`].
+/// A look parked by a newer line (`LAMP_LOOK_OUTLASTS_WORDLESS`) whose lines
+/// played nothing, at `now_us`: `None` when it goes on, or why it is dropped.
+/// Its answer first cut too long ago (`answer`, `LAMP_LOOK_ANSWER_OUTLASTS`),
+/// or a newer look `wanted` meanwhile, drops it.
+pub(crate) fn parked_goes_on(
+    turn: u64,
+    wanted: bool,
+    answer: Option<LookAnswer>,
+    now_us: u64,
+) -> Option<&'static str> {
+    if answer.is_some_and(|answer| answer.outlasted(turn, now_us)) {
+        Some(ANSWER_CUT_TOO_LONG)
+    } else if wanted {
+        Some(PARKED_LOOK_OVERTAKEN)
+    } else {
+        None
+    }
+}
+
+/// Why a look whose answer a line cut is dropped, not parked or sent on: it
+/// was first cut longer ago than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`].
 pub(crate) const ANSWER_CUT_TOO_LONG: &str = "its answer was cut by lines for too long";
 
 /// Why a look whose answer a line cut is dropped, not parked: a newer look
