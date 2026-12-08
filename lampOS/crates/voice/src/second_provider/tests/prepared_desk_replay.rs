@@ -151,11 +151,23 @@ async fn desk_rows_replay_prepared_chat_and_already_confirmed_words() {
 #[tokio::test(start_paused = true)]
 #[ignore = "requires the numeric s0 timeline JSON"]
 async fn replay_joined_s0_desk_profiles() {
+    replay_s0_profiles(false).await;
+}
+
+/// Repeat the packet-time sensitivity on independently matched detector rows
+/// even when a room ledger is present but the acoustic measurement abstained.
+#[tokio::test(start_paused = true)]
+#[ignore = "requires the numeric s0 timeline JSON"]
+async fn replay_joined_s0_detector_profiles() {
+    replay_s0_profiles(true).await;
+}
+
+async fn replay_s0_profiles(detector_only: bool) {
     let path =
         std::env::var("LAMP_S0_TIMELINE").expect("set LAMP_S0_TIMELINE to the joiner's JSON");
     let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(report["segment"], "s0");
-    let room_present = report["room_export_present"].as_bool().unwrap();
+    let room_present = report["room_export_present"].as_bool().unwrap() && !detector_only;
     let replies = report["replies"].as_array().unwrap();
     for (n, r) in replies.iter().enumerate() {
         let profile = joined_profile(r, room_present);
@@ -271,6 +283,11 @@ fn joined_profile(
     };
     // The fixture has a bounded post-End wait. Long measured routes keep
     // their original row, without passing through an artificial timeout.
+    // The historical words-to-event span also contains the dispatch delay.
+    // The fixture assigns the entire span to a single chat service wait.
+    if Duration::from_millis(words_to_event) >= BEGIN_WITHIN {
+        return Err("meets_or_exceeds_fixture_chat_deadline");
+    }
     if audio > 7000
         || finalize > 7000
         || event_to_audio + words_to_event + finalize > 7000
@@ -296,6 +313,14 @@ fn joined_profiles_keep_assumed_origins_and_exclusions_visible() {
         "marks_us":{"last_input":1_000_000,"endpoint":1_600_000,"final_words":1_880_500},
         "route_offsets_ms":{"words_ms":260,"chat_first_ms":900,"first_answer_audio_ms":1400}
     });
+    let mut slow = row.clone();
+    slow["route_offsets_ms"] = serde_json::json!({
+        "words_ms": 421, "chat_first_ms": 3720, "first_answer_audio_ms": 4102
+    });
+    assert_eq!(
+        joined_profile(&slow, false).err(),
+        Some("meets_or_exceeds_fixture_chat_deadline")
+    );
     let (ordinary, clock) = joined_profile(&row, true).unwrap();
     assert_eq!(
         (ordinary.quiet, ordinary.finalize, clock),

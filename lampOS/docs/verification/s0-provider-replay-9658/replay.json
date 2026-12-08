@@ -1,0 +1,517 @@
+[
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 1965,
+    "confirmed_ms": 1600,
+    "prepared_ms": 1965,
+    "both_ms": 1600,
+    "play": 2,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 1965,
+    "confirmed_ms": 1600,
+    "prepared_ms": 1965,
+    "both_ms": 1600,
+    "play": 2,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "missing_detector_quiet",
+    "play": 3,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 3160,
+    "confirmed_ms": 1899,
+    "prepared_ms": 3160,
+    "both_ms": 1899,
+    "play": 4,
+    "room_reason": "multiple_verdicts"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 3160,
+    "confirmed_ms": 1899,
+    "prepared_ms": 3160,
+    "both_ms": 1899,
+    "play": 4,
+    "room_reason": "multiple_verdicts"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2154,
+    "confirmed_ms": 1797,
+    "prepared_ms": 2154,
+    "both_ms": 1797,
+    "play": 5,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2154,
+    "confirmed_ms": 1797,
+    "prepared_ms": 2154,
+    "both_ms": 1797,
+    "play": 5,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 1943,
+    "confirmed_ms": 1666,
+    "prepared_ms": 1943,
+    "both_ms": 1666,
+    "play": 6,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 1943,
+    "confirmed_ms": 1666,
+    "prepared_ms": 1943,
+    "both_ms": 1666,
+    "play": 6,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "missing_detector_quiet",
+    "play": 14,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2440,
+    "confirmed_ms": 2082,
+    "prepared_ms": 2440,
+    "both_ms": 2082,
+    "play": 15,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2440,
+    "confirmed_ms": 2082,
+    "prepared_ms": 2440,
+    "both_ms": 2082,
+    "play": 15,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "missing_detector_quiet",
+    "play": 16,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 3810,
+    "confirmed_ms": 3486,
+    "prepared_ms": 2858,
+    "both_ms": 2534,
+    "play": 26,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 3810,
+    "confirmed_ms": 3486,
+    "prepared_ms": 2858,
+    "both_ms": 2534,
+    "play": 26,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2634,
+    "confirmed_ms": 2328,
+    "prepared_ms": 2634,
+    "both_ms": 2328,
+    "play": 29,
+    "room_reason": "answered_noncall"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2634,
+    "confirmed_ms": 2328,
+    "prepared_ms": 2634,
+    "both_ms": 2328,
+    "play": 29,
+    "room_reason": "answered_noncall"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2591,
+    "confirmed_ms": 2339,
+    "prepared_ms": 2591,
+    "both_ms": 2339,
+    "play": 34,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2591,
+    "confirmed_ms": 2339,
+    "prepared_ms": 2591,
+    "both_ms": 2339,
+    "play": 34,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2468,
+    "confirmed_ms": 2145,
+    "prepared_ms": 2468,
+    "both_ms": 2145,
+    "play": 35,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2468,
+    "confirmed_ms": 2145,
+    "prepared_ms": 2468,
+    "both_ms": 2145,
+    "play": 35,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "cue_present",
+    "play": 36,
+    "room_reason": "multiple_onsets_or_wait_cue"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 1980,
+    "confirmed_ms": 1730,
+    "prepared_ms": 1980,
+    "both_ms": 1730,
+    "play": 39,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 1980,
+    "confirmed_ms": 1730,
+    "prepared_ms": 1980,
+    "both_ms": 1730,
+    "play": 39,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 3582,
+    "confirmed_ms": 3305,
+    "prepared_ms": 2744,
+    "both_ms": 2467,
+    "play": 40,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 3582,
+    "confirmed_ms": 3305,
+    "prepared_ms": 2744,
+    "both_ms": 2467,
+    "play": 40,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2247,
+    "confirmed_ms": 1634,
+    "prepared_ms": 2247,
+    "both_ms": 1634,
+    "play": 41,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2247,
+    "confirmed_ms": 1634,
+    "prepared_ms": 2247,
+    "both_ms": 1634,
+    "play": 41,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 5546,
+    "confirmed_ms": 5136,
+    "prepared_ms": 5546,
+    "both_ms": 5136,
+    "play": 43,
+    "room_reason": "measured"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 5546,
+    "confirmed_ms": 5136,
+    "prepared_ms": 5546,
+    "both_ms": 5136,
+    "play": 43,
+    "room_reason": "measured"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2625,
+    "confirmed_ms": 2241,
+    "prepared_ms": 2625,
+    "both_ms": 2241,
+    "play": 45,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2625,
+    "confirmed_ms": 2241,
+    "prepared_ms": 2625,
+    "both_ms": 2241,
+    "play": 45,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "missing_detector_quiet",
+    "play": 53,
+    "room_reason": "unattributed_playout"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2379,
+    "confirmed_ms": 2131,
+    "prepared_ms": 2379,
+    "both_ms": 2131,
+    "play": 54,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2379,
+    "confirmed_ms": 2131,
+    "prepared_ms": 2379,
+    "both_ms": 2131,
+    "play": 54,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "meets_or_exceeds_fixture_chat_deadline",
+    "play": 55,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 4015,
+    "confirmed_ms": 3752,
+    "prepared_ms": 2662,
+    "both_ms": 2399,
+    "play": 56,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 4015,
+    "confirmed_ms": 3752,
+    "prepared_ms": 2752,
+    "both_ms": 2752,
+    "play": 56,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 1988,
+    "confirmed_ms": 1647,
+    "prepared_ms": 1988,
+    "both_ms": 1647,
+    "play": 57,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 1988,
+    "confirmed_ms": 1647,
+    "prepared_ms": 1988,
+    "both_ms": 1647,
+    "play": 57,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2850,
+    "confirmed_ms": 2541,
+    "prepared_ms": 2073,
+    "both_ms": 1841,
+    "play": 59,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2850,
+    "confirmed_ms": 2541,
+    "prepared_ms": 2341,
+    "both_ms": 2341,
+    "play": 59,
+    "room_reason": "capture_gap"
+  },
+  {
+    "excluded": "missing_detector_quiet",
+    "play": 64,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 3198,
+    "confirmed_ms": 2909,
+    "prepared_ms": 2209,
+    "both_ms": 2209,
+    "play": 69,
+    "room_reason": "answered_noncall"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 3198,
+    "confirmed_ms": 2909,
+    "prepared_ms": 2709,
+    "both_ms": 2709,
+    "play": 69,
+    "room_reason": "answered_noncall"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2117,
+    "confirmed_ms": 1866,
+    "prepared_ms": 2117,
+    "both_ms": 1866,
+    "play": 70,
+    "room_reason": "ask_cancellation_poor"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2117,
+    "confirmed_ms": 1866,
+    "prepared_ms": 2117,
+    "both_ms": 1866,
+    "play": 70,
+    "room_reason": "ask_cancellation_poor"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 3212,
+    "confirmed_ms": 2870,
+    "prepared_ms": 2170,
+    "both_ms": 2170,
+    "play": 72,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 3212,
+    "confirmed_ms": 2870,
+    "prepared_ms": 2670,
+    "both_ms": 2670,
+    "play": 72,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 4121,
+    "confirmed_ms": 3813,
+    "prepared_ms": 2714,
+    "both_ms": 2406,
+    "play": 74,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 4121,
+    "confirmed_ms": 3813,
+    "prepared_ms": 2813,
+    "both_ms": 2813,
+    "play": 74,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 2498,
+    "confirmed_ms": 2150,
+    "prepared_ms": 2498,
+    "both_ms": 2150,
+    "play": 75,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 2498,
+    "confirmed_ms": 2150,
+    "prepared_ms": 2498,
+    "both_ms": 2150,
+    "play": 75,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 500,
+    "off_ms": 3768,
+    "confirmed_ms": 3449,
+    "prepared_ms": 2673,
+    "both_ms": 2354,
+    "play": 76,
+    "room_reason": "capture_gap"
+  },
+  {
+    "clock": "detector_proxy_unqualified",
+    "early_ms": 1000,
+    "off_ms": 3768,
+    "confirmed_ms": 3449,
+    "prepared_ms": 2673,
+    "both_ms": 2449,
+    "play": 76,
+    "room_reason": "capture_gap"
+  }
+]
