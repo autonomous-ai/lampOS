@@ -6243,7 +6243,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let (notices, models): (Vec<_>, Vec<_>) = all
         .iter()
         .partition(|model| model.path.starts_with(NOTICES));
-    assert_eq!((models.len(), notices.len()), (12, 6));
+    assert_eq!((models.len(), notices.len()), (14, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
@@ -6258,6 +6258,8 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let name_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
     let name_path = "/opt/lampOS/name/models/name.onnx";
+    let semantic_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-08/";
     for model in &models {
         let from = if model.path.ends_with(campplus) {
             same_voice_release
@@ -6265,6 +6267,8 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             name_release
         } else if model.path.starts_with("/opt/lampOS/ears/") {
             yamnet_release
+        } else if model.path.starts_with("/opt/lampOS/memory/") {
+            semantic_release
         } else {
             release
         };
@@ -6473,6 +6477,48 @@ fn music_sway_and_watch_you_leave_are_on_in_the_product() {
 /// The product's ears score room sounds (#5748, the lead's ask, 9 Nov), on
 /// the privacy route and with the model's absolute path, so music sway has
 /// `ears/classes` to read.
+/// Meaning search's model (#9388): both files placed in one folder from
+/// `models-2026-12-08`, the folder and both SHA-256s named once by the
+/// product's lamp-memory unit, and the switch itself set in no product unit,
+/// so a lamp fetches the model but never reads it until it is turned on.
+#[test]
+fn memorys_meaning_model_is_pinned_where_its_unit_names_it_and_stays_off() {
+    let models = install::models().unwrap();
+    let find = |path: &str| models.iter().find(|m| m.path == path).unwrap();
+    let dir = "/opt/lampOS/memory/models/semantic";
+    let model = find(&format!("{dir}/model.onnx"));
+    let tokenizer = find(&format!("{dir}/tokenizer.json"));
+    assert_eq!(model.bytes, 90_405_214);
+    assert_eq!(tokenizer.bytes, 466_247);
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    let service = section(memory, "Service");
+    for line in [
+        format!("Environment=LAMP_MEMORY_SEMANTIC_MODEL={dir}"),
+        format!("Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256={}", model.sha256),
+        format!(
+            "Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256={}",
+            tokenizer.sha256
+        ),
+    ] {
+        assert_eq!(
+            service.iter().filter(|l| ***l == *line).count(),
+            1,
+            "{line}"
+        );
+    }
+    for (unit, text) in install::PRODUCT {
+        assert!(
+            !text.contains("Environment=LAMP_MEMORY_SEMANTIC=")
+                && !text.contains("Environment=LAMP_MEMORY_SEMANTIC_BACKEND="),
+            "{unit} sets meaning search"
+        );
+    }
+}
+
 #[test]
 fn the_product_ears_score_room_sounds_for_music_sway() {
     let ears = install::PRODUCT
