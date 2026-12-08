@@ -271,6 +271,35 @@ pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 /// raise it if a store's word searches fill it.
 const RANK_POOL: usize = 200;
 
+/// The switch lamp-memory reads from its own environment: with
+/// [`RANK_MATCH_FIRST_SWITCH`], a fused search keeps a share of its answer
+/// for the lines meaning search found best ([`meaning_in`]).
+pub const FUSED_INTERLEAVE_SWITCH: &str = "LAMP_MEMORY_FUSED_INTERLEAVE";
+
+/// `ranked` (a fused search's pool, by match count) with the last 3 of each
+/// 10 of `limit` given to the best of `meant` (closest first) not already
+/// ahead of them, in `meant`'s order; the rest after, in `ranked`'s order.
+/// A line only meaning found counts no match, so by match count alone it
+/// goes behind every line sharing a word: ten of those filled the answer.
+/// ponytail: a fixed share, no score floor; on the RETRBENCH-1208 corpora
+/// (corpus4 and corpus5) 19 refs came into the top 10 and 5 went out, the
+/// top 5 as before but one gained. A floor if far-off lines take the share.
+fn meaning_in(mut ranked: Vec<Record>, meant: &[u64], limit: usize) -> Vec<Record> {
+    let reserve = (limit * 3).div_ceil(10).min(limit);
+    let head = (limit - reserve).min(ranked.len());
+    let mut rest = ranked.split_off(head);
+    for id in meant {
+        if ranked.len() == head + reserve {
+            break;
+        }
+        if let Some(at) = rest.iter().position(|record| record.id == *id) {
+            ranked.push(rest.remove(at));
+        }
+    }
+    ranked.extend(rest);
+    ranked
+}
+
 /// `pool` (in the index's order: score, then newest) ordered by how many of
 /// `query`'s distinct content words ([`search::content_words`]) each holds,
 /// most first; ties keep the index's order, and among an equal count one
@@ -332,6 +361,9 @@ pub struct Days {
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
+    /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
+    /// [`Self::enable_fused_interleave`].
+    fused_interleave: bool,
     /// [`CORRECTION_PULL_SWITCH`]: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
@@ -466,6 +498,7 @@ impl Days {
             unsent_asked: false,
             unsent: None,
             rank_match_first: false,
+            fused_interleave: false,
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
@@ -623,6 +656,13 @@ impl Days {
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
+    }
+
+    /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
+    /// match count keeps 3 of 10 places for its meaning hits
+    /// ([`meaning_in`]).
+    pub fn enable_fused_interleave(&mut self) {
+        self.fused_interleave = true;
     }
 
     /// Switches [`CORRECTION_PULL_SWITCH`] on: a known person's search or
@@ -1740,6 +1780,8 @@ impl Days {
             ids = find(&None)?;
         }
         let names = search::names(query.unwrap_or_default());
+        // The meaning hits, closest first, for [`meaning_in`].
+        let mut meaning = vec![];
         if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
             // The keyword search's own filter, without its words. ponytail:
             // reads every such line of the person's to match names, a few
@@ -1775,6 +1817,9 @@ impl Days {
                 .filter(|id| eligible.contains(id))
                 .collect();
             let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
+            if self.fused_interleave {
+                meaning.clone_from(&meant);
+            }
             ids = search::fused(&[&ids, &meant, &named]);
         }
         let limit = ask.limit.min(50);
@@ -1799,7 +1844,12 @@ impl Days {
                 .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
                 .collect::<Vec<_>>()
                 .join(" ");
-            rank_match_first(&counted, pool)
+            let ranked = rank_match_first(&counted, pool);
+            if meaning.is_empty() {
+                ranked
+            } else {
+                meaning_in(ranked, &meaning, limit)
+            }
         } else {
             ids.truncate(limit + 1);
             ids.into_iter()
