@@ -3265,7 +3265,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 // meshed at all (counted), instead of on the CPU.
                                 if npu
                                     .as_mut()
-                                    .is_some_and(|npu| npu.skips_mesh(lamp_eyes::npu::eye_distance(face)))
+                                    .is_some_and(|npu| npu.skips_mesh(lamp_eyes::npu::eye_distance(face), mesh_scale))
                                 {
                                     continue;
                                 }
