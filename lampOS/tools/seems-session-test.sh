@@ -21,8 +21,10 @@ check() {
 # labels: the stretches in order, Space as the stretch's own label, p, n and
 # u as the person says, s to the next stretch, q to stop.
 printf '  p' | STRETCH=1 STRETCHES="$T/stretches.tsv" "$SCRIPT" labels >"$T/labels" 2>"$T/labels.err"
-check "Space is the stretch's own label, p the person's" \
-  '[ "$(sed "s/\"t\": [0-9]*/\"t\": T/" "$T/labels")" = "$(printf "%s\n" "{\"t\": T, \"says\": \"neutral\"}" "{\"t\": T, \"says\": \"neutral\"}" "{\"t\": T, \"says\": \"positive\"}")" ]'
+# Keep the JSON strings out of nested eval/command-substitution quoting.
+labels=$(sed 's/"t": [0-9]*/"t": T/' "$T/labels")
+expected=$(printf '%s\n' '{"t": T, "says": "neutral"}' '{"t": T, "says": "neutral"}' '{"t": T, "says": "positive"}')
+check "Space is the stretch's own label, p the person's" '[ "$labels" = "$expected" ]'
 check "five stretches, each said first" \
   '[ "$(wc -l <"$T/stretches.tsv" | tr -d " ")" = 5 ] && [ "$(grep -c "^seems-session: next" "$T/labels.err")" = 5 ]'
 check "the stretches in order, reading before talking" \
@@ -66,7 +68,9 @@ check "Mood on with the face's input, its own command line kept" \
   'printf "%s\n" "$mood" | grep -qx "Environment=LAMP_MOOD=on LAMP_MOOD_SEEMS=on" && printf "%s\n" "$mood" | grep -qx "ExecStart=/opt/lampOS/lamp-mood/current/lamp-mood --own-flag"'
 check "Mood's state tapped to the session's folder, and off in an hour" \
   'grep -q "systemd-run .*StandardOutput=file:$T/run/mood.txt /bin/lamp-bus --root /run/lampos-bus tap mood/state" "$T/calls" && grep -q "systemd-run .*--on-active=1h .* off" "$T/calls"'
-check "the folder is the session's own" '[ "$(stat -c %a "$T/run")" = 700 ]'
+# Python is already required by the tool; mode bits mean the same on BSD and GNU hosts.
+mode=$(python3 -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))' "$T/run")
+check "the folder is the session's own" '[ "$mode" = 0o700 ]'
 : >"$T/seems.log"
 env_on "$SCRIPT" off 2>/dev/null
 check "off: no drop-in, no log, no folder left" \
