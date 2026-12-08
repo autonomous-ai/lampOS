@@ -7,7 +7,7 @@
 # folders the crates embed), and the cargo registry and target are cache mounts, so a change to the page, the scripts, the docs or the SDK does not touch it, and a change to
 # one crate rebuilds that crate and what depends on it. Multi-arch (linux/amd64, linux/arm64): build each natively, never under QEMU.
 ARG RUST_VERSION=1.96.0
-ARG NODE_VERSION=24
+ARG NODE_VERSION=24.22.2
 
 FROM node:${NODE_VERSION}-bookworm-slim AS node
 
@@ -33,7 +33,7 @@ RUN python3 -m venv /venv-build \
 
 # OpenClaw, the lamp's own agent, as lamp-update leaves it (crates/update/src/openclaw_install.rs): Node 24.22.2 and the package tree of its shipped lockfile
 # (openclaw and the SearXNG plugin at 2026.11.2, `npm ci --ignore-scripts`), under the product's own folder names. The package step is finished once here.
-FROM node:24.22.2-bookworm-slim AS openclaw
+FROM node:${NODE_VERSION}-bookworm-slim AS openclaw
 WORKDIR /var/lib/lampos-openclaw/npm
 COPY lampOS/crates/update/openclaw/package.json lampOS/crates/update/openclaw/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund \
@@ -99,9 +99,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge lamp-expression; do install -m 0755 "target/release/$part" /out/; done \
- && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
+ && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
+ && strip /out/*
 
-FROM debian:bookworm-slim
+# TWO IMAGES (8 Dec): `lite`, the default, and `full` (--target full). Both start from `common`.
+FROM debian:bookworm-slim AS common
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
 # python3 and libosmesa6 are for `--body mujoco`: MuJoCo's head camera renders in software (OSMesa) here, no GPU needed.
 RUN apt-get update \
@@ -123,17 +125,12 @@ COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/
 COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
 RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
 COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
-# lamp-mcp and the Python SDK (lamp pair), in a venv of their own: OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into
-# openclaw.json) so its say, light and look calls reach THIS lamp through a pairing minted at each start (docs/openclaw-quickstart.md).
+# The Python SDK (the `lamp` command), in a venv of its own. `full` adds lamp-mcp to it.
 COPY lampOS/sdk/python /tmp/lampos-sdk/python
-COPY lampOS/sdk/mcp /tmp/lampos-sdk/mcp
-RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
+RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python && rm -rf /tmp/lampos-sdk
 COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
-# OpenClaw under the product's paths (lamp-tasks and the gateway name them): Node 24.22.2 where OpenClaw's PATH has it, the package tree, and the folders the lamp's agent
-# writes (state, the forwarder's token, lamp-tasks' store) open to whichever user the container runs as: there is no `lampos` user here, one user runs it all.
-COPY --from=openclaw /var/lib/lampos-openclaw /var/lib/lampos-openclaw
-COPY --from=openclaw /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node
-COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
+# The folders the lamp's agent writes (state, the forwarder's token, lamp-tasks' store), open to whichever user the container runs as: there is no `lampos`
+# user here, one user runs it all.
 RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks \
  && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
 # lamp-tasks insists on a Harness program (--harness, a regular root-owned executable nobody else can write) even with no Harness: this stub says nothing is signed in, so the
@@ -181,3 +178,23 @@ ENV LAMPOS_CONTAINER=1 HOME=/home/lamp MUJOCO_GL=osmesa
 # The door (the SDK, lamp-mcp, OpenClaw) and the page. Publish them on 127.0.0.1 only: -p 127.0.0.1:7731:7731.
 EXPOSE 7731 8737
 ENTRYPOINT ["/usr/local/bin/lamp-container"]
+
+# `full`: lite plus the lamp's own agent, OpenClaw (it starts only on a lamp with a relay key), and lamp-mcp, its way to the lamp.
+FROM common AS full
+USER root
+# OpenClaw under the product's paths (lamp-tasks and the gateway name them): the package tree, and Node where OpenClaw's PATH has it: the image's own node,
+# the same version, not a second copy.
+COPY --from=openclaw /var/lib/lampos-openclaw /var/lib/lampos-openclaw
+COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
+RUN mkdir -p /var/lib/lampos-openclaw/node/bin /var/lib/lampos-openclaw/state \
+ && ln -s /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node \
+ && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state
+# OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into openclaw.json) so its say, light and look calls reach THIS lamp
+# through a pairing minted at each start (docs/openclaw-quickstart.md).
+COPY lampOS/sdk/python /tmp/lampos-sdk/python
+COPY lampOS/sdk/mcp /tmp/lampos-sdk/mcp
+RUN /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
+USER lamp
+
+# The default (a plain `docker build`), last so that it is: no agent.
+FROM common AS lite

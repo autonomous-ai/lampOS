@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The virtual lamp in a container, ONE command, on macOS (Apple silicon or Intel, Docker Desktop) and Linux (sim-2, 30 Nov):
 #
-#   tools/virtual-lamp-docker.sh [--build] [--body mujoco] [--no-kit]
+#   tools/virtual-lamp-docker.sh [--build [--full]] [--body mujoco] [--no-kit]
 #   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys; `keys set relay --stdin` takes one line piped in)
 #   tools/virtual-lamp-docker.sh pair [--name NAME] [--grants a,b]   (a fresh pairing code for a program of yours, in the command a real lamp takes)
 #   tools/virtual-lamp-docker.sh sim people 1 | sim air co2_ppm=1500 | sim hear "good night lamp" | sim sound door   (what lamp-sim does by hand on a lamp: the lamp's own folder is found in the container, you never type it)
@@ -21,6 +21,7 @@
 # (lamp-sim's `--camera`; pass your own `--camera=always` to keep it on). The plain body has no camera in a container: it stays closed, and the start says so.
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
+#   --full         with --build: the full image, which adds the lamp's agent (OpenClaw, for a lamp with a relay key) and lamp-mcp; without it the lite image is built
 #   The developer kit (dev/: `lm ls`, `import lamp`) works on this lamp with no pairing: `export LAMP=127.0.0.1:8765` (published on 127.0.0.1 only; any program on
 #                  this computer can use it). --no-kit leaves it out; LAMPOS_KIT_PORT picks another port. Deploying programs and pushing skills (apps/deploy, skills/push) work only
 #                  on a lamp with NO relay key (they run beside it, with no sandbox); with a key set they are refused. `keys set` wants the lamp stopped.
@@ -45,12 +46,13 @@ command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is need
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
 
 # --build may stand anywhere among the arguments (`--body mujoco --build` as well as `--build --body mujoco`); the rest goes to the container.
-build=0; kit=on; rest=()
-for arg in "$@"; do if [ "$arg" = --build ]; then build=1; elif [ "$arg" = --no-kit ]; then kit=off; else rest+=("$arg"); fi; done
+build=0; full=(); kit=on; rest=()
+for arg in "$@"; do if [ "$arg" = --build ]; then build=1; elif [ "$arg" = --full ]; then full=(--target full); elif [ "$arg" = --no-kit ]; then kit=off; else rest+=("$arg"); fi; done
 set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
 # Nothing is published yet: an image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
 if [ "$build" = 0 ] && [ -z "${LAMPOS_VIRTUAL_IMAGE:-}" ] && docker image inspect "$LOCAL_TAG" >/dev/null 2>&1; then image="$LOCAL_TAG"; fi
+if [ ${#full[@]} -gt 0 ] && [ "$build" = 0 ]; then echo "virtual-lamp-docker: --full goes with --build (or name a full image in LAMPOS_VIRTUAL_IMAGE)" >&2; exit 2; fi
 if [ "$build" = 1 ]; then
   image="${LAMPOS_VIRTUAL_IMAGE:-lampos-virtual:local}"
   root="$(cd "$here/.." && pwd)"
@@ -60,7 +62,7 @@ if [ "$build" = 1 ]; then
   mem_kb="$(docker info --format '{{.MemTotal}}' 2>/dev/null | awk '{print int($1/1024)}')"
   jobs="${LAMPOS_BUILD_JOBS:-$(awk -v kb="${mem_kb:-0}" 'BEGIN{j=int(kb/1024/1024/3); if(j<1)j=1; if(j>4)j=4; print j}')}"
   echo "virtual-lamp-docker: building with $jobs parallel compile jobs (Docker has ${mem_kb:-?} KB of memory; LAMPOS_BUILD_JOBS=N to change)" >&2
-  docker build --build-arg "JOBS=$jobs" -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
+  docker build ${full[@]+"${full[@]}"} --build-arg "JOBS=$jobs" -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
 fi
 
 # `pair`: a fresh code from the running lamp, one line (the command a real lamp takes), shown here only.

@@ -172,6 +172,8 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 "Known gaps". Windows and a desktop shell (single installer) later.
 
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
+
+**Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and lamp-mcp. On a lite lamp with a key the start says the agent is not in it.
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the four parts `lamp-sim`, `lamp-body`,
 `lamp-control` and `lamp-skills` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
