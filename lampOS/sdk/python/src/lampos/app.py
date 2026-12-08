@@ -509,6 +509,10 @@ def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) 
                 line = getattr(error, "lineno", None)
                 where = f" line {line}:" if line else ""
                 report.warnings.append(f"{path}:{where} this computer's Python cannot read it, so the lamp may not start it: {getattr(error, 'msg', error)}")
+    build = manifest.get("min_build")
+    if isinstance(build, int) and 0 < build < 10000:  # a warning: only a lamp holds the number against its own
+        report.warnings.append(f"min_build {build} holds no lamp back: lamp builds are 10000 and up. Use the number before the + "
+                               "in the build of the oldest lamp you tried it on")
     report.warnings.extend(_code_warnings(manifest, files))
     under = {p for p in files if p.startswith("assets/")}
     named = set(map(str, manifest.get("assets", []) or []))

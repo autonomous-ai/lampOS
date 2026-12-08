@@ -427,9 +427,9 @@ Autonomous account, and there is no developer sign-up
 ([Can I ship today?](../../dev/ship.md)). `lamp app check`, `pack` and `run`
 need no account.
 
-**With an account:** `lamp login`, `lamp app check`, `lamp app pack`,
-`lamp app submit`, `lamp app status`, `lamp app request-public`. The Store's
-developer upload has been on in production since 20 Nov
+**If you already have an account:** `lamp login`, `lamp app check`, `lamp app pack`,
+`lamp app submit`, `lamp app status`, `lamp app request-public`. The upload
+itself has worked in production since 20 Nov
 ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)). An app
 (format 2, [docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a
 skill (format 1) goes on through the lamp (`lamp skill push`). The kit's

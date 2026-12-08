@@ -75,7 +75,7 @@ english-lessons/skills/english-tutor/skill.toml
   "name": "english-lessons",
   "title": "English lessons",
   "version": "1.2.0",
-  "min_build": 143,
+  "min_build": 15672,
   "runtime": { "name": "python3", "entry": "lamp_learn.app" },
   "grants": ["speak", "hear", "light", "body", "sound", "skills"],
   "net": false,

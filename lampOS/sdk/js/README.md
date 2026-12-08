@@ -490,7 +490,11 @@ asking only `speak`. What a push needs:
 
 ## Publish your app
 
-**Live:** the Store's developer upload has been on in production since
+**Not as an outside developer yet:** sending an app to the Store needs an
+Autonomous account, and there is no developer sign-up
+([Can I ship today?](../../dev/ship.md)).
+
+**If you already have an account:** the upload has worked in production since
 20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
 and production is this SDK's default: nothing to set. It signs in at
 `https://apiv2.autonomous.ai/api/v1/customers` and uploads to

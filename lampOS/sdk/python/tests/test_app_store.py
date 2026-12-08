@@ -638,3 +638,11 @@ def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(
     errors = apps.check(folder).errors
     assert "app.json: unknown field 'colour'" in errors and "app.json: no 'min_build'" in errors
     assert not any("lamp-skill.json" in line for line in errors)
+
+
+def test_check_warns_of_a_min_build_that_holds_no_lamp_back(tmp_path):
+    low = apps.check(make_app(tmp_path / "low", min_build=1))
+    assert not low.errors
+    assert any("min_build 1 holds no lamp back" in w for w in low.warnings)
+    real = apps.check(make_app(tmp_path / "real", min_build=15672))
+    assert not any("min_build" in w for w in real.warnings)

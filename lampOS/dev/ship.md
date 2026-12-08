@@ -51,7 +51,9 @@ if __name__ == "__main__":
 
 `lamp app run my-app` starts it here; type `room/presence {"someone": true}` to come to the desk.
 `min_build` is the oldest lamp build the app runs on (the number before the `+` in the lamp's build):
-an older lamp refuses to install it.
+an older lamp refuses to install it. `check` cannot know your lamp's number; it only warns about one
+below 10000, which holds no lamp back. With no lamp to read it from, keep the sample's 15672 (a stable
+build of 23 Nov).
 
 **`app.json` and `lamp-skill.json`.** You write `app.json`. `pack` writes `lamp-skill.json` into the
 `.tar` from it, adding `format`, `kind` and the list of files; never write or edit that one. Checking
