@@ -43,6 +43,7 @@ class FakeLamp(FakeBridge):
     def __init__(self, *, fast: bool = False, think_fast_text: str = "Good work today. Rest well.",
                  slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
                  slow_delay: float = 2.0) -> None:
+        self._emissions: deque[tuple[float, str, float]] = deque(maxlen=512)
         super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
         self.think_fast_text = think_fast_text
         self.slow_answer = slow_answer
@@ -185,6 +186,8 @@ class FakeLamp(FakeBridge):
         n = 0
         start = time.monotonic()
         next_tick = start + 0.1
+        next_classes = start + 0.5
+        classes_n = 0
         while not self._stop.wait(max(0.0, next_tick - time.monotonic())):
             n += 1
             now = time.monotonic()
@@ -210,9 +213,13 @@ class FakeLamp(FakeBridge):
             else:
                 level = self.floor_db + random.uniform(-1, 1)
             self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
-            if n % 5 == 0:
+            if now >= next_classes:
+                next_classes += 0.5
+                if next_classes <= now:
+                    next_classes = now + 0.5
+                classes_n += 1
                 if self.music and self.music_scores:
-                    music = self.music_scores[(n // 5) % len(self.music_scores)]
+                    music = self.music_scores[classes_n % len(self.music_scores)]
                 else:
                     music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
                 self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
@@ -221,11 +228,30 @@ class FakeLamp(FakeBridge):
                     self.emit(topic, self.kept[topic])
 
     def emit(self, topic: str, payload: Any, *, keep: bool = False) -> None:
+        started = time.monotonic()
         super().emit(topic, payload, keep=keep)
+        if topic in {"ears/level", "ears/classes", "voice/state"}:
+            ended = time.monotonic()
+            self._emissions.append((ended, topic, ended - started))
         if topic == "light/command" and isinstance(payload, dict):  # a client asked for the lasting light
             self.light = {k: payload[k] for k in ("on", "colour", "level")}
             self.kept["light/state"] = dict(self.light)
             super().emit("light/state", dict(self.light))
+
+    def send_diagnostics(self) -> dict[str, Any]:
+        """Bounded fake-sender timing only; this does not prove child callback delivery."""
+        now = time.monotonic()
+        trace = self._emissions.copy()
+        result = {}
+        for topic in ("ears/level", "ears/classes", "voice/state"):
+            rows = [(at, elapsed) for at, name, elapsed in trace if name == topic and now - at <= 8.0]
+            result[topic] = {
+                "sent_last_8s": len(rows),
+                "last_age_s": round(now - rows[-1][0], 4) if rows else None,
+                "max_gap_s": round(max((b[0] - a[0] for a, b in zip(rows, rows[1:])), default=0), 4),
+                "max_send_s": round(max((elapsed for _, elapsed in rows), default=0), 4),
+            }
+        return result
 
     # The body: a gesture or a move, held to body.md's rules.
 
