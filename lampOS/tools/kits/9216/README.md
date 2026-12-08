@@ -28,6 +28,12 @@ Verify SHA256SUMS on the Mac. Create a new root-owned stage at the fixed path. R
 bash stage.sh
 ```
 
+Before starting, inspect the active unit drop-ins (below). Any path under /run causes admission to refuse, including a pre-existing runtime shadow. If one exists, leave it in place, report the conflict to the holder and skip the run until the promoted configuration is restored.
+
+```sh
+ssh lamp-dbda 'systemctl show lamp-voice.service -p DropInPaths --value'
+```
+
 After these checks pass and the operator confirms an empty, quiet room:
 
 ```sh
@@ -50,4 +56,4 @@ The restore receipt checks running SHA, switch and remaining LAMP environment/cm
 python3.12 report.py "$HOME/row-9216-dec9-data"
 ```
 
-The scorer requires a complete attributed question, one answered turn, corroborated playout, raw mic1 and two offline word decodes. Qualified p50/p90s use the same pair IDs in both arms and a conservative answer-specific opening. Positive delta means faster with preparation. Unknowns, suspected input cutoffs, multiple verdicts, kept/fallback evidence and observed attempt origins stay visible. Missing accounting receipts cannot establish zero calls. Results are scoped to this synthetic desk set. A correctness judgment on excluded or ambiguous answers and approval to switch on require separate evidence. Report counts and timings only. Keep recordings local, remove the private trial data through the holder's usual retention procedure.
+The scorer requires a complete attributed question, one answered turn, corroborated playout, raw mic1 and two offline word decodes. Qualified p50/p90s use the same pair IDs in both arms and a complete answer matching one predeclared short form (including its optional units). Latency runs from the acoustic end of the last question word to the acoustic onset of the first answer-bearing word. Both the completed emitted reply and the long acoustic decode must match the same entire short form. The independent short decode must confirm its first word. Generic introductions, corrections, and longer explanations are excluded. Full audible completion is a separate, unaudited outcome and stays unknown. Positive delta means faster with preparation. Unknowns, suspected input cutoffs, multiple verdicts, kept/fallback evidence and observed attempt origins stay visible. Missing accounting receipts cannot establish zero calls. Each capture carries its arm, service invocation, play number, case and voice digest. The report validates the play order, common configuration, distinct service invocations and the verified 18533 restore. The qualifier table gives its classifiable and unknown denominators. Results are scoped to this synthetic desk set. A correctness judgment on excluded or ambiguous answers and approval to switch on require separate evidence. Report counts and timings only. Keep recordings local, remove the private trial data through the holder's usual retention procedure.

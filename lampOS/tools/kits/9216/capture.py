@@ -66,10 +66,27 @@ def journal(invocation, since, lower):
 
 def main():
     state = json.loads(board.STATE.read_text())
-    board.check(state)
+    ident = board.check(state)
     board.require(
         board.latest("voice/state", 3).get("state") == "resting", "lamp is busy"
     )
+    arm, invocation, pair, key = sys.argv[1:]
+    board.require(
+        arm == state["arm"]
+        and invocation == ident["invocation"]
+        and re.fullmatch(r"[0-9a-f]{32}", invocation)
+        and pair.isdecimal()
+        and 1 <= int(pair) <= 50
+        and re.fullmatch(r"A[0-9]+(?:-(?:transfer-)?[0-9]+)?", key),
+        "shot or arm mismatch",
+    )
+    binding = {
+        "arm": arm,
+        "invocation": invocation,
+        "pair": int(pair),
+        "key": key,
+        "voice": ident["voice"],
+    }
     bus = next(
         (
             Path(s)
@@ -142,6 +159,7 @@ def main():
         board.check(state)
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+            z.writestr("binding.json", json.dumps(binding))
             z.writestr("coverage.json", json.dumps({"complete": clean == set(TOPICS)}))
             for topic in TOPICS:
                 name = topic.replace("/", "_") + ".jsonl"

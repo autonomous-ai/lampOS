@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess as sp
@@ -68,13 +69,18 @@ def process():
     flags = [x.partition(b"=")[2].decode() for x in env if x.partition(b"=")[0] == FLAG]
     require(len(flags) <= 1, "ambiguous switch")
     rest = [x for x in env if x.partition(b"=")[0] != FLAG]
+    invocation = prop("InvocationID")
+    require(
+        re.fullmatch(r"[0-9a-f]{32}", invocation) and int(invocation, 16),
+        "invalid invocation",
+    )
     return {
         "voice": sha(proc / "exe"),
         "flag": flags[0] if flags else None,
         "config": hashlib.sha256(
             b"\0".join(rest) + b"\0" + (proc / "cmdline").read_bytes()
         ).hexdigest(),
-        "invocation": prop("InvocationID"),
+        "invocation": invocation,
         "pid": pid,
     }
 
@@ -115,10 +121,11 @@ def empty_room():
     )
 
 
-def save(data):
-    tmp = STATE.with_suffix(".new")
+def save(data, path=None):
+    path = STATE if path is None else path
+    tmp = path.with_suffix(".new")
     tmp.write_text(json.dumps(data))
-    tmp.replace(STATE)
+    tmp.replace(path)
 
 
 def timer_active():
@@ -164,6 +171,7 @@ def install():
     )
     require(sha(STAGE / "lamp-voice") == CANDIDATE, "candidate digest mismatch")
     empty_room()
+    STATE.with_name("restored.json").unlink(missing_ok=True)
     save({"seq": seq, "path": str(path), "baseline": p, "arm": None})
     try:
         command(
@@ -253,8 +261,21 @@ def switch(arm):
 
 
 def restore():
+    receipt_path = STATE.with_name("restored.json")
     if not STATE.exists():
         require(not os.path.lexists(DROP), "orphaned override")
+        if receipt_path.exists():
+            last = json.loads(receipt_path.read_text())
+            require(
+                not timer_active()
+                and installed() == last["sequence"]
+                and process() == last["process"],
+                "restored service changed",
+            )
+            require(
+                latest("voice/mute", 3).get("muted") is False, "restored voice is muted"
+            )
+            print(json.dumps(last["receipt"]))
         return
     state = json.loads(STATE.read_text())
     if os.path.lexists(DROP):
@@ -294,17 +315,15 @@ def restore():
     if timer_active():
         command("systemctl", "stop", TIMER + ".timer")
     require(not timer_active(), "rollback timer remains armed")
+    receipt = {
+        "restored": True,
+        "sequence": state["seq"],
+        "sha256": p["voice"],
+        "pid": p["pid"],
+    }
+    save({"process": p, "sequence": state["seq"], "receipt": receipt}, receipt_path)
     STATE.unlink()
-    print(
-        json.dumps(
-            {
-                "restored": True,
-                "sequence": state["seq"],
-                "sha256": p["voice"],
-                "pid": p["pid"],
-            }
-        )
-    )
+    print(json.dumps(receipt))
 
 
 def main():
@@ -313,7 +332,11 @@ def main():
         "wrong host or uid",
     )
     os.umask(0o077)
-    for p in (STAGE, Path(__file__), STAGE / "lamp-voice"):
+    (action,) = sys.argv[1:]
+    paths = [STAGE, Path(__file__)]
+    if action != "restore":
+        paths.append(STAGE / "lamp-voice")
+    for p in paths:
         require(
             not p.is_symlink()
             and p.stat().st_uid == 0
@@ -330,7 +353,6 @@ def main():
     (WORK / "empty").mkdir(exist_ok=True)
     with (WORK / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        (action,) = sys.argv[1:]
         if action == "install":
             install()
         elif action == "restore":

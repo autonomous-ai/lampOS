@@ -6,6 +6,7 @@ import io
 import json
 import os
 import random
+import re
 import select
 import signal
 import subprocess as sp
@@ -46,8 +47,17 @@ def board(action):
     return json.loads(out) if out.strip() else None
 
 
-def one(key, output, level):
-    with sp.Popen(SSH + [CAPTURE], stdout=sp.PIPE) as capture:
+def one(key, output, level, arm, invocation, pair):
+    if (
+        arm not in ARMS
+        or not re.fullmatch(r"[0-9a-f]{32}", invocation)
+        or not key.replace("-", "").isalnum()
+        or pair not in range(1, 51)
+    ):
+        raise ValueError("invalid play identity")
+    with sp.Popen(
+        SSH + [f"{CAPTURE} {arm} {invocation} {pair} {key}"], stdout=sp.PIPE
+    ) as capture:
         try:
             if (
                 not select.select([capture.stdout], [], [], 15)[0]
@@ -140,7 +150,14 @@ def main():
                     # continuous resting on the lamp across this interval, too.
                     sp.run(SSH + [BOARD + "settle"], check=True, timeout=65)
                     log(block=index, pair=pair, key=key, attempted=True)
-                    one(key, args.out / f"{arm}-{pair:02d}.zip", args.level)
+                    one(
+                        key,
+                        args.out / f"{arm}-{pair:02d}.zip",
+                        args.level,
+                        arm,
+                        identity["invocation"],
+                        pair,
+                    )
                     log(block=index, pair=pair, completed=True)
         finally:
             log(restore=board("restore"))

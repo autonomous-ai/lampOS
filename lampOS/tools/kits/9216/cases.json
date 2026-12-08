@@ -11,7 +11,7 @@
   },
   "A2": {
     "ask": "Hey Lamp, how many days are in a week?",
-    "answer": "seven|7",
+    "answer": "(?:seven|7)(?: days)?",
     "qualifier": false
   },
   "A3": {
@@ -21,7 +21,7 @@
   },
   "A4": {
     "ask": "Hey Lamp, how many legs does a spider have?",
-    "answer": "eight|8",
+    "answer": "(?:eight|8)(?: legs)?",
     "qualifier": false
   },
   "A5": {
@@ -36,7 +36,7 @@
   },
   "A7": {
     "ask": "Hey Lamp, how many minutes are in an hour?",
-    "answer": "sixty|60",
+    "answer": "(?:sixty|60)(?: minutes)?",
     "qualifier": false
   },
   "A8": {
@@ -61,7 +61,7 @@
   },
   "A0-1460": {
     "ask": "Hey Lamp, what is two plus two in base three?",
-    "answer": "eleven|11|one one",
+    "answer": "(?:eleven|11|one one)(?: in base three)?",
     "qualifier": true
   },
   "A5-1460": {

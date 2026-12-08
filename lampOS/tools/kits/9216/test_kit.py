@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -77,6 +78,21 @@ class KitTests(unittest.TestCase):
                     mock.call("systemctl", "restart", board.UNIT), call.call_args_list
                 )
                 self.assertFalse(state.exists())
+                with (
+                    mock.patch.object(
+                        board, "process", return_value=dict(**base, pid=2)
+                    ),
+                    mock.patch("builtins.print") as emitted,
+                ):
+                    board.restore()
+                    self.assertTrue(json.loads(emitted.call_args.args[0])["restored"])
+                with (
+                    mock.patch.object(
+                        board, "process", return_value=dict(**base, pid=3)
+                    ),
+                    self.assertRaises(RuntimeError),
+                ):
+                    board.restore()
 
     def test_mute_and_empty_requires_known_faces(self):
         for faces, mute in [
@@ -188,15 +204,39 @@ class KitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             wavfile.write(root / "ask.wav", 16000, ref)
-            for ask, expected in [
-                ("What is two plus two?", "measured"),
-                ("What is two?", "different_recognized_words"),
+            for ask, said, heard, expected in [
+                ("What is two plus two?", "Four.", "four", "measured"),
+                (
+                    "What is two plus two?",
+                    "The answer is four.",
+                    "the answer is",
+                    "answer_form_unverified",
+                ),
+                (
+                    "What is two plus two?",
+                    "Four is wrong. The answer is five.",
+                    "four is wrong",
+                    "answer_form_unverified",
+                ),
+                (
+                    "What is two plus two?",
+                    "Four.",
+                    "four is wrong",
+                    "unverified_answer_words",
+                ),
+                (
+                    "What is two plus two?",
+                    "Four.",
+                    "the answer is",
+                    "unverified_answer_words",
+                ),
+                ("What is two?", "Four.", "four", "different_recognized_words"),
             ]:
                 payloads = {
                     "turn": {"verdict": "answered"},
                     "exchange": {"first_answer_audio_ms": 900},
                     "heard": {"finished": True, "text": ask},
-                    "said": {"finished": True, "text": "Four."},
+                    "said": {"finished": True, "text": said},
                     "timing": {
                         "session_id": "abc",
                         "turn": 1,
@@ -220,6 +260,7 @@ class KitTests(unittest.TestCase):
                             ),
                         )
                     z.writestr("mic1_audio.jsonl", "".join(audio))
+                    z.writestr("binding.json", json.dumps({"pair": 1}))
                     z.writestr("counts.json", "{}")
                     z.writestr("coverage.json", json.dumps({"complete": True}))
                 result = report.analyze(
@@ -231,7 +272,11 @@ class KitTests(unittest.TestCase):
                     },
                     root / "ask.wav",
                     score,
-                    lambda _: [("four", 0.12, 0.99)],
+                    lambda _, heard=heard: [
+                        (word, 0.12 + i * 0.15, 0.99)
+                        for i, word in enumerate(heard.split())
+                    ],
+                    {"pair": 1},
                 )
                 if expected == "measured":
                     self.assertEqual(result["reason"], "measured")
@@ -240,8 +285,176 @@ class KitTests(unittest.TestCase):
                     self.assertIn(result["reason"], ["possible_input_cutoff", expected])
                     self.assertNotIn("answer_ms", result)
 
+    def test_ledger_binds_arms_pair_and_restore(self):
+        plan = [("off", [(1, "A0")]), ("on", [(1, "A0")])]
+        events = []
+        for b, (arm, _) in enumerate(plan):
+            ident = {
+                "voice": board.CANDIDATE,
+                "flag": arm,
+                "invocation": f"{1 + b:032x}",
+                "config": "0" * 64,
+            }
+            events.extend(
+                [
+                    {"block": b, "arm": arm, "identity": ident},
+                    {"block": b, "pair": 1, "key": "A0", "attempted": True},
+                    {"block": b, "pair": 1, "completed": True},
+                ]
+            )
+        restored = {
+            "restore": {
+                "restored": True,
+                "sequence": 18533,
+                "sha256": board.STABLE[18533],
+            }
+        }
+        self.assertEqual(
+            report.validate_run(events + [restored], plan)[1], {(0, 1), (1, 1)}
+        )
+        self.assertEqual(report.validate_run(events[:2] + [restored], plan)[1], set())
+        for bad in [
+            events,
+            events + [{"restore": None}],
+            events[:1] + events[2:] + [restored],
+            events[:3] + [events[0]] + events[4:] + [restored],
+            events[:3]
+            + [{**events[3], "identity": {**events[3]["identity"], "config": "1" * 64}}]
+            + events[4:]
+            + [restored],
+            events[:3]
+            + [
+                {
+                    **events[3],
+                    "identity": {
+                        **events[3]["identity"],
+                        "invocation": events[0]["identity"]["invocation"],
+                    },
+                }
+            ]
+            + events[4:]
+            + [restored],
+        ]:
+            with self.assertRaises(ValueError):
+                report.validate_run(bad, plan)
+
+    def test_controller_records_partial_and_full_runs_and_restores(self):
+        plan = [
+            ("off", [(1, "A0")]),
+            ("on", [(1, "A0")]),
+            ("on", [(2, "A1")]),
+            ("off", [(2, "A1")]),
+        ]
+        for stop in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                home = root / "bin"
+                home.mkdir()
+                (home / "python").touch()
+                out = root / "out"
+                calls = []
+
+                def operate(action, calls=calls):
+                    calls.append(action)
+                    if action == "restore":
+                        return {
+                            "restored": True,
+                            "sequence": 18533,
+                            "sha256": board.STABLE[18533],
+                        }
+                    if action in ("off", "on"):
+                        return {
+                            "flag": action,
+                            "voice": board.CANDIDATE,
+                            "invocation": f"{len(calls):032x}",
+                            "config": "f" * 64,
+                        }
+
+                def shot(key, output, level, arm, invocation, pair, stop=stop):
+                    if stop and arm == "on":
+                        raise RuntimeError("capture interrupted")
+
+                with (
+                    mock.patch.dict(os.environ, ANSWER_VENV=tmp, ANSWER_MODEL=tmp),
+                    mock.patch.object(row.sp, "run"),
+                    mock.patch.object(row, "board", side_effect=operate),
+                    mock.patch.object(row, "schedule", return_value=plan),
+                    mock.patch.object(row, "one", side_effect=shot),
+                    mock.patch.object(row.time, "time", return_value=row.END - 120),
+                    mock.patch.object(
+                        sys,
+                        "argv",
+                        [
+                            "row.py",
+                            "--out",
+                            str(out),
+                            "--level",
+                            "0.5",
+                            "--holder-confirmed-empty-and-quiet",
+                        ],
+                    ),
+                ):
+                    if stop:
+                        with self.assertRaisesRegex(
+                            RuntimeError, "capture interrupted"
+                        ):
+                            row.main()
+                    else:
+                        row.main()
+                self.assertEqual(calls[-1], "restore")
+                events = [
+                    json.loads(line)
+                    for line in (out / "events.jsonl").read_text().splitlines()
+                ]
+                self.assertEqual(
+                    len(report.validate_run(events, plan)[1]), 1 if stop else 4
+                )
+
+    def test_zip_swapped_between_arms_or_plays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shot.zip"
+            binding = {
+                "pair": 1,
+                "arm": "off",
+                "invocation": "1" * 32,
+                "key": "A0",
+                "voice": board.CANDIDATE,
+            }
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("binding.json", json.dumps(binding))
+            for field in binding:
+                with self.assertRaisesRegex(ValueError, "does not belong"):
+                    report.analyze(
+                        path, {}, None, None, None, {**binding, field: "wrong"}
+                    )
+
+    def test_missing_qualifier_evidence_is_unknown(self):
+        row = {
+            "input": "complete_question",
+            "qualifier": True,
+            "verdicts": 1,
+            "reason": "measured",
+        }
+        missing = {
+            **row,
+            "input": "unknown",
+            "verdicts": 0,
+            "reason": "incomplete_capture",
+        }
+        cut = {**row, "input": "possible_input_cutoff"}
+        result = report.summary(
+            {("off", 1): missing, ("on", 1): cut, ("off", 2): row, ("on", 2): missing}
+        )
+        self.assertEqual(
+            result["matched_qualifiers"],
+            {"n": 2, "classifiable": 0, "unknown": 2, "new_suspected_splits": 0},
+        )
+
     def test_answer_form(self):
-        self.assertTrue(report.first_answer(["it", "is", "froid"], "froid|froide"))
+        self.assertFalse(report.first_answer(["four", "hundred"], "four|4"))
+        self.assertFalse(report.first_answer(["four", "sorry", "five"], "four|4"))
+        self.assertTrue(report.first_answer(["seven", "days"], "(?:seven|7)(?: days)?"))
+        self.assertFalse(report.first_answer(["it", "is", "froid"], "froid|froide"))
         self.assertFalse(
             report.first_answer(["let", "me", "check", "froid"], "froid|froide")
         )

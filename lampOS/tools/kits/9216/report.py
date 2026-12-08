@@ -14,6 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from board import CANDIDATE, STABLE
 from row import schedule
 
 TOPICS = (
@@ -36,21 +37,14 @@ def package(z, name, directory):
 
 
 def first_answer(tokens, choices):
-    # A deliberately narrow, predeclared first-answer form. Abstain on
-    # explanatory preambles, contradictions and forms outside these fixtures.
-    s = " ".join(tokens)
-    return bool(
-        re.match(
-            r"^(?:(?:the answer is|it is|it's|that is|that's) )?(?:"
-            + choices
-            + r")(?:\b|$)",
-            s,
-        )
-    )
+    # Excluding preambles makes the first confirmed word answer-bearing.
+    return re.fullmatch(choices, " ".join(tokens)) is not None
 
 
-def analyze(src, case, clip, scorer, reader):
+def analyze(src, case, clip, scorer, reader, binding):
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(src) as z:
+        if json.loads(z.read("binding.json")) != binding:
+            raise ValueError("capture does not belong to this play and arm")
         if json.loads(z.read("coverage.json")).get("complete") is not True:
             return {
                 "input": "unknown",
@@ -101,25 +95,22 @@ def analyze(src, case, clip, scorer, reader):
         )
         if reason:
             return dict(row, reason=reason)
+        if len(texts) != 1 or not first_answer(
+            scorer.spoken_tokens(scorer.words(texts[0])), case["answer"]
+        ):
+            return dict(row, reason="answer_form_unverified")
+        emitted = scorer.spoken_tokens(scorer.words(texts[0]))
         measured = scorer.score_audio(
             pcm,
             origin,
             clip,
             stamp,
             reader,
-            lambda tokens: scorer.answer_prefix(tokens, texts, case["ask"]),
+            lambda heard: scorer.spoken_tokens(heard) == emitted,
         )
         row["reason"] = measured["reason"]
         if measured["reason"] == "measured":
-            # Attribute the first heard words to this answer, then require the
-            # predeclared form in the full emitted opening as well.
-            matches = first_answer(
-                scorer.spoken_tokens(scorer.words(texts[0])), case["answer"]
-            )
-            if matches:
-                row["answer_ms"] = measured["latency_ms"]
-            else:
-                row["reason"] = "answer_form_unverified"
+            row["answer_ms"] = measured["latency_ms"]
         return row
 
 
@@ -135,7 +126,8 @@ def summary(records):
         group = [r for (a, _), r in records.items() if a == arm]
         result[arm] = {
             "planned": 50,
-            "completed": len(group),
+            "completed_captures": len(group),
+            "complete_audible_answer_independently_verified": None,
             "reasons": dict(Counter(r["reason"] for r in group)),
             "inputs": dict(Counter(r["input"] for r in group)),
             "multiple_verdicts": sum(r["verdicts"] > 1 for r in group),
@@ -168,13 +160,72 @@ def summary(records):
     def concern(r):
         return r["input"] == "possible_input_cutoff" or r["verdicts"] > 1
 
+    qualifiers = [(a, b) for a, b in paired if a["qualifier"]]
+    known = [
+        (a, b)
+        for a, b in qualifiers
+        if all(
+            concern(r) or (r["input"] == "complete_question" and r["verdicts"] == 1)
+            for r in (a, b)
+        )
+    ]
     result["matched_qualifiers"] = {
-        "n": sum(a["qualifier"] for a, b in paired),
-        "new_suspected_splits": sum(
-            a["qualifier"] and concern(b) and not concern(a) for a, b in paired
-        ),
+        "n": len(qualifiers),
+        "classifiable": len(known),
+        "unknown": len(qualifiers) - len(known),
+        "new_suspected_splits": sum(concern(b) and not concern(a) for a, b in known),
     }
     return result
+
+
+def validate_run(events, plan):
+    """Match an uninterrupted prefix of the sealed schedule plus the restore receipt."""
+    if not events:
+        raise ValueError("empty run log")
+    receipt = events[-1].get("restore")
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("restored") is not True
+        or (receipt.get("sequence"), receipt.get("sha256")) != (18533, STABLE[18533])
+    ):
+        raise ValueError("missing verified 18533 restore receipt; partial data only")
+    expected = []
+    for block, (arm, plays) in enumerate(plan):
+        expected.append({"block": block, "arm": arm})
+        for pair, key in plays:
+            expected.extend(
+                [
+                    {"block": block, "pair": pair, "key": key, "attempted": True},
+                    {"block": block, "pair": pair, "completed": True},
+                ]
+            )
+    blocks, complete, invocations = {}, set(), set()
+    config = None
+    if len(events) - 1 > len(expected):
+        raise ValueError("extra play events")
+    for event, wanted in zip(events[:-1], expected):
+        if "arm" in wanted:
+            ident = event.get("identity", {})
+            invocation = ident.get("invocation", "")
+            if (
+                event != {**wanted, "identity": ident}
+                or ident.get("voice") != CANDIDATE
+                or ident.get("flag") != wanted["arm"]
+                or not re.fullmatch("[0-9a-f]{32}", invocation)
+                or not int(invocation, 16)
+                or invocation in invocations
+                or not re.fullmatch("[0-9a-f]{64}", ident.get("config", ""))
+                or (config is not None and ident["config"] != config)
+            ):
+                raise ValueError("unexpected block identity")
+            config = ident["config"]
+            invocations.add(invocation)
+            blocks[event["block"]] = event
+        elif event != wanted:
+            raise ValueError("unexpected play sequence")
+        elif event.get("completed"):
+            complete.add((event["block"], event["pair"]))
+    return blocks, complete
 
 
 def main():
@@ -192,7 +243,7 @@ def main():
     events = [
         json.loads(l) for l in (args.out / "events.jsonl").read_text().splitlines()
     ]
-    complete = {(e["block"], e["pair"]) for e in events if e.get("completed")}
+    blocks, complete = validate_run(events, schedule())
     records = {}
     with score.local_reader() as reader:
         if reader is None:
@@ -200,12 +251,20 @@ def main():
         for block, (arm, plays) in enumerate(schedule()):
             for pair, key in plays:
                 if (block, pair) in complete:
+                    identity = blocks[block]["identity"]
                     records[arm, pair] = analyze(
                         args.out / f"{arm}-{pair:02d}.zip",
                         cases[key],
                         HERE / "clips" / (key + ".wav"),
                         score,
                         reader,
+                        {
+                            "arm": arm,
+                            "invocation": identity["invocation"],
+                            "pair": pair,
+                            "key": key,
+                            "voice": CANDIDATE,
+                        },
                     )
     print(
         json.dumps(
