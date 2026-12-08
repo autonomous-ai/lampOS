@@ -1,13 +1,13 @@
 #!/bin/sh
-# Desk Mac: sh http-tail-18533-slot.sh KIT NEW_OUTPUT_DIR
+# Desk Mac: sh http-tail-18572-slot.sh KIT NEW_OUTPUT_DIR
 # The second entry point is called from the fresh remote staging directory.
 set -eu
 umask 077
-guard_sha=d95cd392947e4771d0b041d964b5bdaabfac8f1a8537f0b615fc54adc5d98349
+guard_sha=c23af8cdb90e0f5ee05668a3d1ddb56f590159239b10fc54d173f1fe2f1a3972
 if [ "$#" -eq 1 ] && [ "$1" = "--collect" ]; then
-    printf '%s  %s\n' "$guard_sha" http-tail-18533.py | sha256sum -c - >&2
+    printf '%s  %s\n' "$guard_sha" http-tail-18572.py | sha256sum -c - >&2
     probe=0
-    python3 -I http-tail-18533.py /etc/lampOS/voice/second.json "$PWD/results" >guard.log || probe=$?
+    python3 -I http-tail-18572.py /etc/lampOS/voice/second.json "$PWD/results" >guard.log || probe=$?
     # Every path after running the probe explicitly accounts for secondary errors.
     collect=0
     cat guard.log >&2 || collect=1
@@ -37,16 +37,16 @@ if [ "$#" -eq 1 ] && [ "$1" = "--collect" ]; then
     exit 0
 fi
 
-[ "$#" -eq 2 ] || { echo 'usage: http-tail-18533-slot.sh KIT NEW_OUTPUT_DIR' >&2; exit 2; }
+[ "$#" -eq 2 ] || { echo 'usage: http-tail-18572-slot.sh KIT NEW_OUTPUT_DIR' >&2; exit 2; }
 kit=$(CDPATH='' cd -- "$1" && pwd)
 self=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")
 mkdir "$2"
 dest=$(CDPATH='' cd -- "$2" && pwd)
 (
     cd "$kit"
-    printf '%s  %s\n' "$guard_sha" http-tail-18533.py | shasum -a 256 -c - >&2
+    printf '%s  %s\n' "$guard_sha" http-tail-18572.py | shasum -a 256 -c - >&2
     shasum -a 256 -c SHA256SUMS >&2
-    COPYFILE_DISABLE=1 tar -cf "$dest/payload.tar" lamp-voice http-tail-probe.sh http-tail-report.py SHA256SUMS http-tail-18533.py
+    COPYFILE_DISABLE=1 tar -cf "$dest/payload.tar" lamp-voice http-tail-probe.sh http-tail-report.py SHA256SUMS http-tail-18572.py
 )
 COPYFILE_DISABLE=1 tar -rf "$dest/payload.tar" -C "$(dirname -- "$self")" "$(basename -- "$self")"
 remote=0
@@ -56,7 +56,7 @@ printf "staging %s\n" "$d" >&2
 trap '\''rc=$?; rm -rf -- "$d" || { if [ "$rc" -eq 0 ]; then rc=1; fi; }; exit "$rc"'\'' EXIT
 cd "$d"
 tar -xf -
-sh http-tail-18533-slot.sh --collect' <"$dest/payload.tar" >"$dest/results.partial.tar" || remote=$?
+sh http-tail-18572-slot.sh --collect' <"$dest/payload.tar" >"$dest/results.partial.tar" || remote=$?
 local_status=0
 rm -f "$dest/payload.tar" || local_status=1
 if [ "$remote" -eq 0 ]; then

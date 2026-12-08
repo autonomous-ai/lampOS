@@ -10,8 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-SEQ = 18533
-VOICE = "4a1a95a02150a3289c16c5aaeae354ee9758b9dd63251ec220bdc0310590528c"
+SEQ = 18572
+VOICE = "8a4503426fe9485f5347939705f0f36860ccbe61942690cf4a740a35c466e70f"
 UPDATE = Path("/var/lib/lampos-update")
 CURRENT = Path("/opt/lampOS/voice/current/lamp-voice")
 PROC = Path("/proc")
@@ -106,7 +106,7 @@ def run(config, out):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("http-tail-18533.py SECOND_CONFIG NEW_RESULT_DIR")
+        sys.exit("http-tail-18572.py SECOND_CONFIG NEW_RESULT_DIR")
     for sig in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(sig, lambda num, _frame: sys.exit(128 + num))
     sys.exit(run(sys.argv[1], Path(sys.argv[2])))
