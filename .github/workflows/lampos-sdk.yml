@@ -14,17 +14,37 @@ on:
     branches: [lamp-voice]
     paths:
       - 'lampOS/sdk/**'
+      # JS model, reach and launcher tests import/read these external inputs.
+      - 'lampOS/docs/lamp.model.json'
+      - 'lampOS/docs/lamp.hardware.json'
+      - 'lampOS/tools/reach/**'
+      - 'lampOS/tools/virtual-lamp.sh'
+      - 'lampOS/tools/virtual-lamp/**'
+      - 'robots/lamp/hardware/cad/**'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/skill-format*'
       - 'lampOS/skills/**'
+      - 'lampOS/examples/**'
+      - 'lampOS/crates/body/**'
+      - 'lampOS/crates/control/**'
       - '.github/workflows/lampos-sdk.yml'
   push:
     branches: [lamp-voice]
     paths:
       - 'lampOS/sdk/**'
+      # JS model, reach and launcher tests import/read these external inputs.
+      - 'lampOS/docs/lamp.model.json'
+      - 'lampOS/docs/lamp.hardware.json'
+      - 'lampOS/tools/reach/**'
+      - 'lampOS/tools/virtual-lamp.sh'
+      - 'lampOS/tools/virtual-lamp/**'
+      - 'robots/lamp/hardware/cad/**'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/skill-format*'
       - 'lampOS/skills/**'
+      - 'lampOS/examples/**'
+      - 'lampOS/crates/body/**'
+      - 'lampOS/crates/control/**'
       - '.github/workflows/lampos-sdk.yml'
 
 permissions:

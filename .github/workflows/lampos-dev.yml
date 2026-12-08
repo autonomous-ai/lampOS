@@ -6,6 +6,12 @@ on:
     paths:
       - 'README.md'
       - 'lampOS/dev/**'
+      # Store parity and skill checks read these files outside dev/.
+      - 'lampOS/sdk/python/**'
+      - 'lampOS/docs/control.schema.json'
+      - 'lampOS/docs/skill-format.schema.json'
+      - 'lampOS/skills/**'
+      - 'lampOS/examples/**'
       - 'lampOS/Cargo.toml'
       - 'lampOS/Cargo.lock'
       - 'lampOS/.cargo/**'
@@ -18,6 +24,12 @@ on:
     paths:
       - 'README.md'
       - 'lampOS/dev/**'
+      # Store parity and skill checks read these files outside dev/.
+      - 'lampOS/sdk/python/**'
+      - 'lampOS/docs/control.schema.json'
+      - 'lampOS/docs/skill-format.schema.json'
+      - 'lampOS/skills/**'
+      - 'lampOS/examples/**'
       - 'lampOS/Cargo.toml'
       - 'lampOS/Cargo.lock'
       - 'lampOS/.cargo/**'
