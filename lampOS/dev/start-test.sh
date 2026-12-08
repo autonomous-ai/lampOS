@@ -29,8 +29,10 @@ if env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.
     cat /tmp/none.log; exit 1
 fi
 grep -q 'No lamp? Run lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
+if grep -q '^lm: ' /tmp/none.log; then cat /tmp/none.log; exit 1; fi # no error line for a missing lamp
 # Python programs: the activate line the start page gives brings import lamp.
 env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
 $(grep -m1 '^\. \"\$(uv tool dir)' /repo/lampOS/dev/README.md)
-python -c 'import lamp'"
+uv pip install -q pandas
+python -c 'import lamp, pandas'"
 echo "start.sh to a nod: ${took} s (limit 120)"

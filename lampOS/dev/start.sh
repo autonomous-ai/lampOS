@@ -27,13 +27,17 @@ main() {
     bin=$(uv tool dir --bin)
     status=0
     out=$(mktemp -d)
-    { "$bin/lm" hello "$@" || echo "$?" >"$out/status"; } | tee "$out/hello"
+    { "$bin/lm" hello "$@" 2>"$out/errors" || echo "$?" >"$out/status"; } | tee "$out/hello"
     [ ! -f "$out/status" ] || status=$(cat "$out/status")
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
-    rm -rf "$out"
-    if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked
-        printf 'the kit is installed. No lamp? Run lm sim in a second terminal, then paste its export LAMP line here.\n'
+    if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
+        printf 'the kit is installed, and no lamp answered.\n'
+        printf '  No lamp? Run lm sim in a second terminal, then paste its export LAMP line here.\n'
+        printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"
+    else
+        cat "$out/errors" >&2
     fi
+    rm -rf "$out"
     # A script can't set the terminal's environment: the one line to paste, said last.
     path=""
     case ":$given_path:" in

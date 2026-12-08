@@ -33,6 +33,9 @@ this, and `python` has `import lamp`:
 . "$(uv tool dir)/lampos-kit/bin/activate"
 ```
 
+Then `uv pip install pandas` adds a package; for notebooks, `uv pip install jupyterlab` and run
+`jupyter lab`. (Running the one command again clears what you added.)
+
 JavaScript? Node 22 or newer: [set up the JS library](js/README.md).
 
 > **No lamp?** Run the one command anyway (it installs the kit, then says it found no lamp). Then
