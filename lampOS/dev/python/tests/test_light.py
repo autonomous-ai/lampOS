@@ -575,10 +575,17 @@ def test_one_light_source_per_program(bridge, conn):
         assert red.held
         red.release()
         claims = (warm._claim["source"], red._claim["source"])
-        shared = lambda: [(p["claim"]["source"], p["light"]["colour"]) for t, p in bridge.published if t == "light/request" and p["claim"]["source"] in claims]  # noqa: E731
+        def shared():
+            return [p for t, p in bridge.published if t == "light/request" and p["claim"]["source"] in claims]
+
         until(lambda: len(shared()) == 4)
         # Each asked, then given back, each under its own claim: red never under warm.
-        assert claims[0] != claims[1] and shared() == [(claims[0], "warm"), (claims[0], "warm"), (claims[1], "red"), (claims[1], "red")]
+        # The two sockets may interleave; only each claim's own acquire/release order is fixed.
+        assert claims[0] != claims[1]
+        for source, colour in zip(claims, ("warm", "red")):
+            acquired, released = [p for p in shared() if p["claim"]["source"] == source]
+            assert (acquired["light"]["colour"], released["light"]["colour"]) == (colour, colour)
+            assert acquired["claim"]["until_us"] > released["claim"]["until_us"]
         lingering = other.light("blue", 2, source="skill:closing", wait=False)
         other.close()  # a closed connection holds nothing
         assert lingering.held and conn.light("blue", 2, source="skill:closing", wait=False).held
