@@ -47,6 +47,7 @@ mod nudge_claim;
 mod opens_further;
 mod pause_join;
 mod person_scope_seen;
+mod prepared_desk_replay;
 mod prepared_speaker;
 mod read_back_words;
 mod remember_speaker;
