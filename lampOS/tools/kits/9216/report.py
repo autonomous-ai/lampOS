@@ -41,6 +41,20 @@ def first_answer(tokens, choices):
     return re.fullmatch(choices, " ".join(tokens)) is not None
 
 
+def emitted_answer(texts, choices, scorer):
+    if len(texts) != 1 or not isinstance(texts[0], str):
+        return None
+    # Accept words separated by spaces and ordinary terminal punctuation.
+    # Never remove internal punctuation, signs, units or operators to obtain a match.
+    phrase = re.fullmatch(
+        r"([A-Za-z0-9]+(?:[ \t\r\n]+[A-Za-z0-9]+)*)[.!]?", texts[0].strip()
+    )
+    if phrase is None:
+        return None
+    tokens = scorer.spoken_tokens(phrase[1].lower().split())
+    return tokens if first_answer(tokens, choices) else None
+
+
 def analyze(src, case, clip, scorer, reader, binding):
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(src) as z:
         if json.loads(z.read("binding.json")) != binding:
@@ -95,11 +109,9 @@ def analyze(src, case, clip, scorer, reader, binding):
         )
         if reason:
             return dict(row, reason=reason)
-        if len(texts) != 1 or not first_answer(
-            scorer.spoken_tokens(scorer.words(texts[0])), case["answer"]
-        ):
+        emitted = emitted_answer(texts, case["answer"], scorer)
+        if emitted is None:
             return dict(row, reason="answer_form_unverified")
-        emitted = scorer.spoken_tokens(scorer.words(texts[0]))
         measured = scorer.score_audio(
             pcm,
             origin,

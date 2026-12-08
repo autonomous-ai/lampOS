@@ -206,6 +206,10 @@ class KitTests(unittest.TestCase):
             wavfile.write(root / "ask.wav", 16000, ref)
             for ask, said, heard, expected in [
                 ("What is two plus two?", "Four.", "four", "measured"),
+                ("What is two plus two?", "4.", "four", "measured"),
+                ("What is two plus two?", " FOUR! ", "four", "measured"),
+                ("What is two plus two?", "-4.", "four", "answer_form_unverified"),
+                ("What is two plus two?", "4%", "four", "answer_form_unverified"),
                 (
                     "What is two plus two?",
                     "The answer is four.",
@@ -448,6 +452,38 @@ class KitTests(unittest.TestCase):
         self.assertEqual(
             result["matched_qualifiers"],
             {"n": 2, "classifiable": 0, "unknown": 2, "new_suspected_splits": 0},
+        )
+
+    def test_raw_answer_keeps_signs_units_and_operators(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "scorer"))
+        import score
+
+        for raw in (
+            "−4",
+            "+4",
+            "$4",
+            "4°",
+            "4²",
+            "4/2",
+            "4×1",
+            "4.0",
+            "4½",
+            "4,000",
+            "4 = 5",
+            "four?",
+            "4⁻",
+        ):
+            with self.subTest(raw=raw):
+                self.assertIsNone(report.emitted_answer([raw], "four|4", score))
+        self.assertEqual(
+            report.emitted_answer([" 8 legs! "], "(?:eight|8)(?: legs)?", score),
+            ["eight", "legs"],
+        )
+        self.assertEqual(
+            report.emitted_answer(
+                [" 11 in BASE 3. "], "(?:eleven|one one)(?: in base three)?", score
+            ),
+            ["eleven", "in", "base", "three"],
         )
 
     def test_answer_form(self):
