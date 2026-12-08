@@ -15,6 +15,17 @@ All the reference's names are offered; one the lamp you have doesn't say stays s
 listened to only while a ROS subscriber listens. What the lamp allows is the same as
 for the rest of the kit; a refusal is printed where `lm ros2` runs.
 
+## Coming from ROS 2
+
+| You know | Here |
+|---|---|
+| typed messages | JSON in `std_msgs/String` (the camera is a real `CompressedImage`) |
+| `ros2 interface show` | `lm info <topic>`: fields, units, an example |
+| transient local / volatile | the lamp's *latest* / *event* topics, offered that way |
+| tf, URDF | none yet: `body/joint_states` names each joint |
+
+`lm ros2` is newer than the released kit: install it from a checkout, as below.
+
 ## With ROS 2 on your computer (Ubuntu 24.04)
 
 From a lampOS checkout. Build the one service type once:

@@ -6,6 +6,7 @@ and make it move, light up, talk and think.
 - **No code:** type `lm` commands ([Part 1](#part-1-cli)), or write a Physical Skill, two small text
   files that run on the lamp ([Part 2](#part-2-physical-skills)).
 - **Code:** Python ([Part 3](#part-3-code-your-lamp)), then whole programs ([Part 4](#part-4-build-full-programs)).
+- **ROS 2:** its topics and services in ROS, with `lm ros2` ([ROS 2](ros2/README.md)).
 
 <a id="1-set-up"></a>
 
@@ -25,16 +26,47 @@ Your lamp nods once (asleep, it won't: tap its head first). It ends with one lin
   export PATH="/home/you/.local/bin:$PATH" LAMP=lamp-1a2b.local
 ```
 
-In a new terminal, run `export LAMP=lamp-1a2b.local` again.
+In a new terminal, run `export LAMP=lamp-1a2b.local` again. For Python (Parts 3 and 4), also run
+this, and `python` has `import lamp`:
 
-**No lamp?** Run `lm sim` in a second terminal and paste its `export LAMP=…` line into the first.
-It works for Parts 1 and 3 (not Part 3's step 7), not Part 2.
+```sh
+. "$(uv tool dir)/lampos-kit/bin/activate"
+```
+
+JavaScript? Node 22 or newer: [set up the JS library](js/README.md).
+
+> **No lamp?** Run the one command anyway (it installs the kit, then says it found no lamp). Then
+> run `lm sim` in a second terminal and paste its `export LAMP=…` line into the first. Parts 1 and 3
+> work on it (not Part 3's step 7); Part 2 needs a lamp.
+
+<details>
+<summary>Fake the senses on <code>lm sim</code></summary>
+
+Nothing sees or hears on the simulated lamp: you say what happened. Start your program first.
+
+| What happens | Type |
+|---|---|
+| you leave your desk | `lm pub room/presence '{"someone": false, "nobody_s": 90}' --latest` |
+| you come back | `lm pub room/presence '{"someone": true, "nobody_s": 0, "by": "face"}' --latest` |
+| you stand up after sitting 30 minutes | `lm pub room/stood_up '{"side": "left", "sitting_s": 1800}'` |
+| a clap or a knock | `lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60, "ago_ms": 0}'` |
+| the room's loudness | `lm pub ears/level '{"level_db": -30, "floor_db": -60}' --latest` |
+| a face, right of centre | `lm pub humans/faces/tracked '{"faces": [{"id": "me", "xmin": 0.6, "xmax": 0.8, "ymin": 0.3, "ymax": 0.6, "confidence": 0.9, "facing": true}]}' --latest` |
+
+Every topic's fields: `lm info ears/sudden`.
+</details>
+
+**Who can control your lamp.** While **Connect SDK** is on there is no password: anyone on the
+lamp's Wi-Fi can do what you can, such as make it speak and move, read what it heard, see its camera
+and put programs on it. (A website you visit can't.) Keep it on only on a network you trust, and turn
+it off when you're done; skills you pushed stay and keep running.
 
 <details>
 <summary>Or install step by step</summary>
 
 **1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
-run `brew install python@3.12` and use `python3.12` below.
+run `brew install python@3.12` and use `python3.12` below. If `venv` says `ensurepip is not
+available` (stock Ubuntu or Debian), use the one command above: it needs no system Python.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
@@ -123,7 +155,7 @@ Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice
                      your program then runs on the lamp, no laptop needed
 ```
 
-- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
+- **Any language:** Python and JavaScript have libraries; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
