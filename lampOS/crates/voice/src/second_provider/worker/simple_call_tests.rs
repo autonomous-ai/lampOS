@@ -1891,6 +1891,145 @@ fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
     }
 }
 
+/// `LAMP_NAME_QUIET` (#9697): with the words rule, a hearing in no line
+/// that the coordinator's quiet path ruled a call is one, as lamp-name's
+/// own is without the rule: the next line with words is its question.
+/// Without a quiet call the same line is held; without the words rule a
+/// quiet call is none; and a stop or a privacy change after it spends it.
+#[test]
+fn simple_call_a_quiet_call_in_no_line_takes_the_next_line_only_with_the_words_rule() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (ruled, quiet, cleared, verdict) in [
+        (true, true, false, None),
+        (true, false, false, held),
+        (false, true, false, held),
+        (true, true, true, held),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.taking_the_line_after_a_heard_call();
+        if ruled {
+            let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+                Bars::DEFAULT,
+            ));
+            rule.step(at(12_960), 0.93);
+            heeding.ruling_by_name_words(rule);
+        }
+        if quiet {
+            heeding.quiet_heard.push((at(12_960), 0.93));
+        }
+        if cleared {
+            heeding.heard_calls.clear(at(14_000));
+        }
+        // lamp-name's own hearing is not said here (`signs`): with the rule
+        // off it would make the call by itself.
+        let question = judged_over(
+            &mut heeding,
+            29,
+            (at(16_210), at(17_580)),
+            "What is eight minus two?",
+            signs(None, Room::Quiet, Vec::new()),
+        );
+        assert_eq!(
+            question, verdict,
+            "rule {ruled} quiet {quiet} cleared {cleared}"
+        );
+        assert!(heeding.quiet_heard.is_empty() || !ruled);
+    }
+}
+
+/// A quiet call opens nothing by itself: with no line cut after it (the
+/// lamp asleep or muted: the voice cuts none then), nothing is judged, and
+/// the first line begun more than 15 s after it is held as any line is.
+#[test]
+fn simple_call_a_quiet_call_with_no_line_in_15_s_opens_nothing() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    for (began_ms, verdict) in [
+        (27_900, None),
+        (28_100, Some(crate::second_provider::SIMPLE_HELD)),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.taking_the_line_after_a_heard_call();
+        heeding.ruling_by_name_words(Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::DEFAULT,
+        )));
+        heeding.quiet_heard.push((at(13_000), 0.9995));
+        let question = judged_over(
+            &mut heeding,
+            29,
+            (at(began_ms), at(began_ms + 1_400)),
+            "What is eight minus two?",
+            signs(None, Room::Quiet, Vec::new()),
+        );
+        assert_eq!(question, verdict, "begun at {began_ms} ms");
+    }
+}
+
+/// The quiet path's calls come from `name/quiet` on a real bus, dated by
+/// their `ago_ms`; with no subscriber ([`Heeding::taking_quiet_calls`] not
+/// called) a message there is never read.
+#[test]
+fn simple_call_quiet_calls_are_read_from_the_bus_only_when_taken() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::name_rule::Bars;
+    let root = std::path::PathBuf::from(format!("/tmp/lnq-{}", std::process::id()));
+    for taken in [true, false] {
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::DEFAULT,
+        )));
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let names = bus
+            .subscribe_typed(
+                lamp_msgs::NameHeard::TOPIC,
+                "second",
+                lamp_msgs::NameHeard::TYPE,
+            )
+            .unwrap();
+        heeding.bus = Some((lamp_bus::Bus::new(&root).unwrap(), names));
+        if taken {
+            heeding.taking_quiet_calls().unwrap();
+        }
+        let mut calls = bus
+            .publisher_declared(
+                lamp_msgs::NameHeard::QUIET_TOPIC,
+                &lamp_msgs::NameHeard::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let now = monotonic_us();
+        calls
+            .publish_json(
+                now,
+                &lamp_msgs::NameHeard {
+                    score: 0.93,
+                    ago_ms: 2_400,
+                },
+            )
+            .unwrap();
+        let read = heeding.quiet_calls();
+        if taken {
+            assert_eq!(read.len(), 1);
+            assert_eq!(read[0].1, 0.93);
+            let ago = monotonic_us().saturating_sub(read[0].0);
+            assert!((2_400_000..2_900_000).contains(&ago), "{ago}");
+        } else {
+            assert!(read.is_empty());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// `LAMP_NAME_WORDS` at its defaults: the second read's two loose paths are
 /// off, so a greeting or a short read opens nothing at any score under
 /// sure, and the read's own "Hey Lamp" still does.
@@ -1932,6 +2071,58 @@ fn simple_call_the_words_rules_defaults_leave_the_two_loose_paths_off() {
             ),
             verdict,
             "{top} {segment:?}"
+        );
+    }
+}
+
+/// `LAMP_NAME_WORDS_BARS`' seventh bar (#9697): in a line the voice took, a
+/// hearing at that bar whose segment's second read opens nearly as the
+/// call ("Hay lamp") is a call. Under the bar, with a far read, with six
+/// bars, or with the hearing outside the line's window, the line is held.
+#[test]
+fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_bar() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::{Bars, Read, opening};
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    let seven = "0.999,0.1,0.5,0.3,off,off,0.9";
+    let six = "0.999,0.1,0.5,0.3,off,off";
+    for (bars, top, segment, before_ms, verdict) in [
+        (seven, 0.94, "Hay lamp", 0, None),
+        (seven, 0.9, "Hey lump, what", 0, None),
+        (seven, 0.89, "Hay lamp", 0, held),
+        (seven, 0.94, "Hey Dan", 0, held),
+        (seven, 0.94, "OK Lamp", 0, held),
+        (six, 0.94, "Hay lamp", 0, held),
+        // The same hearing 3.2 s before the line's first sound: in no line.
+        (seven, 0.94, "Hay lamp", 3_700, held),
+    ] {
+        let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::from(Some(bars)).unwrap(),
+        ));
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        let now = monotonic_us();
+        let line = now + before_ms * 1_000;
+        rule.step(now + 500_000, 0.32);
+        rule.step(now + 580_000, top);
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], now + 2_700_000);
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1);
+            ruled.back(due[0].0, Read::Back(opening(segment)));
+        });
+        rule.words(9, "Halem, what time is it?");
+        assert_eq!(
+            judged(
+                &mut heeding,
+                9,
+                line,
+                "Halem, what time is it?",
+                signs(None, Room::Unknown, vec![(now + 100_000, top)]),
+            ),
+            verdict,
+            "{bars} {top} {segment:?} {before_ms}"
         );
     }
 }

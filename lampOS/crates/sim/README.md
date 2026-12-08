@@ -107,7 +107,7 @@ lamp-sim sound door DIR        # a door is heard for 1.5 s (sound.heard; music, 
 lamp-sim touch tap DIR         # a tap on the head (touch kind tap); `touch pet` is a pet
 lamp-sim hand DIR              # a hand waves across the picture for 1.5 s (humans/hands/tracked)
 lamp-sim air pm2_5=41 co2_ppm=1350 DIR   # an air reading, said every 5 s; feel follows the carbon dioxide
-lamp-sim clap DIR              # a clap: one loud tenth on ears/level and ears/sudden; twice within 1.2 s is a pair
+lamp-sim clap DIR              # a clap: ears/sudden, and one loud tenth on ears/level (not with --real-voice); twice within 1.2 s is a pair
 lamp-sim sat 50 DIR            # someone in view has now sat 50 minutes (room/activity); then `people 0`: room/stood_up
 ```
 

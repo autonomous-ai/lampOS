@@ -1787,6 +1787,15 @@ impl NameHeard {
     /// In no list of topics ([`name_topics`]): it is declared by its
     /// publisher and off unless `--steps` is given.
     pub const STEP_TOPIC: &str = "name/step";
+    /// A hearing in no line the voice took that the voice's quiet path
+    /// rules a call (`LAMP_NAME_QUIET`, #9697): said by the voice's
+    /// coordinator, which alone has the measure of how bright the
+    /// hearing's sound was, with the hearing's top score and `ago_ms` from
+    /// its first step at 0.5. Its second route reads it and lets that
+    /// hearing be a call as lamp-name's own hearing in no line is without
+    /// the words rule. In no list of topics ([`name_topics`]): declared by
+    /// its publisher, and never said unless that switch is on.
+    pub const QUIET_TOPIC: &str = "name/quiet";
     /// The switch for those hearings, one name for both its halves: the
     /// listener that says them, and the voice's second route that reads
     /// them beside a line's first word (`on`, and nothing else).
@@ -3985,6 +3994,7 @@ mod tests {
         // `name/step` (#9697) is in no list: only `lamp-name --steps` says
         // it, declared by its publisher, for the voice's words rule alone.
         assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
+        assert_eq!(declaration_of(NameHeard::QUIET_TOPIC), None);
         assert!(
             first_topics()
                 .iter()

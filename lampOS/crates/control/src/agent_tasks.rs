@@ -6,7 +6,7 @@
 //! then `prepare` and `confirm` on `app.sock`, where lamp-tasks knows
 //! lamp-control's door by its unit (`LAMP_TASKS_COMPUTER_TASKS=on`, the
 //! `Computer` route) and takes the computer's `agent` grant for the spoken
-//! yes. OpenClaw only for now. The task's steps (`tasks/step`) and its end
+//! yes. OpenClaw or Hermes, the lamp's default. The task's steps (`tasks/step`) and its end
 //! (`tasks/status`'s settled) come back as `task.progress` and `task.done`
 //! to the computer that started it, and to no other.
 use crate::protocol::{Error, ErrorCode};
@@ -29,15 +29,18 @@ const RESULT_MOST: usize = lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES;
 const LAMP_TARGET: &str = "lamp";
 /// lamp-tasks' sockets' folder in the product (`--tasks-dir`).
 pub const TASKS_DIR: &str = "/run/lampos-tasks";
-/// The only engine a computer's task goes to for now.
-pub const ENGINE: &str = "openclaw";
+/// The engines a computer's task goes to: the lamp's own agent, whichever is
+/// its default (`targets`' `lamp`), told as it is. Both run through
+/// lamp-tasks' same route and direct session; only OpenClaw's steps are read
+/// yet, so a Hermes task has no `task.progress`.
+pub const ENGINES: [&str; 2] = ["openclaw", "hermes"];
 /// The most tasks whose owner is remembered: the oldest go first.
 const OWNERS_MOST: usize = 256;
 
 pub const OFF: &str = "Starting tasks from a computer is off on this lamp.";
 pub const UNREACHABLE: &str = "The lamp's agent isn't reachable right now.";
-pub const NOT_OPENCLAW: &str =
-    "This lamp's agent isn't OpenClaw, so it can't take a computer's task yet.";
+pub const NOT_AN_AGENT: &str =
+    "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.";
 pub const TAKEN_BACK: &str =
     "This computer's agent grant was taken back before the task started, so it didn't start.";
 
@@ -131,9 +134,11 @@ impl AgentTasks {
         let unreachable = || Error::new(ErrorCode::Unavailable, UNREACHABLE);
         let status = ask(&public, &json!({"op": "status"})).map_err(|_| unreachable())?;
         let targets = ask(&public, &json!({"op": "targets"})).map_err(|_| unreachable())?;
-        if lamp_engine(&targets).as_deref() != Some(ENGINE) {
-            return Err(Error::new(ErrorCode::Refused, NOT_OPENCLAW));
-        }
+        let Some(engine) =
+            lamp_engine(&targets).filter(|engine| ENGINES.contains(&engine.as_str()))
+        else {
+            return Err(Error::new(ErrorCode::Refused, NOT_AN_AGENT));
+        };
         let nonce = nonce();
         let prepared = ask(
             &app,
@@ -178,9 +183,9 @@ impl AgentTasks {
         let store = status["store_id"].as_str().unwrap_or_default();
         self.owned(store, task, client);
         eprintln!(
-            "lamp-control: agent.task: task {task} started on the lamp's {ENGINE} for {client} (its agent grant, no spoken yes)"
+            "lamp-control: agent.task: task {task} started on the lamp's {engine} for {client} (its agent grant, no spoken yes)"
         );
-        Ok(json!({"task": task, "engine": ENGINE}))
+        Ok(json!({"task": task, "engine": engine}))
     }
 
     /// The agent's last words on `task`, which ended: lamp-tasks' newest
@@ -777,6 +782,91 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The Hermes path end to end at the door: a task starts on the lamp's
+    /// own Hermes (lamp-tasks names the engine `hermes`), and when it ends
+    /// the agent's last words come from its newest observation's
+    /// `data.answer`, as they do for OpenClaw. A later observation with no
+    /// answer hides an earlier one's (newest only).
+    #[test]
+    fn a_hermes_task_starts_and_its_done_carries_the_hermes_answer() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("agent-hermes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (public, app) = (
+            UnixListener::bind(dir.join("request.sock")).unwrap(),
+            UnixListener::bind(dir.join("app.sock")).unwrap(),
+        );
+        std::thread::spawn(move || {
+            for stream in public.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match asked["op"].as_str() {
+                    Some("status") => json!({"ok": true, "store_id": "s", "revision": 1,
+                        "summary": {"session_id": "v"}}),
+                    _ => json!({"ok": true, "targets": [{"alias": "lamp", "engine": "hermes"}]}),
+                };
+                writeln!(&stream, "{answer}").unwrap();
+            }
+        });
+        std::thread::spawn(move || {
+            for stream in app.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let Ok(asked) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                let answer = match (asked["op"].as_str(), asked["id"].as_u64()) {
+                    (Some("prepare"), _) => json!({"ok": true, "id": 5, "prepared_digest": "d"}),
+                    (Some("confirm"), _) => json!({"ok": true, "id": 5, "queued": true}),
+                    (Some("get_task"), Some(5)) => {
+                        json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}]})
+                    }
+                    (Some("get_observation"), Some(5)) => json!({"ok": true, "store_id": "s",
+                        "data": {"state": "idle", "answer": "Teal, from the Hermes notes."}}),
+                    (Some("get_task"), Some(6)) => {
+                        json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}, {"id": 2, "state": "idle"}]})
+                    }
+                    (Some("get_observation"), Some(6)) if asked["observation_id"] == 2 => {
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": ""}})
+                    }
+                    (Some("get_observation"), Some(6)) => {
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": "an earlier answer"}})
+                    }
+                    _ => json!({"ok": false, "error": "not_on_this_route", "message": "no"}),
+                };
+                writeln!(&stream, "{answer}").unwrap();
+            }
+        });
+        let tasks = AgentTasks::new(dir.clone());
+        let started = tasks.start(&tasks.ticket("c_aa"), "What is my favourite colour?");
+        assert_eq!(started.unwrap(), json!({"task": 5, "engine": "hermes"}));
+        let at = "2026-12-01T12:00:00Z";
+        let settled = |task: u64| {
+            json!({"store_id": "s", "run": 1, "tasks": [], "unread": [],
+                "settled": [{"task": task, "engine": "hermes", "state": "idle", "settled": true, "at_unix_ms": 5}]})
+        };
+        let told = tasks.told("tasks/status", &settled(5), at);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].0, "c_aa");
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 5, "state": "finished",
+                "result": "Teal, from the Hermes notes."})
+        );
+        // Newest observation only: a later one with no answer hides the earlier.
+        tasks.owned("s", 6, "c_aa");
+        let told = tasks.told("tasks/status", &settled(6), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 6, "state": "finished"})
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_lamps_engine_is_read_from_its_own_target() {
         let targets = json!({"ok": true, "targets": [{"alias": "laptop", "engine": "claude"},
@@ -785,6 +875,63 @@ mod tests {
         let hermes = json!({"targets": [{"alias": "lamp", "engine": "hermes"}]});
         assert_eq!(lamp_engine(&hermes).as_deref(), Some("hermes"));
         assert_eq!(lamp_engine(&json!({"targets": []})), None);
+    }
+
+    /// The lamp's own agent is whichever engine is its default: a task starts
+    /// on OpenClaw or on Hermes, the answer names the engine truthfully, and
+    /// any other default is refused in the lamp's words.
+    #[test]
+    fn a_task_starts_on_the_lamps_own_engine_openclaw_or_hermes_and_no_other() {
+        use std::os::unix::net::UnixListener;
+        for (engine, starts) in [("openclaw", true), ("hermes", true), ("claude", false)] {
+            let dir =
+                std::env::temp_dir().join(format!("agent-engine-{engine}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let (public, app) = (
+                UnixListener::bind(dir.join("request.sock")).unwrap(),
+                UnixListener::bind(dir.join("app.sock")).unwrap(),
+            );
+            std::thread::spawn(move || {
+                for stream in public.incoming().flatten() {
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    let asked: Value = serde_json::from_str(&line).unwrap();
+                    let answer = match asked["op"].as_str() {
+                        Some("status") => json!({"ok": true, "store_id": "s", "revision": 1,
+                            "summary": {"session_id": "v"}}),
+                        _ => json!({"ok": true, "targets": [{"alias": "lamp", "engine": engine}]}),
+                    };
+                    writeln!(&stream, "{answer}").unwrap();
+                }
+            });
+            std::thread::spawn(move || {
+                for stream in app.incoming().flatten() {
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    let Ok(asked) = serde_json::from_str::<Value>(&line) else {
+                        continue;
+                    };
+                    let answer = if asked["op"] == "prepare" {
+                        json!({"ok": true, "id": 5, "prepared_digest": "d"})
+                    } else {
+                        json!({"ok": true, "id": 5, "queued": true})
+                    };
+                    writeln!(&stream, "{answer}").unwrap();
+                }
+            });
+            let tasks = AgentTasks::new(dir.clone());
+            let started = tasks.start(&tasks.ticket("c_aa"), "tidy my notes");
+            if starts {
+                let started = started.unwrap();
+                assert_eq!(started, json!({"task": 5, "engine": engine}));
+            } else {
+                let refused = started.unwrap_err();
+                assert_eq!(refused.code, ErrorCode::Refused);
+                assert_eq!(refused.why, NOT_AN_AGENT);
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

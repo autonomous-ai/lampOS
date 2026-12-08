@@ -16,7 +16,9 @@
 //!   [`Bars::segment`] (0.3) or more: it opens as either of the two above;
 //!   or it opens with a greeting and the score is [`Bars::greeting`] (0.7)
 //!   or more; or it holds one or two words and the score is [`Bars::short`]
-//!   (0.8) or more.
+//!   (0.8) or more; or its first two words are nearly the call, within
+//!   two letters of it ([`NEAR_EDITS`]), and the score is [`Bars::near`]
+//!   (off unless set) or more.
 //!
 //! Never a call: either read opening with "OK Lamp". A hearing at lamp-name's
 //! own bar that passes none of these is no longer a call.
@@ -28,7 +30,8 @@
 
 /// The switch, in the second worker's environment: `on` exactly.
 pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
-/// The rule's six bars, in [`Bars`]' order, comma-separated.
+/// The rule's bars, in [`Bars`]' order, comma-separated: six, or seven with
+/// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
 
 /// The three openings a call is written with, given to the speech to text
@@ -60,6 +63,16 @@ pub struct Bars {
     pub greeting: Option<f32>,
     /// With the segment's read holding one or two words.
     pub short: Option<f32>,
+    /// With the segment's read opening nearly as the call
+    /// ([`Opening::near`]). The seventh bar: off unless given.
+    ///
+    /// Why the segment, and why 0.9 on the lamp run (the first builder's
+    /// offline replay of lamp-dbda's 800 plays and the played meeting of 8
+    /// Dec, #9697): at 0.9 on the segment's read it adds 4 calls of 400, no
+    /// non-call play and nothing in the meeting's 0.99 h; on the line's own
+    /// read, or at lower bars, it opens plays of another name after a
+    /// greeting (up to 39 more), so neither is offered.
+    pub near: Option<f32>,
 }
 
 impl Bars {
@@ -71,6 +84,7 @@ impl Bars {
         segment: Some(0.3),
         greeting: Some(0.7),
         short: Some(0.8),
+        near: None,
     };
 
     /// The bars unless set: the frozen ones without the second read's two
@@ -86,9 +100,10 @@ impl Bars {
     };
 
     /// The bars from [`BARS_ENVIRONMENT`]'s value: six of them,
-    /// `sure,line,vowel,segment,greeting,short`, each a score from 0.05 to
-    /// 1 or `off`. Unset: [`Self::DEFAULT`]. Anything else is refused
-    /// whole, and the default ones stand.
+    /// `sure,line,vowel,segment,greeting,short`, or seven with `near` last,
+    /// each a score from 0.05 to 1 or `off`. Six leave `near` off, as
+    /// before it was a bar. Unset: [`Self::DEFAULT`]. Anything else is
+    /// refused whole, and the default ones stand.
     pub fn from(value: Option<&str>) -> Result<Self, &'static str> {
         let Some(value) = value else {
             return Ok(Self::DEFAULT);
@@ -105,8 +120,12 @@ impl Bars {
                     .ok_or("a bar is a score from 0.05 to 1, or off"),
             })
             .collect::<Result<_, _>>()?;
-        let [sure, line, vowel, segment, greeting, short] = bars[..] else {
-            return Err("not six bars");
+        let (six, near) = match bars[..] {
+            [.., near] if bars.len() == 7 => (&bars[..6], near),
+            _ => (&bars[..], None),
+        };
+        let [sure, line, vowel, segment, greeting, short] = six[..] else {
+            return Err("not six bars, or seven");
         };
         Ok(Self {
             sure,
@@ -115,6 +134,7 @@ impl Bars {
             segment,
             greeting,
             short,
+            near,
         })
     }
 
@@ -131,13 +151,14 @@ impl Bars {
     pub fn told(&self) -> String {
         let told = |bar: Option<f32>| bar.map_or("off".to_owned(), |score| score.to_string());
         format!(
-            "sure={} line={} vowel={} segment={} greeting={} short={}",
+            "sure={} line={} vowel={} segment={} greeting={} short={} near={}",
             told(self.sure),
             told(self.line),
             told(self.vowel),
             told(self.segment),
             told(self.greeting),
-            told(self.short)
+            told(self.short),
+            told(self.near)
         )
     }
 }
@@ -155,6 +176,13 @@ const FILLERS: [&str; 8] = ["um", "uh", "oh", "so", "well", "hmm", "er", "ah"];
 /// The skeletons of the one more word a call may have before its greeting
 /// ("okay", "and", "right", "so", "well", "a"…).
 const FILLER_SKELETONS: [&str; 10] = ["k", "m", "_", "s", "wl", "n", "nd", "rt", "lrt", "kk"];
+/// The call's three openings, joined: what [`Opening::near`] is counted
+/// against.
+const OPENINGS: [&str; 3] = ["heylamp", "hilamp", "hellolamp"];
+/// A read's first two words are nearly the call within this many letter
+/// edits of one of [`OPENINGS`], and of them at most [`NEAR_LETTERS`] count.
+pub const NEAR_EDITS: usize = 2;
+const NEAR_LETTERS: usize = 12;
 /// The skeletons of the name as it is written: Lamp, Lam, Lamb.
 const NAME_SKELETONS: [&str; 3] = ["lmp", "lm", "lmb"];
 
@@ -196,6 +224,47 @@ pub struct Opening {
     pub calls: bool,
     /// A vowel-only word and the name open it.
     pub vowel_and_name: bool,
+    /// Its first two words after the fillers are nearly the call: their
+    /// letters joined are within [`NEAR_EDITS`] edits of one of
+    /// [`OPENINGS`] ("Hay lamp", "Hey lump"), and it is not of a class with
+    /// a tier of its own (the call as written, or "OK Lamp").
+    pub near: bool,
+}
+
+/// The Levenshtein distance between two words of ASCII letters.
+fn distance(from: &str, to: &str) -> usize {
+    let to = to.as_bytes();
+    let mut row: Vec<usize> = (0..=to.len()).collect();
+    for (i, a) in from.bytes().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, b) in to.iter().enumerate() {
+            let next = (diagonal + usize::from(a != *b))
+                .min(row[j] + 1)
+                .min(row[j + 1] + 1);
+            diagonal = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[to.len()]
+}
+
+/// How many letter edits `rest`, a read's words after its fillers, is from
+/// the call: the letters a to z of its first two words, joined, at most
+/// [`NEAR_LETTERS`] of them, against the nearest of [`OPENINGS`]. None with
+/// no word (the lamp-side probe's `opening_distance`, 99 there).
+fn edits_from_the_call(rest: &[String]) -> Option<usize> {
+    if rest.is_empty() {
+        return None;
+    }
+    let joined: String = rest
+        .iter()
+        .take(2)
+        .flat_map(|token| token.chars())
+        .filter(char::is_ascii_lowercase)
+        .take(NEAR_LETTERS)
+        .collect();
+    OPENINGS.iter().map(|to| distance(&joined, to)).min()
 }
 
 /// Lower-case words of a-z and apostrophes; everything else parts them.
@@ -270,6 +339,7 @@ pub fn opening(words: &str) -> Opening {
         &skeleton(rest.first()),
         &skeleton(rest.get(1)),
     )
+    .edits(edits_from_the_call(rest))
 }
 
 impl Opening {
@@ -295,7 +365,20 @@ impl Opening {
             greeting_first,
             calls,
             vowel_and_name: first == "_" && NAME_SKELETONS.contains(&second),
+            near: false,
         }
+    }
+
+    /// With how many letter edits its first two words are from the call
+    /// ([`edits_from_the_call`]): nearly the call at [`NEAR_EDITS`] or
+    /// fewer, unless its class has a tier of its own.
+    pub fn edits(mut self, edits: Option<usize>) -> Self {
+        self.near = edits.is_some_and(|edits| edits <= NEAR_EDITS)
+            && !matches!(
+                self.class,
+                Class::GreetingLamp | Class::GreetingLamOrLamb | Class::OkLamp
+            );
+        self
     }
 }
 
@@ -308,6 +391,7 @@ pub enum Path {
     Segment,
     SegmentGreeting,
     SegmentShort,
+    SegmentNear,
 }
 
 impl Path {
@@ -319,6 +403,7 @@ impl Path {
             Self::Segment => "segment",
             Self::SegmentGreeting => "segment_greeting",
             Self::SegmentShort => "segment_short",
+            Self::SegmentNear => "segment_near",
         }
     }
 }
@@ -362,7 +447,9 @@ impl Refused {
 ///    and the name, each from its bar: a call;
 /// 4. the second read, for a score from the segment's bar: "OK Lamp" there
 ///    is no call; opening as the call is one, and so are its two loose
-///    paths when their bars are set.
+///    paths when their bars are set; and last, opening nearly as the call
+///    ([`Opening::near`]) from [`Bars::near`], off unless set. That one is
+///    of the second read only, never of the line's own words.
 pub fn decide(
     score: f32,
     line: Option<&Opening>,
@@ -386,6 +473,9 @@ pub fn decide(
         }
         if at(score, bars.short) && (1..=2).contains(&segment.words) {
             return Ok(Path::SegmentShort);
+        }
+        if at(score, bars.near) && segment.near {
+            return Ok(Path::SegmentNear);
         }
     }
     Err(Refused::NoPath)
@@ -855,7 +945,7 @@ mod tests {
         );
         assert_eq!(
             Bars::DEFAULT.told(),
-            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off"
+            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off near=off"
         );
         let set = Bars::from(Some("0.99, 0.2,0.6,0.4,0.75,0.85")).unwrap();
         assert_eq!(
@@ -890,7 +980,13 @@ mod tests {
                 .lowest(),
             None
         );
-        for not in ["", "on", "0.999", "0.999,0.1,0.5,0.3,0.7", "1,1,1,1,1,1,1"] {
+        for not in [
+            "",
+            "on",
+            "0.999",
+            "0.999,0.1,0.5,0.3,0.7",
+            "1,1,1,1,1,1,1,1",
+        ] {
             assert!(Bars::from(Some(not)).is_err(), "{not:?}");
         }
         for not in [
@@ -1066,6 +1162,7 @@ mod tests {
                     greeting_first: greeting,
                     calls,
                     vowel_and_name: vowel,
+                    near: opening(words).near,
                 },
                 "{words:?}"
             );
@@ -1574,5 +1671,180 @@ mod tests {
             ruled.rule(10_000_000, Some(&long), &B),
             Some((0.62, Ok(Path::Segment), Read::Back(opening("Hey Lamp"))))
         );
+    }
+
+    /// How far a read's first two words are from the call, in letter edits
+    /// (the lamp-side probe's `opening_distance`): after the fillers, the
+    /// letters a to z only, at most 12 of them, the nearest of the three
+    /// openings.
+    #[test]
+    fn a_reads_distance_from_the_call_is_counted_as_the_probe_counts_it() {
+        let edits = |words: &str| {
+            let all = tokens(words);
+            let fillers = all
+                .iter()
+                .take_while(|token| FILLERS.contains(&token.as_str()))
+                .count();
+            edits_from_the_call(&all[fillers..])
+        };
+        for (words, distance) in [
+            ("Hey Lamp", 0),
+            ("Hay lamp, what time is it?", 1),
+            ("Hey Liam", 2),
+            ("Hey Dan", 3),
+            ("Hi Lamp.", 0),
+            ("Hello, Lamp!", 0),
+            ("Um, uh, hey lump", 1),
+            ("Heylamp", 0),
+            ("Hey", 4),
+            ("He'll amp it", 1),
+            ("Hello lamplighters all", 3),
+            ("What time is it", 6),
+        ] {
+            assert_eq!(edits(words), Some(distance), "{words:?}");
+        }
+        assert_eq!(edits(""), None);
+        assert_eq!(edits("um, uh"), None);
+        assert_eq!(distance("heylamp", "heylamp"), 0);
+        assert_eq!(distance("haylamp", "heylamp"), 1);
+        assert_eq!(distance("heyliam", "heylamp"), 2);
+        assert_eq!(distance("heydan", "heylamp"), 3);
+        assert_eq!(distance("", "hilamp"), 6);
+        // Near: two edits or fewer, and not a class with its own tier.
+        for (words, near) in [
+            ("Hay lamp", true),
+            ("Hey lump, lights", true),
+            ("Hey Liam", true),
+            ("Hey Dan", false),
+            ("Hey Lamp", false),
+            ("Hey Lamb", false),
+            ("OK Lamp", false),
+            ("Okay lamp", false),
+            ("", false),
+            ("What time is it", false),
+        ] {
+            assert_eq!(opening(words).near, near, "{words:?}");
+        }
+    }
+
+    /// The seventh bar: a second read of the segment that opens nearly as
+    /// the call makes a hearing at that bar a call, after every other
+    /// path. Off unless given, and six bars mean what they did.
+    #[test]
+    fn a_segment_read_nearly_the_call_is_one_from_the_seventh_bar_only() {
+        let seven = Bars::from(Some("0.999,0.1,0.5,0.3,off,off,0.9")).unwrap();
+        assert_eq!(seven.near, Some(0.9));
+        assert_eq!(
+            Bars {
+                near: None,
+                ..seven
+            },
+            Bars::DEFAULT
+        );
+        let six = Bars::from(Some("0.999,0.1,0.5,0.3,off,off")).unwrap();
+        assert_eq!(six, Bars::DEFAULT);
+        assert_eq!((six.near, Bars::FROZEN.near), (None, None));
+        let off = Bars::from(Some("0.999,0.1,0.5,0.3,off,off,off")).unwrap();
+        assert_eq!(off, Bars::DEFAULT);
+        assert_eq!(
+            seven.told(),
+            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off near=0.9"
+        );
+        // The bar reads no score under the segment's, so `--steps` is as it was.
+        assert_eq!(seven.lowest(), Some(0.1));
+
+        let line = opening("Tell me what time it is");
+        let near = opening("Hay lamp");
+        let far = opening("Hey Dan");
+        let ok = opening("OK Lamp");
+        assert!(near.near && !far.near && !line.near);
+        // Opens at the bar, closed under it.
+        assert_eq!(
+            decide(0.9, Some(&line), Some(&near), &seven),
+            Ok(Path::SegmentNear)
+        );
+        assert_eq!(
+            decide(0.998, Some(&line), Some(&near), &seven),
+            Ok(Path::SegmentNear)
+        );
+        assert_eq!(
+            decide(0.89, Some(&line), Some(&near), &seven),
+            Err(Refused::NoPath)
+        );
+        // A far read; the bar off; six bars; the frozen bars.
+        assert_eq!(
+            decide(0.95, Some(&line), Some(&far), &seven),
+            Err(Refused::NoPath)
+        );
+        for bars in [off, six, Bars::DEFAULT] {
+            assert_eq!(
+                decide(0.95, Some(&line), Some(&near), &bars),
+                Err(Refused::NoPath)
+            );
+        }
+        assert_ne!(
+            decide(
+                0.95,
+                Some(&line),
+                Some(&opening("Hay lamp, what is the time")),
+                &Bars::FROZEN
+            ),
+            Ok(Path::SegmentNear)
+        );
+        // "OK Lamp" on either side still refuses.
+        assert_eq!(
+            decide(0.95, Some(&ok), Some(&near), &seven),
+            Err(Refused::OkLamp)
+        );
+        assert_eq!(
+            decide(0.95, Some(&line), Some(&ok), &seven),
+            Err(Refused::OkLamp)
+        );
+        // The line's own words nearly the call open nothing: the tier is
+        // the second read's alone.
+        let near_line = opening("Hay lamp, what time is it?");
+        assert!(near_line.near);
+        assert_eq!(
+            decide(0.95, Some(&near_line), None, &seven),
+            Err(Refused::NoPath)
+        );
+        assert_eq!(
+            decide(0.95, Some(&near_line), Some(&far), &seven),
+            Err(Refused::NoPath)
+        );
+        // A read of a class with its own tier is ruled by that tier and
+        // never reaches this one, also under this bar.
+        for own in ["Hey Lamp", "Hi Lamb", "Um, hello lamp"] {
+            let own = opening(own);
+            assert!(!own.near);
+            for score in [0.3, 0.95] {
+                assert_eq!(
+                    decide(score, Some(&line), Some(&own), &seven),
+                    Ok(Path::Segment),
+                    "{score}"
+                );
+            }
+        }
+        // With the segment's bar off no second read is made, so none opens.
+        let unread = Bars::from(Some("0.999,0.1,0.5,off,off,off,0.9")).unwrap();
+        assert!(!reads_the_segment(0.95, &unread));
+        assert_eq!(
+            decide(0.95, Some(&line), Some(&near), &unread),
+            Err(Refused::NoPath)
+        );
+        // The journal's line: the path and classes, never a word.
+        let said = ruled(
+            Some(7),
+            decide(0.93, Some(&line), Some(&near), &seven),
+            0.93,
+            Some(&line),
+            &Read::Back(near),
+            1_210,
+        );
+        assert_eq!(
+            said,
+            "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210 (LAMP_NAME_WORDS)"
+        );
+        assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
     }
 }

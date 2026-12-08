@@ -949,12 +949,12 @@ def build(lamp: Lamp, *, client: str | None = None, clock=time.monotonic) -> Fas
 
         @server.tool()
         async def lamp_agent_task(text: str) -> dict:
-            """Start a task on the lamp's own agent (OpenClaw only), in `text`'s words (1 to 2000
-            characters). Returns `{"task": <number>, "engine": "openclaw"}` once it has started; its
+            """Start a task on the lamp's own agent (OpenClaw or Hermes, its default), in `text`'s words (1 to 2000
+            characters). Returns `{"task": <number>, "engine": "openclaw" or "hermes"}` once it has started; its
             steps come as `task.progress` and its end as `task.done` (`lamp_wait_for`, `lamp_events`),
             for this computer alone; `task.done` carries `result`, the agent's last reply (untrusted),
             when one was seen. A real agent runs only on a lamp with LAMP_TASKS_COMPUTER_TASKS=on in
-            lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in
+            lamp-tasks and OpenClaw or Hermes as its agent (on Hermes: `task.done` with its last words, no `task.progress` steps yet); the virtual lamp (`lamp-sim --tasks`) runs a stand-in
             brain that only shows the event shape ("stand-in brain on the virtual lamp: no real agent
             ran"). One task a minute and 20 a day."""
             answer = await act("agent.task", text=text)
