@@ -24458,13 +24458,21 @@ fn only_the_routes_own_look_is_told_the_head_did_not_move() {
 /// looks something up takes none.
 #[tokio::test]
 async fn an_answer_that_only_promises_a_look_takes_it() {
-    for (taking, answer, looks) in [
-        (true, "I'll look.", true),
-        (false, "I'll look.", false),
-        (true, "I'll look it up.", false),
+    for (taking, line, answer, looks) in [
+        (true, "Lamp, what is this?", "I'll look.", true),
+        (false, "Lamp, what is this?", "I'll look.", false),
+        (true, "Lamp, what is this?", "I'll look it up.", false),
+        // The review's P3 on #9903: a line about what no picture shows takes
+        // no picture of the room.
+        (
+            true,
+            "Lamp, can you check my calendar?",
+            "I'll look.",
+            false,
+        ),
     ] {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("Lamp, what is this?".to_owned())].into()),
+            heard: Mutex::new([Ok(line.to_owned())].into()),
             chats: Mutex::new([vec![text(answer), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
@@ -24478,7 +24486,7 @@ async fn an_answer_that_only_promises_a_look_takes_it() {
         assert_eq!(
             asked,
             looks.then_some((9601, 1, None)),
-            "taking {taking}: {answer}"
+            "taking {taking}: {line} {answer}"
         );
     }
 }

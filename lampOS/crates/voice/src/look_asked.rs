@@ -47,11 +47,11 @@ enum P {
     Many(&'static P),
     /// Between the two counts of any words.
     Any(usize, usize),
-    /// Nothing, when the next word is none of these.
-    Not(&'static [&'static str]),
+    /// Between the two counts of words, each one of these.
+    Of(usize, usize, &'static [&'static str]),
 }
 
-use P::{Alt, Any, Many, Not, Opt, Seq, W};
+use P::{Alt, Any, Many, Of, Opt, Seq, W};
 
 /// "Can you …", "Could you please …", "Please …".
 const POLITE: P = Seq(&[
@@ -62,12 +62,141 @@ const POLITE: P = Seq(&[
     ])),
     Opt(&W(&["please"])),
 ]);
-/// What is near: only "this" and "these" (never "that", which may be far).
+/// What is near: only "this" and "these", never "that", "those" or "it",
+/// which may be far, said before, or no thing at all (the review's P2 on
+/// #9903: "What colour is that?", "What does that study say?", "I got a
+/// text from my mom. What does it say?").
 const NEAR: P = W(&["this", "these"]);
-/// What is pointed at, near or not.
-const DEM: P = W(&["this", "these", "that", "those"]);
-/// A short noun after it: "this label", "these sticky notes".
-const NOUN: P = Any(0, 2);
+/// Things that can be in front of the lamp, the words a short noun after
+/// "this" may be made of: "this label", "these sticky notes". Never what
+/// the lamp holds or what no picture shows (a message, an email, a text, a
+/// reminder, an article, a subscription: the review's P2 on #9903).
+const THINGS: &[&str] = &[
+    "sign",
+    "display",
+    "screen",
+    "label",
+    "labels",
+    "note",
+    "notes",
+    "sticky",
+    "receipt",
+    "card",
+    "cards",
+    "box",
+    "boxes",
+    "page",
+    "paper",
+    "letter",
+    "menu",
+    "board",
+    "slide",
+    "poster",
+    "sticker",
+    "stickers",
+    "tag",
+    "tags",
+    "bottle",
+    "bottles",
+    "package",
+    "packet",
+    "can",
+    "cans",
+    "jar",
+    "jars",
+    "clock",
+    "meter",
+    "scale",
+    "book",
+    "books",
+    "notebook",
+    "whiteboard",
+    "price",
+    "bill",
+    "ticket",
+    "envelope",
+    "sheet",
+    "thing",
+    "things",
+    "one",
+    "ones",
+    "object",
+    "objects",
+    "item",
+    "items",
+    "mug",
+    "cup",
+    "cups",
+    "glass",
+    "plate",
+    "bowl",
+    "pen",
+    "pens",
+    "pencil",
+    "pencils",
+    "coin",
+    "coins",
+    "key",
+    "keys",
+    "toy",
+    "toys",
+    "plant",
+    "flower",
+    "flowers",
+    "fruit",
+    "apple",
+    "apples",
+    "banana",
+    "bananas",
+    "shirt",
+    "shoe",
+    "shoes",
+    "hat",
+    "bag",
+    "ball",
+    "balls",
+    "block",
+    "blocks",
+    "brick",
+    "bricks",
+    "cable",
+    "charger",
+    "remote",
+    "watch",
+    "ring",
+    "piece",
+    "pieces",
+    "part",
+    "parts",
+    "tool",
+    "tools",
+    "screw",
+    "screws",
+    "bead",
+    "beads",
+    "button",
+    "buttons",
+    "candy",
+    "candies",
+    "cookie",
+    "cookies",
+    "pill",
+    "pills",
+    "kind",
+    "kinds",
+    "picture",
+    "photo",
+    "drawing",
+    "map",
+    "chart",
+    "wrapper",
+    "carton",
+    "tin",
+    "lid",
+    "cap",
+];
+/// A short noun after "this": at most two of [`THINGS`].
+const NOUN: P = Of(0, 2, THINGS);
 /// What may follow the question: "for me", "out loud", "please".
 const TAIL: P = Many(&Alt(&[
     Seq(&[W(&["for", "to"]), W(&["me"])]),
@@ -170,7 +299,7 @@ const RULES: &[P] = &[
         Opt(&W(&["what"])),
         COLOUR,
         W(&["is", "are"]),
-        DEM,
+        NEAR,
         NOUN,
         TAIL,
     ]),
@@ -183,39 +312,55 @@ const RULES: &[P] = &[
         W(&["see"]),
         TAIL,
     ]),
-    // How many are there? How many kinds do you see?
+    // How many coins do you see? How many are here? "Are there" only with
+    // "here" or "in front of you": "How many planets are there?" asks no
+    // look (the review's P1 on #9903).
     Seq(&[
         W(&["how"]),
         W(&["many"]),
-        Any(0, 2),
+        NOUN,
         Alt(&[
-            Seq(&[W(&["are"]), W(&["there", "here"])]),
+            Seq(&[W(&["are"]), W(&["here"])]),
+            Seq(&[W(&["are"]), W(&["there"]), IN_VIEW]),
             Seq(&[W(&["do", "can"]), W(&["you"]), W(&["see"])]),
             Seq(&[W(&["do"]), W(&["i"]), W(&["have"]), W(&["here"])]),
         ]),
         TAIL,
     ]),
-    // Can you count these for me?
-    Seq(&[POLITE, W(&["count"]), W(&["these", "those"]), TAIL]),
-    // Can you read this for me? Read this label. Never "read this again".
+    // How many marbles do you see? Asked of what the lamp sees, any noun.
     Seq(&[
-        POLITE,
-        W(&["read"]),
-        NEAR,
-        Not(&["again", "back"]),
-        NOUN,
+        W(&["how"]),
+        W(&["many"]),
+        Any(0, 2),
+        W(&["do", "can"]),
+        W(&["you"]),
+        W(&["see"]),
         TAIL,
     ]),
-    // What does this say? What does that sign say?
+    // How many of these are there?
+    Seq(&[
+        W(&["how"]),
+        W(&["many"]),
+        W(&["of"]),
+        NEAR,
+        Opt(&Seq(&[W(&["are"]), W(&["there"])])),
+        TAIL,
+    ]),
+    // Can you count these for me?
+    Seq(&[POLITE, W(&["count"]), W(&["these"]), TAIL]),
+    // Can you read this for me? Read this label. Never "read this again",
+    // "read this email" or "read this later": the noun is a thing's, and
+    // nothing but the tail may follow.
+    Seq(&[POLITE, W(&["read"]), NEAR, NOUN, TAIL]),
+    // What does this say? What does this sign say?
     Seq(&[
         W(&["what"]),
         W(&["does", "do"]),
-        DEM,
+        NEAR,
         NOUN,
         W(&["say"]),
         TAIL,
     ]),
-    Seq(&[W(&["what"]), W(&["does"]), W(&["it"]), W(&["say"]), TAIL]),
     Seq(&[
         W(&["what"]),
         W(&["does", "do"]),
@@ -228,7 +373,7 @@ const RULES: &[P] = &[
     Seq(&[
         Alt(&[Seq(&[W(&["what"]), W(&["is"])]), W(&["what's", "whats"])]),
         W(&["written"]),
-        Opt(&Alt(&[W(&["here"]), Seq(&[W(&["on"]), DEM, NOUN])])),
+        Opt(&Alt(&[W(&["here"]), Seq(&[W(&["on"]), NEAR, NOUN])])),
         TAIL,
     ]),
     // What's the number on this?
@@ -272,19 +417,36 @@ const RULES: &[P] = &[
     ]),
 ];
 
-/// Questions whose first word was lost in hearing ("Many are there?"),
-/// only in a sentence that ends in a question mark.
+/// "In front of you", "here": where a count's things are.
+const IN_VIEW: P = Alt(&[
+    W(&["here"]),
+    Seq(&[W(&["in"]), W(&["front"]), W(&["of"]), W(&["you", "me"])]),
+]);
+
+/// Questions whose first word was lost in hearing ("Am I holding?"), only
+/// in a sentence that ends in a question mark.
 const FRAGMENTS: &[P] = &[
-    Seq(&[
-        Opt(&W(&["how"])),
-        W(&["many"]),
-        Any(0, 2),
-        Opt(&W(&["are"])),
-        W(&["there"]),
-    ]),
     Seq(&[W(&["am"]), W(&["i"]), W(&["holding"])]),
     Seq(&[COLOUR, W(&["do"]), W(&["you"]), W(&["see"])]),
 ];
+
+/// "How many are there?" with no noun, a count of whatever is meant: only
+/// as a line's one question, after at most short sentences (a call, a name
+/// heard as another word), never after talk it may count ("There are lots
+/// of moons around Jupiter. How many are there?": the review's P1 on
+/// #9903); with its first word lost ("Many are there?"), only in a
+/// question. No noun: "How many planets are there?" never matches.
+const LONE: P = Seq(&[
+    Opt(&W(&["how"])),
+    W(&["many"]),
+    Opt(&W(&["are"])),
+    W(&["there"]),
+    TAIL,
+]);
+
+/// How many words a sentence before a lone count may have: a call or a
+/// name heard as another word ("Palent.", "Hey, Lynn.").
+const SHORT_BEFORE: usize = 2;
 
 /// "Take a look.", "Have a look at this.", "Look at these."
 const OPENER: P = Seq(&[
@@ -349,12 +511,13 @@ fn matches(pattern: &P, words: &[String], at: usize, then: &mut dyn FnMut(usize)
         Any(least, most) => (*least..=*most)
             .filter(|count| at + count <= words.len())
             .any(|count| then(at + count)),
-        Not(set) => {
-            !words
-                .get(at)
-                .is_some_and(|word| set.contains(&word.as_str()))
-                && then(at)
-        }
+        Of(least, most, set) => (*least..=*most)
+            .filter(|count| {
+                words
+                    .get(at..at + count)
+                    .is_some_and(|run| run.iter().all(|word| set.contains(&word.as_str())))
+            })
+            .any(|count| then(at + count)),
     }
 }
 
@@ -398,6 +561,25 @@ fn visual(words: &[String], asked: bool) -> bool {
 /// a look's opener, or an opener and then one visual question ("Take a
 /// look, what is this?"). More clauses ask nothing.
 fn sentence_asks(sentence: &str, asked: bool) -> bool {
+    match clauses_past_the_call(sentence).as_slice() {
+        [one] => visual(one, asked) || whole(&OPENER, one),
+        [opener, question] => whole(&OPENER, opener) && visual(question, asked),
+        _ => false,
+    }
+}
+
+/// Whether one sentence is a lone count ([`LONE`]): "How many are there?",
+/// or with its first word lost, in a question, "Many are there?".
+fn lone_count(sentence: &str, asked: bool) -> bool {
+    match clauses_past_the_call(sentence).as_slice() {
+        [one] => whole(&LONE, one) && (asked || one.first().is_some_and(|word| word == "how")),
+        _ => false,
+    }
+}
+
+/// A sentence's clauses, split at its commas, their words, with the call
+/// words before the question taken off ("Hey, Lamp, …").
+fn clauses_past_the_call(sentence: &str) -> Vec<Vec<String>> {
     let mut clauses: Vec<Vec<String>> = sentence
         .split(',')
         .map(clause_words)
@@ -415,11 +597,7 @@ fn sentence_asks(sentence: &str, asked: bool) -> bool {
         }
     }
     clauses.retain(|words| !words.is_empty());
-    match clauses.as_slice() {
-        [one] => visual(one, asked) || whole(&OPENER, one),
-        [opener, question] => whole(&OPENER, opener) && visual(question, asked),
-        _ => false,
-    }
+    clauses
 }
 
 /// Whether the person's line plainly asks about something in front of the
@@ -436,15 +614,19 @@ pub fn asks_to_look(said: &str) -> bool {
     {
         return false;
     }
+    // Whether every sentence so far was short: a lone count goes only
+    // after those.
+    let mut short_so_far = true;
     let mut rest = said;
     while !rest.trim().is_empty() {
         let end = rest.find(['.', '?', '!']).unwrap_or(rest.len());
         let (sentence, after) = rest.split_at(end);
         let marks = after.len() - after.trim_start_matches(['.', '?', '!']).len();
         let asked = after[..marks].starts_with('?');
-        if sentence_asks(sentence, asked) {
+        if sentence_asks(sentence, asked) || (short_so_far && lone_count(sentence, asked)) {
             return true;
         }
+        short_so_far &= clause_words(sentence).len() <= SHORT_BEFORE;
         rest = &after[marks..];
     }
     false
@@ -477,19 +659,96 @@ pub fn promises_a_look(answer: &str) -> bool {
     !words.is_empty() && whole(&PROMISE, &words)
 }
 
+/// Words that make a line about something no picture shows: what the lamp
+/// holds or looks up ([`about_in_view`]).
+const NOT_IN_VIEW: &[&str] = &[
+    "calendar",
+    "email",
+    "emails",
+    "mail",
+    "inbox",
+    "message",
+    "messages",
+    "text",
+    "texts",
+    "reminder",
+    "reminders",
+    "timer",
+    "timers",
+    "alarm",
+    "alarms",
+    "weather",
+    "forecast",
+    "web",
+    "internet",
+    "online",
+    "news",
+    "schedule",
+    "appointment",
+    "appointments",
+    "meeting",
+    "meetings",
+    "account",
+    "website",
+    "app",
+    "apps",
+    "notification",
+    "notifications",
+    "file",
+    "files",
+    "document",
+    "documents",
+    "song",
+    "music",
+    "video",
+    "up",
+    "into",
+];
+
+/// Whether the person's line is about something in front of the lamp, so a
+/// promise to look answers it with a look ([`promises_a_look`]): it asks to
+/// look ([`asks_to_look`]), or says "this", "these", "here" or "look" with
+/// no word of a thing no picture shows ([`NOT_IN_VIEW`]: "Can you check my
+/// calendar?" answered "I'll look." takes no picture of the room, the
+/// review's P3 on #9903) and none of [`DOUBT`].
+pub fn about_in_view(said: &str) -> bool {
+    let words = clause_words(said);
+    asks_to_look(said)
+        || (words.iter().any(|word| {
+            matches!(
+                word.as_str(),
+                "this" | "these" | "here" | "look" | "looking"
+            )
+        }) && !words
+            .iter()
+            .any(|word| NOT_IN_VIEW.contains(&word.as_str()) || DOUBT.contains(&word.as_str())))
+}
+
 /// The force the second route's chat is given with the switch on
 /// (`second_provider::net::Chat::forcing`): a request whose last message is
-/// a person's line that plainly asks about something in view must call
-/// `take_a_look`, read past the lamp's name too
-/// (`second_provider::forced_past_the_name`). Only where the look is
-/// declared: a round without it is forced nothing (`net::forced_among`).
-pub(crate) fn force() -> crate::second_provider::net::Force {
-    crate::second_provider::forced_past_the_name(as_said())
+/// a person's spoken line that plainly asks about something in view must
+/// call `take_a_look`, read past the lamp's name too
+/// (`second_provider::forced_past_the_name`). Only while the route asks a
+/// spoken line (`spoken`, set by the route as each turn is answered,
+/// [`crate::second_provider::Engine::telling_spoken_turns`]): a note the
+/// lamp wrote (a look's turn, a "Sorry?", a reminder) is never forced, as
+/// its call would be dropped and the turn say nothing (the review's P3 on
+/// #9903). Only where the look is declared: a round without it is forced
+/// nothing (`net::forced_among`).
+pub(crate) fn force(
+    spoken: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> crate::second_provider::net::Force {
+    crate::second_provider::forced_past_the_name(as_said(spoken))
 }
 
 /// [`force`] on the line as said.
-fn as_said() -> crate::second_provider::net::Force {
-    std::sync::Arc::new(|messages: &[crate::second_provider::net::Message]| {
+fn as_said(
+    spoken: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> crate::second_provider::net::Force {
+    std::sync::Arc::new(move |messages: &[crate::second_provider::net::Message]| {
+        if !spoken.load(std::sync::atomic::Ordering::SeqCst) {
+            return None;
+        }
         let last = messages.last().filter(|message| message.role == "user")?;
         asks_to_look(last.words()?).then_some(crate::second_provider::net::Forced {
             name: crate::second_provider::LOOK_CALL,
@@ -520,6 +779,12 @@ mod tests {
             "Hey Lamp, what colours do you see?",
             "Hey Lamp, what colour are these sticky notes?",
             "Hey Lamp, how many are there?",
+            "Hey Lamp, how many coins are there in front of you?",
+            "Hey Lamp, how many of these are there?",
+            "Hey Lamp, how many pens do you see?",
+            "Hey Lamp, how many marbles do you see?",
+            "Hey Lamp, read this note for me.",
+            "Hey Lamp, what does this sign say?",
             "Hey Lamp, can you count these for me?",
             "Hey Lamp, read this for me.",
             "Hey Lamp, can you read this label for me?",
@@ -532,7 +797,6 @@ mod tests {
             // As heard.
             "Color is this?",
             "What colors are these?",
-            "How many kinds are there?",
             "Halen. How much is this?",
             "Taylor. What color are these sticky notes?",
             "Can you count these for me?",
@@ -568,6 +832,31 @@ mod tests {
             "Can you leave this for me?",
             "I wonder what this is, said my friend, and so on.",
             "Look, I told you what this is.",
+            // The review's P1 on #9903: a count of what is known, not seen.
+            "How many planets are there?",
+            "How many continents are there?",
+            "How many bones are there?",
+            "How many episodes are there?",
+            "How many calories are there?",
+            "How many days are there?",
+            "How many kinds are there?",
+            "There are lots of moons around Jupiter. How many are there?",
+            "How many reminders are there?",
+            "How many timers are there?",
+            // Its P2s: "that", "those" and "it" are no thing in view, nor
+            // a message, an email, a reminder or a subscription.
+            "What colour is that?",
+            "What does that study say?",
+            "Count those for me.",
+            "I got a text from my mom. What does it say?",
+            "Read this message again.",
+            "Read this email.",
+            "Read this reminder for me.",
+            "Read this later.",
+            "Read this note again.",
+            "Take a look at this email.",
+            "Take a look at this article.",
+            "How much does this subscription cost?",
             // #7069: never a word alone.
             "Lamp, point the light at my book.",
             "Light up my life.",
@@ -604,12 +893,37 @@ mod tests {
         }
     }
 
+    /// A promise to look answers a line about something in view with a
+    /// look, never one about what no picture shows (the review's P3 on
+    /// #9903).
+    #[test]
+    fn only_a_line_about_something_in_view_takes_a_promised_look() {
+        for about in [
+            "Hey Lamp, what is this?",
+            "Can you look here?",
+            "Lamp, what do you think of these?",
+        ] {
+            assert!(about_in_view(about), "{about}");
+        }
+        for not_about in [
+            "Can you check my calendar?",
+            "Lamp, can you look up the weather?",
+            "Did I get any messages?",
+            "Is this meeting still on?",
+            "Never mind this.",
+        ] {
+            assert!(!about_in_view(not_about), "{not_about}");
+        }
+    }
+
     /// The force names `take_a_look` for a person's line that asks, read
     /// past the lamp's name; nothing for any other line, for a message not
-    /// the person's, or after a call's answer (no round but the first).
+    /// the person's, after a call's answer (no round but the first), or
+    /// while the route asks a note it wrote itself.
     #[test]
     fn the_force_names_the_look_for_a_plain_visual_question_only() {
-        let force = force();
+        let spoken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let force = force(spoken.clone());
         let asked = |said: &str| {
             force(&[Message::system("You are a lamp."), Message::user(said)])
                 .map(|forced| forced.name)
@@ -626,5 +940,8 @@ mod tests {
             ])
             .is_none()
         );
+        // A note the lamp wrote is never forced, whatever its words.
+        spoken.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(asked("Hey Lamp, how much is this?"), None);
     }
 }

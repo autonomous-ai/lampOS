@@ -1369,6 +1369,20 @@ impl Peers {
                             .position(|&r| r == request)
                             .and_then(|p| self.script.live.get(p).copied())
                     {
+                        // A holding phrase that promised a look takes it, as
+                        // the route does for "I'll look." with no call
+                        // (`LAMP_LOOK_ASKED_FORCED`): its look first.
+                        if self.script.second_looks {
+                            self.peers[index]
+                                .queued
+                                .push_back(ProviderOutput::LookAsked {
+                                    request,
+                                    session: self.second_session,
+                                    dropped: None,
+                                    search: false,
+                                    call: None,
+                                });
+                        }
                         self.audio(index, request, packets, SECOND);
                         self.peers[index]
                             .queued
@@ -8628,4 +8642,49 @@ fn a_note_that_needs_the_model_ends_a_refusal_only_once_answered() {
         .map(|chunk| chunk.turn)
         .collect::<BTreeSet<_>>();
     assert_eq!(answered.len(), 1, "{answered:?}\n{}", run.summary());
+}
+
+/// `LAMP_LOOK_ASKED_FORCED` through the coordinator's loop (the review's P3
+/// on #9903): an answer that only promised a look ("I'll look.", a holding
+/// phrase) takes the look its words promised (`LookAsked`, as the route
+/// sends it before the turn's `HoldingAnswer`). The look keeps the promise:
+/// no holding continuation is asked, and the look's turn goes.
+#[test]
+fn a_promised_look_keeps_the_promise_and_no_holding_continuation_follows() {
+    let _one = super::pilot_faults::one_session();
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-loop-look-promised-{}.jpg",
+        std::process::id()
+    ));
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+    TEST_EYES_ANSWER.set(true);
+    TEST_HOLDING_ANSWER.with(|holding| holding.set(true));
+    let run = run(Script {
+        second: false,
+        only: true,
+        second_looks: true,
+        own_look: true,
+        written: Written::Said(12),
+        mute_at_frame: Some(900),
+        ..Script::question(Live::Holding(12))
+    });
+    TEST_HOLDING_ANSWER.with(|holding| holding.set(false));
+    TEST_EYES_ANSWER.set(false);
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    let _ = std::fs::remove_file(&still);
+    run.assert_clean();
+    assert!(
+        run.events("holding_answer_nudged").is_empty(),
+        "{}",
+        run.summary()
+    );
+    assert!(
+        !run.seen.second.iter().any(|input| matches!(
+            input,
+            ProviderInput::Written { text, .. } if text == crate::holding_answer::NOTE
+        )),
+        "{}",
+        run.summary()
+    );
+    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
 }

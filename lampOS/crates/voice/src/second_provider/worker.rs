@@ -3619,13 +3619,16 @@ pub fn serve(
     // A line that plainly asks about something in front of the lamp must
     // call take_a_look, whatever picture the conversation holds already
     // (`LAMP_LOOK_ASKED_FORCED`): only where the model looks by its call.
+    // Whether the request asked now is a person's spoken line: the look's
+    // force reads only those (the review's P3 on #9903).
+    let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let look = (crate::look_asked::on() && look_by_call).then(|| {
         eprintln!(
             "lamp-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
             crate::second_provider::LOOK_CALL,
             crate::look_asked::ENVIRONMENT
         );
-        crate::look_asked::force()
+        crate::look_asked::force(look_spoken.clone())
     });
     if crate::look_asked::on() && !look_by_call {
         eprintln!(
@@ -4987,7 +4990,9 @@ pub fn serve(
         // An answer that only promises a look takes it
         // (`LAMP_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
-            engine = engine.taking_promised_looks(true);
+            engine = engine
+                .taking_promised_looks(true)
+                .telling_spoken_turns(look_spoken.clone());
         }
         // What the person asked and told it goes beside the look's picture
         // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the

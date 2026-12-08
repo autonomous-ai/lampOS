@@ -2679,6 +2679,10 @@ struct Shared {
     look_by_call: bool,
     /// `LAMP_LOOK_ASKED_FORCED=on` ([`Engine::taking_promised_looks`]).
     look_promised: bool,
+    /// `LAMP_LOOK_ASKED_FORCED=on` ([`Engine::telling_spoken_turns`]):
+    /// whether the request asked now is a person's spoken line, which alone
+    /// the look's force reads.
+    look_spoken: Option<Arc<AtomicBool>>,
     /// A skill's answer with `"look": true` asks for the turn's look
     /// ([`Engine::looking_for_skills`]): which calls go to the skills.
     skill_look: Option<SkillCall>,
@@ -6034,6 +6038,7 @@ impl Engine {
                 words_heard: None,
                 look_by_call: false,
                 look_promised: false,
+                look_spoken: None,
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
@@ -8669,6 +8674,18 @@ impl Engine {
     pub fn taking_promised_looks(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_promised = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_ASKED_FORCED=on`: `spoken` is set as each turn is
+    /// answered, true for a person's spoken line (and its round asked ahead,
+    /// [`Prepared`]) and false for a turn the lamp wrote, so the look's force
+    /// ([`crate::look_asked::force`]) reads only a person's line, never a
+    /// note (the review's P3 on #9903). Before any turn only.
+    pub fn telling_spoken_turns(mut self, spoken: Arc<AtomicBool>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_spoken = Some(spoken);
         }
         self
     }
@@ -16137,6 +16154,11 @@ impl Prepared {
     ) -> Self {
         // The memory's note before the cut-in's, as round 1 tells them.
         let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
+        // A person's words, asked ahead: the look's force may read them
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if let Some(spoken) = &shared.look_spoken {
+            spoken.store(true, Ordering::SeqCst);
+        }
         let mut messages = told(shared, scope).messages();
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
@@ -21466,6 +21488,10 @@ async fn answer(
 ) {
     let (request, scope) = context;
     let heard = asked == Asker::Spoken;
+    // The look's force reads a person's line only (`LAMP_LOOK_ASKED_FORCED`).
+    if let Some(spoken) = &shared.look_spoken {
+        spoken.store(heard, Ordering::SeqCst);
+    }
     let reminder = matches!(asked, Asker::Reminder { .. });
     // A photo the owner sent from the app (`LAMP_ATTACHMENTS`, #7659): a
     // spoken line with no look's picture carries it once, as a look's
@@ -25249,6 +25275,7 @@ async fn answer(
                 && heard
                 && !called_earlier
                 && crate::look_asked::promises_a_look(&text)
+                && crate::look_asked::about_in_view(&heard_words)
             {
                 let asked_look =
                     ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;

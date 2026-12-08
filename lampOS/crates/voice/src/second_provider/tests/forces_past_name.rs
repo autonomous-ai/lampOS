@@ -43,7 +43,7 @@ fn forces() -> Vec<(&'static str, Force, &'static str, &'static str)> {
         ),
         (
             "LAMP_LOOK_ASKED_FORCED",
-            crate::look_asked::force(),
+            crate::look_asked::force(Arc::new(std::sync::atomic::AtomicBool::new(true))),
             "what colour is this?",
             crate::second_provider::LOOK_CALL,
         ),
