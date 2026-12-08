@@ -1,0 +1,47 @@
+{
+ "program": "p4-hello-nod",
+ "source": "76c8fcfe976e433b",
+ "exit": "running",
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "light/request",
+   "payload": {
+    "claim": {
+     "source": "skill:hello-nod##",
+     "priority": "skill"
+    },
+    "light": {
+     "on": true,
+     "colour": "warm",
+     "level": 3
+    }
+   }
+  },
+  {
+   "t": 0.042,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "gesture": "nod",
+    "source": "skill:hello-nod",
+    "priority": "skill"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.041,
+   "shoulder": 0.877,
+   "elbow": 0.755,
+   "head_roll": 0.02,
+   "head_pitch": -0.416
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

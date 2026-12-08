@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import struct
 import sys
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
-from relay import Relay  # noqa: E402
+from relay import Relay, _Link  # noqa: E402
 from run import hide_words, kept, light, own_light, put_back, source, stand  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -89,6 +91,25 @@ def test_every_row_starts_with_the_lamp_stood_up(bridge):
     (service, request), = bridge.calls
     assert service == "body/mood" and request["move"]["name"] == "parity-stand"
     assert {count for frame in request["move"]["frames"] for count in frame} == {0}
+
+
+def test_an_agents_answer_is_known_as_a_models_words(bridge):
+    relay = Relay(f"127.0.0.1:{bridge.port}")
+    try:
+        link = object.__new__(_Link)
+        link.relay, link.services = relay, {}
+        event = json.dumps({"task_id": "7", "state": "finished", "answer": " Dim the lights, then read.\n"})
+        link._note_words(struct.pack("<BIQ", 1, 1, 0) + event.encode())
+    finally:
+        relay.close()
+    assert "Dim the lights, then read." in relay.model_texts
+
+
+def test_a_models_words_cut_or_joined_onto_one_line_are_still_its_words():
+    answer = {"Dim the lights\nand settle in with a warm drink.\nFinish with a slow stretch."}
+    said = "Dim the lights and settle in with a warm drink."
+    assert hide_words(said, answer, set()) == shape(said)
+    assert hide_words("warm", answer, set()) == "warm"  # a program's own short word stays
 
 
 def recording(**change):

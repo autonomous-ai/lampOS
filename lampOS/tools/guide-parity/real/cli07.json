@@ -1,0 +1,32 @@
+{
+ "program": "cli07",
+ "source": "57435e3803be715f",
+ "exit": [
+  0
+ ],
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "think/slow",
+   "payload": {
+    "task": "Check tomorrow's weather.",
+    "say": false
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.755,
+   "head_roll": 0.02,
+   "head_pitch": -0.601
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

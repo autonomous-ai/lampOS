@@ -1,0 +1,92 @@
+{
+ "program": "cli05",
+ "source": "b173048d2ace293b",
+ "exit": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "team-turn",
+     "step_ms": 1000,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       171,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "t": 3.135,
+   "kind": "call",
+   "name": "actions/call",
+   "payload": {
+    "name": "light_colour",
+    "args": {
+     "colour": "blue"
+    }
+   }
+  },
+  {
+   "t": 3.632,
+   "kind": "call",
+   "name": "actions/call",
+   "payload": {
+    "name": "light_colour",
+    "args": {
+     "colour": "warm"
+    }
+   }
+  },
+  {
+   "t": 4.088,
+   "kind": "call",
+   "name": "actions/call",
+   "payload": {
+    "name": "light_off",
+    "args": {}
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.041,
+   "shoulder": 0.905,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.397
+  },
+  "light": {
+   "on": false,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}
