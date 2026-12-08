@@ -3,6 +3,29 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-08, afternoon: switch-ons trained, reviews for every change, Light-ASD on the NPU
+
+Ready for lamp-voice: #9746, #9747 and #9750 landed in train 1447 (build 18503); test-3 legs PASS on #9805; the promote waits
+
+- **The owner's rules this afternoon:**
+  - a quiet personal room is the target for take a look and attention, with the noisy number reported beside it;
+  - no voice-fix focus;
+  - use datasets instead of people where possible;
+  - every change gets an independent review, and its findings are fixed;
+  - build without waiting for approval, with models on the NPU.
+- **The switch-ons:** the PM's DEFAULT-ON for all three at 14:18, after a no-person enrolment (a dataset face on screen, the Mac's voice: saved in 1 s, named 28 of 28). Train 1447 merged at 15:00.
+  - **Test-3 legs** on 18503, taken from its signed release: identity 99.1% of seconds (one 6 s drop), the NPU 100% of looks, lamp-eyes 17.5% of a core.
+- **Independent reviews of every open PR:**
+  - #9821, #9795, #9638/#9796, #9639, #9612, #9823, #9756, #9838 and #9827. Three privacy issues were found and fixed: #9756's still sent after a Stop, #9838's MFCCs sent between lines, #9827's crops kept up to 4 s.
+  - Fix re-reviews found a new P1 in #9612 (a look dropped in any service turn), and P2s in #9756 and #9827, being fixed.
+- **Light-ASD on the NPU** (#9821 the ops, #9838 voice MFCCs, #9827 the eyes' read): **86.8% / 1.2%** on AMI held-out through the real path. Fine-tuning runs on AMI.
+- **Take a look:**
+  - noisy office 51% correct, against 24% on 7 Dec;
+  - the answer from the lamp's stills about 78–80%; no other reachable model does better;
+  - the quiet-room run is tonight.
+- **lamp-voice crashed** on a 120-s line in office noise (reported on #9680). The restart guard's mute was cleared by a touch.
+- **The disk filled twice** from parallel builds; build caches were cleared, and a watch at 15 GB now runs.
+
 ## 2026-12-08: identity and NPU switch-ons, goal work in parallel (#9674)
 
 Ready for lamp-voice: #9746 and #9747 have their READ-OKs and wait on their ROW (running 11:33); #9684 has its READ-OK
