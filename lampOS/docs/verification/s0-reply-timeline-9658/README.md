@@ -1,6 +1,8 @@
 # lamp-dbda s0 reply timeline
 
-**Target.** On lamp-dbda, the median time from the person's last sound to the first audible answer should be at most 1,500 ms by **Friday 11 December at 18:00 GMT+7**, with reply quality first. Report p90 alongside it. The per-reply s0 timeline is due Wednesday at 12:00. If the measurements put Friday's target out of reach, report an achievable p50 by Wednesday at 18:00. Build the largest supported cut and measure it on the host replay by Thursday at 18:00. [Owner’s revised schedule](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7521455867) · [Friday lamp slot request](https://github.com/autonomous-ai/lampOS/issues/8309#issuecomment-7521522502)
+**Target.** On lamp-dbda, the median time from the person's last sound to the first audible answer should be at most 1,500 ms by **Friday 11 December at 18:00 GMT+7**, with reply quality first. Report p90 alongside it. The per-reply s0 timeline is due Wednesday at 12:00. If the measurements put Friday's target out of reach, report an achievable p50 by Wednesday at 18:00. Build the largest supported cut and measure it on the host replay by Thursday at 18:00. [Owner’s revised schedule](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7521455867) · [Confirmed Friday lamp slot](https://github.com/autonomous-ai/lampOS/issues/8309#issuecomment-7521588908)
+
+The holder booked lamp-dbda for Friday 06:30–08:00 GMT+7. The run requires the exact kit posted on #8309, a fresh Tests KIT READ-OK, the then-current build and a fresh room GO. The last new case starts by 07:40. Release the lamp by 08:00.
 
 The trace export is due at 00:05 Wednesday. The holder runs the room-mark exporter on the retained mic1 recording at 04:00. The table below is awaiting both inputs.
 
