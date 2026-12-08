@@ -16,11 +16,25 @@ is no package installation, compilation, Cargo fallback or optional skip.
 Each suite runs at nice 19 with worker pools limited to two, a fresh environment,
 private HOME/TMPDIR, and a PATH containing only required utilities and deny
 canaries. Any canary call fails the outer gate even if its exit is swallowed.
-Owned sessions, including job-control groups and background linger processes,
-are cleaned after each suite or timeout. The runner validates the new session
-against its own child PID before group cleanup; an unverified bootstrap can
-only stop that child. Zero, caller-session and caller-group values are refused. PR and push filters include all six
-shell bodies, both complete air-skill trees, this document and the workflow.
+The Linux runner (`mocked_controls_ci.py`) signals descendants only through
+pidfds opened for the owned session. If opening the direct child's handle fails,
+its unreaped `Popen` identity is used only to stop that child. `waitid(WNOWAIT)` leaves the direct child unreaped until cleanup
+ends, preventing its session ID from being reused. It rechecks session membership
+after opening each handle; a later numeric PID/group reuse cannot redirect a
+pidfd signal. Enumeration or signaling failures fail the suite and still attempt
+the direct child's stop and bounded reap. SIGTERM/SIGINT record cancellation;
+cleanup runs before cancellation is reported. The 3-second descendant cleanup
+and 2-second child reap can themselves fail, which remains a failed job. SIGKILL,
+host death and kernel stalls are outside this guarantee; this is not a process
+namespace and does not claim to contain descendants that create new sessions.
+
+Pidfds, `waitid` and `WNOWAIT` are mandatory; macOS refuses before suite launch.
+CI runs signal-free ownership/reuse/error controls before any supplied suite.
+PR and push filters include those tests, the runner, all six shell bodies,
+both complete air-skill trees, this document and the workflow.
+
+The identity and wait contracts follow Python's
+[pidfd and WNOWAIT documentation](https://docs.python.org/3.12/library/os.html#os.pidfd_open).
 
 The audited fakes are part of the test sources. Air-trace's fake SSH executes
 its POSIX shell payload locally with a fake bus and temporary remote/output/skill
