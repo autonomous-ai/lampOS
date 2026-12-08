@@ -182,6 +182,8 @@ A group's name, such as `lm call skills`, lists the services in it and how to ca
 
 ## `say` · Have the lamp say a sentence
 
+From a clone for now: the released kit (0.1.58) has no `lm say`.
+
 ```sh
 lm say 'Time for a short walk.'
 ```
@@ -359,6 +361,8 @@ read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
 To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
 
+From a clone for now: the released kit (0.1.58) has no `lm sim --background`.
+
 ```sh
 lm sim --background
 lm sim stop
@@ -401,7 +405,8 @@ lock: the lamp's door asks no password, and a program you let the agent deploy c
 Every topic and service under `/lamp/` on this computer's ROS 2, until Ctrl-C.
 Only this computer can reach them; `--lan` opens them to every ROS node on your
 network ([what that allows](ros2/README.md#who-can-reach-it)).
-It needs ROS (Jazzy), which pip does not bring:
+It needs ROS (Jazzy), which pip does not bring, and a clone for now: the released kit (0.1.58)
+has no `lm ros2`.
 
 ```sh
 source /opt/ros/jazzy/setup.bash

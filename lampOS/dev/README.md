@@ -6,7 +6,7 @@ and make it move, light up, talk and think.
 - **No code:** type `lm` commands ([Part 1](#part-1-cli)), or write a Physical Skill, two small text
   files that run on the lamp ([Part 2](#part-2-physical-skills)).
 - **Code:** Python ([Part 3](#part-3-code-your-lamp)), then whole programs ([Part 4](#part-4-build-full-programs)).
-- **ROS 2:** its topics and services in ROS, with `lm ros2` ([ROS 2](ros2/README.md)).
+- **ROS 2:** its topics and services in ROS, with `lm ros2`, from a clone for now ([ROS 2](ros2/README.md)).
 
 <a id="1-set-up"></a>
 
@@ -28,7 +28,7 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 ```
 
 **Which kit you get:** that command, and the `pip` line further down, install the last published
-kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`). See
+kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
 [Versions](CHANGELOG.md).
 
 Or from a clone, which installs the clone's kit, not the last release. Use these lines: they fetch
