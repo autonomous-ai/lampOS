@@ -1,0 +1,614 @@
+{
+ "program": "p4-record-replay",
+ "source": "72bc78b22fce5b31",
+ "exit": [
+  0,
+  0
+ ],
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 1.0,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 2.0,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 3.001,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 4.001,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 5.002,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 6.003,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 7.003,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 8.003,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 9.004,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 10.005,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 11.005,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 12.006,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 13.006,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 14.006,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 15.007,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 16.007,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 17.008,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 18.008,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 19.009,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 20.009,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 21.01,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 22.01,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 23.011,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 24.011,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 25.012,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 26.013,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 27.013,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 28.014,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 29.015,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 30.015,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 31.016,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 32.016,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 33.017,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 34.017,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 35.018,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 36.019,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 37.019,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 38.019,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 39.02,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 40.021,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 41.021,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 42.021,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 43.021,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 44.022,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 45.022,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 46.023,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 47.023,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 48.024,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 49.024,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 50.025,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 51.025,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 52.025,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 53.026,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 54.026,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 55.027,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 56.027,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 57.027,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  },
+  {
+   "t": 58.028,
+   "kind": "publish",
+   "name": "demo/replay/room/presence",
+   "payload": {
+    "someone": true,
+    "nobody_s": 0,
+    "by": "face"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.753,
+   "head_roll": 0.02,
+   "head_pitch": -0.394
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

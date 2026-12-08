@@ -1,0 +1,23 @@
+{
+ "program": "cli02",
+ "source": "3afd2e97b7fa8b66",
+ "exit": [
+  0,
+  0
+ ],
+ "actions": [],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.905,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.414
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

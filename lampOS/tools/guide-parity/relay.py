@@ -123,6 +123,9 @@ class _Link:
             sensed = _json(message[13:])
             if isinstance(sensed, dict) and isinstance(sensed.get("text"), str) and sensed["text"].strip():
                 self.relay.heard.add(sensed["text"])
+            answer = sensed.get("answer") if isinstance(sensed, dict) and sensed.get("state") == "finished" else None
+            if isinstance(answer, str) and answer.strip():  # think slow's words come as an event
+                self.relay.model_texts.add(answer.strip())
             return
         if message[:1] != b"\x03":
             return

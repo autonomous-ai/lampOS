@@ -1,0 +1,30 @@
+{
+ "program": "py08",
+ "source": "f6e0186ec6ecd083",
+ "exit": 0,
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "think/fast",
+   "payload": {
+    "prompt": "Reply with the single word Hello.",
+    "system": "Answer in plain text. Do not request tools or actions."
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.905,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.393
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}
