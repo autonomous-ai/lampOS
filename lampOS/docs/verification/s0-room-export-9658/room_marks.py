@@ -1,14 +1,28 @@
 """Counts and timings only, for the holder. python3.12 -I room_marks.py SCORER_DIR KIT_DIR"""
 from bisect import bisect_right
+from collections import Counter
 import hashlib
 import json
 import sys
 from pathlib import Path
 
-scorer, kit = map(Path, sys.argv[1:])
+args = sys.argv[1:]
+census = len(args) == 3 and args[0] == "--gap-census"
+if not census and len(args) != 2:
+    raise SystemExit("usage: room_marks.py [--gap-census] SCORER_DIR KIT_DIR")
+scorer, kit = map(Path, args[1:] if census else args)
 pin = "96838866cf348f09f0049c5e79b2db42adda4cffc9b039a0cc72e19417a4dad0"
 if hashlib.sha256((scorer / "score.py").read_bytes()).hexdigest() != pin:
     raise SystemExit("expected scorer 5657c4f81")
+if census:
+    helpers = {
+        "acoustic.py": "cd00f3c4111aed891ceb9e31bdc6d7511d82327b5c707c58ffe81ecbb42ac1f8",
+        "kr3_room.py": "69b98e73e983ba844e709a0145a38c18ae5d0da7c266d157083d4dd28d68b015",
+        "kr3_decode.py": "e7c43b297e26d86d8a22a7100466c04c8eedf6bd2436ca4f5c96f5f656823464",
+    }
+    if any(hashlib.sha256((scorer / file).read_bytes()).hexdigest() != digest
+           for file, digest in helpers.items()):
+        raise SystemExit("gap census requires the pinned scorer helpers")
 sys.path.insert(0, str(scorer.resolve()))
 import score
 
@@ -109,7 +123,7 @@ def measure_room(row, play, anchor, window, recognize, *, prefix=False, ends=())
     # The unchanged scorer searches through stamp + 1.6 s and decodes up
     # to five seconds beyond the candidate word for independent verification.
     if prefix and sample_end < stamp + 1_600_000:
-        return "capture_gap"
+        return "search_incomplete"
     result = score.score_audio(pcm, origin, ref, stamp, recognize,
                 lambda tokens: score.answer_prefix(tokens,texts,play["script"]),
                 direct=lambda tokens: score.direct_answer(play["script"]," ".join(tokens)))
@@ -117,7 +131,7 @@ def measure_room(row, play, anchor, window, recognize, *, prefix=False, ends=())
         heard = stamp + round(result["playout_to_word_ms"] * 1000)
         short = prefix and sample_end < heard + 5_020_000
         if short and not finished_before_gap(pcm, origin, heard, ends, texts, recognize):
-            return "capture_gap"
+            return "word_context_incomplete_or_unconfirmed"
         row["room_first_answer_us"] = heard
         row["room_last_input_us"] = heard - round(result["latency_ms"] * 1000)
         row["direct"] = bool(result["direct"] and texts and score.direct_answer(play["script"],texts[0]))
@@ -126,7 +140,26 @@ def measure_room(row, play, anchor, window, recognize, *, prefix=False, ends=())
     return result["reason"]
 
 
+def prefix_bands(last_wall, play, stamp, window):
+    # Wall selects the play. Only the PCM sample clock locates the search interval.
+    wall_band = ("before_play" if last_wall < play["start"] else
+                 "during_play" if last_wall <= play["end"] else "after_play")
+    reason, origin, pcm = window
+    if reason:
+        return wall_band, "unknown"
+    end = origin + len(pcm) * 1_000_000 // 16000
+    if origin > stamp - 300_000:
+        return wall_band, "starts_after_search_start"
+    if end <= stamp - 300_000:
+        return wall_band, "ends_before_search"
+    return wall_band, "ends_within_search" if end < stamp + 1_600_000 else "covers_search"
+
+
 def export(recognize):
+    if census and recognize is None:
+        raise SystemExit("gap census requires the pinned local word reader")
+    gap_counts = Counter()
+    full_gaps = 0
     folder = kit / "s0"
     plays, unplayed = score.ledger(kit, "s0")
     groups = score.bus_by_play(folder, plays)
@@ -194,14 +227,29 @@ def export(recognize):
             row["reason"] = measure_room(row, play, anchor, window, recognize)
             if row["reason"] == "capture_gap":
                 retry.append(candidate)
+        full_gaps = len(retry)
         if retry:
             prefixes = clean_prefixes(room, (r[-1] for r in retry))
             eligible = [(r, w) for r, w in zip(retry, prefixes, strict=True) if w is not None]
+            if census and len(eligible) < full_gaps:
+                gap_counts["unknown", "unknown", "no_compatible_prefix"] = full_gaps - len(eligible)
             if eligible:
                 selected = score.audio_windows(room, (w for _, w in eligible), "mic1/audio", wall=True)
-                for ((row, play, anchor, ends, _), _), window in zip(eligible, selected, strict=True):
-                    if measure_room(row, play, anchor, window, recognize, prefix=True, ends=ends) == "measured":
+                for ((row, play, anchor, ends, _), prefix), window in zip(eligible, selected, strict=True):
+                    result = measure_room(row, play, anchor, window, recognize, prefix=True, ends=ends)
+                    if result == "measured":
                         row["reason"] = "measured"
+                    if census:
+                        wall, search = prefix_bands(prefix[1], play, anchor[0], window)
+                        gap_counts[wall, search, row.get("acoustic_basis", result)] += 1
+    if census:
+        if sum(gap_counts.values()) != full_gaps:
+            raise ValueError("gap census did not conserve the full-window gaps")
+        return dict(answered=len(rows), full_window_gaps=full_gaps,
+                    remaining_gaps=sum(row["reason"] == "capture_gap" for row in rows),
+                    measured=sum(row["reason"] == "measured" for row in rows),
+                    bins=[dict(last_good_wall=wall, search_coverage=search, prefix_result=result, count=n)
+                          for (wall, search, result), n in sorted(gap_counts.items())])
     return dict(segment="s0",scorer="5657c4f81",played=len(plays),unplayed=unplayed,answered=rows)
 
 with score.local_reader() as reader:
