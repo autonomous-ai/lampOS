@@ -120,6 +120,25 @@ thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồ
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
+## Câu tiếp lời có thể bị từ chối (#9697, `LAMP_GOING_ON_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_SIMPLE_CALL=on`, trên
+tuyến thứ hai; không nằm trong unit sản phẩm. Một câu được cho qua chỉ vì
+bắt đầu trong 20 s sau lời cuối của đèn (`SIMPLE_GOING_ON`) được báo ghi chú
+hội thoại (`conversation_note_for`) thay cho `SIMPLE_NOTE`, và mô hình được
+phép từ chối nó (`not_for_me`). Ngoại lệ giữ nguyên: câu nhờ đèn làm việc của
+nó, hoặc bắt đầu khi đèn đang trả lời, vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
+thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
+(`said_until_us` như trước) và không mở hội thoại, như `LAMP_DECLINE_SILENT`.
+Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
+chính đèn) giữ `SIMPLE_NOTE` và không bao giờ bị từ chối: `not_for_me` của
+chúng không được nhận và mô hình được hỏi lại một lần (`SAID_TO_IT_ANSWER`),
+như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Tắt thì
+ghi chú, công cụ và việc từ chối như trước.
+
+Người dùng nhận thấy: trong 20 s sau một câu trả lời, đèn có thể im lặng bỏ
+qua lời không nói với nó; "Hey Lamp" luôn được trả lời.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
