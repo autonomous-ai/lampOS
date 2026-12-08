@@ -111,6 +111,41 @@ fn the_duration_limit_fires_on_block_12000_and_still_checks_the_next_capture() {
 }
 
 #[test]
+fn a_pause_straddling_the_duration_limit_admits_the_next_call() {
+    let mut detector = TurnDetector::default().with_end_silence(60).unwrap();
+    for sequence in 1..=11_960 {
+        detector.push(audio(sequence), 0.99);
+    }
+    // Forty quiet blocks through the cut, then twenty more: one full pause.
+    for sequence in 11_961..12_000 {
+        assert!(matches!(
+            detector.push(audio(sequence), 0.1),
+            Activity::Continue(_)
+        ));
+    }
+    assert!(matches!(
+        detector.push(audio(12_000), 0.1),
+        Activity::Cut(_)
+    ));
+    for sequence in 12_001..=12_020 {
+        assert!(matches!(
+            detector.push(audio(sequence), 0.1),
+            Activity::Quiet
+        ));
+    }
+    for sequence in 12_021..12_026 {
+        assert!(matches!(
+            detector.push(audio(sequence), 0.99),
+            Activity::Quiet
+        ));
+    }
+    assert!(matches!(
+        detector.push(audio(12_026), 0.99),
+        Activity::Start(_)
+    ));
+}
+
+#[test]
 fn missing_audio_or_invalid_probability_is_failure_not_a_silent_endpoint() {
     let mut detector = TurnDetector::default();
     for seq in 1..=6 {

@@ -662,16 +662,20 @@ impl TurnDetector {
         self.ignore_through_us = None;
         if self.active {
             self.active_blocks += 1;
-            if self.active_blocks >= MAX_UTTERANCE_BLOCKS {
-                // Keep validating capture across the cut. Do not turn the rest
-                // of this same uninterrupted line into another request.
-                self.clear_prospective();
-                self.await_pause = true;
-                return Activity::Cut(frame);
-            }
             let speech = probability >= SILENCE_PROBABILITY;
             let quiet_before = self.silence_count;
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
+            if self.active_blocks >= MAX_UTTERANCE_BLOCKS {
+                // Keep validating capture across the cut. Do not turn the rest
+                // of this same uninterrupted line into another request.
+                let quiet = self.silence_count;
+                self.clear_prospective();
+                self.await_pause = quiet < self.end_silence_blocks;
+                if self.await_pause {
+                    self.silence_count = quiet;
+                }
+                return Activity::Cut(frame);
+            }
             if speech {
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
             }

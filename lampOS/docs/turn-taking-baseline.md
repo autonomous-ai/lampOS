@@ -43,7 +43,8 @@ Silero endpoint state, STT-final shortcut or revocable Smart Turn confirmation.
 No VAD/AEC reset, entry threshold, prefix length or provider setting changes.
 At the 120 s utterance limit the voice drops the line, cancels its request and
 keeps listening. Continuous speech after the cut stays in that same discarded
-line until the configured silence window passes. The next call can be answered
+line until the configured silence window passes. Quiet blocks already observed
+at the cut count toward that window. The next call can be answered
 with the microphone still enabled. A capture discontinuity remains a fault.
 [Tiếng Việt](vi/turn-taking-baseline_vi.md)
 `endpoint_policy` records the active window and absence of semantic confirmation;
