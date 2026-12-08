@@ -61,6 +61,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      # Python's example suite invokes hello.mjs; do not silently skip it
+      # because a runner image happens to carry an older Node version.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       # The front page too: a guide test reads it.
       - name: Export committed lampOS and the front page, outside the parent checkout
         run: |
@@ -109,7 +114,38 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/examples/tests"
+          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
+      - name: Showcase programs, using the installed wheel and local fake lamp
+        run: |
+          cd "$RUNNER_TEMP"
+          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
+      - name: Require every example and showcase test module, without skips
+        run: |
+          python -I - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for suite in ('examples', 'showcase'):
+              folder = Path(os.environ['KIT_ROOT']) / 'dev' / suite / 'tests'
+              expected = {path.name for path in folder.glob('test_*.py')}
+              root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
+              cases = list(root.iter('testcase'))
+              covered = {Path(case.get('file', '')).name for case in cases}
+              assert expected and cases, f'{suite}: missing suite or no cases'
+              assert expected <= covered, f'{suite}: modules not run: {sorted(expected - covered)}'
+              assert not any(case.find('skipped') is not None for case in cases), f'{suite}: required cases skipped'
+              assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), f'{suite}: failed cases'
+              print(f'{suite}: {len(cases)} cases across {len(expected)} required modules; no skips')
+          PY
+      - name: Keep required-suite results, including failed attempts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            ${{ runner.temp }}/kit-examples.xml
+            ${{ runner.temp }}/kit-showcase.xml
+          retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |
           cd "$RUNNER_TEMP"
