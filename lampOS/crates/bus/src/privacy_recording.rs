@@ -468,7 +468,9 @@ pub fn record(bus: &Bus, directory: &Path, seconds: u64, megabytes: u64) -> io::
             };
             if metadata.received.clock_id.as_deref() != Some(privacy.stamp.clock_id.as_str())
                 || matches!(metadata.clock_status, "other_boot" | "reader_unknown")
-                || message.header.at_us > metadata.received.monotonic_us.saturating_add(50_000)
+                // Exact capture boundaries use the same kernel clock. The live
+                // expiry grace is not permission to future-date a publication.
+                || message.header.at_us > metadata.received.monotonic_us
                 || output
                     .last
                     .as_ref()
