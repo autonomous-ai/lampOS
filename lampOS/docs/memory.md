@@ -4501,7 +4501,8 @@ turn that adds more than 20 ids, or a snapshot of more than 44, still stops
 journalling as before; Live's reconnect is unchanged. Beside it,
 `LAMP_MEMORY_EXCHANGE_WAIT=on` (on in the product, #9797) lets a finished
 exchange wait up to 250 ms for a context a turn's lookup holds, where it was
-dropped at once (`remember::context_for_exchange`; switches.md).
+dropped at once, on a waiting thread of its own, never the turn's end
+(`remember::context_for_exchange`; switches.md).
 
 ### A look kept with its question (`LAMP_LOOK_KEPT_WITH_ASK=on`, #7814)
 

@@ -9168,6 +9168,8 @@ fn take_opened(
         // P2 on #2226).
         let settled = lost.min(context.lost_writes);
         context.lost_writes -= settled;
+        // Read before the sources are cleared.
+        let near = context.near_bound();
         context.sources.clear();
         context.rules.clear();
         // Hits told by id before are not this snapshot's (#2510).
@@ -9178,13 +9180,11 @@ fn take_opened(
         context.carried.clear();
         context.texts.clear();
         context.uncertain_writes = context.uncertain_writes.saturating_sub(settled);
-        let why = match context.stopped_by.take() {
-            Some(why) => why.as_str(),
-            None if context.journal_inhibited || settled > 0 => "unknown",
-            // Nothing stopped: renewed before the bound
-            // ([`RENEW_BEFORE_BOUND_ENVIRONMENT`]).
-            None => "sources_near_bound",
-        };
+        let why = resume_why(
+            context.stopped_by.take(),
+            context.journal_inhibited || settled > 0,
+            near,
+        );
         context.journal_inhibited = false;
         context.held_back = 0;
         resumed = Some(format!(
@@ -9582,6 +9582,18 @@ pub fn clear_forgotten_thread(thread: &mut crate::thread::Thread) {
 }
 
 const SOURCE_IDS: usize = 64;
+/// Why a fresh session resumed journalling: what stopped it; else, with
+/// nothing stopped or settled and the context near the bound
+/// ([`DaysContext::near_bound`], only with [`RENEW_BEFORE_BOUND_ENVIRONMENT`]),
+/// `sources_near_bound`; else `unknown` (RL's P3 on #9919: never the
+/// renewal's label with the switch off).
+fn resume_why(stopped: Option<Stopped>, held: bool, near: bool) -> &'static str {
+    match stopped {
+        Some(why) => why.as_str(),
+        None if near && !held => "sources_near_bound",
+        None => "unknown",
+    }
+}
 /// Where the voice reads whether the next session opens fresh before the
 /// provider's context reaches [`SOURCE_IDS`] ([`DaysContext::wants_fresh`]):
 /// `on`. Off unless set: the bound is reached in a turn, most often by a
@@ -9717,6 +9729,8 @@ pub struct DaysClient {
     current: Arc<Mutex<Current>>,
     /// Held and queued answers, shared with the writer (#2145).
     hand_ons: Arc<HandOns>,
+    /// [`EXCHANGE_WAIT_ENVIRONMENT`]'s waiting thread (#9797).
+    waiter: ExchangeWaiter,
     /// [`crate::early_words::on`] or [`crate::follows_face::on`], read when
     /// the client is made (#2176): the room's things kept go to the writer.
     early: bool,
@@ -12855,6 +12869,12 @@ impl DaysClient {
             link_used: AtomicBool::new(link_used_on()),
             current,
             hand_ons,
+            waiter: ExchangeWaiter {
+                on: AtomicBool::new(
+                    std::env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"),
+                ),
+                ..ExchangeWaiter::default()
+            },
             early,
         })
     }
@@ -15856,6 +15876,9 @@ impl DaysClient {
         }
     }
 
+    /// Never waits: a busy context loses the exchange, or with
+    /// [`EXCHANGE_WAIT_ENVIRONMENT`] hands it to [`Self::wait_off_the_caller`]
+    /// (#9797, RL's P2: the caller is the second worker's turn end).
     fn queue_exchange(
         &self,
         at_unix_ms: u64,
@@ -15864,14 +15887,127 @@ impl DaysClient {
         person: Option<&str>,
         (held, request): (Option<Held>, Option<u64>),
     ) -> bool {
-        let wait = (std::env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"))
-            .then_some(EXCHANGE_WAIT);
-        let Some(mut context) = context_for_exchange(&self.context, wait) else {
-            self.exchange_lost(request, "the context was busy");
+        let waits = self.waiter.on.load(Ordering::Acquire);
+        // With the switch, behind any exchange still waiting, in order.
+        let free = (!waits || self.waiter.waiting.load(Ordering::Acquire) == 0)
+            .then(|| self.context.try_lock().ok())
+            .flatten();
+        let parts = self.exchange_parts();
+        if let Some(context) = free {
+            return parts.queue(context, at_unix_ms, heard, said, person, (held, request));
+        }
+        if !waits {
+            parts.lost(request, "the context was busy");
             return false;
-        };
+        }
+        self.wait_off_the_caller(
+            parts,
+            WaitingExchange {
+                at_unix_ms,
+                heard: heard.to_owned(),
+                said: said.to_owned(),
+                person: person.map(str::to_owned),
+                held,
+                request,
+            },
+        )
+    }
+
+    fn exchange_parts(&self) -> ExchangeParts {
+        ExchangeParts {
+            context: Arc::clone(&self.context),
+            jobs: self.jobs.clone(),
+            lost: Arc::clone(&self.lost),
+            hand_ons: Arc::clone(&self.hand_ons),
+            link_used: self.link_used.load(Ordering::Acquire),
+        }
+    }
+
+    /// With [`EXCHANGE_WAIT_ENVIRONMENT`]: an exchange whose context is busy,
+    /// or behind one that is, goes to the client's one waiting thread, which
+    /// waits up to [`EXCHANGE_WAIT`] for the context ([`context_for_exchange`])
+    /// and hands it on there, in the order they came. Whether it was taken.
+    fn wait_off_the_caller(&self, parts: ExchangeParts, exchange: WaitingExchange) -> bool {
+        let request = exchange.request;
+        let send = self.waiter.send.get_or_init(|| {
+            let (send, receive) = sync_channel::<WaitingExchange>(QUEUE);
+            let waiting = Arc::clone(&self.waiter.waiting);
+            let parts = parts.clone();
+            // A failed spawn drops `receive`: every send below is then lost.
+            let _ = std::thread::Builder::new()
+                .name("lamp-voice-exchange-wait".to_owned())
+                .spawn(move || {
+                    for exchange in receive {
+                        match context_for_exchange(&parts.context, Some(EXCHANGE_WAIT)) {
+                            Some(context) => {
+                                parts.queue(
+                                    context,
+                                    exchange.at_unix_ms,
+                                    &exchange.heard,
+                                    &exchange.said,
+                                    exchange.person.as_deref(),
+                                    (exchange.held, exchange.request),
+                                );
+                            }
+                            None => parts.lost(exchange.request, "the context was busy"),
+                        }
+                        waiting.fetch_sub(1, Ordering::AcqRel);
+                    }
+                });
+            send
+        });
+        self.waiter.waiting.fetch_add(1, Ordering::AcqRel);
+        if send.try_send(exchange).is_ok() {
+            return true;
+        }
+        self.waiter.waiting.fetch_sub(1, Ordering::AcqRel);
+        parts.lost(request, "the context was busy");
+        false
+    }
+}
+
+/// [`EXCHANGE_WAIT_ENVIRONMENT`] in a client: on, its waiting thread (made at
+/// the first busy context) and how many exchanges are with it.
+#[derive(Default)]
+struct ExchangeWaiter {
+    on: AtomicBool,
+    send: OnceLock<SyncSender<WaitingExchange>>,
+    waiting: Arc<AtomicU64>,
+}
+
+/// A finished exchange on its way to [`ExchangeWaiter`]'s thread.
+struct WaitingExchange {
+    at_unix_ms: u64,
+    heard: String,
+    said: String,
+    person: Option<String>,
+    held: Option<Held>,
+    request: Option<u64>,
+}
+
+/// What handing a finished exchange on needs of its client, on the caller's
+/// thread or on [`ExchangeWaiter`]'s.
+#[derive(Clone)]
+struct ExchangeParts {
+    context: Arc<Mutex<DaysContext>>,
+    jobs: SyncSender<DaysJob>,
+    lost: Arc<AtomicU64>,
+    hand_ons: Arc<HandOns>,
+    link_used: bool,
+}
+
+impl ExchangeParts {
+    fn queue(
+        &self,
+        mut context: std::sync::MutexGuard<'_, DaysContext>,
+        at_unix_ms: u64,
+        heard: &str,
+        said: &str,
+        person: Option<&str>,
+        (held, request): (Option<Held>, Option<u64>),
+    ) -> bool {
         if context.journal_inhibited || context.uncertain_writes != 0 {
-            self.exchange_lost(request, "journalling held back");
+            self.lost(request, "journalling held back");
             context.held_back = context.held_back.saturating_add(1);
             let said = context.held_back_line();
             drop(context);
@@ -15879,7 +16015,7 @@ impl DaysClient {
             return false;
         }
         if heard.len().saturating_add(said.len()) > 60_000 {
-            self.exchange_lost(request, "too long");
+            self.lost(request, "too long");
             return false;
         }
         let mine = |all: &[(Option<String>, u64)]| -> Vec<u64> {
@@ -15919,7 +16055,7 @@ impl DaysClient {
         // heard or said in it, and what an earlier exchange of the session
         // was linked to (the reviewer's P2 on #2511). Off, every source, as
         // before.
-        if self.link_used.load(Ordering::Acquire) {
+        if self.link_used {
             let fetched = match held {
                 Some(held) => mine(&held.fetched),
                 None => {
@@ -15959,7 +16095,7 @@ impl DaysClient {
         if sent {
             self.hand_ons.queued.fetch_add(1, Ordering::AcqRel);
         } else {
-            self.exchange_lost(request, "the write queue was full");
+            self.lost(request, "the write queue was full");
         }
         sent
     }
@@ -15968,13 +16104,15 @@ impl DaysClient {
     /// [`LOOKUP_DEBUG_ENVIRONMENT`] on journalled with why (the request and
     /// the reason only, never what was said), so a missing answer row can be
     /// told from a kit's window (#9674's no-answer rows, ~5% of recall turns).
-    fn exchange_lost(&self, request: Option<u64>, why: &str) {
+    fn lost(&self, request: Option<u64>, why: &str) {
         self.lost.fetch_add(1, Ordering::Relaxed);
         if let Some(line) = exchange_lost_line(request, why) {
             eprintln!("lamp-voice provider: {line}");
         }
     }
+}
 
+impl DaysClient {
     /// Optional explicit boundary for a caller that knows the conversation
     /// ended. The current Voice uses the worker's 45-second idle boundary.
     /// This only queues a submission; it never waits for storage or inference.
@@ -18730,8 +18868,9 @@ const EXCHANGE_WAIT: Duration = Duration::from_millis(250);
 /// tried again for up to `wait` (with [`EXCHANGE_WAIT_ENVIRONMENT`] on,
 /// [`EXCHANGE_WAIT`]: a turn's lookup holds it briefly); else `None`, and the
 /// exchange is lost.
-// ponytail: a polling wait on a std Mutex, at most 250 ms on the caller's
-// thread; a queued write if this ever shows in first-audio p90.
+// ponytail: a polling wait on a std Mutex, at most 250 ms, only on
+// ExchangeWaiter's thread, never the turn's; a wake on unlock if the poll ever
+// shows in CPU.
 fn context_for_exchange(
     context: &Mutex<DaysContext>,
     wait: Option<Duration>,
@@ -28591,6 +28730,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         };
         (client, work)
@@ -31968,6 +32108,75 @@ mod tests {
         assert_eq!(
             exchange_lost_text(None, "too long"),
             "exchange not kept: request -: too long"
+        );
+    }
+
+    /// RL's P2 on #9919: with `LAMP_MEMORY_EXCHANGE_WAIT` on, a finished
+    /// exchange whose context is busy returns at once (the caller is the
+    /// second worker's turn end), and is still handed on, in order, once the
+    /// context frees within `EXCHANGE_WAIT`; off, it is lost at once.
+    #[test]
+    fn a_busy_context_never_holds_the_turns_end_and_its_exchange_is_still_kept() {
+        let (jobs, work) = sync_channel(4);
+        let client = held_test_client(jobs);
+        let held = client.context.lock().unwrap();
+        assert!(!client.finished_exchange_of(40, NOW, "asked", "said", None));
+        drop(held);
+        assert!(work.try_recv().is_err(), "off: lost, as before");
+
+        client.waiter.on.store(true, Ordering::Release);
+        let held = client.context.lock().unwrap();
+        let started = Instant::now();
+        assert!(client.finished_exchange_of(41, NOW, "asked", "said", None));
+        // One after it goes behind it, though the context is the same.
+        assert!(client.finished_exchange_of(42, NOW, "asked again", "said", None));
+        assert!(
+            started.elapsed() < Duration::from_millis(50),
+            "the caller never waits"
+        );
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(
+            work.try_recv().is_err(),
+            "nothing while the context is held"
+        );
+        drop(held);
+        let first = work.recv_timeout(EXCHANGE_WAIT).unwrap();
+        let second = work.recv_timeout(EXCHANGE_WAIT).unwrap();
+        assert!(matches!(first, DaysJob::Exchange { request: 41, .. }));
+        assert!(matches!(second, DaysJob::Exchange { request: 42, .. }));
+
+        // Held past the wait: lost on the waiting thread, never the caller's.
+        let lost = client.lost.load(Ordering::Acquire);
+        let held = client.context.lock().unwrap();
+        let started = Instant::now();
+        assert!(client.finished_exchange_of(43, NOW, "asked", "said", None));
+        assert!(started.elapsed() < Duration::from_millis(50));
+        std::thread::sleep(EXCHANGE_WAIT + Duration::from_millis(100));
+        drop(held);
+        assert!(work.recv_timeout(Duration::from_millis(100)).is_err());
+        assert_eq!(client.lost.load(Ordering::Acquire), lost + 1);
+    }
+
+    /// RL's P3 on #9919: a resume says `sources_near_bound` only with
+    /// `LAMP_MEMORY_RENEW_BEFORE_BOUND` on and the context near the bound.
+    #[test]
+    fn the_near_bound_resume_label_needs_the_switch() {
+        let mut context = DaysContext {
+            sources: (0..61).map(|id| (None, id)).collect(),
+            ..DaysContext::default()
+        };
+        assert!(!context.near_bound(), "off: never near");
+        assert_eq!(resume_why(None, false, context.near_bound()), "unknown");
+        context.renew_before_bound = true;
+        assert!(context.near_bound());
+        assert_eq!(
+            resume_why(None, false, context.near_bound()),
+            "sources_near_bound"
+        );
+        assert_eq!(resume_why(None, true, true), "unknown");
+        assert_eq!(
+            resume_why(Some(Stopped::SourcesLimit), false, true),
+            "sources_limit"
         );
     }
 
@@ -36070,6 +36279,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         };
         hand_on_days(batch(), NOW, &client);
@@ -36373,6 +36583,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         }
     }
@@ -36859,6 +37070,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         }
     }
