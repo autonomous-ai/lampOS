@@ -1,5 +1,20 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Keep the newest admitted turn separately from memory excerpts (#9695, 2026-12-08)
+
+Inspected V1 at `4a878bb80b`: `hal/realtime/context_manager/base.py` selects
+whole formatted recent turns within a budget separate from the summary;
+`voice_agent/pipecat_pipeline.py` appends the user's whole text as a message.
+Keep that separation between recent verbatim context and bounded summaries.
+Reuse V2's admitted request IDs, existing history scope/room/age/note selection,
+sign-in scrubbing and stop/forget boundaries. Change only the newest second-route
+chat line to a bounded 4 KiB in-memory entry, with an explicit omitted-tail mark;
+do not port V1's persistence or widen V2's file/journal excerpts. There is no new
+provider, dependency, background summarizer or service call. Tests inspect the
+model request and memory boundaries; physical transfer and provider latency are
+not established by those tests. See [the contract](conversation-thread.md) and
+[its Vietnamese counterpart](vi/conversation-thread_vi.md).
+
 ## Developer fast completion reuses the local cloud forwarder (#9419, 2026-12-02)
 
 Reuse Tasks' existing `hermes_config::TOKEN_PATH`, token validation and private

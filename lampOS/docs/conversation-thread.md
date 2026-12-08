@@ -30,6 +30,36 @@ each, with whitespace collapsed. Talk around the lamp that it did not answer
 is not kept: it is dropped when the next thing is heard, or when an answer
 begins more than 20 seconds later.
 
+### The latest spoken turn in second-route chat (8 December 2026)
+
+The 300-byte excerpt is still the persisted and journalled form. For the second
+route's next chat request, the worker also keeps one admitted user line and one
+latest answered line in memory, at most 4,096 UTF-8 bytes each. The answered line
+replaces only its own selected history message. This prevents a supplied passage
+from ending midway through a word before a follow-up question asks about its tail.
+The old excerpt still goes to the file, journal, summary and other thread readers.
+
+The entry is keyed to the admitted request and, when answered, its exact exchange
+and person scope. Existing room-line and running-note selection still apply. A
+newer answered exchange replaces the prior entry, including across people. It
+expires from chat after ten minutes. A stop/conversation close, forget, reload,
+withdrawn/cut answer, or a private service read drops the extension; a restart
+cannot recover it from the file. Sign-in scrubbing runs before retention. This
+adds no new disk record, service request, timer or background worker.
+
+Whitespace is normalized and the first 4 KiB is retained, at UTF-8 boundaries.
+If the line exceeds that bound, the same budget includes the explicit suffix
+`[remaining words omitted]`. It is never silently represented as a complete
+passage. Only the newest in-memory chat entry has the larger bound; this does
+not enlarge all twelve exchanges or the durable memory budget.
+
+Local tests cover the serialized next model request, scope/expiry, interruption,
+file and ordinary-history bounds, and oversized Unicode input. Host assembly
+cost is measured separately from provider response time. The target for a paired
+development run is no more than 10% median input-to-first-text regression, with
+p90 reported too; physical audio latency and quality gains remain unverified.
+Vietnamese: [latest-turn retention](vi/conversation-thread_vi.md).
+
 With the end sent early (`--early-end-ms`, [faster-answers.md](faster-answers.md),
 way 2) an answer's words can arrive before the lamp is sure the person has
 finished. If the request is then given up, because they went on or for any
