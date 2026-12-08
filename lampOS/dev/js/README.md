@@ -37,7 +37,7 @@ they fetch only the developer folders:
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
-git -C lampOS sparse-checkout set lampOS/dev lampOS/sdk
+git -C lampOS sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
 ```
 
 Then make your project beside the clone (in the folder that holds `lampOS`: after the start page's

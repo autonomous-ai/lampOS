@@ -45,7 +45,7 @@ for the rest of the kit; a refusal is printed where `lm ros2` runs.
 
 ## With ROS 2 on your computer (Ubuntu 24.04)
 
-From a lampOS checkout ([the light clone](../README.md#cloning-this-repository), about 40 MB, is
+From a lampOS checkout ([the light clone](../README.md#cloning-this-repository), about 60 MB, is
 enough). Build the one service type once:
 
 ```sh
@@ -72,6 +72,9 @@ docker build -f ros2/Dockerfile -t lamp-ros2 .
 docker run --rm -it --name lamp-ros --network host --ipc host lamp-ros2 lm ros2 --lamp 192.0.2.10
 ```
 
+On a computer other people use too, add `-e ROS_DOMAIN_ID=42` (a number of your own) to `docker run`,
+and `export ROS_DOMAIN_ID=42` where your own ROS nodes run.
+
 Give the lamp's address (`lm find lamp-1a2b` on your computer says it): a container finds no
 `.local` names. In another terminal, `docker exec -it lamp-ros bash` has `ros2` ready
 (from a script, `docker exec lamp-ros bash -lc 'ros2 topic list'`). `--network
@@ -97,6 +100,9 @@ has every topic's):
 | `ears/level` | 10 |
 | `room/presence`, `light/state` | about 1 |
 | `camera/jpeg`, while its camera is open | about 1.7 (`lm sim`: 2) |
+
+`body/gesture` is an event, not kept: start `ros2 topic echo /lamp/body/gesture` before the
+gesture, or it sees nothing (so with `lm echo body/gesture`).
 
 A name is a topic or a service, not both: `body/mood` is a service, `body/limits` a topic (read it
 with `ros2 topic echo`). `ros2 service call` on a topic's name just waits for a service that never

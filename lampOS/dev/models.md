@@ -95,8 +95,10 @@ An [app](ship.md#your-apps-folder) is installed on the lamp and runs by itself. 
 program above in three ways:
 
 - It imports `lampos.ros`, not `lamp`, and connects with `connect_app()`.
-- It reads what its grants allow. There is no `ears/level` for an app: this one reads `ears/sudden`,
-  a clap or a knock, with the same two numbers' difference.
+- It reads only what the lamp gives apps, and `ears/level` is not in that: this one reads
+  `ears/sudden`, a clap or a knock, and takes its peak above the room's floor (`peak_db - floor_db`).
+  The program's model learned from the level, a close but different number: for a model that
+  matters, train it on `peak_db - floor_db` from `ears/sudden`.
 - It brings its numbers in `src/`, beside its code.
 
 Make the folder, with the model's numbers in it:
@@ -149,6 +151,12 @@ uv pip install --python ~/lampos-venv/bin/python ./lampOS/sdk/python
 ~/lampos-venv/bin/lamp app run loud-app
 ```
 
-`lamp app run loud-app` starts it here, where a typed line
-`ears/sudden {"peak_db": -20, "floor_db": -60}` is a sound it hears, and `lamp app push loud-app`
-runs it on your lamp: [can I ship it?](ship.md)
+`lamp app run loud-app` starts it here and waits: nothing happens until you type a sound it hears,
+`ears/sudden {"peak_db": -20, "floor_db": -60}`. From a script, or over `ssh` with no keyboard on
+it, pipe the line in:
+
+```sh
+(sleep 2; echo 'ears/sudden {"peak_db": -20, "floor_db": -60}'; sleep 5) | ~/lampos-venv/bin/lamp app run loud-app
+```
+
+It prints `loud: nod`. `lamp app push loud-app` runs it on your lamp: [can I ship it?](ship.md)

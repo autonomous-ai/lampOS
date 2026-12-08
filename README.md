@@ -14,8 +14,12 @@ and make it move, light up, talk and think.
 
 ## Set up (5 minutes)
 
-**Cloning this repository?** Not with a plain `git clone` (about 760 MB):
-[these two lines](#cloning-this-repository) take about 40 MB.
+**Cloning this repository?** Use these two lines, not a plain `git clone`: about 60 MB, not 760.
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
+```
 
 > **No lamp?** Three steps:
 > 1. Run the one command below without the lamp's name (end it at `| sh`). It installs the kit, says
@@ -26,8 +30,9 @@ and make it move, light up, talk and think.
 >
 > To watch it, run `lm mirror` in the first terminal: its page opens in your browser. Is `lm sim` on
 > another computer you reach over `ssh`? From yours, run
-> `ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port `lm sim` printed, both times) and open
-> <http://127.0.0.1:8765/>. (With `ControlMaster`, the forward stays in the shared connection:
+> `ssh -L 8765:127.0.0.1:8765 you@that-computer` and open <http://127.0.0.1:8765/>. The last number
+> is the port `lm sim` printed (not always 8765); the first is any free port on your computer, and
+> the one you open. (With `ControlMaster`, the forward stays in the shared connection:
 > `ssh -O cancel -L 8765:127.0.0.1:8765 you@that-computer` closes it.)
 >
 > **All over `ssh`, or no second terminal?** In a [clone](#cloning-this-repository):
@@ -56,13 +61,10 @@ and one `npm install`.
 kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
 [Versions](lampOS/dev/CHANGELOG.md).
 
-Or from a clone, which installs the clone's kit, not the last release. Use these lines: they fetch
-about 40 MB, a plain `git clone` about 760 MB. (These pages' `lampOS/…` paths start in the folder
-`git clone` made.)
+Or from a clone (the two lines above), which installs the clone's kit, not the last release. (These
+pages' `lampOS/…` paths start in the folder `git clone` made.)
 
 ```sh
-git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
 sh lampOS/dev/start.sh lamp-1a2b
 ```
 
@@ -217,7 +219,8 @@ sleep 2
 lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'   # a clap
 ```
 
-The simulator writes the dance into the file the first line named, and `lm mirror` shows it in 3D.
+The simulator writes the dance into its log (`tail ~/.local/state/lampos-kit/sim.log`), and
+`lm mirror` shows it in 3D.
 `kill %1` ends the program, `lm sim stop` the simulator. On your lamp: set `LAMP` to its name, run
 the program, and clap.
 
@@ -328,12 +331,15 @@ To your own lamp, yes; to the Skills Store, not as an outside developer yet.
 
 ## Cloning this repository
 
-Take only the developer folders (about 40 MB, no Git LFS needed; a plain `git clone` is about 760 MB):
+Take only the developer folders and the pages they link to (about 60 MB, no Git LFS needed; a plain
+`git clone` is about 760 MB):
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
 ```
+
+(`lampOS/docs/vi` brings the OS's own pages in `lampOS/docs/` with it, without their large records.)
 
 A full clone fails to check out where git's settings require Git LFS and `git-lfs` is not installed:
 `git status` then shows every file as deleted. Install `git-lfs`, or clone as above.
