@@ -755,6 +755,48 @@ def _mark(request: Any) -> str:
     return f"{mark:016x}"
 
 
+# A lamp answers body/mood and body/gaze {"sent": true} whatever they hold, and its body then drops
+# what it cannot read. The simulated lamp refuses that instead, so a mistake shows (devx round 3).
+_IGNORED = "a lamp would take this and do nothing: "
+_MOODS = ("resting", "listening", "thinking", "speaking", "reading")
+_MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp-body.rs, moves.rs)
+    "gesture": ("gesture", "source", "priority", "replace", "lively"),
+    "move": ("move", "source", "priority", "replace", "queue", "lively"),
+    "mood": ("mood", "level", "toward"),
+    "quiet": ("quiet",),
+}
+
+
+def _mood_wrong(request: Any) -> str | None:
+    """Why lamp-body would not read this body/mood request; None when it would."""
+    form = next((form for form in _MOOD_FORMS if isinstance(request, dict) and form in request), None)
+    if form is None:
+        return "body/mood takes a gesture, a mood with its level, or a move"
+    extra = sorted(set(request) - set(_MOOD_FORMS[form]))
+    if extra:
+        return f"a {form} has no {', '.join(extra)}"
+    if form == "gesture" and not isinstance(request["gesture"], str):
+        return "gesture is a name, such as nod"
+    if form == "quiet" and not isinstance(request["quiet"], bool):
+        return "quiet is true or false"
+    if form == "mood":
+        level, toward = request.get("level"), request.get("toward")
+        if request["mood"] not in _MOODS:
+            return f"mood is one of {', '.join(_MOODS)}"
+        if type(level) is not int or not 0 <= level <= 255:
+            return "a mood needs level, 0 to 255"
+        if toward is not None and type(toward) not in (int, float):
+            return "toward is a number"
+    if request.get("source") is not None and not isinstance(request["source"], str):
+        return "source is a string"
+    if request.get("priority") not in (None, "idle", "skill", "conversation", "safety", "person"):
+        return "priority is one of idle, skill, conversation, safety, person"
+    for flag in ("replace", "queue", "lively"):
+        if flag in request and not isinstance(request[flag], bool):
+            return f"{flag} is true or false"
+    return None
+
+
 class FakeBody:
     """The body behind the bridge's body/mood (lampOS crates/body; DESIGN: "returns {"sent":true}
     (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
@@ -890,6 +932,9 @@ class FakeBody:
     def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.bridge.record:
             self.asked.append(request)
+        wrong = _mood_wrong(request)
+        if wrong:
+            raise ValueError(f"{_IGNORED}{wrong}")
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
