@@ -39,6 +39,9 @@ lm hello
 It looks along the network this computer is on (its own subnet, a /22 at most) for a lamp's bridge on
 port 8765. With several lamps there, none moves: it lists them, and you name yours, `lm hello lamp-1a2b`.
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
+With no lamp, `start.sh --virtual` runs a virtual one in Docker and nods that: its image downloads
+while the kit installs, it listens on this computer only and holds no key. It prints the page to see
+it on and the command that stops it (`docker rm -f lampos-virtual`).
 
 ## `find` · Find your lamp
 
