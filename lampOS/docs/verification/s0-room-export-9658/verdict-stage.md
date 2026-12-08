@@ -1,0 +1,14 @@
+# Split the reply at its answered verdict
+
+The existing room ledger verifies which native turn-publisher boot, verdict sequence and request belong to each answered play. The bus header on that exact verdict also holds the publisher’s monotonic timestamp. The reader also checks the native played window using its measured lamp-to-Mac offset, the following play’s start and the 25-second reporting limit. It places that timestamp between the recorded turn-end decision and the first answer packet. A separately observed keyed output phrase splits the interval further when its clock agrees with the same reply. A later verdict is reported in its actual order. The timestamp denotes publication of the answered decision. Final STT, HTTP dispatch, the first model token and the first audible word each require their own evidence.
+
+The second route publishes its answered verdict from the admission decision. Its worker callback reads the monotonic clock and passes it through the bus publisher. The provider marks its first chat stage on the first event of round one. An output transcript can arrive after further streaming, a tool round, queueing, or the existing pause guard. Localizing elapsed time to one side of the verdict does not identify which of these ran. [Admission and chat stages](../../../crates/voice/src/second_provider.rs) · [Publisher callback](../../../crates/voice/src/second_provider/worker.rs) · [Bus timestamp](../../../crates/voice/src/bus_out.rs)
+
+Use the retained s0 bus files on the holder, the joined ledger from the 5236b310 room export, and the first-output-phrase report that was generated from that ledger. The optional exchange input supplies the number of tool calls listed for the entire request. Its publisher can differ from the verdict publisher. The reader requires a unique request in both files, matching route offsets and an exchange timestamp at or after the verdict. The producer caps this list at 16. Even a nonzero count does not place a call inside the timed interval. The result emits no tool names, request text or audio. An unresolved count stays separate from zero.
+
+```sh
+python3.12 -I verdict_stage.py KIT_DIR/s0/bus/voice_turn.jsonl JOINED.json OUTPUT_PHRASE.json --plays KIT_DIR/plays-s0.tsv --exchange KIT_DIR/s0/bus/voice_exchange.jsonl > s0-verdict-stage.json
+python3.12 -I test_verdict_stage.py
+```
+
+The output keeps one row per answered ledger identity. Its two input digests identify the exact joined and phrase reports. The synthetic controls exercise records from two independent topic publishers, restarts, duplicate requests, conflicting phrase clocks, absent events, a later verdict, and invalid or unbound tool counts. On the archived ten-play native fixture the verdict timestamp equals the packet timestamp for all ten plays. All ten retained the exact 900 ms decision-to-verdict interval and zero listed calls. The fixture uses no field audio.
