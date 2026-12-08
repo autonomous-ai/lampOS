@@ -84,11 +84,14 @@ export function paired(order, plays, room, facts = { rows: [] }) {
             : v.reason;
     const armVerified = p?.arm === r.arm;
     let ms = null,
+      acoustic_basis = null,
       direct = false,
       fact = 'unresolved';
     if (outcome === 'measured') {
       assert.equal(typeof v.direct, 'boolean');
       assert(Number.isSafeInteger(v.room_first_answer_us) && Number.isSafeInteger(v.room_last_input_us));
+      acoustic_basis = v.acoustic_basis ?? 'full_window';
+      assert(['full_window', 'continuous_prefix', 'complete_answer_prefix'].includes(acoustic_basis));
       ms = (v.room_first_answer_us - v.room_last_input_us) / 1000;
       direct = Boolean(
         r.direct_rule &&
@@ -111,6 +114,7 @@ export function paired(order, plays, room, facts = { rows: [] }) {
       arm_verified: armVerified,
       answered_verdicts: replies.length,
       outcome,
+      acoustic_basis,
       ms,
       direct,
       fact,
@@ -135,6 +139,11 @@ export function paired(order, plays, room, facts = { rows: [] }) {
         arm_verified: rr.filter((r) => r.arm_verified).length,
         with_answered_verdict: rr.filter((r) => r.answered_verdicts).length,
         acoustic_ms: ranks(qualified.map((r) => r.ms)),
+        by_acoustic_basis: Object.fromEntries(
+          ['full_window', 'continuous_prefix', 'complete_answer_prefix'].map(
+            (basis) => [basis, qualified.filter((r) => r.acoustic_basis === basis).length],
+          ),
+        ),
         overlapping: qualified.filter((r) => r.ms < 0).length,
         within_1500: qualified.filter((r) => r.ms <= 1500).length,
         within_1495: qualified.filter((r) => r.ms <= 1495).length,

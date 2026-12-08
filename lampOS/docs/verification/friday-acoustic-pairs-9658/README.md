@@ -4,7 +4,7 @@ The frozen order contains the 37 question plays from the first 80 scheduled s0 p
 
 The reducer joins the exact executed clip and observed arm to each acoustic verdict. It reports p50 and p90 per arm, on the common clips, and for the paired saving (off minus on). The first group requires a word-attributed room interval. The second also requires receipt of the complete question and a verified direct opening. The third requires independent corroboration of the full emitted answer’s content. Each group reports its own coverage and counts within 1,495, 1,500 and 1,505 ms. Signed intervals are retained.
 
-Pass the frozen order, the attempt receipts, the pinned room exporter’s output and optionally the full-answer quality labels. A receipt contains `attempt` (global Friday play number), `clip`, and `arm` from the actual execution. Use a null arm if the setting was unverified. List every played attempt, including a play which drew no answered verdict. For multiple recording blocks, normalize locally to the same global play numbers, deduplicate outside-window verdicts by boot and sequence, and verify the actual ledger against the sealed kit before scoring. The reducer expects one reconciled Friday ledger. An incomplete or mixed arm is visible in coverage. Multiple verdicts on one play have no paired timing.
+Pass the frozen order, the attempt receipts, the pinned room exporter’s output and optionally the full-answer quality labels. A receipt contains `attempt` (global Friday play number), `clip`, and `arm` from the actual execution. Use a null arm if the setting was unverified. List every played attempt, including a play which drew no answered verdict. For separately numbered recordings, use the block comparison below. The single-recording command takes one reconciled Friday ledger. An incomplete or mixed arm is visible in coverage. Multiple verdicts on one play have no paired timing.
 
 Optional content rows use the same play, request and verdict sequence as one strict acoustic verdict and carry one of the labels expected, contradicted or unresolved. Timing and a recognized first word alone cannot confirm the rest of the answer. Without content evidence the third group has zero observations. Changes outside the checked forms need separate quality review.
 
@@ -14,3 +14,19 @@ node --test paired.test.mjs
 ```
 
 The fixture contains five pairs of synthesized room tracks. The candidate tracks removed exactly 200 ms of silence from between the same question and reply. Both arms went through the pinned room exporter, its two-pass local decoder and the emitted-answer check. All five pairs measured a 200 ms saving. Three pairs corroborated the full answer, while the other two had a wrong weekday or unit in both arms. These are apparatus controls. Friday's build, acoustic result and coverage remain open.
+
+## Compare separate recordings
+
+For each recording, run the pinned room exporter locally on its original kit and retain its JSON. The receipt builder joins the native play ledger to the frozen order by block, planned arm and clip. It cross-checks the room verdicts against the actual turn publisher, sequence, request and local play. Give it the observed arm from the execution record, or `unknown` if the setting was unverified. A different or unknown arm remains visible in coverage. The optional last argument supplies an independently produced full-answer quality export.
+
+```sh
+python3.12 -I make-block-receipt.py SCORER_DIR friday-order.json 1 off off BLOCK_KIT ROOM.json FACTS.json > block-1-off.json
+node paired-blocks.mjs friday-order.json blocks.json > result.json
+node --test paired.test.mjs paired-blocks.test.mjs
+```
+
+`blocks.json` contains the names of receipts from executed recordings, for example `["block-1-off.json", "block-1-on.json"]`. The command verifies each file digest stored in the receipt. It maps local play numbers to global Friday attempts and keeps the full 74-attempt denominator even if the slot ends early. Two copies of an outside-window verdict count once. An in-window attribution from another recording takes precedence. An attempt or an attributed verdict reused across recordings stops the comparison. If two publisher boots reuse a local play, request and verdict sequence, a quality row without a boot stays unresolved and is counted in `ambiguous_quality_rows`.
+
+Each measured attempt names its acoustic basis. Each arm reports how many qualifying intervals came from the full window, a continuous prefix or a complete-answer prefix. Played attempts without an answer and quality exclusions remain in the ledger.
+
+The ten-track fixture was exported again as two local recordings, each numbered 1–5. Each ran against the original five clip references in the same order. The turn bus spanned both recordings, so each exporter listed five in-window and five outside-window verdicts. Reconciliation recovered the original five timed pairs, three full-answer quality pairs and 200 ms p50/p90 paired saving. Swapping room exports between arms failed the native verdict check. Replacing an export after making its receipt failed the digest check.
