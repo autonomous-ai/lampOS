@@ -212,24 +212,48 @@ mod tests {
         );
     }
 
+    /// The sequence of the next block this reader is given, if one comes within `wait`.
+    fn heard(ears: &mut lamp_bus::Subscriber, wait: Duration) -> Option<u64> {
+        let message = ears.recv(wait).unwrap()?;
+        Some(Audio::split(&message.payload).unwrap().0.sequence)
+    }
+
     #[test]
     fn a_reader_that_subscribes_after_the_start_has_a_block_within_80_ms() {
         let dir = crate::test_root().join(format!("lsm-mic-late-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bus = Bus::new(dir.join("bus")).unwrap();
+        let subscribe = |name: &str| {
+            bus.subscribe_typed(Audio::TOPICS[0], name, Audio::TYPE)
+                .unwrap()
+        };
+        // A reader from before the start says where the stream is. The 80 ms are counted in its blocks, four of them,
+        // not on the wall clock: a busy host that holds the stream's clock up holds up both readers alike (a macOS
+        // runner gave the first block after 83 and 89 ms).
+        let mut from_the_start = subscribe("early_ears");
         let _feed = start(&bus).unwrap();
         // The real voice's capture worker subscribes some time after the lamp is up, and is judged on its first block.
-        thread::sleep(Duration::from_millis(300));
-        let mut late = bus
-            .subscribe_typed(Audio::TOPICS[0], "late_ears", Audio::TYPE)
-            .unwrap();
-        let subscribed = Instant::now();
-        let got = late.recv(Duration::from_millis(80)).unwrap();
-        assert!(
-            got.is_some(),
-            "no block within 80 ms of subscribing ({:?})",
-            subscribed.elapsed()
-        );
+        // Three of them, the next ones just after the last was found: a publisher that looked only every 200 ms has then
+        // just looked, and keeps them waiting nearly all of it.
+        for (n, after_ms) in [300, 10, 10].into_iter().enumerate() {
+            let mut now = heard(&mut from_the_start, Duration::from_secs(5)).unwrap();
+            let waited = Instant::now();
+            while waited.elapsed() < Duration::from_millis(after_ms) {
+                now = heard(&mut from_the_start, Duration::from_millis(20)).unwrap_or(now);
+            }
+            let mut late = subscribe(&format!("late_ears_{n}"));
+            // Everything published up to here is waiting for the early reader.
+            while let Some(sequence) = heard(&mut from_the_start, Duration::from_millis(1)) {
+                now = sequence;
+            }
+            let first =
+                heard(&mut late, Duration::from_secs(5)).expect("a block for a late reader");
+            assert!(
+                first <= now + 4,
+                "the late reader's first block is {first}; the stream was at {now} when it subscribed"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
