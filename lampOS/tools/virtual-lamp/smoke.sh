@@ -49,6 +49,7 @@ count=$(printf '%s\n' "$topics" | grep -c .)
 lm echo light/state --once --timeout 20 >/dev/null || fail "lm echo light/state: no message"
 same=$(lm call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "lm call lamp/socket on a lamp's own path: $same"
 if out=$(lm fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
+if out=$(lm slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(lm call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
 case "$out" in *'relay key'*) ;; *) fail "the deploy refusal does not say why: $out";; esac
 echo "smoke: lm works with no pairing: $count topics, light/state, a /run socket; deploying a program is refused, saying why (this lamp has a dummy key)"
@@ -88,6 +89,14 @@ with lamp.connect(timeout=5):
     print(lamp.think_fast("Reply with the single word Hello.", system="Answer in plain text.", timeout=10))' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "think_fast on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think fast is a stand-in here' || fail "the start did not say think fast is a stand-in"
 echo "smoke: with no key think fast answers the stand-in's line, and the start says so"
+# Think slow too: the bridge's own states from the stand-in's task, its one answer (tutorial 07's command and tutorial 09's call), and the target.
+out=$(lm slow --timeout 30 "Check tomorrow's weather." 2>&1) && [ "$(printf '%s\n' "$out" | tr '\n' ' ')" = "queued starting working Sunny tomorrow, 24 C. " ] || fail "lm slow on a keyless lamp: $out"
+out=$(LAMP="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import lamp
+with lamp.connect(timeout=5):
+    print(lamp.think_slow("Reply with one sentence about a short desk break.", timeout=30))' 2>/dev/null) && [ "$out" = "Sunny tomorrow, 24 C." ] || fail "think_slow on a keyless lamp: $out"
+out=$(lm call tasks/call '{"op":"targets"}' --json 2>&1) && case "$out" in *stand-in*) ;; *) false;; esac || fail "tasks/call targets on a keyless lamp: $out"
+docker logs "$NAME" 2>&1 | grep -q 'think slow is a stand-in here' || fail "the start did not say think slow is a stand-in"
+echo "smoke: with no key think slow answers the stand-in's line, its states first, and the start says so"
 # The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
 # (`lamp-sim keys` with no subcommand prints the usage, or since the relay keys the keys file's place; either one means it got to lamp-sim.)
 keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true

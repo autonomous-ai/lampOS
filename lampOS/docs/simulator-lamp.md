@@ -225,7 +225,11 @@ code you would run in it). With a key the start says run steps are off and why. 
 (`do.task`) from a skill don't run here ([tasks.md](tasks.md), "No fence in the virtual lamp").
 
 Think fast (`lm fast`, `lamp.think_fast`) on a lamp with no key is a stand-in, said at start: no model is asked, and every prompt gets
-the one line `Time for a short walk.` (`lm sim`'s), on the socket a real lamp serves it on. Think slow has no stand-in.
+the one line `Time for a short walk.` (`lm sim`'s), on the socket a real lamp serves it on.
+
+Think slow (`lm slow`, `lamp.think_slow`) is a stand-in there too: no agent runs and nothing is said. The stand-in answers the task sockets
+the kit's bridge asks, so the bridge's own `think/slow/events` go queued, starting, working and, after 3 s, finished with
+`Sunny tomorrow, 24 C.`; `tasks/call` `targets` names the engine `stand-in`.
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's

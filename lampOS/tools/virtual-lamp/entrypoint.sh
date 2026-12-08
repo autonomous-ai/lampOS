@@ -205,10 +205,11 @@ if [ "$runsteps" = yes ]; then
     --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
   AGENTPIDS+=($!)
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
-  # No key, no chat model: think/fast's own socket (the kit's `lm fast` and `lamp.think_fast` look there) answers one fixed line.
-  node /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs /run/lampos-tasks/think.sock >> "$PRIV/think-standin.log" 2>&1 &
+  # No key, no chat model and no agent: think fast and think slow answer one fixed line each, on the sockets the kit's bridge asks.
+  node /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs /run/lampos-tasks/think.sock /run/lampos-tasks >> "$PRIV/think-standin.log" 2>&1 &
   KITPIDS+=($!)
   echo "lamp-container: think fast is a stand-in here: no model is asked, every prompt gets one fixed line (no relay key)" >&2
+  echo "lamp-container: think slow is a stand-in here: no agent runs, every task is answered with one fixed line after 3 s (no relay key)" >&2
 fi
 # lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
@@ -235,7 +236,8 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"
   ln -sfn "$dir/sight.jpg" "$KIT/lampos-eyes/sight.jpg"
   # tasks/call, with the agent (lamp-tasks serves it); think/fast is bound by lamp-tasks itself in the same folder.
-  [ ! -w /run/lampos-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/lampos-tasks/request.sock
+  # With no key the think stand-in owns request.sock there.
+  [ "$runsteps" = yes ] || [ ! -w /run/lampos-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/lampos-tasks/request.sock
   node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
   KITPIDS+=($!)
   # A program of yours on the lamp (apps/deploy) runs as this container's one user, with no sandbox, and the door asks no pairing: ON only while the lamp holds
