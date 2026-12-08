@@ -14,7 +14,9 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 | You want | First published kit |
 |---|---|
+| `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | not released yet (0.1.60) |
 | `lm echo --count`; `lm login` with no one to type | not released yet (0.1.60) |
+| `lm ros2` (the lamp in ROS 2) | not released yet (0.1.59) |
 | `lm mcp` (the lamp as tools for an agent) | not released yet (0.1.58) |
 | `lm app`, `lm login`, `lm logout` | 0.1.56 |
 | `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
@@ -28,6 +30,14 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 - `lm echo --count N` ends after N messages.
 - `lm login` with no one to type the email or the code says what to give, with no traceback.
 - A move or call that cannot be read says what it takes, and the body's refusals of a move are in degrees by joint.
+- `lm sim --background` and `lm sim stop`, on a fixed port.
+- `lm sim` writes what the lamp does, takes `light/command`, is at rest for `lm doctor`, and refuses a
+  `body/mood` or `body/gaze` the body would drop.
+- `lm app check` of a folder names `app.json`, not `lamp-skill.json`.
+
+## 0.1.59 · not released yet
+
+- `lm ros2`: the lamp's topics and services in ROS 2, on this computer only unless `--lan`.
 
 ## 0.1.58 · not released yet
 
