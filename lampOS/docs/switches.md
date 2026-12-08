@@ -37,7 +37,9 @@ on or removed.
 - **Counted as:** `on`, `now`, `until`, `off` or `setting`, for the counts
   (see "The count").
 - Paths, sockets and test hooks (`LAMP_*_SOCKET`, `LAMP_*_DIR`, `LAMP_*_FILE`,
-  `LAMP_*_TEST_*`, `LAMP_BRIDGE_APPS`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
+  `LAMP_*_TEST_*`, `LAMP_BRIDGE_APPS`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`,
+  `LAMP_MEMORY_SEMANTIC_MODEL`, `LAMP_MEMORY_SEMANTIC_MODEL_SHA256`,
+  `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`) and tuning numbers
   (speeds, poses, reaches) are left out: they configure, they don't turn a
   behaviour on.
 
