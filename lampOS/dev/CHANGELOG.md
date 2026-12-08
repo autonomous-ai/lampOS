@@ -14,6 +14,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 | You want | First published kit |
 |---|---|
+| `lm sim` writes what the lamp does | not released yet (0.1.62) |
 | `lm sim --background` and `lm sim stop` | not released yet (0.1.61) |
 | `lm echo --count`; `lm login` with no one to type | not released yet (0.1.60) |
 | `lm ros2` (the lamp in ROS 2) | not released yet (0.1.59) |
@@ -24,6 +25,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `lm echo --seconds`, `lm mirror` on `lm sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.62 · not released yet
+
+- `lm sim` writes what the lamp does, and refuses a `body/mood` or `body/gaze` the body would drop.
 
 ## 0.1.61 · not released yet
 

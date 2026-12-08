@@ -472,7 +472,7 @@ def test_call_on_body_mood_says_whether_the_gesture_played(capsys, bridge, at):
     code, out, _ = lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--json", "--lamp", at)
     assert (code, [json.loads(line) for line in out.splitlines()]) == (0, [{"sent": True}, {"name": "nod", "state": "over"}])
     # A mood has no gesture to wait for; --no-wait sends a gesture without waiting.
-    assert lm(capsys, "call", "body/mood", '{"mood": "calm", "level": 0.5}', "--lamp", at) == (0, "sent: true\n", "")
+    assert lm(capsys, "call", "body/mood", '{"mood": "listening", "level": 3}', "--lamp", at) == (0, "sent: true\n", "")
     body.silent = True
     assert lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--no-wait", "--lamp", at) == (0, "sent: true\n", "")
 

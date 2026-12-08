@@ -948,7 +948,7 @@ def _sim(args: argparse.Namespace) -> int:
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
     if args.what == "stop" or args.background:
         return _sim_background(args)
-    from . import sim_services, testing  # websockets' server: only here
+    from . import sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -993,7 +993,9 @@ def _sim(args: argparse.Namespace) -> int:
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks. Ctrl-C ends it" + taken, file=sys.stderr, flush=True)
+                  + "; nothing moves or speaks: what it would do is written here. Ctrl-C ends it" + taken,
+                  file=sys.stderr, flush=True)
+        sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
             time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
     except KeyboardInterrupt:  # how it ends
