@@ -108,7 +108,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "slow":
             next_step = "check lm echo tasks/status --once before submitting another task"
         elif args.command == "echo":
-            return _fail(INTERRUPTED, "interrupted before a message arrived; run the command again to wait", as_json)
+            wanted = "a message arrived" if args.count is None else f"all {args.count} messages arrived"
+            return _fail(INTERRUPTED, f"interrupted before {wanted}; run the command again to wait", as_json)
         else:
             next_step = "check the lamp's state before trying again"
         return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp; "
@@ -137,10 +138,10 @@ def _lamp_argument(sub: argparse.ArgumentParser) -> None:
 
 def _streams(args: argparse.Namespace) -> bool:
     """Whether the command is a stream, which Ctrl-C ends as it should: echo, hz, logs -f. Not
-    echo --once, which waits for one message: stopped before it came, it didn't finish (130; the
-    RC1 developer's run: it exited 0)."""
+    echo --once or --count, which wait for their messages: stopped before they came, it didn't
+    finish (130; the RC1 developer's run: it exited 0)."""
     if args.command == "echo":
-        return not args.once
+        return not args.once and args.count is None
     return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
@@ -232,7 +233,9 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     only.add_argument("--services", action="store_true", help="the services alone")
     echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
     echo.add_argument("topic")
-    echo.add_argument("--once", action="store_true", help="print one message, then end")
+    ends_after = echo.add_mutually_exclusive_group()
+    ends_after.add_argument("--once", action="store_true", help="print one message, then end")
+    ends_after.add_argument("--count", type=_count, default=None, metavar="N", help="print N messages, then end")
     echo.add_argument("--seconds", type=_seconds, default=None, help="end after this long")
     echo.add_argument(
         "--timeout", type=_seconds, default=None,
@@ -1103,8 +1106,10 @@ def _echo(args: argparse.Namespace) -> int:
     until = time.monotonic() + timeout if args.once and timeout is not None else None
     ends = None if args.seconds is None else time.monotonic() + args.seconds  # --seconds: a clean end
     runs: list[int] = []
+    left_to_print = 1 if args.once else args.count  # None: no end of its own
 
     def echo(lamp: client.Lamp) -> int:
+        nonlocal left_to_print
         # After a reconnect, --once's one wait goes on from where it was.
         wait = timeout if until is None or not runs else max(0.01, until - time.monotonic())
         runs.append(1)
@@ -1116,8 +1121,10 @@ def _echo(args: argparse.Namespace) -> int:
                 else:
                     print(_readable(message))
                     print("---", flush=True)
-                if args.once:
-                    break
+                if left_to_print is not None:  # counted through a reconnect too
+                    left_to_print -= 1
+                    if left_to_print == 0:
+                        break
         return OK
 
     bound = min((each for each in (until, ends) if each is not None), default=None)
@@ -1585,6 +1592,13 @@ def _seconds(text: str) -> float:
     if not math.isfinite(value) or value <= 0:
         raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds above 0")
     return value
+
+
+def _count(text: str) -> int:
+    """argparse's type for a number of messages: a whole number above 0 (exit 2 otherwise)."""
+    if not text.isdecimal() or int(text) == 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of messages above 0")
+    return int(text)
 
 
 # The longest an agent's words (untrusted) are printed: past it, cut with "...".

@@ -30,22 +30,22 @@ def main(address=None, minutes=50):
                         continue
                     body = lamp.call("body/mood", {"gesture": "nod", "source": "skill:kit-demo",
                                                  "priority": "skill", "lively": False}, timeout=3)
-                    print("body/mood:", body)  # sent means dispatch, not motion completion.
+                    print("body/mood:", body, flush=True)  # sent means dispatch, not motion completion.
                     if not isinstance(body, dict) or body.get("sent") is not True or body.get("error"):
                         raise RuntimeError(f"Nod was not sent: {body!r}")
                     fresh = next(messages, None)  # Recheck after the possibly slow nod reply.
                     if (messages.dropped != dropped or time.monotonic() - previous >= 3
                             or not isinstance(fresh, dict) or fresh.get("someone") is not True):
-                        print("Presence changed or became unknown; no speech submitted.")
+                        print("Presence changed or became unknown; no speech submitted.", flush=True)
                         return
                     reply = lamp.call("voice/say", {"skill": "kit-demo", "text": "How about a quick stretch?",
                                       "exact": True, "quiet": True, "expires_in_ms": 20000}, timeout=30)
-                    print("voice/say:", reply)
+                    print("voice/say:", reply, flush=True)
                     if not isinstance(reply, dict) or reply.get("outcome") != "spoken" or reply.get("error"):
                         raise RuntimeError(f"Stretch invitation was not spoken: {reply!r}")
                     return reply  # One nudge per explicit run; no independent repeating policy.
     except (TimeoutError, KeyboardInterrupt):
-        print("Stopped; missing presence is unknown. Any submitted remote speech may continue.")
+        print("Stopped; missing presence is unknown. Any submitted remote speech may continue.", flush=True)
 
 
 if __name__ == "__main__":
