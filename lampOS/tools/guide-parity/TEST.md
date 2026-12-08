@@ -44,6 +44,10 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 
 ## The start of each row
 
+A real lamp that someone asked by voice to sit lower (`body/stand_asked`, share under 100) plays every
+move low and a move cannot raise it. `run.py` records nothing then and says why; it is the choice of
+the lamp's person, who ends it by saying "back to normal".
+
 `run.py` sets the light to warm and stands the lamp at its home pose before every program, on both
 lamps: so recording a real lamp moves it before every row too. Start the container with `--camera=always`: without it its camera opens only for a paired
 computer's camera mark, which the developer kit's door does not set, and `py07` gets no picture.
