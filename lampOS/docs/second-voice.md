@@ -8295,10 +8295,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   chat refuses, puts the look back as parked before the line's end is told
   (`TurnComplete`), so it goes on as `LAMP_LOOK_OUTLASTS_WORDLESS` alone
   would. The look a line carries is held where a mute or a privacy close
-  (`privacy`), the line stopped or retired, or its task gone reach it
-  (`Shared::look_carrying`): each lets it go, its asking exchange kept as
-  it stands, and nothing puts it back as parked after, so no later look
-  turn takes it. When the coordinator drops a look it told held with a
+  (`privacy`), the line stopped, a newer line, or its task gone reach it
+  (`Shared::look_carrying`). A mute, a privacy close, a stop or its task
+  gone lets it go, its asking exchange kept as it stands, and nothing puts
+  it back as parked after, so no later look turn takes it. A newer line
+  that cuts the line before it answers the look puts it back as parked, as
+  it was: the coordinator still holds it, and sends it on once that line too
+  ends with nothing played, its look turn taking the whole ask. A stop line
+  tells the look ended (`LookCarried`) as soon as it takes it, so a line
+  that cuts the stop never lets the look go on after it. When the coordinator drops a look it told held with a
   line before that line answered it (the lines that parked it did not end
   in time, one of them played, a newer look, a push), it tells the route
   (`LookLetGo`, `look_let_go_told`), which carries it no more and lets go

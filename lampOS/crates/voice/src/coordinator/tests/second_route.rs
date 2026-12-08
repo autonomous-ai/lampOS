@@ -8761,6 +8761,24 @@ fn parked_look_with(
     run
 }
 
+/// The `look_of` of each look's turn the route was sent (`Written` with a
+/// picture), in order.
+fn look_ofs(run: &Run) -> Vec<Option<u64>> {
+    run.seen
+        .live
+        .iter()
+        .chain(run.seen.second.iter())
+        .filter_map(|input| match input {
+            ProviderInput::Written {
+                look: true,
+                look_of,
+                ..
+            } => Some(*look_of),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The look's drops, as (turn, by, why).
 fn looks_dropped(run: &Run) -> Vec<(Value, Value, Value)> {
     run.events("look_dropped")
@@ -8788,6 +8806,10 @@ fn a_look_parked_by_a_wordless_line_goes_on_after_it() {
     assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
     assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
     assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
+    // The resumed look's turn names the look it goes on (`look_of`): the
+    // route takes only that look's parked ask for it (the independent
+    // review's P3 on #9756).
+    assert_eq!(look_ofs(&run), [Some(1)], "{}", run.summary());
 
     // A line that plays an answer drops the parked look.
     let played = parked_look(true, Live::Answer(12), None);

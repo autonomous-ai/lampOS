@@ -64,3 +64,25 @@ trên 32 ms mới nhất, giữ 3.2 s trong bộ nhớ, không gửi đi, không
 xóa khi quyền riêng tư thay đổi hoặc âm của micrô bị ngắt quãng.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`)
+
+Cả hai tắt trừ khi đặt đúng `on`; không có trong unit sản phẩm nào; chỉ dùng
+trên tuyến thứ hai.
+
+- `LAMP_LOOK_OUTLASTS_WORDLESS`: khi đèn đã nói "Let me look." mà một tiếng ồn
+  trong phòng bắt đầu trước khi nó nhìn, cái nhìn được giữ lại (parked) thay vì
+  bị bỏ. Nếu các câu chen vào kết thúc mà không phát gì, cái nhìn tiếp tục
+  (`look_resumed`); một câu có phát câu trả lời, hay các câu kéo dài quá 15 s
+  (`sight::PARKED_LOOK_WAITS`), thì bỏ nó. Lượt nhìn ghi rõ cái nhìn mà nó tiếp
+  tục (`look_of` của `ProviderInput::Written`, chỉ đặt khi bật công tắc này),
+  và tuyến thứ hai chỉ lấy đúng yêu cầu nhìn đã giữ của cái nhìn đó, không bao
+  giờ của cái nhìn khác. Yêu cầu đã giữ bị bỏ sau 35 s (`PARKED_ASK_KEPT`).
+- `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
+  cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
+  điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
+  nhớ. Một câu "dừng" không gửi ảnh và báo ngay là cái nhìn đã kết thúc
+  (`LookCarried`). Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ cái
+  nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu mới hơn
+  cắt ngang, thì đặt cái nhìn về trạng thái giữ như cũ. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md) và [second-voice.md](../second-voice.md).

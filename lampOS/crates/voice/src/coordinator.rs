@@ -14209,13 +14209,15 @@ fn conversation_with_gate_inner(
                             trace,
                             |state| rig.publish(state),
                         )?;
-                        // The look's turn names the look it goes on: the
-                        // second route takes only that look's parked ask
-                        // for it (the re-review's P3 on #9756).
-                        if let Some(ProviderInput::Written { look_of, .. }) = provider_queue
-                            .iter_mut()
-                            .rev()
-                            .find(|input| matches!(input, ProviderInput::Written { .. }))
+                        // The look's turn names the look it goes on, with
+                        // `LAMP_LOOK_OUTLASTS_WORDLESS`: the second route
+                        // takes only that look's parked ask for it (the
+                        // re-review's P3 on #9756).
+                        if look_outlasts
+                            && let Some(ProviderInput::Written { look_of, .. }) = provider_queue
+                                .iter_mut()
+                                .rev()
+                                .find(|input| matches!(input, ProviderInput::Written { .. }))
                         {
                             *look_of = Some(turn);
                         }

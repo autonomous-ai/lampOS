@@ -5099,6 +5099,31 @@ impl Shared {
         true
     }
 
+    /// The look a line carries, when `which` holds for it, put back as parked
+    /// (`why`), as it was before the line took it; let go instead, its
+    /// exchange kept as it stands, when another look has been parked since.
+    fn put_back_carried(&self, which: impl Fn(&CarriedLook) -> bool, why: &str) {
+        let back = self.look_parked.lock().is_ok_and(|mut parked| {
+            parked.is_none()
+                && self
+                    .look_carrying
+                    .lock()
+                    .ok()
+                    .and_then(|mut carrying| carrying.take_if(|carried| which(carried)))
+                    .map(|carried| {
+                        eprintln!(
+                            "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
+                            carried.line, carried.ask.request
+                        );
+                        *parked = Some((carried.ask, carried.since));
+                    })
+                    .is_some()
+        });
+        if !back {
+            self.let_go_carried(which, "another look was parked since");
+        }
+    }
+
     /// The look told held with the line `line` (`LookHeld`) that the line did
     /// not carry, let go with the route's parked ask of it (`why`): its note
     /// goes and its exchange no longer waits for it. Nothing when that line
@@ -10533,11 +10558,17 @@ impl Engine {
             *proof = None;
         }
         self.cut_short(self.retired_through);
-        // A look a retired line carried goes, never put back (the
-        // re-review's P2 on #9756).
-        self.shared.let_go_carried(
-            |carried| carried.line <= self.retired_through,
-            "its line was retired",
+        // A look a line carried that a newer line cut before it answered it
+        // goes back as parked, as it was: the coordinator still holds the
+        // parked look and sends it on once that line too ends with nothing
+        // played, as `LAMP_LOOK_OUTLASTS_WORDLESS` alone does (the
+        // independent review's P2 on #9756). A mute or a privacy close
+        // (`privacy`, read first) and a stop (`stop_through`) let it go
+        // before this.
+        let through = self.retired_through;
+        self.shared.put_back_carried(
+            |carried| carried.line <= through,
+            "a newer line began before its line answered it",
         );
         if self
             .turn
@@ -22146,6 +22177,16 @@ async fn answer(
     // A stop said over a parked look ends it even when its answer plays
     // nothing (a stop heeded).
     let carried_stop = stop_line && carrying.is_some();
+    // A stop said over a parked look ends it at once: the coordinator is
+    // told before anything else of the line (`LookCarried`), so a line that
+    // cuts in before its answer never lets the look go on after the stop
+    // (the independent review's P2 on #9756).
+    if carried_stop
+        && let Some(carrying) = carrying.as_ref()
+        && !carrying.ended().await
+    {
+        return;
+    }
     // Whether the line names the lamp, known without the model: the name
     // in its words, its name detector's note, or a wake by name before it
     // (#7346: after the first usage-limit line, only such a line hears it).
@@ -28018,19 +28059,24 @@ async fn answer(
         && !ran.load(Ordering::Relaxed)
         && !answered.load(Ordering::Relaxed)
         && !acted.load(Ordering::Relaxed);
-    if let Ok(mut declined) = shared.declined_in_place.lock()
-        && *declined == Some(request)
-    {
-        if in_its_place {
-            // Its answer played nothing: a carried look goes back as parked
-            // before the words in its place are answered (the re-review's P3
-            // on #9756), so the look goes on with its ask.
-            if let Some(carrying) = carrying.as_ref() {
-                carrying.put_back("its answer played nothing");
+    let answered_in_place = shared.declined_in_place.lock().is_ok_and(|mut declined| {
+        *declined == Some(request) && {
+            if !in_its_place {
+                *declined = None;
             }
-            return;
+            in_its_place
         }
-        *declined = None;
+    });
+    if answered_in_place {
+        // Its answer played nothing: a carried look goes back as parked
+        // before the words in its place are answered (the re-review's P3 on
+        // #9756), so the look goes on with its ask. Put back with the
+        // `declined_in_place` lock released, so no other lock is ever taken
+        // under it here.
+        if let Some(carrying) = carrying.as_ref() {
+            carrying.put_back("its answer played nothing");
+        }
+        return;
     }
     // Only asking the person to wait ("One moment."), or ending with a
     // promise to check ("Let me look."), with nothing called:
