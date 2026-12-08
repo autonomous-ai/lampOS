@@ -77,6 +77,11 @@ enum Live {
     Carried(u64),
     /// As `Carried`, but said of a request not in hand (this one's + 1000).
     CarriedOther(u64),
+    /// Alone: the line carried the look asked in turn `look` and is cut by
+    /// the next line before its answer: its `LookCarried` reaches the
+    /// coordinator only once that next line has begun (the race in the
+    /// independent re-review's P3 on #9756).
+    CarriedLate(u64),
 }
 
 /// How the Live route answers a turn the lamp wrote itself (a "Sorry?").
@@ -595,6 +600,8 @@ struct Peers {
     speech_offset: Option<u64>,
     /// Requests by Live Start order.
     live_requests: Vec<u64>,
+    /// A `Live::CarriedLate` line's tell, held for the next line's start.
+    late_carry: Option<(u64, u64)>,
     ended: BTreeSet<u64>,
     settled: usize,
     audio_sequence: u64,
@@ -1175,6 +1182,16 @@ impl Peers {
                         session,
                         waiting_for_barrier: false,
                     });
+                    // A cut line's carry, told only now, a newer line in hand.
+                    if let Some((of, look)) = self.late_carry.take() {
+                        self.peers[index]
+                            .queued
+                            .push_back(ProviderOutput::LookCarried {
+                                request: of,
+                                session: self.second_session,
+                                look,
+                            });
+                    }
                     if !live
                         && self.script.second_makes
                         && !std::mem::replace(&mut self.second_made, true)
@@ -1432,6 +1449,22 @@ impl Peers {
                             continue;
                         }
                         // Alone, a line that carried the parked look's
+                        // still and is cut before its answer: its tell waits
+                        // for the next line.
+                        let late = self
+                            .live_requests
+                            .iter()
+                            .position(|&r| r == request)
+                            .and_then(|p| self.script.live.get(p).copied())
+                            .and_then(|answer| match answer {
+                                Live::CarriedLate(look) if self.script.only => Some(look),
+                                _ => None,
+                            });
+                        if let Some(look) = late {
+                            self.late_carry = Some((request, look));
+                            continue;
+                        }
+                        // Alone, a line that carried the parked look's
                         // still and then plays nothing (a stop heeded).
                         let carried = self
                             .live_requests
@@ -1582,7 +1615,9 @@ impl Peers {
                             self.finish(index, request);
                         }
                         // Only the second route carries a look's still.
-                        Live::Carried(_) | Live::CarriedOther(_) => self.finish(index, request),
+                        Live::Carried(_) | Live::CarriedOther(_) | Live::CarriedLate(_) => {
+                            self.finish(index, request)
+                        }
                         Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
                             let queued = &mut self.peers[index].queued;
                             queued.push_back(ProviderOutput::LookAsked {
@@ -1996,6 +2031,7 @@ fn run(script: Script) -> Run {
         accepted: 0,
         speech_offset: None,
         live_requests: Vec::new(),
+        late_carry: None,
         ended: BTreeSet::new(),
         settled: 0,
         audio_sequence: 0,
@@ -9051,6 +9087,64 @@ fn a_dropped_look_is_never_told_to_a_line_no_longer_taking_input() {
     let untold = played.events("look_let_go_untold");
     assert_eq!(untold.len(), 1, "{}", played.summary());
     assert_eq!(untold[0]["turn"], 1, "{}", played.summary());
+}
+
+/// The independent re-review's P3 on #9756, the race: a line told the look
+/// held carries it (`LookCarried`), but room sound has begun a newer line,
+/// which has the hand, by the time that tell comes. The coordinator takes
+/// it from the told line all the same (`look_told_lines`), so the look ends
+/// there and never goes on after the newer line ends with nothing played,
+/// as it would if the tell were dropped for a line not in hand: the still
+/// sent after a "Stop", without its ask.
+#[test]
+fn a_carry_told_once_a_newer_line_has_the_hand_still_ends_the_look() {
+    let _one = super::pilot_faults::one_session();
+    TEST_LOOK_CARRIES.set(true);
+    let run = parked_look_with(true, Live::CarriedLate(1), None, |script| {
+        script.live.push(Live::Unclear);
+        script.speak_at = &[500];
+    });
+    TEST_LOOK_CARRIES.set(false);
+    run.assert_clean();
+    let carried = run.events("look_carried");
+    assert_eq!(carried.len(), 1, "{}", run.summary());
+    assert_eq!(carried[0]["turn"], 1, "{}", run.summary());
+    assert_eq!(carried[0]["in_hand"], false, "{}", run.summary());
+    assert!(
+        run.events("look_held_told")
+            .iter()
+            .any(|told| told["by_turn"] == carried[0]["by_turn"]),
+        "{}",
+        run.summary()
+    );
+    assert!(
+        run.events("look_carry_unheld").is_empty(),
+        "{}",
+        run.summary()
+    );
+    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
+    assert!(look_turns(&run).is_empty(), "{}", run.summary());
+    assert!(
+        run.events("look_full_still").len() <= 1,
+        "{}",
+        run.summary()
+    );
+}
+
+/// The independent re-review's P3 on #9756: a look's turn names the look it
+/// goes on (`look_of`) only with `LAMP_LOOK_OUTLASTS_WORDLESS`; off, the
+/// wire is as before. A look that goes with no line over it, either way.
+#[test]
+fn a_look_turn_names_its_look_only_with_the_switch() {
+    let _one = super::pilot_faults::one_session();
+    for (outlasts, expected) in [(false, None), (true, Some(1))] {
+        let run = parked_look_with(outlasts, Live::Unclear, None, |script| {
+            script.speak_again = None;
+        });
+        run.assert_clean();
+        assert_eq!(look_turns(&run).len(), 1, "{outlasts}\n{}", run.summary());
+        assert_eq!(look_ofs(&run), [expected], "{outlasts}\n{}", run.summary());
+    }
 }
 
 /// [`super::super::held_look`]: the look held as a line begins is told only

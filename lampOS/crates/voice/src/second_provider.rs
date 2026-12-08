@@ -2848,8 +2848,9 @@ struct Shared {
     /// The parked look a spoken line carries now ([`Carrying`]): out of
     /// [`Shared::look_parked`] until the line answers it, put back or let
     /// go. Here, not in the line's task, so a mute or privacy close, a stop,
-    /// a retire or the coordinator letting it go reach it too (the
-    /// re-review's P2 on #9756).
+    /// the coordinator letting it go (each lets it go) and a newer line
+    /// cutting its line (which puts it back, [`Shared::put_back_carried`])
+    /// reach it too (the reviews' P2s on #9756).
     look_carrying: Mutex<Option<CarriedLook>>,
     /// How many times [`Shared::look_note`] has been set: a note's mark.
     look_note_set: AtomicU64,
@@ -5071,9 +5072,10 @@ impl Shared {
     /// The look a line carries, when `which` holds for it, let go (`why`),
     /// never put back as parked: its note goes, and its asking exchange no
     /// longer waits for the look's words and is kept at once, as it stands
-    /// (Twelve's P2 on #8019). For a mute or privacy close, a stop, a
-    /// retire, the coordinator letting it go, or its line's task gone (the
-    /// re-review's P2 on #9756). True when one was let go.
+    /// (Twelve's P2 on #8019). For a mute or privacy close, a stop, the
+    /// coordinator letting it go, or its line's task gone (the re-review's
+    /// P2 on #9756); a newer line cutting its line puts it back instead
+    /// ([`Shared::put_back_carried`]). True when one was let go.
     fn let_go_carried(&self, which: impl Fn(&CarriedLook) -> bool, why: &str) -> bool {
         let Some(carried) = self
             .look_carrying
@@ -10579,8 +10581,11 @@ impl Engine {
             self.turn = None;
         }
         let retired = self.retired_through;
-        self.urgent
-            .retain(|event| output_request(event).is_none_or(|r| r > retired));
+        // A carried look's end stays, as [`Self::current_output`] keeps it.
+        self.urgent.retain(|event| {
+            matches!(event, ProviderOutput::LookCarried { .. })
+                || output_request(event).is_none_or(|r| r > retired)
+        });
     }
 
     /// Requests up to `through` were stopped, not cut by a newer line: the
@@ -10954,6 +10959,13 @@ impl Engine {
     }
 
     fn current_output(&self, event: &ProviderOutput) -> bool {
+        // A carried look's end (`LookCarried`) goes even for a line just
+        // retired: the route let the look go as it told it, and the
+        // coordinator must not send it on after (the independent re-review's
+        // P3 on #9756). It says nothing of the line but that.
+        if matches!(event, ProviderOutput::LookCarried { .. }) {
+            return true;
+        }
         output_request(event).is_none_or(|r| r > self.retired_through)
             && match event {
                 ProviderOutput::RequestedAudio {
@@ -17770,15 +17782,18 @@ struct CarriedLook {
 
 /// A parked look carried by a spoken line (`LAMP_LOOK_CARRIES_STILL`),
 /// held in [`Shared::look_carrying`] while the line's answer shows whether
-/// it answered it: at the answer's first audio, or at its end when the line
-/// was a stop ([`says_stop`]), the look ends there ([`Carrying::ended`]).
+/// it answered it: at the answer's first audio, or, for a stop
+/// ([`says_stop`]), as soon as the line takes it, the look ends there
+/// ([`Carrying::ended`]).
 /// When the answer plays nothing (a silent decline, a failure, a still the
 /// chat refused), it is put back as parked before the turn's end is told
 /// ([`Carrying::put_back`]), so the coordinator may still send it, as
 /// `LAMP_LOOK_OUTLASTS_WORDLESS` alone does (the review's P2 on #9756). A
-/// mute or privacy close, a stop, a retire or the coordinator letting it go
-/// take it out first ([`Shared::let_go_carried`]); its task gone or aborted
-/// lets it go on drop, never putting it back (the re-review's P2 on #9756).
+/// mute or privacy close, a stop or the coordinator letting it go take it
+/// out first and let it go ([`Shared::let_go_carried`]); a newer line
+/// cutting the line puts it back as parked ([`Shared::put_back_carried`]);
+/// its task gone or aborted with it still carried lets it go on drop, never
+/// putting it back (the reviews' P2s on #9756).
 struct Carrying<'a> {
     shared: &'a Shared,
     request: u64,
@@ -17856,8 +17871,9 @@ impl<'a> Carrying<'a> {
     /// The line did not answer it (`why`): put back as parked, as it was,
     /// unless another look has been parked since (then it is let go, its
     /// exchange kept as it stands). Nothing when it is no longer carried: a
-    /// mute or privacy close, a stop, a retire or the coordinator let it go
-    /// first ([`Shared::let_go_carried`]), and nothing puts it back then.
+    /// mute or privacy close, a stop or the coordinator let it go first
+    /// ([`Shared::let_go_carried`]), or a newer line put it back
+    /// ([`Shared::put_back_carried`]).
     fn put_back(&self, why: &str) {
         let back = self.shared.look_parked.lock().is_ok_and(|mut parked| {
             parked.is_none()
@@ -17892,9 +17908,9 @@ impl<'a> Carrying<'a> {
 }
 
 impl Drop for Carrying<'_> {
-    /// Its line's task ended before the look was answered or put back (the
-    /// engine gone, the line retired or stopped, its task aborted): let go,
-    /// never put back.
+    /// Its line's task ended with the look still carried, neither answered
+    /// nor put back (the engine gone, its task aborted): let go, never put
+    /// back. A stop or a newer line took it out before this.
     fn drop(&mut self) {
         self.shared.let_go_carried(
             |carried| carried.line == self.request,
@@ -27895,12 +27911,9 @@ async fn answer(
         wrote
     };
     let ended = tokio::try_join!(writing, saying);
-    // A stop said over a parked look, its answer silent: the look ends with
-    // it. Any other line that played nothing puts it back before its turn's
-    // end is told (below).
-    if carried_stop && let Some(carrying) = carrying.as_ref() {
-        let _ = carrying.ended().await;
-    }
+    // A stop said over a parked look ended it as the line took it (above);
+    // any other line that played nothing puts it back before its turn's end
+    // is told (below).
     // A request with a make refused for the person's own words for its
     // start (#8469): what the lamp said after it, for a lamp row to show
     // what the person heard.

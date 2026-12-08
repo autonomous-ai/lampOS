@@ -367,7 +367,13 @@ impl Gate {
     }
 
     /// Output of a request goes only to its owner while input is retained.
+    /// A carried look's end (`LookCarried`) goes for a line just retired too:
+    /// it says only that the look ended, so the coordinator never sends it
+    /// on after the line (the independent re-review's P3 on #9756).
     fn may_send(&self, now_us: u64, event: &ProviderOutput) -> io::Result<()> {
+        if matches!(event, ProviderOutput::LookCarried { .. }) {
+            return Ok(());
+        }
         let Some(request) = output_request(event) else {
             return Ok(());
         };

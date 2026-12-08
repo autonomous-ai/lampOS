@@ -8288,8 +8288,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   "Stop, forget it.") carries no still: the look the coordinator holds is
   ended with it and the model is asked the words alone
   (`stop_parked_look`). The look ends there only once the line answers
-  it: at the answer's first audio, or at its end when the line is a stop,
-  the coordinator is told (`LookCarried`, before that audio), and the look
+  it: at the answer's first audio, or, when the line is a stop, as soon as
+  the line takes it, the coordinator is told (`LookCarried`, before that
+  audio), and the look
   is said carried (`look_carried`) and never goes on after the line. An
   answer that plays nothing (a silent decline, a failure), or a still the
   chat refuses, puts the look back as parked before the line's end is told
@@ -8316,9 +8317,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   coordinator to send on, and an ask dropped by the coordinator otherwise
   is let go once stale (`PARKED_ASK_KEPT`). A line that ends with its
   words answered in its place (`LAMP_CUT_ASK_ANSWERED`) puts a carried look
-  back first. A look put back is held with its line again, so an answer
-  that line plays after (in its place, or its words alone after a refused
-  still) lets the parked ask go as the line ends. A look's turn takes only
+  back first. A look the line puts back itself, its answer having played
+  nothing, is held with that line again, so an answer the line plays after
+  (in its place, or its words alone after a refused still) lets the parked
+  ask go as the line ends; one put back because a newer line cut the line
+  is not, and waits for its look turn or for being let go. A look's turn takes only
   the parked ask of the look it goes on: the coordinator names that look
   with the turn (`Written`'s `look_of`, sent only for a look's turn), and an
   ask of another look, or a turn naming none, takes nothing. A carry of a look the coordinator no longer

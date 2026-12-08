@@ -25255,6 +25255,90 @@ async fn a_stop_over_a_parked_look_has_told_it_ended_before_its_answer() {
     assert!(!the_line_saw_a_picture(&script));
 }
 
+/// The independent re-review's P3 on #9756, the race on the route's side: a
+/// stop's `LookCarried`, told as the line took the look, still goes out when
+/// the line is retired (a newer line's owner installed) before that output
+/// is read: the route let the look go, so the coordinator must hear it, or
+/// it sends the look on after the stop. Any other output of the retired
+/// line is dropped as before.
+#[tokio::test]
+async fn a_stops_look_end_goes_out_though_its_line_is_retired_before_it_is_read() {
+    const LINE: &str = "Stop, forget it.";
+    let begun = Arc::new(tokio::sync::Notify::new());
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what does this say?".to_owned()),
+                Ok(String::new()),
+                Ok(LINE.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"what does this say?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Okay."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        round_after: Mutex::new([Duration::ZERO, Duration::from_secs(30)].into()),
+        chat_began: Some(begun.clone()),
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .announcing(false);
+    engine.submit(start(9211));
+    engine.submit(audio(9211, 1));
+    engine.submit(end(9211));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9211, 1, None)));
+    // The look's chat began: its mark is spent here.
+    begun.notified().await;
+    engine.stop_through(9211);
+    engine.submit(start(9212));
+    engine.submit(audio(9212, 1));
+    engine.submit(end(9212));
+    let _ = look_and_words(&mut engine).await;
+    engine.retire_through(9212);
+    engine.submit(start(9213));
+    engine.submit(held(9213, 9211, 77));
+    engine.submit(audio(9213, 1));
+    engine.submit(end(9213));
+    // The stop's chat has begun: its look's end was told before it.
+    tokio::time::timeout(Duration::from_secs(5), begun.notified())
+        .await
+        .expect("the stop's chat begins");
+    // A newer line's owner retires the stop before its output is read.
+    engine.retire_through(9213);
+    let carried = loop {
+        match tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("the look's end goes out")
+        {
+            ProviderOutput::LookCarried {
+                request,
+                session,
+                look,
+            } => break (request, session, look),
+            other => assert!(
+                output_request(&other).is_none_or(|request| request > 9213),
+                "{other:?}"
+            ),
+        }
+    };
+    assert_eq!(carried, (9213, 1, 9211));
+    assert!(engine.shared.look_parked.lock().unwrap().is_none());
+}
+
 /// The independent review's P3 on #9756, through the turn: a line that
 /// carries a parked look and only declines, with an ask it cut short still
 /// waiting (`LAMP_CUT_ASK_ANSWERED`), puts the look back held with it as it
@@ -25262,8 +25346,9 @@ async fn a_stop_over_a_parked_look_has_told_it_ended_before_its_answer() {
 /// ([`answered_if_declined`]) plays: so that answer's end lets the parked
 /// ask go, as the coordinator drops the look then, and no later look turn
 /// takes it. The look is never told answered with the line.
-#[tokio::test]
-async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that_plays() {
+async fn carried_then_answered_in_place(
+    in_place: Vec<net::Result<ChatEvent>>,
+) -> (Engine, Vec<String>, Option<u64>, Vec<Vec<Message>>) {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
@@ -25300,7 +25385,7 @@ async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that
                     )])),
                     Ok(ChatEvent::Done),
                 ],
-                vec![text("Sunny in Hanoi."), Ok(ChatEvent::Done)],
+                in_place,
             ]
             .into(),
         ),
@@ -25381,6 +25466,18 @@ async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that
         }
     }
     let asked = script.asked.lock().unwrap().clone();
+    (engine, said, carried, asked)
+}
+
+/// [`carried_then_answered_in_place`]: the ask answered in the line's place
+/// plays, so its end lets the parked ask go; one that plays nothing leaves
+/// it parked, put back by the line as it returned for that ask, for the
+/// look's own turn to take with its ask (the independent re-review's P3 on
+/// #9756: without the put-back the line's end let it go).
+#[tokio::test]
+async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that_plays() {
+    let (engine, said, carried, asked) =
+        carried_then_answered_in_place(vec![text("Sunny in Hanoi."), Ok(ChatEvent::Done)]).await;
     assert_eq!(said, ["Sunny in Hanoi."], "{asked:?}");
     // The line carried the look's still, and only declined.
     assert!(format!("{:?}", asked[2]).contains("image"), "{asked:?}");
@@ -25388,6 +25485,16 @@ async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that
     assert!(engine.shared.look_carrying.lock().unwrap().is_none());
     assert!(engine.shared.look_parked.lock().unwrap().is_none());
     assert!(engine.take_parked_look(9215, Some(9211)).is_none());
+
+    // The answer in its place plays nothing: the look stays parked, whole.
+    let (engine, said, carried, asked) =
+        carried_then_answered_in_place(vec![Ok(ChatEvent::Done)]).await;
+    assert!(said.is_empty(), "{said:?}");
+    assert!(format!("{:?}", asked[2]).contains("image"), "{asked:?}");
+    assert_eq!(carried, None);
+    assert!(engine.shared.look_carrying.lock().unwrap().is_none());
+    let ask = engine.take_parked_look(9215, Some(9211)).expect("put back");
+    assert_eq!(ask.request, 9211);
 }
 
 /// The re-review's P2 on #9756: a stop said over a parked look ("Stop,

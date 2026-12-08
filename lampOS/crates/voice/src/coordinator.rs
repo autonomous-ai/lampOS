@@ -7938,6 +7938,11 @@ fn conversation_with_gate_inner(
     // The line told the look held as it began (`LookHeld`), and that look:
     // dropped before the line answers it, the route is told (`LookLetGo`).
     let mut look_held_told: Option<(u64, u64)> = None;
+    // Every line told a look held (`LookHeld`), with that look and its
+    // session, the last few: a carry (`LookCarried`) is taken from any of
+    // them, though a newer line has the hand by the time it comes (the
+    // independent re-review's P3 on #9756).
+    let mut look_told_lines: VecDeque<(u64, u64, u64)> = VecDeque::new();
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -10382,8 +10387,16 @@ fn conversation_with_gate_inner(
                     let current = reply.as_ref().is_some_and(|current| {
                         current.owner.turn() == request && current.cloud.session == session
                     });
+                    // Only from a line told that look held on its session:
+                    // in hand or not, since the route lets the look go as it
+                    // tells, and a newer line may have the hand by the time
+                    // the tell comes (the independent re-review's P3 on
+                    // #9756). A line never told it carries nothing.
+                    let told = look_told_lines.iter().any(|&(line, look, of)| {
+                        line == request && look == carried && of == session
+                    });
                     if look_carries
-                        && current
+                        && told
                         && (look_parked
                             .take_if(|parked| parked.turn == carried)
                             .is_some()
@@ -10395,15 +10408,15 @@ fn conversation_with_gate_inner(
                         look_held_told.take_if(|(_, look)| *look == carried);
                         record(
                             trace,
-                            json!({"kind":"look_carried","turn":carried,"by_turn":request,"at_us":monotonic_us()}),
+                            json!({"kind":"look_carried","turn":carried,"by_turn":request,"in_hand":current,"at_us":monotonic_us()}),
                         )?;
                     } else {
-                        // A carry of a look not held now, or from a line not
-                        // in hand: nothing changes, and it is said (the
+                        // A carry of a look not held now, or from a line never
+                        // told it: nothing changes, and it is said (the
                         // review's P1 on #9756).
                         record(
                             trace,
-                            json!({"kind":"look_carry_unheld","turn":carried,"by_turn":request,"in_hand":current,"at_us":monotonic_us()}),
+                            json!({"kind":"look_carry_unheld","turn":carried,"by_turn":request,"in_hand":current,"told":told,"at_us":monotonic_us()}),
                         )?;
                     }
                 }
@@ -12497,6 +12510,10 @@ fn conversation_with_gate_inner(
                                 still,
                             });
                             look_held_told = Some((request, held));
+                            look_told_lines.push_back((request, held, current.cloud.session));
+                            if look_told_lines.len() > 4 {
+                                look_told_lines.pop_front();
+                            }
                             record(
                                 trace,
                                 json!({"kind":"look_held_told","turn":held,"by_turn":request,"at_us":at_us}),
