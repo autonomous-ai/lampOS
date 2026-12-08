@@ -9,7 +9,7 @@ account; these tools cannot make one, and there is no developer sign-up to point
 |---|---|---|
 | Check it | `lm app check my-app` | Works: no account, no lamp, no network. |
 | Pack it | `lm app pack my-app` | Works the same way: writes `my-app-1.0.0.tar`, unsigned. |
-| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../sdk/python/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../sdk/python/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push but does not run your code; `lm sim` and the virtual lamp take no app push. |
+| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../sdk/python/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../sdk/python/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push and answers `pushed, running`, but only keeps the package: it never runs your code. `lm sim` and the virtual lamp take no app push. |
 | Send it to the Store | `lm app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
@@ -31,5 +31,10 @@ is the smallest `app.json` the check takes, in a folder `my-app` beside `src/my_
 `.tar` from it, adding `format`, `kind` and the list of files; never write or edit that one. Checking
 a folder, the errors name `app.json`. Checking a packed `.tar`, or in an answer from the Store or the
 lamp, `lamp-skill.json` means your `app.json` as it was packed: fix `app.json` and pack again.
+
+**What `check` does not check.** It reads the package as the Store does. A Python file it cannot
+parse is a warning; it does not judge what your code does (an `os.system` call passes; on the lamp
+your app runs as its own unprivileged user). Nothing is `pip install`ed for your app: put the pure
+Python code it needs in `src/`.
 
 Every field and Store command is in the SDK's [Publish your app](../sdk/python/README.md#publish-your-app).
