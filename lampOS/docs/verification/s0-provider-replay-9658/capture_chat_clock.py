@@ -79,7 +79,34 @@ def jobs(root, candidates, asks, recognized):
             yield {"order": order, "play": play, "input": voice, "heard": ask}, ask
 
 
-def capture(model, server, recognized=False):
+def preview_jobs(root, candidates):
+    readings = {
+        (r["play"], r["voice"]): r
+        for line in (root / "end-readiness.jsonl").read_text().splitlines()
+        if (r := json.loads(line))
+    }
+    block = []
+    for i, play in enumerate(candidates):
+        for voice in ("Samantha", "Daniel") if i % 2 == 0 else ("Daniel", "Samantha"):
+            r = readings[play, voice]
+            for n, attempt in enumerate(r["attempts"]):
+                if attempt["text"].strip():
+                    block.append((play, voice, n, attempt["text"]))
+    for order, trials in (("ascending", block), ("descending", reversed(block))):
+        for play, voice, n, ask in trials:
+            yield (
+                {
+                    "order": order,
+                    "play": play,
+                    "input": voice,
+                    "attempt": n,
+                    "heard": ask,
+                },
+                ask,
+            )
+
+
+def capture(model, server, recognized=False, previews=False):
     root = Path(__file__).resolve().parent
     source = json.loads((root.parent / "first-phrase-9658/streams.json").read_text())
     character = (root.parents[2] / "deploy/character/lamp.txt").read_bytes()
@@ -140,9 +167,12 @@ def capture(model, server, recognized=False):
                 time.sleep(0.5)
             else:
                 raise TimeoutError("local server did not start")
-            for i, (identity, ask) in enumerate(
-                jobs(root, candidates, asks, recognized)
-            ):
+            schedule = (
+                preview_jobs(root, candidates)
+                if previews
+                else jobs(root, candidates, asks, recognized)
+            )
+            for i, (identity, ask) in enumerate(schedule):
                 stream = generate(
                     url,
                     [system, {"role": "user", "content": ask}],
@@ -167,10 +197,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
     parser.add_argument("--server", default="llama-server")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--recognized",
         action="store_true",
         help="pair the script with both measured STT finals",
     )
+    mode.add_argument(
+        "--previews",
+        action="store_true",
+        help="generate streams for the measured interim words",
+    )
     args = parser.parse_args()
-    capture(args.model, args.server, args.recognized)
+    capture(args.model, args.server, args.recognized, args.previews)

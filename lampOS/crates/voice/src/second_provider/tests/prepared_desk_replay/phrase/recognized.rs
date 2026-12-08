@@ -13,6 +13,15 @@ struct Reading {
     #[serde(rename = "final")]
     words: String,
     final_decode_ms: f64,
+    end_ms: u64,
+    attempts: Vec<Attempt>,
+}
+
+#[derive(Deserialize)]
+struct Attempt {
+    ready_ms: f64,
+    text: String,
+    later_voice: bool,
 }
 
 #[derive(Deserialize)]
@@ -25,9 +34,7 @@ struct Answer {
     stream: Stream,
 }
 
-#[tokio::test(start_paused = true)]
-#[ignore = "requires retained s0 ledger and the matched local STT-to-chat streams"]
-async fn replay_recognized_questions() {
+fn ledger() -> Value {
     let timeline = std::env::var("LAMP_S0_TIMELINE").unwrap();
     let bytes = std::fs::read(timeline).unwrap();
     assert_eq!(
@@ -35,8 +42,11 @@ async fn replay_recognized_questions() {
         "27066eb7a61a1d8366597b7bb06ad8d3c04cc0b1d9a2d63cb1e6238ca62d03cf",
         "expected the frozen holder ledger"
     );
-    let ledger: Value = serde_json::from_slice(&bytes).unwrap();
-    let fits: BTreeMap<_, Value> = include_str!(concat!(
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn fits() -> BTreeMap<(u64, String), Value> {
+    include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/verification/s0-provider-replay-9658/phrase-clock-fit.jsonl"
     ))
@@ -51,8 +61,11 @@ async fn replay_recognized_questions() {
             row,
         )
     })
-    .collect();
-    let readings: BTreeMap<_, Reading> = include_str!(concat!(
+    .collect()
+}
+
+fn readings() -> BTreeMap<(u64, String), Reading> {
+    include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/verification/s0-provider-replay-9658/end-readiness.jsonl"
     ))
@@ -61,7 +74,15 @@ async fn replay_recognized_questions() {
         let r: Reading = serde_json::from_str(l).unwrap();
         ((r.play, r.voice.clone()), r)
     })
-    .collect();
+    .collect()
+}
+
+#[tokio::test(start_paused = true)]
+#[ignore = "requires retained s0 ledger and the matched local STT-to-chat streams"]
+async fn replay_recognized_questions() {
+    let ledger = ledger();
+    let fits = fits();
+    let readings = readings();
     let expected: BTreeSet<_> = fits
         .keys()
         .flat_map(|(id, order)| {
@@ -149,3 +170,5 @@ async fn replay_recognized_questions() {
     }
     assert_eq!(seen, expected);
 }
+
+mod late;

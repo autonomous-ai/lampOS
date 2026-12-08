@@ -224,3 +224,34 @@ LAMP_S0_RECOGNIZED_STREAMS=/path/to/recognized-streams.jsonl LAMP_S0_TIMELINE=/p
   cargo test --locked -p lamp-voice --lib replay_recognized_questions -- --ignored --nocapture
 python3.12 -I recognized_report.py
 ```
+
+### Can a late recognition result start chat while the final is pending?
+
+On the host, waiting for a preview that covered the last detected speech improved the packet median. Its fastest median was **1,768 ms**. Against the existing option to use the latest preview available at ordinary End, the paired median saving was **0 ms for Samantha and 192–194 ms for Daniel** with local final decoding. These paired values compare the same 20 plays. The change in the group median can be larger when different plays occupy the middle rank.
+
+| Synthetic voice and finalization clock | Existing End preview, packet p50 / p90 (ms) | Covered preview, packet p50 / p90 (ms) | Replies within 1,500 ms with both judges passing the full answer | Of those, direct opening |
+|---|---:|---:|---:|---:|
+| Samantha, local decode | 2,051 / 3,152 · 2,056 / 3,152 | 1,875 / 3,152 · 1,895 / 3,152 | 2/20 · 2/20 | 0 · 0 |
+| Daniel, local decode | 2,031 / 3,159 · 2,050 / 3,159 | 1,768 / 3,263 · 1,773 / 3,263 | 3/20 · 3/20 | 1 · 1 |
+| Samantha, s0 finalization delay | 1,790 / 2,981 · 1,818 / 2,981 | 1,780 / 2,981 · 1,795 / 2,981 | 3/20 · 3/20 | 1 · 1 |
+| Daniel, s0 finalization delay | 1,807 / 2,981 · 1,813 / 2,981 | 1,768 / 3,113 · 1,773 / 3,113 | 4/20 · 4/20 | 2 · 2 |
+
+Values on either side of the dot correspond to the ascending and descending model-request orders. The clock runs from the played question’s last word to the first provider audio packet. Both arms retain the original endpoint, the fitted delay after the first model delta and the fitted synthesis wait. Two of the 22 plays lack a calibrated phrase clock and contribute only to quality and chat counts.
+
+At ordinary End both arms can see the detector’s history. The existing arm offers the latest nonempty preview already available. The candidate offers the latest ready preview whose submitted audio covered the last detected speech. If none qualifies, it accepts the first such preview to arrive while finalization is pending. Each arm offers at most once. The engine can start a private chat and apply its existing admission and final-text comparison. All 352 paired engine cases checked the first packet against finalization. For every provisional dispatch the harness also checked for speech synthesis and tool calls before final. Every discarded preview produced the ordinary final answer pieces.
+
+Across 22 questions, the local-decode candidate reused a private chat on 14 Samantha and 18 Daniel plays, compared with 6 and 5 at End. Extra chats for those 22 fell from 15 to 7 and 10 to 3 respectively. Samantha’s speech pieces changed on plays 35 and 75 and Daniel’s on 39, 40 and 43, compared with their ordinary final answers. Each accepted transcript on those five differed from its final as a string. On play 43 the alternative still gave the wrong number of ounces in a pound. Both judges passed 12/22 full answers in every arm and order. No individual question gained or lost a full pass. A separate arithmetic sensitivity credits only exact-string reuse and otherwise charges the ordinary packet. Local-clock p50 then reaches 1,942–1,951 ms for Samantha and 1,794–1,804 ms for Daniel.
+
+The [150 generated streams](late-interim-streams.jsonl) cover both run orders for all 75 nonempty synthetic previews. The [352 engine rows](late-interim-engine.jsonl) include both clocks and both preview policies. Claude and Codex independently graded the four previously unseen request and spoken-answer combinations in randomized, blinded order. Existing ratings apply only to byte-identical combinations. [Four additional ratings](late-interim-quality.json) · [Original ratings](recognized-quality.json)
+
+The local preview and final recognition durations came from separate decodes. The replay does not charge simultaneous decode contention or a canceled cloud request occupying a provider slot. The s0 finalization variant supplies the field’s delay while retaining the synthetic host previews. The timing and frequency of equivalent Nova previews on the lamp, the quality of speech in the room and the acoustic saving remain unmeasured. These results do not qualify a production switch for Friday.
+
+To reproduce, use the reviewed s0 timeline from the preceding section. The first command generates new local timings. The Rust command replays the frozen timings from the lampOS workspace.
+
+```sh
+python3.12 -I capture_chat_clock.py --previews MODEL.gguf > new-preview-streams.jsonl
+LAMP_S0_PREVIEW_STREAMS="$PWD/docs/verification/s0-provider-replay-9658/late-interim-streams.jsonl" \
+  LAMP_S0_TIMELINE=/path/to/s0-prefix.json \
+  cargo test --locked -p lamp-voice --lib replay_late_interims -- --ignored --nocapture
+python3.12 -I docs/verification/s0-provider-replay-9658/late_interim_report.py
+```

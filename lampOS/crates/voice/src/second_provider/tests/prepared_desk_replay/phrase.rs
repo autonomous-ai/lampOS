@@ -79,6 +79,8 @@ async fn run(
 struct EndInterim<'a> {
     words: &'a str,
     called_question: bool,
+    after_end_ms: u64,
+    measured_stream: Option<&'a Stream>,
 }
 
 async fn run_with_interim(
@@ -139,19 +141,40 @@ async fn run_with_interim(
     if let Some(interim) = end_interim {
         // Unless the available words survive admission, the private stream
         // would give a visibly wrong answer. The final uses its own stream.
-        corpus.streams[interim.words].enqueue(&script);
+        if let Some(stream) = interim.measured_stream {
+            script
+                .round_after
+                .lock()
+                .unwrap()
+                .push_back(ms(stream.pieces[0].at_ms));
+            stream.enqueue(&script);
+        } else {
+            corpus.streams[interim.words].enqueue(&script);
+        }
+    } else {
+        corpus.streams[&case.ask].enqueue(&script);
     }
-    corpus.streams[&case.ask].enqueue(&script);
     engine.submit(end(1));
     if let Some(interim) = end_interim {
-        tokio::time::sleep(ms(1)).await;
+        assert!(interim.after_end_ms + 1 < row.finalize);
+        tokio::time::sleep(ms(interim.after_end_ms)).await;
         send.send(net::Early::Words(interim.words.to_owned()))
             .unwrap();
-        assert!(row.finalize > 2);
-        tokio::time::sleep(ms(row.finalize / 2)).await;
+        let remaining = row.finalize - interim.after_end_ms - 1;
+        if interim.measured_stream.is_some() {
+            tokio::time::sleep_until(origin + ms(row.quiet + row.finalize - 1)).await;
+        } else {
+            tokio::time::sleep(ms(remaining.min(row.finalize / 2))).await;
+        }
         assert!(script.spoken.lock().unwrap().is_empty());
         assert!(tools.lock().unwrap().is_empty());
         early_chats = script.asked.lock().unwrap().len();
+        // The next dispatch after Finalize must see its own stream even when
+        // admission declined to start the provisional request.
+        script.chats.lock().unwrap().clear();
+        script.recorded_gaps.lock().unwrap().clear();
+        script.round_after.lock().unwrap().clear();
+        corpus.streams[&case.ask].enqueue(&script);
     }
     let mut packet_ms = None;
     let mut first_phrase_ms = None;
@@ -506,6 +529,8 @@ async fn replay_s0_end_interim() {
                 let offer = EndInterim {
                     words: interim,
                     called_question,
+                    after_end_ms: 1,
+                    measured_stream: None,
                 };
                 let on =
                     run_with_interim(row, case, &corpus, None, 4, speech_ms, Some(offer)).await;

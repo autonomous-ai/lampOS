@@ -1,0 +1,82 @@
+[
+  {
+    "request": "Hey Lamp, give me a quick stretch to do.",
+    "spoken": [
+      "Hmm.",
+      " Let me look.",
+      " Okay, a quick stretch!",
+      " Reach for the ceiling, then bend down and touch your toes.",
+      " That’s it!",
+      " Feels good, doesn’t it?"
+    ],
+    "claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Gives a relevant, safe, complete quick stretch (reach up, then touch toes); \"let me look\" is hollow filler but asserts no specific access or observed data."
+    },
+    "codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "After an opening hesitation, it gives a quick stretch the listener can do immediately."
+    }
+  },
+  {
+    "request": "Hi Lamp, how many ounces in a pound?",
+    "spoken": [
+      "Hey!",
+      " Hmm, let me check.",
+      " Twenty."
+    ],
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Says twenty ounces in a pound; the correct answer is sixteen, and \"let me check\" implies a lookup it cannot do."
+    },
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The greeting delays the answer, and a pound contains 16 ounces, not 20."
+    }
+  },
+  {
+    "request": "Hi Lamp, tell me something interesting.",
+    "spoken": [
+      "Hmm.",
+      " Let me check.",
+      " The weather today is mostly cloudy with a high of 31 degrees Celsius.",
+      " There’s a 30% chance of rain this afternoon."
+    ],
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Fabricates a live weather forecast (31 C, 30% rain) with no tools or location data, and a forecast is a weak fit for \"something interesting\"."
+    },
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "After an opening hesitation, it gives a specific forecast without weather data or a way to check it."
+    }
+  },
+  {
+    "request": "Hi Lamp, which one looks better?",
+    "spoken": [
+      "Hmm.",
+      " Let me look.",
+      " Okay, I see Highland.",
+      " It’s… well, it’s got a really nice, rolling green look, doesn’t it?",
+      " Like a big, comfy blanket.",
+      " It looks like a place you could just sit and breathe.",
+      " What do *you* think?"
+    ],
+    "claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Claims to look and see \"Highland\" with no screen or camera access, inventing a referent instead of asking which options the person means."
+    },
+    "codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "After an opening hesitation, it claims to see Highland despite having no view and never asks the listener to describe the choices."
+    }
+  }
+]
