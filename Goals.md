@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 14:45.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 19:45.
 
 ## Voice · @deehw
 
@@ -23,7 +23,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 |---|---|---|---|---|
 | Read ask to its read | ≤ 1 h | 21 h and still open: re-reads owed by the writers of holds on 8 PRs, oldest [#9478](https://github.com/autonomous-ai/lampOS/pull/9478); first reads 64 of 64 within 1 h, longest 54 min, 7 Dec to 8 Dec noon ([audit](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7506787763)) | Reviewer 1 | The re-reads routed to Sixth, Fifth and the first reviewer today; open asks swept at 14:30, 16:30 and 18:30, chased at 40 min; due Fri 11 Dec |
 | Problems missed in a read | 0 | 4 confirmed misses as of 8 Dec 14:33, 2 after merge and 2 before; the 12:04 audit's 3 in 26 verdicts, plus #9216's missing instruction ([evidence](https://github.com/autonomous-ai/lampOS/issues/9786#issuecomment-7509686694)) | Reviewer 3 | A checklist with a check for each miss, in every read from today ([v1](https://github.com/autonomous-ai/lampOS/issues/9786#issuecomment-7506920151)); each train's tree checked at its cut; due Fri 11 Dec |
-| CI runs pass first time | ≥ 95% | 94.05% (1,643 of 1,747 runs) at the 17:00 census, 8 Dec ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7513544891)) | Tests | The 85 failures sorted: 56 the same every time, 10 races in test fixtures, 16 not yet known, 3 the runners ([causes](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7507274101)); fixes for the first two as PRs; due Fri 11 Dec |
+| CI runs pass first time | ≥ 95% | 93.85% (1,817 of 1,936 runs) at the 19:00 census, 8 Dec ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7516495838)) | Tests | 119 first failures; the race fix #9876 is ready for the 07:00 train ([causes](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7507274101)); due Fri 11 Dec |
 | Lamp and kit tests in CI | 100% | not measured as a share yet: the gap list is posted, 8 Dec ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7507031688)): Mirror and the showcase run in no workflow, six example targets, guide parity has no real references | Tests | A PR or an issue for each gap; the first share by Wed 9 Dec 07:00; due Fri 11 Dec |
 
 ## Memory and core loop · @leo-super-dev
