@@ -2677,6 +2677,8 @@ struct Shared {
     words_heard: Option<WordsHeard>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
     look_by_call: bool,
+    /// `LAMP_LOOK_ASKED_FORCED=on` ([`Engine::taking_promised_looks`]).
+    look_promised: bool,
     /// A skill's answer with `"look": true` asks for the turn's look
     /// ([`Engine::looking_for_skills`]): which calls go to the skills.
     skill_look: Option<SkillCall>,
@@ -6031,6 +6033,7 @@ impl Engine {
                 policy: None,
                 words_heard: None,
                 look_by_call: false,
+                look_promised: false,
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
@@ -8654,6 +8657,18 @@ impl Engine {
     pub fn looking_by_call(mut self) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_by_call = true;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_ASKED_FORCED=on` ([`crate::look_asked::ENVIRONMENT`]),
+    /// with [`Self::looking_by_call`]: a spoken turn's answer that is only a
+    /// promise to look ("I'll look.", [`crate::look_asked::promises_a_look`])
+    /// with no call in its round takes the look as its call would, with no
+    /// question written. Before any turn only.
+    pub fn taking_promised_looks(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_promised = on;
         }
         self
     }
@@ -25221,6 +25236,34 @@ async fn answer(
                     "lamp-voice second: request {request} chat round {round}: no words and no call for an answer to the lamp's question; said \"{again}\" (LAMP_ANSWER_ASK_AGAIN)"
                 );
                 queue.push(again.to_owned()).await?;
+                return Ok(());
+            }
+            // An answer that only promised a look, with no call in its round
+            // (`LAMP_LOOK_ASKED_FORCED`; lamp-6baf, 8 Dec, the busy run's
+            // obj-29, read-15 and read-10: "I'll look." and nothing more):
+            // the look its words promised is taken, as its call would take
+            // it, in a turn someone spoke that called nothing before.
+            if calls.is_empty()
+                && shared.look_promised
+                && shared.look_by_call
+                && heard
+                && !called_earlier
+                && crate::look_asked::promises_a_look(&text)
+            {
+                let asked_look =
+                    ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;
+                if asked_look {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: its words promised a look and it called none: the look is asked as its call would ask it (LAMP_LOOK_ASKED_FORCED)"
+                    );
+                    look_asked_by_call(
+                        shared,
+                        request,
+                        scope.as_ref(),
+                        crate::look_told::LookArgs::default(),
+                        &heard_words,
+                    );
+                }
                 return Ok(());
             }
             if calls.is_empty() {

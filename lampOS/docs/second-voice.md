@@ -8237,6 +8237,39 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   words "Let me look." stays beside it (`speak_up::asks_to_look`); both
   ask for the same turn's look, which is taken once. The first builder on
   #1712: a phrase rule is easy to trip.
+  With `LAMP_LOOK_ASKED_FORCED=on` (off unless set; only with the look by
+  call), a line that plainly asks about something in front of the lamp
+  must call `take_a_look` in its first round (`tool_choice`, as
+  `LAMP_SCHEDULE_ASKED` forces its calls; `look_asked::force`, read past
+  the lamp's name), whatever picture the conversation holds already: a new
+  question about "this" is a new thing in view. `look_asked::asks_to_look`
+  reads only a sentence's whole clause, after at most a call or a greeting
+  ("Hey Lamp,"): what is this, what am I holding, what colour is this or
+  are these, how many are there, count these, read this, what does this
+  say, what's the number on this, how much is this, take a look (alone or
+  before one of them). "This" and "these" only, never "that" (what is far
+  may be no look); a line with a word that takes the ask back or makes it
+  no look ("never mind", "don't", "stop", "song", "joke", …) forces
+  nothing, and "what time is it?" never matches. A word list over the
+  person's line, as the ASKED switches are: #7069's forced pick between
+  the look and point-light was closed for one ("light up my life" bent the
+  head at nothing), so this one reads only those whole questions, never a
+  word alone, and errs toward not forcing. Run over every line heard in the
+  look set's two runs on lamp-6baf (8 Dec), it caught 83 of 87 look
+  questions in the quiet room and 75 of 87 in the busy one, and none of the
+  43 lines heard for the 13 questions that need no look. And a spoken
+  turn's answer that is only a promise to look ("I'll look.", "Let me take
+  a look.", `look_asked::promises_a_look`; never "look it up", "look into"
+  or "look for"), with no call in its round, takes the look as its call
+  would (`taking_promised_looks`): the journal says `its words promised a
+  look and it called none: the look is asked as its call would ask it`.
+  The look by the words above matches only "Let me look." and its kin, and
+  "I'll look." is a holding phrase, whose going on is a written turn, where
+  a look is dropped: in the busy run obj-29, read-15 and read-10 said
+  "I'll look." and nothing more. On the quiet run cc-06 ("Color is this?")
+  and cc-12 ("What colors are these?") were answered with no look
+  (`forced=none`, `calls=none`); in the busy run cc-02 ("How many kinds are
+  there?") got "Kinds of what?".
 - **A skill's look step, with `LAMP_SECOND_SKILL_LOOK=on`** (off unless
   set; #941 on this route). A call the skills answer (`skills/`, in either
   folder or through `use_skill`: `worker::skill_call`), such as

@@ -42,6 +42,12 @@ fn forces() -> Vec<(&'static str, Force, &'static str, &'static str)> {
             crate::tools::skill_asked::SCENE,
         ),
         (
+            "LAMP_LOOK_ASKED_FORCED",
+            crate::look_asked::force(),
+            "what colour is this?",
+            crate::second_provider::LOOK_CALL,
+        ),
+        (
             "LAMP_SECOND_REMEMBER_ASKED",
             crate::second_provider::worker::remember_asks(),
             "remember my face, I'm Kess.",

@@ -3616,6 +3616,24 @@ pub fn serve(
         crate::tools::skill_asked::force(offered)
     });
     let set = first_force(set, skill);
+    // A line that plainly asks about something in front of the lamp must
+    // call take_a_look, whatever picture the conversation holds already
+    // (`LAMP_LOOK_ASKED_FORCED`): only where the model looks by its call.
+    let look = (crate::look_asked::on() && look_by_call).then(|| {
+        eprintln!(
+            "lamp-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
+            crate::second_provider::LOOK_CALL,
+            crate::look_asked::ENVIRONMENT
+        );
+        crate::look_asked::force()
+    });
+    if crate::look_asked::on() && !look_by_call {
+        eprintln!(
+            "lamp-voice second: {} does nothing without the full look the model calls",
+            crate::look_asked::ENVIRONMENT
+        );
+    }
+    let set = first_force(set, look);
     // A line that plainly asks the lamp to make a skill must call
     // make_skill, so a script skill is never refused in the model's own
     // words (`LAMP_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
@@ -4966,6 +4984,11 @@ pub fn serve(
     }
     if look_by_call {
         engine = engine.looking_by_call();
+        // An answer that only promises a look takes it
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if crate::look_asked::on() {
+            engine = engine.taking_promised_looks(true);
+        }
         // What the person asked and told it goes beside the look's picture
         // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the
         // asker's scope (`LAMP_LOOK_KEPT_WITH_ASK`).

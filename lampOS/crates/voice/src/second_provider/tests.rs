@@ -24450,3 +24450,35 @@ fn only_the_routes_own_look_is_told_the_head_did_not_move() {
     assert!(kept.contains("the keys"));
     assert!(!kept.contains(super::HEAD_STILL_NOTE));
 }
+
+/// `LAMP_LOOK_ASKED_FORCED` (lamp-6baf, 8 Dec, the busy run's obj-29,
+/// read-15 and read-10: "I'll look." with no call, and nothing more): a
+/// spoken turn's answer that only promises a look, with no call, takes the
+/// look as its call would. Off, nothing is asked, as before; an answer that
+/// looks something up takes none.
+#[tokio::test]
+async fn an_answer_that_only_promises_a_look_takes_it() {
+    for (taking, answer, looks) in [
+        (true, "I'll look.", true),
+        (false, "I'll look.", false),
+        (true, "I'll look it up.", false),
+    ] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Lamp, what is this?".to_owned())].into()),
+            chats: Mutex::new([vec![text(answer), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script, r#"{"ok":true}"#)
+            .taking_promised_looks(taking)
+            .announcing(false);
+        engine.submit(start(9601));
+        engine.submit(audio(9601, 1));
+        engine.submit(end(9601));
+        let (asked, _) = look_and_words(&mut engine).await;
+        assert_eq!(
+            asked,
+            looks.then_some((9601, 1, None)),
+            "taking {taking}: {answer}"
+        );
+    }
+}
