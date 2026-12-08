@@ -33,7 +33,8 @@ export LAMP=127.0.0.1:8765      # then: lm hello
 
 CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
 `lamp-bridge` and `lamp-skills`, runs the unpacked bundle, and keeps it as a run's artifact for
-30 days; it is not published as a release. Linux x86_64 measured on 8 Dec: 38 MB unpacked, 15 MB to
+30 days; it is not published as a release, and a pull request's run keeps none. The script takes
+only a run of a push to this repository's lamp-voice and checks the bundle against its `.sha256`. Linux x86_64 measured on 8 Dec: 38 MB unpacked, 15 MB to
 download, up with the kit in about 1.1 s. A bundle you already have:
 `native-sim.sh lamp-sim-linux-x64.tar.gz`. Not in it: the 3D body, the try-it page, the real voice,
 an agent, memory, and the container's think stand-in.
