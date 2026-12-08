@@ -108,13 +108,20 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
     for (warm, index) in std::iter::once((true, 50)).chain((first..first + 25).map(|i| (false, i)))
     {
         if paired {
-            let mut next = String::new();
-            io::stdin().read_line(&mut next)?;
-            if next.trim_end().parse::<usize>() != Ok(index) {
-                return Err(io::Error::other(
-                    "missing or out-of-order paired probe index",
-                ));
-            }
+            // Let the HTTP body and pool continue on this single-thread runtime
+            // while the operator is waiting for the other arm's reply.
+            tokio::task::spawn_blocking(move || {
+                let mut next = String::new();
+                io::stdin().read_line(&mut next)?;
+                if next.trim_end().parse::<usize>() != Ok(index) {
+                    return Err(io::Error::other(
+                        "missing or out-of-order paired probe index",
+                    ));
+                }
+                Ok(())
+            })
+            .await
+            .map_err(io::Error::other)??;
         }
         let messages = fixture.messages(index);
         let (before, _) = chat.probe_connection();
