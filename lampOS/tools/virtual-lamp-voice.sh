@@ -26,7 +26,7 @@ for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls
   [ -x "$BIN/$part" ] || { echo "virtual-lamp-voice: $BIN/$part is missing (run without BUILD=no)" >&2; exit 2; }
 done
 # Which keys are set (never a value). The relay key is the one this run needs.
-if ! "$BIN/lamp-sim" voice-keys 2>&1 | grep -q '^relay\.key: set'; then
+if ! "$BIN/lamp-sim" voice-keys 2>&1 | grep -c '^relay\.key: set' >/dev/null; then
   echo
   echo "The team's relay key is not set. Type it at the hidden prompt (nothing shows as you type):"
   "$BIN/lamp-sim" keys set relay
