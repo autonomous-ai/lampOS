@@ -29,7 +29,18 @@ fn result(words: &str, sent: usize, finalized: bool) -> Message {
     )
 }
 
-async fn arm(pcm: &[u8], opportunity: Option<usize>, on: bool) -> (String, u128, usize, bool) {
+#[derive(Clone, Copy)]
+struct ResponseTiming {
+    delay: Duration,
+    read_while_pending: bool,
+}
+
+async fn arm(
+    pcm: &[u8],
+    opportunity: Option<usize>,
+    on: bool,
+    timing: ResponseTiming,
+) -> (String, u128, usize, bool) {
     let (near, far) = tokio::io::duplex(1 << 18);
     let server = tokio::spawn(async move {
         let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
@@ -37,7 +48,18 @@ async fn arm(pcm: &[u8], opportunity: Option<usize>, on: bool) -> (String, u128,
         let mut calls = 0;
         let mut resumed = false;
         let mut emitted = 0;
-        while let Some(Ok(message)) = socket.next().await {
+        let mut pending = futures_util::stream::FuturesUnordered::new();
+        loop {
+            let message = tokio::select! {
+                incoming = socket.next() => match incoming {
+                    Some(Ok(message)) => message,
+                    _ => break,
+                },
+                Some(reply) = pending.next(), if !pending.is_empty() => {
+                    socket.send(reply).await.unwrap();
+                    continue;
+                }
+            };
             match message {
                 Message::Binary(bytes) => {
                     let block = received.len() / 320;
@@ -62,11 +84,19 @@ async fn arm(pcm: &[u8], opportunity: Option<usize>, on: bool) -> (String, u128,
                     let available = 1 + usize::from(resumed);
                     let words = ["one", "two"][emitted..available].join(" ");
                     emitted = available;
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                    socket
-                        .send(result(&words, received.len() / 2, true))
-                        .await
-                        .unwrap();
+                    let reply = result(&words, received.len() / 2, true);
+                    let due = Instant::now() + timing.delay;
+                    if timing.read_while_pending {
+                        // Keep accepting PCM, previews, and subsequent Finalize
+                        // messages while this exact range's response is pending.
+                        pending.push(async move {
+                            tokio::time::sleep_until(due).await;
+                            reply
+                        });
+                    } else {
+                        tokio::time::sleep_until(due).await;
+                        socket.send(reply).await.unwrap();
+                    }
                 }
                 Message::Text(text) if text.contains("CloseStream") => break,
                 _ => {}
@@ -114,6 +144,14 @@ async fn arm(pcm: &[u8], opportunity: Option<usize>, on: bool) -> (String, u128,
 async fn long_wait_frozen_duplex_pairs() {
     let manifest = fs::read_to_string(std::env::var("LAMP_FLUSH_REPLAY").unwrap()).unwrap();
     let out = std::env::var("LAMP_FLUSH_RESULTS").unwrap();
+    let timing = ResponseTiming {
+        delay: Duration::from_millis(
+            std::env::var("LAMP_FIXTURE_FINAL_MS")
+                .map(|s| s.parse::<u64>().expect("fixture response milliseconds"))
+                .unwrap_or(250),
+        ),
+        read_while_pending: std::env::var("LAMP_FIXTURE_READ_WHILE_PENDING").as_deref() == Ok("on"),
+    };
     let mut rows = Vec::new();
     for line in manifest.lines() {
         let clip: Clip = serde_json::from_str(line).unwrap();
@@ -125,8 +163,8 @@ async fn long_wait_frozen_duplex_pairs() {
             let last = frame(turn.end_ms);
             let samples = &pcm[first * 320..(last + 1) * 320];
             let pause = turn.long_wait_flush_ms.map(|ms| frame(ms) - first);
-            let (stock, off_ms, off_calls, _) = arm(samples, pause, false).await;
-            let (trial, on_ms, on_calls, reused) = arm(samples, pause, true).await;
+            let (stock, off_ms, off_calls, _) = arm(samples, pause, false, timing).await;
+            let (trial, on_ms, on_calls, reused) = arm(samples, pause, true, timing).await;
             assert_eq!(stock, trial, "{} turn {index}", clip.clip);
             rows.push(
                 serde_json::json!({
@@ -139,4 +177,35 @@ async fn long_wait_frozen_duplex_pairs() {
         }
     }
     fs::write(out, rows.join("\n") + "\n").unwrap();
+}
+
+/// A private reply due after ordinary End can hold the ordinary request
+/// behind it on a serial service. Both requests proceed on a concurrent one.
+#[tokio::test(start_paused = true)]
+async fn overlapping_finalize_delay_depends_on_service_scheduling() {
+    let mut pcm = Vec::new();
+    for block in 0..100 {
+        let sample = if block < 50 { 1500i16 } else { 0 };
+        for _ in 0..160 {
+            pcm.extend_from_slice(&sample.to_le_bytes());
+        }
+    }
+    let serial = ResponseTiming {
+        delay: Duration::from_millis(250),
+        read_while_pending: false,
+    };
+    let concurrent = ResponseTiming {
+        read_while_pending: true,
+        ..serial
+    };
+    let (stock, normal, _, _) = arm(&pcm, Some(90), false, concurrent).await;
+    let (first, blocked, serial_calls, serial_reuse) = arm(&pcm, Some(90), true, serial).await;
+    let (second, free, parallel_calls, parallel_reuse) =
+        arm(&pcm, Some(90), true, concurrent).await;
+    assert_eq!(stock, "one");
+    assert_eq!(first, stock);
+    assert_eq!(second, stock);
+    assert_eq!((serial_calls, parallel_calls), (2, 2));
+    assert!(!serial_reuse && !parallel_reuse);
+    assert_eq!((normal, blocked, free), (250, 400, 250));
 }
