@@ -1678,6 +1678,8 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `… pointed at its pin … again (it named …)` | an up-to-date round or a put-back found a model link naming another store entry than the build the lamp runs pins, and pointed it at the pin (#9317) |
 | `… left at …: its pin … is not whole in the store` | the same, with the pinned entry missing or not its SHA-256: the link is left, nothing fetched, the round goes on |
 | `… is not added: it runs as …, which this lamp lacks; lamp-update install makes them` | a product unit the lamp lacks runs as a user or group it doesn't have, which only `install` makes |
+| `… is not added: this lamp-update does not know how install enables it; a later round adds it` | the build carries a product unit this lamp-update does not list, and it is not an ordinary service (a socket, a timer, a path, a template), so a round of an updater that lists it adds it |
+| `… is not added: it does not start a part through its current link`, or `…: [Install] … is not written by a round, so it is not added`, or `…: "<target>" is not a unit a round enables it by, so it is not added` | the build carries a product service this lamp-update does not list, and its text starts no part through `current` or asks for a link a round does not write; it is left and the build is taken |
 | `skipping pinned … for …: the installed part uses …current` | a unit pinned for this lamp is passed over, because its part runs through its `current` link |
 | **Settings and the image** (`settings_of`) | |
 | `build N's settings are not written (…): LAMP_UPDATE_APPLY=on is not set` | the build has settings, and the switch for writing them is off |
@@ -2575,10 +2577,12 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   `current` link. A lamp of its own pinned units, as lamp-4ace is, is never
   given the product's.
 - **What `install` puts on a lamp** (`install::PRODUCT`) and the build
-  carries under `product`. So the keeper's helper, which `install` leaves
-  out until its lamp check, is not added either. The own keys' helper is
-  added since #8367: its socket gets its `lampos.target` link and is
-  started with the round ("The other exception" below).
+  carries under `product` (or, since #9847, an ordinary service the build
+  carries that the updater does not list, below). So the keeper's helper,
+  which `install` leaves out until its lamp check, is not added either.
+  The own keys' helper is added since #8367: its socket gets its
+  `lampos.target` link and is started with the round ("The other
+  exception" below).
   A unit the lamp has as a link (a masked one) or anything but nothing is
   left as it is. Only `/etc/systemd/system` is looked in: a unit of the same
   name in `/lib/systemd/system` or `/run/systemd/system` would be shadowed by
@@ -2589,6 +2593,32 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   one reads as missing, which fails safe. A round can't write
   `/etc/passwd`, so one that runs as a user or a group the lamp lacks is not
   added, and that is said. `lamp-update install` makes them.
+
+**A unit newer than the updater that runs the round.** A round runs under
+the updater the lamp already has, whose `install::PRODUCT` is as old as that
+updater. A product service the build carries that this list lacks (a unit new in
+that build) used to be skipped, and landed one build late, at the next
+build's round, because a round is keyed on the build number and the lamp then
+said `up to date`. Now the build's signed list
+decides: a service carried under `product` that the running updater does not
+list is added in the same round, written, linked into its part and enabled
+into `lampos.target` as a listed one is, and started once the watch has
+passed. It is held to the same rules: a managed updater, a lamp of the
+product's units, a unit the lamp lacks, the users it runs as, and a part the
+build's files carry. Beyond them, because no other check of this updater has
+seen the unit, its text must start a part through its `current` link and ask
+only for links a round writes; one that does not is said
+(a line ending "… is not added") and left, and the build is still taken.
+Only an ordinary service is added this way: a socket, a timer, a path or a
+template has its own line in how `install` enables it, which an older
+updater cannot know, so it waits for a round of an updater that lists it (said:
+`<unit> is not added: this lamp-update does not know how install enables
+it`). A unit `install` leaves out until its lamp check (the keeper's
+restart helper) is never added, listed or not, and a unit the updater lists
+is added as before. The exit note of such a unit is written by the next
+round that switches on an updater that lists it. This helps only from the
+round after the lamp runs an updater with this rule: a round under an older
+one still skips a unit it does not list.
 
 A round that switches on a managed updater also writes the exit note
 `install` writes (`UNIT.d/exit-note.conf`, 0644, [install.md](install.md))
