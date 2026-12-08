@@ -1874,6 +1874,19 @@ ORed. A question of common words only searches nothing and returns no
 records, so "what is my drink order" no longer finds an exchange that
 shares only "my" with it.
 
+With `LAMP_MEMORY_RANK_MATCH_FIRST=on` in lamp-memory's environment (#9762,
+off unless set), a search or recall with words reads up to 200 of the
+index's matches (`days::RANK_POOL`) and orders them by how many of the
+question's distinct content words each entry holds (`search::content_words`),
+most first. Entries with an equal count keep the index's order (score, then
+newest), one per local day first and the rest after, so one busy day does not
+fill the answer. The limit, its cap of 50 and the byte cap are unchanged, as
+are the person, scope, day and kind filters: only the order of what the SQL
+already found changes. The 30-day corpus found the stored line in the turn's
+lookup for 59% of asks under 15 days old and 41% over, with no day window on
+the way: the long misses were outranked by newer lines holding one of the
+words. Off, the same query, limit and order as before, byte for byte.
+
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
 `source_ids` and `invalidated`. Its note is a JSON string with `scope`,
 `untrusted:true` and `facts`, each with `id`, `kind` and `text`. Selection
