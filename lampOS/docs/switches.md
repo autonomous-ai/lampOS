@@ -1248,6 +1248,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MOM_NOT_THE_NAME` | A child saying "Mom, can I have a snack?" near the lamp is no longer answered as a call. |
 | `LAMP_NAME_SURE_OVER_A_PERSON_WORD` | "Hey Lamp" is answered even when the lamp's speech to text hears it as "Hey, ma'am". |
 | `LAMP_NAME_WORDS` | "Hey Lamp" said softly or in an accent is answered more often, and talk that only sounds like it less often. |
+| `LAMP_NAME_SURE_LINE_VETO` | Some greetings heard as another name no longer start a chat; ordinary calls may also be missed. |
 | `LAMP_NAME_QUIET` | A quiet "Hey Lamp" said close to the lamp is heard even when it is too soft to start a line. |
 | `LAMP_FACE_NO_ASK` | Tell the lamp your name as it sees you, or add a photo: it knows your face, never asking. |
 | `LAMP_FACE_SAVE_KNOWN_ONLY` | Someone stepping up just after a person the lamp knows walked away is asked before their face is kept. |
