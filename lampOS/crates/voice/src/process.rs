@@ -3731,6 +3731,8 @@ fn second_route_worker_environment(
         crate::make_queue::ENVIRONMENT,
         // Every make straight to that agent (#7245).
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
+        // A web watch on OpenClaw made the middle form's watch (#9798).
+        crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
         // Only a quick reaction made by DeepSeek, any other by the agent (#6811).
         crate::made_skill::REACTIONS_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
@@ -5717,6 +5719,7 @@ mod tests {
                     || name == crate::make_skill_agent::ONE_PATH_ENVIRONMENT
                     || name == crate::make_queue::ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
+                    || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::made_skill::REACTIONS_ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT

@@ -278,6 +278,29 @@ pub(crate) fn net_code_by(engine: &str) -> bool {
         && crate::make_no_cannot::net_by_agent()
 }
 
+/// On a lamp whose agent writes a web make as code ([`net_code_by`]),
+/// DeepSeek's answer held as a watch on the web (#8079's [`web_watch`]) is
+/// made the middle form's clock watch as on Hermes (#9798): the clock
+/// trigger with [`made_skill::LEAST_WATCH_SECS`], granted `net`, its
+/// `do.task` told once while it holds; never handed to the agent to write
+/// as code. Every other web make goes to it as before (#7742). `on`, and
+/// nothing else; off unless set.
+pub const WATCH_ON_OPENCLAW_ENVIRONMENT: &str = "LAMP_MAKE_WATCH_ON_OPENCLAW";
+
+thread_local! {
+    /// [`WATCH_ON_OPENCLAW_ENVIRONMENT`] as a test of this thread sets it.
+    static WATCH_ON_OPENCLAW_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`WATCH_ON_OPENCLAW_ENVIRONMENT`] is on in this process.
+fn watch_on_openclaw() -> bool {
+    WATCH_ON_OPENCLAW_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| {
+            std::env::var(WATCH_ON_OPENCLAW_ENVIRONMENT).ok().as_deref() == Some("on")
+        })
+}
+
 /// What DeepSeek is told after [`net_told`] for a make on a lamp whose
 /// agent writes a web make as code granted `net` ([`net_code_by`], #7742;
 /// lamp-c0a4, 18 Nov 20:06: a bitcoin price every 3 minutes made as a
@@ -5370,8 +5393,14 @@ fn made_and_journaled_by(
         // task for it below ([`net_made`]).
         // On a gateway agent whose run granted `net` reaches the web from
         // its own skill-start fence (#7742): handed to it to write as code
-        // of the skill's own, granted `net`.
-        Some((agent, engine)) if needs_net.get() && net_code_by(engine) => {
+        // of the skill's own, granted `net`; but for a watch on the web with
+        // `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798), made the middle form's
+        // watch below as on Hermes.
+        Some((agent, engine))
+            if needs_net.get()
+                && net_code_by(engine)
+                && !(needs_net_watch.get() && watch_on_openclaw()) =>
+        {
             eprintln!(
                 "lamp-voice: a skill made here: DeepSeek said it needs the internet: handed to \
                  the agent ({engine}) to write as code granted net"
@@ -17978,8 +18007,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// is held as its `internet:` line all the same, and #7742's arm takes
     /// it: handed to OpenClaw to write as code granted `net`, with no more
     /// repairs and no middle form. OpenClaw's code is kept, waiting for the
-    /// yes to its code, never said "Every 90 minutes". Whether the rule
-    /// should hold there too is asked of #8706's readers.
+    /// yes to its code, never said "Every 90 minutes". With
+    /// `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798) the rule holds there too
+    /// ([`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`]);
+    /// off, as here, this stands.
     #[test]
     fn on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today() {
         if made_skill::a_python_here().is_none() {
@@ -18066,6 +18097,119 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         }
         made_skill::set_code_at_once_here(None);
         lamp_c0a4_here(None);
+    }
+
+    /// #9798: with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, the same web watch on
+    /// an OpenClaw lamp writing web makes as code, first or in a repair, is
+    /// made the middle form's watch as on Hermes: never handed to OpenClaw,
+    /// the middle form asked once, its clock watch kept every 90 minutes,
+    /// granted `net`, told once while it holds.
+    #[test]
+    fn with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
+        assert!(net_code_by("OpenClaw"));
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, deepseeks) in [
+            vec![watch.clone()],
+            vec![untriggered(&watch), watch.clone()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (root, keeping, copy) =
+                keeping_copied_needing_a_trigger(&format!("web-watch-openclaw-on-{at}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some("openclaw"),
+                std::sync::Arc::new(|_: &str| None),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let mut replies: Vec<(u16, String)> =
+                deepseeks.into_iter().map(|answer| (200, answer)).collect();
+            replies.push((200, the_watch_answer()));
+            let calls = replies.len();
+            let (url, served) = service_sent(replies);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 0), "{at}: {told}");
+            assert!(
+                sent[calls - 1]
+                    .contains("You choose, for a lamp, when a skill runs and what it needs"),
+                "{at}: the middle form's call: {sent:?}"
+            );
+            assert_eq!(told["made"], "bitcoin-watch", "{at}: {told}");
+            assert!(
+                told.to_string().contains("Every 90 minutes"),
+                "{at}: {told}"
+            );
+            the_clock_watch_kept_at(&copy);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+    }
+
+    /// #9798's guard: with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, a web make that
+    /// is no watch (DeepSeek's `internet:` line) still goes to OpenClaw to
+    /// write as code granted `net` (#7742), never the middle form.
+    #[test]
+    fn with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code() {
+        if made_skill::a_python_here().is_none() {
+            eprintln!("skipped: no python3 here to parse a made script with");
+            return;
+        }
+        lamp_c0a4_here(Some(true));
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
+        made_skill::set_code_at_once_here(Some(false));
+        let (root, keeping) = keeping("web-make-openclaw-on");
+        let toml = CODE_TOML
+            .replace("grants = [\"camera\"]", "grants = [\"net\"]")
+            .replace("take a photo", "fetch the Bitcoin price from the web");
+        let code = format!(
+            "```skill.toml\n{toml}```\n\n```SKILL.md\n{AGENT_CODE_CARD}```\n\n\
+             ```scripts/main.py\n{}```\n",
+            net_code_main()
+        );
+        let tasks = crate::make_skill_agent::tests::stub(
+            Some("openclaw"),
+            std::sync::Arc::new(move |_: &str| Some(code.clone())),
+        );
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, "internet: the Bitcoin price".to_owned())]);
+        let told = make_with_by(
+            0,
+            None,
+            BITCOIN,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (1, 1), "{told}");
+        assert_eq!(told["made"], "photo-booth", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        made_skill::set_code_at_once_here(None);
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The ask on lamp-c0a4's re-row, 30 Nov 18:37 (#8706, Hermes the
