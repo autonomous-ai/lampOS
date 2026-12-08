@@ -8344,6 +8344,73 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   looks", and no note follows it. The journal says `request N
   called look_for: the look is asked of the coordinator`. Off, the answer
   goes to the model as before and its words are the look.
+- **A look's answer cut before it played, with
+  `LAMP_LOOK_ANSWER_OUTLASTS=on`** (off unless set; only with
+  `LAMP_LOOK_OUTLASTS_WORDLESS=on` and a full look, `LAMP_LOOK_FULL`, both
+  in the coordinator, `coordinator::answer_outlasts`, and in the worker;
+  the route's own `take_a_look` or a skill's look step above). A look whose
+  still has already gone with its look turn (`lamp_looks`) is parked as a
+  look a newer line began before when a person's line is admitted over
+  that turn before any of its answer played, nothing handed to the speaker
+  and nothing sounded (`look_answer_parked`; the coordinator's
+  `LookAnswer`, `park_cut_answer`). The route, as the newer owner or line
+  ends that look turn while it is answered, parks what the turn took
+  (`Engine::look_answer_cut`, `Shared::look_answer_parked`): the route's
+  own ask, if it took one, and its picture's note, if one went with it,
+  such as a skill's "When the picture comes: …" or that the head did not
+  move. A skill's look takes no ask, so its note is parked alone, and kept
+  as any turn begins as one with a parked ask is. It parks them whether or
+  not any of the turn's words were sent, since words sent may never have
+  played; the coordinator, which knows, sends the look on or not. Each look
+  turn names its look (`Written`'s `look_of`, the turn that asked it, set by
+  the coordinator with `LAMP_LOOK_OUTLASTS_WORDLESS`), and only that look's
+  turn takes what was parked: any other look's turn lets it go, so a look
+  begun by the words alone after an answer that played, was stopped or was
+  dropped never takes the old question or note. The look goes on as a
+  parked look does, from the still it already took (no new still, no head
+  move): the coordinator sends the picture only while the eyes' file holds
+  that look's own still, by its id, and the route reads it within a fresh
+  look's 15 s (`sight::FULL_FRESH`) plus the time since that look's turn
+  first read it (`Engine::looking_again`), so as old as it may have been
+  then and never older. That time is kept for the last look read (`Engine::look_read`, cleared by a privacy close or a mute),
+  apart from the ask and note, so a look's turn sent on gets its still
+  whatever the route parked for it or let go, such as a look asked by the
+  words alone, which parks nothing. A fixed 15 s would have refused it after a line
+  like cc-11's 13.6 s, and a fixed 45 s from the first cut misses the time
+  from the still to that cut and from the coordinator sending the look on
+  to its turn. A search's look sent on is that
+  search's turn in the cut one's place (`look_note::LookNote::looked_again`,
+  `Written`'s `search`), counted as the same look and naming the walk's
+  place again (`LookNote::walk_line_for`), so its next look is taken there
+  and its note or walk follows. A line that plays an answer drops it. A look whose answer was
+  first cut more than 30 s before (`sight::LOOK_ANSWER_OUTLASTS_FOR`) is
+  dropped, checked at each cut and again as it would go on
+  (`coordinator::parked_goes_on`), so lines that run on never send an old
+  still late; so is one when a newer look is wanted or parked. A stop, a
+  mute or a gap ends it as it ends a parked look, and a push on the body
+  ends a search's look parked or wanted again for its cut answer, held or
+  not (`LookNote::is_search_turn`). The route lets what it parked go once
+  that answer was first cut more than 50 s before (the 30 s, 15 s for the
+  look turn to begin and 5 s for it to reach the route: `ANSWER_PARK_KEPT`),
+  once parked for 35 s (`PARKED_ASK_KEPT`), at a privacy close or a mute,
+  at any other look's turn, and as soon as the route asks a newer look;
+  letting it go lets go only its own note. A stop does not let it go on the
+  route, which can't tell a stop from the line that cut it ending, and need
+  not: no look's turn but its own takes it. A newer look asked of the route
+  lets it go before the coordinator has taken that look; one the
+  coordinator refuses leaves the cut look's turn, if sent on, with its
+  picture alone, without the ask or the note. Without a full look a look turn takes the eyes'
+  newest frame, which may no longer show what was asked about, so nothing
+  is parked there. Whatever the switches, a look turn ended before any of
+  its answer was said is now said in the journal ("the look's answer ended
+  before any of it was said"; with the switch, "the look's answer was cut",
+  with what was parked or why nothing was), and every parked look the
+  coordinator drops is said there too ("parked look is dropped", or a
+  push's "its look parked by a newer line is dropped"). On lamp-6baf on
+  8 Dec, in the quiet room, "can you count these for me?" got "Let me
+  look.", its picture went with the next turn, and a 13.6 s line of room
+  sound with no words ended that turn with nothing in the journal and
+  nothing said (cc-11); obj-39 was the same with a line of 3 words.
 - **A note to a search left after a look, with `LAMP_SECOND_LOOK_NOTE=on`**
   (off unless set; only with `LAMP_SECOND_SKILL_LOOK=on` and a full look;
   step 2 of look-for-things on this route). A look's turn whose answer
