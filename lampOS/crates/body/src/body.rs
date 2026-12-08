@@ -7965,8 +7965,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         glanced = glance;
         // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at
-        // the glance's and the look would be answered `there` unmoved (#8720).
-        if mood != Mood::Resting || leaving.is_some() || (asked_now.held && asked_now.aim.is_some())
+        // the glance's and the look would be answered `there` unmoved (#8720). So does a fold waiting for a far head
+        // (`far_fold_since`): a glance begun as the sleep dropped the holder kept the head down there until the wait ran
+        // out (lamp-75c9, 8 Dec).
+        if mood != Mood::Resting
+            || leaving.is_some()
+            || (asked_now.held && asked_now.aim.is_some())
+            || far_fold_since.is_some()
         {
             glance_from = None;
         }
