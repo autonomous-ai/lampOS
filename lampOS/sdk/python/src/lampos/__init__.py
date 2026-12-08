@@ -8,4 +8,4 @@ from .model import hardware, model
 from .moves import poses_to_frames
 
 __all__ = ["Following", "Lamp", "Lease", "Subscription", "LampError", "NotPaired", "SecureConnectionFailed", "Unreachable", "WrongLamp", "Keyring", "Pairing", "errors", "hardware", "model", "poses_to_frames", "schema"]
-__version__ = "0.2.0"
+__version__ = "0.2.1"

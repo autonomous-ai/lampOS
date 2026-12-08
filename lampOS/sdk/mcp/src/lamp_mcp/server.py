@@ -177,7 +177,7 @@ def own_version() -> str:
     try:
         return importlib.metadata.version("lamp-mcp")
     except importlib.metadata.PackageNotFoundError:
-        return "0.2.0"
+        return "0.2.1"
 
 
 class StrictMCP(FastMCP):

@@ -9,6 +9,7 @@ sign-up for outside developers yet (these tools cannot make one).
 |---|---|---|
 | Check it | `lm app check my-app` | Works: no account, no lamp, no network. |
 | Pack it | `lm app pack my-app` | Works the same way: writes `my-app-1.0.0.tar`, unsigned. |
+| Run it with no lamp | `lamp app run my-app` | No account. Runs your app here against the fake lamp with its grants, printing what it asks; no sandbox. Linux and macOS, with the [SDK](../sdk/python/README.md#install). |
 | Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../sdk/python/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../sdk/python/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push and says `kept, not run (fake lamp)`: it keeps the package and never runs your code. `lm sim` and the virtual lamp take no app push. |
 | Send it to the Store | `lm app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |

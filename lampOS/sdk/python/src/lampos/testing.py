@@ -874,6 +874,8 @@ class FakeLamp:
         self.fp = ""
         self.clients: dict[str, dict] = {}
         self.requests: list[dict] = []
+        # Every `light/request` command a ROS-style client published, taken or refused.
+        self.ros_lights: list[dict] = []
         # Every frame that arrived, taken or refused.
         self.received: list[dict] = []
         self.leases: dict[str, dict] = {}
@@ -2681,6 +2683,7 @@ class FakeLamp:
             return
         if not isinstance(request, dict):
             return
+        self.ros_lights.append(request)
         claim, light = request.get("claim") or {}, request.get("light")
         pattern = request.get("pattern")
 

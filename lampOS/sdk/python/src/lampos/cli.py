@@ -31,7 +31,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
+import tempfile
+import threading
 import warnings
 from pathlib import Path
 
@@ -197,6 +200,147 @@ def _running(app: dict, lamp: dict) -> str:
     if app.get("stopped") or app.get("started") is False:
         return "stopped"
     return "kept, not run (fake lamp)" if lamp.get("name") == _FAKE_LAMP else "running"
+
+
+# The lamp's own launcher (crates/apps/launcher/run.py) under `python3 -I`: the app's src first, then the folder the
+# lamp keeps the SDK in. `-S` also hides this computer's site-packages; it takes site's exit and quit, put back here.
+_APP_LAUNCH = """
+import builtins, runpy, sys
+builtins.exit = builtins.quit = sys.exit
+sys.dont_write_bytecode = True
+src, sdk, entry = sys.argv[1:4]
+del sys.argv[1:4]
+sys.path.insert(0, src)
+sys.path.append(sdk)
+runpy.run_module(entry, run_name="__main__", alter_sys=True)
+"""
+
+_APP_RUN_LIMITS = """this runs on this computer against the fake lamp. Not as on the lamp:
+  no sandbox: it runs as you, with no memory limit, and the network is open even with "net": false
+  the fake lamp sees and hears nothing on its own; type a line and press Enter to say it to the app
+  this computer's Python version, not the lamp's
+  imports: the standard library, lampos and websockets only (nothing pip-installed)"""
+
+
+def _say(text: str) -> None:
+    print(f"lamp: {text}", file=sys.stderr, flush=True)
+
+
+def _typed_lines(loop, lines: asyncio.Queue) -> None:
+    """Each line typed here, put on `lines` from a thread of its own (the file descriptor itself: a thread left in
+    `sys.stdin.readline` can stop Python from exiting)."""
+    held = b""
+    try:
+        while chunk := os.read(0, 4096):
+            *full, held = (held + chunk).split(b"\n")
+            for line in full:
+                loop.call_soon_threadsafe(lines.put_nowait, line.decode(errors="replace").strip())
+    except (OSError, RuntimeError):
+        pass
+
+
+async def _app_run(args) -> int:
+    """An app's folder or packed tar, run here against a fake lamp that holds the manifest's grants."""
+    import logging
+
+    import websockets
+
+    from .app import Report, check, pack, read_tar
+    from .testing import FakeLamp
+
+    if os.name == "nt":
+        _say("app run needs unix sockets: Linux or macOS")
+        return 2
+    path = Path(args.package)
+    report = check(path)
+    for line in report.warnings:
+        _say(f"warning: {line}")
+    if not report.ok:
+        for line in report.errors:
+            _say(f"error: {line}")
+        return 1
+    manifest, files = read_tar(pack(path).data if path.is_dir() else path.read_bytes(), Report(path))
+    name, grants = manifest["name"], list(manifest.get("grants", []))
+    logging.getLogger("websockets").setLevel(logging.CRITICAL)  # an app stopped mid-call is no fault of the fake's
+    with tempfile.TemporaryDirectory(prefix="lamp-app-") as root:
+        app, sdk, data = (Path(root) / part for part in ("app", "sdk", "data"))
+        for relative, body in files.items():
+            (app / relative).parent.mkdir(parents=True, exist_ok=True)
+            (app / relative).write_bytes(body)
+        # The lamp's SDK folder holds lampos and websockets and nothing else.
+        sdk.mkdir()
+        data.mkdir()
+        (sdk / "lampos").symlink_to(Path(__file__).resolve().parent)
+        (sdk / "websockets").symlink_to(Path(websockets.__file__).resolve().parent)
+        async with FakeLamp(
+            app=True, app_name=name, app_grants=grants, app_version=manifest["version"], ros="bus" in grants,
+            app_settings={setting["key"]: setting["default"] for setting in manifest.get("settings", [])},
+        ) as fake:
+            _say(f"{name} {manifest['version']}, grants: {', '.join(grants) or 'none'}")
+            _say(_APP_RUN_LIMITS)
+            environment = {
+                "PATH": os.environ.get("PATH", os.defpath),
+                "LANG": os.environ.get("LANG", "C.UTF-8"),
+                "HOME": str(data),
+                "STATE_DIRECTORY": str(data),
+                "LAMP_APP_NAME": name,
+                "LAMP_APP_SOCKET": fake.app_path,
+                "ENTRY": manifest["runtime"]["entry"],
+            }
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-I", "-S", "-u", "-c", _APP_LAUNCH,
+                str(app / "src"), str(sdk), manifest["runtime"]["entry"], name,
+                cwd=data, env=environment, stdin=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                code = await _app_attend(fake, process, manifest.get("triggers", []))
+            finally:
+                if process.returncode is None:
+                    process.terminate()
+                    try:
+                        await asyncio.wait_for(process.wait(), timeout=5)
+                    except asyncio.TimeoutError:
+                        process.kill()
+                        await process.wait()
+    _say(f"{name} ended, exit {code}")
+    return code if code >= 0 else 1
+
+
+async def _app_attend(fake, process, triggers: list[str]) -> int:
+    """While the app runs: print what it asks the lamp, and tell it each typed line that names one of its phrases."""
+    lines: asyncio.Queue = asyncio.Queue()
+    threading.Thread(target=_typed_lines, args=(asyncio.get_running_loop(), lines), daemon=True).start()
+    ended = asyncio.ensure_future(process.wait())
+    shown = turns = called = published = lit = 0
+    while True:
+        done, _ = await asyncio.wait({ended}, timeout=0.1)
+        for request in fake.requests[shown:]:
+            _say("asked " + json.dumps({k: v for k, v in request.items() if k != "id"}))
+        shown = len(fake.requests)
+        if bridge := fake.ros_bridge:  # a ROS-style app's calls and messages go through the bridge, not `requests`
+            for service, request in bridge.calls[called:]:
+                _say(f"asked call {service} {json.dumps(request, default=str)}")
+            for topic, message in bridge.published[published:]:
+                _say(f"asked publish {topic} {json.dumps(message, default=str)}")
+            for command in fake.ros_lights[lit:]:  # the claim's clock numbers left out
+                _say(f"asked publish light/request {json.dumps({k: v for k, v in command.items() if k != 'claim'})}")
+            called, published, lit = len(bridge.calls), len(bridge.published), len(fake.ros_lights)
+        if done:
+            return ended.result()
+        while not lines.empty():
+            said = f" {lines.get_nowait().casefold()} "
+            heard = False
+            for trigger in triggers:
+                if f" {trigger.casefold()} " in said:
+                    turns += 1
+                    heard = True
+                    await fake.trigger(trigger, trigger, turn=str(turns))
+            for phrase in sorted({p for phrases in fake.app_phrases.values() for p in phrases}):
+                if f" {phrase.casefold()} " in said:
+                    heard = True
+                    await fake.hear_phrase(phrase)
+            if not heard and said.strip():
+                _say("not one of the app's triggers or the phrases it listens for: nothing told")
 
 
 async def _app_push(args) -> int:
@@ -495,7 +639,7 @@ def parser() -> argparse.ArgumentParser:
     login.set_defaults(run=_login)
     _store_options(commands.add_parser("logout", help="forget the Store sign-in kept here")).set_defaults(run=_logout)
     app = commands.add_parser(
-        "app", help="apps: check, pack, submit, status, request-public, studio for the Store; push, list, remove on your own lamp"
+        "app", help="apps: check, pack, submit, status, request-public, studio for the Store; run here; push, list, remove on your own lamp"
     )
     app_commands = app.add_subparsers(dest="app_command", required=True)
     app_check = app_commands.add_parser("check", help="check app folders or packed tars as the Store's reader does")
@@ -523,6 +667,9 @@ def parser() -> argparse.ArgumentParser:
     app_studio.add_argument("--port", type=int, default=0, help="the port on 127.0.0.1 (any free one)")
     app_studio.add_argument("--no-open", action="store_true", help="print the page's address, don't open a browser")
     app_studio.set_defaults(run=_app_studio)
+    app_run = app_commands.add_parser("run", help="run an app folder or packed tar on this computer, against the fake lamp")
+    app_run.add_argument("package", help="the app's folder (app.json, src/, ...) or its packed tar")
+    app_run.set_defaults(run=_app_run)
     app_push = app_commands.add_parser("push", help="check an app folder or packed tar, and put it on your paired lamp, unsigned (the skills grant)")
     app_push.add_argument("package", help="the app's folder (app.json, src/, ...) or its packed tar")
     app_push.add_argument("lamp", nargs="?")

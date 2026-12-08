@@ -24,6 +24,8 @@ In 11450: skill push (from 11091), `joints` for `roll`, `shoulder` and `elbow` (
 
 ## Changes
 
+- **0.2.1:** `lamp app run DIR|TAR` runs an app on this computer against the
+  fake lamp.
 - **0.2.0:** `await lamp.get(...)` returns the states asked, by name
   (`{"presence": {...}, "light": {...}}`), as lamp-control's reply carries them
   under `state`; 0.1.0 returned the whole reply. A `light` or `mood` the lamp
@@ -583,6 +585,7 @@ owner's yes. A pushed app is **unsigned**: a tar must not carry
 `lamp-skill.sig`.
 
 ```sh
+lamp app run gym-coach              # no lamp: runs it here against the fake lamp (below)
 lamp app push gym-coach             # checks it, packs it, sends it in parts: "gym-coach 1.0.0 pushed, running"
 lamp app push gym-coach-1.0.0.tar   # or the packed tar, as it is
 lamp app list
@@ -897,6 +900,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp app status [ID]` | your apps, or one: `review_status` (`pending`, `approved`, `rejected`), the reviewer's note, visibility (`unlisted`, `public`), whether going public was asked |
 | `lamp app request-public ID` | asks for an approved app to go public; staff decide |
 | `lamp app studio [--port N] [--no-open]` | the publishing page, on 127.0.0.1 only; `--port` (any free one), `--no-open` prints its address without opening a browser |
+| `lamp app run FOLDER\|TAR` | the app run on this computer against a fake lamp with the manifest's grants: what it asks is printed, a typed line holding one of its triggers or phrases is told to it. Only the standard library, `lampos` and `websockets` can be imported, as nothing is `pip install`ed on the lamp. No sandbox; Linux and macOS |
 | `lamp app push FOLDER\|TAR [LAMP_ID]` | an app of your own, its folder (packed here) or its tar, unsigned: checked as `lamp app check` does, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |
 | `lamp app remove NAME [LAMP_ID]` | takes one of them off the lamp |

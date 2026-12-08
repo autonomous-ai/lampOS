@@ -1,0 +1,112 @@
+"""`lamp app run`: an app's folder or tar run on this computer against a fake lamp, with only what the lamp's own SDK
+folder holds on the import path."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="an app's socket is a unix socket")
+
+SPEAKS = """
+import asyncio, os, sys
+from lampos import Lamp
+
+async def main():
+    async with await Lamp.connect_app() as lamp:
+        print("I am", lamp.app, os.path.basename(os.getcwd()), sys.argv[1:])
+        await lamp.say("hello from the app")
+
+asyncio.run(main())
+"""
+
+WAITS = """
+import asyncio
+from lampos import Lamp
+
+async def main():
+    async with await Lamp.connect_app() as lamp:
+        got = asyncio.Event()
+        lamp.on("app.trigger", lambda event: (print("triggered", event["trigger"]), got.set()))
+        print("ready")
+        await got.wait()
+    exit(3)
+
+asyncio.run(main())
+"""
+
+
+def folder(tmp_path: Path, code: str, **more) -> Path:
+    app = tmp_path / "my-app"
+    (app / "src").mkdir(parents=True)
+    (app / "src" / "my_app.py").write_text(code)
+    manifest = {"version": "1.0.0", "title": "My app", "runtime": {"name": "python3", "entry": "my_app"},
+                "grants": ["speak"], "triggers": [], "min_build": 1, **more}
+    (app / "app.json").write_text(json.dumps(manifest))
+    return app
+
+
+def lamp(*args: str, **options) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-m", "lampos.cli", *args], capture_output=True, text=True, timeout=60, **options)
+
+
+def test_a_folder_and_its_tar_run_and_what_they_ask_is_printed(tmp_path):
+    app = folder(tmp_path, SPEAKS)
+    ran = lamp("app", "run", str(app), input="")
+    assert ran.returncode == 0, ran.stderr
+    assert "I am my-app data ['my-app']" in ran.stdout
+    assert 'lamp: asked {"op": "say", "text": "hello from the app"' in ran.stderr
+    assert "no sandbox" in ran.stderr and "nothing pip-installed" in ran.stderr
+    tar = tmp_path / "my-app.tar"
+    assert lamp("app", "pack", str(app), "-o", str(tar)).returncode == 0
+    again = lamp("app", "run", str(tar), input="")
+    assert again.returncode == 0, again.stderr
+    assert "I am my-app" in again.stdout
+
+
+def test_a_pip_installed_import_fails_here_as_it_would_on_the_lamp(tmp_path):
+    # pytest is installed beside the SDK, and the lamp has no such package.
+    ran = lamp("app", "run", str(folder(tmp_path, "import pytest\n")), input="")
+    assert ran.returncode == 1
+    assert "ModuleNotFoundError: No module named 'pytest'" in ran.stderr
+    assert "my-app ended, exit 1" in ran.stderr
+
+
+def test_a_typed_trigger_reaches_the_app_and_its_exit_is_the_commands(tmp_path):
+    app = folder(tmp_path, WAITS, grants=["hear"], triggers=["start my lesson"])
+    process = subprocess.Popen([sys.executable, "-m", "lampos.cli", "app", "run", str(app)],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        assert process.stdout.readline().strip() == "ready"
+        out, _ = process.communicate("please start my lesson now\n", timeout=60)
+    finally:
+        process.kill()
+    assert "triggered start my lesson" in out
+    assert process.returncode == 3
+
+
+ROS = """
+import lampos.ros as lamp
+
+lamp.connect_app()
+lamp.light("warm", 3, seconds=2, wait=False)
+lamp.call("voice/say", {"text": "hi", "exact": True})
+"""
+
+
+def test_a_ros_style_apps_service_calls_are_printed_too(tmp_path):
+    ran = lamp("app", "run", str(folder(tmp_path, ROS, grants=["bus", "speak", "light"])), input="")
+    assert ran.returncode == 0, ran.stderr
+    assert 'lamp: asked call voice/say {"text": "hi", "exact": true}' in ran.stderr
+    assert 'lamp: asked publish light/request {"light": ' in ran.stderr
+
+
+def test_a_package_the_check_refuses_is_not_run(tmp_path):
+    ran = lamp("app", "run", str(folder(tmp_path, SPEAKS, grants=["agent"])), input="")
+    assert ran.returncode == 1
+    assert "lamp: error:" in ran.stderr and "asked" not in ran.stderr
