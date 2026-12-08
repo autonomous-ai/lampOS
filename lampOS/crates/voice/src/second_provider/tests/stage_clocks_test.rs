@@ -63,11 +63,12 @@ async fn server(
     n: usize,
     body: &'static str,
     header_seen: Option<Arc<Notify>>,
+    drop_first: bool,
 ) -> (String, JoinHandle<()>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let task = tokio::spawn(async move {
-        for _ in 0..n {
+        for attempt in 0..n {
             let (socket, _) = listener.accept().await.unwrap();
             let mut input = BufReader::new(socket);
             let mut line = String::new();
@@ -86,6 +87,9 @@ async fn server(
                 .read_exact(&mut vec![0; length.unwrap()])
                 .await
                 .unwrap();
+            if attempt == 0 && drop_first {
+                continue;
+            }
             let mut socket = input.into_inner();
             if header_seen.is_some() {
                 tokio::time::sleep(Duration::from_millis(25)).await;
@@ -115,7 +119,7 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
         (true, Some("What time is it?"), false, 2),
         (true, None, true, 2),
     ] {
-        let (url, serving) = server(posts, REPLY, None).await;
+        let (url, serving) = server(posts, REPLY, None, false).await;
         let gate = Arc::new(FinishGate::default());
         let read_text = Arc::new(Notify::new());
         let service = Arc::new(Local {
@@ -201,7 +205,7 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
 #[tokio::test]
 async fn provider_stage_clocks_keep_concurrent_requests_and_empty_deltas_separate() {
     async fn read(body: &'static str) -> crate::provider_worker::ProviderStageClocks {
-        let (url, task) = server(1, body, None).await;
+        let (url, task) = server(1, body, None, false).await;
         let client = net::Chat::with(&url, "local", "synthetic", Arc::new(Vec::new)).unwrap();
         let marks = stage_clocks::Wire::default();
         let read = stream::once(async move {
@@ -229,7 +233,7 @@ async fn provider_stage_clocks_keep_concurrent_requests_and_empty_deltas_separat
 #[tokio::test]
 async fn provider_stage_clocks_distinguish_response_wait_from_stream_wait() {
     let header_seen = Arc::new(Notify::new());
-    let (url, task) = server(1, REPLY, Some(header_seen.clone())).await;
+    let (url, task) = server(1, REPLY, Some(header_seen.clone()), false).await;
     let client = net::Chat::with(&url, "local", "synthetic", Arc::new(Vec::new)).unwrap();
     let marks = stage_clocks::Wire::default();
     let read = stream::once(async move {
@@ -250,4 +254,68 @@ async fn provider_stage_clocks_distinguish_response_wait_from_stream_wait() {
     let to_text = c.first_text_delta_us.unwrap() - c.success_headers_us.unwrap();
     assert!(to_head >= 25_000 && to_text >= 45_000);
     eprintln!("loopback post_to_headers_us={to_head} headers_to_text_us={to_text}");
+}
+
+#[tokio::test]
+async fn provider_stage_clocks_follow_the_first_round_across_a_network_resend() {
+    for enabled in [false, true] {
+        let (url, serving) = server(2, REPLY, None, true).await;
+        let service = Arc::new(Local {
+            script: Script {
+                heard: Mutex::new([Ok("What is two plus two?".to_owned())].into()),
+                ..Default::default()
+            },
+            chat: Arc::new(
+                net::Chat::with(&url, "local", "synthetic", Arc::new(Vec::new)).unwrap(),
+            ),
+            read_text: Arc::new(Notify::new()),
+            retry: false,
+        });
+        let (back, _) = link_back_after(Duration::ZERO);
+        let mut engine = Engine::new(
+            service.clone(),
+            || "SYSTEM".to_owned().into(),
+            Arc::new(|_, _, _, _| panic!("unexpected tool")),
+        )
+        .announcing(false)
+        .resending(back)
+        .measuring_provider_stages(enabled);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        let answered = async {
+            let mut stages = None;
+            loop {
+                match engine.next().await {
+                    ProviderOutput::Stages {
+                        provider_clocks, ..
+                    } => stages = Some(provider_clocks),
+                    ProviderOutput::TurnComplete { .. } => break,
+                    ProviderOutput::TurnFailed { .. } => {
+                        panic!("expected the resent chat to answer")
+                    }
+                    _ => {}
+                }
+            }
+            serving.await.unwrap();
+            assert_eq!(*service.script.spoken.lock().unwrap(), vec!["Four."]);
+            stages.expect("answered turn has stages")
+        };
+        let clocks = tokio::time::timeout(Duration::from_secs(8), answered)
+            .await
+            .unwrap();
+        assert_eq!(clocks.is_some(), enabled);
+        if let Some(clocks) = clocks {
+            assert_eq!(clocks.http_posts, 2);
+            assert!(clocks.stt_final_ready_us.is_some());
+            assert_eq!(
+                (
+                    clocks.post_poll_us,
+                    clocks.success_headers_us,
+                    clocks.first_text_delta_us
+                ),
+                (None, None, None)
+            );
+        }
+    }
 }

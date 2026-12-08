@@ -23188,13 +23188,15 @@ async fn answer(
                 stream = racing;
                 tries = Some(kept);
             }
-            if shared.measure_stages && round == 1 {
-                let wire = writing_times
+            let round_wire = if shared.measure_stages && round == 1 {
+                writing_times
                     .lock()
                     .ok()
-                    .and_then(|times| times.wire.clone());
-                stream = stage_clocks::Wire::observing(wire.as_ref(), stream);
-            }
+                    .and_then(|times| times.wire.clone())
+            } else {
+                None
+            };
+            stream = stage_clocks::Wire::observing(round_wire.as_ref(), stream);
             let mut first = true;
             let mut split = Sentences::default();
             let mut text = String::new();
@@ -23511,7 +23513,10 @@ async fn answer(
                                     "lamp-voice second: request {request} lost on the network ({error}): the link is back, asked once more"
                                 );
                                 from = tokio::time::Instant::now();
-                                stream = chat_for(shared, scope.as_ref(), messages.clone());
+                                stream = stage_clocks::Wire::observing(
+                                    round_wire.as_ref(),
+                                    chat_for(shared, scope.as_ref(), messages.clone()),
+                                );
                                 continue;
                             }
                         }
