@@ -3,6 +3,42 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-08: identity and NPU switch-ons, goal work in parallel (#9674)
+
+Ready for lamp-voice: #9746 and #9747 have their READ-OKs and wait on their ROW (running 11:33); #9684 has its READ-OK
+
+- **The owner's asks today:**
+  - switch identity and the NPU on in production today, once promoted;
+  - don't wait for due dates: run the todo list in parallel with sub-agents;
+  - SSH to the lamps without asking;
+  - download any dataset useful for testing.
+- **Stable 18263 is train 1435** (`e448501aa1`), so every identity and NPU PR is on stable.
+- **The switch-ons:**
+  - **#9746** (`LAMP_EYES_NPU=on,mesh,print` in both units): ARM64 went red on a lamp-npu test that pinned the old
+    state; fixed at `b17a3f56e9`, and npu.md updated (`d0cf5eacec`).
+  - **#9747** (both identity switches): one wording fix after the PM's P3 (`8bb4a2d8c6`).
+  - **The PM's ROW items for #9746, done without the sitter:**
+    - the print parity on the pinned Store file, byte-identical to 5 Dec;
+    - a first start fetched all three models in 11 s;
+    - with the Store unreachable the eyes saw on the CPU, 0 restarts, back within 90 s;
+    - every shipped board has this NPU;
+    - shadow agreed on 44 of 45 faces. The mesh drifted 0.7 to 1.5 px; a session with the owner is pending.
+- **Goals, as posted on #9674 at 11:43:**
+  - **identity:** 540 of 540 s named in the ROW so far;
+  - **NPU:** 100% of looks on the NPU, but lamp-eyes at 46% of a core at the desk (CPU meshes of faces under
+    12 px; draft #9750);
+  - **take a look:** about 55% projected (#9683, #9684, #9612, draft #9756); room sound is 22 points and asked
+    of the voice owner on #9680;
+  - **attention:** lips 87% / 4.2%; lips plus hearing 97% / 1.9% on old recordings; the live recording is next.
+- **Tools:**
+  - `lamp-vision-evals/tools/goal-score.py` scores a journal against the identity and NPU goals.
+  - Generated video (FLUX, Wan 2.2, MiniMax H3) works for identity replays. It found a lookalike risk: 0.37 to
+    0.52 against the person, still named with both switches on.
+  - Real-people sets (AMI, GRID, VizWiz, AVA-ActiveSpeaker, MPIIFaceGaze) are downloading.
+- **#9729** (ghost faces): Builder #4 finishes it, and I read it.
+- **Housekeeping:** 23 worktrees removed, about 57 GB freed. The kit worktrees' changes are kept as patches in the
+  scratchpad.
+
 ## 2026-12-07: the take-a-look run, and two fixes (scholes-P2, #9680)
 
 Ready for lamp-voice: #9683 and #9684 asked for reads; both off by default
