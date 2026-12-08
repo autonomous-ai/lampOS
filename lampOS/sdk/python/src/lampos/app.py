@@ -521,6 +521,9 @@ def check(path: str | Path) -> Report:
     report.errors.extend(manifest_errors(manifest))
     if isinstance(manifest, dict):
         _content(manifest, files, report)
+    if path.is_dir():  # the developer's file is app.json; `pack` writes lamp-skill.json from it
+        report.errors = [line.replace(MANIFEST, SOURCE) for line in report.errors]
+        report.warnings = [line.replace(MANIFEST, SOURCE) for line in report.warnings]
     return report
 
 
