@@ -17,7 +17,7 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay, _Link  # noqa: E402
-from run import hide_words, kept, light, own_light, put_back, source, stand  # noqa: E402
+from run import hide_words, kept, light, own_light, put_back, source, stand, still  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -84,6 +84,19 @@ def test_a_light_that_cannot_be_set_is_said_and_does_not_end_the_run(bridge, mon
     monkeypatch.setattr(lamp.Lamp, "services", lambda *_, **__: ["actions/call"])
     monkeypatch.setattr(lamp.Lamp, "call", fails)
     assert "no such socket" in light(f"127.0.0.1:{bridge.port}", True, "warm")
+
+
+@pytest.mark.parametrize("moving_for, read_at", [(0.0, 2.0), (5.0, 7.0), (100.0, 30.0)])
+def test_the_end_pose_is_read_once_the_joints_are_still_for_two_seconds_or_at_the_cap(moving_for, read_at):
+    now = [0.0]
+
+    def poses():  # one every 0.5 s, the head moving until `moving_for`
+        while True:
+            yield {"head_pitch": min(now[0], moving_for) * 0.05, "elbow": 0.001 * (now[0] % 1)}
+            now[0] += 0.5
+
+    pose = still(poses(), clock=lambda: now[0])
+    assert (now[0], pose["head_pitch"]) == (read_at, min(read_at, moving_for) * 0.05)
 
 
 def test_every_row_starts_with_the_lamp_stood_up(bridge):

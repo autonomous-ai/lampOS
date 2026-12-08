@@ -75,16 +75,33 @@ class Simulated:
             self.process.kill()
 
 
+STILL_FOR = 2.0  # the end pose is read once no joint has moved this long,
+STILL_WITHIN = 0.01  # by more than this (radians, about 0.6 degrees),
+STILL_CAP = 30.0  # or after this long, as it is then
+
+
+def still(poses: Any, clock: Any = time.monotonic) -> dict[str, float] | None:
+    """The first of `poses` ({joint: radians}, as they arrive) from which no joint has moved for STILL_FOR."""
+    start, since, held, pose = clock(), 0.0, None, None
+    for pose in poses:
+        now = clock()
+        if held is None or any(abs(pose[name] - held.get(name, pose[name])) > STILL_WITHIN for name in pose):
+            since, held = now, pose
+        if now - since >= STILL_FOR or now - start >= STILL_CAP:
+            break
+    return pose
+
+
 def end_state(address: str) -> dict[str, Any]:
-    """Where the lamp is left: its joints (radians) and the light it draws."""
+    """Where the lamp is left: its joints (radians) once still, and the light it draws."""
     state: dict[str, Any] = {"joints": None, "light": None}
     with lamp.connect(address, timeout=5) as here:
         try:
             said = here.listen("body/joint_states", timeout=3, queue_size=1)
             with said as messages:
-                message = next(messages)
-            state["joints"] = {n: round(p, 3) for n, p in zip(message["name"], message["position"])}
-        except (lamp.LampError, StopIteration):
+                pose = still(dict(zip(m["name"], m["position"])) for m in messages)
+            state["joints"] = pose and {n: round(p, 3) for n, p in pose.items()}
+        except lamp.LampError:
             pass
         try:
             state["light"] = here.latest("light/drawn", timeout=2)
@@ -214,7 +231,7 @@ def record(program: Program, address: str) -> dict[str, Any]:
                 codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout)
                          for args in program.steps or (program.args,)]
                 code = codes if program.steps else codes[0]
-        time.sleep(1)  # what it sent last arrives, and the lamp settles
+        time.sleep(1)  # what it sent last arrives
         actions = kept(relay.actions, relay.heard)
     finally:
         relay.close()

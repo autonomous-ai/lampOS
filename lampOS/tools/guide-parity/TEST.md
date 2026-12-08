@@ -51,6 +51,12 @@ computer's camera mark, which the developer kit's door does not set, and `py07` 
 A container image built before the virtual lamp rested at the recorded lamp's fold rests 6 to 10
 degrees lower.
 
+## The end of each row
+
+On both sides the end pose is read once no joint has moved more than 0.01 rad (about 0.6 degrees) for
+2 s, and after 30 s as it is then (`run.py`, `still`). A pose the lamp holds still for 2 s is read as
+the end, also one it leaves later: a real lamp keeps its head raised for some seconds after a talk.
+
 ## What it can and cannot show
 
 - One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
