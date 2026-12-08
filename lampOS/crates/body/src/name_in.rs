@@ -17,8 +17,10 @@
 //! was held; with no line within [`LINE_WITHIN_MS`] it is let go, said in
 //! one journal line, and the lamp does not move. A wake nobody speaks after
 //! (another lamp's call, the lamp's own voice, a sound the voice's floor
-//! turned away) no longer turns the lamp to no one; a real call still
-//! turns, at most a second later.
+//! turned away) no longer turns the lamp to no one. A call whose line opens
+//! at once turns as fast as before; "Lamp, ... question" turns when the
+//! question begins, as a person turns to whoever goes on speaking to them
+//! (rule 8), not before.
 
 use lamp_bus::{Bus, Subscriber};
 use lamp_msgs::{NameHeard, Voice, VoiceState};
@@ -41,8 +43,14 @@ pub const WORDLESS_BAR: f32 = 0.99;
 /// The switch, in the body's environment: `on` exactly (#9784).
 pub const LINE_ENVIRONMENT: &str = "LAMP_BODY_CALL_NEEDS_LINE";
 /// With it on, how long after a hearing the voice has to say it listens
-/// for the hearing to be turned to.
-pub const LINE_WITHIN_MS: u64 = 1_000;
+/// for the hearing to be turned to. A call said "Lamp, ... (pause) ...
+/// question" opens its line only when the question begins: the voice waits
+/// for it up to `NAME_CARRIES_FOR` after the name's end (2.5 s; 5 s at
+/// night, `lamp_voice::second_provider`). On Finn on 8 Dec (#9784's A/B,
+/// B1) three such calls, answered by the voice, were let go at the first
+/// 1 s; their words were heard 3.3, 4.6 and 5.9 s after the hearing. 6.5 s
+/// covers the night's 5 s carry, the name itself and the bus.
+pub const LINE_WITHIN_MS: u64 = 6_500;
 
 /// Whether a hearing waits for the voice's line, from the switch's value:
 /// only when it is `on` exactly.
@@ -312,7 +320,7 @@ mod tests {
         );
         assert_eq!(
             no_line_said(),
-            "lamp-body: a name hearing with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"
+            "lamp-body: a name hearing with no line within 6500 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"
         );
     }
 
@@ -350,6 +358,50 @@ mod tests {
             own.step(false, at(LINE_WITHIN_MS + 1), || Some(Voice::Speaking)),
             Held::LetGo
         );
+    }
+
+    /// #9784, Finn B1 (8 Dec): three "name, pause, question" calls the
+    /// voice answered were let go at 1 s. Replayed with the voice resting
+    /// until it listens no earlier than the words' end (3.31, 4.56, 5.88 s
+    /// after the hearing, the latest their line can have opened): each is
+    /// turned to then, with the true time held. A wake with no words after
+    /// it is still let go, once, at the bound.
+    #[test]
+    fn a_call_with_a_pause_before_its_question_is_turned_to() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        for heard_ms in [3_310, 4_560, 5_880] {
+            let mut wait = LineWait::default();
+            assert_eq!(
+                wait.step(true, at(0), || Some(Voice::Resting)),
+                Held::Waiting
+            );
+            for ms in (20..heard_ms).step_by(20) {
+                assert_eq!(
+                    wait.step(false, at(ms), || Some(Voice::Resting)),
+                    Held::Waiting,
+                    "{heard_ms} at {ms}"
+                );
+            }
+            assert_eq!(
+                wait.step(false, at(heard_ms), || Some(Voice::Listening)),
+                Held::Turn(Some(Duration::from_millis(heard_ms))),
+                "{heard_ms}"
+            );
+        }
+        let mut no_words = LineWait::default();
+        assert_eq!(
+            no_words.step(true, at(0), || Some(Voice::Resting)),
+            Held::Waiting
+        );
+        let mut let_go = 0;
+        for ms in (20..=LINE_WITHIN_MS + 100).step_by(20) {
+            if no_words.step(false, at(ms), || Some(Voice::Resting)) == Held::LetGo {
+                let_go += 1;
+                assert!(ms > LINE_WITHIN_MS, "let go at {ms}");
+            }
+        }
+        assert_eq!(let_go, 1);
     }
 
     /// Nothing held and nothing heard: `voice/state` is not read.
