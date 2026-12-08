@@ -32273,7 +32273,7 @@ mod tests {
             told
         };
         assert!(told(false).is_none());
-        let (lines, _) = told(true).unwrap();
+        let (lines, _, _) = told(true).unwrap();
         assert!(lines.contains("I run by the canal"), "{lines}");
         assert!(same_root("studied", "study") && same_root("run", "running"));
         assert!(!same_root("canal", "candle"));
