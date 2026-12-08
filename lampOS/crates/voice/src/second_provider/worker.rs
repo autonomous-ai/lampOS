@@ -17895,17 +17895,14 @@ fn thread_and_history_in(
     };
     let room = room.saturating_sub(summary.len());
     let (thread, recent) = crate::thread::current(file, |thread| {
-        let recent = match whose {
-            Some(person) if room_lines.lines || room_lines.lamps => thread.recent_told_after_note(
-                person,
-                now,
-                HISTORY_WITHIN,
-                HISTORY_EXCHANGES,
-                note,
-                room_lines,
-            ),
-            _ => thread.recent_after_note(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
-        };
+        let recent = thread.recent_for_chat(
+            whose,
+            now,
+            HISTORY_WITHIN,
+            HISTORY_EXCHANGES,
+            note,
+            room_lines,
+        );
         // The exchanges the history tells, picked as it picks them (the
         // note's left out already), left out of the thread's text (#6218).
         let told = match whose {
@@ -41492,3 +41489,6 @@ mod memory_first_tests {
         assert!(!told.after.unwrap_or_default().contains("coffee"));
     }
 }
+
+#[cfg(test)]
+mod recent_turn_tests;
