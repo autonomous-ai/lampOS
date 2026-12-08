@@ -837,14 +837,16 @@ with whoever asked, and leaves the talk across the room alone.
   start from the room microphone's rises in [ears.md](ears.md): 19.5 to
   26.5 dB over the room's quiet for people at the desk, 9.8 to 15.1 dB
   for people farther off, and those overlap (desk talk to someone else,
-  14.7 to 23.5 dB). `LAMP_ASKER_FIRST=record` is how it is set: the rule's
-  record with `acted` false, the turn taken as without the rule, beside
-  each turn's `asker_level` and each request's `speech_level`. Recorded
-  only, it never waits: the candidate is taken at once and followed, and
-  the record is written where `on` would have decided, on the same own
-  blocks (`judged`: `at_its_last_chance`). Under `on`, one judged after
-  the hold's bound let the answer begin says so (`judged`:
-  `after_its_answer_began`).
+  14.7 to 23.5 dB). The old Keep-only record, endpoint level and full-turn
+  speech level cannot set that margin: they omit Take/Wait decisions and
+  use different windows. In `record`, the [numeric observer](asker-first-observer.md)
+  retains each reached evaluation in an open window, its reason and bounded level
+  statistics in private files. Missing, clipped, lost and censored windows
+  remain explicit. Recorded candidates still take the turn at once, so
+  their later shadow is not a full replay of `on`. Labeled, consenting
+  trials and held-out sessions are still required before fitting a margin.
+  Under `on`, a Keep judged after the answer began retains the old
+  `judged: after_its_answer_began` record.
 
 ## What is and is not shown
 

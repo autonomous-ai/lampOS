@@ -3843,6 +3843,18 @@ fn run_source(
     } else {
         SessionState::finite()
     };
+    match crate::asker_observer::Observer::start_if_record(
+        output,
+        crate::asker_first::Mode::from_environment(),
+    ) {
+        Ok(observer) => trace.asker_observer = observer,
+        Err(_) => {
+            let _ = record(
+                &mut trace,
+                json!({"kind":"asker_observer_unavailable","at_us":monotonic_us()}),
+            );
+        }
+    }
     trace.action_evidence = crate::action_evidence::Evidence::from_environment();
     let mut run_start = run_start_record(
         &options,
@@ -4137,6 +4149,10 @@ fn finish_run(
     result: Result<()>,
     termination: &Termination,
 ) -> Result<()> {
+    let observer_health = trace
+        .asker_observer
+        .as_mut()
+        .map(|observer| observer.finish(monotonic_us()));
     if trace.continuous() {
         record(
             trace,
@@ -4148,16 +4164,20 @@ fn finish_run(
         flush_cues(trace, cues);
         // Hardware/authority cleanup completed before this bounded optional wait.
         let health = trace.finish_logging();
-        println!(
-            "{}",
-            json!({"kind":"service_metadata_finished","health":health,"output":output,"complete_evidence":false})
-        );
+        let mut finished = json!({"kind":"service_metadata_finished","health":health,"output":output,"complete_evidence":false});
+        if let Some(observer_health) = observer_health {
+            finished["asker_observer_health"] = json!(observer_health);
+        }
+        println!("{finished}");
         return result;
     }
     let result = result.and_then(|()| termination.check().map_err(Into::into));
     let end_index = trace.len();
     trace.push(json!({"kind":"run_end","at_us":monotonic_us(),"status":if result.is_ok(){"completed_unscored"}else{"failed"},"error":result.as_ref().err().map(ToString::to_string),"termination_signal":termination.signal_name()}));
     flush_cues(trace, cues);
+    if let Some(observer_health) = observer_health {
+        trace[end_index]["asker_observer_health"] = json!(observer_health);
+    }
     trace[end_index]["cue_valid"] = cues.as_ref().map(|sink| sink.fault().is_none()).into();
     let mut file = OpenOptions::new()
         .write(true)
@@ -7145,6 +7165,9 @@ fn conversation_with_gate(
         host_deadline,
         &mut waking,
     );
+    if let Some(observer) = trace.asker_observer.as_mut() {
+        observer.boundary(monotonic_us(), crate::asker_observer::End::CycleEnded);
+    }
     if let Some(evidence) = &mut trace.action_evidence {
         evidence.invalidate();
     }
@@ -8047,6 +8070,12 @@ fn conversation_with_gate_inner(
     let mut asker_first = asker_mode
         .applies()
         .then(crate::asker_first::AskerFirst::default);
+    if asker_mode == crate::asker_first::Mode::Record
+        && trace.asker_observer.is_some()
+        && let Some(rule) = asker_first.as_mut()
+    {
+        rule.enable_observation();
+    }
     // The line the asker rule waits on: its candidate, the turn whose
     // answer is awaited, where its own speech began and its last chance.
     // The answer's first block waits for it until then.
@@ -8055,10 +8084,10 @@ fn conversation_with_gate_inner(
     // is recorded once a line.
     let mut asker_held_for: Option<crate::admission::CandidateId> = None;
     // Recorded only: a candidate taken at once, followed as `on` would
-    // follow it, `(turn, own start, last chance)`, until `on` would have
-    // decided it, so that `record` gives `on`'s judgement (the reviewer on
-    // #1092).
-    let mut asker_shadow: Option<(u64, u64, u64)> = None;
+    // follow it, `(turn, own start, last chance, candidate)`. The record
+    // observer binds the candidate but censors baseline replacement/gaps:
+    // immediate admission means this is not a full replay of On.
+    let mut asker_shadow: Option<(u64, u64, u64, crate::admission::Candidate)> = None;
     let mut asker_named = asker_first
         .is_some()
         .then(|| crate::bus_out::NameIn::from_environment_on(lamp_msgs::NameHeard::RISING_TOPIC))
@@ -9137,6 +9166,9 @@ fn conversation_with_gate_inner(
             })
             || lease_ending)
             && !gap_cancelled;
+        if gap_cut && let Some(observer) = trace.asker_observer.as_mut() {
+            observer.boundary(monotonic_us(), crate::asker_observer::End::CaptureGap);
+        }
         let cut_question = !admission.idle_for_reminder();
         let muted = observation.as_ref().is_some_and(|seen| seen.muted);
         // Muted because a hand held on the head put it to sleep (#711).
@@ -9607,6 +9639,9 @@ fn conversation_with_gate_inner(
             }
         }
         if permitted && !can_open {
+            if let Some(observer) = trace.asker_observer.as_mut() {
+                observer.boundary(monotonic_us(), crate::asker_observer::End::Privacy);
+            }
             // A lapse, not a closed switch (that was the mute above): with
             // `LAMP_PRIVACY_GAP_RIDE=on` the conversation stays for up to a
             // second (#2602). From this moment no frame is taken, the turn
@@ -11055,6 +11090,13 @@ fn conversation_with_gate_inner(
                 )?;
             }
             capture_lineage = Some(lineage);
+            if let Some(observer) = trace.asker_observer.as_mut() {
+                observer.retained(crate::asker_observer::Frame {
+                    capture: lineage,
+                    sequence: frame.frame_sequence,
+                    read_at_us: frame.read_completed_at_us,
+                });
+            }
             let context = AdmissionContext {
                 capture: lineage,
                 authority: owner.snapshot(now())?,
@@ -11263,7 +11305,17 @@ fn conversation_with_gate_inner(
                                 > spoke.saturating_add(crate::asker_first::ECHO_TAIL_US)
                         })
                     {
-                        rule.asking(current.owner.turn(), heard_level);
+                        if let Some(observer) = trace.asker_observer.as_mut() {
+                            observer.asking(current.owner.turn());
+                            rule.asking_at(
+                                current.owner.turn(),
+                                heard_level,
+                                frame.frame_sequence,
+                                frame.read_completed_at_us,
+                            );
+                        } else {
+                            rule.asking(current.owner.turn(), heard_level);
+                        }
                     } else if current.local_input_ended
                         && (current.playback.is_none()
                             || asker_waited.is_some()
@@ -11293,11 +11345,34 @@ fn conversation_with_gate_inner(
             }
             // Recorded only: the candidate taken at once, judged as `on`
             // would judge it, at the point `on` would decide.
-            if let Some((turn, start, due)) = asker_shadow
+            if let Some((turn, start, due, candidate)) = asker_shadow
                 && let Some(rule) = asker_first.as_mut()
             {
                 let now = monotonic_us();
-                match rule.judge(turn, start, now, now >= due) {
+                let judged = if let Some(observer) = trace.asker_observer.as_mut() {
+                    let (judged, observation) = rule.judge_observed(turn, start, now, now >= due);
+                    observer.evaluated(
+                        crate::asker_observer::Evaluation {
+                            candidate,
+                            turn,
+                            phase: crate::asker_observer::Phase::Shadow,
+                            at_us: now,
+                            own_start_us: start,
+                            last_chance_at_us: due,
+                            pending_ended: false,
+                            history_limited: candidate
+                                .first_read_at_us
+                                .saturating_add(crate::turn_taking::HISTORY_US)
+                                < candidate.decision_deadline_us,
+                        },
+                        observation,
+                        judged,
+                    );
+                    judged
+                } else {
+                    rule.judge(turn, start, now, now >= due)
+                };
+                match judged {
                     crate::asker_first::Judgement::Wait => {}
                     crate::asker_first::Judgement::Take => asker_shadow = None,
                     crate::asker_first::Judgement::Keep(kept) => {
@@ -11410,6 +11485,9 @@ fn conversation_with_gate_inner(
                 record_input_rejection(trace, rejection)?;
             }
             if let AdmissionStep::Candidate(candidate) = &update.step {
+                if let Some(observer) = trace.asker_observer.as_mut() {
+                    observer.candidate(*candidate, monotonic_us());
+                }
                 record(
                     trace,
                     json!({"kind":"input_candidate","candidate":candidate,"at_us":monotonic_us()}),
@@ -12135,12 +12213,32 @@ fn conversation_with_gate_inner(
                             // waited (the first builder on #1092).
                             let last_chance =
                                 admission.pending_ended() || at_us >= last_chance_at_us;
-                            Some((
-                                turn,
-                                asker_first
-                                    .as_ref()?
-                                    .judge(turn, own_start_us, at_us, last_chance),
-                            ))
+                            let rule = asker_first.as_ref()?;
+                            let judged = if let Some(observer) = trace.asker_observer.as_mut() {
+                                let (judged, observation) =
+                                    rule.judge_observed(turn, own_start_us, at_us, last_chance);
+                                observer.evaluated(
+                                    crate::asker_observer::Evaluation {
+                                        candidate,
+                                        turn,
+                                        phase: crate::asker_observer::Phase::Live,
+                                        at_us,
+                                        own_start_us,
+                                        last_chance_at_us,
+                                        pending_ended: admission.pending_ended(),
+                                        history_limited: candidate
+                                            .first_read_at_us
+                                            .saturating_add(crate::turn_taking::HISTORY_US)
+                                            < candidate.decision_deadline_us,
+                                    },
+                                    observation,
+                                    judged,
+                                );
+                                judged
+                            } else {
+                                rule.judge(turn, own_start_us, at_us, last_chance)
+                            };
+                            Some((turn, judged))
                         });
                     match judged {
                         // Neither let go nor admitted: on a later block.
@@ -12154,7 +12252,10 @@ fn conversation_with_gate_inner(
                         // Recorded only, it never waits: it is taken now,
                         // and followed as `on` would follow it.
                         Some((turn, crate::asker_first::Judgement::Wait)) => {
-                            asker_shadow = Some((turn, own_start_us, last_chance_at_us));
+                            asker_shadow = Some((turn, own_start_us, last_chance_at_us, candidate));
+                            if let Some(observer) = trace.asker_observer.as_mut() {
+                                observer.shadow(candidate.id, at_us);
+                            }
                         }
                         // Well under the asker at its last chance, it is let
                         // go, so the answer plays, if it has begun: left to
@@ -12208,6 +12309,13 @@ fn conversation_with_gate_inner(
                     else {
                         continue;
                     };
+                    if let Some(observer) = trace.asker_observer.as_mut() {
+                        observer.disposition(
+                            accepted.candidate.id,
+                            monotonic_us(),
+                            crate::asker_observer::End::AcceptedByAdmission,
+                        );
+                    }
                     // Recheck priority immediately before admitting a new owner.
                     // A coalesced recovery is a session change even when its outage
                     // observation never fitted in the priority socket.
@@ -13103,10 +13211,13 @@ fn conversation_with_gate_inner(
                     // The asker's level, for what is said while its answer
                     // is awaited: its own blocks, away from the lamp's
                     // sound. A sound let through has none.
-                    if let Some(rule) = asker_first.as_mut().filter(|_| !as_sound)
-                        && let Some(level) = rule.asked(current.owner.turn(), input_end_us)
-                    {
-                        endpoint_record["asker_level"] = json!(level);
+                    if let Some(rule) = asker_first.as_mut().filter(|_| !as_sound) {
+                        if let Some(observer) = trace.asker_observer.as_mut() {
+                            observer.baseline(current.owner.turn(), input_end_us);
+                        }
+                        if let Some(level) = rule.asked(current.owner.turn(), input_end_us) {
+                            endpoint_record["asker_level"] = json!(level);
+                        }
                     }
                     record(trace, endpoint_record)?;
                     if let Some((turn, mut sent)) = confirmed {
@@ -14225,6 +14336,9 @@ fn conversation_with_gate_inner(
             && let Some((began, _)) = names.newest_scored(clock)
         {
             rule.named(began);
+            if let Some(observer) = trace.asker_observer.as_mut() {
+                observer.named(began, monotonic_us());
+            }
         }
         if let Some(rising) = rising_in.as_mut()
             && let Some(began) = hear_the_call(
@@ -16913,6 +17027,13 @@ fn decide_prospective_input(
                     if let Some(rejection) =
                         admission.reject_retained_history(candidate.id, context, at_us)?
                     {
+                        if let Some(observer) = trace.asker_observer.as_mut() {
+                            observer.disposition(
+                                rejection.candidate,
+                                at_us,
+                                crate::asker_observer::End::Rejected,
+                            );
+                        }
                         let loss = error
                             .get_ref()
                             .and_then(|cause| cause.downcast_ref::<RetainedHistoryLoss>())
@@ -20151,6 +20272,13 @@ fn reference_status_trace(status: &crate::wire::ReferenceStatus) -> Value {
 }
 
 fn record_input_rejection(trace: &mut SessionState, rejection: Rejection) -> Result<()> {
+    if let Some(observer) = trace.asker_observer.as_mut() {
+        observer.disposition(
+            rejection.candidate,
+            monotonic_us(),
+            crate::asker_observer::End::Rejected,
+        );
+    }
     record(
         trace,
         json!({"kind":"input_candidate_rejected", "candidate":rejection.candidate,
@@ -20295,6 +20423,9 @@ fn publish_denied_only(
 /// `privacy_muted`, and a publish that failed. A failed record cannot end
 /// the run either: it stays the mute.
 fn record_mute_revocation(trace: &mut SessionState, revoked: MuteRevocation) {
+    if let Some(observer) = trace.asker_observer.as_mut() {
+        observer.boundary(monotonic_us(), crate::asker_observer::End::Privacy);
+    }
     if let Some(error) = revoked.unpublished {
         eprintln!(
             "lamp-voice: the mute's Denied authority was not published ({error}); the microphones stay closed and the cleanup revokes again"
@@ -20315,6 +20446,9 @@ fn record_cancelled_reply(
     reason: &str,
     cancelled_at_us: u64,
 ) -> Result<()> {
+    if let Some(observer) = trace.asker_observer.as_mut() {
+        observer.cancelled(current.owner.turn());
+    }
     let mut current = current;
     if let Some(say) = current.say.take() {
         // A turn its asker cancelled is told so in the asker's words.

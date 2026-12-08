@@ -58,6 +58,8 @@ pub mod app_remember;
 pub mod app_tools;
 pub mod app_triggers;
 pub mod asker_first;
+mod asker_observer;
+mod asker_observer_store;
 pub mod at_desk;
 pub mod attachments;
 pub mod attention;

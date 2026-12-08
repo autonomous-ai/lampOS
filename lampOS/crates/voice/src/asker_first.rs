@@ -139,6 +139,8 @@ pub struct AskerFirst {
     kept: Option<u64>,
     /// The newest speech block of a line the rule kept, while it goes on.
     line_us: Option<u64>,
+    /// Allocated only when the record-mode caller enables observations.
+    observer: Option<Box<ObserverState>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -180,6 +182,217 @@ pub enum Judgement {
     Keep(Kept),
 }
 
+/// The exact branch selected by the original rule, in its original order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    MissingBaseline,
+    WrongTurn,
+    Named,
+    HoldExpired,
+    InsufficientBlocksLastChance,
+    InsufficientBlocksWait,
+    WithinMargin,
+    QuieterWait,
+    QuieterKeep,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObservedResult {
+    Take,
+    Wait,
+    Keep,
+}
+
+/// Diagnostic validity is separate from the decision branch. In particular,
+/// an invalid baseline still retains the statistics that were available.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BaselineStatus {
+    Missing,
+    Untracked,
+    WrongTurn,
+    MissingAsking,
+    AskingTurnMismatch,
+    InsufficientBlocks,
+    Valid,
+}
+
+/// Exact u8 order statistics of retained blocks, including saturated endpoints.
+/// An empty, observed collection has count zero and null quantiles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct LevelStatistics {
+    pub count: usize,
+    pub median: Option<u8>,
+    pub p90: Option<u8>,
+    pub capacity: usize,
+    pub at_capacity: bool,
+    pub saturated_low: usize,
+    pub saturated_high: usize,
+}
+
+impl LevelStatistics {
+    fn of(levels: impl Iterator<Item = u8>) -> Self {
+        // Both callers scan rings bounded by MOST_BLOCKS. No sorting vector
+        // or extra heap allocation is needed for the observer.
+        let mut bins = [0usize; 256];
+        let mut count = 0;
+        for level in levels {
+            bins[usize::from(level)] += 1;
+            count += 1;
+        }
+        let mut seen = 0;
+        let mut median = None;
+        let mut p90 = None;
+        for (level, n) in bins.iter().enumerate() {
+            seen += n;
+            if median.is_none() && seen > count / 2 {
+                median = Some(level as u8);
+            }
+            if p90.is_none() && seen > count * 9 / 10 {
+                p90 = Some(level as u8);
+            }
+        }
+        Self {
+            count,
+            median,
+            p90,
+            capacity: MOST_BLOCKS,
+            at_capacity: count == MOST_BLOCKS,
+            saturated_low: bins[0],
+            saturated_high: bins[255],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct FrameIdentity {
+    pub frame_sequence: u64,
+    pub read_us: u64,
+}
+
+/// Snapshot at asked(), including wrong-turn or insufficient asking data.
+/// Bounds describe the first and last retained entries, not capture continuity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BaselineObservation {
+    pub turn: u64,
+    pub asking_turn: Option<u64>,
+    pub ended_at_us: u64,
+    pub statistics: Option<LevelStatistics>,
+    pub asking_evictions: Option<u64>,
+    pub first: Option<FrameIdentity>,
+    pub last: Option<FrameIdentity>,
+    pub identities_complete: bool,
+}
+
+/// Numeric snapshot of this evaluation, not a counterfactual replay of On.
+/// Only Record callers should request it. Available early-exit statistics are
+/// descriptive; level_evaluated says whether the level comparison was reached.
+/// Missing data stays None (JSON null), including untracked eviction history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Observation {
+    pub reason: Reason,
+    pub result: ObservedResult,
+    pub baseline_status: BaselineStatus,
+    pub baseline: Option<BaselineObservation>,
+    pub baseline_turn: Option<u64>,
+    pub baseline_level: Option<u8>,
+    pub candidate: Option<LevelStatistics>,
+    pub since_retained: usize,
+    pub since_evictions: Option<u64>,
+    /// Conservative overlap with evicted read-time bounds; not proof of a gap.
+    pub candidate_may_be_truncated: Option<bool>,
+    pub turn: u64,
+    pub from_us: u64,
+    pub now_us: u64,
+    pub ended_at_us: Option<u64>,
+    pub elapsed_us: Option<u64>,
+    pub last_chance: bool,
+    pub named: bool,
+    pub line_us: Option<u64>,
+    pub in_line: Option<bool>,
+    pub margin: u8,
+    pub threshold: Option<u8>,
+    pub level_evaluated: bool,
+}
+
+#[derive(Debug)]
+struct ObserverState {
+    asking_turn: Option<u64>,
+    // Record-only storage; exact retained identity bounds after ring eviction.
+    identities: [Option<FrameIdentity>; MOST_BLOCKS],
+    next_identity: usize,
+    identity_count: usize,
+    asking_evictions: Option<u64>,
+    baseline: Option<BaselineObservation>,
+    since_evictions: Option<u64>,
+    evicted_bounds: Option<(u64, u64)>,
+}
+
+impl Default for ObserverState {
+    fn default() -> Self {
+        Self {
+            asking_turn: None,
+            identities: [None; MOST_BLOCKS],
+            next_identity: 0,
+            identity_count: 0,
+            asking_evictions: Some(0),
+            baseline: None,
+            since_evictions: Some(0),
+            evicted_bounds: None,
+        }
+    }
+}
+
+impl ObserverState {
+    fn asking(&mut self, turn: u64, identity: Option<FrameIdentity>) {
+        if self.asking_turn != Some(turn) {
+            self.asking_turn = Some(turn);
+            self.next_identity = 0;
+            self.identity_count = 0;
+            self.asking_evictions = Some(0);
+            self.identities.fill(None);
+        }
+        if self.identity_count == MOST_BLOCKS {
+            self.asking_evictions = self.asking_evictions.map(|n| n.saturating_add(1));
+        } else {
+            self.identity_count += 1;
+        }
+        self.identities[self.next_identity] = identity;
+        self.next_identity = (self.next_identity + 1) % MOST_BLOCKS;
+    }
+
+    fn snapshot(
+        &self,
+        turn: u64,
+        ended_at_us: u64,
+        asking: Option<&(u64, VecDeque<u8>)>,
+    ) -> BaselineObservation {
+        let first_index = if self.identity_count == MOST_BLOCKS {
+            self.next_identity
+        } else {
+            0
+        };
+        let last_index = (self.next_identity + MOST_BLOCKS - 1) % MOST_BLOCKS;
+        BaselineObservation {
+            turn,
+            asking_turn: asking.map(|(of, _)| *of),
+            ended_at_us,
+            statistics: asking.map(|(_, levels)| LevelStatistics::of(levels.iter().copied())),
+            asking_evictions: asking.and(self.asking_evictions),
+            first: (self.identity_count > 0)
+                .then(|| self.identities[first_index])
+                .flatten(),
+            last: (self.identity_count > 0)
+                .then(|| self.identities[last_index])
+                .flatten(),
+            identities_complete: self.identity_count > 0
+                && self.identities.iter().filter(|id| id.is_some()).count() == self.identity_count,
+        }
+    }
+}
+
 /// A level on the face's scale in dBFS: 0 is -48 dBFS, 7.5 to a decibel.
 pub fn level_db(level: u8) -> f32 {
     -48.0 + f32::from(level) / 7.5
@@ -197,9 +410,45 @@ fn middle_and_upper(mut levels: Vec<u8>) -> (u8, u8) {
 }
 
 impl AskerFirst {
+    /// Enable diagnostic retention before Record starts collecting a baseline.
+    /// Late enabling preserves unknown history as None. Off/On callers need
+    /// neither this method nor asking_at/judge_observed.
+    pub fn enable_observation(&mut self) {
+        if self.observer.is_some() {
+            return;
+        }
+        let mut observer = Box::<ObserverState>::default();
+        if let Some((turn, levels)) = &self.asking {
+            observer.asking_turn = Some(*turn);
+            observer.identity_count = levels.len();
+            observer.next_identity = levels.len() % MOST_BLOCKS;
+            observer.asking_evictions = (levels.len() < MOST_BLOCKS).then_some(0);
+        }
+        // There may already have been evictions, even if since is empty after
+        // an unobserved asked(). The next asked() establishes a known epoch.
+        observer.since_evictions = None;
+        self.observer = Some(observer);
+    }
+
+    /// Record a block's original frame sequence/read clock as well as its level.
+    pub fn asking_at(&mut self, turn: u64, level: u8, frame_sequence: u64, read_us: u64) {
+        self.enable_observation();
+        self.asking(turn, level);
+        if let Some(observer) = &mut self.observer {
+            let index = (observer.next_identity + MOST_BLOCKS - 1) % MOST_BLOCKS;
+            observer.identities[index] = Some(FrameIdentity {
+                frame_sequence,
+                read_us,
+            });
+        }
+    }
+
     /// A speech block of `turn` at `level`, heard while it is being said,
     /// away from the lamp's sound.
     pub fn asking(&mut self, turn: u64, level: u8) {
+        if let Some(observer) = &mut self.observer {
+            observer.asking(turn, None);
+        }
         match &mut self.asking {
             Some((of, levels)) if *of == turn => {
                 if levels.len() == MOST_BLOCKS {
@@ -215,6 +464,16 @@ impl AskerFirst {
     /// own speech blocks, if enough were heard; with too few, nothing is
     /// judged against it.
     pub fn asked(&mut self, turn: u64, ended_at_us: u64) -> Option<u8> {
+        if let Some(observer) = &mut self.observer {
+            observer.baseline = Some(observer.snapshot(turn, ended_at_us, self.asking.as_ref()));
+            observer.asking_turn = None;
+            observer.identity_count = 0;
+            observer.next_identity = 0;
+            observer.identities.fill(None);
+            observer.asking_evictions = Some(0);
+            observer.since_evictions = Some(0);
+            observer.evicted_bounds = None;
+        }
         let level = match self.asking.take() {
             Some((of, levels)) if of == turn && levels.len() >= ENOUGH_BLOCKS => {
                 Some(median(levels.into_iter().collect()))
@@ -248,6 +507,13 @@ impl AskerFirst {
             return;
         }
         if self.since.len() == MOST_BLOCKS {
+            if let (Some(observer), Some((at, _))) = (&mut self.observer, self.since.front()) {
+                observer.since_evictions = observer.since_evictions.map(|n| n.saturating_add(1));
+                observer.evicted_bounds = Some(match observer.evicted_bounds {
+                    Some((first, last)) => (first.min(*at), last.max(*at)),
+                    None => (*at, *at),
+                });
+            }
             self.since.pop_front();
         }
         self.since.push_back((at_us, level));
@@ -321,6 +587,147 @@ impl AskerFirst {
                 blocks,
             })
         }
+    }
+
+    /// Record-only evaluation with the original rule's exact branch precedence.
+    /// The bounded candidate scan also runs on early exits, but its statistics
+    /// never cause a branch the original judge would not have reached.
+    pub fn judge_observed(
+        &self,
+        turn: u64,
+        from_us: u64,
+        now_us: u64,
+        last_chance: bool,
+    ) -> (Judgement, Observation) {
+        let baseline = self.observer.as_ref().and_then(|o| o.baseline);
+        let matching = self.asker.filter(|asker| asker.turn == turn);
+        let baseline_turn = self.asker.map(|a| a.turn).or(baseline.map(|b| b.turn));
+        let ended_at_us = self
+            .asker
+            .map(|a| a.ended_at_us)
+            .or(baseline.map(|b| b.ended_at_us));
+        let elapsed_us = ended_at_us.map(|end| now_us.saturating_sub(end));
+        let in_line = self.asker.map(|asker| {
+            self.line_us
+                .is_some_and(|last| now_us.saturating_sub(last) <= LINE_PAUSE_US)
+                && now_us.saturating_sub(asker.ended_at_us) <= KEEPS_FOR_US + LINE_MOST_US
+        });
+        let candidate = self.asker.map(|_| {
+            LevelStatistics::of(
+                self.since
+                    .iter()
+                    .filter(|(at, _)| *at >= from_us && *at <= now_us)
+                    .map(|(_, level)| *level),
+            )
+        });
+        let baseline_status = if baseline_turn.is_some_and(|of| of != turn) {
+            BaselineStatus::WrongTurn
+        } else if let Some(b) = baseline {
+            match (b.asking_turn, b.statistics) {
+                (None, _) => BaselineStatus::MissingAsking,
+                (Some(of), _) if of != b.turn => BaselineStatus::AskingTurnMismatch,
+                (_, Some(stats)) if stats.count < ENOUGH_BLOCKS => {
+                    BaselineStatus::InsufficientBlocks
+                }
+                _ => BaselineStatus::Valid,
+            }
+        } else if self.asker.is_some() {
+            BaselineStatus::Untracked
+        } else {
+            BaselineStatus::Missing
+        };
+        let threshold = matching.map(|a| a.level.saturating_sub(MARGIN));
+        let (judgement, reason) = match matching {
+            None => (
+                Judgement::Take,
+                if self.asker.is_some() {
+                    Reason::WrongTurn
+                } else {
+                    Reason::MissingBaseline
+                },
+            ),
+            Some(_) if self.named => (Judgement::Take, Reason::Named),
+            Some(a)
+                if now_us.saturating_sub(a.ended_at_us) > KEEPS_FOR_US && in_line != Some(true) =>
+            {
+                (Judgement::Take, Reason::HoldExpired)
+            }
+            Some(a) => {
+                // A matching asker always has a candidate collection, even empty.
+                let stats = candidate.expect("matching asker has retained statistics");
+                if stats.count < ENOUGH_BLOCKS {
+                    if last_chance {
+                        (Judgement::Take, Reason::InsufficientBlocksLastChance)
+                    } else {
+                        (Judgement::Wait, Reason::InsufficientBlocksWait)
+                    }
+                } else {
+                    let heard = stats.median.expect("nonempty median");
+                    let upper = stats.p90.expect("nonempty p90");
+                    if upper >= a.level.saturating_sub(MARGIN) {
+                        (Judgement::Take, Reason::WithinMargin)
+                    } else if !last_chance {
+                        (Judgement::Wait, Reason::QuieterWait)
+                    } else {
+                        (
+                            Judgement::Keep(Kept {
+                                asker: a.level,
+                                heard,
+                                upper,
+                                blocks: stats.count,
+                            }),
+                            Reason::QuieterKeep,
+                        )
+                    }
+                }
+            }
+        };
+        let since_evictions = self.observer.as_ref().and_then(|o| o.since_evictions);
+        let candidate_may_be_truncated = since_evictions.map(|_| {
+            self.observer
+                .as_ref()
+                .and_then(|o| o.evicted_bounds)
+                .is_some_and(|(first, last)| {
+                    from_us <= now_us && first <= now_us && last >= from_us
+                })
+        });
+        let result = match judgement {
+            Judgement::Take => ObservedResult::Take,
+            Judgement::Wait => ObservedResult::Wait,
+            Judgement::Keep(_) => ObservedResult::Keep,
+        };
+        (
+            // The observation never becomes the rule's authority. Preserve
+            // the legacy judge even if a future diagnostic reason drifts.
+            self.judge(turn, from_us, now_us, last_chance),
+            Observation {
+                reason,
+                result,
+                baseline_status,
+                baseline,
+                baseline_turn,
+                baseline_level: self.asker.map(|a| a.level),
+                candidate,
+                since_retained: self.since.len(),
+                since_evictions,
+                candidate_may_be_truncated,
+                turn,
+                from_us,
+                now_us,
+                ended_at_us,
+                elapsed_us,
+                last_chance,
+                named: self.named,
+                line_us: self.line_us,
+                in_line,
+                margin: MARGIN,
+                threshold,
+                level_evaluated: matches!(
+                    reason,
+                    Reason::WithinMargin | Reason::QuieterWait | Reason::QuieterKeep
+                ),
+            },
+        )
     }
 
     /// How loud the speech that began at `from_us`, heard by `now_us`, has
@@ -626,5 +1033,327 @@ mod tests {
         assert!(rule.first_for(1));
         assert!(!rule.first_for(1));
         assert!(rule.first_for(2));
+    }
+
+    fn observe(
+        rule: &AskerFirst,
+        turn: u64,
+        from: u64,
+        now: u64,
+        last: bool,
+        reason: Reason,
+    ) -> Observation {
+        let (judgement, observation) = rule.judge_observed(turn, from, now, last);
+        assert_eq!(judgement, rule.judge(turn, from, now, last));
+        assert_eq!(observation.reason, reason);
+        assert_eq!(
+            observation.result,
+            match judgement {
+                Judgement::Take => ObservedResult::Take,
+                Judgement::Wait => ObservedResult::Wait,
+                Judgement::Keep(_) => ObservedResult::Keep,
+            }
+        );
+        observation
+    }
+
+    #[test]
+    fn observed_every_reason_and_early_exit_precedence() {
+        let mut rule = AskerFirst::default();
+        rule.enable_observation();
+        let empty = observe(&rule, 1, 0, 0, false, Reason::MissingBaseline);
+        assert_eq!(empty.baseline_status, BaselineStatus::Missing);
+        assert_eq!(empty.candidate, None);
+        assert_eq!(empty.ended_at_us, None);
+        asked(&mut rule, 1, 180, 1_000);
+        observe(&rule, 2, 0, 0, false, Reason::WrongTurn);
+        let few = observe(
+            &rule,
+            1,
+            2_000 * MS,
+            2_000 * MS,
+            false,
+            Reason::InsufficientBlocksWait,
+        );
+        assert_eq!(few.candidate.unwrap().count, 0);
+        assert_eq!(few.candidate.unwrap().median, None);
+        assert!(!few.level_evaluated);
+        observe(
+            &rule,
+            1,
+            2_000 * MS,
+            2_000 * MS,
+            true,
+            Reason::InsufficientBlocksLastChance,
+        );
+        let now = speech(&mut rule, 2_000, 6, 100);
+        observe(&rule, 1, 2_000 * MS, now, false, Reason::QuieterWait);
+        observe(&rule, 1, 2_000 * MS, now, true, Reason::QuieterKeep);
+        let now = speech(&mut rule, 3_000, 6, 135);
+        let equal = observe(&rule, 1, 3_000 * MS, now, false, Reason::WithinMargin);
+        assert_eq!(equal.threshold, Some(135));
+        assert!(equal.level_evaluated);
+        let late = 1_000 * MS + KEEPS_FOR_US + 1;
+        observe(&rule, 1, late, late, true, Reason::HoldExpired);
+        rule.named(2_000 * MS);
+        let named = observe(&rule, 1, 2_000 * MS, late, true, Reason::Named);
+        assert_eq!(named.candidate.unwrap().count, 12);
+        assert!(!named.level_evaluated);
+        let wrong = observe(&rule, 2, 2_000 * MS, late, true, Reason::WrongTurn);
+        assert_eq!(wrong.baseline_status, BaselineStatus::WrongTurn);
+        assert_eq!(wrong.threshold, None);
+    }
+
+    #[test]
+    fn observed_invalid_baselines_retain_diagnostics_and_nulls() {
+        let mut rule = AskerFirst::default();
+        rule.enable_observation();
+        assert_eq!(rule.asked(1, 100), None);
+        let missing = observe(&rule, 1, 100, 200, true, Reason::MissingBaseline);
+        assert_eq!(missing.baseline_status, BaselineStatus::MissingAsking);
+        assert_eq!(missing.baseline.unwrap().statistics, None);
+        assert_eq!(missing.baseline.unwrap().asking_evictions, None);
+        assert_eq!(missing.baseline_level, None);
+        rule.asking_at(2, 0, 7, 150);
+        rule.asking_at(2, 255, 8, 160);
+        assert_eq!(rule.asked(2, 170), None);
+        // heard() must still reject blocks when the baseline is invalid.
+        rule.heard(180, 200);
+        let few = observe(&rule, 2, 170, 200, true, Reason::MissingBaseline);
+        assert_eq!(few.baseline_status, BaselineStatus::InsufficientBlocks);
+        assert_eq!(few.candidate, None);
+        let b = few.baseline.unwrap();
+        let stats = b.statistics.unwrap();
+        assert_eq!(
+            (stats.count, stats.median, stats.p90),
+            (2, Some(255), Some(255))
+        );
+        assert_eq!((stats.saturated_low, stats.saturated_high), (1, 1));
+        assert_eq!(
+            b.first,
+            Some(FrameIdentity {
+                frame_sequence: 7,
+                read_us: 150
+            })
+        );
+        assert_eq!(
+            b.last,
+            Some(FrameIdentity {
+                frame_sequence: 8,
+                read_us: 160
+            })
+        );
+        assert!(b.identities_complete);
+        for _ in 0..6 {
+            rule.asking(3, 150);
+        }
+        assert_eq!(rule.asked(4, 300), None);
+        let mismatch = observe(&rule, 4, 300, 400, false, Reason::MissingBaseline);
+        assert_eq!(mismatch.baseline_status, BaselineStatus::AskingTurnMismatch);
+        assert_eq!(mismatch.baseline.unwrap().asking_turn, Some(3));
+        assert_eq!(
+            mismatch.baseline.unwrap().statistics.unwrap().median,
+            Some(150)
+        );
+        assert!(!mismatch.baseline.unwrap().identities_complete);
+        // No invalid snapshot is ever used as a level or threshold.
+        assert_eq!(mismatch.baseline_level, None);
+        assert_eq!(mismatch.threshold, None);
+        let json = serde_json::to_value(mismatch).unwrap();
+        assert!(json["threshold"].is_null());
+        assert!(json["candidate"].is_null());
+        assert_eq!(json["reason"], "missing_baseline");
+        assert_eq!(json["baseline_status"], "asking_turn_mismatch");
+    }
+
+    #[test]
+    fn observed_histogram_matches_sorted_order_statistics_at_all_counts() {
+        let levels: Vec<u8> = (0..MOST_BLOCKS).map(|i| ((i * 137) % 256) as u8).collect();
+        for count in 0..=MOST_BLOCKS {
+            let stats = LevelStatistics::of(levels[..count].iter().copied());
+            assert_eq!(stats.count, count);
+            assert_eq!(stats.capacity, MOST_BLOCKS);
+            assert_eq!(stats.at_capacity, count == MOST_BLOCKS);
+            assert_eq!(
+                stats.saturated_low,
+                levels[..count].iter().filter(|v| **v == 0).count()
+            );
+            assert_eq!(
+                stats.saturated_high,
+                levels[..count].iter().filter(|v| **v == 255).count()
+            );
+            if count == 0 {
+                assert_eq!((stats.median, stats.p90), (None, None));
+            } else {
+                let (middle, upper) = middle_and_upper(levels[..count].to_vec());
+                assert_eq!((stats.median, stats.p90), (Some(middle), Some(upper)));
+            }
+        }
+    }
+
+    #[test]
+    fn observed_retained_bounds_evictions_and_epoch_reset() {
+        let mut rule = AskerFirst::default();
+        for i in 0..405 {
+            rule.asking_at(1, if i % 2 == 0 { 0 } else { 255 }, i, i * 10);
+        }
+        rule.asked(1, 5_000);
+        let (_, observation) = rule.judge_observed(1, 0, 6_000, false);
+        let b = observation.baseline.unwrap();
+        let stats = b.statistics.unwrap();
+        assert_eq!(stats.count, MOST_BLOCKS);
+        assert!(stats.at_capacity);
+        assert_eq!((stats.saturated_low, stats.saturated_high), (200, 200));
+        assert_eq!(b.asking_evictions, Some(5));
+        assert_eq!(b.first.unwrap().frame_sequence, 5);
+        assert_eq!(b.first.unwrap().read_us, 50);
+        assert_eq!(b.last.unwrap().frame_sequence, 404);
+        assert!(b.identities_complete);
+        for i in 0..410 {
+            rule.heard(6_000 + i, if i % 2 == 0 { 0 } else { 255 });
+        }
+        let (_, all) = rule.judge_observed(1, 6_000, 6_409, true);
+        assert_eq!(all.since_retained, MOST_BLOCKS);
+        assert_eq!(all.since_evictions, Some(10));
+        assert_eq!(all.candidate_may_be_truncated, Some(true));
+        let c = all.candidate.unwrap();
+        assert_eq!(
+            (c.count, c.at_capacity, c.saturated_low, c.saturated_high),
+            (400, true, 200, 200)
+        );
+        let (_, own) = rule.judge_observed(1, 6_010, 6_010, true);
+        assert_eq!(own.candidate.unwrap().count, 1);
+        assert_eq!(own.candidate.unwrap().median, Some(0));
+        assert_eq!(own.candidate_may_be_truncated, Some(false));
+        let (_, reversed) = rule.judge_observed(1, 7_000, 6_000, true);
+        assert_eq!(reversed.candidate.unwrap().count, 0);
+        assert_eq!(reversed.candidate_may_be_truncated, Some(false));
+        rule.named(5_001);
+        rule.kept_line(6_409);
+        rule.asking_at(2, 180, 900, 9_000);
+        rule.asked(2, 10_000);
+        let (_, reset) = rule.judge_observed(2, 0, 10_001, false);
+        assert_eq!(reset.since_evictions, Some(0));
+        assert_eq!(reset.since_retained, 0);
+        assert_eq!(reset.baseline.unwrap().asking_evictions, Some(0));
+        assert_eq!(reset.baseline.unwrap().first.unwrap().frame_sequence, 900);
+        assert!(!reset.named);
+        assert_eq!(reset.line_us, None);
+    }
+
+    #[test]
+    fn observed_time_and_margin_boundaries_match_original() {
+        let mut rule = AskerFirst::default();
+        rule.enable_observation();
+        asked(&mut rule, 1, 180, 1_000);
+        let end = 1_000 * MS;
+        let hold_end = end + KEEPS_FOR_US;
+        speech(&mut rule, (hold_end - 60 * MS) / MS, 6, 134);
+        observe(&rule, 1, 0, hold_end, true, Reason::QuieterKeep);
+        observe(&rule, 1, 0, hold_end + 1, true, Reason::HoldExpired);
+        rule.kept_line(hold_end);
+        let on_pause = observe(
+            &rule,
+            1,
+            0,
+            hold_end + LINE_PAUSE_US,
+            true,
+            Reason::QuieterKeep,
+        );
+        assert_eq!(on_pause.in_line, Some(true));
+        observe(
+            &rule,
+            1,
+            0,
+            hold_end + LINE_PAUSE_US + 1,
+            true,
+            Reason::HoldExpired,
+        );
+        let line_end = hold_end + LINE_MOST_US;
+        rule.kept_line(line_end);
+        observe(&rule, 1, 0, line_end, true, Reason::QuieterKeep);
+        observe(&rule, 1, 0, line_end + 1, true, Reason::HoldExpired);
+        for baseline in [0, 1, MARGIN - 1, MARGIN, MARGIN + 1, 255] {
+            let mut rule = AskerFirst::default();
+            asked(&mut rule, 1, baseline, 1_000);
+            let now = speech(&mut rule, 2_000, 6, baseline.saturating_sub(MARGIN));
+            observe(&rule, 1, 2_000 * MS, now, true, Reason::WithinMargin);
+        }
+    }
+
+    #[test]
+    fn observed_late_enable_marks_unknown_history_and_missing_identities() {
+        let mut rule = AskerFirst::default();
+        asked(&mut rule, 1, 180, 1_000);
+        assert!(rule.observer.is_none());
+        let (_, untracked) = rule.judge_observed(1, 0, 0, false);
+        assert!(rule.observer.is_none());
+        assert_eq!(untracked.baseline_status, BaselineStatus::Untracked);
+        assert_eq!(untracked.baseline, None);
+        assert_eq!(untracked.since_evictions, None);
+        assert_eq!(untracked.candidate_may_be_truncated, None);
+        for _ in 0..410 {
+            rule.asking(2, 180);
+        }
+        rule.asking_at(2, 170, 500, 5_000);
+        rule.asked(2, 6_000);
+        let (_, late) = rule.judge_observed(2, 6_000, 7_000, false);
+        let b = late.baseline.unwrap();
+        assert_eq!(b.asking_evictions, None);
+        assert_eq!(b.first, None);
+        assert_eq!(b.last.unwrap().frame_sequence, 500);
+        assert!(!b.identities_complete);
+        assert_eq!(late.since_evictions, Some(0));
+    }
+
+    #[test]
+    fn observed_and_legacy_state_transitions_have_exact_judgement_parity() {
+        let mut legacy = AskerFirst::default();
+        let mut record = AskerFirst::default();
+        record.enable_observation();
+        for turn in 1..=8 {
+            for i in 0..(if turn == 2 { 5 } else { 420 }) {
+                let level = ((i * 137 + turn * 31) % 256) as u8;
+                legacy.asking(turn, level);
+                record.asking_at(turn, level, i, i * 10);
+            }
+            let end = turn * 10_000_000;
+            assert_eq!(legacy.asked(turn, end), record.asked(turn, end));
+            for i in 0..430 {
+                let at = end + i * 20_000;
+                let level = ((i * 53 + turn * 23) % 256) as u8;
+                legacy.heard(at, level);
+                record.heard(at, level);
+                if i == 210 {
+                    legacy.kept_line(at);
+                    record.kept_line(at);
+                }
+                if turn % 2 == 0 && i == 300 {
+                    legacy.named(at);
+                    record.named(at);
+                }
+                for from in [end, at.saturating_sub(100_000), at, at + 1] {
+                    for judged_turn in [turn, turn + 1] {
+                        for last in [false, true] {
+                            let original = legacy.judge(judged_turn, from, at, last);
+                            assert_eq!(record.judge(judged_turn, from, at, last), original);
+                            assert_eq!(
+                                record.judge_observed(judged_turn, from, at, last).0,
+                                original
+                            );
+                        }
+                    }
+                }
+                assert_eq!(
+                    legacy.levels_since(turn, end, at),
+                    record.levels_since(turn, end, at)
+                );
+                assert_eq!(legacy.level_of(turn), record.level_of(turn));
+            }
+            assert_eq!(legacy.first_for(turn), record.first_for(turn));
+            assert_eq!(legacy.first_for(turn), record.first_for(turn));
+            assert!(legacy.observer.is_none());
+        }
+        assert!(std::mem::size_of::<Observation>() <= 1024);
     }
 }
