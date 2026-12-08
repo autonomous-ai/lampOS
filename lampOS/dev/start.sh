@@ -7,10 +7,18 @@
 # lamp kit (lm), then runs `lm hello`: your lamp is found on this network and nods once. The lamp
 # needs Connect SDK on in its app. Run as a file from a clone (sh lampOS/dev/start.sh), it installs
 # the clone's kit, not the last release. LAMPOS_KIT names another wheel to install.
+# Writing JavaScript? Add --js (sh -s -- --js): it says whether Node is new enough. Node is never
+# installed here.
 set -eu
 
 # All in a function, so a download cut off part way runs nothing.
 main() {
+    # --js is this script's own flag, not lm hello's.
+    js=
+    for arg; do
+        shift
+        if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
+    done
     version=0.1.56
     kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-$version/lampos_kit-$version-py3-none-any.whl}
     given_path=$PATH
@@ -58,6 +66,16 @@ main() {
         cat "$out/errors" >&2
     fi
     rm -rf "$out"
+    # The JavaScript library needs Node 22: one line when there is none, or when --js asks.
+    node=$(node --version 2>/dev/null) || node=
+    major=${node#v}
+    guide=https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/js/README.md#set-up
+    [ -z "$checkout" ] || guide="${source%/python}/js/README.md"
+    if [ "${major%%.*}" -ge 22 ] 2>/dev/null; then
+        [ -z "$js" ] || echo "JavaScript: Node $node is here. Set up the library: $guide"
+    elif [ -z "$node" ] || [ -n "$js" ]; then
+        echo "JavaScript? It needs Node 22 or newer (${node:-no node} here). See $guide"
+    fi
     # A script can't set the terminal's environment: the one line to paste, said last.
     path=""
     case ":$given_path:" in

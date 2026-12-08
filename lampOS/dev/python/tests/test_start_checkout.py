@@ -73,3 +73,25 @@ def test_a_named_wheel_wins_over_the_checkout(run):
     out, install = run(str(START), LAMPOS_KIT="other.whl")
     assert install.endswith(" other.whl")
     assert "from this checkout" not in out
+
+
+@pytest.mark.parametrize(
+    "node, flags, line",
+    [
+        ("v22.1.0", [], None),
+        ("v18.19.1", [], None),
+        (None, [], "JavaScript? It needs Node 22 or newer (no node here)."),
+        ("v22.1.0", ["--js"], "JavaScript: Node v22.1.0 is here."),
+        ("v18.19.1", ["--js"], "JavaScript? It needs Node 22 or newer (v18.19.1 here)."),
+        (None, ["--js"], "JavaScript? It needs Node 22 or newer (no node here)."),
+    ],
+)
+def test_one_line_about_node_only_when_there_is_none_or_js_asks(run, tmp_path, node, flags, line):
+    # A node of the test's own first on PATH; "none" is one that fails, whatever the machine has.
+    (tmp_path / "bin" / "node").write_text(f"#!/bin/sh\necho {node}\n" if node else "#!/bin/sh\nexit 127\n")
+    (tmp_path / "bin" / "node").chmod(0o755)
+    (tmp_path / "bin" / "lm").write_text(f'#!/bin/sh\necho "$*" >"{tmp_path}/asked"\n')
+    out, _ = run(str(START), *flags, "lamp-1a2b")
+    said = [l for l in out.splitlines() if l.startswith("JavaScript")]
+    assert [l[: len(line)] for l in said] == [line] if line else said == []
+    assert (tmp_path / "asked").read_text() == "hello lamp-1a2b\n"  # --js never reaches lm
