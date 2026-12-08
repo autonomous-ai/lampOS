@@ -1235,3 +1235,49 @@ fn called_question_vote_respects_name_and_unfinished_word_holds() {
         assert!(rig.detector.last_endpoint().is_none());
     }
 }
+
+#[test]
+fn covered_question_needs_a_fresh_confident_vote_after_an_uncertain_first_vote() {
+    let policy = ConfirmPolicy::responsive()
+        .with_floor_ms(500)
+        .with_dials(Some(0.5), Some(1200));
+    // The voter replies on the block after submission in this mechanics test.
+    for (on, first, second, revoke, expected, asks) in [
+        (false, 0.6, 0.99, false, 120, 1),
+        (true, 0.95, 0.99, false, 40, 1),
+        (true, 0.20, 0.99, false, 150, 1),
+        (true, 0.60, 0.97, false, 150, 2),
+        (true, 0.60, 0.99, false, 61, 2),
+        (true, 0.60, 0.99, true, 120, 2),
+    ] {
+        let mut rig = Rig::with_window(policy, Some(60));
+        rig.detector.check_called_completion(on);
+        rig.speak(80);
+        let last = 1_000_000 + rig.sequence * 10_000;
+        let mut sent = 0;
+        for block in 1..=expected {
+            if block == 31 {
+                rig.detector.called_question_through(Some(last + 300_000));
+            }
+            if revoke && block == 61 {
+                rig.detector.called_question_through(None);
+            }
+            let end = matches!(rig.push(QUIET), Activity::End(_));
+            rig.detector.take_called_question_flush();
+            let tokens = rig.script.submissions();
+            if tokens.len() != sent {
+                rig.script.reply(
+                    *tokens.last().unwrap(),
+                    if sent == 0 { first } else { second },
+                );
+                sent = tokens.len();
+            }
+            assert_eq!(
+                end,
+                block == expected,
+                "first {first}, second {second}, block {block}"
+            );
+        }
+        assert_eq!(sent, asks);
+    }
+}

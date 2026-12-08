@@ -8277,6 +8277,10 @@ fn conversation_with_gate_inner(
     // A line that begins softly keeps its first word (`LAMP_SOFT_START=on`):
     // an ordinary start, the lamp silent, may begin at it. Off unless set;
     // only with first words kept.
+    detector.check_called_completion(
+        crate::second_provider::called_question::enabled()
+            && std::env::var("LAMP_ENDPOINT_CALLED_COMPLETE").as_deref() == Ok("on"),
+    );
     detector.keep_soft_starts(first_words && crate::activity::soft_start());
     // A line that ends leaves its trailing quiet as the next line's
     // pre-roll (`LAMP_END_KEEPS_REACH_BACK=on`, #7095): a request said

@@ -117,3 +117,11 @@ chiếc đèn của người xây đầu tiên (#9697); sau đó được bật 
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Kiểm tra lại câu hỏi sau khoảng lặng (#9658)
+
+Thử nghiệm `LAMP_ENDPOINT_CALLED_COMPLETE=on` cần `LAMP_ENDPOINT_CALLED_QUESTION=on`.
+Nếu kết quả đầu chưa rõ, đèn hỏi lại mô hình sau 600 ms im lặng. Nếu mô hình
+vẫn chưa chắc thì tiếp tục đợi đủ 1.500 ms. Thử nghiệm tắt mặc định. Trong
+sáu bản phát có lời bổ sung cho cùng một câu hỏi, ba câu bị ngắt thêm. Vì vậy
+chưa đưa thay đổi này lên đèn.

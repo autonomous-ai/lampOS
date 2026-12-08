@@ -21,6 +21,9 @@ pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
+/// Six tenths of a second of quiet is the product's fallback window.
+const CALLED_CHECK_BLOCKS: u16 = 60;
+const CALLED_COMPLETE_PROBABILITY: f32 = 0.98;
 /// [`START_BLOCKS`] blocks in a row scoring this or more begin an utterance.
 pub(crate) const START_PROBABILITY: f32 = 0.80;
 /// An utterance with no more speech than this when the lamp's name is
@@ -340,6 +343,7 @@ pub struct TurnDetector {
     first_quiet_us: u64,
     question_through_us: Option<u64>,
     flushed_called_question: bool,
+    check_called_completion: bool,
     /// The last held end, for the journal, until taken.
     held_told: Option<Waited>,
 }
@@ -391,6 +395,7 @@ impl Default for TurnDetector {
             first_quiet_us: 0,
             question_through_us: None,
             flushed_called_question: false,
+            check_called_completion: false,
             held_told: None,
         }
     }
@@ -601,6 +606,12 @@ impl TurnDetector {
         }
     }
 
+    /// Ask Smart Turn once more on the uninterrupted pause of a covered
+    /// called question. A second inconclusive vote keeps the full wait.
+    pub fn check_called_completion(&mut self, on: bool) {
+        self.check_called_completion = on;
+    }
+
     /// Record the covered microphone read stamp for this active request.
     /// Coverage from a retired request is filtered by the coordinator.
     pub fn called_question_through(&mut self, through_us: Option<u64>) {
@@ -741,7 +752,18 @@ impl TurnDetector {
                 }
             }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
-                Some(confirmation) => confirmation.observe(&frame.samples, speech),
+                Some(confirmation) => {
+                    let covered = self.check_called_completion
+                        && self.flushed_called_question
+                        && !self.waiting
+                        && self.unfinished.is_none()
+                        && self.held_end.is_none()
+                        && self.first_quiet_us != 0
+                        && self
+                            .question_through_us
+                            .is_some_and(|at| at >= self.first_quiet_us);
+                    confirmation.observe(&frame.samples, speech, covered)
+                }
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
@@ -1410,6 +1432,7 @@ struct Confirmation {
     /// second; and the first's probability when the second's complete stood.
     first: Option<Heard>,
     rechecked: bool,
+    called_check: bool,
     rechecked_from: Option<f32>,
 }
 
@@ -1427,6 +1450,7 @@ impl Confirmation {
             short_asks: 0,
             first: None,
             rechecked: false,
+            called_check: false,
             rechecked_from: None,
         }
     }
@@ -1507,6 +1531,7 @@ impl Confirmation {
     fn forget_recheck(&mut self) {
         self.first = None;
         self.rechecked = false;
+        self.called_check = false;
         self.rechecked_from = None;
     }
 
@@ -1551,7 +1576,12 @@ impl Confirmation {
     /// the baseline silence window, so the fallback without a usable verdict is
     /// the baseline itself. Any speech-scored block ends the pause and makes
     /// every verdict about it obsolete; the turn never ends on such a block.
-    fn observe(&mut self, samples: &CaptureBlock, speech: bool) -> Option<EndpointDecision> {
+    fn observe(
+        &mut self,
+        samples: &CaptureBlock,
+        speech: bool,
+        covered: bool,
+    ) -> Option<EndpointDecision> {
         self.retain(samples);
         if let Some(outcome) = self.classifier.poll() {
             self.accept(outcome);
@@ -1560,7 +1590,11 @@ impl Confirmation {
         // gives the first back, so the line ends no later than it would have.
         if let Some(first) = self.first {
             match self.pause {
-                Pause::Heard(heard) if heard.probability >= self.policy.complete_probability => {
+                Pause::Heard(heard)
+                    if heard.probability >= self.policy.complete_probability
+                        && (!self.called_check
+                            || (covered && heard.probability >= CALLED_COMPLETE_PROBABILITY)) =>
+                {
                     self.first = None;
                     self.rechecked_from = Some(first.probability);
                 }
@@ -1622,6 +1656,36 @@ impl Confirmation {
                 self.first = None;
             }
         }
+        // Recheck an ambiguous first vote using the same utterance and the
+        // longer pause. An explicit unfinished vote vetoes this experiment.
+        if covered
+            && !self.called_check
+            && self.first.is_none()
+            && pause >= CALLED_CHECK_BLOCKS
+            && pause < policy.incomplete_blocks
+            && self.speech_blocks >= policy.least_speech_blocks
+            && let Pause::Heard(heard) = self.pause
+            && heard.probability >= policy.incomplete_probability
+            && heard.probability < policy.complete_probability
+        {
+            self.called_check = true;
+            self.first = Some(heard);
+            self.submit_as(2, pause);
+            if !matches!(self.pause, Pause::Waiting { .. }) {
+                self.pause = Pause::Heard(heard);
+                self.first = None;
+            }
+        }
+        let unsure_wait = if covered {
+            policy.incomplete_blocks.max(policy.uncertain_wait_blocks())
+        } else {
+            policy.uncertain_wait_blocks()
+        };
+        let fallback_wait = if covered {
+            policy.incomplete_blocks.max(policy.fallback_blocks)
+        } else {
+            policy.fallback_blocks
+        };
         let short_asks = self.short_asks;
         let speech_ms = Some(u64::from(self.speech_blocks) * 10);
         let (first, rechecked_from) = (self.first, self.rechecked_from);
@@ -1660,25 +1724,25 @@ impl Confirmation {
             Pause::Heard(heard)
                 if heard.probability >= policy.incomplete_probability
                     && heard.probability < policy.complete_probability
-                    && pause >= policy.uncertain_wait_blocks() =>
+                    && pause >= unsure_wait =>
             {
                 Some(decide("model_uncertain", Some(heard), None))
             }
-            Pause::Unavailable(reason) if pause >= policy.fallback_blocks => {
+            Pause::Unavailable(reason) if pause >= fallback_wait => {
                 Some(decide("silence_fallback", None, Some(reason)))
             }
-            Pause::Busy if pause >= policy.fallback_blocks => {
+            Pause::Busy if pause >= fallback_wait => {
                 Some(decide("silence_fallback", None, Some("busy")))
             }
             // Too short to be sent to the model: the silence window.
-            Pause::Listening if pause >= policy.fallback_blocks => {
+            Pause::Listening if pause >= fallback_wait => {
                 Some(decide("silence_fallback", None, Some("short")))
             }
             // A second verdict still out at the window: the first's, as without it.
-            Pause::Waiting { .. } if pause >= policy.uncertain_wait_blocks() && first.is_some() => {
+            Pause::Waiting { .. } if pause >= unsure_wait && first.is_some() => {
                 Some(decide("model_uncertain", first, None))
             }
-            Pause::Waiting { .. } if pause >= policy.fallback_blocks && first.is_none() => {
+            Pause::Waiting { .. } if pause >= fallback_wait && first.is_none() => {
                 Some(decide("silence_fallback", None, Some("timeout")))
             }
             _ => None,

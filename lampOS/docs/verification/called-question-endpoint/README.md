@@ -86,3 +86,30 @@ replay "$scratch/continuations.json" off > "$scratch/control-off.jsonl"
 replay "$scratch/continuations.json" on > "$scratch/control-on.jsonl"
 python3 "$evidence/score.py" "$scratch/control-off.jsonl" "$scratch/control-on.jsonl"
 ```
+
+## Second completion vote, 8 December (#9658, host experiment held)
+
+The 1,500 ms wait applies to an **unfinished** verdict in the product profile. The 22 opening calls gave four complete votes (400 ms), two unsure (1,200 ms) and sixteen unfinished (1,500 ms). The single virtual route fixture deliberately fixes its microphone End at 1,500 ms.
+
+Three policies were replayed against the same PCM, spontaneous-final script and model as the control. Asking the model again at 600 ms (completion probability ≥0.90) or at 900 ms (≥0.98) gave five new splits each on the twelve qualifiers. A0's second vote reached 0.989 while its caller still had “in base three?” to say.
+
+This research branch retains the third policy. On a current covered, flushed question, an initial unfinished verdict vetoes another vote. An initially uncertain verdict may be rechecked once after 600 ms of quiet; a probability of at least 0.98 and current coverage permit End. A covered question with inconclusive evidence waits the full unfinished deadline. Resumed speech invalidates the pending vote. Both switches are off in the product. Use `--called-finals on` for both replay arms and toggle `--called-complete off|on`. The runtime switch is `LAMP_ENDPOINT_CALLED_COMPLETE=on` with `LAMP_ENDPOINT_CALLED_QUESTION=on`.
+
+| Set | Endpoint p50/p90, off → on (ms) | Splits off → on | Projected first provider audio p50/p90, off → on (ms) |
+| --- | --- | --- | --- |
+| 22 opening calls | 1,500/1,500 → 1,500/1,500 | 0 → 0 | 1,750/1,750 → 1,750/1,750 |
+| 32 A/C including ten follow-ups | 1,500/1,500 → 1,500/1,500 | 0 → 0 | 1,750/2,450 → 1,750/2,450 |
+| Twelve near-deadline qualifiers | 1,500/1,500 → 1,500/1,500 | 2 → 2 | 2,450/2,450 → 2,450/2,450 (ten whole in both arms) |
+| Six qualifiers on A6 | 1,500/1,500 → 1,500/1,500 | **2 → 5** | One whole pair; 2,450 ms both ways |
+
+The endpoint is the last End's quiet duration; every internal boundary was compared separately. Percentiles use nearest rank. For whole questions the projection uses a 250 ms Finalize and a 700 ms first chat event. When a final-turn preparation survives, first packet time is the later of End + 250 and preparation start + 700. A continuation discards the guess and incurs both stages after End. The projection assumes immediate TTS and omits speaker delay.
+
+A6 (“what is the opposite of hot?”) ended at 770 instead of 1,200 ms, giving projected first audio at 1,330 instead of 1,450 ms. A2 ended 300 ms later. A6 was the only accelerated opening. Appending “in French?” to that opening at +850, +1,000 or +1,150 ms split it only in the candidate. Preserve the quality hold.
+
+To reproduce the six A6 controls after generating the original fixtures and the off arm:
+
+```sh
+python3 "$evidence/completion_qualifiers.py" "$scratch" "$scratch/off.jsonl"
+```
+
+Run the two arms again on `$scratch/completion-qualifiers.json`. The twelve earlier stress inputs use the [#9816 fixture generator](https://github.com/autonomous-ai/lampOS/blob/87ca42cde5953490b88ca32512012e14c8f96243/lampOS/docs/verification/called-question-endpoint/fixtures.py) with `--continue-baseline "$scratch/off.jsonl" --stress-qualifiers`. Neither dataset requires access to a lamp.
