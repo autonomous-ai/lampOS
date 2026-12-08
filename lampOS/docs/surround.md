@@ -417,6 +417,17 @@ reachability assumptions, then the supervisor's real worker-exit/servo-rest
 proofs. Qualify those first. A successful Mac test, live PID, D-Bus return or
 supervisor receipt without measured hardware evidence proves none of them.
 
+### Continuous web behavior checks
+
+`.github/workflows/lampos-surround-web.yml` runs `web/app.test.cjs` on Node 22
+when the web source or workflow changes, on pull requests and `lamp-voice`
+pushes. Its nine cases execute the shipped script in a VM with synthetic DOM,
+fetch and clocks; they need no lamp, browser, credentials or network service.
+The job requires at least nine distinct named cases and rejects missing,
+skipped or failed results. JUnit evidence, including failed attempts, is kept
+for seven days. A green run covers those script assertions, not browser layout,
+real HTTP authentication or device readiness.
+
 ## Not shown
 
 Third has no lamp. Network handover, hardware-owner quiescence, actual service

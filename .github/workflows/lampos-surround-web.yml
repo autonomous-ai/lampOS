@@ -1,0 +1,58 @@
+name: lampOS Surround web tests
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/crates/surround/web/**'
+      - '.github/workflows/lampos-surround-web.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/crates/surround/web/**'
+      - '.github/workflows/lampos-surround-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: surround-web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  behavior:
+    name: Surround web behavior (offline DOM fixtures)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run every web behavior case
+        run: node --test --test-reporter=junit lampOS/crates/surround/web/app.test.cjs > "$RUNNER_TEMP/surround-web.xml"
+      - name: Require the nine behavior cases, without skips
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          report = Path(os.environ['RUNNER_TEMP']) / 'surround-web.xml'
+          cases = list(ET.parse(report).getroot().iter('testcase'))
+          assert len(cases) >= 9, f'expected at least nine behavior cases, got {len(cases)}'
+          assert len({case.get('name') for case in cases}) == len(cases), 'duplicate or missing case identities'
+          assert all(case.get('name') for case in cases), 'unnamed case'
+          assert not any(case.find(tag) is not None for case in cases for tag in ('skipped', 'failure', 'error')), 'required case skipped or failed'
+          print(f'{len(cases)} Surround web behavior cases; none skipped or failed')
+          PY
+      - name: Keep the result, including failed attempts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surround-web-behavior
+          path: ${{ runner.temp }}/surround-web.xml
+          if-no-files-found: warn
+          retention-days: 7
