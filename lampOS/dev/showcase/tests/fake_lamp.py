@@ -25,7 +25,7 @@ import random
 import threading
 import time
 from collections import deque
-from typing import Any
+from typing import Any, NamedTuple
 
 from lamp.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
 
@@ -37,6 +37,13 @@ CLIPS = GESTURE_SECONDS  # the body's own gestures, as long as lm sim plays them
 PRIORITIES = ("person", "safety", "conversation", "skill", "idle")
 MOOD_FIELDS = {"gesture", "mood", "level", "move", "source", "priority"}
 TALKING = ("listening", "thinking", "speaking")
+
+
+class _LoudClap(NamedTuple):
+    """One level window whose sudden event shares its actual send time."""
+
+    over_db: float = 28.0
+    own_voice: bool = False
 
 
 class FakeLamp(FakeBridge):
@@ -60,6 +67,7 @@ class FakeLamp(FakeBridge):
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
         self.tenths: deque[tuple[float, bool]] = deque()  # the next ears/level windows: dB over the quiet, own voice
+        self._sudden_claps: deque[float] = deque()  # level send times, owned by the sensor thread
         self._room = threading.RLock()  # the room's state and its kept snapshot change together
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
@@ -127,8 +135,8 @@ class FakeLamp(FakeBridge):
     def stood_up(self, sitting_s: int, side: str = "right") -> None:
         self.emit("room/stood_up", {"sitting_s": sitting_s, "side": side})
 
-    def clap(self, peak_db: float = -20.0) -> None:
-        self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": 300, "peak_db": peak_db, "floor_db": -55.0})
+    def clap(self, peak_db: float = -20.0, *, ago_ms: int = 300) -> None:
+        self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": ago_ms, "peak_db": peak_db, "floor_db": -55.0})
 
     def clap_level(self, over_db: float = 18.0, *, tenths: int = 1, own_voice: bool = False) -> None:
         """A clap as ears/level hears it: the next tenth (or two) `over_db` over the quiet, then the quiet again;
@@ -136,10 +144,21 @@ class FakeLamp(FakeBridge):
         self.tenths.extend([(over_db, own_voice)] * tenths)
 
     def loud_clap(self) -> None:
-        """A clap loud enough for ears/sudden too: its tenth in ears/level, and ears/sudden 300 ms after it began,
-        once lamp-ears has watched it, saying so (ago_ms)."""
-        self.clap_level(28.0)
-        threading.Timer(0.3, self.clap).start()
+        """One loud level window, then sudden at the first sensor tick at least 300 ms later.
+        Its age follows the actual level send, including a late tick; no independent timer outlives the source."""
+        self.tenths.append(_LoudClap())
+
+    def _emit_level(self, level: float, own: bool, *, loud_clap: bool) -> None:
+        began = time.monotonic()
+        self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
+        if loud_clap:
+            self._sudden_claps.append(began)
+        while self._sudden_claps:
+            now = time.monotonic()
+            if now - self._sudden_claps[0] < 0.3:
+                break
+            began = self._sudden_claps.popleft()
+            self.clap(ago_ms=round((now - began) * 1000))
 
     def talk(self, seconds: float, *, own_voice: bool = False) -> None:
         """Talk beside the lamp as ears/level hears it: syllables 8 to 24 dB over the quiet, tenth after tenth,
@@ -197,15 +216,18 @@ class FakeLamp(FakeBridge):
                 continue
             t = now - start
             own = False
+            loud_clap = False
             if self.tenths:  # a tenth a test set: a clap, talk, the lamp's own voice
-                over, own = self.tenths.popleft()
+                window = self.tenths.popleft()
+                over, own = window
+                loud_clap = isinstance(window, _LoudClap)
                 level = self.floor_db + over + random.uniform(-1, 1)
             elif self.music:  # a beat: a rise of loud_db at each beat, falling off over it
                 phase = (t % self.beat_s) / self.beat_s
                 level = self.floor_db + self.loud_db * math.exp(-4 * phase) + random.uniform(-1, 1)
             else:
                 level = self.floor_db + random.uniform(-1, 1)
-            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
+            self._emit_level(level, own, loud_clap=loud_clap)
             if n % 5 == 0:
                 if self.music and self.music_scores:
                     music = self.music_scores[(n // 5) % len(self.music_scores)]
