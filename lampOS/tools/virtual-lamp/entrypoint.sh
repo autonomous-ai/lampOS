@@ -69,6 +69,7 @@ agent=()
 OC=/var/lib/lampos-openclaw
 RELAY_FILE="$KEYS_HOME/.config/lampos/voice-keys.toml"
 if [ "${LAMP_AGENT:-on}" = on ] && [ -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then agent=(--tasks-outside); fi
+if [ "${LAMP_AGENT:-on}" = on ] && [ ! -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then echo "lamp-container: this is the lite image: it has no agent of the lamp's own (OpenClaw). Start with --build --full for it" >&2; fi
 # A skill's `run` step, on a lamp with NO relay key: Docker refuses the step's namespace fence, so it runs with none (the container is the
 # boundary) and its script could read whatever this user can: off while a key is here. lamp-tasks checks again before each run.
 runsteps=no
