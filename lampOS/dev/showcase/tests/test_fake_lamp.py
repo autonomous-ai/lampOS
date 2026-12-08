@@ -32,6 +32,7 @@ def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, lev
 
     monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now))
     lamp = object.__new__(fake_lamp.FakeLamp)
+    lamp._tick_timings = deque(maxlen=512)
     lamp._stop = SimpleNamespace(wait=wait)
     lamp._keep_all = lambda: ticks.append(clock.now)
     lamp.emit = emit
@@ -84,6 +85,7 @@ def test_classes_keep_time_when_level_send_overruns_tick(monkeypatch):
 def test_sender_trace_is_bounded_and_has_no_payloads(monkeypatch):
     lamp = object.__new__(fake_lamp.FakeLamp)
     lamp._emissions = deque(maxlen=512)
+    lamp._tick_timings = deque(maxlen=512)
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(fake_lamp.FakeBridge, "emit", lambda *args, **kwargs: None)
@@ -106,3 +108,15 @@ def test_wait_failure_retains_sender_diagnostics():
     with pytest.raises(AssertionError, match=r"fake sends \(not child delivery\)") as error:
         program.wait_for(lambda: False, timeout=0, what="a dance")
     assert "12" in str(error.value) and "synthetic output" in str(error.value)
+
+
+@pytest.mark.parametrize("stage", ["wait_overshoot", "keep_all", "state_sends"])
+def test_scheduler_diagnostics_keep_only_recent_bounded_stage_costs(monkeypatch, stage):
+    lamp = object.__new__(fake_lamp.FakeLamp)
+    lamp._emissions = deque(maxlen=512)
+    lamp._tick_timings = deque(maxlen=512)
+    monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: 20.0))
+    lamp._tick_timings.append((1.0, stage, 99.0))
+    lamp._tick_timings.append((19.0, stage, 0.15))
+    report = lamp.send_diagnostics()["scheduler"][stage]
+    assert report == {"count": 1, "max_s": 0.15, "total_s": 0.15}

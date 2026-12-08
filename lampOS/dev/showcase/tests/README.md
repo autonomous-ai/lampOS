@@ -11,3 +11,11 @@ last eight seconds of completed sends: counts, age, largest gap and send duratio
 Those timings describe the fake sender, not delivery to a program's callbacks or
 physical sensors. Local injected-delay controls do not qualify hosted runner
 behavior; the hosted tests must pass independently.
+
+The bounded failure report also separates tick wait overshoot, room snapshot
+work (including its lock), and preceding expression/light/air sends. These
+measurements locate delays in the fake source; they do not establish child
+callback delivery or fix scheduling. A controlled 150 ms wait overrun every
+third tick reproduces insufficient fresh level samples even after classification
+cadence is repaired. Hosted scheduling attribution remains unverified until the
+stage report is captured there. Product gates and test deadlines stay unchanged.
