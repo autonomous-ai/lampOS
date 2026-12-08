@@ -76,7 +76,30 @@ def clean_prefixes(room, windows):
         yield (start, first_gap_end) if compatible and first_gap_end is not None and first_gap_end > start else None
 
 
-def measure_room(row, play, anchor, window, recognize, *, prefix=False):
+def finished_before_gap(pcm, origin, heard, ends, texts, recognize):
+    """Require a complete playout and two full-utterance reads before the first loss."""
+    if len(texts) != 1 or not ends or recognize is None:
+        return False
+    expected = score.spoken_tokens(score.words(texts[0]))
+    if not expected:
+        return False
+    sample_end = origin + len(pcm) * 1_000_000 // 16000
+    if sample_end < max(heard + 1_100_000, max(ends) + 350_000):
+        return False
+    at = round((heard - origin) * 16000 / 1e6)
+    start = max(0, at - 1920)
+    # Two strictly nested continuous contexts. Both end beyond the last
+    # published playout. Neither can use a sample across the source skip.
+    for stop in (len(pcm), len(pcm) - 2560):
+        tokens = recognize(pcm[start:stop])
+        if not tokens or any(not (0.65 <= prob <= 1.0) for _, _, prob in tokens):
+            return False
+        if score.spoken_tokens([word for word, _, _ in tokens]) != expected:
+            return False
+    return True
+
+
+def measure_room(row, play, anchor, window, recognize, *, prefix=False, ends=()):
     reason, origin, pcm = window
     ref = kit / "clips" / (play["id"] + ".wav")
     if reason or not ref.is_file():
@@ -92,13 +115,14 @@ def measure_room(row, play, anchor, window, recognize, *, prefix=False):
                 direct=lambda tokens: score.direct_answer(play["script"]," ".join(tokens)))
     if result["reason"] == "measured":
         heard = stamp + round(result["playout_to_word_ms"] * 1000)
-        if prefix and sample_end < heard + 5_020_000:
+        short = prefix and sample_end < heard + 5_020_000
+        if short and not finished_before_gap(pcm, origin, heard, ends, texts, recognize):
             return "capture_gap"
         row["room_first_answer_us"] = heard
         row["room_last_input_us"] = heard - round(result["latency_ms"] * 1000)
         row["direct"] = bool(result["direct"] and texts and score.direct_answer(play["script"],texts[0]))
         if prefix:
-            row["acoustic_basis"] = "continuous_prefix"
+            row["acoustic_basis"] = "complete_answer_prefix" if short else "continuous_prefix"
     return result["reason"]
 
 
@@ -146,7 +170,14 @@ def export(recognize):
             end = min(start + 24_900_000, play["end"] + 16_000_000)
             if i + 1 < len(plays):
                 end = min(end, plays[i+1]["start"] - 650_000)
-            candidates.append((row,play,anchor,(start,end)))
+            # Restrict the whole-utterance exception to independently scheduled
+            # cue-free audio and playout records with ordered numeric clocks.
+            playout = [e for _, e in group["voice/playout"]]
+            ends = tuple(e["end_us"] for e in playout) if anchor[3] and all(
+                type(e.get("end_us")) is int and type(e.get("start_us")) is int
+                and 0 <= e["start_us"] <= e["end_us"] for e in playout
+            ) else ()
+            candidates.append((row,play,anchor,ends,(start,end)))
     # Keep verdicts that could not be joined to any play in the ledger.
     verdicts = folder / "bus/voice_turn.jsonl"
     if verdicts.is_file():
@@ -159,7 +190,7 @@ def export(recognize):
         windows = score.audio_windows(room, (r[-1] for r in candidates), "mic1/audio", wall=True)
         retry = []
         for candidate, window in zip(candidates, windows, strict=True):
-            row, play, anchor, _ = candidate
+            row, play, anchor, _, _ = candidate
             row["reason"] = measure_room(row, play, anchor, window, recognize)
             if row["reason"] == "capture_gap":
                 retry.append(candidate)
@@ -168,8 +199,8 @@ def export(recognize):
             eligible = [(r, w) for r, w in zip(retry, prefixes, strict=True) if w is not None]
             if eligible:
                 selected = score.audio_windows(room, (w for _, w in eligible), "mic1/audio", wall=True)
-                for ((row, play, anchor, _), _), window in zip(eligible, selected, strict=True):
-                    if measure_room(row, play, anchor, window, recognize, prefix=True) == "measured":
+                for ((row, play, anchor, ends, _), _), window in zip(eligible, selected, strict=True):
+                    if measure_room(row, play, anchor, window, recognize, prefix=True, ends=ends) == "measured":
                         row["reason"] = "measured"
     return dict(segment="s0",scorer="5657c4f81",played=len(plays),unplayed=unplayed,answered=rows)
 

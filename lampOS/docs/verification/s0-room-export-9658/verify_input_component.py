@@ -27,7 +27,7 @@ def unpack(root):
     return ledger, blocks
 
 
-def write_track(kit, blocks, losses):
+def write_track(kit, blocks, losses, *, padded=False):
     path = kit / "s0/audio1/mic1_audio.jsonl"
     path.parent.mkdir(exist_ok=True)
     per_play = {i: [] for i in range(1, 11)}
@@ -47,7 +47,7 @@ def write_track(kit, blocks, losses):
     }
     with path.open("w") as f:
         for i, original in per_play.items():
-            for b in range(1, 751 if losses else len(original) + 1):
+            for b in range(1, 751 if losses or padded else len(original) + 1):
                 if b <= len(original):
                     h, info, pcm = original[b - 1]
                 else:
