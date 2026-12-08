@@ -3,7 +3,7 @@
 // - think fast: lamp-tasks' think socket (one JSON line in, one out) answers one fixed line, after 0.8 s as a model takes. The request and reply shapes and the refusals of a bad
 //   line are lamp-tasks' (crates/tasks/src/think.rs).
 // - think slow: the two task sockets the kit's bridge asks (request.sock and voice.sock: status, prepare, confirm, get_task, get_observation, as
-//   dev/bridge/src/slow.rs reads them) keep a task that is queued, starting, working and, after 3 s, answered with one fixed line, so the REAL
+//   dev/bridge/src/slow.rs reads them) keep a task that is queued, starting, working and, after 3 s, answered with one fixed plan, so the REAL
 //   bridge publishes its own think/slow/events. Nothing is run and nothing is said, `say` included.
 //
 //     node think-standin.mjs THINK_SOCKET TASKS_DIR        (the entrypoint runs it, on a lamp with no relay key only)
@@ -13,7 +13,10 @@ import net from 'node:net';
 import { join } from 'node:path';
 
 const TEXT = 'Time for a short walk.'; // what `lm sim` answers too
-const ANSWER = 'Sunny tomorrow, 24 C.'; // and its think slow
+// and its think slow: as long as a lamp's plan, so what a program does with it (say it, wait) takes as long
+const ANSWER = 'Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk '
+  + 'while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes '
+  + 'with the lamp dimmed warm, and go to bed early.';
 const FAST_MS = 800; // a lamp's think fast, as recorded; a refusal is at once
 const [path, tasksDir] = process.argv.slice(2);
 if (!path || !tasksDir) { console.error('usage: think-standin.mjs THINK_SOCKET TASKS_DIR'); process.exit(2); }

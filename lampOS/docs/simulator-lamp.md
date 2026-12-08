@@ -239,8 +239,8 @@ Think fast (`lm fast`, `lamp.think_fast`) on a lamp with no key is a stand-in, s
 the one line `Time for a short walk.` (`lm sim`'s), after 0.8 s as a model takes, on the socket a real lamp serves it on.
 
 Think slow (`lm slow`, `lamp.think_slow`) is a stand-in there too: no agent runs and nothing is said. The stand-in answers the task sockets
-the kit's bridge asks, so the bridge's own `think/slow/events` go queued, starting, working and, after 3 s, finished with
-`Sunny tomorrow, 24 C.`; `tasks/call` `targets` names the engine `stand-in`.
+the kit's bridge asks, so the bridge's own `think/slow/events` go queued, starting, working and, after 3 s, finished with a
+fixed made-up plan of some 50 words (`Here is a stand-in plan, …`, `lm sim`'s); `tasks/call` `targets` names the engine `stand-in`.
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's

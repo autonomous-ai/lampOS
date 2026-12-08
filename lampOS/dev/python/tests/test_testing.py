@@ -20,7 +20,7 @@ import pytest
 
 import lamp
 import lamp.testing
-from lamp.testing import STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
+from lamp.testing import ANSWER, STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
 from conftest import STALL
 
 SRC = Path(lamp.__file__).resolve().parents[1]  # where this lamp comes from: lm sim runs the same
@@ -309,7 +309,7 @@ def test_the_simulated_agent_works_as_the_lamps_does(monkeypatch):
             answer = conn.think_slow("Plan my evening", on_step=steps.append, on_state=lambda state, seconds: states.append(state), timeout=10)
     finally:
         bridge.close()
-    assert answer == "Sunny tomorrow, 24 C."
+    assert answer == ANSWER
     assert states[:2] == ["queued", "starting"] and "working" in states
     assert [(step["kind"], step["n"], step["about"]) for step in steps] == [
         ("progress", 0, "Reading the request"), ("progress", 1, "Looking it up"), ("progress", 2, "Writing the answer"),
