@@ -432,7 +432,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::Shadow,
             mesh: false,
-            print: None
+            print: None,
+            asd: false,
         })
     );
     assert_eq!(
@@ -440,7 +441,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::Shadow,
             mesh: true,
-            print: None
+            print: None,
+            asd: false,
         })
     );
     assert_eq!(
@@ -448,7 +450,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::On,
             mesh: true,
-            print: None
+            print: None,
+            asd: false,
         })
     );
     for refused in [
@@ -671,7 +674,12 @@ fn landmarks_of_another_shape_are_refused() {
 #[test]
 fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode() {
     let parse = |value: &str| Switch::parse(Some(value));
-    let switch = |mode, mesh, print| Switch { mode, mesh, print };
+    let switch = |mode, mesh, print| Switch {
+        mode,
+        mesh,
+        print,
+        asd: false,
+    };
     assert_eq!(
         parse("on,print"),
         Ok(switch(Mode::On, false, Some(Mode::On)))
@@ -701,6 +709,34 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         "on,print=",
         "on,mesh,mesh,print",
     ] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+}
+
+#[test]
+fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
+    // `,asd` is lamp-npu's (Light-ASD's encoders, #9157): the same line in
+    // both units, so the eyes take it and read the rest as before.
+    let parse = |value: &str| Switch::parse(Some(value));
+    assert_eq!(
+        parse("on,mesh,print,asd"),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true,
+            print: Some(Mode::On),
+            asd: true,
+        })
+    );
+    assert_eq!(
+        parse("shadow,asd"),
+        Ok(Switch {
+            mode: Mode::Shadow,
+            mesh: false,
+            print: None,
+            asd: true,
+        })
+    );
+    for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
         assert!(parse(refused).is_err(), "{refused}");
     }
 }

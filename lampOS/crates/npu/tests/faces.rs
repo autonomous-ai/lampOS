@@ -35,6 +35,7 @@ const INPUT: Input = Input {
     height: 256,
     planar: true,
     half: false,
+    raw: None,
 };
 
 /// YuNet's twelve outputs as the int16 model gives them, in its order (cls,
@@ -127,21 +128,25 @@ const ON: Wanted = Wanted {
     faces: true,
     mesh: false,
     print: false,
+    asd: false,
 };
 const ON_MESH: Wanted = Wanted {
     faces: true,
     mesh: true,
     print: false,
+    asd: false,
 };
 const ON_PRINT: Wanted = Wanted {
     faces: true,
     mesh: false,
     print: true,
+    asd: false,
 };
 const ALL: Wanted = Wanted {
     faces: true,
     mesh: true,
     print: true,
+    asd: false,
 };
 
 #[test]
@@ -179,6 +184,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             model: Origin::Store,
             mesh_model: None,
             print_model: None,
+            asd_models: None,
         }))
     );
     assert_eq!(
@@ -188,6 +194,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
             print_model: None,
+            asd_models: None,
         }))
     );
     // Development: files by path, the flags alone deciding, as before.
@@ -199,6 +206,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 model: Origin::Path("/opt/m.nb".into()),
                 mesh_model: None,
                 print_model: None,
+                asd_models: None,
             }))
         );
         assert_eq!(
@@ -214,6 +222,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 model: Origin::Path("/opt/m.nb".into()),
                 mesh_model: Some(Origin::Path("/opt/mesh.nb".into())),
                 print_model: None,
+                asd_models: None,
             }))
         );
     }
@@ -655,6 +664,7 @@ fn a_model_of_another_input_is_refused() {
             height: 192,
             planar: false,
             half: false,
+            raw: None,
         },
         outputs(),
     );
@@ -711,6 +721,7 @@ const MESH_INPUT: Input = Input {
     height: 256,
     planar: false,
     half: false,
+    raw: None,
 };
 
 /// Each model file loads as its own stand-in net.
@@ -1336,6 +1347,7 @@ const PRINT_INPUT: Input = Input {
     height: 112,
     planar: true,
     half: true,
+    raw: None,
 };
 
 /// The detector and the print, each with its own pin; stand-ins for both.
@@ -1468,6 +1480,7 @@ fn without_its_model_print_is_refused_unrun_and_a_print_model_of_bytes_never_run
     let dir = tempfile::tempdir().unwrap();
     let bytes_input = Input {
         half: false,
+        raw: None,
         ..PRINT_INPUT
     };
     let (faces, print, _, _) = with_print(dir.path(), bytes_input);
@@ -1617,4 +1630,413 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
             .starts_with("4 printed, 1 refused")
     );
     assert_eq!(print.runs.load(Ordering::SeqCst), 4);
+}
+
+// Light-ASD's two encoders on the same socket (#9157).
+
+/// A stand-in net that keeps the bytes each run was given.
+struct Recording {
+    input: Input,
+    outputs: Vec<Tensor>,
+    given: Given,
+}
+
+impl Net for Recording {
+    fn input(&self) -> Input {
+        self.input
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> Result<(Vec<Tensor>, lamp_npu::engine::RunMs), String> {
+        if bytes.len() != self.input.bytes() {
+            return Err(format!("{} bytes, not {}", bytes.len(), self.input.bytes()));
+        }
+        self.given.lock().unwrap().push(bytes.to_vec());
+        Ok((self.outputs.clone(), lamp_npu::engine::RunMs::default()))
+    }
+}
+
+/// The bytes each run of a recording stand-in was given.
+type Given = Arc<Mutex<Vec<Vec<u8>>>>;
+
+/// Loads each named file as its recording stand-in; any other file fails.
+struct Recorders(Vec<(PathBuf, Input, Vec<Tensor>, Given)>);
+
+impl Backend for Recorders {
+    fn load(&self, model: &Path) -> Result<Box<dyn Net>, LoadError> {
+        match self.0.iter().find(|(path, ..)| path == model) {
+            Some((_, input, outputs, given)) => Ok(Box::new(Recording {
+                input: *input,
+                outputs: outputs.clone(),
+                given: given.clone(),
+            })),
+            None => Fake::new(INPUT, outputs()).load(model),
+        }
+    }
+}
+
+const ASD_VISUAL_INPUT: Input = Input::raw(faces::ASD_VISUAL_VALUES, faces::ASD_VISUAL_POS);
+const ASD_AUDIO_INPUT: Input = Input::raw(faces::ASD_AUDIO_VALUES, faces::ASD_AUDIO_POS);
+
+/// The visual encoder's output as the int16 model gives it: `[1, 25, 128]`
+/// at fl 11, each value its index less 1600.
+fn asd_visual_outputs() -> Vec<Tensor> {
+    vec![Tensor {
+        dims: vec![1, 25, 128],
+        format: Format::I16,
+        quant: Quant::Dfp { pos: 11 },
+        data: (0..3200i16)
+            .flat_map(|value| (value - 1600).to_le_bytes())
+            .collect(),
+    }]
+}
+
+/// The audio encoder's output as the model gives it: `[1, 25, 128]` half
+/// floats, each value its index over 64.
+fn asd_audio_outputs() -> Vec<Tensor> {
+    vec![Tensor {
+        dims: vec![1, 25, 128],
+        format: Format::F16,
+        quant: Quant::None,
+        data: (0..3200)
+            .flat_map(|value| lamp_npu::engine::f16_bits(value as f32 / 64.0).to_le_bytes())
+            .collect(),
+    }]
+}
+
+struct AsdRig {
+    faces: Arc<Faces>,
+    visual_given: Given,
+    audio_given: Given,
+}
+
+/// The detector and Light-ASD's two encoders by path, each with its pin.
+fn with_asd(dir: &Path, visual_input: Input, config: impl FnOnce(Config) -> Config) -> AsdRig {
+    let (path, base) = model(dir);
+    let visual = dir.join("asd_visual.nb");
+    let audio = dir.join("asd_audio.nb");
+    let (visual_bytes, audio_bytes) = (
+        b"a stand-in for Light-ASD's visual encoder".to_vec(),
+        b"a stand-in for Light-ASD's audio encoder".to_vec(),
+    );
+    std::fs::write(&visual, &visual_bytes).unwrap();
+    std::fs::write(&audio, &audio_bytes).unwrap();
+    let pinned = Config {
+        asd_visual_bytes: visual_bytes.len() as u64,
+        asd_visual_sha256: sha256(&visual_bytes),
+        asd_audio_bytes: audio_bytes.len() as u64,
+        asd_audio_sha256: sha256(&audio_bytes),
+        ..base
+    };
+    let (visual_given, audio_given) = (Arc::default(), Arc::default());
+    let faces = Faces::with_asd(
+        config(pinned),
+        path,
+        Some((visual.clone(), audio.clone())),
+        Box::new(Recorders(vec![
+            (
+                visual,
+                visual_input,
+                asd_visual_outputs(),
+                Arc::clone(&visual_given),
+            ),
+            (
+                audio,
+                ASD_AUDIO_INPUT,
+                asd_audio_outputs(),
+                Arc::clone(&audio_given),
+            ),
+        ])),
+    );
+    AsdRig {
+        faces,
+        visual_given,
+        audio_given,
+    }
+}
+
+/// One second of a face's crops as the eyes send them: 25 x 112 x 112
+/// normalised f32 values, within Light-ASD's range.
+fn asd_crops() -> Vec<u8> {
+    (0..faces::ASD_VISUAL_VALUES)
+        .flat_map(|index| ((index % 501) as f32 / 100.0 - 2.4).to_le_bytes())
+        .collect()
+}
+
+/// One second's MFCCs: 13 x 100 f32.
+fn asd_mfcc() -> Vec<u8> {
+    (0..faces::ASD_AUDIO_VALUES)
+        .flat_map(|index| ((index % 173) as f32 - 90.0).to_le_bytes())
+        .collect()
+}
+
+fn f32s(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect()
+}
+
+fn i16s(bytes: &[u8]) -> Vec<i16> {
+    bytes
+        .chunks_exact(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .collect()
+}
+
+#[test]
+fn a_seconds_crops_in_give_its_visual_features_out_as_f32_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
+    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::asd_visual_ask_line(),
+        json!({"op": "asd_visual", "frames": 25, "width": 112, "height": 112, "layout": "gray_f32", "bytes": 1_254_400})
+    );
+    let crops = asd_crops();
+    let (line, bytes) = ask(&socket, &faces::asd_visual_ask_line(), &crops).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "asd_visual");
+    assert_eq!(line["shape"], json!([25, 128]));
+    assert_eq!(line["bytes"], 12_800);
+    // The features: the model's int16 at fl 11, read back as f32.
+    let features = f32s(&bytes);
+    assert_eq!(features.len(), 3200);
+    assert_eq!(
+        (features[0], features[1600], features[3199]),
+        (-1600.0 / 2048.0, 0.0, 1599.0 / 2048.0)
+    );
+    // The model got the crops as int16 at fl 13, rounded.
+    let given = rig.visual_given.lock().unwrap();
+    assert_eq!(given.len(), 1);
+    let quantised = i16s(&given[0]);
+    assert_eq!(quantised.len(), faces::ASD_VISUAL_VALUES);
+    for (index, value) in f32s(&crops).iter().enumerate().step_by(997) {
+        assert_eq!(quantised[index], (value * 8192.0).round() as i16, "{index}");
+    }
+}
+
+#[test]
+fn a_seconds_mfccs_in_give_its_audio_features_out_as_f32_from_the_models_halves() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
+    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::asd_audio_ask_line(),
+        json!({"op": "asd_audio", "mfcc": 13, "frames": 100, "layout": "f32", "bytes": 5200})
+    );
+    let mfcc = asd_mfcc();
+    let (line, bytes) = ask(&socket, &faces::asd_audio_ask_line(), &mfcc).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(
+        (line["op"].clone(), line["shape"].clone()),
+        (json!("asd_audio"), json!([25, 128]))
+    );
+    let features = f32s(&bytes);
+    assert_eq!((features[0], features[64]), (0.0, 1.0));
+    // A value a half can't hold comes back as the model's half, read exactly.
+    let half = |value: f32| lamp_npu::engine::f16_to_f32(lamp_npu::engine::f16_bits(value));
+    assert_eq!(features[3199], half(3199.0 / 64.0));
+    // MFCCs as int16 at fl 8.
+    let quantised = i16s(&rig.audio_given.lock().unwrap()[0]);
+    assert_eq!(quantised.len(), 1300);
+    for (index, value) in f32s(&mfcc).iter().enumerate() {
+        assert_eq!(quantised[index], (value * 256.0).round() as i16, "{index}");
+    }
+}
+
+#[test]
+fn values_become_int16_fixed_point_rounded_and_clamped_and_a_value_not_a_number_is_refused() {
+    let bytes =
+        |values: &[f32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    // Round trips within half a step: fl 13, 1/8192.
+    let values = [0.0f32, 1.0, -2.4418, 3.4591, 0.000_06, -0.000_06];
+    let back: Vec<f32> = i16s(&faces::dfp16_frame(&bytes(&values), 13).unwrap())
+        .iter()
+        .map(|&q| f32::from(q) / 8192.0)
+        .collect();
+    for (value, back) in values.iter().zip(&back) {
+        assert!((value - back).abs() <= 0.5 / 8192.0, "{value} {back}");
+    }
+    // Past int16 at that point: clamped, as the converter's simulation does.
+    assert_eq!(
+        i16s(&faces::dfp16_frame(&bytes(&[5.0, -5.0, 1e9]), 13).unwrap()),
+        [i16::MAX, i16::MIN, i16::MAX]
+    );
+    // fl 8: MFCCs from -100 to 73.
+    assert_eq!(
+        i16s(&faces::dfp16_frame(&bytes(&[-100.43, 73.05, 0.5]), 8).unwrap()),
+        [-25_710, 18_701, 128]
+    );
+    for refused in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(faces::dfp16_frame(&bytes(&[1.0, refused]), 13).is_err());
+    }
+    assert!(faces::dfp16_frame(&[0, 0, 0], 13).is_err());
+}
+
+#[test]
+fn an_asd_ask_of_other_bytes_or_frames_is_refused_unrun_and_a_value_not_a_number_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
+    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let mut wrong_bytes = faces::asd_visual_ask_line();
+    wrong_bytes["bytes"] = json!(1000);
+    let mut wrong_frames = faces::asd_visual_ask_line();
+    wrong_frames["frames"] = json!(24);
+    let mut wrong_mfcc = faces::asd_audio_ask_line();
+    wrong_mfcc["mfcc"] = json!(40);
+    for line in [wrong_bytes, wrong_frames, wrong_mfcc] {
+        let (answer, _) = ask(&socket, &line, &[]).unwrap();
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert_eq!(answer["code"], "bad_request", "{answer}");
+    }
+    let mut mfcc = asd_mfcc();
+    mfcc[40..44].copy_from_slice(&f32::NAN.to_le_bytes());
+    let (answer, _) = ask(&socket, &faces::asd_audio_ask_line(), &mfcc).unwrap();
+    assert_eq!(answer["code"], "bad_request", "{answer}");
+    assert!(rig.visual_given.lock().unwrap().is_empty());
+    assert!(rig.audio_given.lock().unwrap().is_empty());
+}
+
+#[test]
+fn without_its_models_asd_is_refused_unrun_and_one_of_another_input_never_runs() {
+    // Not served: no ,asd and no paths.
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let faces = Faces::with_asd(config, path, None, Box::new(fake()));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (answer, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(answer["code"], "bad_request", "{answer}");
+    assert!(answer["why"].as_str().unwrap().contains(",asd"), "{answer}");
+    // A visual model whose input is not the pinned shape's fixed point:
+    // never run, `unavailable` while its load is refused.
+    let other = tempfile::tempdir().unwrap();
+    let rig = with_asd(
+        other.path(),
+        Input::raw(faces::ASD_VISUAL_VALUES, 12),
+        |config| config,
+    );
+    let socket = served(other.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (answer, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(answer["code"], "unavailable", "{answer}");
+    assert!(answer["retry_ms"].as_u64().is_some(), "{answer}");
+    assert!(rig.visual_given.lock().unwrap().is_empty());
+}
+
+#[test]
+fn asd_is_unavailable_before_its_model_loads_and_refused_while_private() {
+    // A pinned model that is not on the disk: unavailable, with when to ask
+    // again, and nothing run.
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
+    std::fs::remove_file(dir.path().join("asd_audio.nb")).unwrap();
+    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (answer, _) = ask(&socket, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(answer["code"], "unavailable", "{answer}");
+    assert!(answer["retry_ms"].as_u64().is_some(), "{answer}");
+    // While the lamp is private: refused, nothing run.
+    let private = tempfile::tempdir().unwrap();
+    let rig = with_asd(private.path(), ASD_VISUAL_INPUT, |config| config);
+    let socket = served(
+        private.path(),
+        rig.faces,
+        Arc::new(|| Conditions {
+            private: true,
+            heat: HeatLevel::Ok,
+        }),
+        anyone(),
+    );
+    let (answer, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(answer["code"], "private", "{answer}");
+    assert!(rig.visual_given.lock().unwrap().is_empty());
+}
+
+#[test]
+fn asd_has_its_own_heat_budget_and_each_encoder_its_own_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| Config {
+        asd_each: [Duration::from_secs(60); 3],
+        ..config
+    });
+    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (first, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(first["ok"], true, "{first}");
+    let (second, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(second["code"], "rate", "{second}");
+    // The audio encoder's clock is its own.
+    let (audio, _) = ask(&socket, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
+    assert_eq!(audio["ok"], true, "{audio}");
+    assert_eq!(rig.visual_given.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn asd_comes_by_both_paths_or_from_the_store_with_asd_in_the_switch() {
+    let socket = Some("/run/x.sock");
+    let with_asd = Wanted { asd: true, ..ALL };
+    assert_eq!(Wanted::parse(Some("on,mesh,print,asd")), Ok(with_asd));
+    assert_eq!(
+        Wanted::parse(Some("on,asd")),
+        Ok(Wanted { asd: true, ..ON })
+    );
+    for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
+        assert!(Wanted::parse(Some(refused)).is_err(), "{refused}");
+    }
+    let store = Settings::from_flags(socket, None, None, None, with_asd)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.asd_models, Some((Origin::Store, Origin::Store)));
+    assert!(store.from_store());
+    let without = Settings::from_flags(socket, None, None, None, ALL)
+        .unwrap()
+        .unwrap();
+    assert_eq!(without.asd_models, None);
+    // By path: both, beside the detector's own path.
+    let by_path = Settings::with_asd_paths(
+        Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
+        Some("/opt/v.nb"),
+        Some("/opt/a.nb"),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        by_path.asd_models,
+        Some((
+            Origin::Path("/opt/v.nb".into()),
+            Origin::Path("/opt/a.nb".into())
+        ))
+    );
+    assert!(!by_path.from_store());
+    // One without the other, or without the detector's path: refused.
+    let dev = || Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap();
+    assert!(Settings::with_asd_paths(dev(), Some("/opt/v.nb"), None).is_err());
+    assert!(Settings::with_asd_paths(dev(), None, Some("/opt/a.nb")).is_err());
+    let product = Settings::from_flags(socket, None, None, None, with_asd).unwrap();
+    assert!(Settings::with_asd_paths(product, Some("/opt/v.nb"), Some("/opt/a.nb")).is_err());
+    assert!(Settings::with_asd_paths(None, Some("/opt/v.nb"), Some("/opt/a.nb")).is_err());
+    // Neither: as they were.
+    assert_eq!(Settings::with_asd_paths(dev(), None, None).unwrap(), dev());
+    // The Store's heads for the two ops.
+    assert_eq!(model::heads_for("asd_visual"), ["light-asd-visual"]);
+    assert_eq!(model::heads_for("asd_audio"), ["light-asd-audio"]);
+}
+
+#[test]
+fn the_pinned_asd_models_are_the_converted_files() {
+    assert_eq!(faces::ASD_VISUAL_MODEL_BYTES, 24_627_024);
+    assert_eq!(faces::ASD_AUDIO_MODEL_BYTES, 521_328);
+    assert_eq!(
+        Config::default().asd_visual_sha256,
+        faces::ASD_VISUAL_MODEL_SHA256
+    );
+    assert_eq!(
+        Config::default().asd_audio_sha256,
+        faces::ASD_AUDIO_MODEL_SHA256
+    );
+    assert_eq!(
+        (
+            faces::ASD_VISUAL.input.bytes(),
+            faces::ASD_AUDIO.input.bytes()
+        ),
+        (2 * 313_600, 2 * 1300)
+    );
 }

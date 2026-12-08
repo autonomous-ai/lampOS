@@ -309,7 +309,53 @@ loaded. `training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`)
+### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, off unless set)
+
+With `,asd` in `LAMP_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
+line), the two models from the Store as the others come, each in its own
+op's folder (`asd_visual/<board>/`, `asd_audio/<board>/`; manifests' heads
+`light-asd-visual` and `light-asd-audio`), or for development with
+`--faces-asd-visual-model PATH --faces-asd-audio-model PATH` (both, beside
+`--faces-socket` and `--faces-model`; one alone, or either without them, is
+refused at start), the `faces` socket also answers Light-ASD's two encoders.
+The eyes ask them once a second of a heard line, the visual one for each of
+up to two near faces, and run the model's GRUs and classifier on the CPU
+(the contract between lamp-npu, lamp-voice and lamp-eyes:
+`data/attention-climb-20261208/ASD-CONTRACT.md` in the vision evals; the
+design and its measures beside it, `ASD-NPU.md`). Until the Store publishes
+them, only a development lamp runs them, by path.
+
+- **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
+  inside; `npu-tools/convert_asd.sh`):
+  - `asd_visual_conv3d_int16.nb`, 24,627,024 bytes, SHA-256
+    `0b908a6875978c79ca89c69b9ae41825fb7ef948cdbfc90d627bd67b71c2c97c`: the
+    authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
+    out;
+  - `asd_audio_int16.nb`, 521,328 bytes, SHA-256
+    `f0e68824f4edd365da1b2449ee0a2f59b31ab872a92afe07ba49f5aeb880073c`: the
+    audio encoder, `[1, 1, 13, 100]` MFCCs in, `[1, 25, 128]` out.
+  - Checked at each load as the others are, loaded at start, kept.
+- **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
+  with `raw`; an app's model of such an input is refused at its load). The
+  eyes send f32 values; lamp-npu makes each the model's int16 at its fixed
+  point, rounded and clamped to int16's range (`faces::dfp16_frame`), and
+  refuses a value that is not a number before any budget is spent:
+  - `asd_visual`: `{"op":"asd_visual","frames":25,"width":112,"height":112,"layout":"gray_f32","bytes":1254400}`,
+    then 25 grey crops, 112 square, each value already normalised as
+    Light-ASD takes it, `(x / 255 - 0.4161) / 0.1688`; fl 13;
+  - `asd_audio`: `{"op":"asd_audio","mfcc":13,"frames":100,"layout":"f32","bytes":5200}`,
+    then 13 x 100 MFCCs, cepstrum-major; fl 8.
+- **The answer is f32, not the raw tensor:** `{"ok":true,"op","model","ms",
+  "shape":[25,128],"bytes":12800}`, then 25 x 128 little-endian f32: the
+  visual encoder's int16 at fl 11 and the audio encoder's half floats, each
+  read back through its own format here (`faces::f32_answer`).
+- **Their own budget, each:** one ask each 250 ms, 1 s and 5 s at ok, warm
+  and hot (`Config::asd_each`); the same peer check (`lamp-eyes.service`
+  alone), privacy rule, framing and thread as `faces`. A visual run takes
+  about 0.30 s on lamp-6baf's NPU, the audio one about 2 ms
+  (`ASD-NPU.md`, `vpm_run`).
+
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
@@ -322,7 +368,7 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
-| an op it does not serve (no `--faces-mesh-model` or `--faces-print-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3 | nothing |
+| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
 
 ## Models and heads
 
