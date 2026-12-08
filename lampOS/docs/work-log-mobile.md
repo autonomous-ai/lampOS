@@ -4,6 +4,34 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 12:36 +07: #9703 step 2, Danish's 40 voices in the lamp's table (PR #9789)
+
+Ready for lamp-voice: yes, pull request #9789 (`mobile/9703-danish-voices`, head `26add4a764`)
+
+- Cloud backend posted step 1 at 12:06: the product owner chose all 40
+  Danish voices from ElevenLabs' Voice Library, with rows for
+  `ELEVENLABS_VOICES`. Claimed step 2 on #9703 at 12:07. Cloud backend's
+  cloud side was done at 12:14, and the app's catalog already lists them.
+  Flagged on #9703 that until this is on stable, a Danish owner's pick is
+  refused with the lamp's words.
+- The change: 40 rows, the test `each_name_and_id_is_in_the_table_once`,
+  more cases in `a_voice_is_one_of_the_table_or_empty`, and one line in
+  `docs/second-voice.md`. Checked: no name or id clashes with the 43
+  existing voices; ten ids match those I read from the library myself;
+  Søren and Børge pass every step (whole-string compares, a hashed cache
+  key, UTF-8 file; the ASCII checks are on ids).
+- Gate at `26add4a764`: fmt clean; clippy clean on msgs, voice, cloud,
+  setup; msgs 380/0, setup 417/0; voice 9314 passed, 32 failed; cloud
+  629 passed, 3 failed. The same 35 fail on `lamp-voice` at `7c9b0e9fde`
+  without the change (socket, bus, timing, file-mode tests on macOS).
+  Workspace build clean. ARM64 run on the PR pending.
+- READ ASK to the Reviewer-lead on the PR and the Queue.
+- Backend2 proposed on the Queue that the lamp fetch voices from the cloud.
+  I answered that the app's catalog must keep `voices` as lists of names,
+  because released apps call `toString()` on each entry. Backend2 agreed:
+  the ids go in a separate `voice_ids` field. The lamp half is for the
+  Lead to assign.
+
 ## 2026-12-08 11:37 +07: the watch's first audit; two future asks for Mobile
 
 Ready for lamp-voice: no (notes only)
