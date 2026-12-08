@@ -233,7 +233,38 @@ def launch(command: list[str], folder: str, env: dict[str, str], timeout: float)
         return "running"
 
 
-def record(program: Program, address: str) -> dict[str, Any]:
+REST_YAW = -0.044  # where the recorded lamp's base rests (radians)
+YAW_WITHIN = 0.052  # 3 degrees, what compare allows a joint
+REST_WAIT_S = 60.0
+
+
+def turned_away(poses: Any, clock: Any = time.monotonic) -> float | None:
+    """None once the base is at rest in one of `poses`; else where it still was after REST_WAIT_S."""
+    start, yaw = clock(), None
+    for pose in poses:
+        yaw = pose["base_yaw"]
+        if abs(yaw - REST_YAW) <= YAW_WITHIN:
+            return None
+        if clock() - start >= REST_WAIT_S:
+            break
+    return yaw
+
+
+def not_at_rest(address: str) -> str | None:
+    """Why this real lamp can't be recorded now: its base stays turned, as when it looks at a person."""
+    with lamp.connect(address, timeout=5) as here:
+        with here.listen("body/joint_states", timeout=3, queue_size=1) as messages:
+            yaw = turned_away(dict(zip(m["name"], m["position"])) for m in messages)
+    if yaw is None:
+        return None
+    return f"its base stayed at {yaw:.3f} rad, not at rest ({REST_YAW}): it may be looking at someone"
+
+
+class NotRecorded(Exception):
+    """The real lamp can't be recorded now; the message says why."""
+
+
+def record(program: Program, address: str, real: bool = False) -> dict[str, Any]:
     scenario = SCENARIOS[program.scenario] if program.scenario else None
     unset = light(address, True, "warm")  # every row starts from the same light, on both lamps
     if unset:
@@ -241,6 +272,8 @@ def record(program: Program, address: str) -> dict[str, Any]:
     unmoved = stand(address)  # and from the same pose
     if unmoved:
         print(f"{program.id}: its starting pose was not set: {unmoved}", file=sys.stderr)
+    if real and (why := not_at_rest(address)):
+        raise NotRecorded(why)
     relay = Relay(address, scenario)
     try:
         with tempfile.TemporaryDirectory() as folder:
@@ -306,7 +339,12 @@ def main() -> int:
                     rows.append(f"{program.id}: NOT RECORDED: {low}")
                     failed += 1
                     continue
-                got = record(program, args.lamp)
+                try:
+                    got = record(program, args.lamp, real=True)
+                except NotRecorded as why:
+                    rows.append(f"{program.id}: NOT RECORDED: {why}")
+                    failed += 1
+                    continue
                 args.real.mkdir(exist_ok=True)
                 (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
                 rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
