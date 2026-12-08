@@ -877,6 +877,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 
 | command | options |
 |---|---|
+| `lamp --version` | the SDK's version (the kit's command is `lm --version`) |
 | `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself (stable 11450) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app. An older pairing at the same host and port is asked (hello) and removed only when that lamp says this computer is no longer paired with it, or, at a loopback address (`127.0.0.1`, `::1`, `localhost`), when another lamp answers there now; on a LAN address another lamp answering keeps it (it may have moved), as does one that still answers or does not answer, and `lamp pair` says which |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |

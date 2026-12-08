@@ -190,6 +190,15 @@ def _object(properties: dict[str, Any], required: tuple[str, ...] = ()) -> dict[
     return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
 
 
+def _gesture_or_move(request: dict[str, Any]) -> str | None:
+    """The gesture's or the move's name in a body/mood request; None for a mood alone."""
+    gesture, move = request.get("gesture"), request.get("move")
+    if isinstance(gesture, str) and gesture:
+        return gesture
+    name = move.get("name") if isinstance(move, dict) else None
+    return name if isinstance(name, str) and name else None
+
+
 class Server:
     def __init__(
         self,
@@ -415,7 +424,13 @@ class Server:
                     f"the person starts lm mcp with {PRIVATE_FLAG} to allow it"
                 )
         try:
-            return self.lamp().call(service, args, timeout=CALL_SECONDS)
+            lamp = self.lamp()
+            played = _gesture_or_move(args) if service == "body/mood" else None
+            if played and any(each["topic"] == "body/gesture" for each in lamp.topics()):
+                # "sent" says only that the body has it: its word says whether it played, and a drop
+                # is a failure the agent must see (ServiceError, with the body's reason).
+                return lamp._played(args, played, CALL_SECONDS)
+            return lamp.call(service, args, timeout=CALL_SECONDS)
         except (TypeError, ValueError) as error:
             raise Refused(str(error)) from None
 

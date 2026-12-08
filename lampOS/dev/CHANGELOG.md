@@ -26,6 +26,12 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.64 · not released yet
+
+- `lm say 'words'`.
+- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
+- `lm app check` warns of a source file Python cannot read, and knows the `bus` grant.
+
 ## 0.1.63 · not released yet
 
 - `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.

@@ -271,6 +271,12 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "--no-wait", action="store_true",
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
     )
+    say = command("say", _say, "have the lamp say a sentence: lm say 'Time for a walk'")
+    say.add_argument("text", nargs="+", help="the words, said as written (voice/say)")
+    say.add_argument(
+        "--timeout", type=_seconds, default=35.0,
+        help="seconds to wait (default 35, past the 30 s after which the voice gives up a line)",
+    )
     fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the lamp, in about a second")
     fast.add_argument("prompt")
     fast.add_argument("--system", default=None, help="your own instructions, after the lamp's character")
@@ -289,11 +295,11 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     move.add_argument(
         "frames",
         help="JSON frames of degrees: head pitch (up), head roll, base yaw (right), shoulder, elbow; the first "
-        "and last all zero, and (frames - 1) x --step-ms from 1500 to 10000, such as "
+        "and last all zero. The whole move, (frames - 1) x --step-ms, lasts 1.5 to 10 s, such as "
         "'[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]': a look right, then left "
         "(body/joint_states lists the joints in another order: base_yaw, shoulder, elbow, head_roll, head_pitch)",
     )
-    move.add_argument("--step-ms", type=int, default=600, help="milliseconds between frames, 40 to 1000 (default 600)")
+    move.add_argument("--step-ms", type=int, default=600, help="milliseconds from one frame to the next, 40 to 1000 (default 600); a longer move needs more frames")
     move.add_argument(
         "--name", default="move",
         help="the move's name, like a file's: reuse it; new frames under it replace the move (default move)",
@@ -1236,6 +1242,14 @@ def _call(args: argparse.Namespace) -> int:
         event = _await_body(lamp, request, name, args, on_sent=lambda answer: _print_answer(answer, args))
     _print_json(event) if args.json else print(f"played {name}")
     return OK
+
+
+def _say(args: argparse.Namespace) -> int:
+    with _connect(args) as lamp:
+        answer = lamp.call("voice/say", {"text": " ".join(args.text)}, timeout=args.timeout)
+    _print_answer(answer, args)
+    unsaid = _unsaid(answer)
+    return _fail(FAILED, unsaid, args.json) if unsaid is not None else OK
 
 
 def _namespace(lamp: client.Lamp, name: str) -> list[str]:
