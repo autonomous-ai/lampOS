@@ -32,16 +32,21 @@ function sessionId(value) {
   if (!/^[A-Za-z0-9_-]{1,8}$/.test(value)) throw Error('Invalid TSV session identifier');
   return value;
 }
-function readTable(text, header) {
-  const rows = [];
-  for (const line of text.split(/\r?\n/)) {
+function* readTable(text, header) {
+  // The K export includes every packet event. Walk one line at a time so
+  // unrelated events do not leave a second copy of the whole table in RAM.
+  let start = 0;
+  while (start < text.length) {
+    const newline = text.indexOf('\n', start);
+    const end = newline < 0 ? text.length : newline;
+    const line = text.slice(start, end).replace(/\r$/, '');
+    start = end + 1;
     if (!line.trim() || line.startsWith('#')) continue;
     const cells = line.split('\t');
     if (cells.length === header.length && cells.every((v, i) => v === header[i])) continue;
     if (cells.length !== header.length) throw Error('Unexpected TSV columns for ' + header[0]);
-    rows.push(Object.fromEntries(header.map((name, i) => [name, cells[i]])));
+    yield Object.fromEntries(header.map((name, i) => [name, cells[i]]));
   }
-  return rows;
 }
 function fields(text) {
   const result = new Map();
@@ -66,33 +71,45 @@ export function holderEvents(room, endpoints, kinds) {
   const ledger = room?.answered ?? [];
   if (ledger.some((r) => String(r.boot).startsWith('trace-unbound.')))
     throw Error('Reserved trace namespace in room export');
-  const plays = readTable(endpoints, endpointHeader)
-    .map((r) => ({
-      play: num(r.n, true),
-      start: num(r.play_start_lamp),
-      end: num(r.play_end_lamp),
-      count: num(r.k, true),
-      session: sessionId(r.session),
-      at: num(r.at_us, true),
-      turn: num(r.owner_turn, true),
-    }))
-    .sort((a, b) => a.start - b.start);
-  const numbers = new Set();
-  for (const [i, p] of plays.entries()) {
-    if (
-      p.play == null ||
-      numbers.has(p.play) ||
-      p.start == null ||
-      p.end == null ||
-      p.end < p.start ||
-      (i && (p.start <= plays[i - 1].start || p.start < plays[i - 1].end))
-    )
+  const byPlay = new Map();
+  const endpointRows = [];
+  for (const row of readTable(endpoints, endpointHeader)) {
+    const n = num(row.n, true);
+    const start = num(row.play_start_lamp),
+      end = num(row.play_end_lamp);
+    if (n == null || start == null || end == null || end < start) throw Error('Invalid played window');
+    const p = byPlay.get(n) ?? { play: n, clip: row.id, start, end, endpoints: [] };
+    if (p.clip !== row.id || p.start !== start || p.end !== end)
+      throw Error('Inconsistent rows for one play');
+    // k is an ordinal. A missing placeholder and genuine interior or late
+    // endpoints can be present in the very same played window.
+    const e = {
+      play: n,
+      ordinal: num(row.k, true),
+      session: sessionId(row.session),
+      at: num(row.at_us, true),
+      turn: num(row.owner_turn, true),
+      quietMs: num(row.includes_silence_wait_ms, true),
+      afterReferenceMs: num(row.ms_after_last_word),
+      flag: ['match', 'ambiguous', 'interior', 'later', 'missing'].includes(row.flag)
+        ? row.flag
+        : 'unknown',
+    };
+    endpointRows.push(e);
+    p.endpoints.push(e);
+    byPlay.set(n, p);
+  }
+  const plays = [...byPlay.values()].sort((a, b) => a.start - b.start);
+  for (let i = 1; i < plays.length; i++) {
+    if (plays[i].start <= plays[i - 1].start || plays[i].start < plays[i - 1].end)
       throw Error('Invalid played window');
-    numbers.add(p.play);
   }
   const events = [];
   const counts = {
-    endpoint_rows: plays.length,
+    endpoint_rows: endpointRows.length,
+    plays: plays.length,
+    multiple_endpoint_plays: plays.filter((p) => p.endpoints.filter((e) => e.at != null).length > 1)
+      .length,
     kind_rows: 0,
     joined_by_turn: 0,
     joined_by_window: 0,
@@ -101,8 +118,8 @@ export function holderEvents(room, endpoints, kinds) {
   const anchors = new Map();
   const matchesSession = (full, short) => full != null && (full === short || full.slice(0, 8) === short);
   const anchorsWithBoot = new Map();
-  for (const p of plays) {
-    if (p.count !== 1 || p.session == null || p.turn == null) continue;
+  for (const p of endpointRows) {
+    if (p.at == null || p.session == null || p.turn == null) continue;
     const boots = anchorsWithBoot.get(p.session) ?? new Set();
     for (const r of ledger) {
       if (
@@ -140,12 +157,32 @@ export function holderEvents(room, endpoints, kinds) {
     });
     return true;
   };
-  for (const p of plays) {
-    if (p.count !== 1 || p.session == null || p.turn == null || p.at == null) continue;
-    const k = id(p.session, p.turn);
-    if (!anchors.has(k)) anchors.set(k, []);
-    anchors.get(k).push(p);
-    if (!register(p, p.session, p.turn, { kind: 'local_endpoint', at_us: p.at }))
+  for (const e of endpointRows) {
+    if (e.at == null || e.session == null || e.turn == null) continue;
+    const p = byPlay.get(e.play);
+    const k = id(e.session, e.turn);
+    if (!anchors.has(k)) anchors.set(k, new Set());
+    anchors.get(k).add(p);
+    const peers = p.endpoints.filter(
+      (x) => x.session === e.session && x.turn === e.turn && x.at != null,
+    );
+    // Play-clock matching alone cannot choose which decision generated an
+    // answer if the same turn has two endpoint times. A keyed answer_stages
+    // record can independently supply the coordinator's actual decision.
+    if (
+      e.flag !== 'match' ||
+      new Set(peers.map((x) => x.at)).size !== 1 ||
+      p.endpoints.some((x) => x.flag === 'ambiguous' || x.flag === 'missing')
+    )
+      continue;
+    if (
+      !register(p, e.session, e.turn, {
+        kind: 'local_endpoint',
+        at_us: e.at,
+        includes_silence_wait_ms: e.quietMs,
+        after_reference_ms: e.afterReferenceMs,
+      })
+    )
       counts.unresolved_records++;
   }
   const windowAt = (wall) =>
@@ -186,7 +223,7 @@ export function holderEvents(room, endpoints, kinds) {
     samples.push({ r, f, session, turn, at, window });
   }
   for (const { r, f, session, turn, at, window } of samples) {
-    const byTurn = turn == null ? [] : (anchors.get(id(session, turn)) ?? []);
+    const byTurn = turn == null ? [] : [...(anchors.get(id(session, turn)) ?? [])];
     let play,
       request = turn,
       method;
@@ -195,32 +232,38 @@ export function holderEvents(room, endpoints, kinds) {
       method = 'joined_by_turn';
     } else {
       play = window;
+      const candidates = play?.endpoints.filter((e) => e.at != null) ?? [];
       if (
         !play ||
-        (play.session != null && play.session !== session) ||
         (byTurn.length && !byTurn.includes(play)) ||
-        (play.count === 1 && play.turn != null && turn != null && play.turn !== turn)
+        (candidates.length &&
+          !candidates.some(
+            (e) =>
+              (e.session == null || e.session === session) &&
+              (turn == null || e.turn == null || e.turn === turn),
+          ))
       ) {
         counts.unresolved_records++;
         continue;
       }
-      // With no turn on the record, demand one unambiguous endpoint and
-      // compatible room verdict. Keep unknown last-window tails unresolved.
       if (request == null) {
         const owners = ledger.filter((x) => x.play === play.play);
         const seen = windowTurns.get(id(session, play.play));
+        const [only] = play.endpoints;
         if (
-          play.count !== 1 ||
-          play.session !== session ||
-          play.turn == null ||
-          (seen && (seen.size > 1 || !seen.has(play.turn))) ||
+          play.endpoints.length !== 1 ||
+          only.flag !== 'match' ||
+          only.at == null ||
+          only.session !== session ||
+          only.turn == null ||
+          (seen && (seen.size > 1 || !seen.has(only.turn))) ||
           owners.length > 1 ||
-          (owners.length === 1 && owners[0].request !== play.turn)
+          (owners.length === 1 && owners[0].request !== only.turn)
         ) {
           counts.unresolved_records++;
           continue;
         }
-        request = play.turn;
+        request = only.turn;
       }
       method = 'joined_by_window';
     }
@@ -238,7 +281,20 @@ export function holderEvents(room, endpoints, kinds) {
     if (register(play, session, request, record)) counts[method]++;
     else counts.unresolved_records++;
   }
-  return { events, counts };
+  return {
+    events,
+    counts,
+    endpoints: endpointRows.map((e) => ({
+      play: e.play,
+      ordinal: e.ordinal,
+      session: e.session,
+      turn: e.turn,
+      at_us: e.at,
+      detector_quiet_ms: e.quietMs,
+      reference_to_endpoint_ms: e.afterReferenceMs,
+      flag: e.flag,
+    })),
+  };
 }
 
 export function clearUnboundBoot(report) {

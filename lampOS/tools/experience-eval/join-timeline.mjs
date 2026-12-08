@@ -148,6 +148,18 @@ function measure(row, records) {
     route.some((r) => Object.hasOwn(r, 'cue_ms') && r.cue_ms === null) &&
     elapsed.cue_ms == null &&
     !warnings.has('conflicting_cue_ms');
+  const quietMs = verifiedValue(
+    kind('local_endpoint').map((r) => r.includes_silence_wait_ms),
+    'detector_quiet_ms',
+    warnings,
+  );
+  const referenceMarks = new Set(
+    kind('local_endpoint')
+      .map((r) => r.after_reference_ms)
+      .filter((x) => x != null),
+  );
+  if ([...referenceMarks].some((x) => !Number.isFinite(x))) throw Error('Invalid reference timing');
+  if (referenceMarks.size > 1) warnings.add('conflicting_reference_timing');
   const writeIsAnswer = noCue && packet != null && write != null && write >= packet;
   if (write != null && explicitWrite == null && !writeIsAnswer) warnings.add('unattributed_first_write');
   const send = kind('chat_sent'),
@@ -229,6 +241,15 @@ function measure(row, records) {
     route_offsets_ms: elapsed,
     route_intervals_ms: routeIntervals,
     route_end_us: routeEnd,
+    cue_status: warnings.has('conflicting_cue_ms')
+      ? 'unknown'
+      : elapsed.cue_ms != null
+        ? 'present'
+        : noCue
+          ? 'reported_absent'
+          : 'unknown',
+    detector_quiet_ms: quietMs,
+    reference_to_endpoint_ms: referenceMarks.size === 1 ? [...referenceMarks][0] : null,
     total_ms: total,
     parts: pieces,
     warnings: [...warnings].sort(),
@@ -472,6 +493,7 @@ export function joinHolderTsv(room, endpoints, kinds) {
   const report = join(room, source.events);
   clearUnboundBoot(report);
   report.holder_export = source.counts;
+  report.holder_endpoints = source.endpoints;
   return report;
 }
 
@@ -569,8 +591,22 @@ export function markdown(report) {
     'The following offsets use the provider’s own line end. The first chat event can be a tool event. These diagnostics are excluded from the exclusive-time sums.',
   );
   table(
-    ['Reply', 'Final words ms', 'Cue ms', 'First chat event ms', 'First provider audio ms'],
-    report.replies.map((r) => [id(r), ...offsets.map((k) => display(r.route_offsets_ms[k]))]),
+    [
+      'Reply',
+      'Final words ms',
+      'Cue ms',
+      'Cue evidence',
+      'First chat event ms',
+      'First provider audio ms',
+    ],
+    report.replies.map((r) => [
+      id(r),
+      display(r.route_offsets_ms.words_ms),
+      display(r.route_offsets_ms.cue_ms),
+      r.cue_status,
+      display(r.route_offsets_ms.chat_first_ms),
+      display(r.route_offsets_ms.first_answer_audio_ms),
+    ]),
   );
   table(
     ['Provider interval', 'n', 'p50 ms', 'p90 ms'],
@@ -622,11 +658,48 @@ export function markdown(report) {
     '',
     `There were ${report.unmatched_events} unmatched and ${report.ambiguous_events} ambiguous timing records.`,
   );
+  if (report.replies.some((r) => r.detector_quiet_ms != null || r.reference_to_endpoint_ms != null)) {
+    out.push(
+      '',
+      'The detector counts quiet input blocks. The reference estimate uses the played recording and its scheduled time. The acoustic totals above use mic1.',
+    );
+    table(
+      ['Reply', 'Detector quiet ms', 'Played reference to turn end ms'],
+      report.replies.map((r) => [
+        id(r),
+        display(r.detector_quiet_ms),
+        display(r.reference_to_endpoint_ms),
+      ]),
+    );
+  }
   if (report.holder_export) {
+    if (report.holder_endpoints.some((e) => e.flag !== 'match')) {
+      out.push('', 'Endpoint candidates from the holder’s played-reference matcher');
+      table(
+        [
+          'Play',
+          'Ordinal',
+          'Session',
+          'Turn',
+          'Endpoint µs',
+          'Reference to endpoint ms',
+          'Matcher flag',
+        ],
+        report.holder_endpoints.map((e) => [
+          e.play,
+          display(e.ordinal),
+          e.session ?? '—',
+          display(e.turn),
+          display(e.at_us),
+          display(e.reference_to_endpoint_ms),
+          e.flag,
+        ]),
+      );
+    }
     const h = report.holder_export;
     out.push(
       '',
-      `Holder TSV: ${h.endpoint_rows} play rows, ${h.kind_rows} events, ${h.joined_by_turn} timing events matched by session and turn, ${h.joined_by_window} by play window, ${h.unresolved_records} unresolved timing records. A dash in the boot column means the room export has not supplied a boot.`,
+      `Holder TSV: ${h.endpoint_rows} endpoint/placeholder rows across ${h.plays} plays (${h.multiple_endpoint_plays} with several endpoints), ${h.kind_rows} events, ${h.joined_by_turn} timing events matched by session and turn, ${h.joined_by_window} by play window, ${h.unresolved_records} unresolved timing records. A dash in the boot column means the room export has not supplied a boot.`,
     );
   }
   return out.join('\n') + '\n';

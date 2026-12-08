@@ -334,7 +334,7 @@ const holderPlay = (p, req, start, extra = {}) => [
   900,
   1590000,
   req,
-  '-',
+  extra.flag ?? 'match',
 ];
 const holderEvent = (time, wall, kind, fields, session = '01234567') => [
   'K',
@@ -365,10 +365,14 @@ test('holder TSV bridges the session and turn to the ledger boot and keeps clock
   assert.equal(reply.relative_ms.endpoint, 600);
   assert.equal(reply.relative_ms.answer_packet, 1660);
   assert.equal(reply.route_offsets_ms.words_ms, 812);
+  assert.equal(reply.detector_quiet_ms, 400);
+  assert.equal(reply.reference_to_endpoint_ms, 500);
+  assert.equal(reply.cue_status, 'reported_absent');
   assert.equal(reply.relative_ms.final_words, null);
   assert.equal(report.holder_export.joined_by_turn, 3);
   const early = testHolder(null, played, ks);
   assert.equal(early.replies[0].boot, null);
+  assert.equal(early.replies[0].cue_status, 'unknown');
   assert.equal(early.replies[0].marks_us.answer_packet, 2660000);
   assert.equal(early.acoustic.n, 0);
 });
@@ -455,5 +459,80 @@ test('a session prefix cannot transfer events between two boots with missing bus
   assert.equal(result.holder_export.unresolved_records, 3);
   assert.ok(
     result.replies.every((r) => r.marks_us.endpoint === null && r.marks_us.answer_packet === null),
+  );
+});
+
+// Actual s0_trace_match.py synthetic output, supplied by its independent reader.
+const multiEndpointExport = [
+  "# s0 plays and the voice's local_endpoint records, numbers only (#9658). Segment s0: 1 plays; 2 endpoints read.",
+  endpointColumns.split(' ').join('\t'),
+  '1\tfake\t1000\t100.000\t101.000\t1\t01234567\t500000\t100.500\t-500\t-\tmodel_incomplete\t-\t0\t400\t-\t2\tinterior',
+  '1\tfake\t1000\t100.000\t101.000\t2\t01234567\t1200000\t101.200\t200\t-\tmodel_complete\t-\t200\t1000\t-\t2\tmatch',
+  "# plays 1: matched 1, missing 0; endpoints listed 2 (match 1, ambiguous 0, interior 1, later 0); endpoints in no play's window 0",
+].join('\n');
+test('real producer rows keep both same-turn decisions, with independent packet attribution', () => {
+  const packet = holderEvent(1400000, 101.4, 'answer_first_audio', 'turn=2');
+  const run = (ks) => joinHolderTsv(null, multiEndpointExport, tsv(kindsColumns, ks));
+  const report = run([packet, holderEvent(800000, 100.8, 'chat_sent', 'round=1')]);
+  assert.equal(report.holder_export.plays, 1);
+  assert.equal(report.holder_export.endpoint_rows, 2);
+  assert.equal(report.holder_export.multiple_endpoint_plays, 1);
+  assert.deepEqual(
+    report.holder_endpoints.map((e) => [e.ordinal, e.flag, e.at_us]),
+    [
+      [1, 'interior', 500000],
+      [2, 'match', 1200000],
+    ],
+  );
+  const [r] = report.replies;
+  assert.equal(r.marks_us.endpoint, null);
+  assert.equal(r.marks_us.answer_packet, 1400000);
+  assert.equal(r.marks_us.chat_sent, null);
+  assert.match(markdown(report), /interior/);
+  const corroborated = run([
+    packet,
+    holderEvent(2300000, 102.3, 'answer_stages', 'owner.turn=2 decided_at_us=1200000'),
+  ]);
+  assert.equal(corroborated.replies[0].marks_us.endpoint, 1200000);
+});
+
+test('missing plus interior or later rows are one play, never a final acoustic endpoint', () => {
+  const es = multiEndpointExport
+    .split('\n')
+    .filter((l) => !l.startsWith('#'))
+    .map((l, i) => (i === 2 ? l.replace(/match$/, 'later') : l));
+  es.push('1\tfake\t1000\t100.000\t101.000\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\tmissing');
+  const k = tsv(kindsColumns, [holderEvent(1400000, 101.4, 'answer_first_audio', 'turn=2')]);
+  const r = joinHolderTsv(null, es.join('\n'), k);
+  assert.equal(r.holder_export.plays, 1);
+  assert.equal(r.holder_export.endpoint_rows, 3);
+  assert.equal(r.replies[0].marks_us.answer_packet, 1400000);
+  assert.equal(r.replies[0].marks_us.endpoint, null);
+  assert.equal(r.holder_endpoints[2].flag, 'missing');
+  assert.throws(
+    () => joinHolderTsv(null, es.join('\n').replace('100.000\t101.000\t2', '100.000\t101.100\t2'), k),
+    /Inconsistent/,
+  );
+});
+test('two turns on one play retain their distinct request keys', () => {
+  const e1 = holderPlay(1, 2, 100);
+  e1[17] = 'interior';
+  e1[7] = 1100000;
+  const e2 = holderPlay(1, 3, 100, { k: 2 });
+  e2[7] = 1600000;
+  const report = testHolder(
+    null,
+    [e1, e2],
+    [
+      holderEvent(1400000, 100.5, 'answer_first_audio', 'turn=2'),
+      holderEvent(2700000, 101.8, 'answer_first_audio', 'turn=3'),
+    ],
+  );
+  assert.deepEqual(
+    report.replies.map((r) => [r.request, r.marks_us.endpoint, r.marks_us.answer_packet]),
+    [
+      [2, null, 1400000],
+      [3, 1600000, 2700000],
+    ],
   );
 });
