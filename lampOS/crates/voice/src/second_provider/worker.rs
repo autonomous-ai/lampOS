@@ -6214,7 +6214,7 @@ pub fn serve(
                     );
                     if more != More::Off {
                         eprintln!(
-                            "lamp-voice second: the words rule's two more steps are {}: a hearing's score is its best over its whole line, not its first 2.5 s only, and a line whose own words open with a greeting and another name is a call from {}; OK Lamp in either read is still no call{} ({MORE_ENVIRONMENT})",
+                            "lamp-voice second: the words rule's two more steps are {}: a hearing's score is its best over its line's own sound, not its first 2.5 s only, and when no path holds a line whose own words open with a greeting and another name is a call from {}, unless the second read opens with OK Lamp{} ({MORE_ENVIRONMENT})",
                             more.as_str(),
                             crate::second_provider::name_rule::ANOTHER_BAR,
                             if more == More::Shadow {

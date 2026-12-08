@@ -56,10 +56,12 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 cuộc họp đều đến từ hai đường này.
 
 `LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
-luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng**, không chỉ
+luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng** (đến mẫu âm
+cuối mà giọng nói gửi cho chính dòng đó, không phải đến lúc quyết), không chỉ
 2,5 giây đầu; và khi không đường nào đạt, một dòng mà chính chữ của nó mở đầu
 bằng lời chào và **một tên khác** là lời gọi từ điểm 0.95 (đường
-`line_another`). "OK Lamp" vẫn không bao giờ là lời gọi. `shadow`: mỗi dòng
+`line_another`), trừ khi lần đọc thứ hai mở đầu bằng "OK Lamp". Mọi quyết định
+khác vẫn theo thứ tự cũ của luật. `shadow`: mỗi dòng
 vẫn được quyết như cũ, và nhật ký ghi thêm một dòng nói hai bước này sẽ quyết
 gì (chỉ lớp và điểm, không có chữ). `on`: hai bước này quyết. Trên bản ghi
 của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ lại nghe được
