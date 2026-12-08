@@ -230,6 +230,9 @@ shoulder, elbow. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--
 time between frames. It waits for the body, then prints `played` and the name, or fails with why
 the body dropped it. `--no-wait` only sends it.
 
+`body/joint_states` lists the joints in another order, `base_yaw`, `shoulder`, `elbow`,
+`head_roll`, `head_pitch` (radians): read them by name, not by a frame's place.
+
 ```sh
 lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
 ```
@@ -325,8 +328,20 @@ your program's `except lamp.ServiceError`. The light's seven functions on `actio
 answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
 (`python -I -S`), with only the lamp library on its path: a package from this computer, such as
 `pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
-on this computer's Python. `--port` fixes its port. `lm mirror` shows it in 3D; `--mirror DIR`
+on this computer's Python. It is on port 8765, or a free one if that is taken; `--port` names
+another. `lm mirror` shows it in 3D; `--mirror DIR`
 serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+
+To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
+
+```sh
+lm sim --background
+lm sim stop
+```
+
+The first prints the same `export LAMP=` line and returns; the lamp stays up after the terminal
+or SSH session ends. One runs at a time: a second `--background` says where it is. `lm sim stop`
+ends it and the programs deployed on it.
 
 ## `mcp` · Your lamp as tools for an agent (0.1.58)
 

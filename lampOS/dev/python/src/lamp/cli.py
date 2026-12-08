@@ -28,6 +28,7 @@ by Ctrl-C before it finished (a stream, echo, hz or logs -f, ends that way with 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
 import ipaddress
 import itertools
@@ -36,6 +37,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -200,7 +202,11 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
-    sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
+    sim.add_argument("what", nargs="?", choices=["stop"], help="stop: end the one --background started")
+    sim.add_argument("--port", type=int, default=None,
+                     help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
+    sim.add_argument("--background", action="store_true",
+                     help="start it and return: it outlives this terminal, until lm sim stop (macOS, Linux)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except lamp.ServiceError")
@@ -278,7 +284,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     move.add_argument(
         "frames",
         help="JSON frames of head pitch (up), head roll, base yaw (right), shoulder, elbow, such as "
-        "'[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]': a look right, then left",
+        "'[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]': a look right, then left "
+        "(body/joint_states lists the joints in another order: base_yaw, shoulder, elbow, head_roll, head_pitch)",
     )
     move.add_argument("--step-ms", type=int, default=600, help="milliseconds between frames, 40 to 1000 (default 600)")
     move.add_argument(
@@ -933,13 +940,21 @@ def _sim(args: argparse.Namespace) -> int:
     a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
+    if args.what == "stop" or args.background:
+        return _sim_background(args)
     from . import sim_services, testing  # websockets' server: only here
 
+    # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
+    port = client.DEFAULT_PORT if args.port is None else args.port
+    taken = ""
     try:
-        bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
+        bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
     except OSError as error:
-        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
-                     "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
+        if args.port is not None:
+            return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
+                         "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
+        bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
+        taken = f" (port {port} was taken)"
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
@@ -961,6 +976,8 @@ def _sim(args: argparse.Namespace) -> int:
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
     at = f"127.0.0.1:{bridge.port}"
+    with contextlib.suppress(ValueError):  # not the main thread: whoever runs it ends it
+        signal.signal(signal.SIGTERM, signal.default_int_handler)  # lm sim stop ends it as Ctrl-C does
     try:
         if args.json:
             _print_json({"lamp": at})
@@ -970,13 +987,41 @@ def _sim(args: argparse.Namespace) -> int:
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks. Ctrl-C ends it", file=sys.stderr, flush=True)
+                  + "; nothing moves or speaks. Ctrl-C ends it" + taken, file=sys.stderr, flush=True)
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
             time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
     except KeyboardInterrupt:  # how it ends
         return OK
     finally:
         bridge.close()
+
+
+def _sim_background(args: argparse.Namespace) -> int:
+    from . import sim_background
+
+    try:
+        if args.what == "stop":
+            ended = sim_background.stop()
+            if args.json:
+                _print_json({"stopped": ended})
+            else:
+                print(f"stopped the simulated lamp at {ended}" if ended else "no background lm sim is running")
+            return OK
+        options = [] if args.port is None else ["--port", str(args.port)]
+        options += ["--fast"] * args.fast + ["--drop"] * args.drop
+        if args.mirror:
+            options += ["--mirror", str(Path(args.mirror).resolve())]
+        said, started = sim_background.start(options)
+    except sim_background.SimFailed as error:
+        return _fail(FAILED, f"no background simulated lamp: {error}", args.json)
+    if args.json:
+        _print_json(said)
+    else:
+        print(f"export LAMP={said['lamp']}", flush=True)
+        how = "runs in the background" if started else "was running already (its options are as it was started)"
+        print(f"{_name()}: the simulated lamp {how}: lm sim stop ends it; its lines are in {said['log']}",
+              file=sys.stderr)
+    return OK
 
 
 def _mcp(args: argparse.Namespace) -> int:
