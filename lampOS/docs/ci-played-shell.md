@@ -160,8 +160,8 @@ waitid/WNOWAIT, SIGCHLD at SIG_DFL, CPU affinity APIs, merged `/usr`, Bubblewrap
 with the listed namespaces enabled, Bash, POSIX sh, zsh, Python and Perl stdlibs,
 shasum, and every utility in the runner's `REQUIRED` list. Binary resolution is
 restricted to `/usr/bin:/bin`; inherited PATH is not consulted. The runner does
-not install packages, escalate privilege or relax namespace settings. The hosted
-Ubuntu 24.04 tool inventory/user-namespace policy still requires qualification;
+not install packages, escalate privilege or relax namespace settings. The explicit hosted
+Ubuntu 22.04 compatibility candidate still requires native qualification;
 a missing prerequisite is a hard failure, never a skipped suite.
 
 Start at nice 19; the runner checks it and restricts affinity to at most two
@@ -220,6 +220,7 @@ lampOS/tools/mocked_controls_ci.py
 lampOS/tools/test_mocked_controls_ci.py
 lampOS/tools/played_shell_ci.py
 lampOS/tools/test_played_shell_ci.py
+lampOS/tools/test_played_ci_native_probe.py
 lampOS/tools/played_ci_*.py
 lampOS/tools/played_ci_sources.json
 .github/workflows/lampos-played-shell.yml
@@ -240,6 +241,7 @@ Safe commands (run from the assembled checkout, at nice 19 with numeric pools 2)
 ```sh
 nice -n 19 python3 -B -I lampOS/tools/test_mocked_controls_ci.py
 nice -n 19 python3 -B -I lampOS/tools/test_played_shell_ci.py
+nice -n 19 python3 -B -I lampOS/tools/test_played_ci_native_probe.py
 nice -n 19 python3 -B -I lampOS/tools/played_ci_gate.py --selftest
 ```
 
@@ -250,11 +252,106 @@ modeled success/nonzero/timeout/cleanup/cancellation paths. Mocked success is
 synthetic, not a shell execution. Syntax checks use only bash/sh/zsh `-n` and
 Python compile; never import scenario.py, which calls its live main at import.
 
-Before acceptance, the parent must run the composed candidate on isolated Linux
-and retain six full logs and receipts, verify absolute fallback denial, source
-readonly behavior, no host credentials/services/devices/network, and no surviving
-owned descendants after normal exit, injected failure, timeout and cancellation.
+Before acceptance, the parent must run the composed candidate on authorized
+native Linux and retain both the preflight and the six full logs/receipts.
 Check both intentional 137 cases, all 112 rows and three terminal markers without
 weakening a test or count. No device, SSH, sound, model, remote guard/service,
 build, deployment or account behavior is qualified by this lane. The three
 marker-only suites still do not expose per-scenario progress.
+
+## Native preflight and explicit runtime candidate (#9866)
+
+The previous Ubuntu 24.04 attempt failed during Bubblewrap loopback setup before
+the first fixture. AppArmor user-namespace capability restrictions are a candidate
+cause, not an established attribution. Selecting `ubuntu-22.04` is an explicit
+compatibility candidate, not evidence that the boundary works. The hosted image
+label is fixed; its underlying image/package/kernel versions can change. Record
+and qualify each run. No denial-triggered image fallback, `sudo bwrap`, relaxed
+host policy, removed namespace or capability addition is permitted.
+
+`actions/setup-python` supplies Python 3.12 for **outer** controls, preflight,
+runner and receipt gate, invoked through the action's absolute `python-path`.
+It does not alter `/usr/bin/python3` or expand the sandbox mounts. The sandbox
+uses Ubuntu's system Python (expected 3.10 on 22.04), so the payload and its child
+use Python 3.10-compatible syntax and stdlib APIs. The preflight records both
+interpreters, checks the actual system Python version, checks the installed
+Bubblewrap help for every required flag, and uses the runner's existing tool and
+merged-`/usr` prerequisites. These checks and syntax checks cannot establish
+runtime compatibility; only the native preflight and six fixtures can do so.
+
+The workflow runs `played_ci_native_probe.py` before all six fixtures. A failed
+preflight fails the job and leaves the fixture step unstarted. Its fresh
+`played-native-evidence` directory is separate from `played-evidence`; each is
+uploaded on failure as well as success. No native preflight result is a successful
+fixture receipt. A direct invocation of `played_shell_ci.py` still runs its own
+prerequisites; workflow ordering supplies the additional native preflight.
+
+Before the first namespace attempt, the probe writes host provenance: checkout
+and run/image identity; outer interpreter; actual uname/OS release; package and
+Bubblewrap versions; binary hash/mode/file capabilities; process IDs, namespace
+identities, UID/GID maps, status and active LSM label; relevant user-namespace and
+AppArmor sysctls; readable loaded profiles; and bounded kernel diagnostics.
+Unavailable optional diagnostics retain their errors, never an invented value.
+A setuid/setgid Bubblewrap or present/unreadable file capability attribute refuses
+qualification. Missing capability xattr with ENODATA records observed absence.
+Policy and kernel diagnostics are collected again after attempts, without sudo
+or any policy changes. A loopback RTM_NEWADDR failure retains a specific diagnostic
+only after the unchanged parent has handled teardown; it does not assert a cause.
+Probe/runner/parent/policy/source-manifest and workflow hashes bind the evidence.
+The six-fixture receipt's runner-input manifest now includes the probe hash too.
+
+The diagnostic payload reuses `sandbox_command` with its complete mount,
+namespace, capability, identity and environment arguments and fixed
+`nice -n 19` prefix. Only the fixture payload becomes reviewed Python code. A
+nonempty disposable `/src` is hashed before/after. The checks require:
+
+- All six observed namespace identities differ from the host; hostname is
+  `played-ci` and the host hostname stays unchanged.
+- Payload and execed child real/effective/saved/fs UID/GID match the intended
+  non-root identity; all five capability masks are zero; NoNewPrivs is 1.
+  Host-side payload/child UID/GID are checked too. Maps and supplementary groups
+  are recorded, without assuming a single-level user namespace map.
+- Nice 19, at most two affinity CPUs, exact cleared environment including every
+  pool at 2, and `/dev/null` stdin. Selected service/device/host paths are absent;
+  `/etc`, `/home` and `/run` have the expected immediate entries.
+- Full mountinfo is retained. Root and every requested read-only bind have `ro`;
+  proc/dev/tmp/home have expected filesystem types and writable options; both
+  canary file mounts are writable. Nontruncating write opens on source, Python
+  binary and generated passwd, plus creates at source/root, must return EROFS.
+- The sole interface is `lo`; no IPv4 default/non-loopback route or active IPv6
+  default/non-loopback route exists. Raw route tables are retained, including
+  inactive IPv6 reject routes. This does not establish socket reachability or
+  loopback operational readiness.
+- Each invoked absolute policy canary is hash-checked before invocation. Inert
+  `ssh`, `say`, `afplay`, `osascript`, `systemctl`, `pgrep`, `pkill` calls all
+  return 97 with exact deny records. These are the mounted policy script, never
+  the real named tools.
+
+At the ready barrier the real parent's owned session pidfds are captured. The
+probe selects namespace init, payload and the **specific sleeping execed child**
+using exact PID namespace identity and host `NSpid`, and retains their host
+status/maps. Counts or a coincidental host numeric PID do not satisfy this check.
+Normal exit 0, payload failure 17, post-release timeout, and injected cancellation
+state must produce the expected outcomes; captured pidfds must all report exited
+and the direct leader must already be reaped. Readiness must leave at least
+three seconds of the parent's absolute 30-second deadline. A slow startup cannot
+pass as the intended timeout. The parent helper is unchanged and remains solely
+responsible for cleanup and signals; the probe only observes handles.
+
+The final negative case gives the **real Bubblewrap** a deliberately absent
+required `/src` bind. It must fail nonzero with that missing-path diagnostic,
+without the payload-entry canary, readiness, or denial records, and with the
+leader exited/reaped. This is genuine pre-payload **mount refusal**, not forced
+namespace-creation denial. It does not use a fake bwrap, change sysctls, install
+a seccomp filter, grant privilege, or retry with weaker isolation.
+
+`native.json` uses `qualified` only for these selected checks. It does **not**
+claim broad confinement, arbitrary-code security, a full FD/device inventory,
+host IPC canary isolation, host/abstract socket reachability, capability/mount
+mutation refusal, or external SIGTERM/SIGINT delivery and handler behavior.
+Cancellation here injects the cancellation state at the running-child boundary;
+it is distinct from an external signal test. Missing-bind failure does not test
+namespace syscall denial. Further acceptance evidence for those properties must
+be reviewed separately, and optional inaccessible kernel logs leave the original
+Ubuntu 24.04 root cause unresolved. No native checks or fixtures have been run on
+the Mac by this repair candidate.

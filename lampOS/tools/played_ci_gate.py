@@ -200,7 +200,7 @@ def verify(directory, revision, run_id, attempt):
     require(receipt['source_before'] == receipt['source_after'] == expected_hashes, "source hashes")
     require(receipt['parent_revision'] == '17c00fededd953b6a6c30b031db6cbc1baf5a92e', "parent revision")
     inputs = ('played_shell_ci.py', 'played_ci_gate.py', 'played_ci_policy.py',
-              'played_ci_sources.json', 'mocked_controls_ci.py')
+              'played_ci_sources.json', 'mocked_controls_ci.py', 'played_ci_native_probe.py')
     require(receipt['runner_inputs'] == {n: hashlib.sha256(regular(here / n).read_bytes()).hexdigest()
                                        for n in inputs}, "runner input hashes")
     require(receipt['runner_inputs']['mocked_controls_ci.py'] ==

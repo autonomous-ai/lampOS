@@ -31,7 +31,7 @@ POOLS = ('CARGO_BUILD_JOBS', 'RAYON_NUM_THREADS', 'OMP_NUM_THREADS',
          'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
          'NUMEXPR_NUM_THREADS')
 INPUTS = ('played_shell_ci.py', 'played_ci_gate.py', 'played_ci_policy.py',
-          'played_ci_sources.json', 'mocked_controls_ci.py')
+          'played_ci_sources.json', 'mocked_controls_ci.py', 'played_ci_native_probe.py')
 
 
 def require(ok, reason):
