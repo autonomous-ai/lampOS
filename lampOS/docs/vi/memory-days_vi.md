@@ -2626,6 +2626,25 @@ trong unit sản phẩm.
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
   `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
+- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, tắt).** Với
+  `on` (chỉ `on`; giá trị khác ngoài rỗng hay `off` được nói ra và tìm theo
+  nghĩa vẫn tắt), cùng `LAMP_MEMORY_SEMANTIC=on` với backend local, các lượt
+  trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`
+  của chúng (lời của chính người đó, không bao giờ `said` của đèn; `heard`
+  rỗng không bao giờ được lập chỉ mục): "what do I eat for breakfast" tìm
+  thấy "I have porridge every morning at seven", điều mà không mục đã giữ
+  nào chứa (RETRBENCH-1208: corpus và phần lớn các đèn chỉ giữ điều được kể
+  dưới dạng lượt trao đổi). Cùng hàng đợi, cùng `FILL_PER_FIND` cho các lượt
+  trao đổi viết trước khi bật, cùng phạm vi (của chính người đó, chỉ mục còn
+  hiệu lực; không bao giờ của căn phòng hay người khác) và cùng cascade khi
+  quên. Khi bật, một lần tìm không bao giờ ghi: mỗi lượt làm ra một dòng, và
+  commit `synchronous=EXTRA`/`fullfsync` để ghi nó ở lần tìm kế tiếp làm lần
+  tìm đầu tiên của lượt chậm thêm ~70 ms trên Mac (bench, 8/12); một vector
+  đã làm được giữ trong bộ nhớ, các lần tìm đọc nó, và lần giữ hay lượt trao
+  đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused (`LAMP_MEMORY_RECALL_FUSED`), danh sách
+  theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của
+  tìm kiếm theo chữ như trước. Tắt: lượt trao đổi không bao giờ được lập chỉ
+  mục, và một vector làm ra lúc bật không bao giờ được so.
 - **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
   backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 

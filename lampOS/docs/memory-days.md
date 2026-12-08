@@ -2035,6 +2035,26 @@ product unit.
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
+- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, off).** With
+  `on` (only `on`; anything else but empty or `off` is said and meaning
+  search stays off), and `LAMP_MEMORY_SEMANTIC=on` with the local backend, a
+  known person's exchanges are indexed and found too, by their `heard` (the
+  person's own words, never the lamp's `said`; an empty `heard` is never
+  indexed): "what do I eat for breakfast" finds "I have porridge every
+  morning at seven", which no kept thing holds (RETRBENCH-1208: the corpus
+  and most lamps keep what is told as exchanges only). The same queue, the
+  same `FILL_PER_FIND` for exchanges written before the switch, the same
+  scope (the person's own, active only; never the room's or another
+  person's) and the same cascade on forget. With it on, a find never
+  writes: a line is made every turn, and the `synchronous=EXTRA`/`fullfsync`
+  commit of writing it at the next find cost the turn's first search ~70 ms
+  on a Mac (the bench, 8 Dec); a made vector is held in memory, read by
+  finds, and written by the next keep or exchange in its own transaction.
+  In a recall fused search
+  (`LAMP_MEMORY_RECALL_FUSED`) the meaning list then holds the person's
+  lines as well, filtered by the keyword search's own rules as before. Off:
+  exchanges are never indexed, and a vector made while it was on is never
+  compared.
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
   the unit, and the cloud backend. Done when, per #9388: a corpus row with
   it on.
