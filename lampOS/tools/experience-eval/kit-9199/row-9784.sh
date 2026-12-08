@@ -103,7 +103,10 @@ t1=$(sed -n 1p "$TURNF" 2>/dev/null); tw=${t1%% *}; tw=${tw%%[;,]*}; TURN=
 if [[ -z $t1 ]]; then TURN=write; guard turn "$TURNF line 1 empty: the kit writes '$NAME (seventh) ...'" pass
 elif [[ $tw == "$NAME" ]]; then TURN=ours; guard turn "$TURNF line 1 '$t1' is ours" pass
 else guard turn "$TURNF line 1 '$t1' is another's" REFUSE; fi
-h=$(hour); guard night "hour $h (the run needs 22:00-07:00: Leo's night slot, nobody at the desk)" "$([[ $h -ge 22 || $h -lt 7 ]] && echo pass || echo REFUSE)"
+# DAYTIME_OK=1 (only with V2's YES naming a daytime slot): no mic is opened, so the night rule (First's mic judging)
+# does not bind; people passing are normal (Leo 4 Dec). Default: night only.
+h=$(hour); if [[ ${DAYTIME_OK:-} == 1 && ! ( $h -ge 22 || $h -lt 7 ) ]]; then guard night "hour $h, DAYTIME_OK=1: a daytime slot by V2's YES (no mic opened)" NOTE
+else guard night "hour $h (the run needs 22:00-07:00: Leo's night slot, nobody at the desk; DAYTIME_OK=1 by V2's YES for a day slot)" "$([[ $h -ge 22 || $h -lt 7 ]] && echo pass || echo REFUSE)"; fi
 "$LOCK" "$LAMP" status >"$OUT/lock-status.txt" 2>&1; rc=$?
 guard lock "$LAMP lock status exit $rc ($(tr '\n' ' ' <"$OUT/lock-status.txt" | cut -c1-160))" "$([[ $rc == 0 ]] && echo pass || echo REFUSE)"
 state >"$OUT/state-before.txt"

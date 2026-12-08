@@ -75,6 +75,9 @@ check remote-speaker-no-mac-file-refused 'has "GUARD mac-volume: finn.s Mac (no 
 world day lamp-0001; DRY_HOUR=14 kit lamp-0001
 check daytime 'has "GUARD night: hour 14 .* -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "'
 
+world dayok lamp-0001; DRY_HOUR=14 DAYTIME_OK=1 kit lamp-0001
+check daytime-ok-by-yes 'has "GUARD night: hour 14, DAYTIME_OK=1: .* -> NOTE"' 'has "put-back OK"'
+
 world nostub lamp-0001
 R=$(env -u DRY_BIN DRY=1 DRY_WORLD_DIR="$W" KIT_HOME="$H" TURNF="$T" LOCK_CMD="$K/dry/lock.sh" PLAYAT_CMD="$K/dry/play-at.sh" LAMPS_TSV="$K/dry/lamps.tsv" \
   LAMP=lamp-0001 /bin/bash "$K/row-9784.sh" 2>&1)
