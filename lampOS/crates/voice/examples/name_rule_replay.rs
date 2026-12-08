@@ -110,6 +110,7 @@ fn case(line: &str, bars: &Bars) -> Result<String, String> {
             Err(Refused::OkLamp) => "ok_lamp",
             Err(Refused::NoPath) => "no_path",
             Err(Refused::NoLine) => "no_line",
+            Err(Refused::SureAnotherName) => "sure_another_name",
         }
     };
     Ok(format!(

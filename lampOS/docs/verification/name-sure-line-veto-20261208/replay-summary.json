@@ -1,0 +1,64 @@
+{
+  "schema": "sure-line-veto-replay/1",
+  "source_sha256": "d8d99c00d89baf7230fa8c7b99dee8f491d5d39aebe8f4c358f64fcb6370b84a",
+  "input_sha256": "4abfbd0222ab6738c2d7a04624b3497aed0949ccd5fab89a6c32e12f341290f2",
+  "meta_sha256": "fd2cf28153285b3e7ed1ef977df1600a39365826c6f448791f2c9cb920237ece",
+  "compiled_lined_cases": 739,
+  "unchanged_quiet_cases": 61,
+  "eligible_for_goal": false,
+  "cohorts": {
+    "all": {
+      "call": {
+        "n": 400,
+        "off_open": 345,
+        "on_open": 345,
+        "closed": [],
+        "added": []
+      },
+      "noncall": {
+        "n": 400,
+        "off_open": 24,
+        "on_open": 23,
+        "closed": [
+          "0239"
+        ],
+        "added": []
+      }
+    },
+    "held-out": {
+      "call": {
+        "n": 209,
+        "off_open": 182,
+        "on_open": 182,
+        "closed": [],
+        "added": []
+      },
+      "noncall": {
+        "n": 206,
+        "off_open": 11,
+        "on_open": 10,
+        "closed": [
+          "0239"
+        ],
+        "added": []
+      }
+    },
+    "tune": {
+      "call": {
+        "n": 191,
+        "off_open": 163,
+        "on_open": 163,
+        "closed": [],
+        "added": []
+      },
+      "noncall": {
+        "n": 194,
+        "off_open": 13,
+        "on_open": 13,
+        "closed": [],
+        "added": []
+      }
+    }
+  },
+  "output_sha256": "3dfe1c75372df711313f6d6ca9de89d875f9c694695a2810437b272b5dcf0071"
+}

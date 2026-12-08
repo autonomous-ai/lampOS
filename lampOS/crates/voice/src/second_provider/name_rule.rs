@@ -33,6 +33,9 @@ pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// The rule's bars, in [`Bars`]' order, comma-separated: six, or seven with
 /// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
+/// Refuse a Sure hearing contradicted by this request's own available line.
+/// Off unless exactly `on`; no second read or extra wait is requested.
+pub const SURE_LINE_VETO_ENVIRONMENT: &str = "LAMP_NAME_SURE_LINE_VETO";
 
 /// The three openings a call is written with, given to the speech to text
 /// as key terms when the switch is on.
@@ -411,6 +414,8 @@ impl Path {
 /// Why a hearing is no call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
+    /// A Sure hearing contradicted by the current line's explicit other name.
+    SureAnotherName,
     /// A read opened with "OK Lamp".
     OkLamp,
     /// No path held.
@@ -423,10 +428,29 @@ pub enum Refused {
 impl Refused {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::SureAnotherName => "sure_another_name",
             Self::OkLamp => "ok_lamp",
             Self::NoPath => "no_path",
             Self::NoLine => "no_line",
         }
+    }
+}
+
+/// An optional guard on the already computed rule, using only the current
+/// request's raw line. Other paths, absent words and segment reads are unchanged.
+/// This refuses a name hearing, not an independently authorized follow-up.
+pub fn veto_sure_for_another_name(
+    ruling: Result<Path, Refused>,
+    line: Option<&Opening>,
+    enabled: bool,
+) -> Result<Path, Refused> {
+    if enabled
+        && ruling == Ok(Path::Sure)
+        && line.is_some_and(|line| line.class == Class::GreetingAnotherName)
+    {
+        Err(Refused::SureAnotherName)
+    } else {
+        ruling
     }
 }
 
@@ -1846,5 +1870,79 @@ mod tests {
             "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210 (LAMP_NAME_WORDS)"
         );
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
+    }
+}
+
+#[cfg(test)]
+mod sure_line_veto_tests {
+    use super::*;
+
+    #[test]
+    fn sure_line_veto_changes_only_sure_with_an_explicit_other_name() {
+        let lines = [
+            None,
+            Some(opening("")),
+            Some(opening("What time is it?")),
+            Some(opening("Hey Lamp, what time is it?")),
+            Some(opening("Hi Lamb, what time is it?")),
+            Some(opening("OK Lamp")),
+            Some(opening("Hey Lynn, are you coming?")),
+            Some(opening("Hey can you help")),
+            Some(opening("Hello there")),
+        ];
+        for enabled in [false, true] {
+            for line in &lines {
+                for ruling in [
+                    Ok(Path::Sure),
+                    Ok(Path::Line),
+                    Ok(Path::LineVowel),
+                    Ok(Path::Segment),
+                    Ok(Path::SegmentGreeting),
+                    Ok(Path::SegmentShort),
+                    Ok(Path::SegmentNear),
+                    Err(Refused::OkLamp),
+                    Err(Refused::NoPath),
+                    Err(Refused::NoLine),
+                ] {
+                    let expected = if enabled
+                        && ruling == Ok(Path::Sure)
+                        && line.is_some_and(|line| line.class == Class::GreetingAnotherName)
+                    {
+                        Err(Refused::SureAnotherName)
+                    } else {
+                        ruling
+                    };
+                    assert_eq!(
+                        veto_sure_for_another_name(ruling, line.as_ref(), enabled),
+                        expected
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sure_line_veto_preserves_legacy_precedence_and_reports_no_words() {
+        let other = opening("Hey Lynn, are you coming?");
+        let segment = opening("Hey Lamp");
+        assert_eq!(
+            decide(0.9996, Some(&other), Some(&segment), &Bars::DEFAULT),
+            Ok(Path::Sure)
+        );
+        let guarded = veto_sure_for_another_name(Ok(Path::Sure), Some(&other), true);
+        assert_eq!(guarded, Err(Refused::SureAnotherName));
+        let journal = ruled(Some(7), guarded, 0.9996, Some(&other), &Read::None, 0);
+        assert!(journal.contains("no call path=sure_another_name"));
+        assert!(journal.contains("line=greeting_another_name"));
+        assert!(!journal.contains("Lynn"));
+        let ok = opening("OK Lamp");
+        assert_eq!(
+            veto_sure_for_another_name(
+                decide(1.0, Some(&ok), None, &Bars::DEFAULT),
+                Some(&ok),
+                true
+            ),
+            Err(Refused::OkLamp)
+        );
     }
 }

@@ -6129,7 +6129,12 @@ pub fn serve(
                 .ok()
                 .as_deref(),
         ) {
-            use crate::second_provider::name_rule::{BARS_ENVIRONMENT, Bars, ENVIRONMENT};
+            use crate::second_provider::name_rule::{
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, SURE_LINE_VETO_ENVIRONMENT,
+            };
+            let sure_line_veto = crate::second_provider::name_rule::on(
+                std::env::var(SURE_LINE_VETO_ENVIRONMENT).ok().as_deref(),
+            );
             let given = std::env::var(BARS_ENVIRONMENT).ok();
             let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
                 eprintln!(
@@ -6143,11 +6148,16 @@ pub fn serve(
                 .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
             {
                 Some(Ok(rule)) => {
-                    let rule = Arc::new(rule);
+                    let rule = Arc::new(rule.vetoing_sure_for_another_name(sure_line_veto));
                     if let Ok(mut heeding) = heeding.lock() {
                         heeding.ruling_by_name_words(Arc::clone(&rule));
                     }
                     engine = engine.ruling_by_name_words(rule);
+                    if sure_line_veto {
+                        eprintln!(
+                            "lamp-voice second: a sure hearing contradicted by this request's raw line opening with another name is no name call; other paths, follow-ups and quiet-call carry stay unchanged; no extra read or wait ({SURE_LINE_VETO_ENVIRONMENT})"
+                        );
+                    }
                     eprintln!(
                         "lamp-voice second: a hearing of the name is a call by the words rule, and only in a line the voice took: sure by its score; or its line's own words open with a greeting and the name; or with a vowel-only word and the name; or a second read of its wake segment alone opens so, or with a greeting, or holds one or two words; each from its bar ({}), a path that is off never; never when the line's own words open with OK Lamp, nor when the second read does where it decides; a hearing at lamp-name's bar that passes none is no call. lamp-name must say its steps from {} or under (--steps). No word is kept ({ENVIRONMENT}, {BARS_ENVIRONMENT})",
                         bars.told(),

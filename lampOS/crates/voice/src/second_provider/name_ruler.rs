@@ -73,6 +73,7 @@ pub struct Ruler {
     kept: Arc<Kept>,
     stop: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
+    sure_line_veto: bool,
 }
 
 impl Ruler {
@@ -109,11 +110,19 @@ impl Ruler {
             }),
             stop: Arc::new(AtomicBool::new(false)),
             reader: None,
+            sure_line_veto: false,
         }
     }
 
     pub fn bars(&self) -> &Bars {
         &self.kept.bars
+    }
+
+    /// Opt into the current line's other-name veto of a Sure hearing.
+    /// This changes neither second-read scheduling nor settlement.
+    pub fn vetoing_sure_for_another_name(mut self, enabled: bool) -> Self {
+        self.sure_line_veto = enabled;
+        self
     }
 
     fn ruled(&self) -> std::sync::MutexGuard<'_, Ruled> {
@@ -281,6 +290,11 @@ impl Ruler {
         let (score, ruling, read) = self
             .ruled()
             .rule(began_us, line.as_ref(), &self.kept.bars)?;
+        let ruling = super::name_rule::veto_sure_for_another_name(
+            ruling,
+            line.as_ref(),
+            self.sure_line_veto,
+        );
         let after_ms = lamp_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
         eprintln!(
             "{}",
@@ -692,5 +706,66 @@ mod tests {
         ruler.retire(6);
         ruler.settle(7, 10_000_000).await;
         assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
+    }
+}
+
+#[cfg(test)]
+mod sure_line_veto_tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn sure_line_veto_does_not_wait_for_or_fall_back_to_an_existing_second_read() {
+        let rule = Ruler::unread(Bars::DEFAULT).vetoing_sure_for_another_name(true);
+        rule.step(10_500_000, 0.62);
+        let segment = rule.with_ruled(|ruled, bars| {
+            ruled.sound(7, &vec![3; 16_000 * 2], 11_500_000);
+            let due = ruled.due(bars, Instant::now());
+            assert_eq!(due.len(), 1);
+            due[0].0
+        });
+        rule.words(7, "Hey Lynn, are you coming?");
+        rule.step(10_900_000, 0.9996);
+        let start = tokio::time::Instant::now();
+        rule.settle(7, 10_000_000).await;
+        assert_eq!(start.elapsed(), Duration::ZERO);
+        let refused = Some((0.9996, Err(Refused::SureAnotherName)));
+        assert_eq!(rule.rule(7, 10_000_000), refused);
+        rule.with_ruled(|ruled, _| ruled.back(segment, Read::Back(opening("Hey Lamp"))));
+        assert_eq!(rule.rule(7, 10_000_000), refused);
+        assert_eq!(rule.missed(), (0, 0));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sure_line_veto_uses_only_this_requests_available_raw_line_without_waiting() {
+        for enabled in [false, true] {
+            let rule = Ruler::unread(Bars::DEFAULT).vetoing_sure_for_another_name(enabled);
+            rule.step(10_500_000, 0.9996);
+            let sure = Some((0.9996, Ok(Path::Sure)));
+            assert_eq!(rule.rule(7, 10_000_000), sure, "absent STT");
+            rule.words(6, "Hey Lynn, are you coming?");
+            assert_eq!(rule.rule(7, 10_000_000), sure, "another request's line");
+            rule.words(7, "Hey Lynn, are you coming?");
+            let began = tokio::time::Instant::now();
+            rule.settle(7, 10_000_000).await;
+            assert_eq!(began.elapsed(), Duration::ZERO);
+            for _ in 0..2 {
+                assert_eq!(
+                    rule.rule(7, 10_000_000),
+                    if enabled {
+                        Some((0.9996, Err(Refused::SureAnotherName)))
+                    } else {
+                        sure
+                    }
+                );
+            }
+            rule.words(8, "Hey Lamp, what time is it?");
+            assert_eq!(
+                rule.rule(7, 10_000_000),
+                sure,
+                "replaced cache is not borrowed"
+            );
+            assert_eq!(rule.rule(8, 10_000_000), sure, "ordinary call preserved");
+            assert_eq!(rule.missed(), (0, 0));
+        }
     }
 }

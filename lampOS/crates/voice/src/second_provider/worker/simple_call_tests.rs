@@ -2126,3 +2126,48 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
         );
     }
 }
+
+/// A different-name line refuses only a new Sure name call. Existing
+/// conversation and quiet-call authority remain their own decisions.
+#[test]
+fn simple_call_sure_line_veto_preserves_followups_and_quiet_carry() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    use crate::second_provider::name_ruler::Ruler;
+    for enabled in [false, true] {
+        for authority in ["none", "conversation", "quiet call"] {
+            let rule =
+                Arc::new(Ruler::unread(Bars::DEFAULT).vetoing_sure_for_another_name(enabled));
+            let mut heeding = heeding(true, None);
+            heeding.ruling_by_name_words(Arc::clone(&rule));
+            let now = monotonic_us().saturating_sub(10 * S);
+            rule.step(now + 500_000, 0.9996);
+            rule.words(9, "Hey Lynn, are you coming?");
+            if authority == "conversation" {
+                heeding.said_until_us = Some(now.saturating_sub(S));
+            } else if authority == "quiet call" {
+                heeding.taking_the_line_after_a_heard_call();
+                heeding
+                    .quiet_heard
+                    .push((now.saturating_sub(4 * S), 0.9995));
+            }
+            let verdict = judged(
+                &mut heeding,
+                9,
+                now,
+                "Hey Lynn, are you coming?",
+                signs(None, Room::Unknown, vec![(now + 100_000, 0.9996)]),
+            );
+            assert_eq!(
+                verdict,
+                if enabled && authority == "none" {
+                    Some(crate::second_provider::SIMPLE_HELD)
+                } else {
+                    None
+                },
+                "veto {enabled}, authority {authority}"
+            );
+        }
+    }
+}

@@ -228,3 +228,46 @@ async fn a_turn_kept_for_its_coming_name_still_loses_its_second_read_when_retire
         }
     }
 }
+
+/// The provider records the final raw transcript before asking the worker's
+/// decision hook; the guard requires no manually injected line classification.
+#[tokio::test(start_paused = true)]
+async fn sure_line_veto_sees_the_providers_current_raw_line_before_dispatch() {
+    for enabled in [false, true] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Hey Lynn, are you coming?".to_owned())].into()),
+            chats: Mutex::new([vec![text("Yes."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let rule = Arc::new(Ruler::unread(Bars::DEFAULT).vetoing_sure_for_another_name(enabled));
+        rule.step(10_500_000, 0.9996);
+        let checked = Arc::new(AtomicBool::new(false));
+        let (engine, _, _) = scripted(script.clone());
+        let mut engine = engine
+            .ruling_by_name_words(Arc::clone(&rule))
+            .heeding(Arc::new({
+                let checked = Arc::clone(&checked);
+                move |request, (began, _), _, _, _| {
+                    let expected = if enabled {
+                        Err(Refused::SureAnotherName)
+                    } else {
+                        Ok(Path::Sure)
+                    };
+                    assert_eq!(rule.rule(request, began), Some((0.9996, expected)));
+                    checked.store(true, Ordering::SeqCst);
+                    expected.err().map(|_| crate::second_provider::SIMPLE_HELD)
+                }
+            }));
+        engine.submit(start(1));
+        engine.submit(audio_at(1, 1, 10_000_000));
+        engine.submit(end(1));
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+        assert!(checked.load(Ordering::SeqCst));
+        assert_eq!(script.asked.lock().unwrap().is_empty(), enabled);
+        assert_eq!(
+            script.listened.load(Ordering::Relaxed),
+            1,
+            "no second STT read"
+        );
+    }
+}
