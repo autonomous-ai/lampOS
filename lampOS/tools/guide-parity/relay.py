@@ -69,7 +69,8 @@ class Relay:
             now = time.monotonic()
             if self._started is None:
                 self._started = now
-            self.actions.append({"t": round(now - self._started, 3), "kind": kind, "name": name, "payload": payload})
+            self.actions.append({"t": round(now - self._started, 3), "kind": kind, "name": name, "payload": payload,
+                                 "answered": frozenset(self.model_texts)})  # what a model had said by now
 
     def _handle(self, program: Any) -> None:
         with connect(f"ws://{self.upstream}", subprotocols=[SUBPROTOCOL], compression=None,
