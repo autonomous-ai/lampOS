@@ -308,6 +308,8 @@ def test_cli_check_and_pack(tmp_path, capsys):
     out = tmp_path / "out.tar"
     assert main(["app", "pack", str(folder), "-o", str(out)]) == 0
     assert out.read_bytes() == apps.pack(folder).data
+    assert main(["app", "pack", str(folder), "-o", str(tmp_path / "no" / "out.tar")]) == 1
+    assert capsys.readouterr().err.startswith("lamp: can't write ")
     assert main(["app", "check", str(make_app(tmp_path / "bad", min_build=0))]) == 1
 
 

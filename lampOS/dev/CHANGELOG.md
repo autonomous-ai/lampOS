@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.75 · not released yet
+
+- `lm app pack -o` to a path that cannot be written says so, with no traceback.
+- `lm sim`, given a movement as a `mood`, points to `gesture`.
+
 ## 0.1.74 · not released yet
 
 - **`lm ros2` changes a type:** `/lamp/body/joint_states` is now a `sensor_msgs/JointState`, no longer a

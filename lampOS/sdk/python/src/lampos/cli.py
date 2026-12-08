@@ -457,7 +457,11 @@ async def _app_pack(args) -> int:
 
     package = pack(args.folder)
     out = Path(args.output or f"{package.name}-{package.version}.tar")
-    out.write_bytes(package.data)
+    try:
+        out.write_bytes(package.data)
+    except OSError as error:
+        print(f"lamp: can't write {out}: {error.strerror}", file=sys.stderr)
+        return 1
     print(f"{out}: {package.name} {package.version}, {len(package.data)} bytes, sha256 {package.sha256} (unsigned: the Store signs it at approval)")
     return 0
 

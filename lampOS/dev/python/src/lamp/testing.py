@@ -45,7 +45,7 @@ import threading
 import time
 import logging
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -812,7 +812,7 @@ _MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp
 }
 
 
-def _mood_wrong(request: Any) -> str | None:
+def _mood_wrong(request: Any, gestures: Sequence[str] = GESTURES) -> str | None:
     """Why lamp-body would not read this body/mood request; None when it would."""
     form = next((form for form in _MOOD_FORMS if isinstance(request, dict) and form in request), None)
     if form is None:
@@ -827,7 +827,8 @@ def _mood_wrong(request: Any) -> str | None:
     if form == "mood":
         level, toward = request.get("level"), request.get("toward")
         if request["mood"] not in _MOODS:
-            return f"mood is one of {', '.join(_MOODS)}"
+            return (f"mood is one of {', '.join(_MOODS)}; for a movement, did you mean "
+                    f'"gesture"? It is one of {", ".join(gestures)}')
         if type(level) is not int or not 0 <= level <= 255:
             return "a mood needs level, 0 to 255"
         if toward is not None and type(toward) not in (int, float):
@@ -1010,7 +1011,8 @@ class FakeBody:
     def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.bridge.record:
             self.asked.append(request)
-        wrong = _mood_wrong(request)
+        known = (self.bridge.kept.get("body/limits") or {}).get("gestures") or GESTURES
+        wrong = _mood_wrong(request, known)
         if wrong:
             raise ValueError(f"{_IGNORED}{wrong}")
         if "mood" in request:
@@ -1020,7 +1022,6 @@ class FakeBody:
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
         # lm sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
         # body's reason (first/kit-drop-why at 9582b16a8f).
-        known = (self.bridge.kept.get("body/limits") or {}).get("gestures") or GESTURES
         if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
             threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()

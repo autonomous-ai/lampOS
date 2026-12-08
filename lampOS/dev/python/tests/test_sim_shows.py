@@ -164,3 +164,8 @@ def test_lm_mirror_over_ssh_gives_the_tunnel_line(sim, monkeypatch, capsys):
     monkeypatch.delenv("SSH_CONNECTION")
     assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
     assert "ssh -L" not in capsys.readouterr().err
+
+
+def test_a_movement_sent_as_a_mood_is_pointed_to_gesture(sim):
+    with pytest.raises(lamp.ServiceError, match='did you mean "gesture"\\? It is one of nod, '):
+        sim[1].call("body/mood", {"mood": "happy"})
