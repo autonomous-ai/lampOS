@@ -157,6 +157,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
         seen_more: false,
         desk_noticing: root.join("seen-activity.json"),
         link: None,
+        lacked: Default::default(),
     }));
     let started = Instant::now();
     let on = sent(&mut real);
@@ -294,6 +295,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
         seen_more: false,
         desk_noticing: root.join("seen-activity.json"),
         link: None,
+        lacked: Default::default(),
     }));
     let before = sent(&mut real)["data"]["skills"].as_array().unwrap().len();
 
@@ -412,6 +414,7 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
         seen_more: false,
         desk_noticing: root.join("seen-activity.json"),
         link: None,
+        lacked: Default::default(),
     }));
     let rows = |real: &mut Real| sent(real)["data"]["skills"].as_array().unwrap().clone();
     let tutor = |real: &mut Real| {
@@ -526,6 +529,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         seen_more,
         desk_noticing: root.join("seen-activity.json"),
         link: None,
+        lacked: Default::default(),
     };
     let mut off = real(Some(places(false)));
     let mut on = real(Some(places(true)));

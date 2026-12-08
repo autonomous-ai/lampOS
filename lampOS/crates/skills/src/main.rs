@@ -343,6 +343,7 @@ fn main() -> ExitCode {
         light_requests: std::env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: std::env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         addons: std::env::var(lamp_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+        needs: std::env::var(lamp_skills::NEEDS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
         daily_state,
@@ -912,6 +913,9 @@ struct Options {
     /// `LAMP_ADDONS=on`: add-ons are loaded and their proposals written
     /// (`docs/addons.md`); without it, they are not loaded.
     addons: bool,
+    /// `LAMP_SKILL_NEEDS=on` (#9668): a skill that needs a part the lamp
+    /// lacks is not loaded ([`lamp_skills::keep_by_needs`]).
+    needs: bool,
     /// `--boot-id`: the boot a light request's claim is on, in place of the
     /// host's own, which only Linux has.
     boot_id: Option<String>,
@@ -1566,6 +1570,8 @@ fn serve(
     let mut order_said: HashSet<String> = HashSet::new();
     // A made skill whose old limits are ignored, said once a run.
     let mut shed_said: HashSet<String> = HashSet::new();
+    // What LAMP_SKILL_NEEDS told (#9668), each line once a run.
+    let mut needs_said: HashSet<String> = HashSet::new();
     // Night sleep's live claim (#940), with routines on: said at each
     // reload, every minute and when its rest path goes down or comes back,
     // so Expression knows the night is a skill's. Its third part is why the
@@ -1710,6 +1716,19 @@ fn serve(
                     None,
                 )
             }));
+            // The parts lamp/health says this lamp lacks (#9668): a part
+            // that comes or goes loads the skills again.
+            let health = options
+                .needs
+                .then(|| runner.bus.latest(lamp_msgs::Health::TOPIC).ok().flatten())
+                .flatten()
+                .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
+            print.extend(
+                health
+                    .iter()
+                    .flat_map(lamp_skills::parts_lacked)
+                    .map(|part| (PathBuf::from(format!("lacks:{part}")), 0, None)),
+            );
             if !accepted || seen.as_ref() != Some(&print) {
                 seen = Some(print);
                 let pushed = options.dev_dir.as_deref().map(|dir| lamp_skills::Pushed {
@@ -1730,6 +1749,12 @@ fn serve(
                     }
                     kept
                 });
+                for line in lamp_skills::keep_by_needs(&mut skills, options.needs, health.as_ref())
+                {
+                    if needs_said.insert(line.clone()) {
+                        eprintln!("lamp-skills: {line}");
+                    }
+                }
                 for error in errors {
                     eprintln!("lamp-skills: not loaded: {error}");
                 }
