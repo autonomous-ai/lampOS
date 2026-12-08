@@ -30,5 +30,6 @@ slow rows). Its light is put back afterwards.
   Physical Skills are left out (`lm sim` runs none) and named in every
   report. `KNOWN` names a row that differs, with why.
 
-A row with no real recording is reported and does not fail the run. A row that differs, or whose
-program changed since it was recorded, fails it.
+A row with no real recording, or one that differs, is reported and does not fail the run. A program
+that ends in an error on the virtual side (and did not on the real lamp), or that changed since it was
+recorded, fails it. `--strict` makes every difference fail: for the day all 28 match.
