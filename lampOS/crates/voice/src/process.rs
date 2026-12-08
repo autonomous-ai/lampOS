@@ -5532,7 +5532,7 @@ mod tests {
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
                     "4096"
                 } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
-                    "150"
+                    "400"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/lampOS/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -5944,7 +5944,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
-                    "LAMP_MEMORY_HITS_WITHIN_MS=150",
+                    "LAMP_MEMORY_HITS_WITHIN_MS=400",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",

@@ -1475,7 +1475,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `LAMP_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa 60 ms); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (tối đa 60 ms, 400 ms trong sản phẩm); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
