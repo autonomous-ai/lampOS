@@ -226,3 +226,111 @@ async fn pause_chat_refreshes_memory_on_a_case_sensitive_correction() {
     assert!(asked[1].contains(&Message::system("MEMORY B")));
     assert!(!asked[1].contains(&Message::system("MEMORY A")));
 }
+
+/// Paired qualification with prepared chat enabled in both arms. A ready pause
+/// is released before End only by the existing setting, as the Nova tests verify.
+#[tokio::test]
+#[ignore = "wall-clock End-only qualification"]
+async fn end_only_qualification_matrix() {
+    const FINAL: &str = "How late is the office open?";
+    const STALE: &str = "How late is the office?";
+    const ANSWER: &str = "The office closes at five.";
+    for simple in [false, true] {
+        for state in ["pending", "corrected", "settled", "confirmed", "no_interim"] {
+            for end_only in [false, true] {
+                let (send, receive) = mpsc::unbounded_channel();
+                let mut chats = VecDeque::new();
+                let ordinary = || vec![text(ANSWER), Ok(ChatEvent::Done)];
+                if state == "corrected" {
+                    chats.push_back(vec![
+                        text("Discard this."),
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "private",
+                            "clock",
+                            json!({}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ]);
+                } else {
+                    chats.push_back(ordinary());
+                }
+                chats.push_back(ordinary());
+                let script = Arc::new(Script {
+                    heard: Mutex::new([Ok(FINAL.to_owned())].into()),
+                    live_early: Mutex::new(Some(receive)),
+                    finish_after: Some(if matches!(state, "settled" | "confirmed") {
+                        Duration::ZERO
+                    } else {
+                        Duration::from_millis(325)
+                    }),
+                    first_event_after: Some(Duration::from_millis(950)),
+                    chats: Mutex::new(chats),
+                    ..Script::default()
+                });
+                let (engine, tools, _) = scripted(script.clone());
+                let mut engine = engine.announcing(false).preparing(true);
+                if simple {
+                    engine = engine
+                        .taking_simple_calls()
+                        .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)));
+                }
+                engine.submit(start(1));
+                engine.submit(audio(1, 1));
+                if state == "confirmed" {
+                    if !end_only {
+                        send.send(net::Early::Words(FINAL.to_owned())).unwrap();
+                    }
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                }
+                let before_end = script.asked.lock().unwrap().len();
+                assert_eq!(before_end, usize::from(state == "confirmed" && !end_only));
+                assert!(script.spoken.lock().unwrap().is_empty());
+                assert!(tools.lock().unwrap().is_empty());
+                let began = std::time::Instant::now();
+                engine.submit(end(1));
+                if matches!(state, "pending" | "corrected") {
+                    let words = if state == "pending" { FINAL } else { STALE }.to_owned();
+                    send.send(if end_only {
+                        net::Early::EndWords(words)
+                    } else {
+                        net::Early::Words(words)
+                    })
+                    .unwrap();
+                }
+                let mut packet = None;
+                let mut first_text = None;
+                loop {
+                    match tokio::time::timeout(Duration::from_secs(4), engine.next())
+                        .await
+                        .unwrap()
+                    {
+                        ProviderOutput::Audio { .. } => {
+                            packet.get_or_insert(began.elapsed().as_millis());
+                        }
+                        ProviderOutput::Stages {
+                            words_ms: Some(w),
+                            chat_ms: Some(c),
+                            ..
+                        } => first_text = c.checked_sub(w),
+                        ProviderOutput::TurnComplete { .. } => break,
+                        ProviderOutput::TurnFailed { .. } => panic!("failed {state}"),
+                        _ => {}
+                    }
+                }
+                assert_eq!(*script.spoken.lock().unwrap(), [ANSWER], "{state}");
+                assert!(tools.lock().unwrap().is_empty());
+                let asked = script.asked.lock().unwrap();
+                assert!(asked.last().unwrap().contains(&Message::user(FINAL)));
+                if state == "corrected" {
+                    assert_eq!(asked.len(), 2);
+                }
+                println!(
+                    "END_MATRIX {}",
+                    json!({"simple":simple,"state":state,"end_only":end_only,
+                    "chats":asked.len(),"chats_before_end":before_end,"words_to_first_text_ms":first_text.unwrap(),
+                    "end_to_first_packet_ms":packet.unwrap()})
+                );
+            }
+        }
+    }
+}

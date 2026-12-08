@@ -60,3 +60,15 @@ python3.12 "$D/report.py" --logs "$WORK/field.log" "$WORK/local.log" "$WORK/fiel
 ```
 
 The checked-in [speech events](speech.jsonl) and [chat streams](replies.jsonl) are synthetic. To collect new speech events use `capture_speech.py FIXTURE_DIR WAV_DIR VOSK_MODEL_DIR` with NumPy and Vosk installed locally. The [fixture directory](https://github.com/autonomous-ai/lampOS/tree/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658) contains the reference PCM hashes, VAD and regeneration helper. The general English model is `vosk-model-small-en-us-0.15`, archive SHA-256 `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`. The [frozen chat setup](https://github.com/autonomous-ai/lampOS/blob/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658/capture_chat_clock.py) pins the local model and character. Recognition and model generation are host validation tools.
+
+## End-only route and confirmation controls
+
+The host service supplied pending matching words, a correction, already-settled words, a confirmed pause 400 ms before End, or no interim. Each ran through the production engine with prepared chat on in both arms. The control delivered Nova’s existing early events. End-only delivered the separately tested End event when an interim remained pending. The fixture used a 325 ms pending final and 950 ms to first chat event. Settled and already-confirmed rows used a zero final wait.
+
+On the route that attaches the fixed simple-call instruction, a matching pending interim took 1,285 ms from ordinary End to the first synthetic packet with the existing preparation and 954 ms with End-only. Two requests became one. On the plain route both modes reused the matching pending interim in one request. If the plain route already had correct confirmed words 400 ms before End, waiting until End cost 405 ms (551 → 956 ms). A settled final or a missing interim had similar timing in both modes. Both corrected cases fetched the correct final answer and executed zero provisional tools. All twenty runs delivered the same expected answer. The real frequency of these service states and routes is unknown.
+
+These controls are separate from the 22-question field-profile comparison and its blind judges. The fixed-note result supports a scoped trial. Confirm which simple-call configuration is active on both arms. Early confirmations on other routes can make the same mode slower. [All twenty control outcomes](end-service-controls.jsonl)
+
+```sh
+cargo test --locked --offline -j 1 -p lamp-voice --lib end_only_qualification_matrix -- --ignored --nocapture --test-threads=1
+```
