@@ -165,6 +165,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
                     message = f"no command {guessed!r}; use {line}"
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
+            if message == "the following arguments are required: command":  # a bare lm: what there is
+                self.print_help(sys.stderr)
+                self.exit(USAGE, f"\n{self.prog}: name a command from the list; {self.prog} hello is the first\n")
             self.print_usage(sys.stderr)
             if moving and "unrecognized arguments" in message:  # frames typed unquoted
                 message += "; the frames are one quoted JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]'"
