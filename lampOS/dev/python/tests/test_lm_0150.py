@@ -21,6 +21,7 @@ from lamp import cli
 import lamp.testing
 from lamp.testing import GESTURE_SECONDS, SAY_ONE_OF, SAY_WORDS, STANDING, FakeBody, lamp_bridge
 from conftest import STALL
+from joint_trace import JointTrace
 
 SRC = Path(lamp.__file__).resolve().parents[1]
 
@@ -160,15 +161,16 @@ def test_lm_sim_serves_the_kits_own_mirror_by_default():
         sim.wait(10)
 
 
-def test_the_simulated_body_moves_its_joints_as_it_plays(bridge):
+def test_the_simulated_body_moves_its_joints_as_it_plays(bridge, monkeypatch):
     # Mirror's 3D lamp follows body/joint_states: said 12.5 times a second, as a lamp says them, and
     # moving through a nod and a move as the body plays them.
+    trace = JointTrace(bridge, monkeypatch)
     body = FakeBody(bridge, fast=False)
     standing = STANDING["position"]
     states: list[dict] = []
     with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
         body.known_to(conn)
-        conn.subscribe("body/joint_states", states.append)
+        conn.subscribe("body/joint_states", trace.receiver(states.append))
         for play, joint, least in (
             (lambda: conn.gesture("nod", wait=False), 2, 0.05),  # the elbow
             (lambda: conn.move([[0] * 5, [0, 0, 20, 0, 0], [0] * 5], step_ms=1000, name="look", wait=False), 0, 0.25),  # the base
@@ -176,10 +178,11 @@ def test_the_simulated_body_moves_its_joints_as_it_plays(bridge):
             time.sleep(0.3)
             body.told.clear()
             began = len(states)
+            started = time.monotonic()
             play()
             time.sleep(1.2)
             during = states[began:]
-            assert len(during) >= 10, len(during)  # about 12 a second
+            assert len(during) >= 10, (len(during), trace.window(started, time.monotonic()))  # about 12 a second
             assert max(abs(each["position"][joint] - standing[joint]) for each in during) > least, during[-1]
             assert body.told.wait(10)  # played to its end, before the bridge closes
     now = time.monotonic()

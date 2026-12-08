@@ -22,6 +22,7 @@ import lamp
 import lamp.testing
 from lamp.testing import STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
 from conftest import STALL
+from joint_trace import JointTrace
 
 SRC = Path(lamp.__file__).resolve().parents[1]  # where this lamp comes from: lm sim runs the same
 
@@ -345,18 +346,21 @@ def test_the_simulated_bodys_limits_are_a_product_lamps(bridge):
 
 
 
-def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move():
+def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move(monkeypatch):
     # A lamp says body/joint_states about 13 times a second (lm hz; tutorials 02 and 06): names,
     # positions, velocities, efforts and what each joint was last asked, moving as the body plays.
     bridge = lamp_bridge()
+    trace = JointTrace(bridge, monkeypatch)
     FakeBody(bridge)
     said: list = []
     standing = STANDING["position"][4]
     try:
         with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
-            with conn.subscribe("body/joint_states", said.append):
+            with conn.subscribe("body/joint_states", trace.receiver(said.append)):
+                started = time.monotonic()
                 time.sleep(1.0)
                 at_rest = len(said)
+                cadence = trace.window(started, time.monotonic())
                 conn.move([[0, 0, 0, 0, 0], [10, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750)
                 completed = len(said)
                 # Gesture completion and periodic joint samples arrive independently. Keep listening
@@ -364,7 +368,7 @@ def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move()
                 until(lambda: len(said) > completed and abs(said[-1]["position"][4] - standing) < 0.01)
     finally:
         bridge.close()
-    assert 9 <= at_rest <= 15, at_rest  # about 12.5 in a second
+    assert 9 <= at_rest <= 15, (at_rest, cadence)  # about 12.5 in a second
     first = said[0]
     assert first["name"] == ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
     assert all(len(first[field]) == 5 for field in ("position", "velocity", "effort", "commanded"))
