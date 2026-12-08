@@ -33,4 +33,8 @@ grep -q 'No lamp? Run lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
 env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
 $(grep -m1 '^\. \"\$(uv tool dir)' /repo/lampOS/dev/README.md)
 python -c 'import lamp'"
+# Run as a file from a clone, with no wheel named, it installs the clone's own kit.
+cp -r /repo/lampOS/dev /tmp/clone
+sh /tmp/clone/start.sh "$lamp" >/tmp/clone.log 2>&1 || { cat /tmp/clone.log; exit 1; }
+grep -q '^kit .* from this checkout$' /tmp/clone.log && grep -q '^it nodded\.' /tmp/clone.log || { cat /tmp/clone.log; exit 1; }
 echo "start.sh to a nod: ${took} s (limit 120)"
