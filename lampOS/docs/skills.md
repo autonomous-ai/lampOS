@@ -7992,15 +7992,15 @@ the same code for both writers.
   again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
   lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
-  on, as in the product), the watch rule doesn't hold today (Twelve's P3
-  on #8706): #7742's route stands, the held answer handed to OpenClaw to
+  on, as in the product), the watch rule did not hold before #9798
+  (Twelve's P3 on #8706) and does not with its switch off: #7742's route stands, the held answer handed to OpenClaw to
   write as code granted `net`, with no DeepSeek repair after it (only
   OpenClaw's own) and no middle-form watch, pinned by
   `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
   (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
   and `net_made` takes it to the middle form, told it runs on its own).
-  With `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798; off unless set, not in
-  the product yet), the rule holds there too: an answer held as a watch on
+  With `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798; off unless set, and on
+  in the product since its ROW PASS on #9851, 9 Dec), the rule holds there too: an answer held as a watch on
   the web (`needs_net_watch`, the same `web_watch` read as on Hermes) is
   not handed to OpenClaw but goes to `net_made`, so the middle form keeps
   its clock watch (every 90 minutes, `LEAST_WATCH_SECS`; granted `net`;
