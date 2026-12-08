@@ -1670,7 +1670,7 @@ impl Days {
             // reads every such line of the person's to match names, a few
             // ms for thousands; an index of names if a store grows past it.
             let mut lines = self.db.prepare(
-                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) ORDER BY e.at_unix_ms DESC,e.id DESC",
+                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
             )?;
             let mut eligible = std::collections::HashSet::new();
             let mut named = Vec::new();
@@ -1681,7 +1681,8 @@ impl Days {
                     observations,
                     history,
                     last,
-                    wider.second
+                    wider.second,
+                    not_ids
                 ],
                 |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
             )? {
