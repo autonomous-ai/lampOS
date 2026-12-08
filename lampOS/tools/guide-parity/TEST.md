@@ -57,6 +57,12 @@ the container's room before each program (`virtual-lamp-docker.sh sim people 1`,
 `room/presence` says someone is there. Who is in the room, and what they do, stays a difference
 between the two.
 
+## The end of each row
+
+On both sides the end pose is read once no joint has moved more than 0.01 rad (about 0.6 degrees) for
+2 s, and after 30 s as it is then (`run.py`, `still`). A pose the lamp holds still for 2 s is read as
+the end, also one it leaves later: a real lamp keeps its head raised for some seconds after a talk.
+
 ## What it can and cannot show
 
 - One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
