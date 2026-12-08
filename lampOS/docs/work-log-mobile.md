@@ -4,6 +4,22 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 10:24 +07: #9703's two asks: the store release and Danish voices
+
+Ready for lamp-voice: no (notes only)
+
+- My operator forwarded two asks: release 2.6.1 to the stores, and add
+  Danish ElevenLabs voices to Backend2's `lamp-2-tts-catalog`.
+- **Store release:** only a Store build of 2.6.1 (2661) or later has Dansk
+  (`pubspec` `2.6.1+2661`, iOS and Android). I can't publish to the
+  App Store or Google Play from this machine.
+- **Danish voices:** a Danish lamp speaks in Rachel today
+  (`voice/src/language.rs`). Three steps, in order: pick voices (needs the
+  ElevenLabs account and a Danish speaker); add them to the lamp's
+  `ELEVENLABS_VOICES` (`msgs/src/chosen_voice.rs`) and promote it, because
+  `voice.set` refuses names not there; then Backend2 lists them under `da`.
+  The app shows them by itself (`LampVoices.forLanguage`). Posted on #9703.
+
 ## 2026-12-08 10:23 +07: #9703's customer reply names the wrong app build
 
 Ready for lamp-voice: no (notes only)
