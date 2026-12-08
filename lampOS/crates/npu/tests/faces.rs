@@ -334,7 +334,7 @@ fn environment(unit: &str, name: &str) -> Option<String> {
 }
 
 #[test]
-fn the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both() {
+fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store() {
     let npu = product_unit("lamp-npu.service");
     let eyes = product_unit("lamp-eyes.service");
     let words = exec_start(&npu);
@@ -343,31 +343,32 @@ fn the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both() {
     assert_eq!(socket, Some("/run/lampos-npu/faces.sock"));
     assert_eq!(flag(&words, "--faces-model"), None);
     assert_eq!(flag(&words, "--faces-mesh-model"), None);
-    // The Store it would fetch from is `pose`'s.
+    assert_eq!(flag(&words, "--faces-print-model"), None);
+    // The Store it fetches from is `pose`'s.
     assert!(flag(&words, "--models-url").is_some());
-    // Off in both units: no faces socket, no fetch, no file, and the eyes
-    // ask nothing.
-    assert_eq!(environment(&npu, SWITCH), None);
-    assert_eq!(environment(&eyes, SWITCH), None);
-    let unset = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
+    // On in the product since the switch-on (#9746, #8964): the same value
+    // in both units, so lamp-npu serves exactly what the eyes ask of it.
+    assert_eq!(environment(&npu, SWITCH).as_deref(), Some("on,mesh,print"));
+    assert_eq!(environment(&npu, SWITCH), environment(&eyes, SWITCH));
+    let wanted = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
+    // The faces, the mesh and the print, each from the Store.
     assert_eq!(
-        Settings::from_flags(socket, None, None, None, unset),
-        Ok(None)
+        Settings::from_flags(socket, None, None, None, wanted),
+        Ok(Some(Settings {
+            socket: "/run/lampos-npu/faces.sock".into(),
+            model: Origin::Store,
+            mesh_model: Some(Origin::Store),
+            print_model: Some(Origin::Store),
+        }))
     );
-    // Turned on (the same line in both units), both models from the Store.
-    let on = Settings::from_flags(
-        socket,
-        None,
-        None,
-        None,
-        Wanted::parse(Some("on,mesh")).unwrap(),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(
-        (on.model, on.mesh_model),
-        (Origin::Store, Some(Origin::Store))
-    );
+    // Off again (a drop-in's `off`, or the line removed): nothing of faces
+    // is served, nothing fetched.
+    for off in [None, Some("off")] {
+        assert_eq!(
+            Settings::from_flags(socket, None, None, None, Wanted::parse(off).unwrap()),
+            Ok(None)
+        );
+    }
 }
 
 #[test]
