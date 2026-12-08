@@ -64,6 +64,10 @@ pub const MAX_PENDING: u64 = 8;
 /// older items one record finds at most, and all a prepare gives at most.
 pub const SETTLE_EACH: usize = 8;
 pub const SETTLE_MOST: usize = 32;
+/// Encoded bytes all similar items take at most, a quarter of
+/// [`MAX_INPUT_BYTES`], so the day's records always keep the rest: an item
+/// that would pass it is left out.
+pub const SETTLE_BYTES: usize = MAX_INPUT_BYTES / 4;
 /// The kinds that fade: an episode, a feeling or a pattern is a day's
 /// detail, not a lasting fact, so it ages out unused and gives way at
 /// [`MAX_ITEMS`] (the Reviewer-lead's P2 on #5097). Facts, profile lines
@@ -797,7 +801,10 @@ impl Apply<'_> {
     }
 
     /// A checked item's `supersedes`: a current item of its kind, older
-    /// than its evidence, not already superseded in this apply.
+    /// than its evidence, not already superseded in this apply. With
+    /// settle, also one this job sent (`existing` or `similar`, the
+    /// person's own): any other id falls back to add, so a made-up or
+    /// off-by-one id never changes a row the model was not shown.
     fn superseding(
         &self,
         tx: &Transaction<'_>,
@@ -808,6 +815,14 @@ impl Apply<'_> {
             Err(reason) => return Ok(Err(reason)),
         };
         let mut item = item;
+        if self.settle
+            && item
+                .supersedes
+                .is_some_and(|old| !self.existing_ids.contains(&old))
+        {
+            item.supersedes = None;
+            item.retire = false;
+        }
         if let Some(old) = item.supersedes
             && !self.current_of(tx, old, item.kind, item.at)?
         {
@@ -1521,8 +1536,8 @@ fn retire(
 /// Settle's similar items (#9682): for each record, by its words (the
 /// search's query rules), up to [`SETTLE_EACH`] of the person's current
 /// facts, profile lines and kept things, not the records themselves nor
-/// what `existing` already gives; [`SETTLE_MOST`] in all. Only the
-/// person's own: never another scope's.
+/// what `existing` already gives; [`SETTLE_MOST`] and [`SETTLE_BYTES`] in
+/// all. Only the person's own: never another scope's.
 fn similar(
     tx: &Transaction<'_>,
     person: &Person,
@@ -1538,6 +1553,7 @@ fn similar(
         "SELECT e.id,coalesce(n.kind,'kept'),e.day,e.text,coalesce(n.detail,'{}') FROM search JOIN entries e ON e.rid=search.rowid LEFT JOIN nightly_items n ON n.rid=e.rid WHERE search MATCH ?1 AND e.person=?2 AND e.active=1 AND (n.kind IN ('fact','profile') OR (n.rid IS NULL AND e.kind='kept' AND e.rid NOT IN (SELECT rid FROM app_facts))) ORDER BY search.rank,e.id DESC LIMIT ?3",
     )?;
     let mut found = vec![];
+    let mut bytes = 0;
     for record in records.iter().take(MAX_RECORDS) {
         let words = match record["kind"].as_str() {
             Some("kept") => &record["text"],
@@ -1567,7 +1583,16 @@ fn similar(
             .collect();
         for (id, kind, day, text, detail) in fresh {
             seen.insert(id);
-            found.push(told(id, &kind, &day, &text, &detail));
+            let item = told(id, &kind, &day, &text, &detail);
+            let size = serde_json::to_vec(&item)
+                .map_err(|_| bad("encoding"))?
+                .len()
+                + 1;
+            if bytes + size > SETTLE_BYTES {
+                continue;
+            }
+            bytes += size;
+            found.push(item);
             if found.len() == SETTLE_MOST {
                 return Ok(found);
             }
@@ -2851,8 +2876,10 @@ mod tests {
             true,
             NOW + 10,
         );
-        assert_eq!(got["reasons"]["supersede"], 1, "{got}");
-        let newer = got["ids"][0].as_u64().unwrap();
+        // Binh's id was not sent: the retire falls back to add.
+        assert_eq!(got["accepted"]["fact"], 2, "{got}");
+        assert_eq!(got["reasons"].get("retire"), None, "{got}");
+        let newer = got["ids"][1].as_u64().unwrap();
         assert_eq!(binh_active(&s), vec![true, true], "Binh's stay");
         // Forgetting what the new fact rests on takes it, and the old one
         // stays superseded.
@@ -2889,6 +2916,58 @@ mod tests {
         s.ask(json!({"op":"forget","person":MAI,"id":moved}), NOW + 20);
         assert_eq!(s.active(newer), None);
         assert_ne!(s.active(fact), Some(true), "nothing is restored");
+    }
+
+    #[test]
+    fn settle_changes_only_an_id_it_sent_and_any_other_falls_back_to_add() {
+        let mut s = Scratch::new("settle-sent");
+        let (old, said) = apprentices(&mut s);
+        let mai = Person::new(MAI).unwrap();
+        // Mai's own kept thing, current, but no word of the day finds it.
+        let bike =
+            s.1.remember(&mai, NOW - 2 * DAY_MS, "My bike is blue.")
+                .unwrap();
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let sent = input["input"]["existing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(input["input"]["similar"].as_array().unwrap())
+            .any(|i| i["id"] == bike);
+        assert!(!sent, "{input}");
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[
+                {"kind":"work","claim":"Apprentice is Minh.","cites":[said],"settle":"update","supersedes":bike},
+                {"kind":"work","claim":"Minh started.","cites":[said],"settle":"retire","supersedes":bike},
+                {"kind":"work","claim":"Minh is new.","cites":[said],"settle":"update","supersedes":old + 1000}
+            ]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["accepted"]["fact"], 3, "all three added: {got}");
+        assert_eq!(got["reasons"], json!({}), "{got}");
+        assert_eq!(s.active(bike), Some(true), "a kept thing not sent stays");
+        assert_eq!(s.active(old), Some(true), "nor is any other changed");
+    }
+
+    #[test]
+    fn settle_similar_items_keep_to_their_byte_share() {
+        let mut s = Scratch::new("settle-bytes");
+        let mai = Person::new(MAI).unwrap();
+        for n in 0..SETTLE_MOST as u64 {
+            let text = format!("My apprentice note {n}: {}", "apprentice ".repeat(360));
+            s.1.remember(&mai, NOW - 2 * DAY_MS + n, &text).unwrap();
+        }
+        s.say(NOW - DAY_MS, "My new apprentice is Minh.", "Okay.");
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let similar = input["input"]["similar"].as_array().unwrap();
+        assert!(!similar.is_empty(), "{input}");
+        let bytes: usize = similar.iter().map(|i| i.to_string().len() + 1).sum();
+        assert!(bytes <= SETTLE_BYTES, "{bytes}");
+        assert_eq!(input["input"]["records"].as_array().unwrap().len(), 1);
+        assert!(input["input"].to_string().len() <= MAX_INPUT_BYTES);
     }
 
     #[test]
