@@ -23,7 +23,7 @@ class topics:
     addon_decision = Topic("addon/decision")
     """The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes."""
     addon_proposal = Topic("addon/proposal")
-    """A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s…"""
+    """A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s`…"""
     air_state = Topic("air/state")
     """The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm…"""
     apps_call = Topic("apps/call")
@@ -35,9 +35,9 @@ class topics:
     apps_help = Topic("apps/help")
     """The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,…"""
     apps_installed = Topic("apps/installed")
-    """Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install…"""
+    """Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`…"""
     apps_remember = Topic("apps/remember")
-    """An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a…"""
+    """An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a`…"""
     apps_remembered = Topic("apps/remembered")
     """How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to lamp-control, which answers the app"""
     apps_said = Topic("apps/said")
@@ -51,7 +51,7 @@ class topics:
     apps_triggers = Topic("apps/triggers")
     """The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by lamp-control, read by the voice; local, no audio (#7415 piece 6, apps.md)"""
     attachments_arrived = Topic("attachments/arrived")
-    """Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe…"""
+    """Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe`…"""
     attention_addressed = Topic("attention/addressed")
     """One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e…"""
     board_heat = Topic("board/heat")
@@ -59,7 +59,7 @@ class topics:
     board_state = Topic("board/state")
     """The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked"""
     body_gesture = Topic("body/gesture")
-    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro…"""
+    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`…"""
     body_hand = Topic("body/hand")
     """Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t…"""
     body_joint_states = Topic("body/joint_states")
@@ -75,7 +75,7 @@ class topics:
     camera_jpeg = Topic("camera/jpeg")
     """The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus)."""
     character_energy = Topic("character/energy")
-    """How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se…"""
+    """How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se`…"""
     chat_in = Topic("chat/in")
     """A text the person sent from the Autonomous app (messages.md): the `run_id` `lamp-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unl…"""
     chat_out = Topic("chat/out")
@@ -91,7 +91,7 @@ class topics:
     controls_touch_state = Topic("controls/touch_state")
     """Each touch source's state now, and its events kept"""
     devices_answer = Topic("devices/answer")
-    """The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref…"""
+    """The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`…"""
     devices_ask = Topic("devices/ask")
     """One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`."""
     devices_event = Topic("devices/event")
@@ -99,7 +99,7 @@ class topics:
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
-    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR…"""
+    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`…"""
     ears_level = Topic("ears/level")
     """The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it"""
     ears_sudden = Topic("ears/sudden")
@@ -155,7 +155,7 @@ class topics:
     light_drawn = Topic("light/drawn")
     """What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only."""
     light_mark = Topic("light/mark")
-    """A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr…"""
+    """A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`…"""
     light_mark_drawn = Topic("light/mark_drawn")
     """The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each."""
     light_outranked = Topic("light/outranked")
@@ -207,13 +207,13 @@ class topics:
     reports_request = Topic("reports/request")
     """A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held."""
     reports_state = Topic("reports/state")
-    """Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup…"""
+    """Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`…"""
     room_activity = Topic("room/activity")
     """What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7…"""
     room_presence = Topic("room/presence")
     """Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s…"""
     room_state = Topic("room/state")
-    """Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true…"""
+    """Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`…"""
     room_stood_up = Topic("room/stood_up")
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
@@ -225,7 +225,7 @@ class topics:
     skills_ask = Topic("skills/ask")
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_events = Topic("skills/events")
-    """One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow…"""
+    """One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`…"""
     skills_tasks = Topic("skills/tasks")
     """A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`."""
     speaker_audio = Topic("speaker/audio")
@@ -255,7 +255,7 @@ class topics:
     voice_arrival = Topic("voice/arrival")
     """A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva…"""
     voice_decision = Topic("voice/decision")
-    """What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed…"""
+    """What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`…"""
     voice_exchange = Topic("voice/exchange")
     """A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool…"""
     voice_heard = Topic("voice/heard")
@@ -340,7 +340,7 @@ class services:
     skills_tools = Service("skills/tools")
     """The installed skills' tools now, from their `tools.json`."""
     tasks_call = Service("tasks/call")
-    """Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li…"""
+    """Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`…"""
     think_fast = Service("think/fast")
     """Ask the voice's chat model one question, with the lamp's credential added on the lamp."""
     think_slow = Service("think/slow")

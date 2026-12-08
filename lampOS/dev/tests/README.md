@@ -31,6 +31,18 @@ checks are recorded as `FAIL not_run_read_only_scope`, so the run exits 1 and
 cannot be mistaken for complete conformance. No automatic retry follows a
 speech or nod failure. The ordinary full-run behavior is unchanged.
 
+## Coverage
+
+`python coverage.py lamp-xxxx.local` (or the address `lm sim` prints) says, by
+group, how many of the reference's topics that lamp lists, which spoke in 5 s and
+whether their fields are the documented ones, and which services it lacks. It only
+lists and listens: nothing is published or called, no message is printed or kept,
+and sound, pictures, and topics that carry people's words, faces or memory are
+not listened to, only checked as listed. "Listed" is not "served": a subscriber
+alone puts a name in the list, with the type `json`, so those not heard are named
+apart. The lamp run of goal 1 is written up in
+[goal1-lamp.md](goal1-lamp.md).
+
 ## What the verdict means
 
 - Every advertised topic is listed and subscribed, including topics appearing

@@ -3,22 +3,20 @@
 **Status: temporary, to be reviewed.** Since 2026-10-15 the tests that wait
 on the real clock form the nextest test group `realtime`
 ([`.config/nextest.toml`](../.config/nextest.toml)). Until 2026-10-17 pull
-requests skipped it. Since then every run runs it, one test at a time and
-started first, beside the rest (below). In the ARM64 run
+requests skipped it. Since then each run includes it in the packages selected for that run, one
+test at a time and started first, beside the rest (below). In the ARM64 run
 (`.github/workflows/lampos-arm64.yml`):
 
 | Run | Runners | nextest profile | Tests at once | Realtime group |
 |---|---|---|---|---|
 | Pull request into `lamp-voice`, manual run with `shards` 1 | 1 | `pr` | one per core | run, one at a time, started first |
 | Push to `lamp-voice` (every merge; its binaries are what [updates](updates.md) downloads), manual run with `shards` 3 (the default) | 3 (1 on the Studio) | `pr` | one per core | run, one at a time, started first |
-| Full run: nightly, or manual with `full` | 4 | `default` | one, as before | run |
+| Full run: manual with `full` | 4 | `default` | one, as before | run |
 
-The nightly full run is set for 19:00 UTC (02:00 in Vietnam) in
-`.github/workflows/lampos-nightly.yml` on `main`: GitHub starts a scheduled
-workflow only from the default branch. GitHub starts it late, though: the six
-nightlies of 25 to 30 Oct began between 21:34 and 23:10 UTC (04:34 to 06:10 in
-Vietnam), so look for a night's result after 06:00 there. It starts this workflow on
-`lamp-voice` as a manual run with `full`, so the job is defined in one place.
+The historical nightly dispatcher on `main` was scheduled for 19:00 UTC
+(02:00 in Vietnam), dispatching this workflow on `lamp-voice` with `full`.
+It is absent from the current default branch, so automatic nightly coverage
+is not established. The historical runs below do not prove current scheduling.
 By hand: Actions, "lampOS on ARM64", "Run workflow", branch `lamp-voice`,
 tick `full`; or `gh workflow run lampos-arm64.yml --ref lamp-voice -f full=true`.
 
@@ -30,19 +28,18 @@ internal Mac Studio (`.github/scripts/lampos-route.py`, the switch
 `vars.LAMPOS_STUDIO`). On 31 Oct that switch is `off`, so every run is
 GitHub-hosted.
 
-Each runner compiles every test binary again (about 5 of its 10 minutes), so
-pull requests and merges use one runner, where the realtime group was
-skipped until 2026-10-17; those tests took
-about a minute in parallel (run 38721013037: 4,399 tests, 55 s, 4 cores).
-A merge cost one runner for about 11 minutes on 17 Oct (until 2026-10-15 it
-cost four for about 15). On 31 Oct, with three times the tests, a push's ARM64
-job took 25 to 27 minutes (the last five), and its whole run, signing and
-publishing included, 28 to 30. On 11 Nov the test step alone was 17.5 of a
-push's 27 minutes (run 42969353741), so since #6320 a push to `lamp-voice`
-splits its tests across three runners (nextest `--partition hash:N/3`), each
-building from the cache in parallel; every test still runs once. Doc tests,
-the two own-harness tests, the binaries' artifact and the cache come from the
-first runner only, and publishing waits for all three.
+The build job compiles the whole workspace once into a nextest archive.
+The test runners download it and run their partitions without compiling.
+Ordinary PRs select affected packages, transitive reverse dependencies and
+three mandatory readers; train PRs and pushes test every package. A push uses
+three shards (one on the Studio), while a full run uses four. The separate
+release job runs doctests and the two own-harness tests and produces release
+artifacts. Publication still waits for its existing checks and gates.
+
+The selector falls back to every package for uncertain diffs, metadata or
+output, including deletion/rename/copy, empty diffs and missing mandatory
+readers. Its full sentinel is `mode=full`, `args=--workspace`,
+`filter=all()`; this does not bypass the two separately run harnesses.
 
 ## Why
 

@@ -3081,6 +3081,21 @@ impl Attention {
         self.named_near_the_start.then_some(self.start_score)
     }
 
+    /// `LAMP_NAME_WORDS` (#9697): the words rule made the hearing in the
+    /// line's window, of `score`, a call: the line is named at its start
+    /// for [`Self::simple_called`], as when lamp-name heard it at its bar.
+    pub fn named_by_the_words_rule(&mut self, score: f32) {
+        self.named_near_the_start = true;
+        self.start_score = self.start_score.max(score);
+    }
+
+    /// `LAMP_NAME_WORDS` (#9697): the words rule made lamp-name's hearing at
+    /// the line's start no call. A tap or a computer's turn still calls it
+    /// ([`Self::simple_called`]).
+    pub fn name_turned_down_by_the_words_rule(&mut self) {
+        self.named_near_the_start = false;
+    }
+
     /// With `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple
     /// 'hey lamp' + 20s renewing"), whether the line last judged opens a
     /// conversation: lamp-name's own wake for it, a hearing of the name for
