@@ -1,13 +1,21 @@
-// The virtual lamp with no relay key has no chat model: this answers lamp-tasks' think socket (`think/fast`: one JSON line in, one out) with one
-// fixed line, so a program that asks runs as on a lamp. The request and reply shapes and the refusals of a bad line are lamp-tasks' (crates/tasks/src/think.rs).
+// The virtual lamp with no relay key has no chat model and no agent: this stands in for both, so a program that asks runs as on a lamp.
 //
-//     node think-standin.mjs SOCKET        (the entrypoint runs it, on a lamp with no relay key only)
+// - think fast: lamp-tasks' think socket (one JSON line in, one out) answers one fixed line. The request and reply shapes and the refusals of a bad
+//   line are lamp-tasks' (crates/tasks/src/think.rs).
+// - think slow: the two task sockets the kit's bridge asks (request.sock and voice.sock: status, prepare, confirm, get_task, get_observation, as
+//   dev/bridge/src/slow.rs reads them) keep a task that is queued, starting, working and, after 3 s, answered with one fixed line, so the REAL
+//   bridge publishes its own think/slow/events. Nothing is run and nothing is said, `say` included.
+//
+//     node think-standin.mjs THINK_SOCKET TASKS_DIR        (the entrypoint runs it, on a lamp with no relay key only)
+import { randomBytes } from 'node:crypto';
 import { chmodSync, rmSync } from 'node:fs';
 import net from 'node:net';
+import { join } from 'node:path';
 
 const TEXT = 'Time for a short walk.'; // what `lm sim` answers too
-const path = process.argv[2];
-if (!path) { console.error('usage: think-standin.mjs SOCKET'); process.exit(2); }
+const ANSWER = 'Sunny tomorrow, 24 C.'; // and its think slow
+const [path, tasksDir] = process.argv.slice(2);
+if (!path || !tasksDir) { console.error('usage: think-standin.mjs THINK_SOCKET TASKS_DIR'); process.exit(2); }
 
 const answerTo = (line) => {
   let ask;
@@ -21,15 +29,63 @@ const answerTo = (line) => {
   return ok ? { text: TEXT } : { error: 'invalid_request' };
 };
 
-rmSync(path, { force: true });
-net.createServer((client) => {
-  let heard = Buffer.alloc(0);
-  client.setTimeout(5000, () => client.destroy());
-  client.on('error', () => client.destroy());
-  client.on('data', (chunk) => {
-    heard = Buffer.concat([heard, chunk]);
-    const end = heard.indexOf(10);
-    const reply = end >= 0 && end < 16384 ? answerTo(heard.subarray(0, end).toString()) : heard.length > 16384 ? { error: 'request_too_large' } : null;
-    if (reply) client.end(`${JSON.stringify(reply)}\n`);
-  });
-}).listen(path, () => chmodSync(path, 0o600));
+const store = randomBytes(16).toString('hex');
+const tasks = new Map(); // id -> when it was confirmed (null: only prepared); the newest 64
+let revision = 0;
+let last = 0;
+
+// A task by its age: queued, then starting, then working, then idle with its answer.
+const detail = (id) => {
+  const confirmed = tasks.get(id);
+  const age = confirmed === null ? -1 : Date.now() - confirmed;
+  const state = age < 0 ? 'prepared' : age < 500 ? 'queued' : age < 1500 ? 'pending' : 'accepted';
+  const observations = age < 1500 ? [] : age < 3000 ? [{ id: 1, digest: 'working', state: 'working' }] : [{ id: 2, digest: 'answered', state: 'idle' }];
+  return { task: { id, dispatch: { state } }, observations };
+};
+
+const taskAnswerTo = (line) => {
+  let ask;
+  try { ask = JSON.parse(line); } catch { return { ok: false, error: 'bad_request' }; }
+  const ok = (more) => ({ ok: true, store_id: store, revision, ...more });
+  const known = tasks.has(ask?.id);
+  switch (ask?.op) {
+    case 'status': return ok({ summary: { session_id: 'stand-in' } });
+    case 'targets': return ok({ targets: [{ alias: 'lamp', engine: 'stand-in' }] });
+    case 'list': case 'work_list': return ok({ tasks: [] });
+    case 'prepare':
+      revision += 1;
+      tasks.set(++last, null);
+      tasks.delete(last - 64);
+      return ok({ id: last, prepared_digest: `stand-in-${last}` });
+    case 'confirm':
+      if (!known || ask.prepared_digest !== `stand-in-${ask.id}`) return { ok: false, error: 'bad_request' };
+      revision += 1;
+      tasks.set(ask.id, tasks.get(ask.id) ?? Date.now());
+      return ok({ id: ask.id, queued: true });
+    case 'get_task': return known ? ok(detail(ask.id)) : { ok: false, error: 'not_found' };
+    case 'get_observation':
+      return known && detail(ask.id).observations[0]?.id === ask.observation_id
+        ? ok({ id: ask.id, observation: { id: 2, digest: 'answered' }, data: { state: 'idle', answer: ANSWER } })
+        : { ok: false, error: 'not_found' };
+    default: return { ok: false, error: 'bad_request', message: 'the virtual lamp has no agent: only a think slow task is stood in for' };
+  }
+};
+
+// One JSON line in, one out, on a private socket at `socket`; a line of `most` bytes or more is refused.
+const serve = (socket, most, answer, tooLarge) => {
+  rmSync(socket, { force: true });
+  net.createServer((client) => {
+    let heard = Buffer.alloc(0);
+    client.setTimeout(5000, () => client.destroy());
+    client.on('error', () => client.destroy());
+    client.on('data', (chunk) => {
+      heard = Buffer.concat([heard, chunk]);
+      const end = heard.indexOf(10);
+      const reply = end >= 0 && end < most ? answer(heard.subarray(0, end).toString()) : heard.length > most ? tooLarge : null;
+      if (reply) client.end(`${JSON.stringify(reply)}\n`);
+    });
+  }).listen(socket, () => chmodSync(socket, 0o600));
+};
+
+serve(path, 16384, answerTo, { error: 'request_too_large' });
+for (const name of ['request.sock', 'voice.sock']) serve(join(tasksDir, name), 65536, taskAnswerTo, { ok: false, error: 'bad_request' });
