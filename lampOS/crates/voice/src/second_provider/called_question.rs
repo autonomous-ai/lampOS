@@ -6,6 +6,8 @@ use std::sync::{
 
 pub(crate) const ENVIRONMENT: &str = "LAMP_ENDPOINT_CALLED_QUESTION";
 
+pub(crate) const WORDING_ENVIRONMENT: &str = "LAMP_CALLED_QUESTION_WORDING";
+
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var(ENVIRONMENT).as_deref() == Ok("on"))
@@ -40,6 +42,43 @@ pub(super) fn chat_attempt(model: &str) -> Option<u64> {
 /// Require an explicit address and one punctuated question. A joining word,
 /// auxiliary without a complement, or a very short fragment keeps its ordinary wait.
 pub fn whole(words: &str) -> bool {
+    static WORDING: OnceLock<bool> = OnceLock::new();
+    let wording =
+        *WORDING.get_or_init(|| std::env::var(WORDING_ENVIRONMENT).as_deref() == Ok("on"));
+    whole_with_wording(words, wording)
+}
+
+// Only the shape vote uses this slice. STT, admission, chat, and the comparison
+// with final words all keep the original transcript.
+fn past_address_filler(line: &str) -> &str {
+    let Some((filler, rest)) = line.split_once(',') else {
+        return line;
+    };
+    if !["um", "uh", "ok", "okay"]
+        .iter()
+        .any(|w| filler.trim().eq_ignore_ascii_case(w))
+    {
+        return line;
+    }
+    let rest = rest.trim_start();
+    let mut words = rest
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|s| !s.is_empty());
+    let greeting = words.next().unwrap_or_default();
+    if ["hey", "hi", "hello"]
+        .iter()
+        .any(|g| greeting.eq_ignore_ascii_case(g))
+        && words
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case("lamp"))
+    {
+        rest
+    } else {
+        line
+    }
+}
+
+fn whole_with_wording(words: &str, wording: bool) -> bool {
     let Some(words) = words.trim().strip_suffix('?') else {
         return false;
     };
@@ -47,6 +86,11 @@ pub fn whole(words: &str) -> bool {
     if words.contains(['.', '!', '?', ';', ':']) {
         return false;
     }
+    let words = if wording {
+        past_address_filler(words)
+    } else {
+        words
+    };
     let Some(rest) = super::name_call_rest(words).or_else(|| {
         // Nova may omit the comma after "Hey Lamp". With no punctuation,
         // require the explicit greeting to distinguish the noun "lamp".
@@ -72,10 +116,12 @@ pub fn whole(words: &str) -> bool {
     let Some(last) = tokens.next_back() else {
         return false;
     };
-    let count = tokens.count() + 2;
+    let first = first.to_ascii_lowercase();
+    let contracted = wording && matches!(first.as_str(), "what's" | "what’s");
+    let count = tokens.count() + 2 + usize::from(contracted);
     (4..=18).contains(&count)
         && matches!(
-            first.to_ascii_lowercase().as_str(),
+            if contracted { "what" } else { first.as_str() },
             "what" | "which" | "when" | "where" | "why" | "how" | "who" | "is" | "are"
         )
         && crate::unfinished_words::trailing(rest).is_none()
@@ -164,6 +210,38 @@ mod tests {
             "Lamp, turn off the lights?",
         ] {
             assert!(!whole(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn called_question_wording_only_extends_the_address_and_question_shape() {
+        for line in [
+            "Um, hey Lamp, what time is it?",
+            "Okay, hey Lamp, what’s on my calendar?",
+            "Hey Lamp, what's two plus two?",
+            "Uh, hi Lamp, how far is the moon?",
+        ] {
+            assert!(!whole_with_wording(line, false), "{line}");
+            assert!(whole_with_wording(line, true), "{line}");
+        }
+        for line in [
+            "Um, hey Anna, what's on my calendar?",
+            "Um, what's on my calendar?",
+            "She said, hey Lamp, what's on my calendar?",
+            "Um, hey Lamp. What time is it?",
+            "Okay, hey Lamp, what's the?",
+            "Hey Lamp, what's new?",
+            "Okay, hey Lamp, what's two plus?",
+            "Um, hey Lamp, what's on my calendar",
+            "Okay, hey Lamp, what's on my calendar, and tomorrow?",
+        ] {
+            assert!(!whole_with_wording(line, true), "{line}");
+        }
+        for line in
+            include_str!("../../../../docs/verification/called-question-endpoint/room-talk.txt")
+                .lines()
+        {
+            assert!(!whole_with_wording(line, true), "{line}");
         }
     }
 

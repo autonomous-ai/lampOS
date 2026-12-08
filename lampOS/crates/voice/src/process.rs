@@ -3564,6 +3564,7 @@ fn second_route_worker_environment(
         // A line cut at a thinking pause keeps its answer back (#4449).
         crate::pause_join::ENVIRONMENT,
         crate::second_provider::called_question::ENVIRONMENT,
+        crate::second_provider::called_question::WORDING_ENVIRONMENT,
         crate::second_provider::OPEN_NAME_ENVIRONMENT,
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
@@ -4181,6 +4182,7 @@ mod tests {
             crate::second_provider::CUE_AFTER_ENVIRONMENT,
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::called_question::ENVIRONMENT,
+            crate::second_provider::called_question::WORDING_ENVIRONMENT,
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
@@ -5717,6 +5719,7 @@ mod tests {
                     || name == crate::second_provider::CUE_AFTER_ENVIRONMENT
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::called_question::ENVIRONMENT
+                    || name == crate::second_provider::called_question::WORDING_ENVIRONMENT
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT
@@ -5904,6 +5907,7 @@ mod tests {
                     "LAMP_BUSY_ENDS_SOONER=on",
                     "LAMP_BUSY_FOLLOW_UP_RENEWS=on",
                     "LAMP_BUSY_NO_FACE_RENEWS=on",
+                    "LAMP_CALLED_QUESTION_WORDING=on",
                     "LAMP_CALL_WORDS_OVER_WAIT=on",
                     "LAMP_CARE_LINE=on",
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",

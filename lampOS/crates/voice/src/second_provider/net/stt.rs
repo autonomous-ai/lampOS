@@ -2656,7 +2656,17 @@ mod tests {
     async fn called_question_flush_overlaps_finalize_without_ending_the_microphone() {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         const QUESTION: &str = "Hey Lamp, what is two plus two?";
-        for (flush, resume) in [(false, false), (true, false), (true, true)] {
+        const CONTRACTED: &str = "Okay, hey Lamp, what's two plus two?";
+        let wording = std::env::var(super::super::super::called_question::WORDING_ENVIRONMENT)
+            .as_deref()
+            == Ok("on");
+        for (question, flush, resume) in [
+            (QUESTION, false, false),
+            (QUESTION, true, false),
+            (QUESTION, true, true),
+            (CONTRACTED, wording, false),
+            (CONTRACTED, wording, true),
+        ] {
             let (near, far) = tokio::io::duplex(1 << 16);
             let server = tokio::spawn(async move {
                 let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
@@ -2666,7 +2676,7 @@ mod tests {
                         Message::Binary(bytes) => {
                             samples += bytes.len() / 2;
                             match samples {
-                                16_000 => (QUESTION, false),
+                                16_000 => (question, false),
                                 24_000 if resume => ("in base three?", false),
                                 _ => continue,
                             }
@@ -2703,16 +2713,20 @@ mod tests {
                     )
                     .unwrap();
                 tokio::time::sleep(Duration::from_millis(10)).await;
+                if block == 100 && question == CONTRACTED && !wording {
+                    assert_eq!(vote.load(Ordering::Acquire), 0);
+                    assert!(early.try_recv().is_err());
+                }
                 if flush && block == 100 {
                     assert_eq!(vote.load(Ordering::Acquire), 16_000);
                     let before_flush = tokio::time::Instant::now();
                     stream.pause_for(true).unwrap();
                     assert!(
-                        matches!(early.recv().await, Some(Early::Words(words)) if words == QUESTION)
+                        matches!(early.recv().await, Some(Early::Words(words)) if words == question)
                     );
                     assert_eq!(before_flush.elapsed(), Duration::ZERO);
                 }
-                if resume && block == 145 {
+                if flush && resume && block == 145 {
                     assert!(matches!(early.recv().await, Some(Early::Resumed)));
                     stream.pause_for(true).unwrap();
                 }
@@ -2722,9 +2736,9 @@ mod tests {
             assert_eq!(
                 words,
                 if resume {
-                    format!("{QUESTION} in base three?")
+                    format!("{question} in base three?")
                 } else {
-                    QUESTION.into()
+                    question.into()
                 }
             );
             assert_eq!(
