@@ -105,7 +105,7 @@ import * as lamp from "lampos-kit";
 
 const l = await lamp.connect();
 let was;
-for await (const { someone } of l.listen("room/presence")) {
+for await (const { someone } of lamp.api.topics.room_presence.listen()) {   // typed in TypeScript
   if (was === false && someone) console.log(await l.call("body/mood", { gesture: "nod" }));
   was = someone;
 }
@@ -172,6 +172,42 @@ npm install -D typescript@5
 npx tsc --noEmit --strict --module nodenext --target es2022 --lib es2022,dom,esnext.disposable hello.mts
 ```
 
+In TypeScript, `lamp.api` knows each message's type. `l.listen("room/presence")` takes any topic,
+so it gives `unknown` unless you say the type: `l.listen<{ someone: boolean }>("room/presence")`.
+
+### A typed browser page
+
+No bundler: an import map tells the browser where `lampos-kit` is, and `tsc` makes the script. In
+`my-lamp`, save this as `page.html`:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<button id="hi">Say hi</button>
+<p id="who">…</p>
+<script type="importmap">{ "imports": { "lampos-kit": "./node_modules/lampos-kit/src/index.js" } }</script>
+<script type="module" src="page.js"></script>
+```
+
+and this as `page.ts`, with your lamp's name:
+
+```ts
+import * as lamp from "lampos-kit";
+
+await lamp.connect("lamp-1a2b.local");
+document.querySelector<HTMLButtonElement>("#hi")!.onclick = () => lamp.api.services.voice_say.call({ text: "Hi" });
+for await (const { someone } of lamp.api.topics.room_presence.listen()) {
+  document.querySelector("#who")!.textContent = someone ? "Someone is there" : "Nobody";
+}
+```
+
+Compile it (again after each change), then serve the folder as in
+[the browser page above](#in-a-browser-page):
+
+```sh
+npx -p typescript@5 tsc --strict --target es2022 --module es2022 --moduleResolution bundler --lib es2022,dom,esnext.disposable page.ts
+```
+
 ## What it gives
 
 The same calls as the Python library, by the same names:
@@ -200,6 +236,8 @@ catalog the tests here run through. The wire itself: [wire.md](https://github.co
 Python library's `lamp.api` has. Each acts on the connection last made:
 
 ```js
+import * as lamp from "lampos-kit";
+
 await lamp.connect();
 const presence = await lamp.api.topics.room_presence.latest();   // typed: {someone, nobody_s, by?}
 await lamp.api.services.voice_say.call({ text: "Hello" });
