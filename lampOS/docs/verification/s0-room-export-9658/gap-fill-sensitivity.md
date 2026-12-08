@@ -12,7 +12,7 @@ On ten intact synthetic plays the scorer located the same question and answer ma
 | Answer onset | 10 | 0 | 8 | 0 to +15 ms | 4 |
 | 20 ms after answer onset | 10 | 0 | 8 | 0 to +35 ms | 4 |
 
-Each variant starts from the same intact track and replaces exactly 320 samples at its native block boundary. The scorer gets the original timing, decoded reference and word checks. Removing energy just after onset can delay the sustained-rise detector past the missing block. Five original latencies were 1,495.88–1,499.25 ms. The five other plays used the same question clips with a 200 ms shorter wait. The eight threshold crossings occurred on four distinct plays. There are three distinct reference WAV byte streams in the ten plays.
+Each variant starts from the same intact track and replaces exactly 320 samples at its native block boundary. The scorer gets the original timing, decoded reference and word checks. Removing energy just after onset can delay the sustained-rise detector past the missing block. Five original latencies were 1,495.88–1,499.25 ms. The five other plays used the same question clips with a 200 ms shorter wait. The eight threshold crossings occurred on five distinct plays. There are three distinct reference WAV byte streams in the ten plays.
 
 The earlier hole placements reproduced the input mark even when the last-input block was silenced. The estimator locates that edge using the aligned clean reference. Matching its result does not show what the missing microphone samples contained. Keep a loss touching the acoustic evidence unresolved. The s0 count remains two timed replies until another method qualifies an additional recording. [Native s0 gap census](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7530627584)
 
