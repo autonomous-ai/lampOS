@@ -1238,7 +1238,11 @@ class FakeRing:
 # think/slow's answers, as the lamp's agent gives them on the bridge.
 
 STORE = "0123456789abcdef0123456789abcdef"
-ANSWER = "Sunny tomorrow, 24 C."
+ANSWER = (  # as long as a lamp's plan, so what a program does with it (say it, wait) takes as long
+    "Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk "
+    "while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes "
+    "with the lamp dimmed warm, and go to bed early."
+)
 EVENTS = "think/slow/events"
 # What the lamp's agent says as it works, the bridge's progress lines (lampOS/dev/bridge slow.rs),
 # about one a second.
