@@ -423,6 +423,19 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Lad mig tjekke.",
         ],
     ),
+    // The other line said over a slow recall (`LAMP_RECALL_CHECKING_LINE`,
+    // #9784).
+    (
+        crate::second_provider::THINKING,
+        [
+            "Để mình nghĩ xem.",
+            "ちょっと考えてみるね。",
+            "我想一想。",
+            "잠깐 생각해 볼게요.",
+            "Laissez-moi réfléchir.",
+            "Lad mig tænke.",
+        ],
+    ),
     // Its down lines (`LAMP_SECOND_DOWN_LINE`) and a look that never began
     // (`LAMP_SECOND_LOOK`), both on in the product: said in the owner's
     // language too, never English to an owner who chose another (#4473).

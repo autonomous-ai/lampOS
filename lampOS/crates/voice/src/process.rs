@@ -3684,6 +3684,8 @@ fn second_route_worker_environment(
         // A live figure said with no lookup behind it (#7605).
         crate::live_fact::ENVIRONMENT,
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
+        // A slow recall-only turn says a short line (#9784).
+        crate::second_provider::RECALL_LINE_ENVIRONMENT,
         crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
         // A light or volume turn answered with the call's own line (#2877).
         crate::second_provider::SHORT_DONE_ENVIRONMENT,
@@ -4199,6 +4201,7 @@ mod tests {
             crate::action_claim::NUDGE_ENVIRONMENT,
             crate::live_fact::ENVIRONMENT,
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
+            crate::second_provider::RECALL_LINE_ENVIRONMENT,
             crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
@@ -5727,6 +5730,7 @@ mod tests {
                     || name == crate::action_claim::NUDGE_ENVIRONMENT
                     || name == crate::live_fact::ENVIRONMENT
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
+                    || name == crate::second_provider::RECALL_LINE_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_TAGS_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT
@@ -6152,6 +6156,7 @@ mod tests {
                     "LAMP_PERSON_SCOPE_SEEN=on",
                     "LAMP_PLACE=Hanoi, Vietnam",
                     "LAMP_QUIET_GOING_ON_SAME_ONE=on",
+                    "LAMP_RECALL_CHECKING_LINE=on",
                     "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
                     "LAMP_RELAY_ROUTES=on",
