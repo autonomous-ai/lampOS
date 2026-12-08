@@ -1878,7 +1878,7 @@ records, so "what is my drink order" no longer finds an exchange that
 shares only "my" with it.
 
 With `LAMP_MEMORY_RANK_MATCH_FIRST=on` in lamp-memory's environment (#9762,
-off unless set), a search or recall with words reads up to 200 of the
+off unless set; the product unit sets it, the Lead's call of 9 Dec), a search or recall with words reads up to 200 of the
 index's matches (`days::RANK_POOL`) and orders them by how many of the
 question's distinct content words each entry holds (`search::content_words`),
 most first. Entries with an equal count keep the index's order (score, then
