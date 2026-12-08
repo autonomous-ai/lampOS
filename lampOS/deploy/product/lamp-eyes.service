@@ -52,9 +52,10 @@ Environment=LAMP_EYES_SPEAKING_STEADY=on
 # 95% or more (the product owner, 26 Nov 2026: gaze is not used, and no sensor holds a line until then). Its row in
 # docs/switches.md.
 # LAMP_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of lamp-npu's
-# /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; off. Turned on, it is the same line
-# here and in lamp-npu.service, `Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`; `,print` or `,print=shadow`
-# adds the print), which fetches the models from the Store. Its why and rules are its row in docs/switches.md.
+# /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in
+# lamp-npu.service, which fetches the models from the Store. Soak B on lamp-6baf: 38 h, 0 looks back on the CPU.
+# Its why and rules are its row in docs/switches.md.
+Environment=LAMP_EYES_NPU=on,mesh,print
 # The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
 # each miss removed the known file with their face still in view, the voice went cold and named nobody, and
 # their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).
@@ -76,6 +77,13 @@ Environment=LAMP_FACE_FOLLOW_NEAR_NEW_ID=on
 Environment=LAMP_SESSION_PERSON=on
 # LAMP_FACE_TAKEOVER_SCORE: its why and rules are its row in docs/switches.md (#7933).
 Environment=LAMP_FACE_TAKEOVER_SCORE=on
+# LAMP_FACE_MISMATCH_LETS_GO and LAMP_FACE_STRICT_MATCH (#9325, #9440, #9664): another face in a known person's
+# place is let go within seconds, and a name needs a closer match. On since 8 Dec (#9747, the product owner's ask), by
+# its ROW and the first builder's default-on read; #9664's live row on lamp-6baf (7 Dec): a fake in the sitter's place
+# let go in 2 s and never named, the sitter let go once in 20 min.
+# Their why and rules are their rows in docs/switches.md.
+Environment=LAMP_FACE_MISMATCH_LETS_GO=on
+Environment=LAMP_FACE_STRICT_MATCH=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on
@@ -84,6 +92,11 @@ Environment=LAMP_NOTICING_BY_DEFAULT=on
 # second. The socket takes only lamp-control.service, and a stream's end stops its writer at once. Off for any
 # lamp whose unit is not this one.
 Environment=LAMP_EYES_FAST_STREAM=on
+# LAMP_EYES_MESH_SMALL_SKIP (#9750): acts with #9746's `LAMP_EYES_NPU=on,mesh,print` line above (without the NPU's
+# mesh it does nothing and says nothing): a face under 12 px between the eyes is not meshed on the CPU, which nothing
+# read: lamp-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec, the same sitting). Its
+# why and rules are its row in docs/switches.md.
+Environment=LAMP_EYES_MESH_SMALL_SKIP=on
 # The camera's private frame link for lamp-seen (#6543, eyes.md, "The camera's frame link for lamp-seen"):
 # --frame-link-boots on the line below names /run/lampos-seen/frame-link.env, which only lamp-seen's unit with
 # LAMP_SEEN_ACTIVITY=on writes (`lamp-seen frame-link`: as lampos, 0600, in its 0700 runtime folder), with the two boots

@@ -48,6 +48,9 @@ Environment=LAMP_PRIVATE_ROOM=on
 # A Store or pushed skill's `do.task` (#6305, #6071 PR 2, docs/skills.md "A skill's task"): handed to lamp-tasks,
 # with no yes while LAMP_TASK_NO_YES is on (#8475, below); at most 20 a skill and 100 in all in any 24 hours.
 Environment=LAMP_SKILL_TASKS=on
+# A skill whose `needs` names a part lamp/health says is not fitted is not loaded, and the app lists it "needs <part>" (#9668,
+# docs/skills.md `needs`); an unknown need still loads.
+Environment=LAMP_SKILL_NEEDS=on
 # Where a `do.task` is handed to lamp-tasks (its skill-task.sock, #6306); without it nothing is handed over.
 Environment=LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock
 # #7239, docs/skills.md; owner, 16 Nov

@@ -46,7 +46,9 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
 
 - **The servo link** (`DIR/world.sock`): lamp-sim sends the five servos' goals, torque and whether the eyes want a
   picture, about 50 times a second. It reads back where the joints are (counts) and their loads, so the real lamp-body
-  reads what the physics did. Simulated time follows the wall clock. lamp-sim is taken again after a restart.
+  reads what the physics did. Simulated time follows the wall clock. lamp-sim is taken again after a restart. The world's joints start where
+  its first goals are (the servos' found pose: lamp-75c9's fold by default, `crates/sim/README.md`), and the shoulder and elbow have
+  their lower stop there, as a folded arm rests on its own.
   Torque off makes that joint limp (its actuator's gain and bias at 0: it sinks under its own weight, load 0); torque on
   again holds it where it is then, never a snap to a goal from before. Under overload the room never jumps more than
   0.12 s at once: a longer stall (or the time between two links) is not caught up, so the room then runs behind the

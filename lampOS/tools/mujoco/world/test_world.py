@@ -58,6 +58,21 @@ class WorldTest(unittest.TestCase):
             self.assertLessEqual(abs(got - want), 12, answer)
         self.assertTrue(all(0 <= load <= 1000 for load in answer["loads"]), answer)
 
+    def test_the_arm_starts_where_lamp_sims_servos_are_found_so_75c9s_fold_is_its_fold(self):
+        fold = [2000, 2076, 2045, 2057, 1791]  # servo.rs L75C9 `found`: the real lamp's folded reads
+        world = self.world()
+        world.found(fold)
+        world.ask(fold, [True] * 5)
+        world.step(5.0)
+        for got, want in zip(world.answer()["positions"], fold):
+            self.assertLessEqual(abs(got - want), 3, world.answer())  # the arm lies on its stops: no sag
+        # Let go, it stays folded; raised and let go, it falls back to the fold and no further.
+        for goals, torque in ((fold, False), (STAND, True), (STAND, False)):
+            world.ask(goals, [torque] * 5)
+            world.step(5.0)
+        for got, want in zip(world.answer()["positions"][1:3], fold[1:3]):
+            self.assertLessEqual(abs(got - want), 3, world.answer())
+
     def test_at_stand_the_lamp_faces_the_rooms_front_and_its_camera_looks_level(self):
         # The world stream's lamp frame, the person's place and the screen all assume the lamp faces -y.
         world = self.world()
@@ -292,6 +307,31 @@ class WorldTest(unittest.TestCase):
             self.assertTrue((pathlib.Path(d) / "sight.jpg").stat().st_size > 1000, "no head-camera picture")
             self.assertIn((pathlib.Path(d) / "people").read_text().strip(), {"0", "1"})
 
+
+    def test_the_first_goals_on_the_link_place_the_arm_and_the_empty_line_before_them_does_not(self):
+        fold = [2000, 2076, 2045, 2057, 1791]
+        world = self.world(walk=(100.0, 101.0))
+        with tempfile.TemporaryDirectory(dir="/tmp") as d:
+            stream = mb.Stream(pathlib.Path(d) / "world-stream.sock")
+            link = pathlib.Path(d) / "world.sock"
+            eyes = mb.Eyes(world, d)
+            server = threading.Thread(target=mb.serve, args=(world, link, d, stream, eyes, 0.5), daemon=True)
+            server.start()
+            for _ in range(200):
+                if link.exists():
+                    break
+                time.sleep(0.01)
+            lamp_sim = socket.socket(socket.AF_UNIX)
+            lamp_sim.connect(str(link))
+            from_world = lamp_sim.makefile("r")
+            answers = []
+            for goals, torque in (([0] * 5, [False] * 5), (fold, [True] * 5)):
+                lamp_sim.sendall((json.dumps({"goals": goals, "torque": torque}) + "\n").encode())
+                answers.append(line(from_world))
+            lamp_sim.close()
+            eyes.close()
+        for got, want in zip(answers[1]["positions"], fold):
+            self.assertLessEqual(abs(got - want), 4, answers)  # at once, not driven there
 
     def test_nobody_walks_in_unless_the_stand_in_is_asked_for(self):
         world = mb.World(self.xml, mb.no_stand_in)

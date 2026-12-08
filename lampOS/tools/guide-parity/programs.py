@@ -16,6 +16,7 @@ class Program:
     scenario: str | None = None
     args: tuple[str, ...] = ()
     steps: tuple[tuple[str, ...], ...] = ()  # run once for each, in one folder (a record, then its replay)
+    tick: float = 0.0  # it looks at the world this often, in seconds: a gap may differ by one look
 
     @property
     def cli(self) -> bool:
@@ -58,7 +59,7 @@ PROGRAMS = [
             steps=(("record", "m.json", "room/presence"), ("replay", "m.json"))),
     Program("p4-little-dance", "showcase/little-dance/main.py", timeout=22, scenario="music"),
     Program("p4-plan-evening", "showcase/plan-evening/main.py", timeout=360),
-    Program("p4-focus-buddy", "showcase/focus-buddy/main.py", timeout=175, scenario="round"),
+    Program("p4-focus-buddy", "showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
 ]
 
 # Rows known to differ from the real lamp, each with why. Listed in every report; they do not fail the run.

@@ -19,9 +19,11 @@ pub const CHARACTER_FILE: &str = "/etc/lampOS/setup/character";
 pub const CHARACTER_MOST: usize = 200;
 
 /// The ElevenLabs voices the lamp speaks in, by name: V1's curated table
-/// (`VOICE_IDS_BY_LANG`), so a V1 `tts_voice` works, and Korean's Kanna.
-/// Every name in Backend2's `lamp-2-tts-catalog` is here. The first is the
-/// default, as `DefaultElevenLabsVoiceForLang` gives in English.
+/// (`VOICE_IDS_BY_LANG`), so a V1 `tts_voice` works, Korean's Kanna, and
+/// Danish's 40 from ElevenLabs' Voice Library (#9703, the product owner's
+/// pick: all of them, each person choosing). Every name in Backend2's
+/// `lamp-2-tts-catalog` is here, and each name and id is here once. The
+/// first is the default, as `DefaultElevenLabsVoiceForLang` gives in English.
 pub const ELEVENLABS_VOICES: &[(&str, &str)] = &[
     ("Rachel", "21m00Tcm4TlvDq8ikWAM"),
     ("Sarah", "EXAVITQu4vr4xnSDxMaL"),
@@ -67,6 +69,47 @@ pub const ELEVENLABS_VOICES: &[(&str, &str)] = &[
     ("Jin", "vZZLclMx4wouUtKBRfZn"),
     // Not V1's: Korean's voice (the voice's `language::Language::voice`, #4473).
     ("Kanna", "5I7B1di44aCL15NkP0jn"),
+    // Danish (#9703): 40 voices from ElevenLabs' Voice Library, language da.
+    ("Mathias", "ygiXC2Oa1BiHksD3WkJZ"),
+    ("Camilla", "4RklGmuxoAskAbGXplXN"),
+    ("Peter", "qhEux886xDKbOdF7jkFP"),
+    ("Søren", "xj6X4BCUsv9oxohm1E8o"),
+    ("Thomas Hansen", "C43bq5qXRueL1cBQEOt3"),
+    ("Teddy Andersen", "EU14UTtflRFtOAuWCuVe"),
+    ("Claus Christensen", "KLwMtB9otYg9CFf7AUWc"),
+    ("Noam", "V34B5u5UbLdNJVEkcgXp"),
+    ("Mads", "BIWC0507fYMfhPcAEIRP"),
+    ("Jesper", "Bl1YwS3uJac5zEOSNESn"),
+    ("Constantin Birkedal", "Hp07ONf6C5qlCKOeB4oo"),
+    ("Mia DK", "RBQdnLdc4yI3og0Z9TQL"),
+    ("Glenn", "MTfGnENDP7GCFq2vMVZq"),
+    ("Isabella", "gIfqD5jrnhkFu8ENVbXC"),
+    ("Frederik", "d9playZ0yiaUkVYk3Y0c"),
+    ("Anja Lysholm", "Kd2oCGmaRwV2gL1HvT48"),
+    ("Christian", "6SjhOkgKPuHxm8q0eIyp"),
+    ("Mikael Lund", "55TbF60vspeMjluQgixr"),
+    ("Justian", "VvO4haVjH4LIMKDvhxUJ"),
+    ("Brian DK", "KBeBDGz4Iy9bbBGnfjZq"),
+    ("Leif", "tJDFCHyviItsYF1qqToS"),
+    ("Sarah DK", "sL4FgENCDCmms8byozKz"),
+    ("Susan", "dwnjYQ4toNcqZ7MYsbQA"),
+    ("Frank", "euI9c8kAFu0ki2AhFrKo"),
+    ("Kresten", "TyfEd3ZWTCDCX3xmwEqC"),
+    ("Johnny", "0YN5nRhId0n3ZBpUU1OB"),
+    ("ALH", "vwuB7LB3p3SJ4QCWFIY7"),
+    ("Therese", "uRJPrP7KGe5HRKmQQdYf"),
+    ("Klaus Moller", "eVoeDr09KhbKHvSLCiLC"),
+    ("Michael", "2FnlfmVwtwwygasoGwH4"),
+    ("Silas", "zxOsfOSiCmMzuDwp7o8G"),
+    ("Paul", "JLMqv5lKEDYQ41t8jcST"),
+    ("Jan", "WSoNMDz7htxQNEj8EvdF"),
+    ("Jonathan", "5K3IO0HfV3wfSKco8b31"),
+    ("Jones", "ccGT5UWNAVVfJuIsYdMe"),
+    ("Mathias Casual", "nDLoHBep5skpdztsueRQ"),
+    ("Monnieh", "nlnvUGXK4KNkxKV95IY1"),
+    ("Børge", "56YXyiGb65BxEYw1Orgu"),
+    ("Amalie", "6YKajEZO7fjiakslxwff"),
+    ("Freja", "h5TGSgjuArqhPBRRe0mM"),
 ];
 
 /// The app's voice, checked: `None` for `""` (back to the default), the
@@ -254,6 +297,26 @@ mod tests {
         assert!(fit_voice("rachel").is_err());
         assert!(fit_voice("21m00Tcm4TlvDq8ikWAM").is_err());
         assert!(fit_voice("alloy").is_err());
+        // Danish's (#9703), its two names past ASCII among them.
+        assert_eq!(fit_voice("Mathias"), Ok(Some("Mathias".into())));
+        assert_eq!(fit_voice("Søren"), Ok(Some("Søren".into())));
+        assert_eq!(fit_voice(" Børge "), Ok(Some("Børge".into())));
+        assert_eq!(fit_voice("Brian DK"), Ok(Some("Brian DK".into())));
+        assert!(fit_voice("Soren").is_err());
+    }
+
+    #[test]
+    fn each_name_and_id_is_in_the_table_once() {
+        for (at, (name, id)) in ELEVENLABS_VOICES.iter().enumerate() {
+            for (other, other_id) in &ELEVENLABS_VOICES[at + 1..] {
+                assert_ne!(name, other, "{name} twice");
+                assert_ne!(id, other_id, "{id} twice ({name}, {other})");
+            }
+            assert!(
+                id.len() == 20 && id.chars().all(|c| c.is_ascii_alphanumeric()),
+                "{name}'s id {id}"
+            );
+        }
     }
 
     #[test]

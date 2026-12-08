@@ -271,9 +271,13 @@ enum Extra {
         day: String,
         #[serde(default)]
         after_id: u64,
+        /// Settle (#9682): the similar older items given too; off unless sent.
+        #[serde(default)]
+        settle: bool,
     },
     /// Nightly pass B: the model's proposal, each item checked alone
-    /// (`Days::nightly_apply`). `patterns` and `feelings` are off unless sent.
+    /// (`Days::nightly_apply`). `patterns`, `feelings` and `settle` are off
+    /// unless sent.
     NightlyApply {
         #[serde(default)]
         person: Who,
@@ -284,6 +288,8 @@ enum Extra {
         patterns: bool,
         #[serde(default)]
         feelings: bool,
+        #[serde(default)]
+        settle: bool,
     },
     /// Nightly pass B (#9396): the known persons' days within `days_back`
     /// not yet applied, ids and days only (`Days::nightly_pending`).
@@ -1334,7 +1340,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             person,
             day,
             after_id,
-        } => match store.nightly_prepare(&one(person)?, &day, after_id)? {
+            settle,
+        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle)? {
             Some(input) => json!({"ok":true,"input":input}),
             None => json!({"ok":true,"reason":"nothing"}),
         },
@@ -1344,7 +1351,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             proposal,
             patterns,
             feelings,
-        } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings)?,
+            settle,
+        } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings, settle)?,
         Extra::NightlyPending { days_back } => {
             let pending: Vec<Value> = store
                 .nightly_pending(days_back)?

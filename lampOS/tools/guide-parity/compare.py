@@ -2,7 +2,7 @@
 
 Same actions in the same order; numbers in a pose within 3 degrees; words a model made compared by
 shape (spoke, length band, script), fixed words exactly; gaps between actions within max(0.5 s,
-20 %); the same exit; joints within 3 degrees and the same light at the end.
+20 %); a move's step within 20 ms or 2 %; the same exit; joints within 3 degrees and the same light at the end.
 """
 
 from __future__ import annotations
@@ -12,7 +12,8 @@ import re
 from typing import Any
 
 DEGREES = 3.0
-VOLATILE = {"id", "stamp", "stamp_ns", "time", "time_ns", "at_ns", "at_us", "until_us"}  # differ by run, say nothing
+VOLATILE = {"id", "stamp", "stamp_ns", "time", "time_ns", "at_ns", "at_us", "until_us",
+            "clock_id"}  # the lamp's boot id  # differ by run, say nothing
 # A run's own ids, in a name or a value; a light claim's source ends `#<6 hex>-<n>`, the kit's per-run mark.
 RANDOM = re.compile(r"(?<![0-9a-f])[0-9a-f]{8,}(?![0-9a-f])|(?<=#)[0-9a-f]{6}-\d+")
 CLOCK = re.compile(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b")  # the time of day a program puts in a prompt
@@ -54,11 +55,15 @@ def _same(a: Any, b: Any, key: str, path: str, found: list[str]) -> None:
     elif (key in POSE_KEYS and isinstance(a, (int, float)) and isinstance(b, (int, float))):
         if abs(a - b) > DEGREES:
             found.append(f"{path}: {a} virtual, {b} real (more than {DEGREES} degrees)")
+    elif key == "step_ms" and isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        if abs(a - b) > max(20, 0.02 * max(a, b)):  # a beat a program measured, or its own fixed one
+            found.append(f"{path}: {a} virtual, {b} real (more than 20 ms and 2 %)")
     elif a != b:
         found.append(f"{path}: {a!r} virtual, {b!r} real")
 
 
-def compare(virtual: dict[str, Any], real: dict[str, Any]) -> list[str]:
+def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0) -> list[str]:
+    """``tick``: how often the program looks at the world, so a gap may be one look longer or shorter."""
     found: list[str] = []
     a, b = virtual["actions"], real["actions"]
     names = lambda actions: [f"{x['kind']} {x['name']}" for x in actions]  # noqa: E731
@@ -68,7 +73,7 @@ def compare(virtual: dict[str, Any], real: dict[str, Any]) -> list[str]:
         _same(x["payload"], y["payload"], "", f"actions[{i}] {x['name']}", found)
         if i:
             gap_a, gap_b = x["t"] - a[i - 1]["t"], y["t"] - b[i - 1]["t"]
-            if abs(gap_a - gap_b) > max(0.5, 0.2 * max(gap_a, gap_b)):
+            if abs(gap_a - gap_b) > max(0.5, 0.2 * max(gap_a, gap_b), tick + 0.1 if tick else 0.0):
                 found.append(f"actions[{i}] {x['name']}: after {gap_a:.1f} s virtual, {gap_b:.1f} s real")
     if virtual["exit"] != real["exit"]:
         found.append(f"exit: {virtual['exit']!r} virtual, {real['exit']!r} real")

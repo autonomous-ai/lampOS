@@ -612,7 +612,7 @@ fn over_a_persons_light_that_rests_a_glow_is_asked_briefly() {
 }
 
 /// What the policy answers a say with, in the stand-in below.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Answer {
     SayNow,
     Wait,
@@ -669,7 +669,14 @@ fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
     let ask: AddonAsk = asks
         .recv(Duration::from_secs(5))
         .unwrap()
-        .expect("asked")
+        .unwrap_or_else(|| {
+            panic!(
+                "policy was not asked for {answer:?}; decision: {:?}; judge journal:\n{}",
+                said.recv(Duration::ZERO)
+                    .map(|message| message.map(|message| message.parse::<AddonDecision>())),
+                std::fs::read_to_string(dir.path().join("judge.log")).unwrap_or_default()
+            )
+        })
         .parse()
         .unwrap();
     let (choice, shadow) = match answer {
@@ -703,7 +710,12 @@ fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
     let decision: AddonDecision = said
         .recv(Duration::from_secs(6))
         .unwrap()
-        .expect("decided")
+        .unwrap_or_else(|| {
+            panic!(
+                "policy answer {answer:?} had no decision; judge journal:\n{}",
+                std::fs::read_to_string(dir.path().join("judge.log")).unwrap_or_default()
+            )
+        })
         .parse()
         .unwrap();
     (ask, decision)

@@ -351,19 +351,23 @@ def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move()
     bridge = lamp_bridge()
     FakeBody(bridge)
     said: list = []
+    standing = STANDING["position"][4]
     try:
         with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
             with conn.subscribe("body/joint_states", said.append):
                 time.sleep(1.0)
                 at_rest = len(said)
                 conn.move([[0, 0, 0, 0, 0], [10, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750)
+                completed = len(said)
+                # Gesture completion and periodic joint samples arrive independently. Keep listening
+                # until a sample after completion says standing, within the usual fixture wait.
+                until(lambda: len(said) > completed and abs(said[-1]["position"][4] - standing) < 0.01)
     finally:
         bridge.close()
     assert 9 <= at_rest <= 15, at_rest  # about 12.5 in a second
     first = said[0]
     assert first["name"] == ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
     assert all(len(first[field]) == 5 for field in ("position", "velocity", "effort", "commanded"))
-    standing = STANDING["position"][4]
     pitched = max(abs(each["position"][4] - standing) for each in said[at_rest:])
     assert pitched > 0.1  # 10 degrees up, as the move asked, then back
     assert abs(said[-1]["position"][4] - standing) < 0.01  # standing again once played

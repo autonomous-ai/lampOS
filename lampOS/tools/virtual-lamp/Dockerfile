@@ -146,6 +146,14 @@ RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothi
 RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 0777 /var/lib/lampOS /var/lib/lampOS/voice /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent
 # The lamp's built-in skills (a lamp has every core skill installed in /var/lib/lampOS/skills); the entrypoint puts them in the lamp's skills folder.
 COPY lampOS/skills/ /opt/lampos/builtin-skills/
+# A skill's `run` step (docs/tasks.md, "No fence in the virtual lamp"): the SDK a script imports, where a lamp keeps it, and lamp-control's
+# runtime folder, a link into the lamp's own folder as the others below.
+COPY lampOS/sdk/python/src/lampos /usr/local/lib/lampos/sdk-python/lampos
+COPY lampOS/deploy/sdk-runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
+RUN ln -s /tmp/lampos-run-control /run/lampos-control
+# The lamp's own zone: its parts read /etc/localtime, never TZ, so the entrypoint points this link at the zone the launcher gave (quiet hours then
+# follow your clock, as on a lamp that was set up).
+RUN ln -sfn /tmp/lampos-localtime /etc/localtime
 # The SDK and the try-it page come after every step that installs something (the venvs, OpenClaw), so a change to the page re-runs none of them.
 COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
@@ -158,6 +166,7 @@ COPY lampOS/tools/virtual-lamp/kit-refused.sh /opt/lampos/lampOS/tools/virtual-l
 COPY lampOS/deploy/product/lamp-skills.service /opt/lampos/units/lamp-skills.service
 # lamp-expression's catalogue, where its unit reads it.
 COPY lampOS/deploy/product/settings/expression.json /etc/lampOS/expression/expression.json
+COPY lampOS/tools/virtual-lamp/think-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs
 # The developer kit as on a lamp: this IMAGE's copy of the switch (lamp_msgs::kit reads root's file: lamp-tasks' think socket and the skills helper), and each part's
 # socket under /run where a program written for a lamp looks. The links lead to the folder the entrypoint makes; /run/lampos-tasks is a real folder (lamp-tasks
 # binds think.sock only in a private one: the launcher mounts it).
