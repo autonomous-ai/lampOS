@@ -4,7 +4,7 @@
 
 The holder booked lamp-dbda for Friday 06:30–08:00 GMT+7. The run requires the exact kit posted on #8309, a fresh Tests KIT READ-OK, the then-current build and a fresh room GO. The last new case starts by 07:40. Release the lamp by 08:00.
 
-The trace export is due at 00:05 Wednesday. The holder runs the room-mark exporter on the retained mic1 recording at 04:00. The table below is awaiting both inputs.
+The holder pulls the s0 trace after segment c finishes, expected around 01:00 Wednesday. The v2.1 export includes the numeric and boolean fields from each session event kind. [Trace contract](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7522283582) · [Reviewed reader hash](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7522452807) The holder runs the room-mark exporter on the retained mic1 recording at 04:00. The table below is awaiting both inputs.
 
 | Play / request | Person's last sound | Turn end | Final STT words | Chat sent | First model words | First answer packet | First answer speaker write | First answer sound in room | Quality |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -24,12 +24,16 @@ The largest stage and the saving attributed to its proposed cut will be reported
 
 ## Reproduce the join
 
-Run from the `lampOS/` directory with Node 20 or later. The first command reads the session trace as soon as it arrives. The second adds the room marks and the bus offsets bundled by the holder. Append a numeric exchange export as a third input if available. Add `--json` before the paths to retain unrounded values.
+Run from the `lampOS/` directory with Node 20 or later. Use the holder’s `s0-endpoints.tsv` and `s0-kinds.tsv` directly. At the trace pull, a dash selects trace-only mode. After the 04:00 scoring run, supply the room marks JSON to add the acoustic intervals. Add `--json` before `--holder-tsv` for unrounded values.
 
 ```sh
-node tools/experience-eval/join-timeline.mjs - s0-trace.jsonl
-node tools/experience-eval/join-timeline.mjs s0-room-marks.json s0-trace.jsonl > s0-timeline.md
+node tools/experience-eval/join-timeline.mjs --holder-tsv - s0-endpoints.tsv s0-kinds.tsv
+node tools/experience-eval/join-timeline.mjs --holder-tsv s0-room-marks.json s0-endpoints.tsv s0-kinds.tsv > s0-timeline.md
 ```
+
+Each endpoint row supplies a play window. A unique endpoint links its session prefix and owner turn to the play. K rows match that identity first. A wall-clock fallback uses the interval from one played start to the next, checks the available session and turn, and rejects conflicting owners. The final window stops at its recorded end when a turn match is unavailable. Event columns use monotonic microseconds throughout. The full boot comes from the room ledger. Trace-only rows can therefore have a blank boot. A session prefix resolving to multiple invocations or boots stays unresolved. The report gives counts for both match methods and unresolved records. [TSV adapter](../../../tools/experience-eval/holder-timeline.mjs)
+
+For previously normalized JSON or JSONL, the command is `node tools/experience-eval/join-timeline.mjs ROOM.json|- TRACE.jsonl [EXCHANGE.jsonl]`. The optional last input is a numeric exchange export.
 
 - Room input is the pinned exporter's s0 ledger. It includes every answered verdict, exclusion reasons and any attributed `voice/exchange` offsets. Qualified totals require a complete question and a verified direct opening.
 - Trace input accepts flat JSONL, a JSON array, or events inside session or play envelopes. Supply `boot`, `play`, `session` (or `session_id`), and `request` (or `turn`) on the records or inherited play/session context. An event without a play needs a unique matching boot, session and request. Conflicting or ambiguous records are reported. Only timing fields and coded outcomes enter the tables.

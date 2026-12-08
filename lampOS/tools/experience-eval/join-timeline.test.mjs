@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { join, markdown } from './join-timeline.mjs';
+import { join, markdown, joinHolderTsv } from './join-timeline.mjs';
 
 // Shape of a positive room_marks.py fixture, including optional voice/exchange
 // members that are omitted from the lamp-bus payload.
@@ -308,4 +308,152 @@ test('the fixed-cohort target counts direct answers, equality, missing timings a
   const empty = join(null, []);
   assert.equal(empty.target.additional_needed, null);
   assert.equal(empty.coverage.answered_ledger, null);
+});
+
+const endpointColumns =
+  'n id last_word_ms play_start_lamp play_end_lamp k session at_us at_lamp ms_after_last_word includes_silence_wait_ms basis probability silence_ms speech_ms last_block_host_read_us owner_turn flag';
+const kindsColumns = 'row session slot at_us wall kind fields';
+function tsv(header, rows) {
+  return '# fixture\n' + [header.split(' '), ...rows].map((r) => r.join('\t')).join('\n') + '\n';
+}
+const holderPlay = (p, req, start, extra = {}) => [
+  p,
+  '0001',
+  100,
+  start,
+  start + 1,
+  extra.k ?? 1,
+  extra.session ?? '01234567',
+  1600000,
+  start + 0.6,
+  500,
+  400,
+  '-',
+  0.9,
+  400,
+  900,
+  1590000,
+  req,
+  '-',
+];
+const holderEvent = (time, wall, kind, fields, session = '01234567') => [
+  'K',
+  session,
+  0,
+  time,
+  wall,
+  kind,
+  fields,
+];
+const testHolder = (room, plays, ks) => {
+  return joinHolderTsv(room, tsv(endpointColumns, plays), tsv(kindsColumns, ks));
+};
+
+test('holder TSV bridges the session and turn to the ledger boot and keeps clock domains separate', () => {
+  const r = { ...roomRow, session: '01234567-rest', request: 2, play: 1 };
+  const ks = [
+    holderEvent(1000000, 101, 'answer_stages', 'owner.turn=2 words_ms=812'),
+    holderEvent(2660000, 102.66, 'answer_first_audio', 'turn=2 spoken=true'),
+    holderEvent(2680000, 102.68, 'speaker_first_write', 'turn=2'),
+    holderEvent(2780000, 102.78, 'input_admitted', 'owner.turn=3 x.y=False'),
+  ];
+  const played = [holderPlay(1, 2, 100)];
+  const rr = { ...r, route_offsets_ms: { cue_ms: null } };
+  const report = testHolder(room(rr), played, ks);
+  const [reply] = report.replies;
+  assert.equal(reply.boot, 'boot-A');
+  assert.equal(reply.relative_ms.endpoint, 600);
+  assert.equal(reply.relative_ms.answer_packet, 1660);
+  assert.equal(reply.route_offsets_ms.words_ms, 812);
+  assert.equal(reply.relative_ms.final_words, null);
+  assert.equal(report.holder_export.joined_by_turn, 3);
+  const early = testHolder(null, played, ks);
+  assert.equal(early.replies[0].boot, null);
+  assert.equal(early.replies[0].marks_us.answer_packet, 2660000);
+  assert.equal(early.acoustic.n, 0);
+});
+
+test('holder window fallback requires a known session, bounded time and consistent turn identity', async () => {
+  const ps = [holderPlay(1, 2, 100), holderPlay(2, 3, 110)];
+  const ks = [
+    holderEvent(1600020, 103, 'first_answer_text', 'round=1'),
+    holderEvent(2660000, 102, 'answer_first_audio', 'turn=2'),
+    holderEvent(2700000, 110.5, 'speaker_first_write', 'turn=99'),
+    holderEvent(2750000, 111.5, 'answer_speaker_write', '-'),
+    holderEvent(2770000, 103, 'answer_speaker_write', '-', '?'),
+  ];
+  const report = testHolder(null, ps, ks);
+  assert.equal(report.holder_export.joined_by_window, 1);
+  assert.equal(report.holder_export.unresolved_records, 3);
+  assert.equal(report.replies[0].marks_us.first_text, 1600020);
+  assert.equal(report.replies[0].marks_us.speaker_write, null);
+});
+
+test('holder TSV refuses malformed fields and does not assign across a short session collision', async () => {
+  const ps = [holderPlay(1, 8, 100)];
+  const ks = [holderEvent(2660000, 100.5, 'answer_first_audio', 'owner.turn=8')];
+  const rr = { ...roomRow, session: '01234567-one', play: 1 };
+  const report = testHolder(
+    room(rr, { ...rr, boot: 'other', play: 2, session: '01234567-two', verdict_seq: 91 }),
+    ps,
+    ks,
+  );
+  assert.equal(report.holder_export.unresolved_records, 2);
+  assert.ok(report.replies.every((r) => r.marks_us.answer_packet == null));
+  assert.throws(
+    () => testHolder(null, ps, [holderEvent(12, 100, 'transcript', 'text=secret')]),
+    /numeric or boolean/,
+  );
+  assert.throws(
+    () => testHolder(null, ps, [holderEvent(12, 100, 'answer_stages', 'turn=8 turn=9')]),
+    /field name/,
+  );
+});
+
+test('a second timing owner in the same play prevents timestamp-only attribution', () => {
+  const ks = [
+    holderEvent(2000000, 100.2, 'first_answer_text', 'round=1'),
+    holderEvent(2660000, 100.3, 'answer_first_audio', 'turn=2'),
+    holderEvent(2700000, 100.4, 'speaker_first_write', 'turn=3'),
+  ];
+  const result = testHolder(null, [holderPlay(1, 2, 100)], ks);
+  assert.equal(result.holder_export.unresolved_records, 2);
+  assert.equal(result.replies[0].marks_us.first_text, null);
+  assert.equal(result.replies[0].marks_us.answer_packet, 2660000);
+});
+test('the holder CLI reads both native TSV files without room data', () => {
+  const d = mkdtempSync(pathJoin(tmpdir(), 'holder-timeline-'));
+  try {
+    const eps = pathJoin(d, 's0-endpoints.tsv'),
+      ks = pathJoin(d, 's0-kinds.tsv');
+    writeFileSync(eps, tsv(endpointColumns, [holderPlay(1, 2, 100)]));
+    writeFileSync(
+      ks,
+      tsv(kindsColumns, [holderEvent(2660000, 100.3, 'answer_first_audio', 'owner.turn=2')]),
+    );
+    const tool = fileURLToPath(new URL('./join-timeline.mjs', import.meta.url));
+    const report = JSON.parse(
+      execFileSync(process.execPath, [tool, '--json', '--holder-tsv', '-', eps, ks], {
+        encoding: 'utf8',
+      }),
+    );
+    assert.equal(report.holder_export.joined_by_turn, 1);
+    assert.equal(report.replies[0].boot, null);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test('a session prefix cannot transfer events between two boots with missing bus sessions', () => {
+  const first = { ...roomRow, session: null, play: 1, request: 2 };
+  const second = { ...first, boot: 'boot-B', play: 2, request: 3, verdict_seq: 91 };
+  const result = testHolder(
+    room(first, second),
+    [holderPlay(1, 2, 100), holderPlay(2, 3, 110)],
+    [holderEvent(2660000, 100.4, 'answer_first_audio', 'turn=2')],
+  );
+  assert.equal(result.holder_export.unresolved_records, 3);
+  assert.ok(
+    result.replies.every((r) => r.marks_us.endpoint === null && r.marks_us.answer_packet === null),
+  );
 });

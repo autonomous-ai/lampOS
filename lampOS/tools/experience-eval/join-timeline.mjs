@@ -2,6 +2,7 @@
 // offsets. A separate numeric exchange export can supply or corroborate them.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { holderEvents, clearUnboundBoot } from './holder-timeline.mjs';
 
 const stages = [
   'last_input',
@@ -466,6 +467,14 @@ export function join(room, trace, exchange = []) {
   };
 }
 
+export function joinHolderTsv(room, endpoints, kinds) {
+  const source = holderEvents(room, endpoints, kinds);
+  const report = join(room, source.events);
+  clearUnboundBoot(report);
+  report.holder_export = source.counts;
+  return report;
+}
+
 const display = (n) => (n == null ? '—' : String(Math.round(n * 100) / 100));
 const span = (p) =>
   labels[stages.indexOf(p.from)] +
@@ -478,7 +487,7 @@ export function markdown(report) {
     '',
     'Times are milliseconds from the last input sound on mic1. The two acoustic marks stay on the sample clock.',
   ];
-  const id = (r) => [r.boot, r.session ?? '—', r.play ?? '—', r.request].join(' / ');
+  const id = (r) => [r.boot ?? '—', r.session ?? '—', r.play ?? '—', r.request].join(' / ');
   function table(head, rows) {
     const line = (cells) => '| ' + cells.join(' | ') + ' |';
     out.push('', line(head), line(head.map(() => '---')), ...rows.map(line));
@@ -613,6 +622,13 @@ export function markdown(report) {
     '',
     `There were ${report.unmatched_events} unmatched and ${report.ambiguous_events} ambiguous timing records.`,
   );
+  if (report.holder_export) {
+    const h = report.holder_export;
+    out.push(
+      '',
+      `Holder TSV: ${h.endpoint_rows} play rows, ${h.kind_rows} events, ${h.joined_by_turn} timing events matched by session and turn, ${h.joined_by_window} by play window, ${h.unresolved_records} unresolved timing records. A dash in the boot column means the room export has not supplied a boot.`,
+    );
+  }
   return out.join('\n') + '\n';
 }
 function read(path) {
@@ -631,12 +647,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = process.argv.slice(2);
   const json = args[0] === '--json';
   if (json) args.shift();
-  if (args.length < 2 || args.length > 3)
-    throw Error('Usage: node join-timeline.mjs [--json] ROOM.json|- TRACE.json[l] [EXCHANGE.json[l]]');
-  const result = join(
-    args[0] === '-' ? null : read(args[0]),
-    read(args[1]),
-    args[2] ? read(args[2]) : [],
-  );
+  const holder = args[0] === '--holder-tsv';
+  if (holder) args.shift();
+  if (holder ? args.length !== 3 : args.length < 2 || args.length > 3)
+    throw Error(
+      'Usage: node join-timeline.mjs [--json] [--holder-tsv ROOM|- ENDPOINTS.tsv KINDS.tsv | ROOM|- TRACE [EXCHANGE]]',
+    );
+  const room = args[0] === '-' ? null : read(args[0]);
+  const result = holder
+    ? joinHolderTsv(room, readFileSync(args[1], 'utf8'), readFileSync(args[2], 'utf8'))
+    : join(room, read(args[1]), args[2] ? read(args[2]) : []);
   process.stdout.write(json ? JSON.stringify(result, null, 2) + '\n' : markdown(result));
 }
