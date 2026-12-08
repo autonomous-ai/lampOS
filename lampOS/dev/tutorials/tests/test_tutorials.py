@@ -14,6 +14,9 @@ import time
 import lamp
 import pytest
 
+from lamp import client
+from move_clock import PausedMoveTime
+
 # GitHub's hosted macOS runner holds a thread up for as long as 2 s: added to upper bounds on
 # elapsed time there only (the library's tests do the same, python/tests/conftest.py).
 STALL = 2.0 if sys.platform == "darwin" else 0.0
@@ -146,6 +149,13 @@ def test_move_does_not_report_success_or_retry_without_completion(bridge, monkey
 
     def bounded_move(*args, **kwargs):
         kwargs["timeout"] = 0.2
+        if outcome == "dropped":
+            # This case checks refusal, not host scheduling. Keep the actual
+            # transport and body; pause only this call's SDK deadline, bounded
+            # by a separate real-time fixture guard. Silence still times out.
+            with monkeypatch.context() as clock_patch:
+                clock_patch.setattr(client, "time", PausedMoveTime())
+                return original(*args, **kwargs)
         return original(*args, **kwargs)
 
     monkeypatch.setattr(lamp, "move", bounded_move)
@@ -155,6 +165,18 @@ def test_move_does_not_report_success_or_retry_without_completion(bridge, monkey
     assert capsys.readouterr().out == ""
     assert len(bridge.calls) == 1 and bridge.calls[0][0] == "body/mood"
     assert lamp._default.closed
+
+
+def test_delayed_move_refusal_uses_the_same_error_path(bridge, monkeypatch, capsys):
+    # A response later than the injected 200 ms deadline reproduces the old
+    # fixture race. The refusal checks must still run, without racing that clock.
+    body = fixtures.FakeBody
+
+    def delayed_body(*args, **kwargs):
+        return body(*args, **kwargs, after=0.35)
+
+    monkeypatch.setattr(fixtures, "FakeBody", delayed_body)
+    test_move_does_not_report_success_or_retry_without_completion(bridge, monkeypatch, capsys, "dropped")
 
 
 def test_slow_displays_reported_progress_text(bridge, monkeypatch, capsys):
