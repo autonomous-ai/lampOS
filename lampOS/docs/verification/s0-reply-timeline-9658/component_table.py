@@ -1,7 +1,9 @@
 """Render the retained s0 component table in milliseconds."""
 
+import hashlib
 import json
 import math
+from itertools import pairwise
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -161,8 +163,138 @@ def table(rows):
         )
 
 
+def verdict_table(ledger, phrases, report):
+    for field, name in (
+        ("joined_sha256", "s0-prefix.json"),
+        ("phrases_sha256", "s0-output-phrase.json"),
+    ):
+        if hashlib.sha256((HERE / name).read_bytes()).hexdigest() != report[field]:
+            raise ValueError("verdict report has different source bytes")
+    verdicts = index(report["rows"])
+    if verdicts.keys() != ledger.keys() or verdicts.keys() != phrases.keys():
+        raise ValueError("different verdict identities")
+
+    print("\n## Answered verdict within the decision-to-packet interval\n")
+    print(
+        "The verdict time is the voice publisher’s mark for accepting the turn. "
+        "Listed calls cover the whole exchange. Their start and finish times are unknown. "
+        "Each row gives three successive intervals in milliseconds.\n"
+    )
+    labels = (
+        "Decision to verdict",
+        "Verdict to output phrase",
+        "Output phrase to packet",
+    )
+    print(
+        "| Play | Request | Verdict seq | Verdict result | Listed calls | "
+        + " | ".join(labels)
+        + " |"
+    )
+    print("|---:|---:|---:|---|---:|---:|---:|---:|")
+    observed = []
+    for key, reply in ledger.items():
+        v, p = verdicts[key], phrases[key]
+        cells = [str(x) for x in key] + [v["reason"], str(v.get("listed_calls", "—"))]
+        if v["reason"] == "observed":
+            m = reply["marks_us"]
+            stamps = (
+                m["endpoint"],
+                v["verdict_at_us"],
+                p["first_output_phrase_us"],
+                m["answer_packet"],
+            )
+            intervals = tuple(b - a for a, b in pairwise(stamps))
+            if (
+                v["phrase_order"] != "at_or_after_verdict"
+                or p["reason"] != "observed"
+                or min(intervals) < 0
+                or intervals
+                != (
+                    v["decision_to_verdict_us"],
+                    v["verdict_to_phrase_us"],
+                    v["phrase_to_packet_us"],
+                )
+                or sum(intervals[:2]) != p["decision_to_phrase_us"]
+                or intervals[2] != p["phrase_to_packet_us"]
+                or sum(intervals[1:]) != v["verdict_to_packet_us"]
+            ):
+                raise ValueError(
+                    "verdict table needs three verified, ordered intervals"
+                )
+            observed.append((reply, v.get("listed_calls"), intervals))
+            cells.extend(f"{t / 1000:,.1f}" for t in intervals)
+        else:
+            cells.extend(["—"] * 3)
+        print("| " + " | ".join(cells) + " |")
+
+    print(
+        "\nEach share divides the interval by the decision-to-packet time on that same reply. "
+        "The denominator changes only when the cohort changes.\n"
+    )
+    print("| Cohort | Interval | n | p50 ms | p90 ms | p50 share % | p90 share % |")
+    print("|---|---|---:|---:|---:|---:|---:|")
+    for cohort, selected in (
+        ("All observed", observed),
+        (
+            "Complete question",
+            [r for r in observed if r[0]["receipt"] == "complete_question"],
+        ),
+        ("Zero listed calls", [r for r in observed if r[1] == 0]),
+        (
+            "One or more listed calls",
+            [r for r in observed if r[1] is not None and r[1] > 0],
+        ),
+    ):
+        for j, label in enumerate(labels):
+            times = percentiles((spans[j] for _, _, spans in selected), 1000)
+            shares = percentiles(
+                (100 * spans[j] / sum(spans) for _, _, spans in selected if sum(spans)),
+                1,
+            )
+            if times[0] != shares[0]:
+                raise ValueError("undefined share")
+            print("| " + " | ".join([cohort, label, *times, *shares[1:]]) + " |")
+
+    print("\n## Sound-to-sound shares with the verdict observed\n")
+    print(
+        "Each row uses the same two timed recordings and all six intervals sum to the measured duration on each play.\n"
+    )
+    print("| Interval | n | p50 ms | p90 ms | p50 share % | p90 share % |")
+    print("|---|---:|---:|---:|---:|---:|")
+    acoustic = []
+    for reply, _, spans in observed:
+        marks = reply["marks_us"]
+        if marks["last_input"] is None or marks["heard"] is None:
+            continue
+        full = (
+            marks["endpoint"] - marks["last_input"],
+            *spans,
+            marks["speaker_write"] - marks["answer_packet"],
+            marks["heard"] - marks["speaker_write"],
+        )
+        if (
+            min(full) < 0
+            or sum(full) != marks["heard"] - marks["last_input"]
+            or not sum(full)
+        ):
+            raise ValueError("inconsistent acoustic total")
+        acoustic.append(full)
+    for j, label in enumerate(
+        (
+            "Last sound to decision",
+            *labels,
+            "Packet to speaker write",
+            "Speaker write to heard answer",
+        )
+    ):
+        times = percentiles((spans[j] for spans in acoustic), 1000)
+        shares = percentiles((100 * spans[j] / sum(spans) for spans in acoustic), 1)
+        print("| " + " | ".join([label, *times, *shares[1:]]) + " |")
+
+
 if __name__ == "__main__":
     ledger = index(load("s0-prefix.json")["replies"])
     phrases = index(load("s0-output-phrase.json")["rows"])
     inputs = index(load("s0-input-component.json")["rows"])
     table(list(joined(ledger, phrases, inputs)))
+    verdict_table(ledger, phrases, load("s0-verdict-stage.json"))
