@@ -464,7 +464,7 @@ const SEEN_LIVE_PHRASES: [&str; 3] = ["these days", "at the moment", "at present
 
 /// Market words [`needs_lookup`] reads beside [`MARKET_WORDS`]: a coin's or
 /// a share's price is looked up, never read off a picture.
-const SEEN_MARKET_WORDS: [&str; 15] = [
+const SEEN_MARKET_WORDS: [&str; 18] = [
     "bitcoin",
     "btc",
     "crypto",
@@ -478,7 +478,10 @@ const SEEN_MARKET_WORDS: [&str; 15] = [
     "tsla",
     "tesla",
     "stock",
+    "share",
     "shares",
+    "trading",
+    "trades",
     "exchange",
 ];
 
@@ -523,14 +526,17 @@ pub fn needs_lookup(sentence: &str) -> bool {
             .any(|phrase| joined.contains(&format!(" {phrase} ")))
     };
     // A tag's own "now", "current", "up" or "down" only right before its
-    // figure ("now $9.99", "down to $9.99", "was $20, now $15"): anywhere
-    // else it marks a live figure ("The current price of oil is $80.", "It's
-    // $12 now."; the re-review's P2 on #9900).
+    // figure ("now $9.99", "down to $9.99", "was $20, now $15"), and "now"
+    // right after it ("$12.50 now"): anywhere else it marks a live figure
+    // ("The current price of oil is $80."; the re-review's P2 on #9900).
     let figure = |at: usize| at < lower.len() && figure_at(&lower, at).is_some();
     let printed = |at: usize| {
         PRINTED_WORDS.contains(&lower[at].as_str())
             && (figure(at + 1)
-                || (lower.get(at + 1).is_some_and(|to| to == "to") && figure(at + 2)))
+                || (lower.get(at + 1).is_some_and(|to| to == "to") && figure(at + 2))
+                // "$12.50 now", a sale's price said after it (the second
+                // re-review's P3 on #9900).
+                || (lower[at] == "now" && at > 0 && figure(at - 1)))
     };
     let live = lower
         .iter()
@@ -601,8 +607,22 @@ pub fn needs_lookup(sentence: &str) -> bool {
 /// ("Oil is $80 a barrel", "Gold's now $4,050"; the re-review's P2 on
 /// #9900): never read off a picture. A tag for a gold ring or olive oil is
 /// looked up too, the price of the guard.
-const PRICED: [&str; 10] = [
-    "gold", "silver", "platinum", "copper", "oil", "crude", "gas", "petrol", "gasoline", "diesel",
+const PRICED: [&str; 15] = [
+    "gold",
+    "silver",
+    "platinum",
+    "copper",
+    "oil",
+    "crude",
+    "brent",
+    "wti",
+    "barrel",
+    "barrels",
+    "gas",
+    "petrol",
+    "gasoline",
+    "diesel",
+    "greenback",
 ];
 
 /// Currencies by name, a market's word when one is the thing priced
@@ -1148,7 +1168,12 @@ pub(crate) struct Hold {
     reading_at: Option<std::time::Instant>,
     /// The currency of the first money figure the round asked from the
     /// picture alone said: a figure in another one after it is a
-    /// conversion, held ([`Self::another_currency`]).
+    /// conversion, held ([`Self::another_currency`]). A bare number said
+    /// first ("The tag says 45,000.") sets none: in a reading it is most
+    /// often no money ("500 grams", "model 16", "page 12"), and taking it
+    /// for one would hold the tag's own price after it and send that to a
+    /// lookup, which may say another price. So "The tag says 45,000.
+    /// That's about $1.80." is said (the second re-review's P3 on #9900).
     reading_currency: Option<&'static str>,
     request: u64,
 }
@@ -1838,6 +1863,7 @@ mod tests {
             "The tag says 45,000 dong.",
             "The tag says 4.5 million dong.",
             "Apples are $3 a pound.",
+            "It's $12.50 now.",
         ] {
             assert!(
                 states_figure(printed) && !needs_lookup(printed),
@@ -1871,7 +1897,12 @@ mod tests {
             "The euro is now $1.08.",
             "The dollar is now 25,400 dong.",
             "The current price is $9.99.",
-            "It's $12 now.",
+            // Its second re-review's P3: a market's word.
+            "A barrel of Brent costs $80.",
+            "Brent is $80.",
+            "Apple's trading at $230.",
+            "Nvidia is at $140 a share.",
+            "The greenback buys 25,400 dong.",
         ] {
             assert!(states_figure(live) && needs_lookup(live), "{live}");
             let mut hold = Hold::new(true, 1, &[]).seeing(true);
