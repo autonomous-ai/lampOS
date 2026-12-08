@@ -26,6 +26,11 @@ on:
       - 'lampOS/crates/ipc/**'
       - '.github/workflows/lampos-dev.yml'
   workflow_dispatch:
+    inputs:
+      host_wait_probe:
+        description: 'Diagnostic branch only: split macOS sleep and interpreter-lock resumption'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,10 +120,32 @@ jobs:
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
           LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
+      - name: Build optional macOS wait diagnostic with the hosted interpreter
+        if: runner.os == 'macOS' && inputs.host_wait_probe
+        run: |
+          python -I - <<'PYBUILD'
+          import os, platform, subprocess, sys, sysconfig
+          from pathlib import Path
+          assert sys.platform == 'darwin'
+          assert sysconfig.get_config_var('HAVE_NANOSLEEP')
+          assert not sysconfig.get_config_var('HAVE_CLOCK_NANOSLEEP')
+          folder = Path(os.environ['KIT_ROOT']) / 'dev/showcase/tests'
+          output = folder / ('_host_wait_probe' + sysconfig.get_config_var('EXT_SUFFIX'))
+          assert not output.exists()
+          print(platform.platform(), sys.version, 'nice', os.getpriority(os.PRIO_PROCESS, 0),
+                'load', os.getloadavg(), 'switch interval', sys.getswitchinterval(), flush=True)
+          command = ['clang', '-Wall', '-Wextra', '-Werror', '-O2', '-shared',
+                     '-undefined', 'dynamic_lookup', '-I' + sysconfig.get_path('include'),
+                     str(folder / '_host_wait_probe.c'), '-o', str(output)]
+          print(command, flush=True)
+          subprocess.run(command, check=True)
+          with open(os.environ['GITHUB_ENV'], 'a') as stream:
+              stream.write('LAMP_HOST_WAIT_PROBE=1\n')
+          PYBUILD
       - name: Showcase programs, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
+          python -I -m pytest -q -rA -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
       - name: Require every example and showcase test module, without skips
         run: |
           python -I - <<'PY'

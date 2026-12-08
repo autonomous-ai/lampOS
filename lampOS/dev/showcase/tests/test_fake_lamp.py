@@ -137,3 +137,17 @@ def test_stopping_the_tick_never_emits_after_its_wait(monkeypatch, already_stopp
     # No other fields are set: returning without snapshot or emit is required.
     lamp._tick()
     assert waits == ([] if already_stopped else [0.1])
+
+
+def test_native_wait_failure_is_retained_without_retry_or_emission(monkeypatch):
+    lamp = object.__new__(fake_lamp.FakeLamp)
+    lamp._stop = SimpleNamespace(is_set=lambda: False)
+    calls = []
+    def failed(seconds):
+        calls.append(seconds)
+        raise OSError("synthetic native wait failure")
+    lamp._probe_sleep = failed
+    monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: 0.0))
+    lamp._tick()
+    assert calls == [0.1]
+    assert "synthetic native wait failure" in lamp._native_wait_error

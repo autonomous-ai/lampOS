@@ -98,7 +98,10 @@ def pytest_configure(config):
 def fake(request):
     lamp = FakeLamp(fast=request.node.get_closest_marker("fast") is not None)
     yield lamp
+    if os.environ.get("LAMP_HOST_WAIT_PROBE") == "1":
+        print(f"native-wait-probe: {lamp.send_diagnostics()}")
     lamp.close()
+    assert getattr(lamp, "_native_wait_error", None) is None
     assert lamp.violations == []
 
 

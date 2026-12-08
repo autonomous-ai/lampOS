@@ -21,6 +21,7 @@ sound, music, air) and reads what a program did:
 from __future__ import annotations
 
 import math
+import os
 import random
 import threading
 import time
@@ -43,6 +44,17 @@ class FakeLamp(FakeBridge):
     def __init__(self, *, fast: bool = False, think_fast_text: str = "Good work today. Rest well.",
                  slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
                  slow_delay: float = 2.0) -> None:
+        self._probe_sleep = None
+        self._native_wait_error = None
+        self._native_waits = deque(maxlen=128)
+        if os.environ.get("LAMP_HOST_WAIT_PROBE") == "1":
+            import sys
+            import sysconfig
+            if (sys.platform != "darwin" or not sysconfig.get_config_var("HAVE_NANOSLEEP")
+                    or sysconfig.get_config_var("HAVE_CLOCK_NANOSLEEP")):
+                raise RuntimeError("native wait diagnostic requires Darwin nanosleep Python")
+            from _host_wait_probe import measure
+            self._probe_sleep = measure
         self._emissions: deque[tuple[float, str, float]] = deque(maxlen=512)
         self._tick_timings: deque[tuple[float, str, float]] = deque(maxlen=512)
         super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
@@ -197,7 +209,16 @@ class FakeLamp(FakeBridge):
             # Timed condition waits overshoot on the hosted Mac. Keep the same
             # deadline with a sleep, checking shutdown before any work resumes.
             if requested:
-                time.sleep(requested)
+                probe_sleep = getattr(self, "_probe_sleep", None)
+                if probe_sleep is None:
+                    time.sleep(requested)
+                else:
+                    try:
+                        timing = probe_sleep(requested)
+                    except BaseException as error:
+                        self._native_wait_error = repr(error)
+                        return
+                    self._native_waits.append((time.monotonic(), timing))
             if self._stop.is_set():
                 break
             now = time.monotonic()
@@ -276,6 +297,15 @@ class FakeLamp(FakeBridge):
                 "count": len(durations),
                 "max_s": round(max(durations, default=0), 4),
                 "total_s": round(sum(durations), 4),
+            }
+        native = getattr(self, "_native_waits", deque()).copy()
+        recent_native = [row for at, row in native if now - at <= 8.0]
+        if recent_native:
+            result["native_wait"] = {
+                "count": len(recent_native),
+                "slowest": sorted(recent_native, key=lambda row: (
+                    row["release_to_native_s"] + row["native_overshoot_s"] + row["restore_gil_s"]
+                ))[-3:],
             }
         return result
 
