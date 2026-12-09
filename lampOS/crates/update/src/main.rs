@@ -1622,11 +1622,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                         window
                     }
                 });
+                // Hermes's skills and tasks switches, as read for Hermes's
+                // gateway: the namespace shows the lamp's sockets by them.
                 lamp_update::tap_install::after_round(
                     &config.root,
                     &records,
                     engine,
                     asked,
+                    agents.hermes.1,
                     &mut systemd,
                     lamp_update::records::unix_ms(),
                     window,

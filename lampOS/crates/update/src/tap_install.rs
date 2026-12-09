@@ -21,25 +21,45 @@
 //!   prefix ([`Engine::prefix`]), with no package's install scripts, by
 //!   the Node OpenClaw's install unpacked
 //!   ([`crate::openclaw_install::NODE`]). No Node there: `no_node`.
-//! - **No namespace yet.** [`Engine::wrapper`] in `/usr/local/bin` (so
-//!   Harness finds it by `command -v`) reads lamp-cloud's forwarder token
-//!   (the one Hermes and OpenClaw are given) and gives it in the agent's
-//!   environment only, never in a file the install writes; the agent's
-//!   config names the forwarder, `http://127.0.0.1:7741/v1/deepseek`, and
-//!   no key.
+//! - **Its own namespace, as Hermes's gateway's** (#9646 #9647).
+//!   [`Engine::wrapper`] in `/usr/local/bin` (so Harness and lamp-tasks
+//!   find it) runs only [`Engine::ns`] in its own user, mount and PID
+//!   namespace, as Hermes's wrapper does, with no skill run's token or
+//!   socket in its environment. [`ns_text`] is Hermes's gateway's starting
+//!   text ([`hermes_gateway::base_text`], so lamp-skills' and
+//!   lamp-control's sockets are shown by the same switches as there) with
+//!   [`ns_edits`]: lamp-cloud's forwarder token read before `/var/lib` is
+//!   hidden and given in the agent's environment only
+//!   ([`Engine::token_env`]), never in a file the install writes; the
+//!   agent's folder ([`Engine::place`], its home in it) and lamp-tasks'
+//!   whole work folder shown read-write, the skills and
+//!   [`Engine::reads`] read-only; lamp-tasks' skill-start socket folder
+//!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
+//!   `skill-start`; `/run` read-only. The agent's config names the
+//!   forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key. A round
+//!   keeps [`START_DIR`] there at each boot by [`START_UNIT`], while an
+//!   agent of the tap's is there ([`keep_start_dir`]).
+//!
+//! **Refreshed.** A round that finds the agent's tree at its pins and its
+//! wrapper this installer's (this build's text or an earlier one,
+//! [`Engine::old_wrappers`]) but an entry point not as this build writes
+//! it (the wrapper of before the namespace, or the namespace script for
+//! other switches) asks the one-shot again, which writes only the entry
+//! points: no `npm ci`.
 //!
 //! **Removed** by a round with the switch off ([`after_round_off`], the
 //! path Hermes's and OpenClaw's switch-off take): the one-shot, asked
 //! with [`Ask::remove`], takes out the wrapper (only when it is this
 //! installer's text byte for byte: never Harness's own nor the one agent
-//! namespace's) and the agent's whole folder ([`Engine::place`]: the
+//! namespace's), its namespace script and the agent's whole folder ([`Engine::place`]: the
 //! package, npm's tree and the agent's home), so the disk is freed, and
 //! the record with them. Root writes in that folder (`lampos`'s) only by
 //! descriptor, no link followed ([`write_own`]).
 use crate::{
-    harness_install,
+    harness_install, hermes_gateway,
     hermes_install::{
-        self, NEEDS_AVAILABLE_KB, STUCK_AFTER, available_kb, free_kb, gid_of, holds, lock_named, on,
+        self, NEEDS_AVAILABLE_KB, STUCK_AFTER, Shown, available_kb, free_kb, gid_of, holds,
+        lock_named, on,
     },
     hermes_schedule::Window,
     install::{self, Runner, USER},
@@ -119,6 +139,20 @@ pub struct Engine {
     /// root's, 0755, written last.
     pub wrapper: &'static str,
     pub wrapper_text: &'static str,
+    /// Earlier builds' texts of the wrapper: still this installer's (taken
+    /// out, written over), never [`present`].
+    pub old_wrappers: &'static [&'static str],
+    /// The namespace script the wrapper runs: [`ns_text`], root's, 0755.
+    pub ns: &'static str,
+    /// The variable the agent reads the forwarder's token from.
+    pub token_env: &'static str,
+    /// A folder shown read-only beside the agent's own, `""` for none:
+    /// Codex's Node, OpenClaw's.
+    pub reads: &'static str,
+    /// Shell lines run in the namespace before the agent: its environment.
+    pub run_lines: &'static str,
+    /// The agent's program and its first words, run by [`Engine::ns`].
+    pub program: &'static str,
     /// Files root writes for the agent, 0644, checked by [`present`]: its
     /// config, with no key in it.
     pub config: &'static [(&'static str, &'static str)],
@@ -230,6 +264,213 @@ pub struct Ask {
     /// Take the agent out: its wrapper and its whole folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub remove: bool,
+    /// [`Shown::skills`] for the namespace script. Absent is off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skills: bool,
+    /// [`Shown::tasks`] for the namespace script. Absent is off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tasks: bool,
+}
+
+impl Ask {
+    fn shown(&self) -> Shown {
+        Shown {
+            skills: self.skills,
+            tasks: self.tasks,
+            one_path: false,
+        }
+    }
+}
+
+/// lamp-tasks' skill-start socket folder, shown read-only in each
+/// [`Engine::ns`]: the one Hermes's and OpenClaw's gateways show.
+pub const START_DIR: &str = hermes_gateway::START_SOCKET_DIR;
+/// The folder each [`Engine::ns`] makes on its read-only `/run`, first on
+/// the agent's `PATH`: only a link `skill-start` to
+/// [`hermes_gateway::SKILL_START`].
+pub const LAUNCHER_DIR: &str = "/run/lampos-agent-bin";
+
+/// The unit that makes [`START_DIR`] at each boot while an agent of the
+/// tap's is there ([`keep_start_dir`]): a lamp with Codex or Claude Code
+/// alone may run neither OpenClaw's nor Hermes's gateway, whose units are
+/// otherwise the folder's only makers. Written by a round (its sandbox
+/// writes `/etc/systemd/system`, never `/run`), enabled by [`START_WANTS`].
+pub const START_UNIT: &str = "lamp-skill-start-dir.service";
+/// What `systemctl enable` makes of [`START_UNIT`]'s `WantedBy`.
+pub const START_WANTS: &str =
+    "/etc/systemd/system/multi-user.target.wants/lamp-skill-start-dir.service";
+/// [`START_UNIT`]'s text: the folder as the gateways' units make it
+/// (`lampos`'s, 0755, kept past a stop), and nothing run.
+pub const START_UNIT_TEXT: &str = "\
+# lamp-skill-start-dir: the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, /run/lampos-skill-start, made
+# at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; lampOS/docs/install.md, \"Codex and
+# Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update; taken
+# out once neither is there (the folder then stays, empty, until the next boot).
+[Unit]
+Description=lampOS skill-start socket folder (lamp-skill-start-dir)
+Before=lamp-tasks.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=lampos
+Group=lampos
+ExecStart=/bin/true
+RuntimeDirectory=lampos-skill-start
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target
+";
+
+/// While an agent of the tap's is there: [`START_UNIT`] written (systemd
+/// reloaded when it changed), enabled, and started when [`START_DIR`] is
+/// not there. Each failure is said; none fails the round.
+pub fn keep_start_dir(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str)) {
+    let mut changed = match crate::writer_unit::write_unit(root, START_UNIT, START_UNIT_TEXT) {
+        Ok(written) => written,
+        Err(why) => {
+            say(&format!("{START_UNIT} not written: {why}"));
+            return;
+        }
+    };
+    let wants = on(root, START_WANTS);
+    let target = format!("/{}/{START_UNIT}", crate::writer_unit::FOLDER);
+    if fs::read_link(&wants).ok().as_deref() != Some(Path::new(&target)) {
+        let made = wants
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| match fs::symlink_metadata(&wants) {
+                Ok(_) => fs::remove_file(&wants),
+                Err(_) => Ok(()),
+            })
+            .and_then(|()| std::os::unix::fs::symlink(&target, &wants));
+        match made {
+            Ok(()) => changed = true,
+            Err(error) => say(&format!("{START_UNIT} not enabled: {error}")),
+        }
+    }
+    if changed && let Err(why) = systemd.reload() {
+        say(&format!(
+            "{START_UNIT} written, but systemd not reloaded: {why}"
+        ));
+    }
+    if !on(root, START_DIR).is_dir() {
+        match systemd.start_unit(START_UNIT) {
+            Ok(()) => say(&format!("{START_UNIT} started: {START_DIR} made")),
+            Err(why) => say(&format!("{START_UNIT} not started: {why}")),
+        }
+    }
+}
+
+/// No agent of the tap's left: [`START_UNIT`] disabled and taken out
+/// (systemd reloaded). [`START_DIR`] is left until the next boot: empty,
+/// `lampos`'s, and a gateway's unit may keep it too.
+fn drop_start_dir(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str)) {
+    let unit = root.join(crate::writer_unit::FOLDER).join(START_UNIT);
+    let mut changed = false;
+    for path in [on(root, START_WANTS), unit] {
+        if fs::symlink_metadata(&path).is_ok() {
+            match fs::remove_file(&path) {
+                Ok(()) => changed = true,
+                Err(error) => say(&format!("{} not taken out: {error}", path.display())),
+            }
+        }
+    }
+    if changed {
+        say(&format!(
+            "{START_UNIT} taken out: no agent of the app's tap is left"
+        ));
+        if let Err(why) = systemd.reload() {
+            say(&format!("systemd not reloaded: {why}"));
+        }
+    }
+}
+
+/// What [`ns_text`] changes in [`hermes_gateway::base_text`] for
+/// `engine`, in order, each found exactly once whatever the switches (a
+/// test holds it), as Hermes's gateway's [`hermes_gateway::NS_EDITS`].
+pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
+    let (name, place, home) = (engine.name, engine.place, engine.home);
+    let token = hermes_install::TOKEN;
+    let token_env = engine.token_env;
+    [
+        (
+            "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,\n".to_owned(),
+            format!(
+                "# lampOS: {name}-ns, {title} for lamp-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads\n\
+                 # the forwarder token before /var/lib is hidden, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
+                 # skill-start socket folder /run/lampos-skill-start read-only and puts skill-start first on PATH; the rest as\n\
+                 # Hermes's own, inside the namespace /usr/local/bin/{name} makes (#5978; lampOS/docs/install.md,\n",
+                title = engine.title
+            ),
+        ),
+        (
+            "[ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n".to_owned(),
+            "read -r _ LAMP_NS_UID _ < /proc/self/uid_map && read -r _ LAMP_NS_GID _ < /proc/self/gid_map || exit 1\n\
+             unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n\
+             [ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n"
+                .to_owned(),
+        ),
+        (
+            "H=/var/lib/lampos-hermes W=".to_owned(),
+            format!("H={place} W="),
+        ),
+        (
+            "S=/tmp/.lampos-ns\n".to_owned(),
+            format!("S=/tmp/.lampos-ns\nQ={START_DIR}\nN={}\n", engine.reads),
+        ),
+        (
+            "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n".to_owned(),
+            format!(
+                "T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
+                 {token_env}=$T\n\
+                 export {token_env}\n\
+                 unset T\n\
+                 mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n"
+            ),
+        ),
+        (
+            "if [ -d \"$K\" ]; then mount --bind \"$K\" \"$S/k\" || fail \"no $K\"; else K=; fi\n".to_owned(),
+            "if [ -d \"$K\" ]; then mount --bind \"$K\" \"$S/k\" || fail \"no $K\"; else K=; fi\n\
+             if [ -d \"$Q\" ]; then mkdir -m 0700 \"$S/q\" && mount --bind \"$Q\" \"$S/q\" || fail \"no $Q\"; else Q=; fi\n\
+             if [ -n \"$N\" ] && [ -d \"$N\" ]; then mkdir -m 0700 \"$S/n\" && mount --bind \"$N\" \"$S/n\" || fail \"no $N\"; else N=; fi\n"
+                .to_owned(),
+        ),
+        (
+            "if [ -n \"$K\" ]; then mkdir -p \"$K\" && mount --move \"$S/k\" \"$K\" && ro \"$K\" || fail \"$K not shown\"; fi\n".to_owned(),
+            "if [ -n \"$K\" ]; then mkdir -p \"$K\" && mount --move \"$S/k\" \"$K\" && ro \"$K\" || fail \"$K not shown\"; fi\n\
+             if [ -n \"$Q\" ]; then mkdir -p \"$Q\" && mount --move \"$S/q\" \"$Q\" && ro \"$Q\" || fail \"$Q not shown\"; fi\n\
+             if [ -n \"$N\" ]; then mkdir -p \"$N\" && mount --move \"$S/n\" \"$N\" && ro \"$N\" || fail \"$N not shown\"; fi\n"
+                .to_owned(),
+        ),
+        (
+            "rmdir \"$S/h\" \"$S/w\" \"$S/k\"".to_owned(),
+            "{ [ -z \"$Q\" ] || rmdir \"$S/q\"; } && { [ -z \"$N\" ] || rmdir \"$S/n\"; } && rmdir \"$S/h\" \"$S/w\" \"$S/k\"".to_owned(),
+        ),
+        (
+            "mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail \"/run not read-only\"\n".to_owned(),
+            format!(
+                "mkdir -m 0755 {LAUNCHER_DIR} && ln -s {} {LAUNCHER_DIR}/skill-start || fail \"no skill-start for {name}\"\n\
+                 mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail \"/run not read-only\"\n",
+                hermes_gateway::SKILL_START
+            ),
+        ),
+        (
+            "U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H\n".to_owned(),
+            format!("U=$LAMP_NS_UID G=$LAMP_NS_GID HOME={home}\n"),
+        ),
+        (
+            hermes_gateway::RUN_LINE.to_owned(),
+            format!(
+                "PATH={LAUNCHER_DIR}:$PATH\n\
+                 export PATH\n\
+                 {}exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" {} \"$@\"\n",
+                engine.run_lines, engine.program
+            ),
+        ),
+    ]
 }
 
 /// The install as [`Engine::record`] has it, when lamp-update could have
@@ -300,26 +541,50 @@ pub fn named(name: &str) -> Option<&'static Engine> {
     ENGINES.into_iter().find(|engine| engine.name == name)
 }
 
-/// The agent there as this build puts it, under `root`: each [`Pin`] at
-/// its version, this build's lockfile, its config and its wrapper.
-pub fn present(root: &Path, engine: &Engine) -> bool {
+/// [`Engine::ns`]'s text for `shown`: [`hermes_gateway::base_text`] with
+/// [`ns_edits`], its messages as `<engine>-ns`.
+pub fn ns_text(engine: &Engine, shown: Shown) -> String {
+    let mut text = hermes_gateway::base_text(shown);
+    for (from, to) in ns_edits(engine) {
+        text = text.replacen(&from, &to, 1);
+    }
+    text.replace("hermes-ns: ", &format!("{}-ns: ", engine.name))
+        .replace(
+            "only inside the namespace /usr/local/bin/hermes makes",
+            &format!("only inside the namespace {} makes", engine.wrapper),
+        )
+}
+
+/// The agent's pinned tree there: each [`Pin`] at its version and this
+/// build's lockfile.
+fn tree_present(root: &Path, engine: &Engine) -> bool {
     engine
         .pins
         .iter()
         .all(|pin| engine.installed_version(root, pin).as_deref() == Some(pin.version))
         && holds(root, &engine.lockfile_at(), engine.lockfile)
+}
+
+/// The agent there as this build puts it for `shown`, under `root`: its
+/// pinned tree, its config, its wrapper and its namespace script.
+pub fn present(root: &Path, engine: &Engine, shown: Shown) -> bool {
+    tree_present(root, engine)
         && engine
             .config
             .iter()
             .all(|(path, text)| holds(root, path, text))
         && holds(root, engine.wrapper, engine.wrapper_text)
+        && holds(root, engine.ns, &ns_text(engine, shown))
 }
 
 /// Whether the wrapper at [`Engine::wrapper`] is this installer's, byte
-/// for byte: only then is it ever taken out. Another one there (Harness's
-/// own, or the one agent namespace's) is never touched.
-fn wrapper_ours(root: &Path, engine: &Engine) -> bool {
-    holds(root, engine.wrapper, engine.wrapper_text)
+/// for byte (this build's text or an earlier one's): only then is it ever
+/// taken out or written over. Another one there (Harness's own, or the one
+/// agent namespace's) is never touched.
+pub fn wrapper_ours(root: &Path, engine: &Engine) -> bool {
+    std::iter::once(engine.wrapper_text)
+        .chain(engine.old_wrappers.iter().copied())
+        .any(|text| holds(root, engine.wrapper, text))
 }
 
 /// A file at [`Engine::wrapper`] that is not this installer's: never
@@ -331,7 +596,9 @@ fn wrapper_foreign(root: &Path, engine: &Engine) -> bool {
 /// Anything this installer left under `root`: its wrapper (exactly its
 /// text) or its own folder.
 fn there(root: &Path, engine: &Engine) -> bool {
-    wrapper_ours(root, engine) || fs::symlink_metadata(on(root, engine.place)).is_ok()
+    wrapper_ours(root, engine)
+        || fs::symlink_metadata(on(root, engine.ns)).is_ok()
+        || fs::symlink_metadata(on(root, engine.place)).is_ok()
 }
 
 /// Whether `lockfile` is `engine`'s pin: its SHA-256 `sha256`, npm's
@@ -392,8 +659,14 @@ pub fn lockfile_pinned(engine: &Engine, lockfile: &str, sha256: &str) -> Result<
     Ok(())
 }
 
-fn write_ask(records: &Path, engine: &Engine, remove: bool) -> io::Result<()> {
-    let text = serde_json::to_vec(&Ask { version: 1, remove }).map_err(io::Error::other)?;
+fn write_ask(records: &Path, engine: &Engine, remove: bool, shown: Shown) -> io::Result<()> {
+    let ask = Ask {
+        version: 1,
+        remove,
+        skills: shown.skills,
+        tasks: shown.tasks,
+    };
+    let text = serde_json::to_vec(&ask).map_err(io::Error::other)?;
     write_whole(&records.join(engine.ask), &text, 0o600)
 }
 
@@ -420,19 +693,27 @@ fn other_under_way(records: &Path, engine: &Engine, now_unix_ms: u64) -> Option<
 /// another install is under way in Harness's one-shot (taken up by a later
 /// round, the tap still waiting); not asked, a missing one is recorded
 /// `absent` and nothing runs. A tap is a deliberate try again: a recent
-/// failure does not hold it.
+/// failure does not hold it. Its tree there with this installer's wrapper
+/// but an entry point not as this build writes it for `shown` (an earlier
+/// build's wrapper, or the namespace script for other switches) is asked
+/// for again, tap or not: the one-shot writes the entry points alone
+/// ([`steps`]). First, [`keep_start_dir`].
 #[allow(clippy::too_many_arguments)]
 pub fn after_round(
     root: &Path,
     records: &Path,
     engine: &Engine,
     asked: bool,
+    shown: Shown,
     systemd: &mut dyn Systemd,
     now_unix_ms: u64,
     window: Result<Window, String>,
     say: &mut dyn FnMut(&str),
 ) -> Option<TapInstall> {
     let title = engine.title;
+    if there(root, engine) {
+        keep_start_dir(root, systemd, say);
+    }
     let before = record(records, engine);
     if before.as_ref().is_some_and(|said| {
         said.install == "installing"
@@ -440,7 +721,7 @@ pub fn after_round(
     }) {
         return None;
     }
-    if present(root, engine) {
+    if present(root, engine, shown) {
         if before
             .as_ref()
             .is_some_and(|said| said.install == "installed")
@@ -457,7 +738,13 @@ pub fn after_round(
             TapInstall::installed(engine, now_unix_ms),
         ));
     }
-    if !asked {
+    let refresh = tree_present(root, engine) && wrapper_ours(root, engine);
+    if refresh && !asked {
+        say(&format!(
+            "{title}: its wrapper or namespace script is not as this build writes it: asked again"
+        ));
+    }
+    if !asked && !refresh {
         // Never installed by a round on its own (#9646, #9647): only the
         // app's tap. A failed try stays said until the next tap.
         return match before {
@@ -483,7 +770,7 @@ pub fn after_round(
         return None;
     }
     say(&format!("{title} may be installed now: {}", window.name()));
-    if let Err(error) = write_ask(records, engine, false) {
+    if let Err(error) = write_ask(records, engine, false, shown) {
         say(&format!(
             "{title} is not installed: {} not written: {error}",
             engine.ask
@@ -529,13 +816,16 @@ pub fn after_round_off(
     say: &mut dyn FnMut(&str),
 ) -> bool {
     let title = engine.title;
+    if !ENGINES.into_iter().any(|engine| there(root, engine)) {
+        drop_start_dir(root, systemd, say);
+    }
     if !there(root, engine) {
         for name in [engine.record, engine.ask] {
             let _ = fs::remove_file(records.join(name));
         }
         return false;
     }
-    let started = write_ask(records, engine, true)
+    let started = write_ask(records, engine, true, Shown::default())
         .map_err(|error| error.to_string())
         .and_then(|()| harness_install::start(root, systemd));
     match started {
@@ -600,13 +890,17 @@ fn install_with(
             root,
             records,
             engine,
+            asked.shown(),
             run,
             now_unix_ms,
             say,
             lockfile_sha256,
         );
-        if said.install == "failed" && wrapper_ours(root, engine) {
-            remove_path(root, engine.wrapper, say);
+        if said.install == "failed" {
+            if wrapper_ours(root, engine) {
+                remove_path(root, engine.wrapper, say);
+            }
+            remove_path(root, engine.ns, say);
         }
         Some(write(records, engine, said))
     };
@@ -629,12 +923,13 @@ fn remove_path(root: &Path, path: &str, say: &mut dyn FnMut(&str)) {
 }
 
 /// The wrapper first, only when it is this installer's ([`wrapper_ours`]),
-/// then the agent's whole folder, a link as a link: its package, npm's tree
-/// and its home, so the disk is freed.
+/// then its namespace script, then the agent's whole folder, a link as a
+/// link: its package, npm's tree and its home, so the disk is freed.
 fn remove(root: &Path, engine: &Engine, say: &mut dyn FnMut(&str)) {
     if wrapper_ours(root, engine) {
         remove_path(root, engine.wrapper, say);
     }
+    remove_path(root, engine.ns, say);
     remove_path(root, engine.place, say);
 }
 
@@ -792,9 +1087,10 @@ fn own_there(root: &Path, engine: &Engine, path: &str) -> io::Result<bool> {
 }
 
 /// The agent's entry points once its tree is there: its config (root's,
-/// in its home), its seeds (`lampos`'s, only when not there), then its
-/// wrapper in `/usr/local/bin`, last.
-fn write_entry_points(root: &Path, engine: &Engine, ids: Ids) -> Result<(), String> {
+/// in its home), its seeds (`lampos`'s, only when not there), its
+/// namespace script for `shown` (root's, 0755), then its wrapper in
+/// `/usr/local/bin`, last.
+fn write_entry_points(root: &Path, engine: &Engine, shown: Shown, ids: Ids) -> Result<(), String> {
     fn at(path: &str) -> impl Fn(io::Error) -> String + '_ {
         move |error| format!("{path}: {error}")
     }
@@ -812,6 +1108,11 @@ fn write_entry_points(root: &Path, engine: &Engine, ids: Ids) -> Result<(), Stri
             engine.wrapper
         ));
     }
+    let ns = on(root, engine.ns);
+    ns.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| write_whole(&ns, ns_text(engine, shown).as_bytes(), 0o755))
+        .map_err(at(engine.ns))?;
     write_whole(
         &on(root, engine.wrapper),
         engine.wrapper_text.as_bytes(),
@@ -824,17 +1125,19 @@ fn write_entry_points(root: &Path, engine: &Engine, ids: Ids) -> Result<(), Stri
 /// order, `lampos`, OpenClaw's Node, the pinned lockfile, the memory and
 /// disk floors, the agent's folders, `npm ci`, each pin's version, then the
 /// entry points. Each failure is recorded with its error.
+#[allow(clippy::too_many_arguments)]
 fn steps(
     root: &Path,
     records: &Path,
     engine: &Engine,
+    shown: Shown,
     run: &mut Runner,
     now_unix_ms: &mut dyn FnMut() -> u64,
     say: &mut dyn FnMut(&str),
     lockfile_sha256: &str,
 ) -> TapInstall {
     let title = engine.title;
-    if present(root, engine) {
+    if present(root, engine, shown) {
         say(&format!(
             "{title} {} is already at {}: nothing installed",
             engine.version, engine.wrapper
@@ -873,6 +1176,18 @@ fn steps(
         Ok(ids) => ids,
         Err(why) => return fail("no_user", why, say),
     };
+    // Refreshed (#9646 #9647): the pinned tree is there, so only the entry
+    // points are written, with no npm ci.
+    if tree_present(root, engine) {
+        if let Err(why) = write_entry_points(root, engine, shown, ids) {
+            return fail("entry", why, say);
+        }
+        say(&format!(
+            "{title} {}: its entry points written again at {} and {}",
+            engine.version, engine.wrapper, engine.ns
+        ));
+        return TapInstall::installed(engine, now_unix_ms());
+    }
     if !on(root, openclaw_install::NODE).is_file() || !on(root, openclaw_install::NPM).is_file() {
         let why = format!(
             "no Node at {}: OpenClaw's install puts it there, so OpenClaw is installed first",
@@ -941,7 +1256,7 @@ fn steps(
             return fail("version", why, say);
         }
     }
-    if let Err(why) = write_entry_points(root, engine, ids) {
+    if let Err(why) = write_entry_points(root, engine, shown, ids) {
         return fail("entry", why, say);
     }
     say(&format!(
