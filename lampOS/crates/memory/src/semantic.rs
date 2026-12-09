@@ -540,9 +540,9 @@ mod tests {
         }
         // `index` only tries the queue. A blocking send on the full queue
         // would hang this test until the gate opens below, which is never.
-        // A send with a timeout of about half a second or more would trip
-        // this 5 s bound; build load would have to add 5 s to ten calls
-        // that take about 1.3 ms (logged).
+        // A send with a timeout of about 0.7 s or more per send (7 drops)
+        // would trip this 5 s bound; build load would have to add 5 s to
+        // ten calls that take about 1.5 ms (8075ed0d05, logged).
         eprintln!("ten index calls took {indexing:?}");
         assert!(indexing < std::time::Duration::from_secs(5), "{indexing:?}");
         // Two queued and at most one taken by the stuck thread.
@@ -574,14 +574,16 @@ mod tests {
     /// before the switch was on, every find embeds its question alone on
     /// the caller's thread and answers from the vectors there are; the
     /// embedding thread fills the rest, each line once, and a later find
-    /// answers all. Checked by which thread embedded what and by counts;
-    /// the only clock left is a hang guard (a 400 ms bound per find failed
-    /// under build load). That the question goes ahead of the fill is
-    /// also tested in local.rs, by order alone.
+    /// answers all. Checked by which thread embedded what and by counts
+    /// (a 400 ms bound per find failed under build load). One assert
+    /// still depends on timing: `ahead <= 4`, below. The other clock is a
+    /// hang guard. That the question goes ahead of the fill is also tested
+    /// in local.rs, by order alone.
     #[test]
     fn a_find_never_embeds_the_backlog_and_answers_once_it_is_filled() {
+        // More than twice FILL_PER_FIND, so later finds ask while the fill
+        // is still running.
         const BACKLOG: u64 = 40;
-        const MOST_FOUND: usize = 20;
         let (mut store, dir) = open("backlog");
         for n in 0..BACKLOG {
             store
@@ -609,11 +611,15 @@ mod tests {
         // local.rs). Before the find sets it, the find commits what was
         // made (`settle`, with fullfsync on a Mac) and runs one read. That
         // is small against a 50 ms line, so the line in progress ends and
-        // at most one more starts. After it is set, at most the one line
-        // that had already passed its check starts. That makes two; four
-        // leaves room for a stalled thread or a slow disk. Without the
-        // wait, the question can queue behind every queued line: up to
-        // all BACKLOG, since each find queues more.
+        // at most one more starts, two if the settle takes a line's length.
+        // After it is set, at most the one line that had already passed
+        // its check starts. Four leaves room above that. This is the one
+        // assert here that depends on timing: it trips only if the find's
+        // work before `asking` (the settle commit, with fullfsync) stalls
+        // for about 200 ms. If CI or Finn ever trips it, drop it: the two
+        // local.rs tests catch the same faults without a clock. Without
+        // the wait, the question can queue behind every queued line: up
+        // to all BACKLOG, since each find queues more.
         let find = |store: &mut Days| {
             let before = calls.lock().unwrap().len();
             let found = store
@@ -640,8 +646,9 @@ mod tests {
         // find's settle: the first answers from no vectors at all.
         assert!(first.is_empty(), "{first:?}");
         assert_eq!(vectors(&store), 0, "nothing made inline");
-        // A hang guard only: the fill takes about BACKLOG x 50 ms (2 s) of
-        // model time, logged below.
+        // A hang guard only: each line waits for a find's question, so the
+        // fill moves about one line per find cycle, about 4 s here, logged
+        // below.
         let until = filling + std::time::Duration::from_secs(60);
         loop {
             let found = find(&mut store);
