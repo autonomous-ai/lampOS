@@ -590,23 +590,37 @@ mod tests {
             told.lock()
                 .unwrap()
                 .push((std::thread::current().id(), text.to_owned()));
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(50));
             fake(text)
         });
         store
             .enable_semantic(Box::new(Local::new("fake", slow)))
             .unwrap();
         let caller = std::thread::current().id();
-        // What one find embedded on the caller's thread: its question only.
+        // What one find embedded on the caller's thread: its question only,
+        // and how many fill lines started between the find's start and it.
+        // The question goes first (`asking`, local.rs): before the find
+        // sets it, it only writes what was made and reads two queries,
+        // a few ms against a 50 ms line, so the line in progress ends and
+        // at most one more starts; after it, at most the one line that had
+        // already passed its check starts. That is two; four leaves room
+        // for a stalled thread under build load. Without the wait the
+        // question queues behind the up to FILL_PER_FIND (16) lines.
         let find = |store: &mut Days| {
             let before = calls.lock().unwrap().len();
             let found = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
-            let inline: Vec<String> = calls.lock().unwrap()[before..]
+            let calls = calls.lock().unwrap();
+            let inline: Vec<String> = calls[before..]
                 .iter()
                 .filter(|(thread, _)| *thread == caller)
                 .map(|(_, text)| text.clone())
                 .collect();
             assert_eq!(inline, ["kept thing"], "only the question, inline");
+            let ahead = calls[before..]
+                .iter()
+                .take_while(|(thread, _)| *thread != caller)
+                .count();
+            assert!(ahead <= 4, "{ahead} fill lines before the question");
             found
         };
         let first = find(&mut store);
@@ -614,7 +628,7 @@ mod tests {
         // find's settle: the first answers from no vectors at all.
         assert!(first.is_empty(), "{first:?}");
         assert_eq!(vectors(&store), 0, "nothing made inline");
-        // A hang bound only: the fill takes about 40 x 20 ms.
+        // A hang bound only: the fill takes about 40 x 50 ms.
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             let found = find(&mut store);
