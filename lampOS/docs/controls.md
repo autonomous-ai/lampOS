@@ -105,6 +105,7 @@ of the lamp's current state or of an action applied.
 | Optional primary button, short release | Stop; with `LAMP_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 2 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
 | Optional primary button, release after two seconds | Sleep, the same sleep a hand's 3 s hold asks (#9036; `ControlIntent::SoftwareMute` on the wire, its name kept for older readers) | No request (already asleep) |
 | Optional primary button, release after 5 to 15 s, only with `LAMP_SHUTDOWN=on` | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
+| Optional reset button, release from 1 s to under 4 s, only with `LAMP_RESET_OPENS_SETUP=on` | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
 
 **Easy to wake, and never asleep in onboarding (#3747, the lead, 27 Oct).**

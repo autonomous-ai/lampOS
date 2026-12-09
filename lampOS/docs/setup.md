@@ -549,7 +549,12 @@ most `check` takes (96 since lamp-peek's kept turns, #9211, made it 65).
 While the reset button is held, the voice's ring worker shows the hold
 counting (#5929, ring-choreography.md, "The reset's red"): nothing under 2 s,
 a soft red blinking from 2 s, steady red from 5 s. Let go before 5 s, the red
-goes and nothing is said or wiped. Let go after, `reset-now` first says
+goes and nothing is said or wiped. With `LAMP_RESET_OPENS_SETUP=on` (on in the
+product) a release from 1 s to under 4 s opens setup's hotspot instead and
+says `lamp_msgs::SETUP_OPENED`, nothing wiped ("Setting the Wi-Fi again: the
+pinhole's short press", below); the ring shows setup's white from 1 s to 4 s
+and the red only from 4 s, and a release from 4 s to under 5 s does nothing.
+Let go after, `reset-now` first says
 `lamp_msgs::RESET_STARTING`, "Factory reset starting.", in the owner's
 language from the voice's speech cache (so with no network too), through the
 say service as the shutdown's last words (`reset::said_then_reset`,
