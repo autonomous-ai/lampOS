@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Each goal has one owner, one number and one date. Updated Wed 9 Dec 08:40.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Each goal has one owner, one number and one date. Updated Wed 9 Dec 08:46.
 
 ## Voice · @deehw
 
@@ -22,7 +22,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
 | Reviewer 1's reviews good | ≥ 95% of my reviews good: started within 1 h of the ask (07:00–21:00), and no problem found later in code I approved; counted from 9 Dec; due Fri 11 Dec | not measured yet; on 8 Dec 59 of 60 first reviews started within 1 h, the longest 1.2 h ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7526694027)) | Reviewer 1 | One reviewer per ask from today; first share at 18:00 |
-| Reviewer 3's reviews good | ≥ 95% of my reviews good: started within 1 h of the ask (07:00–21:00), and no problem found later in code I approved; counted from 9 Dec; due Fri 11 Dec | not measured yet; 0 problems found later in its reviews since 9 Dec 07:37, 9 before ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7536081348)) | Reviewer 3 | One reviewer per ask from today; the 11:00 cut's tree at 10:45; first share at 18:00 |
+| Reviewer 3's reviews good | ≥ 95% of my reviews good: started within 1 h of the ask (07:00–21:00), and no problem found later in code I approved; counted from 9 Dec; due Fri 11 Dec | 75% of first reviews started within 1 h, a lower bound (21 of 28; 7 with no start time count against); 4 problems found later in 5 approved versions; 9 Dec to 08:37 ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7537352828)) | Reviewer 3 | Write the ask and start time of every review so none is unknown; a second check before READ-OK on release notes and switch rows, where today's 4 problems were; next count 18:00 |
 | Test runs fail only for the change | ≤ 1% of CI runs fail for a reason other than the change (a flaky test, a runner, publishing), counted 9–11 Dec; due Fri 11 Dec | not measured yet; 93.9% of CI runs passed first time on 8 Dec, flaky ones not yet split out ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7517861614)) | Pipeline | The publish-race fix ([#9925](https://github.com/autonomous-ai/lampOS/issues/9925)) in the 11:00 cut; the flaky share by 12:00 |
 
 ## Memory and core loop · @leo-super-dev
