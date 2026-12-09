@@ -12224,84 +12224,99 @@ fn journal_told(
 const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
 
 /// Which side, heard (0) or said (1), holds a content word of `heard`, or
-/// its -ing or -ed form or plural, or the root it is one of: the first
+/// its own -ing, -ed or plural form, or the root it is one of: the first
 /// that does. [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only
 /// small words with the ask is never told (RL P2s on #9921). Both texts
-/// are read by one rule ([`root_words`]): as [`hit_words`] reads them,
-/// then any word that is small or common after its plural's `s` came off
-/// left out ("likes" as "like", "needs" as "need", "cans" as "can", "chó"
-/// as "cho"). Two words match when they are the same, or, for words
-/// heard without accents only, when one is [`inflected`] from the other;
-/// a Vietnamese word, heard with accents, only when the same ("trường" is
-/// not "trước"). A small word counts only when it is one of
-/// [`ROOT_VERBS`] on the line's side and the word asked is its -ing or
-/// -ed form ("get" for "getting", the 8 Dec eamon line). No bare prefix,
-/// no shared first letters, no -er: "the" is not "theatre", "need" not
-/// "needle", "show" not "shower", "plan" not "planet", "met" not "meter",
-/// and "paint" for "painter" is missed (the safe side).
+/// are read word by word by one rule ([`root_tokens`]):
+/// - each word's hit word ([`hit_words`]: folded, a plural's `s` off), left
+///   out when small or common after that ("likes" as "like", "needs" as
+///   "need", "chó" as "cho"); two words whose hit words are the same match;
+/// - each word as written, lower-cased, only when all its letters are
+///   ASCII before any folding (so not "trường", nor "đan") and it is not
+///   written capitalised (a name as the speech service writes one: "Rob",
+///   "Mark", "Hope", "Burns"); two such words match when one is the
+///   other's own form ([`inflected`]);
+/// - a small word only when it is one of [`ROOT_VERBS`] (or that verb with
+///   an `s`) on the line's side and the word asked is its own -ing or -ed
+///   form ("get" for "getting", the 8 Dec eamon line).
+///
+/// No bare prefix, no shared first letters, no -er: "the" is not
+/// "theatre", "need" not "needle", "show" not "shower", "plan" not
+/// "planet", "met" not "meter", and "paint" for "painter" is missed (the
+/// safe side).
 fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
-    let wanted = root_words(heard);
+    let asked: Vec<(String, Option<String>)> = root_tokens(heard)
+        .into_iter()
+        .filter_map(|(key, form, _)| Some((key?, form)))
+        .collect();
     sides.iter().position(|side| {
-        let words = root_words(side);
-        let verbs: Vec<&str> = search_text(side)
-            .split(|c: char| !c.is_alphanumeric())
-            .map(plural_off)
-            .filter_map(|word| ROOT_VERBS.iter().find(|verb| **verb == word).copied())
-            .collect();
-        wanted.iter().any(|(asked, plain)| {
-            words.iter().any(|(word, its_plain)| {
-                word == asked
-                    || (*plain && *its_plain && (inflected(word, asked) || inflected(asked, word)))
-            }) || (*plain && verbs.iter().any(|verb| inflected(verb, asked)))
+        let line = root_tokens(side);
+        asked.iter().any(|(key, form)| {
+            line.iter().any(|(its_key, its_form, verb)| {
+                its_key.as_ref() == Some(key)
+                    || form
+                        .as_deref()
+                        .zip(its_form.as_deref())
+                        .is_some_and(|(form, its)| inflected(its, form) || inflected(form, its))
+                    || form
+                        .as_deref()
+                        .zip(*verb)
+                        .is_some_and(|(form, verb)| inflected(verb, form))
+            })
         })
     })
 }
 
-/// [`hit_words`] of `text`, without any that is small or common after its
-/// plural's `s` came off ([`hit_stop_words`]), each with whether it was
-/// heard without accents, so that it may match by [`inflected`]
-/// ([`shares_a_root`]).
-fn root_words(text: &str) -> Vec<(String, bool)> {
+/// Each word of `text` as [`shares_a_root`] reads it: its hit word unless
+/// that is small or common ([`hit_words`], [`hit_stop_words`]); the word as
+/// written, lower-cased, when it is all ASCII and not written capitalised;
+/// and the [`ROOT_VERBS`] verb it is, itself or with an `s`.
+fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'static str>)> {
     let (accented, bare) = hit_stop_words();
-    let text = search_text(text).replace('\u{2019}', "'");
-    let plain: Vec<&str> = text
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
         .map(|word| word.strip_suffix("'s").unwrap_or(word))
-        .filter(|word| word.is_ascii())
-        .map(plural_off)
-        .collect();
-    hit_words(&text)
-        .into_iter()
-        .filter(|word| !accented.contains(word) && !bare.contains(word))
-        .map(|word| {
-            let plain = plain.contains(&word.as_str());
-            (word, plain)
+        .filter(|word| !word.is_empty())
+        .map(|raw| {
+            let lower = raw.to_lowercase();
+            let key = hit_words(raw)
+                .pop()
+                .filter(|key| !accented.contains(key) && !bare.contains(key));
+            let verb = ROOT_VERBS
+                .iter()
+                .copied()
+                .find(|verb| lower == *verb || lower.strip_suffix('s') == Some(*verb));
+            let form = (lower.is_ascii() && !raw.starts_with(char::is_uppercase)).then_some(lower);
+            (key, form, verb)
         })
         .collect()
 }
 
-/// Whether `word` is `root`'s -ing or -ed form or its plural, by English
-/// spelling ([`shares_a_root`]), for a root of three letters or more, as
-/// [`hit_words`] gives both (a plural's `s` off):
-/// - ending in s, x, z, ch or sh: its -es plural ("tax", "taxes");
-/// - ending in a consonant and `e`: -ing or -ed with the `e` dropped
-///   ("ride", "riding"; "bake", "baked"; "seed" is no form of "see");
-/// - ending in a consonant and `y`: -ing, -ied or -ies ("study",
-///   "studying", "studied"; "baby", "babies");
+/// Whether `word` is `root`'s own -ing, -ed or plural form by English
+/// spelling ([`shares_a_root`]), both as written and lower-cased, for a
+/// root of three letters or more:
+/// - plural: `s`, unless the root ends in `s` ("garden", "gardens"); -es
+///   after s, x, z, ch or sh ("glass", "glasses"; "tax", "taxes"); -ies for
+///   a consonant and `y` ("baby", "babies");
+/// - a consonant and `y`: -ing or -ied ("study", "studying", "studied");
+/// - `ie`: -ying or -d ("die", "dying", "died");
+/// - a consonant and `e`: -ing or -ed with the `e` dropped ("ride",
+///   "riding"; "bake", "baked"), not after a vowel or `y` ("see",
+///   "seeing" only, so "seed" is no form of it; "dye" is not "dying");
 /// - ending consonant, vowel, consonant (not w, x or y): -ing or -ed after
 ///   its last letter doubled ("run", "running"; "stop", "stopped"), and
 ///   plain only for a root of more than one syllable ("garden",
-///   "gardening"; "visit", "visited"), so "rat" is not "rating", "hat" not
+///   "gardening"; "focus", "focused"), so "rat" is not "rating", "hat" not
 ///   "hated", "star" not "staring";
-/// - any other: -ing or -ed plain ("ask", "asked"; "fix", "fixed";
-///   "paint", "painting"; "box", "boxing"; "ear" is not "earring").
+/// - any other: -ing or -ed plain ("ask", "asked"; "guess", "guessed";
+///   "box", "boxing"; "ear" is not "earring").
 ///
 /// ponytail: spelling, not a dictionary: a word that is a root's form by
-/// spelling only still counts ("even", "evening"; "kid", "kidding";
-/// "bar", "barring"; "wick", "wicked"; "stock", "stocking"), and an
-/// irregular form never does ("buy", "bought"); a word list if the corpus
-/// shows one.
+/// spelling only still counts ("even", "evening"; "sing", "singed";
+/// "shed", "shedding"; "fine", "fined"; "long", "longing"; "kid",
+/// "kidding"; "bar", "barring"; "wick", "wicked"), and an irregular form
+/// never does ("buy", "bought"); a word list if the corpus shows one.
 fn inflected(root: &str, word: &str) -> bool {
     let chars: Vec<char> = root.chars().collect();
     let &[.., third, second, last] = chars.as_slice() else {
@@ -12310,23 +12325,35 @@ fn inflected(root: &str, word: &str) -> bool {
     let vowel = |c: char| "aeiou".contains(c);
     let ending = |rest: &str| rest == "ing" || rest == "ed";
     let after = |stem: &str| word.strip_prefix(stem);
+    // Every root here is ASCII ([`root_tokens`]), so a letter is a byte.
+    let cut = |letters: usize| &root[..root.len() - letters];
+    if (after(root) == Some("s") && last != 's')
+        || (after(root) == Some("es")
+            && ["s", "x", "z", "ch", "sh"]
+                .iter()
+                .any(|end| root.ends_with(end)))
+    {
+        return true;
+    }
+    if last == 'y' && !vowel(second) {
+        return after(root) == Some("ing")
+            || after(cut(1)).is_some_and(|rest| rest == "ied" || rest == "ies");
+    }
+    if last == 'e' {
+        return if second == 'i' {
+            after(cut(2)) == Some("ying") || after(root) == Some("d")
+        } else if !vowel(second) && second != 'y' {
+            after(cut(1)).is_some_and(ending)
+        } else {
+            after(root) == Some("ing")
+        };
+    }
     let syllables = chars
         .iter()
         .enumerate()
         .filter(|(at, c)| vowel(**c) && (*at == 0 || !vowel(chars[at - 1])))
         .count();
-    if ["s", "x", "z", "ch", "sh"]
-        .iter()
-        .any(|end| root.ends_with(end))
-        && after(root) == Some("e")
-    {
-        true
-    } else if last == 'e' && second != 'e' {
-        after(&root[..root.len() - 1]).is_some_and(ending)
-    } else if last == 'y' && !vowel(second) {
-        after(root).is_some_and(|rest| rest == "ing")
-            || after(&root[..root.len() - 1]).is_some_and(|rest| rest == "ied" || rest == "ie")
-    } else if !vowel(last) && !"wxy".contains(last) && vowel(second) && !vowel(third) {
+    if !vowel(last) && !"wxy".contains(last) && vowel(second) && !vowel(third) {
         after(root)
             .and_then(|rest| rest.strip_prefix(last))
             .is_some_and(ending)
@@ -12471,16 +12498,16 @@ const PRIVATE_VI: &[&str] = &[
     "thu nhập",
 ];
 
-/// Words that name a secret: a password, a PIN, a card's or an account's
-/// number or code. Folded as [`private_line`] folds them.
+/// Words that name a secret: a password, a login, a card's or an account's
+/// code. Folded as [`private_line`] folds them. "pin" counts apart
+/// ([`secret_line`]: with a digit in the line), as Vietnamese "pin" is a
+/// battery.
 const SECRET_WORDS: &[&str] = &[
     "password",
     "passwords",
     "passcode",
     "passcodes",
     "passphrase",
-    "pin",
-    "pins",
     "cvv",
     "cvc",
     "otp",
@@ -12497,6 +12524,10 @@ const DIGIT_WORDS: &[&str] = &[
     "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "không",
     "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín",
 ];
+/// Vietnamese digit words that are everyday words too (no, one or a, two,
+/// three or dad, five or year): four of them alone in a row are no secret
+/// ("ba năm không một lần", three years not once).
+const EVERYDAY_DIGIT_WORDS: &[&str] = &["không", "một", "hai", "ba", "năm"];
 /// Two-word secrets ("card number"), whole words.
 const SECRET_PHRASES: &[&str] = &[
     "card number",
@@ -12507,55 +12538,41 @@ const SECRET_PHRASES: &[&str] = &[
     "door code",
     "alarm code",
     "safe code",
+    "pin number",
+    "pin code",
     "mật khẩu",
     "mã pin",
+    "số pin",
     "số tài khoản",
     "số thẻ",
 ];
 
 /// Whether `text` holds a secret, wherever it was said: a key or a token
-/// ([`crate::upload_agent::carries_secret`]), a word or phrase of
-/// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too), eight digits
-/// or more (a card's, an account's or a phone's number), or a run of four
-/// digits or more, spaced or dashed or said as words (a PIN or a door
-/// code: "4 4 1 9", "four four one nine"; a year counts too, which only
-/// keeps a private line out). A told line never holds one through
+/// ([`crate::upload_agent::carries_secret`]); a word or phrase of
+/// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too); "pin" or
+/// "pins" in a line with a digit; four digit words in a row ([`DIGIT_WORDS`],
+/// not only [`EVERYDAY_DIGIT_WORDS`]); or a number that is one
+/// ([`secret_number`]). A told line never holds one through
 /// [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
 // ponytail: a word and digit check, not an understanding; a secret said
-// any other way passes. Widen the lists if seen.
+// any other way passes ("the door is 4419", a lone four digits, is not
+// one). Widen the lists if seen.
 fn secret_line(text: &str) -> bool {
-    use unicode_normalization::UnicodeNormalization;
-    if crate::upload_agent::carries_secret(text)
-        || text.chars().filter(char::is_ascii_digit).count() >= 8
-    {
+    if crate::upload_agent::carries_secret(text) || secret_number(text) {
         return true;
-    }
-    // Four digits or more in one run, a space, dash or dot between allowed.
-    let mut run = 0;
-    let mut gap = false;
-    for c in text.chars() {
-        if c.is_ascii_digit() {
-            run += 1;
-            gap = false;
-            if run >= 4 {
-                return true;
-            }
-        } else if matches!(c, ' ' | '-' | '.') && run > 0 && !gap {
-            gap = true;
-        } else {
-            run = 0;
-            gap = false;
-        }
     }
     let folded: String = text.nfc().collect::<String>().to_lowercase();
     let words: Vec<&str> = folded
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
+    let has_digit = text.chars().any(|c| c.is_ascii_digit());
     if words.iter().any(|word| SECRET_WORDS.contains(word))
-        || words
-            .windows(4)
-            .any(|four| four.iter().all(|word| DIGIT_WORDS.contains(word)))
+        || (has_digit && words.iter().any(|word| matches!(*word, "pin" | "pins")))
+        || words.windows(4).any(|four| {
+            four.iter().all(|word| DIGIT_WORDS.contains(word))
+                && !four.iter().all(|word| EVERYDAY_DIGIT_WORDS.contains(word))
+        })
     {
         return true;
     }
@@ -12564,6 +12581,57 @@ fn secret_line(text: &str) -> bool {
         let phrase: String = phrase.nfc().collect();
         joined.contains(&format!(" {phrase} "))
     })
+}
+
+/// Whether `text` holds a number that is a secret ([`secret_line`]). A
+/// number is a run of digit groups joined by single spaces, dashes, dots or
+/// commas. One is a secret when it holds six digits or more ("0912 345
+/// 678", "123456"), or four groups or more of one or two digits ("4 4 1
+/// 9", "12-34-56-78"), or when such numbers hold eight digits or more in
+/// all; never an amount (groups after the first of three digits, or one of
+/// one or two after it, joined by dots or commas: "1.500.000", "1,200",
+/// "12.50", "10.30") or a date ("12-10-2026"). So a reading, a price, a
+/// time, a year or a lone four digits ("1200", "130 80", "4419") is none.
+fn secret_number(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let mut at = 0;
+    let mut digits_in_all = 0;
+    while at < chars.len() {
+        if !chars[at].is_ascii_digit() {
+            at += 1;
+            continue;
+        }
+        let (mut groups, mut joins) = (vec![], vec![]);
+        loop {
+            let start = at;
+            while chars.get(at).is_some_and(char::is_ascii_digit) {
+                at += 1;
+            }
+            groups.push(at - start);
+            match (chars.get(at), chars.get(at + 1)) {
+                (Some(&join @ (' ' | '-' | '.' | ',')), Some(next)) if next.is_ascii_digit() => {
+                    joins.push(join);
+                    at += 1;
+                }
+                _ => break,
+            }
+        }
+        let digits: usize = groups.iter().sum();
+        let amount = !joins.is_empty()
+            && joins.iter().all(|join| matches!(join, '.' | ','))
+            && (((1..=3).contains(&groups[0]) && groups[1..].iter().all(|group| *group == 3))
+                || (groups.len() == 2 && groups[1] <= 2));
+        let date =
+            groups.len() == 3 && groups[0] <= 2 && groups[1] <= 2 && matches!(groups[2], 2 | 4);
+        if amount || date {
+            continue;
+        }
+        if digits >= 6 || (groups.len() >= 4 && groups.iter().all(|group| *group <= 2)) {
+            return true;
+        }
+        digits_in_all += digits;
+    }
+    digits_in_all >= 8
 }
 
 /// Whether `text` names health, medicine or money, as the memory's
@@ -34627,14 +34695,14 @@ mod tests {
         assert_eq!(told(false, true), Some(vec![58]));
     }
 
-    /// [`shares_a_root`]'s floor, word by word and line by line (RL's third
-    /// P2 on #9921 and its Python port's pairs, the pre-review's cases, then
-    /// the builder's own): `(line, asked)`. A small word, a bare prefix,
-    /// -er, a spelling a root never takes, and an accented word's prefix
-    /// never match, either way round; a root's own -ing or -ed form, a
-    /// plural, and a [`ROOT_VERBS`] verb's own form on the line do. The
-    /// last five roots match by spelling only, the documented limit
-    /// ([`inflected`]).
+    /// [`shares_a_root`]'s floor, word by word and line by line: RL's P2s
+    /// on #9921 and its Python port's pairs, both pre-reviews' cases, and
+    /// the builder's own: `(line, asked)`. A small word, a bare prefix, -er,
+    /// a spelling a root never takes, a name written capitalised, and an
+    /// accented word's prefix never match, either way round; a root's own
+    /// -ing, -ed or plural form, and a [`ROOT_VERBS`] verb's own form on the
+    /// line do. Some roots match by spelling only, the documented limit
+    /// ([`inflected`]: "even", "evening").
     #[test]
     fn the_ranked_floor_matches_a_words_own_forms_only() {
         let matches = |line: &str, asked: &str| shares_a_root(&[line, "Okay."], asked).is_some();
@@ -34765,6 +34833,40 @@ mod tests {
             ("Glasgow", "glasses"),
             ("partner", "party"),
             ("where's the needle?", "who needs a lift?"),
+            ("bass", "base"),
+            ("Cass", "case"),
+            ("fuss", "fuse"),
+            ("Ross", "rose"),
+            ("boss", "Bose"),
+            ("Los", "lose"),
+            ("loss", "lose"),
+            ("Carrie", "carry"),
+            ("Rosie", "rosy"),
+            ("Dottie", "dotty"),
+            ("Eddie", "eddy"),
+            ("bootie", "booty"),
+            ("Bonnie", "bonny"),
+            ("Burns", "burned"),
+            ("Waters", "watered"),
+            ("Banks", "banking"),
+            ("Mills", "milled"),
+            ("Fields", "fielding"),
+            ("Gates", "gated"),
+            ("Mars", "marred"),
+            ("burns", "burned"),
+            ("waters", "watered"),
+            ("banks", "banking"),
+            ("Rob", "robbed"),
+            ("Mark", "marked"),
+            ("Sue", "sued"),
+            ("Hope", "hoping"),
+            ("Pat", "patted"),
+            ("Bill", "billed"),
+            ("đan", "đang"),
+            ("đem", "đemed"),
+            ("dye", "dying"),
+            ("see", "seed"),
+            ("fee", "feed"),
         ] {
             assert!(!matches(line, asked), "{line} / {asked}");
             assert!(!matches(asked, line), "{asked} / {line}");
@@ -34838,6 +34940,23 @@ mod tests {
             ("rug", "rugged"),
             ("stock", "stocking"),
             ("cloth", "clothing"),
+            ("glass", "glasses"),
+            ("kiss", "kisses"),
+            ("focus", "focused"),
+            ("virus", "viruses"),
+            ("bonus", "bonuses"),
+            ("guess", "guessed"),
+            ("die", "dying"),
+            ("lie", "lying"),
+            ("die", "died"),
+            ("tie", "tying"),
+            ("box", "boxes"),
+            ("church", "churches"),
+            ("wish", "wishes"),
+            ("buzz", "buzzes"),
+            ("lady", "ladies"),
+            ("dye", "dyeing"),
+            ("see", "seeing"),
         ] {
             assert!(matches(line, asked), "{line} / {asked}");
         }
@@ -34868,7 +34987,7 @@ mod tests {
             (
                 "what are we doing on Boxing Day?",
                 "the box is in the van",
-                true,
+                false,
             ),
             ("where did I put my earrings?", "my ear is sore", false),
             ("where's the needle?", "he needs a lift tomorrow", false),
@@ -34948,6 +35067,14 @@ mod tests {
                 false,
             ),
             ("con chó tên gì?", "cho tôi cái này với", false),
+            ("was I robbed?", "Rob came over for tea", false),
+            ("who marked the exams?", "then Mark came over", false),
+            ("what was I hoping for?", "Hope is coming Friday", false),
+            ("where are the glasses?", "the glass broke", true),
+            ("who kissed me?", "a kiss goodnight", true),
+            ("what did I guess?", "still guessing", true),
+            ("who died?", "they may die", true),
+            ("what about the đan?", "đang đi", false),
         ] {
             assert_eq!(matches(line, asked), told, "{asked} / {line}");
         }
@@ -35018,6 +35145,12 @@ mod tests {
             "four four one nine, the doctor said",
             "mã cửa nhà là gì nhỉ",
             "số của tôi là bốn bốn một chín",
+            "4111 1111 1111 1111",
+            "my pin is 4419",
+            "my pin number is on the card",
+            "call me on 0912 345 678",
+            "0912, 345, 678",
+            "the otp is 123456",
         ] {
             assert!(secret_line(secret), "{secret}");
         }
@@ -35026,6 +35159,20 @@ mod tests {
             "Doctor Brandt wants 3 chapters by the 20th",
             "I take one pill at nine",
             "con chó tên là Mít, năm nay hai tuổi",
+            // The pre-review on #9921: everyday Vietnamese, a battery, and
+            // the amounts, readings and times OWN_PRIVATE is for.
+            "ba năm không một lần đi khám bác sĩ",
+            "hai ba năm không về quê, bệnh của mẹ nặng hơn",
+            "pin điện thoại hết rồi",
+            "rent is 1200 a month",
+            "I paid $12.50 for the pills",
+            "blood pressure 130 80",
+            "the bank opens at 10.30",
+            "50.000 đồng",
+            "1.500.000 đồng",
+            "I paid 1,200,000 dong",
+            "the appointment is on 12-10-2026",
+            "in 2026 we moved",
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
