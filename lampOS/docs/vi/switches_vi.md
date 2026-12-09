@@ -263,3 +263,18 @@ của lượt được chọn mới đi cùng câu trả lời. Khi máy khách 
 lượt đầu tiên được chọn, bản ghi giữ số lần gửi và mốc nhận dạng nếu có, đồng
 thời bỏ các mốc HTTP dễ nhầm lẫn. Muốn đo lúc người nghe thực sự nghe thấy câu
 trả lời, cần đối chiếu với âm thanh ghi trong phòng.
+
+## Công tắc của lamp-control và lamp-cloud mới có dòng trong bảng điều tra
+
+Năm biến mà `lamp-control` và `lamp-cloud` đọc nhưng trước đây chưa có dòng
+riêng trong `docs/switches.md`. Không đơn vị nào trong `deploy/` đặt biến nào
+trong số này, cũng không đặt cờ tương ứng. `lamp-name` chỉ đọc một biến
+`LAMP_`, và biến đó đã có dòng.
+
+| Biến | Mặc định | Tác dụng | Tính là |
+|---|---|---|---|
+| `LAMP_CONTROL_REMOTE` | tắt | `on`: máy tính ở bất kỳ địa chỉ nào cũng được kết nối, không chỉ trong mạng của đèn; không bao giờ tới camera hay micro. Giá trị khác làm `lamp-control` dừng khi khởi động | cài đặt |
+| `LAMP_CONTROL_MICROPHONE` | tắt | `on`: máy tính đã ghép đôi có quyền được nhận `microphone.stream`, sau khi vòng đèn hiện dấu | cài đặt |
+| `LAMP_CONTROL_QUIET` | tắt | `HH:MM-HH:MM`: giờ yên lặng cho máy tính đã ghép đôi trên đèn này, theo giờ địa phương; giá trị sai làm `lamp-control` dừng khi khởi động | cài đặt |
+| `LAMP_CONTROL_LOCAL_AGENT` | không có | Tên một người dùng: mở socket tác tử cục bộ cho riêng người đó, không cần ghép đôi | cài đặt |
+| `LAMP_APP_MONITOR_DAY_S` | một ngày | Số giây từ 60 đến 86400: trình theo dõi tự tắt sau khoảng này; chỉ dùng khi thử trên đèn | cài đặt |
