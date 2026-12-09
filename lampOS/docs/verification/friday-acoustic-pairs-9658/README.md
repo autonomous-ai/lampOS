@@ -149,10 +149,15 @@ Because the voice restarts before every case, each case has its own publisher bo
 It also reports paired differences on clips timed in both arms: off − end, off − pause and end − pause. The ledger must list every frozen attempt exactly as frozen. A case without its segment stays listed as `missing_segment`. Speaker events are not first words; the independent first-word reader reports those separately.
 
 **Recorder contract.** The holder's `record_start` and `record_stop` commands receive `{segment}` = `RUN_DIR/segments/NNN`. By the end of the case, that folder must hold:
-- `bus/voice_turn.jsonl`, `bus/voice_timing.jsonl`, `bus/voice_playout.jsonl` and `bus/voice_exchange.jsonl`, in the recorder's usual envelope with its declaration line;
+- `bus/voice_turn.jsonl`, `bus/voice_timing.jsonl`, `bus/voice_playout.jsonl`, `bus/voice_exchange.jsonl` and `bus/voice_said.jsonl`, in the recorder's usual envelope with its declaration line;
+- `audio1/mic1_audio.jsonl`, the ears' mic1 frames, for the first-word reader;
 - `lamp_minus_mac_ns`, a signed integer measured for that case.
 
 ```sh
 python3.12 -I friday_cases.py RUN_DIR > friday-cases.json
+python3.12 -I friday_words.py RUN_DIR "$LOCAL_VOSK_MODEL" > friday-words.json   # arm64 reader environment
 python3.12 -I test_friday_cases.py
+python3.12 test_friday_words.py
 ```
+
+`friday_words.py` applies the independent first-word reader (`retained_word.anchor`, `collect` and `locate`, unchanged) to each case's segment. It reports, per arm: aligned count, median, p90, count within 2.2 s, whether 30 were reached and the reason codes, plus the paired differences by clip. Use the native arm64 environment described in [c7545147121](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7545147121): results under x86_64 translation are not reproducible.
