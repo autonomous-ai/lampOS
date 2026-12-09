@@ -1903,19 +1903,27 @@ Vietnamese-aware word count is a follow-up before switch-on.
 
 With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set, on in the
 product's lamp-memory unit; read at start, `fused_interleave=on` in the journal), a known person's fused search
-(`LAMP_MEMORY_RECALL_FUSED`, with meaning search on), whose fusion's order
-otherwise stands, is ranked by match count over the whole fused list, and its 2 best lines only
-meaning search found (not in the keyword list; by fused rank) are moved up to
-the 2nd and 4th places, never down (`days::meaning_in`): the 1st stays the best
-keyword line's and the rest keep the match-count order. A line only meaning
+(`LAMP_MEMORY_RECALL_FUSED`, with meaning search on) whose fused list holds a
+line only meaning search found (not in the keyword list) is ranked by match
+count over the whole fused list, and its 2 best such lines (by fused rank) are
+moved up to the 2nd and 4th places, never down (`days::meaning_in`): the 1st
+is the line holding most of the asked words (with none, fusion's order) and
+the rest keep the match-count order. The product's units set
+`LAMP_MEMORY_RECALL_FUSED` and `LAMP_MEMORY_RANK_MATCH_FIRST` (#9771), so this
+is live with this switch's unit line. A line only meaning
 search found holds none of the question's words, so by match count alone it
 went behind every line sharing one, and ten of those filled the answer
 (BOUNDS-AUDIT-1208 item 3); the switch's first rule, the last 3 of each 10
 places, brought such lines into the top 10 but never into the 5 told
 (C-MISSES-1209 R2, 9 Dec). Only a `search` that asks
-`"fused":true` (the voice's recall with words, #9771) is fused, so a turn's hits
-are unchanged. No meaning hits, or the switch off, gives the
-same order as before, byte for byte.
+`"fused":true` is fused: the voice's recall with words (#9771), and a turn's
+hits only with `LAMP_MEMORY_HITS_MEANING` (bounded, `meaning_within_ms`),
+which this switch never re-ranks (the re-rank reads each fused line again,
+outside that bound). A fused list with no line only meaning found (meaning
+search off, failing, finding none above 0, or only lines the keyword search
+found too) keeps fusion's order, a fusion on a name alone included
+(`a_names_only_fusion_keeps_its_order_with_the_interleave_on`). The switch
+off gives the same order as before, byte for byte.
 
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
 `source_ids` and `invalidated`. Its note is a JSON string with `scope`,
