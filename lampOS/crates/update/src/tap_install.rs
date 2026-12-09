@@ -165,8 +165,9 @@ pub struct Engine {
     /// Files root writes for the agent, 0644, checked by [`present`]: its
     /// config, with no key in it.
     pub config: &'static [(&'static str, &'static str)],
-    /// Files written once for the agent when not there, `lampos`'s, 0600:
-    /// what it changes itself as it runs (Claude Code's onboarding mark).
+    /// Files the namespace writes fresh into each run's home (a new tmpfs),
+    /// left writable: what the agent changes itself as it runs (Claude
+    /// Code's onboarding mark); gone when the run ends.
     pub seeds: &'static [(&'static str, &'static str)],
     /// Free space `/var/lib` must hold before an install.
     pub needs_free_kb: u64,
