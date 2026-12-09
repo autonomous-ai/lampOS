@@ -3,7 +3,7 @@
 use super::*;
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct Row {
     play: u64,
     voice: String,
@@ -531,4 +531,44 @@ async fn measure_declared_local_chat() {
             })
         );
     }
+}
+
+/// Unchanged End-only control against a candidate whose every chat request reaches
+/// first content `LAMP_FIRST_GAIN_MS` sooner and which may also offer the bounded
+/// interim schedule in each row. Both arms keep the same End, final words and admission.
+#[tokio::test]
+#[ignore = "requires frozen interim revision and service clocks"]
+async fn first_gain_with_bounded_offers() {
+    let path = std::env::var("LAMP_INTERIM_EDITS_CASES").unwrap();
+    let gain: u64 = std::env::var("LAMP_FIRST_GAIN_MS")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    let rows: Vec<Row> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    futures_util::stream::iter(rows).for_each_concurrent(2, |row| async move {
+        let mut faster = Row { first_ms: row.first_ms.saturating_sub(gain), ..row.clone() };
+        let arm = if faster.events.is_empty() { "end_stage" } else { "interim_edits" };
+        if arm == "end_stage" {
+            faster.events.clear();
+        }
+        let (control, candidate) = if row.order == "ascending" {
+            (run(&row, "end_stage").await, run(&faster, arm).await)
+        } else {
+            let candidate = run(&faster, arm).await;
+            (run(&row, "end_stage").await, candidate)
+        };
+        assert_eq!(control.selected, candidate.selected);
+        assert_eq!(control.spoken, candidate.spoken);
+        println!("VERDICT_PHRASE {}", json!({
+            "play": row.play, "voice": row.voice, "order": row.order,
+            "stage_us": [control.verdict_to_phrase_us.unwrap(), candidate.verdict_to_phrase_us.unwrap()],
+            "packet_ms": [control.audio_after_words, candidate.audio_after_words],
+            "requests": [control.requests, candidate.requests], "spoken": candidate.spoken
+        }));
+    }).await;
 }

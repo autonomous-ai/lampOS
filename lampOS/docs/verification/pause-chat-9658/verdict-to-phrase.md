@@ -19,6 +19,30 @@ A third paired comparison finalized an independent local speech recognizer at 10
 
 The 1,235.9 ms noon measurement uses 26 observed s0 verdicts. The host control already uses End-only preparation on a smaller cohort and substitutes a frozen synthetic reply for live generation. Its stage duration and the field median have different baselines. The host compares private preparations under fixed service clocks. An answer-packet or acoustic result on lamp-dbda still requires a separate measurement.
 
+## Connection reuse with pause-gated offers, Wednesday 15:35 GMT+7
+
+On this host replay the stage is almost entirely the provider's first-content wait after the verdict. Across the eligible replay profiles of one reading, first content minus STT final is **660 / 1,099 ms p50/p90**. Assembling the first phrase from its tokens takes **16 ms p50**. An earlier first phrase alone therefore has almost nothing to remove here. A cut of 300 ms has to come from sending chat earlier or from earlier first content.
+
+`first_gain_with_bounded_offers` runs the unchanged End-only control against a candidate in each of the 84 plays. In the candidate, every chat request reaches first content `LAMP_FIRST_GAIN_MS` sooner, and it may also make the bounded early offers in the row. The 112 ms gain is the median paired first-content saving that connection reuse achieved on 50 silent lamp-dbda pairs. The reuse figure is transferred to the host as a constant. The lamp's paired on-minus-off p90 was +209 ms, so the p90 columns here do not represent the lamp's tail. The pause-gated schedule is `interim_edits.py --quiet 10 --cap 2`: an interim of at least three words must hold for 60 ms, and an offer also needs 100 ms of detector quiet. Resumed voice or changed words withdraw the offer, and a turn can make at most two offers. With default options the schedule still reproduces all 84 committed offer sequences.
+
+Values are milliseconds over the 17 eligible profiles in each group, as the range across the four voice/order groups, by nearest rank.
+
+| Candidate | End-only stage p50 / p90 | Candidate stage p50 / p90 | Paired saving p50 / p90 | Chat requests per 17, control → candidate |
+|---|---:|---:|---:|---:|
+| Connection reuse (112 ms) only | 692.9–741.3 / 1,134.5–1,147.5 | 582.2–633.7 / 1,023.7–1,035.1 | 111.1–112.2 / 113.1–115.2 | 18–19 → 18–19 |
+| Pause-gated offers only | 693.8–742.8 / 1,135.1–1,146.4 | 462.7–488.4 / 1,022.9–1,039.8 | 115.2–121.6 / 800.3–921.3 | 18–19 → 35 |
+| Reuse + pause-gated offers | 693.2–743.1 / 1,135.1–1,147.0 | 354.6–378.1 / 910.4–930.2 | **204.1–220.3** / 909.9–980.5 | 18–19 → 35 |
+| Reuse + pause-gated offers, 100 ms hold | 694.8–741.3 / 1,133.8–1,149.0 | 358.2–377.7 / 910.9–953.5 | 189.4–195.5 / 870.0–981.4 | 18–19 → 35 |
+| Earlier ungated offers, for reference | 695.5–744.2 / 1,136.7–1,147.9 | 457.5–462.7 / 1,021.2–1,042.0 | 130.2–149.7 / 809.8–921.6 | 18–19 → 65–66 |
+
+Every one of the 336 new pairs kept the selected request and the spoken pieces of its control. The archived judgments therefore carry over unchanged: both judges passed 10/17 Daniel and 8/17 Samantha answers in both arms. **The best combination misses 300 ms by 80–96 ms at p50 and nearly doubles chat requests.** The pause gate keeps about 85% of the ungated schedule's p50 saving with about a third of its extra requests. The oracle that offered the known final transcript saved at most 205 ms, so no schedule using this recognizer's interims reaches 300 ms without faster first content.
+
+[Reuse only](clock-replay/reuse112.txt) · [Pause-gated offers only](clock-replay/quiet-offers.txt) · [Combined](clock-replay/reuse112-quiet-offers.txt) · [Combined, 100 ms hold](clock-replay/reuse112-quiet-offers-hold100.txt)
+
+To reproduce, generate the schedule with `interim_edits.py ... --quiet 10 --cap 2` (add `--hold 100` for the last row). Then run the ignored test with `LAMP_INTERIM_EDITS_CASES` and `LAMP_FIRST_GAIN_MS=112` (or `0`), and read the log with `interim_edits_report.py LOG HOLDER QUESTION_PLAYS`. A row with no offers runs the candidate as End-only with the faster first content.
+
+Trên máy thử, giai đoạn này gần như chỉ là thời gian chờ nội dung đầu tiên từ nhà cung cấp (660 ms p50); ghép cụm từ đầu chỉ mất 16 ms. Kết hợp dùng lại kết nối (112 ms đo trên lamp) với yêu cầu sớm chỉ khi người nói đã ngừng 100 ms giảm 204–220 ms ở p50, thiếu 80–96 ms so với mục tiêu 300 ms. Số yêu cầu chat tăng từ 18–19 lên 35 trên 17 lượt. Lời đáp và điểm chấm giữ nguyên trên cả 336 cặp.
+
 ## Reproduce
 
 Generate the ordinary paced case file as described in the [End-only packet comparison](README.md#paced-first-packet-with-end-only-and-the-ordinary-prepared-control). Use the same 44 pinned synthetic recordings and VAD inputs from the [frozen recognizer fixture](https://github.com/autonomous-ai/lampOS/tree/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658), the Vosk 0.3.44 small English model, and the holder's numeric s0 prefix and eligible-question index. The model archive SHA-256 is `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`. Local decoder availability includes its measured processing time. Exact wall times may vary across hosts.
