@@ -34325,7 +34325,7 @@ mod tests {
             // Eyes on, nobody in view: no look.
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            let mut changed = OLDER_RULE.to_vec();
+            let mut changed: Vec<(&str, &str)> = OLDER_RULE.to_vec();
             changed.push((crate::said_to_me::FOLLOW_UPS, follow_ups));
             let mut heeding = product_heeding_with(eyes, &changed);
             heeding.attention.tie_the_second_sign(tied);
