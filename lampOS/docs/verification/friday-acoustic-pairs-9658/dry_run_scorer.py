@@ -132,9 +132,13 @@ def dry_run(pulled, endpoints_path, model=None, words_clips=5):
             words_run.mkdir()
             with endpoints_path.open() as e:
                 _, words_ledger = build(pulled, e, words_run)
+            # Clips the case reader timed (a whole question, answered, no cue):
+            # on a continuous playlist the rest overlap the next play or carry
+            # more than one verdict, which says nothing of the word reader.
+            timed = {r["clip"] for r in cases["rows"] if r.get("last_voiced_to_answer_start_ms") is not None}
             kept, taken = set(), []
             for r in words_ledger:
-                if r.get("played") and r["clip"] not in kept and len(kept) < words_clips:
+                if r.get("played") and r["clip"] in timed and r["clip"] not in kept and len(kept) < words_clips:
                     kept.add(r["clip"])
                     taken.append(r["attempt"])
             for r in words_ledger:
