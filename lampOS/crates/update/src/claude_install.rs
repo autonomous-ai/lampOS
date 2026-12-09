@@ -39,7 +39,8 @@ pub const PREFIX: &str = "/var/lib/lampos-claude/npm";
 pub const WORK: &str = "/var/lib/lampos-claude/work";
 /// Its `CLAUDE_CONFIG_DIR`.
 pub const HOME: &str = "/var/lib/lampos-claude/home";
-/// Its state file there, written once with [`SEED_TEXT`], `lampos`'s.
+/// Its state file there, written fresh with [`SEED_TEXT`] into each run's
+/// home by the namespace, writable, gone when the run ends.
 pub const SEED: &str = "/var/lib/lampos-claude/home/.claude.json";
 /// The onboarding marked done, so a first run asks nothing.
 pub const SEED_TEXT: &str = "{\"hasCompletedOnboarding\":true}\n";

@@ -3401,8 +3401,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`,
      `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`
      and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` in its namespace, and its
-     onboarding marked done in `home/.claude.json` (`lampos`'s, written
-     once). The forwarder's `/v1/deepseek/responses` and
+     onboarding marked done in `home/.claude.json` (written fresh into each
+     run's home by the namespace, writable, gone when the run ends). A
+     Harness task on Codex or Claude Code (lamp-tasks'
+     `LAMP_TASKS_CODEX_DIRECT` / `LAMP_TASKS_CLAUDE_DIRECT` off) starts in
+     lamp-tasks' work folder, which the namespace shows read-only, so it can
+     write only its fresh home and `/tmp`: the tap's agents are meant to run
+     with their direct switch on, where each turn gets its own folder. The forwarder's `/v1/deepseek/responses` and
      `/v1/deepseek/v1/messages` are part 1 of each issue.
    - **Not yet:** the RAM and disk an install takes
      on a lamp, and that an uninstall frees it, are not measured yet. With
