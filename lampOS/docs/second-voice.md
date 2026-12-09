@@ -3843,6 +3843,14 @@ first audio X ms after it was asked, Y ms after the words` or `… said as
 before (why)`, and at the turn's end `request N one hop: R chat round(s) on
 the socket; P piece(s) in the relay's speech, Q as before`.
 
+A prepared first chat can begin before the answer claims the line's socket.
+In that order the ordinary chat handles the request. If the lamp accepts its
+reply, the ordinary voice speaks its pieces as well. When comparing routes,
+record the first chat round and the first answer piece for the same request.
+The switch and a successful listening socket alone cannot identify the route
+that produced the first answer sound. Keep these replies in the assigned arm
+and count the observed route separately.
+
 Tests: `net::one_hop::tests` (the socket's address, the switch, segments
 matched to pieces, a Flux line heard through the socket, a round read as an
 HTTP answer and its pieces from whole segments, a refusal, a segment the
