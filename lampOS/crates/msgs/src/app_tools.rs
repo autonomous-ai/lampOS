@@ -1,4 +1,4 @@
-//! An installed app's tools for the model (#8406, `LAMP_APP_TOOLS`, off).
+//! An installed app's tools for the model (#8406, `LAMP_APP_TOOLS`, on in the product).
 //! lamp-control keeps the tools each running app's manifest names, as
 //! checked (`apps/tools`, the newest kept); the voice offers them to the
 //! model on the second route as functions of their own, and a call the

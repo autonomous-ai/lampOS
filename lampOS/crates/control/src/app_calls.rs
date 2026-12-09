@@ -1,4 +1,4 @@
-//! An installed app's tool calls (#8406, `LAMP_APP_TOOLS`, off;
+//! An installed app's tool calls (#8406, `LAMP_APP_TOOLS`, on in the product;
 //! docs/apps.md, "An app's tools"). The voice publishes the model's call on
 //! `apps/call`; lamp-control sends it to the app's socket as `app.call`
 //! `{call, name, args}`, only for a running app whose newest `apps/tools`
