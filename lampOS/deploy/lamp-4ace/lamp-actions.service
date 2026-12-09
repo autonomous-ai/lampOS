@@ -18,7 +18,7 @@ RuntimeDirectoryPreserve=restart
 # Reminders and timers by voice (#709, #747).
 Environment=LAMP_SCHEDULE_TOOLS=on
 Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
-# #1520 (18 Oct 18:0x on lamp-4ace): a word or two after a light or volume change; lamp-4ace only, off in the product.
+# #1520 (18 Oct 18:0x on lamp-4ace): a word or two after a light or volume change; the product's lamp-actions unit sets it too.
 Environment=LAMP_SHORT_DONE=on
 ExecStart=/opt/lampOS/actions/ae03ebf3c49c97f84a04f42b95f9ac0c5793bd9401437f565a2ee980c02e4643/lamp-actions --dir /run/lampos-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100 --bus-root /run/lampos-bus
 Restart=on-failure

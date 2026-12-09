@@ -7,7 +7,7 @@
 //! says (the page guard, the Python port and this module must all give those answers); [`read_trusted`] is the one place
 //! that touches the file (read only, `O_NOFOLLOW`, a regular file owned by the trusted uid and writable by no one else).
 //! REFUSE-ONLY: the map can hold a goal at the edge of the safe run or not send it; it never widens what the body allows.
-//! Nothing here is wired into the body yet (the switch is `LAMP_BODY_REACH_MAP`, off).
+//! The body reads it with `LAMP_BODY_REACH_MAP` (`crate::body`), on in the product's `lamp-body` and `lamp-control` units.
 
 use std::path::Path;
 

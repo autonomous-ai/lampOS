@@ -1462,8 +1462,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        installer reads four more manifests from its CDN, each with its own
        variable: the Node runtime (`HARNESS_RUNTIME_METADATA_URL`), tmux
        (`HARNESS_TMUX_METADATA_URL`), grid (`HARNESS_GRID_METADATA_URL`) and
-       hn (`HARNESS_TUI_MANIFEST_URL`). Byte-for-byte copies of them and of
-       the installer itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
+       hn (`HARNESS_TUI_MANIFEST_URL`). Copies of them, byte for byte but
+       for a file URL CI moves to the CDN (below), and of the installer
+       itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
        are under `deploy/harness/`, copied on 13 Nov 2026 (the four
        manifests again on 17 Nov 2026, when Harness's CDN had moved the files
        they name from `storage.googleapis.com` to `cdn.autonomous.ai`, #6256
@@ -1519,8 +1520,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `.github/workflows/lampos-harness-pin.yml`): once a day (01:00 UTC,
        or by hand) it reads `product::ORIGIN`, and when its `cli.version` is
        a newer plain version than `product::VERSION` it copies the six
-       files, checks every linux-arm64 file they name against its SHA-256
-       (and size), updates `product.rs` and this section's version and date,
+       files, checks every file they name for a lamp (the CLI manifest's
+       files and each manifest's linux-arm64 build) against its SHA-256
+       (and size), and puts each of those files on `cdn.autonomous.ai` in
+       the copy: a lamp downloads them from the host the copy names, and
+       some lamps cannot reach `storage.googleapis.com` (#9974). A URL
+       Harness named elsewhere is rewritten to the CDN's copy of the same
+       path, which must have the same SHA-256 (and size); a file with no
+       such copy fails the run. It then updates `product.rs` and this
+       section's version and date,
        runs `cargo test -p lamp-update --lib harness_install`, and installs
        that pin in an ARM64 container from the copies on `127.0.0.1`
        (`harness version` says the new version, `harness --help` runs). It
@@ -1701,7 +1709,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    being on (the product owner's decision, 10 Nov, under the lead's
    schedule below, V2 15:44 on #5978: it installs in the first round
    reached but for the setup walk, gives way while someone speaks and
-   stops if the privacy reading is lost), and off on any other lamp; no product unit sets it). Hermes (NousResearch
+   stops if the privacy reading is lost), and off on any other lamp; `lamp-update.service` does not set it, the product's `lamp-cloud.service` and `lamp-tasks.service` set it `on`). Hermes (NousResearch
    hermes-agent) is a coding agent Harness already knows as an engine.
    Harness finds an engine only by `command -v` in its user's login shell,
    so a `hermes` on `lampos`'s login `PATH` is all it needs: the wrapper
@@ -2698,7 +2706,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    **OpenClaw on the lamp** (#6226; `LAMP_OPENCLAW_ON_LAMP` in
    `lamp-update.service`'s environment, read as `LAMP_HERMES_ON_LAMP` is:
    set, on only when `on` exactly; unset, on on a lamp installed as the
-   product, off on any other lamp; no product unit sets it). OpenClaw is
+   product, off on any other lamp; `lamp-update.service` does not set it,
+   the product's `lamp-cloud.service` and `lamp-tasks.service` set it `on`). OpenClaw is
    the lamp's second engine under Harness (no memory floor: the owner,
    #6226, every lamp has 6 GB; Harness's engine id `openclaw`; #6226 made
    it the default, #6498, the lead's decision, made Hermes the default

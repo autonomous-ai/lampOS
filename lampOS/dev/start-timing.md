@@ -46,6 +46,27 @@ the network has Connect SDK on, which is by design.
 
 ## Results
 
+### 9 December 2026, kit 0.1.58, a second team lamp: 8.7 s on a clean computer
+
+The same steps on another lamp of ours, on the same network, awake (`voice/mute` said `muted: false`;
+`lm doctor`: all good, 111 topics and 24 services). Its owner turned **Connect SDK** on in the app
+before the run and off after; neither is timed. The lamp's build was not read (no ssh, and neither
+`lm doctor` nor `lm` prints it), so this does not say whether it was a test build. Kit 0.1.58, the
+start script's pin on `lamp-voice` at the time. One `ubuntu:24.04` container, clean as above, run
+twice; the lamp named on the command line.
+
+| run | found | nodded |
+|---|---|---|
+| first, clean | 5.6 s | 8.7 s |
+| again, warm | 0.9 s | 4.1 s |
+
+The goal is 120 s: it holds on both lamps, by more than ten times. One container and one run each,
+not three: a second lamp, not a second set of runs.
+
+The figures are read from the run's own stamped output, kept in
+[tutorials/evidence/start-timing-second-lamp-20261209.txt](tutorials/evidence/start-timing-second-lamp-20261209.txt)
+(the lamp's name and address replaced).
+
 ### 8 December 2026, kit 0.1.56, our own lamp awake: 12 s on one lamp
 
 - **Clean:** a new `ubuntu:24.04` container each time (not a VM), with a new empty home: no uv, no
@@ -68,7 +89,7 @@ Three containers, each with the command run twice.
 
 The goal is 120 s. Connect SDK was turned on before the first run and off after; neither is timed.
 "Nodded" is the lamp's own report of the gesture; no one timed the motion by eye. One lamp, one
-network and one computer: a second lamp is still to be run.
+network and one computer; a second lamp is above.
 
 ### 7 December 2026, kit 0.1.53, our own lamp: found in time, no nod
 

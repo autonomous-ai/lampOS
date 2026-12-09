@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+import copy
 import hashlib
 import importlib.util
 import json
@@ -154,6 +155,33 @@ class CliTests(unittest.TestCase):
         self.publish()
         self.assertNotEqual(self.fake.canonical(), previous)
         self.assertIn(previous, [asset["data"] for asset in self.fake.release_map[P.HEAD]["assets"].values()])
+
+    def test_real_verified_newer_head_supersedes_without_remote_writes(self):
+        previous = self.signed_head({"sequence": 11})
+        self.install_head(previous)
+        before = copy.deepcopy((self.fake.release_map, self.fake.refs))
+        original = P.tree_info(self.artifact)
+        receipt = self.publish()
+        self.assertEqual(receipt["skipped"], "superseded")
+        self.assertEqual((receipt["sequence"], receipt["channel_sequence"]), (10, 11))
+        self.assertNotIn("published", receipt)
+        self.assertEqual((self.fake.release_map, self.fake.refs), before)
+        self.assertEqual(self.fake.head_mutations, [])
+        self.assertEqual(P.tree_info(self.artifact), original)
+        checks = [code for command, code, _ in self.fake.updater_results if command == "check"]
+        self.assertEqual(checks, [0, 0])
+        for call in self.fake.calls:
+            if call[0] == "gh":
+                self.assertEqual(call[1], "api", call)
+                if "--method" in call:
+                    self.assertEqual(call[call.index("--method") + 1], "GET", call)
+
+    def test_real_unverified_newer_head_cannot_hide_behind_supersession(self):
+        envelope = json.loads(self.signed_head({"sequence": 11}))
+        signature = bytearray(base64.b64decode(envelope["signature"]))
+        signature[0] ^= 1
+        envelope["signature"] = base64.b64encode(signature).decode()
+        self.refused_head(json.dumps(envelope).encode(), "the signature does not match the manifest")
 
     def test_real_bad_signature_refuses_before_immutable_upload(self):
         envelope = json.loads(self.signed_head())

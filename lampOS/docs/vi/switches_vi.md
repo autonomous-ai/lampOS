@@ -176,6 +176,33 @@ Tắt thì ghi chú, công cụ và việc từ chối như trước.
 Người dùng nhận thấy: ngay sau một câu trả lời, đèn có thể im lặng bỏ qua lời
 không nói với nó; mọi thứ khác như trước.
 
+## Câu tiếp lời chen vào lời đèn cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối
+(`SIMPLE_GOING_ON`) nay có thể bị từ chối cả khi nó bắt đầu lúc đèn đang trả
+lời (`began_over`): nó được báo `CUT_IN_GOING_ON_NOTE` thay cho ghi chú hội
+thoại. Ghi chú này nói rằng câu bảo đèn dừng, chờ, nói lại, hoặc đáp lại hay
+hỏi về điều đèn đang nói là dành cho đèn, và ghi chú chen lời
+(`LAMP_CUT_IN_TOLD`) chỉ áp dụng cho câu nói với đèn. Câu bị từ chối thì đèn
+im lặng và không gia hạn gì: lời của đèn kết thúc ở chỗ câu đó cắt ngang.
+Bộ máy coi ghi chú này như `CONVERSATION_ALONE` ở mọi cổng xem một câu có thể
+là chuyện của người khác (`worker::may_be_peoples_talk`): giữ lời vòng đầu,
+"not for me" bằng lời, các đường tắt của ứng dụng và cục bộ, công cụ ứng dụng,
+và việc cắt bớt gần cuối ngày. Câu
+nhờ đèn làm việc của nó vẫn được nói với đèn; mọi câu khác như khi chỉ bật
+`LAMP_GOING_ON_MAY_DECLINE`. Tắt thì như hiện nay.
+
+Lý do: người trong phòng nói chuyện với nhau đè lên câu trả lời của đèn, cắt
+nó, được trả lời, và câu trả lời gia hạn cửa sổ 20 s cho câu tiếp theo (30
+khoảnh khắc chuỗi cửa sổ trong 2,792 giờ cảnh, 23 lần đèn nói đè lên người,
+B-9820 cặp 5-9, 9/12).
+
+Người dùng nhận thấy: người nói chuyện đè lên câu trả lời của đèn thì đèn
+dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
+đáp.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
@@ -190,6 +217,26 @@ cứu ở 59% câu hỏi dưới 15 ngày và 41% trên 15 ngày; các lần tr�
 do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ ngày.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
+
+Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
+`--look-at-name on`. Khi bật, một lần nghe tên (`name/heard`) được giữ lại,
+chưa quay, cho tới khi giọng báo đã mở một dòng cho nó (`voice/state` `listening` hoặc
+`thinking`, có sẵn cũng tính; `speaking` không tính, vì đèn không nhận lời gọi khi giọng đang nói) trong vòng 6500 ms
+(`name_in::LINE_WITHIN_MS`): khi đó đèn nhận lời gọi như trước, journal ghi một dòng
+"a name hearing taken as a call N ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)",
+N là thời gian đã giữ (độ trễ quay người mà A/B đo). Không có dòng
+trong thời gian đó thì đèn không cử động, journal ghi một dòng "a name hearing
+with no line within 6500 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
+muộn hơn cũng không làm đèn quay. Một lần nghe tên nữa trong lúc đang giữ không kéo dài thời gian chờ. Tắt thì giống hệt trước. Lý do: 909 trong
+13.834 lần thức trong journal đã lưu không có lời nào theo sau, đèn quay về
+phía không ai. Cửa sổ 6500 ms vì sau một tiếng gọi trống giọng chờ câu hỏi tới
+`NAME_CARRIES_FOR` (2,5 s, ban đêm 5 s): trên Finn 8/12, ba lời gọi "Lamp, ... câu hỏi" được nghe
+3,3, 4,6 và 5,9 s sau tiếng gọi và đã bị bỏ khi cửa sổ còn 1000 ms. Lời gọi có dòng mở ngay vẫn quay
+nhanh như trước; "Lamp, ... câu hỏi" quay khi câu hỏi bắt đầu, như người quay về phía ai nói tiếp với mình.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md).
 
 ## Bộ nhớ hằng đêm
 

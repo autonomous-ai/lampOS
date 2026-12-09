@@ -1486,9 +1486,10 @@ mod tests {
     }
 
     /// Four hours of virtual time through the real DSP render path. Slow in a
-    /// debug build: run with `--release -- --ignored`.
+    /// debug build, so only a release build runs it (CI's ARM64 archive is
+    /// one: 24 s on 9 Dec); in debug, `--ignored`.
     #[test]
-    #[ignore = "four virtual hours; run in release"]
+    #[cfg_attr(debug_assertions, ignore = "four virtual hours; run in release")]
     fn four_virtual_hours_capture_clocked() {
         for skew in [98.0, -66.0] {
             let mut state = ReferenceAssembly::capture_clocked();

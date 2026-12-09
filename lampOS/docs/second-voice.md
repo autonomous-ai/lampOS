@@ -1770,8 +1770,8 @@ order is kept. A written turn is the same from the chat on.
     request A at its start` (or `end`) `, are taken out of what the model
     is sent`. Its own words anywhere else, at both ends, or one alone
     ("so", "no"), leave the line as heard. The heard line is still told as
-    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, off in
-    the product until the memory corpus gain, #8570, beside #7569 and #8478; inert
+    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, on in
+    the product since the memory stack's switch-on, #9390; #8570, beside #7569 and #8478; inert
     without `LAMP_SAID_AS_HEARD=on`, whose coordinator alone sends
     `heard_of_cut`), a line whose `Start` says it cut that very
     answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from
@@ -4826,7 +4826,7 @@ after a take-over, but now for every turn:
   on 13333, 13417 and 13495, "Hold on, hey Lamp, make the light a little
   warmer." answered in three words with `calls=none`): the phrase runs
   read only what was done or promised, and `LAMP_ACTION_CLAIM_WORDED` is
-  off in the product. With this switch a reply whose first sentence past
+  on in the product's `lamp-voice.service`. With this switch a reply whose first sentence past
   lead words opens with a verb acting on the light in "-ing"
   (`action_claim::LIGHT_VERBS`: warm, cool, dim, brighten, switch, turn,
   change, make, set, each held by a test to the light functions' text; not
@@ -6567,6 +6567,40 @@ after a take-over, but now for every turn:
         switch) and the engine's (`a_going_on_line_declined_says_nothing`,
         `a_calls_decline_is_answered`,
         `without_the_switch_a_decline_is_taken_as_today`).
+    - **A going-on line begun over the lamp's answer may be declined too,
+      with `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`** (off unless set; only
+      with `LAMP_GOING_ON_MAY_DECLINE`; not in the product unit; #9697, the
+      voice lane's 20 s window chain): the line that switch lets the model
+      decline keeps no exemption for having begun over the lamp's answer
+      (`Heeding::began_over`). It is told `CUT_IN_GOING_ON_NOTE` in the
+      place of the conversation's note: a stop, a wait, a repeat, or a reply
+      to or question about what the lamp was saying is for it, and the
+      cut-in note (`LAMP_CUT_IN_TOLD`) told beside it holds only for a line
+      said to it. Declined, it says nothing and renews nothing: the lamp's
+      words end where the line cut them (`words_cut_now`), so the talk's
+      next line more than 20 s after the cut is held. The engine reads the
+      note as `CONVERSATION_ALONE` at every gate that treats a line as maybe
+      people's talk (`worker::may_be_peoples_talk`): round one's words held
+      for the decline (`LAMP_DECLINE_SILENT`), "not for me" in words taken
+      as the decline (`LAMP_NOT_FOR_ME_WORDS`), no app trigger, app start or
+      local fast path taken on it, no app tools offered, and shed near the
+      day's end when surely someone else's. A line asking for the
+      lamp's own work, and every line that is not `SIMPLE_GOING_ON` (a call
+      over the answer included), is as with `LAMP_GOING_ON_MAY_DECLINE`
+      alone.
+      - Why: in Seventh's census of B-9820 pairs 5-9 (#9784), 30 moments in
+        2.792 scene-h were the 20 s window chaining on room talk, 23 of them
+        the lamp speaking over a person. Under `SIMPLE_CALL`, talk going on
+        over the lamp's answer cuts it, and was said to the lamp under
+        `LAMP_GOING_ON_MAY_DECLINE` too, so its answer renewed the window.
+      - The journal says, at the start, `a line let out only as begun within
+        20 s of the lamp's words may be declined even when it began over the
+        lamp's answer; ... (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)`.
+      - Tests: the worker's `going_on_may_decline`
+        (`room_talk_over_the_lamps_answer_may_be_declined_and_the_chain_ends`,
+        `a_chain_of_going_on_lines_each_may_be_declined_with_the_cut_in_switch`,
+        `the_cut_in_switch_keeps_own_work_and_calls_said_to_the_lamp`,
+        `the_cut_in_switch_is_nothing_without_the_going_on_switch`).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A
@@ -9582,6 +9616,73 @@ model proposed per kind. `LAMP_MEMORY_NIGHTLY_PATTERNS` and
 `LAMP_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
 only: never the character, a key, a URL or what the model said.
 
+**A past day, on a scratch copy of a memory.** `lamp-voice probe-tools
+PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day
+YYYY-MM-DD] [--chapters --week MONDAY]` (at least `--day` or the week)
+runs the voice's own night (`nightly::Night`: its prepare, prompt, relay
+call, apply and bounds) against the lamp-memory already listening on
+`--socket`, for a known person's past day. Its `nightly_apply` and
+`weekly_apply` write into the memory at `--socket`, so that must be a
+scratch lamp-memory started on a staged copy of a store, never the lamp's
+live memory (`LAMP_MEMORY_SOCKET`): it applies nights that have already
+passed, so on the live memory what it keeps would land in a real person's
+memory, dated as now, beside what the lamp's own nights kept. For that
+day, their day is noted and the night's clock set to the next day's 03:30
+local (the lamp's zone), quiet with the slide open, so the pass runs as it
+would have that night, past the voice's three days back. With `--chapters
+--week MONDAY` it then makes that week's chapter as on the first night
+after it (that Monday 03:30 a week on), from the nightly items already
+kept; run the week's days first. One line a look: Days' accepted and
+dropped counts per kind and reasons, or the chapter kept or not, with the
+job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
+the day. Days keeps its own clock, so it still refuses a day after today
+or a week not yet over, and what it keeps is dated as now. Without these
+options the probe runs the made-up day as above. A kit on the lamp,
+against a scratch memory:
+
+```
+lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
+  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
+  --day 2026-11-25 --chapters --week 2026-11-23
+```
+
+**The observation pass over a past day.** `lamp-voice probe-tools
+PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day
+YYYY-MM-DD` runs the voice's per-conversation observation pass
+(`LAMP_MEMORY_OBSERVE`, memory.md "Kept without being asked") over a known
+person's exchanges of that local day, against the lamp-memory already
+listening on `--socket`. It reads the person's exchanges (`exchanges_after`,
+their scope only: the room is never read or observed), and cuts them into
+conversations by the writer's own rule: one ends after
+`remember::CONVERSATION_IDLE` (45 s) without an exchange, or at
+`SOURCE_IDS` (64). Each is ended in the memory (`conversation_end`, named
+`probe-observe-<day>-c<n>`, `submit` false) and its frozen job is run
+through `remember::observe_job`, the one function the voice's observation
+thread runs too: the job input, the model through
+`second_provider::worker::memory_observer` (the route's own relay or
+DeepSeek), `observations_for_memory`, the voice's checks, and
+`tidy_apply`. The pass's clock is the conversation's last exchange. It
+reads the switches the voice reads (`LAMP_MEMORY_EVENTS`,
+`LAMP_MEMORY_PERSONAL_NEEDS_FACE`, `LAMP_MEMORY_REPLACES`,
+`LAMP_MEMORY_KEEP_HEARD`); with `LAMP_MEMORY_OBSERVE` or `LAMP_MEMORY_DAYS`
+not `on` it prints `observe off` and does nothing. What only the live
+voice has is not given: the running note, the kept things a session was
+shown (so nothing is retired), and the exchanges seen spoken by the person
+(so a name of theirs is not kept). One line a conversation, counts only:
+`observe day=2026-11-25 conv=1 lines=3 made=2 kept=1`, or `made=0 kept=0
+job=none` when the memory gave no job (already passed under that name,
+forgotten, or refused). The memory keeps its own clock, so what it keeps is
+dated as now. What it keeps is written into the memory on `--socket`, so
+a kit points it at a scratch lamp-memory, never at a person's real one. A
+kit on the lamp, against a scratch memory:
+
+```
+LAMP_MEMORY_DAYS=on LAMP_MEMORY_OBSERVE=on \
+lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe \
+  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
+  --day 2026-11-25
+```
+
 ### Which function each follow-up line calls (`probe-tools`)
 
 `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20, 3 by
@@ -10067,7 +10168,7 @@ Not shown on the host: the real second worker behind the switch (the
 tests' second route is a peer). On a lamp: a switch mid-line and Gemini's
 return, and the latency targets, which lamp-52e6 did not meet (above).
 
-## An installed app's tools (#8406, `LAMP_APP_TOOLS`, off)
+## An installed app's tools (#8406, `LAMP_APP_TOOLS`, on in the product)
 
 The voice's side of #8406's design (`docs/app-tools.md`), on the second route only
 (its functions are declared at each request; Live's are fixed when its

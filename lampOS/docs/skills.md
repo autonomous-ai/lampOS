@@ -9568,8 +9568,8 @@ it is read by `lamp-voice` (passed to the provider and second routes),
 it in those four units alone (#6686, the install census test
 `the_product_takes_a_skills_keys_in_the_app`), so a drop-in setting it
 off on each of the four turns it off. An uploaded file's names reach its
-`skill.toml` only as an agent skill (`LAMP_UPLOAD_TO_AGENT`, still off);
-until then the switch serves a Store or pushed skill whose `do.task`
+`skill.toml` only as an agent skill (`LAMP_UPLOAD_TO_AGENT`, on in the
+product units); otherwise the switch serves a Store or pushed skill whose `do.task`
 names its `secrets`. `lamp-skills` takes a `secrets` list either way, so a
 skill kept with it on still loads with it off. Off, a file that names a
 key or token's variable (the same `names_in`) is refused at the upload in
@@ -9751,7 +9751,7 @@ function with no trigger), and `lamp-cloud`'s
 `make_skill::tests::a_written_skill_is_handed_to_the_voice_as_written` and
 `written_fields_are_held_as_lamp_voice_holds_them`.
 
-#### A start said to the lamp (`LAMP_MADE_SKILL_SAID=on`, off)
+#### A start said to the lamp (`LAMP_MADE_SKILL_SAID=on`, on in the product)
 
 Off unless `LAMP_MADE_SKILL_SAID=on`; on in the product, in lamp-voice and
 lamp-skills' manage helper (#6526, the first builder's design). A skill made here, by voice or in the app
@@ -9896,7 +9896,7 @@ and lamp-skills'
 it loads as a function with no trigger, its light and voice alone, its
 description beginning with the `when` line).
 
-#### A start by the person's own words (`LAMP_MADE_SKILL_ASKS=on`, off)
+#### A start by the person's own words (`LAMP_MADE_SKILL_ASKS=on`, on in the product)
 
 Off unless `LAMP_MADE_SKILL_ASKS=on`; on in the product, in lamp-voice,
 lamp-skills, its manage helper, lamp-cloud, lamp-control and lamp-tasks (#7233; lamp-tasks for the agent's pack check, #7245;
@@ -10288,7 +10288,7 @@ The app's make has no judge and is never refused by it. In another language
 the check is skipped and journaled. `lamp-voice` passes the exact `on` to its
 `provider` and `second` workers. Off, every make is byte for byte as before.
 
-#### Nothing asked (`LAMP_MAKE_NO_ASKS=on`, off)
+#### Nothing asked (`LAMP_MAKE_NO_ASKS=on`, on in the product)
 
 Off unless `LAMP_MAKE_NO_ASKS=on`; on in the product's `lamp-voice` since
 #7783's switch-on (the first builder's ruling on #7819, 19 Nov 01:26). The
@@ -10490,7 +10490,7 @@ reset still ask. On (`crate::make_no_asks`):
 `lamp-voice` passes the exact `on` to its `provider` and `second` workers.
 Off, every make and remove is byte for byte as before.
 
-#### What a skill on the lamp already does, turned on (`LAMP_MAKE_CORE_OFFER=on`, off)
+#### What a skill on the lamp already does, turned on (`LAMP_MAKE_CORE_OFFER=on`, on in the product)
 
 Off unless `LAMP_MAKE_CORE_OFFER=on`; on in the product's `lamp-voice`
 (the make flow's switch-on, the first builder's DEFAULT-ON, 19 Nov 21:42 on #7814; #7747: on

@@ -1,5 +1,5 @@
 //! An installed app's spoken triggers, on the voice's side (#7415 piece 6,
-//! `LAMP_APP_TRIGGERS`, off). The apps running now list their manifests'
+//! `LAMP_APP_TRIGGERS`, on in the product). The apps running now list their manifests'
 //! triggers on `apps/triggers` (lamp-control); a final line that says one is
 //! told to lamp-control on `apps/trigger`, and if the app takes it
 //! (`apps/took`) within [`HOLD`] the voice ends that request in code and
