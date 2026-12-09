@@ -44,8 +44,6 @@ INPUTS = (
             "friday-order.json",
             "verify_play_inputs.py",
             "test_verify_play_inputs.py",
-            "whole_answer.py",
-            "test_whole_answer.py",
             "make-block-receipt.py",
             "paired-blocks.mjs",
             "paired.mjs",
@@ -53,6 +51,12 @@ INPUTS = (
             "paired-blocks.test.mjs",
             "fixture.json",
         ),
+    ),
+    (
+        "84604f64213af47cbfc469c2294cc11f6affe7c5",
+        f"{DOCS}/friday-acoustic-pairs-9658",
+        "pairs",
+        ("whole_answer.py", "test_whole_answer.py", "arm_settings.py", "test_arm_settings.py"),
     ),
 )
 
