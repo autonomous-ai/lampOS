@@ -211,9 +211,13 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     fn socket() -> std::path::PathBuf {
+        // A counter too: macOS's clock is in microseconds, and tests run in
+        // parallel can ask in the same one.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "eyes-tap-{}-{}",
+            "eyes-tap-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -315,6 +319,11 @@ mod tests {
         let path = socket();
         let mut tap = Tap::bind_allowing(&path, Box::new(|_| true)).unwrap();
         let mut reader = UnixStream::connect(&path).unwrap();
+        // Set before the end: macOS refuses SO_RCVTIMEO (EINVAL) on a socket
+        // whose peer has already shut it down.
+        reader
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         reader.write_all(b"1280x720\n").unwrap();
         tap.accept().unwrap();
         // 4 MB frames: the socket takes none whole, so the writer is stuck
@@ -328,9 +337,6 @@ mod tests {
         assert_eq!(tap.size(), None);
         // Read what is left: it ends (EOF or reset), and never holds a whole
         // frame after the end.
-        reader
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
         let mut total = 0usize;
         let mut buffer = vec![0u8; 65_536];
         loop {
