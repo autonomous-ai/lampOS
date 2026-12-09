@@ -41,6 +41,7 @@ def projection(events, holder):
     for profile in (
         "field",
         "http-tail119",
+        "http-tail112",
         "half-synthesis",
         "half-synthesis-http119",
         "synthesis-minus150",
@@ -98,8 +99,13 @@ if __name__ == "__main__":
     emit = parser.add_mutually_exclusive_group()
     emit.add_argument("--emit-combined", metavar="PINNED_CADENCE", type=Path)
     emit.add_argument("--emit-synthesis-minus150", metavar="PINNED_CADENCE", type=Path)
+    emit.add_argument("--emit-http-tail112", metavar="PINNED_CADENCE", type=Path)
     args = parser.parse_args()
-    if args.emit_combined:
+    if args.emit_http_tail112:
+        for row in inputs(args.emit_http_tail112, args.holder, "field"):
+            row["first_ms"] = max(0, row["first_ms"] - 112)
+            print(json.dumps(row, separators=(",", ":")))
+    elif args.emit_combined:
         for row in inputs(args.emit_combined, args.holder, "half-synthesis"):
             row["first_ms"] = max(0, row["first_ms"] - 119)
             print(json.dumps(row, separators=(",", ":")))

@@ -200,3 +200,31 @@ The silent speech probe's advancement threshold is a 150 ms paired median improv
 | Samantha, descending | 2,333 / 4,087 | 6/17 | 3/17 |
 
 At that size of improvement, the projected median remains 130–170 ms above the 2,200 ms goal. A provider result could distribute its saving differently across questions. The simulation provides no new acoustic or voice-quality observation. To reproduce the input, run `event_forecast.py S0_EVENTS HOLDER --emit-synthesis-minus150 PINNED_CADENCE` and use the output as `LAMP_END_PACKET_CASES` in the paired engine test above. The retained test rows are in `clock-replay/synthesis-minus150.txt`.
+
+### Transfer of the measured chat gain onto the s0 replay
+
+The silent lamp-dbda comparison qualified 50 pairs. Enabling the HTTP tail
+reused 48 response sockets against 3 with it unset. The paired median to first
+content improved by 112 ms. The arm p90 improved from 1,231 to 1,123 ms,
+while p90 of the paired on-minus-off differences was +209 ms. The off arm
+always ran first. Both halves had equal prompt-cache counts and a positive
+median saving. [Holder receipt](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7539150565)
+
+For the transfer model subtract 112 ms from each field first-content wait,
+bounded at zero, while preserving the per-piece stream cadence and synthesis
+wait. Generate the 84 engine inputs with the same three pinned inputs via
+`event_forecast.py S0_EVENTS HOLDER --emit-http-tail112 PINNED_CADENCE`.
+The paired production-engine test reproduced the same request counts and
+spoken sequences on all 84 rows. The 17 eligible cue-free questions per
+group project as follows with End-only preparation.
+
+| Voice | Order | p50 ms | p90 ms | Within 2,200 ms | Both grades pass and within 2,200 ms |
+|---|---|---:|---:|---:|---:|
+| Daniel | ascending | 2,408.368 | 4,127.932 | 4 | 2 |
+| Daniel | descending | 2,407.368 | 4,122.932 | 4 | 2 |
+| Samantha | ascending | 2,367.175 | 4,121.932 | 5 | 3 |
+| Samantha | descending | 2,367.175 | 4,124.932 | 5 | 3 |
+
+These projections end at an attributable speaker event. They assume the
+observed relay median transfers uniformly to ordinary spoken questions.
+Actual paired tails and room timing still need the room comparison.
