@@ -20,10 +20,10 @@
 //!
 //! Only clear words are dated, matched whole and without case:
 //! - English: today, tonight, tomorrow, the day after tomorrow, yesterday,
-//!   the day before yesterday; "this", "next" or "on" before a weekday;
-//!   this weekend; next week. With `LAMP_TOLD_DATES` on ([`Rules::Told`]),
-//!   a keep's and a told line's alike: also a week tomorrow, a week today,
-//!   "last" before a weekday, "in N days" and "N days ago", N 1 to 60 in
+//!   the day before yesterday, a week tomorrow, a week today; "this",
+//!   "next" or "on" before a weekday; this weekend; next week. With
+//!   `LAMP_TOLD_DATES` on ([`Rules::Told`]), a keep's and a told line's
+//!   alike: also "last" before a weekday, "in N days" and "N days ago", N 1 to 60 in
 //!   digits or one to ten in words.
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
@@ -142,8 +142,8 @@ pub fn undated(text: &str) -> Cow<'_, str> {
 /// (`LAMP_MEMORY_EVENTS`) read a keep exactly as before ([`rules`]).
 #[derive(Clone, Copy, PartialEq)]
 pub enum Rules {
-    /// #9377's: "next W" 8 to 14 days on; no "last W", "a week
-    /// tomorrow/today", "in N days" or "N days ago".
+    /// #9377's: "next W" 8 to 14 days on; no "last W", "in N days" or "N
+    /// days ago".
     Keep,
     /// The keep's, with "next W" 7 to 13 days on and those words dated.
     Told,
@@ -290,9 +290,10 @@ fn read(
             // Before "yesterday", by either rules: two days back, never one.
             ("the", Some("day"), Some("before"), Some("yesterday")) => (at + 3, ahead(-2), false),
             ("day", Some("before"), Some("yesterday"), _) => (at + 2, ahead(-2), false),
-            // British "a week tomorrow", "a week today": 8 and 7 days on.
-            ("a", Some("week"), Some("tomorrow"), _) if told => (at + 2, ahead(8), false),
-            ("a", Some("week"), Some("today"), _) if told => (at + 2, ahead(7), false),
+            // British "a week tomorrow", "a week today": 8 and 7 days on, by
+            // either rules, before "tomorrow" and "today" alone.
+            ("a", Some("week"), Some("tomorrow"), _) => (at + 2, ahead(8), false),
+            ("a", Some("week"), Some("today"), _) => (at + 2, ahead(7), false),
             ("tomorrow", ..) => (at, ahead(1), false),
             ("today" | "tonight", ..) => (at, ahead(0), false),
             ("yesterday", ..) => (at, ahead(-1), false),
@@ -637,10 +638,11 @@ mod tests {
     }
 
     /// With `LAMP_TOLD_DATES` off a keep is dated exactly as #9377 dated
-    /// it: "next W" said on a W stays 14 days on, and the newer words stay
-    /// as said ("a week tomorrow" keeps its old "tomorrow" date). "The day
-    /// before yesterday" is two days back by either rules. On, a keep reads
-    /// "next W" as a told line does.
+    /// it: "next W" said on a W stays 14 days on, and "last W", "in N days"
+    /// and "N days ago" stay as said. "The day before yesterday" and "a
+    /// week tomorrow" are dated by either rules (they were dated as
+    /// "yesterday" and "tomorrow"). On, a keep reads "next W" as a told
+    /// line does.
     #[test]
     fn with_the_told_switch_off_a_keep_keeps_the_9377_rules() {
         let zone = zone();
@@ -705,14 +707,15 @@ mod tests {
                 Some(&zone),
                 Rules::Keep
             ),
-            "Eye test a week tomorrow (Thu 3 Dec)"
+            "Eye test a week tomorrow (Thu 10 Dec)"
         );
     }
 
     /// A keep's "the day before yesterday", with or without "the", is two
-    /// days back by either rules, never "yesterday"'s one day.
+    /// days back, and "a week tomorrow" / "a week today" 8 and 7 days on,
+    /// by either rules: never "yesterday"'s, "tomorrow"'s or "today"'s day.
     #[test]
-    fn a_keep_dates_the_day_before_yesterday_two_days_back() {
+    fn a_keep_dates_day_before_yesterday_and_a_week_tomorrow_by_either_rules() {
         let zone = zone();
         for rules in [Rules::Keep, Rules::Told] {
             for (said, kept) in [
@@ -724,6 +727,11 @@ mod tests {
                     "Paid the rent day before yesterday.",
                     "Paid the rent day before yesterday (Mon 30 Nov).",
                 ),
+                (
+                    "Eye test a week tomorrow",
+                    "Eye test a week tomorrow (Thu 10 Dec)",
+                ),
+                ("Review a week today", "Review a week today (Wed 9 Dec)"),
             ] {
                 assert_eq!(keep_text(said, true, now(), Some(&zone), rules), kept);
             }
