@@ -317,3 +317,76 @@ async fn a_going_on_line_cut_before_its_words_is_answered_once_on_and_off() {
         );
     }
 }
+
+/// The line going on, stopped (`stop_through`: no owner, a hand stop, the
+/// mute) while its chat still runs and before any words: its one verdict
+/// `Answered`, with the switch exactly as without it (Reviewer 3's control,
+/// c7535571526).
+#[tokio::test(start_paused = true)]
+async fn a_going_on_line_stopped_before_its_words_is_answered_once_on_and_off() {
+    for said in [Some(false), None] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(TALK.to_owned())].into()),
+            chats: Mutex::new([vec![text("Well, ")]].into()),
+            hold_chat: true,
+            ..Script::default()
+        });
+        let (mut engine, told, _) = switched(&script, said, worker::CONVERSATION_ALONE);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let mut labels = Vec::new();
+        while let Some(output) = engine.try_output() {
+            labels.push(format!("{output:?}"));
+        }
+        engine.stop_through(1);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // With the switch its words wait for the round's end: none said.
+        assert!(
+            said.is_none() || !labels.iter().any(|l| l.contains("spoken: true")),
+            "{said:?} {labels:?}"
+        );
+        assert_eq!(
+            told.lock().unwrap().clone(),
+            vec![(1, lamp_msgs::TurnVerdict::Answered)],
+            "{said:?}"
+        );
+    }
+}
+
+/// The line going on, replaced by a new start while its chat still runs and
+/// before any words: its one verdict `Answered`, on and off (Reviewer 3's
+/// control, c7535571526).
+#[tokio::test(start_paused = true)]
+async fn a_going_on_line_replaced_before_its_words_is_answered_once_on_and_off() {
+    for said in [Some(false), None] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(TALK.to_owned())].into()),
+            chats: Mutex::new([vec![text("Well, ")]].into()),
+            hold_chat: true,
+            ..Script::default()
+        });
+        let (mut engine, told, _) = switched(&script, said, worker::CONVERSATION_ALONE);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let mut labels = Vec::new();
+        while let Some(output) = engine.try_output() {
+            labels.push(format!("{output:?}"));
+        }
+        engine.submit(start(2));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // With the switch its words wait for the round's end: none said.
+        assert!(
+            said.is_none() || !labels.iter().any(|l| l.contains("spoken: true")),
+            "{said:?} {labels:?}"
+        );
+        assert_eq!(
+            told.lock().unwrap().clone(),
+            vec![(1, lamp_msgs::TurnVerdict::Answered)],
+            "{said:?}"
+        );
+    }
+}

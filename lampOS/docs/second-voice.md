@@ -6550,7 +6550,9 @@ after a take-over, but now for every turn:
       `answered`. So such a line's verdict is not told at admission but
       waits (`answer_told_later`): `answered` as its first words go to the
       voice (`told_answered_later`, from `Queue`), or at its end if none
-      were said. The journal says `its verdict waits for its first round:
+      were said; a turn dropped first (cut, stopped, replaced by a new
+      start, failed) is told `answered` once as it is dropped (`impl Drop
+      for Turn`). The journal says `its verdict waits for its first round:
       it may be declined (LAMP_GOING_ON_MAY_DECLINE)`. A call and every
       line with the switch off are told at admission, as before.
       - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the

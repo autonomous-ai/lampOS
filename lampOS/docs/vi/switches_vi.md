@@ -139,7 +139,8 @@ hình thay đổi kết quả: câu bị từ chối thì đèn im lặng và ch
 (hoặc `answered` nếu một công cụ đã chạy, như hiện nay). Mọi trường hợp khác,
 kể cả vòng đầu lỗi (lỗi trước khi có chữ, vòng rỗng, bị cắt), vẫn như hiện
 nay: một `answered`, báo khi chữ đầu tiên được nói, hoặc lúc kết thúc nếu
-không có chữ nào. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho
+không có chữ nào; lượt bị bỏ trước đó (bị cắt, bị dừng, bị lượt mới thay, bị
+lỗi) được báo một `answered` ngay khi bị bỏ. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho
 qua như cũ.
 Tắt thì ghi chú, công cụ và việc từ chối như trước.
 
