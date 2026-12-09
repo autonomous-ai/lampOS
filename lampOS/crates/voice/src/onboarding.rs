@@ -8291,8 +8291,12 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
         let said = call.args.get("step").and_then(Value::as_str);
         let what = match said {
             Some(REDO_ALL) => Some(REDO_ALL.to_owned()),
-            Some(said) => Step::spoken(said).map(|step| step.name().to_owned()),
-            None => None,
+            Some(said) => Some(
+                Step::spoken(said)
+                    .map_or_else(|| REDO_ALL.to_owned(), |step| step.name().to_owned()),
+            ),
+            // Unclear which: the whole setup, for the app to offer.
+            None => Some(REDO_ALL.to_owned()),
         };
         if let Some(what) = what {
             let _ = post(file, &json!({ "redo_asked": what }));
