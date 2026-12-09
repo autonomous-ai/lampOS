@@ -43,6 +43,7 @@ def projection(events, holder):
         "http-tail119",
         "half-synthesis",
         "half-synthesis-http119",
+        "synthesis-minus150",
     ):
         groups = defaultdict(list)
         variant = indexed(trials(profile))
@@ -94,11 +95,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("events", type=Path)
     parser.add_argument("holder", type=Path)
-    parser.add_argument("--emit-combined", metavar="PINNED_CADENCE", type=Path)
+    emit = parser.add_mutually_exclusive_group()
+    emit.add_argument("--emit-combined", metavar="PINNED_CADENCE", type=Path)
+    emit.add_argument("--emit-synthesis-minus150", metavar="PINNED_CADENCE", type=Path)
     args = parser.parse_args()
     if args.emit_combined:
         for row in inputs(args.emit_combined, args.holder, "half-synthesis"):
             row["first_ms"] = max(0, row["first_ms"] - 119)
+            print(json.dumps(row, separators=(",", ":")))
+    elif args.emit_synthesis_minus150:
+        for row in inputs(args.emit_synthesis_minus150, args.holder, "field"):
+            row["synthesis_us"] = max(0, row["synthesis_us"] - 150_000)
             print(json.dumps(row, separators=(",", ":")))
     else:
         for r in projection(args.events, args.holder):

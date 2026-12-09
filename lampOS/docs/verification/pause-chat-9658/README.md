@@ -187,3 +187,16 @@ The retained s0 event export supplies an actual played last-voiced-frame to firs
 Only 3–4/17 in the last profile also passed both full-answer judges. The 119 ms reduction is a favorable loopback scenario. The 09:40 relay probe tests whether the live connection behaves that way. Halving synthesis is also conditional. The eligible event baseline for retained c, a separate configuration and larger sample, was 3,233 ms median on 107 questions. [Retained baseline](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537206502) · [Paired engine output](clock-replay/half-synthesis-http119.txt) · [Four-profile table](clock-replay/event-forecast.jsonl)
 
 To reproduce the combined engine input, run `python3 event_forecast.py S0_EVENTS HOLDER --emit-combined PINNED_CADENCE` and set `LAMP_END_PACKET_CASES` to its output in the existing `paired_end_only_packets` test. Keep the `END_PACKETS` and passing test-result rows. Run `python3 event_forecast.py S0_EVENTS HOLDER` to regenerate the table.
+
+### What a 150 ms synthesis saving would buy
+
+The silent speech probe's advancement threshold is a 150 ms paired median improvement in first provider audio. To size that change, the host replay shortened each recorded synthesis wait by 150 ms, stopping at zero. It kept the accepted End-only chat, pace of its words, final transcription and question-specific speaker timing. All 84 engine pairs preserved the original request counts and spoken pieces. The 17 eligible, complete, cue-free question plays with both sides of the join give these estimates from last voiced frame to first attributable speaker interval.
+
+| Reading and order | Projected p50 / p90 (ms) | At or below 2,200 ms | Timely and both whole-answer judges pass |
+|---|---:|---:|---:|
+| Daniel, ascending | 2,370 / 4,082 | 5/17 | 2/17 |
+| Daniel, descending | 2,366 / 4,086 | 5/17 | 2/17 |
+| Samantha, ascending | 2,330 / 4,082 | 6/17 | 3/17 |
+| Samantha, descending | 2,333 / 4,087 | 6/17 | 3/17 |
+
+At that size of improvement, the projected median remains 130–170 ms above the 2,200 ms goal. A provider result could distribute its saving differently across questions. The simulation provides no new acoustic or voice-quality observation. To reproduce the input, run `event_forecast.py S0_EVENTS HOLDER --emit-synthesis-minus150 PINNED_CADENCE` and use the output as `LAMP_END_PACKET_CASES` in the paired engine test above. The retained test rows are in `clock-replay/synthesis-minus150.txt`.
