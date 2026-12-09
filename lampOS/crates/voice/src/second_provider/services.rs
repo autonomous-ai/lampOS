@@ -563,10 +563,10 @@ impl Net {
     pub fn new(config: SecondConfig, declare: net::Declare) -> net::Result<Self> {
         Ok(Self {
             // The configured chat is the relay's (`llm_*`, its key).
-            chat: Arc::new(
-                Chat::new(&config, declare.clone())?
-                    .on_the_relay(crate::second_provider::net::chat_gzip_on()),
-            ),
+            chat: Arc::new(Chat::new(&config, declare.clone())?.on_the_relay(
+                crate::second_provider::net::chat_gzip_on()
+                    && crate::second_config::on_company_relay(&config.llm_base_url),
+            )),
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
@@ -915,7 +915,9 @@ impl Net {
                 false,
             )?
             .on_the_relay(
-                key == self.config.llm_key.expose() && crate::second_provider::net::chat_gzip_on(),
+                key == self.config.llm_key.expose()
+                    && crate::second_config::on_company_relay(&base)
+                    && crate::second_provider::net::chat_gzip_on(),
             ),
         });
         Ok(self)

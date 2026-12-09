@@ -98,6 +98,15 @@ pub const DEEPSEEK_BASE_URL: &str = lamp_msgs::own_model::DEEPSEEK_API;
 /// DeepSeek through it too, with no `deepseek_base_url` ([`relay_deepseek`]).
 pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
 
+/// Whether `url` is the company relay's (`https` on [`COMPANY_RELAY_HOST`]):
+/// only such a chat may go compressed (`LAMP_SECOND_CHAT_GZIP`, #9658), never
+/// a developer's own key set as `llm_base_url` (lamp-sim's own-keys mode).
+pub(crate) fn on_company_relay(url: &str) -> bool {
+    url.strip_prefix("https://")
+        .and_then(|rest| rest.split('/').next())
+        .is_some_and(|host| host == COMPANY_RELAY_HOST)
+}
+
 /// DeepSeek through the relay `llm_base_url` names, when it is the
 /// company's: `…/api/v1/ai` gives `…/api/v1/ai/v1/deepseek`, as `/v1` is
 /// added to its other services (`net::openai_base`). Lamps carry no provider
@@ -2748,5 +2757,21 @@ mod loopback_tests {
                 lamp_msgs::own_voice::ENVIRONMENT
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod company_relay_tests {
+    #[test]
+    fn only_https_on_the_company_relays_host_is_the_relay() {
+        use super::on_company_relay as on;
+        assert!(on("https://campaign-api.autonomous.ai/api/v1/ai"));
+        assert!(on(
+            "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek"
+        ));
+        assert!(!on("http://campaign-api.autonomous.ai/api/v1/ai"));
+        assert!(!on("https://api.deepseek.com"));
+        assert!(!on("https://campaign-api.autonomous.ai.example/api"));
+        assert!(!on("https://evil.example/campaign-api.autonomous.ai"));
     }
 }
