@@ -174,6 +174,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     text: line.to_owned(),
                     look: true,
                     quoted: false,
+                    look_of: None,
                 }),
             }
             turn_within(&mut engine, Duration::from_secs(10)).await

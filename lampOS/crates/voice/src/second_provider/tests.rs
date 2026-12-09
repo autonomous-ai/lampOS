@@ -26724,6 +26724,7 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
         privacy_generation: 1,
         text: "What is this?".into(),
         look: false,
+        look_of: None,
         quoted: false,
     });
     turn(&mut engine).await;
