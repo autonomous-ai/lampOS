@@ -764,6 +764,13 @@ pub struct Progress {
     /// A reset wipes it with the file. An older build reads past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walk_id: Option<u64>,
+    /// This walk began with the face photos as a step of its own
+    /// ([`Step::FacePhotos`], `LAMP_FACE_ANGLES`): set with its id. A walk
+    /// from before has no such step, and never gains one on a restart
+    /// (lamp-0c89, 9 Dec 15:44: a finished walk took the new step as owed
+    /// and said its closing again). An older build reads past it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub face_photos_walk: bool,
     /// "What should I call you?" on a lamp whose eyes know nobody
     /// (`LAMP_FACE_LEARN_LATER`, #7876): when it was last asked, its asks
     /// unanswered, and whether a no or "forget my face" stopped it for good.
@@ -4753,6 +4760,8 @@ impl Onboarding {
             }
             self.pet_response_until_us = None;
         }
+        // A walk begun without the face photos never gains them.
+        self.photos_not_owed_before();
         // The walk led from the app: only the step it let run, then a wait.
         let step = match self.app_gate(now_us, can_speak) {
             AppGate::Hold => return None,
@@ -4775,6 +4784,7 @@ impl Onboarding {
         // step waits on it; the app reads it only beside an ended step.
         if self.desired.walk_id.is_none() && !self.walk_over() {
             self.desired.walk_id = Some(unix_ms());
+            self.desired.face_photos_walk = face_photos_on();
         }
         if !self.step_available(step) {
             self.finish(step, Outcome::NotAvailable, None, now_us);
@@ -6033,6 +6043,41 @@ impl Onboarding {
         None
     }
 
+    /// A walk dated before the face photos were a step of it (no
+    /// [`Progress::face_photos_walk`]) has them kept as skipped, silently:
+    /// never led, never told to the app, no closing said again. A step
+    /// added to the order applies only to walks begun after it (lamp-0c89,
+    /// 9 Dec 15:44).
+    fn photos_not_owed_before(&mut self) {
+        if !self.definition.order.contains(&Step::FacePhotos)
+            || self.desired.face_photos_walk
+            || self.desired.walk_id.is_none()
+            || self.desired.steps.contains_key(FACE_PHOTOS)
+            || self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.step == Step::FacePhotos)
+        {
+            return;
+        }
+        let at_unix_s = unix_ms() / 1_000;
+        self.desired.steps.insert(
+            FACE_PHOTOS.to_owned(),
+            Kept {
+                outcome: Outcome::Skipped,
+                at_unix_s,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: None,
+            },
+        );
+        eprintln!(
+            "lamp-voice: onboarding: face_photos: a walk begun before it was a step: not owed"
+        );
+        self.save();
+    }
+
     /// The step running now: led and not ended.
     fn app_running(&self) -> Option<Step> {
         self.led
@@ -6055,6 +6100,7 @@ impl Onboarding {
                 lead_back(&mut self.app);
                 if self.desired.walk_id.is_none() {
                     self.desired.walk_id = Some(walk_id);
+                    self.desired.face_photos_walk = face_photos_on();
                     self.save();
                 }
             }
@@ -6066,6 +6112,7 @@ impl Onboarding {
                 self.app.permitted = None;
                 self.app.asked = None;
                 self.desired.walk_id = Some(walk_id);
+                self.desired.face_photos_walk = face_photos_on();
                 self.save();
             }
             app_leads::Command::Go { step } => {
@@ -6080,6 +6127,10 @@ impl Onboarding {
                     self.app.by_app = true;
                     self.redo_step(step, now_us);
                     self.app.by_app = false;
+                }
+                // The app's own go of the photos is theirs, in any walk.
+                if step == Step::FacePhotos {
+                    self.desired.face_photos_walk = true;
                 }
                 self.app.permitted = Some(step);
                 self.app.waiting_since_us = None;
@@ -17510,6 +17561,46 @@ mod tests {
         room.walk.app_command(Command::Finish, room.at);
         assert_eq!(room.wait(4 * S, Some(SIDE)).len(), 1, "the closing");
         assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// lamp-0c89, 9 Dec 15:44: a finished four-step walk, the voice
+    /// restarted on the build with the face photos as a step, took them as
+    /// owed, failed them for want of a name and said its closing again. A
+    /// walk begun before the step never gains it: nothing led, nothing
+    /// said, still over; a walk begun with it owes it.
+    #[test]
+    fn a_walk_finished_before_the_photos_step_never_gains_it() {
+        set_face_photos_for_test(Some(false));
+        let mut room = Room::new("photos-old-walk");
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        room.wait(4 * S, Some(SIDE));
+        report(&room.walk, "who_you_are", "skipped");
+        room.wait(4 * S, Some(SIDE));
+        report(&room.walk, "preferences", "skipped");
+        room.wait(8 * S, Some(SIDE));
+        assert_eq!(room.walk.under_way(), Some(false));
+        assert!(!room.walk.kept().face_photos_walk);
+        // Restarted on the new build.
+        set_face_photos_for_test(Some(true));
+        let mut again = Onboarding::at(room.walk.file.clone());
+        let mut definition = (*room.walk.definition).clone();
+        definition.order = with_face_photos(&definition.order);
+        again.definition = Arc::new(definition);
+        room.walk = again;
+        assert_eq!(room.wait(30 * S, Some(SIDE)), NONE, "nothing said");
+        assert_eq!(room.outcome(Step::FacePhotos), Some(Outcome::Skipped));
+        assert_eq!(room.walk.under_way(), Some(false), "still over");
+        assert!(
+            !room
+                .walk
+                .pending()
+                .steps_ended
+                .iter()
+                .any(|end| end.step == FACE_PHOTOS),
+            "never told to the app"
+        );
+        set_face_photos_for_test(None);
     }
 
     /// The owner, 9 Dec: the face photos are a step of their own, right
