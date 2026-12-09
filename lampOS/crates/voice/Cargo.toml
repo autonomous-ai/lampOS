@@ -41,6 +41,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 # webpki roots) as `lamp-gemini` and `lamp-surround`, so no new package.
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+flate2 = "=1.1.11"
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
 # Only to read which local socket a response came on (`HttpInfo`), so the
 # journal can say whether a speech request reused a connection; the version

@@ -2,9 +2,7 @@
 //! as it is written, then the tool calls the model asked for. The caller
 //! runs the tools and sends their results back as `tool` messages.
 use super::watch::{Opens, Watch};
-use super::{
-    Error, Result, chat_client, chunk, fresh_client_watched, openai_base, post_reading_the_key,
-};
+use super::{Error, Result, chat_client, chunk, fresh_client_watched, openai_base};
 use crate::second_config::SecondConfig;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -325,6 +323,8 @@ pub struct Chat {
     /// Gemini's 400 for a bad key is [`Error::KeyInvalid`]: the person's
     /// own Gemini alone (#8420).
     key_400: bool,
+    /// Chat requests go gzip-compressed (`LAMP_SECOND_CHAT_GZIP`, #9658).
+    gzip: bool,
     /// Anthropic's: its warm asks `models` with `x-api-key`, never a
     /// bearer, which its model list refuses (#8420).
     anthropic: bool,
@@ -564,6 +564,7 @@ impl Chat {
             last_ended: LastEnded::default(),
             warm_after: if kept { WARM_AFTER_KEPT } else { WARM_AFTER },
             key_400: false,
+            gzip: super::chat_gzip_on(),
             anthropic: false,
             url: format!("{}/chat/completions", openai_base(base_url)),
             auth: format!("Bearer {key}"),
@@ -746,12 +747,13 @@ impl Chat {
             .ok()
             .and_then(|mut last| if second { *last } else { last.replace(prefix) });
         let opened_before = opens.began();
-        let mut going = std::pin::pin!(post_reading_the_key(
+        let mut going = std::pin::pin!(super::post_chat(
             client,
             &self.url,
             ("authorization", &self.auth),
             &body,
             self.key_400,
+            self.gzip,
         ));
         // One poll sets it going: there the client takes a kept connection, or
         // begins to open a new one. It says so for a request that never
@@ -1244,6 +1246,109 @@ impl Deltas {
 mod tests {
     use super::super::post;
     use super::*;
+
+    /// #9658: with `LAMP_SECOND_CHAT_GZIP` a chat body goes compressed and
+    /// reads back as the same JSON; a service refusing it is asked again
+    /// plain at once, and every request after goes plain.
+    #[tokio::test]
+    async fn a_compressed_body_reads_back_and_a_refusal_goes_plain_from_then_on() {
+        use std::io::Read;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        // Each request as (gzip header present, body bytes); the second
+        // request is refused when compressed.
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<(bool, Vec<u8>)>::new()));
+        let log = seen.clone();
+        let server = tokio::spawn(async move {
+            for refuse_gzip in [false, true, true, true] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut data = Vec::new();
+                let mut buffer = vec![0; 65536];
+                let (head_end, length) = loop {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    data.extend_from_slice(&buffer[..n]);
+                    if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&data[..end]).to_lowercase();
+                        let length = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .map(|v| v.trim().parse::<usize>().unwrap())
+                            .unwrap();
+                        break (end + 4, length);
+                    }
+                };
+                while data.len() < head_end + length {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    data.extend_from_slice(&buffer[..n]);
+                }
+                let head = String::from_utf8_lossy(&data[..head_end]).to_lowercase();
+                let gzip = head.contains("content-encoding: gzip");
+                log.lock()
+                    .unwrap()
+                    .push((gzip, data[head_end..head_end + length].to_vec()));
+                let reply: &[u8] = if gzip && refuse_gzip {
+                    b"HTTP/1.1 415 Unsupported Media Type\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                } else {
+                    b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                };
+                socket.write_all(reply).await.unwrap();
+            }
+        });
+        let (client, _) = chat_client(&Opens::default()).unwrap();
+        let url = format!("http://{address}/v1/chat/completions");
+        let body = json!({"model": "m", "messages": [{"role": "user", "content": "a long enough line ".repeat(200)}]});
+        let accepted = super::super::post_chat(
+            &client,
+            &url,
+            ("authorization", "Bearer k"),
+            &body,
+            false,
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(accepted.status(), 200);
+        let refused_then_plain = super::super::post_chat(
+            &client,
+            &url,
+            ("authorization", "Bearer k"),
+            &body,
+            false,
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(refused_then_plain.status(), 200);
+        let after = super::super::post_chat(
+            &client,
+            &url,
+            ("authorization", "Bearer k"),
+            &body,
+            false,
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(after.status(), 200);
+        server.await.unwrap();
+        let seen = seen.lock().unwrap();
+        let gzip: Vec<bool> = seen.iter().map(|(g, _)| *g).collect();
+        // compressed and accepted; compressed and refused; the same plain; then plain
+        assert_eq!(gzip, [true, true, false, false]);
+        let mut first = String::new();
+        flate2::read::GzDecoder::new(&seen[0].1[..])
+            .read_to_string(&mut first)
+            .unwrap();
+        assert_eq!(first, body.to_string());
+        assert!(
+            seen[0].1.len() * 4 < body.to_string().len(),
+            "compressed {} of {}",
+            seen[0].1.len(),
+            body.to_string().len()
+        );
+        assert_eq!(seen[2].1, body.to_string().into_bytes());
+    }
 
     /// #1712: as a line begins, a chat idle past `WARM_AFTER` opens its
     /// connection with a GET of `models`; one used lately, or warmed just
