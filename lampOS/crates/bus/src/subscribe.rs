@@ -191,6 +191,7 @@ pub struct Subscriber {
     notices: VecDeque<Notice>,
     /// The bus's clocks: what has expired, and the gap between two sends.
     clocks: crate::clock::Clocks,
+    history: Option<crate::privacy_recording::CaptureState>,
 }
 
 /// The subscriber's socket, for a caller that waits on several at once
@@ -206,6 +207,33 @@ impl std::os::fd::AsFd for Subscriber {
 }
 
 impl Subscriber {
+    /// The only caller is the opt-in privacy archival recorder. Normal subscribers
+    /// cannot enable this policy through their receive methods.
+    pub(crate) fn privacy_history(bus: &Bus) -> io::Result<Self> {
+        let mut subscriber = Self::new(
+            bus,
+            "voice/privacy",
+            "privacy_record",
+            Some("lamp_msgs/MicrophonePrivacy"),
+        )?;
+        subscriber.history = Some(crate::privacy_recording::CaptureState::default());
+        Ok(subscriber)
+    }
+
+    pub(crate) fn capture(&self) -> &crate::privacy_recording::CaptureState {
+        self.history
+            .as_ref()
+            .expect("privacy recorder owns this subscriber")
+    }
+
+    pub(crate) fn socket_name(&self) -> String {
+        self.path
+            .file_name()
+            .expect("subscriber socket name")
+            .to_string_lossy()
+            .into_owned()
+    }
+
     pub(crate) fn new(
         bus: &Bus,
         topic: &str,
@@ -337,6 +365,7 @@ impl Subscriber {
                 found: false,
                 notices: VecDeque::new(),
                 clocks: bus.clocks.clone(),
+                history: None,
             });
         }
         Err(io::Error::new(
@@ -593,12 +622,20 @@ impl Subscriber {
         // By the clock the header calls for: a this-boot monotonic stamp
         // by `at_us`, which a time server's step does not move, and only a
         // header that says no clock by the wall's.
-        let (wall, expired, stamp) = {
+        let (wall, expired, stamp, metadata) = {
             let clocks = self.clocks.now();
             (
                 clocks.unix_ms,
                 message.header.expired_by(&clocks),
                 Sent::of(&message.header, &clocks),
+                self.history.as_ref().map(|_| {
+                    crate::privacy_recording::Metadata::new(
+                        &message.header,
+                        &clocks,
+                        sent,
+                        message.header.expired_by(&clocks),
+                    )
+                }),
             )
         };
         if sent {
@@ -609,6 +646,15 @@ impl Subscriber {
             .heard
             .iter_mut()
             .find(|heard| heard.source == message.header.source);
+        if let Some(history) = &mut self.history {
+            history.metadata = metadata;
+            if !other && !expired && sent {
+                history.admitted_datagrams += 1;
+            }
+            if !other && !sent {
+                history.latest += 1;
+            }
+        }
         if other || expired {
             if other {
                 self.counts.wrong_type += 1;
@@ -617,12 +663,15 @@ impl Subscriber {
             }
             // What this message would have said of its publisher is said
             // with the next one the caller is given.
-            if let Some(heard) = heard {
-                heard.owed += message.gap;
-                heard.restarted |= message.publisher_restarted;
+            if other || self.history.is_none() {
+                if let Some(heard) = heard {
+                    heard.owed += message.gap;
+                    heard.restarted |= message.publisher_restarted;
+                }
+                return None;
             }
-            return None;
         }
+        message.expired = expired;
         if let Some(heard) = heard {
             message.gap += std::mem::take(&mut heard.owed);
             message.publisher_restarted |= std::mem::take(&mut heard.restarted);
@@ -788,7 +837,13 @@ impl Subscriber {
                     if deadline_reached(deadline) {
                         return Ok(None);
                     }
-                    receive(&self.socket, &mut self.buffer)
+                    let read = receive(&self.socket, &mut self.buffer);
+                    if read.is_ok()
+                        && let Some(history) = &mut self.history
+                    {
+                        history.raw_datagrams += 1;
+                    }
+                    read
                 }
             };
             match read {
@@ -913,9 +968,15 @@ impl Subscriber {
         self.looked = Some(now);
         // A file that cannot be read is no reason to fail a wait: `latest`
         // says what is wrong with it when asked.
-        wire::kept(&self.latest, &self.topic)
-            .ok()?
-            .filter(|(header, _)| self.kept_is_news(header))
+        match wire::kept(&self.latest, &self.topic) {
+            Ok(kept) => kept.filter(|(header, _)| self.kept_is_news(header)),
+            Err(error) => {
+                if self.history.is_some() && error.kind() != io::ErrorKind::NotFound {
+                    self.malformed += 1;
+                }
+                None
+            }
+        }
     }
 
     /// Whether the kept value is news. The file is replaced a moment after

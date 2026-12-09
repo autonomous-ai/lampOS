@@ -1,0 +1,13 @@
+[package]
+name = "lamp-bus-name-check"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# A host-only source guard, independent of the product workspace and binaries.
+[workspace]
+
+[dependencies]
+proc-macro2 = { version = "1.0", features = ["span-locations"] }
+quote = "1.0"
+syn = { version = "2.0", features = ["full", "visit"] }

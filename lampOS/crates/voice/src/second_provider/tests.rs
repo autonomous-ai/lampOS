@@ -19,6 +19,7 @@ mod dont_know;
 mod exchange_words;
 mod face_sticky;
 mod forces_past_name;
+mod going_on_may_decline;
 mod guest_words;
 mod held_consent;
 mod held_forget;
@@ -60,6 +61,7 @@ mod skill_claim;
 mod skill_named_words;
 mod skill_yes_carry;
 mod split_make;
+mod stage_clocks_test;
 mod task_yes_in_code;
 mod task_yes_words;
 mod unplayed_join;
@@ -4872,6 +4874,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
             Message::user("lamp what time is it".to_owned()),
         ],
         events: done,
+        wire: None,
         at: Instant::now(),
         task: None,
         reach: None,

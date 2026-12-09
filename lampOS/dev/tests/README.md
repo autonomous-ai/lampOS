@@ -116,6 +116,13 @@ and installs only the kit’s `lm`/`lampctl` commands, never the old SDK’s `la
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
 loopback. Existing workspace ARM64 and Linux Clippy remain required.
 
+The host bridge jobs install Rust 1.96.0, Clippy and rustfmt into a fresh
+`RUSTUP_HOME` at `$RUNNER_TEMP/kit-rustup`, exported to subsequent steps through
+`GITHUB_ENV`. This avoids partial toolchains supplied by the runner image
+(#9931). An existing directory is refused before installation; the job does
+not repair or remove the image's toolchain. Installation errors still fail
+the job, and all bridge formatting, lint, test and build checks remain required.
+
 ```sh
 python -m pytest -q dev/tests/test_conformance.py
 LAMP_BRIDGE_BIN=/absolute/path/to/lamp-bridge \

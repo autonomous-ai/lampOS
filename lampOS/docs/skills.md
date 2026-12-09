@@ -7992,14 +7992,31 @@ the same code for both writers.
   again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
   lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
-  on, as in the product), the watch rule doesn't hold today (Twelve's P3
-  on #8706): #7742's route stands, the held answer handed to OpenClaw to
+  on, as in the product), the watch rule did not hold before #9798
+  (Twelve's P3 on #8706) and does not with its switch off: #7742's route stands, the held answer handed to OpenClaw to
   write as code granted `net`, with no DeepSeek repair after it (only
   OpenClaw's own) and no middle-form watch, pinned by
   `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
   (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
-  and `net_made` takes it to the middle form, told it runs on its own);
-  whether the rule should hold there too is asked of #8706's readers.
+  and `net_made` takes it to the middle form, told it runs on its own).
+  With `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798; off unless set, and on
+  in the product since its ROW PASS on #9851, 9 Dec), the rule holds there too: an answer held as a watch on
+  the web (`needs_net_watch`, the same `web_watch` read as on Hermes) is
+  not handed to OpenClaw but goes to `net_made`, so the middle form keeps
+  its clock watch (every 90 minutes, `LEAST_WATCH_SECS`; granted `net`;
+  its `do.task` told once while it holds), the agent fetching the value
+  each run. DeepSeek's `internet:` line (its bare line or #7742's web
+  task) is held so too when DeepSeek, asked once more (`WATCH_JUDGE`,
+  `watch_judged`, within `REACTION_JUDGE_WITHIN`), judges the request a
+  watch on the web by its meaning: the shape of a bare line shows no
+  trigger (Kai, 8 Dec 20:5x, 2 of 2: told a watch stays a clock skill,
+  DeepSeek still answered "tell me if Bitcoin drops under one million"
+  with the bare line, and OpenClaw wrote it as code). Every other web
+  make, or one judged no watch, unsure or late, still goes to OpenClaw as
+  code
+  (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
   its missing trigger, repaired into a `room/presence` skill whose script

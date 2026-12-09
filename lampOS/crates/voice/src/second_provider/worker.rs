@@ -808,6 +808,13 @@ pub fn checks_sounds(files: &crate::provider_worker::Files) -> bool {
     files.attention && files.sounds_checked
 }
 
+/// Whether the model is offered `not_for_me` ([`parse_flags`]): as the flags
+/// say, but never with `LAMP_SIMPLE_CALL` (`simple`) unless
+/// `LAMP_GOING_ON_MAY_DECLINE` (`may_decline`) keeps it.
+fn decline_offered(offered: bool, simple: bool, may_decline: bool) -> bool {
+    offered && (!simple || may_decline)
+}
+
 /// The `worker second` flags: the Live provider worker's, as
 /// `coordinator::provider_arguments` passes them, parsed by the same code,
 /// but for `--keep-link`: this route has no link to keep.
@@ -820,11 +827,13 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // `LAMP_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
-    if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
-        .is_ok_and(|value| value == "on")
-    {
-        parsed.2.tools.decline = false;
-    }
+    // `LAMP_GOING_ON_MAY_DECLINE=on` (#9697 goal 2) keeps `not_for_me`: a line
+    // let out only as begun within 20 s of the lamp's words may be declined.
+    parsed.2.tools.decline = decline_offered(
+        parsed.2.tools.decline,
+        crate::second_provider::simple_call_on(),
+        crate::second_provider::going_on_may_decline_on(),
+    );
     if parsed.2.keep_link {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -5505,7 +5514,16 @@ pub fn serve(
             "lamp-voice second: a line the model declines says nothing and carries no conversation; a spoken line not said by name, in a busy room or with a second voice or face, holds its first round's words to the round's end (LAMP_DECLINE_SILENT)"
         );
     }
-    engine = engine.declining_silently(declines_silent);
+    // `LAMP_GOING_ON_MAY_DECLINE=on` (#9697 goal 2), only with the one simple
+    // rule: a line let out only as the conversation going on may be declined,
+    // and its decline says nothing, as `LAMP_DECLINE_SILENT` makes it.
+    let going_on_may_decline = crate::second_provider::going_on_may_decline_on();
+    if going_on_may_decline {
+        eprintln!(
+            "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is told it may be people's talk and may be declined; a decline says nothing, renews nothing and carries no conversation; every other line is said to the lamp, and its not_for_me is not taken (LAMP_GOING_ON_MAY_DECLINE)"
+        );
+    }
+    engine = engine.declining_silently(declines_silent || going_on_may_decline);
     if let Some(voiced) = speech_tags {
         eprintln!(
             "lamp-voice second: the chat is told a few speech tags; the voice is given {} (LAMP_SECOND_SPEECH_TAGS)",
@@ -5860,6 +5878,9 @@ pub fn serve(
         );
     }
     engine = engine
+        .measuring_provider_stages(
+            std::env::var(crate::second_provider::STAGE_CLOCKS_ENVIRONMENT).as_deref() == Ok("on"),
+        )
         .trying_the_chat_twice(second_try.then_some(crate::second_provider::SECOND_TRY_AFTER));
     // A line lost on the network is asked once more when a service host
     // answers again, the link's own check (`LAMP_RESEND_LOST_LINE=on`; the
@@ -6168,7 +6189,9 @@ pub fn serve(
                 .ok()
                 .as_deref(),
         ) {
-            use crate::second_provider::name_rule::{BARS_ENVIRONMENT, Bars, ENVIRONMENT};
+            use crate::second_provider::name_rule::{
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, MORE_ENVIRONMENT, More,
+            };
             let given = std::env::var(BARS_ENVIRONMENT).ok();
             let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
                 eprintln!(
@@ -6176,10 +6199,11 @@ pub fn serve(
                 );
                 Bars::DEFAULT
             });
+            let more = More::from(std::env::var(MORE_ENVIRONMENT).ok().as_deref());
             match files
                 .bus_root
                 .as_deref()
-                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
+                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars, more))
             {
                 Some(Ok(rule)) => {
                     let rule = Arc::new(rule);
@@ -6194,6 +6218,18 @@ pub fn serve(
                             .map_or("no score: every path is off".to_owned(), |score| score
                                 .to_string())
                     );
+                    if more != More::Off {
+                        eprintln!(
+                            "lamp-voice second: the words rule's two more steps are {}: a hearing's score is its best over its line's own sound, not its first 2.5 s only, and when no path holds a line whose own words open with a greeting and another name is a call from {}, unless the second read opens with OK Lamp{} ({MORE_ENVIRONMENT})",
+                            more.as_str(),
+                            crate::second_provider::name_rule::ANOTHER_BAR,
+                            if more == More::Shadow {
+                                ": each line's ruling stands, and what they would rule is said beside it"
+                            } else {
+                                ""
+                            }
+                        );
+                    }
                     if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
                         let taken = heeding
                             .lock()
@@ -6797,6 +6833,19 @@ pub fn serve(
         // (`LAMP_DECLINE_SILENT=on`, read above).
         if declines_silent && let Ok(mut heeding) = heeding.lock() {
             heeding.declining_silently();
+        }
+        // `LAMP_GOING_ON_MAY_DECLINE` (read above): the one line it lets the
+        // model decline, and every other line answered.
+        if going_on_may_decline {
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.letting_going_on_decline();
+            }
+            let heeding = heeding.clone();
+            engine = engine.never_declining(Arc::new(move |request| {
+                heeding
+                    .lock()
+                    .is_ok_and(|heeding| heeding.never_declined(request))
+            }));
         }
         // And its first round's words wait only where talk not for the lamp
         // may be: a busy room, a second voice or face (#3945).
@@ -9407,6 +9456,12 @@ pub(crate) struct Heeding {
     /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
     /// last words asked nothing ([`Self::unasked_follow_up`]).
     unasked: Option<u64>,
+    /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`Self::letting_going_on_decline`]).
+    going_on_may_decline: bool,
+    /// With it, the request last let out only as begun within 20 s of the
+    /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
+    /// ([`Self::conversation_note_for`]), and it may be declined.
+    declinable: Option<u64>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
     busy: Option<u64>,
     /// The requests judged where talk not for the lamp may be, newest
@@ -11105,6 +11160,8 @@ impl Heeding {
             alone: None,
             after_news: None,
             unasked: None,
+            going_on_may_decline: false,
+            declinable: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             policy: None,
@@ -11228,6 +11285,27 @@ impl Heeding {
     /// answer told keep nothing going ([`Self::lamp_did`]).
     pub(crate) fn declining_silently(&mut self) {
         self.decline_silent = true;
+    }
+
+    /// `LAMP_GOING_ON_MAY_DECLINE=on` (#9697 goal 2), only with
+    /// [`Self::taking_simple_calls`]: a line let out only as begun within 20 s
+    /// of the lamp's words ([`SIMPLE_GOING_ON`]) is told the conversation's
+    /// note as [`Self::conversation_note_for`] gives it, not [`SIMPLE_NOTE`],
+    /// and a decline of it is no conversation with the lamp, as
+    /// [`Self::declining_silently`] makes one: what its let-out began is
+    /// undone, and nothing of it renews the window. Every other line keeps
+    /// [`SIMPLE_NOTE`] and is never declined ([`Self::never_declined`]).
+    pub(crate) fn letting_going_on_decline(&mut self) {
+        self.going_on_may_decline = true;
+    }
+
+    /// With [`Self::letting_going_on_decline`], whether `request` was said
+    /// to the lamp: it is not told the conversation's note, so the model's
+    /// `not_for_me` on it is not taken. Read when the model declines; a
+    /// line judged since leaves an older request said to the lamp, so a
+    /// decline is never taken on what was not told it may be declined.
+    pub(crate) fn never_declined(&self, request: u64) -> bool {
+        self.going_on_may_decline && self.conversation_note_for(request).is_none()
     }
 
     /// `LAMP_JOIN_CUT_WORDS`: how the room was as each line was judged is
@@ -13394,12 +13472,16 @@ impl Heeding {
             // conversation with the lamp (#3945). An older one, with a newer
             // let out since, is left as it stands.
             crate::second_provider::Did::Declined(request) => {
-                if let Some(before) = self
-                    .before_let_out
-                    .take_if(|before| self.decline_silent && before.request == request)
-                {
+                if let Some(before) = self.before_let_out.take_if(|before| {
+                    (self.decline_silent || self.going_on_may_decline) && before.request == request
+                }) {
                     eprintln!(
-                        "lamp-voice second: request {request}: declined by the model: no conversation going on from it (LAMP_DECLINE_SILENT)"
+                        "lamp-voice second: request {request}: declined by the model: no conversation going on from it ({})",
+                        if self.decline_silent {
+                            "LAMP_DECLINE_SILENT"
+                        } else {
+                            "LAMP_GOING_ON_MAY_DECLINE"
+                        }
                     );
                     // The caller's renewed call (`call_renewed_at`,
                     // `LAMP_BUSY_FOLLOW_UP_RENEWS`) is not rolled back: their
@@ -15486,6 +15568,9 @@ impl Heeding {
             // the lamp's own question (the First builder on #7570, 7 Dec
             // 12:52): a stray "forty five minutes" must not change a plan.
             let going_on = own == crate::attention::Verdict::Play(SIMPLE_GOING_ON);
+            // `LAMP_GOING_ON_MAY_DECLINE` (#9697 goal 2): such a line may be
+            // declined; every other line is said to the lamp.
+            self.declinable = (self.going_on_may_decline && going_on).then_some(request);
             self.unasked = (going_on
                 && !crate::thread::current(self.thread.as_deref(), |thread| {
                     thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
@@ -15516,7 +15601,16 @@ impl Heeding {
         self.untied_line = untied.then_some(request);
         // `LAMP_DECLINE_SILENT`: as things stand before this line is let
         // out, for its decline.
-        if self.decline_silent && played {
+        // What the model's decline undoes: every line's with
+        // `LAMP_DECLINE_SILENT`; with `LAMP_GOING_ON_MAY_DECLINE` only the
+        // line it may decline, and another line let out since leaves nothing
+        // to undo.
+        let undone =
+            self.decline_silent || (self.going_on_may_decline && self.declinable == Some(request));
+        if played && !undone {
+            self.before_let_out = None;
+        }
+        if played && undone {
             self.before_let_out = Some(BeforeLetOut {
                 request,
                 called_at: self.called_at,
@@ -15900,8 +15994,12 @@ impl Heeding {
     /// ([`Self::untied_line`]) is told it even so: desk talk begun over the
     /// lamp's answer is no cut-in (#3882). A cut-in like that one refers
     /// back ("say that"), so it keeps the exemption.
+    ///
+    /// With `LAMP_GOING_ON_MAY_DECLINE` ([`Self::letting_going_on_decline`]),
+    /// the line the one simple rule let out only as begun within 20 s of the
+    /// lamp's words is told it as such a line is, with the same exemptions.
     pub(crate) fn conversation_note_for(&self, request: u64) -> Option<&'static str> {
-        (self.alone == Some(request)
+        ((self.alone == Some(request) || self.declinable == Some(request))
             && (self.began_over != Some(request) || self.untied_line == Some(request))
             && !self.asks_its_work(request))
         .then_some(if self.follow_up_line == Some(request) {
@@ -15957,6 +16055,7 @@ impl Heeding {
     /// (Reviewer-three's P3s on #4458).
     pub(crate) fn holds_round_one(&self, request: u64) -> bool {
         self.others_may_talk.contains(&request)
+            || (self.going_on_may_decline && self.declinable == Some(request))
     }
 }
 
@@ -39916,3 +40015,7 @@ mod cut_in_said_to_me;
 #[cfg(test)]
 #[path = "worker/simple_call_tests.rs"]
 mod simple_call;
+
+#[cfg(test)]
+#[path = "worker/going_on_may_decline_tests.rs"]
+mod going_on_may_decline;

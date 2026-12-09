@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { score } from './eval.mjs';
+import { validatePrivacy } from './privacy.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const need = (condition, message) => { if (!condition) throw new Error(message); };
 function swapSides(bundle,rater,id){
@@ -13,23 +14,28 @@ function swapSides(bundle,rater,id){
 function canonicalChoice(bundle,vote){
   return swapSides(bundle,vote.rater,vote.pair_id)&&['left','right'].includes(vote.choice)?(vote.choice==='left'?'right':'left'):vote.choice;
 }
-export function session(bundle, rater) {
+export function session(bundle, rater, receipt) {
+  return sessionWithPrivacy(bundle, rater, receipt ? validatePrivacy(bundle, receipt) : null);
+}
+function sessionWithPrivacy(bundle, rater, privacy) {
   need(Number.isInteger(rater) && rater >= 1 && rater <= 7, 'rater must be 1..7');
   const { packet } = bundle.data;
   const answers = new Map(packet.data.answers.map(a => [a.id, a]));
   const items = Array.from({ length: 30 }, (_, index) => {
     const position = (rater - 1) * 30 + index;
     const pair = packet.data.pairs[position % 200];
+    if (privacy?.withheld.has(pair.id)) return null;
     const swap=swapSides(bundle,rater,pair.id);
     const left = answers.get(swap?pair.right:pair.left), right = answers.get(swap?pair.left:pair.right);
     // No expected answer or character rubric: this is a preference decision.
     return { id: pair.id, primary: position < 200, prompt: left.prompt, context: left.context,
       left: { reply: left.reply, status: left.status }, right: { reply: right.reply, status: right.status } };
-  });
-  return { packet_sha256: packet.sha256, rater, items };
+  }).filter(Boolean);
+  return { packet_sha256: packet.sha256, ...(privacy ? { export_sha256: privacy.sha256, withheld_assigned: 30 - items.length } : {}), rater, items };
 }
-function validateVote(bundle, vote) {
-  const s = session(bundle, vote.rater);
+function validateVote(bundle, vote, privacy) {
+  const s = sessionWithPrivacy(bundle, vote.rater, privacy);
+  need(vote.export_sha256 === s.export_sha256, 'wrong privacy export');
   need(vote.packet_sha256 === s.packet_sha256, 'wrong packet');
   const item = s.items.find(p => p.id === vote.pair_id);
   need(item, 'pair is not assigned to this rater');
@@ -37,15 +43,16 @@ function validateVote(bundle, vote) {
   need(typeof vote.identity_known === 'boolean', 'identity disclosure answer required');
   need(vote.human === true, 'human rater confirmation required');
   need(Number.isFinite(vote.elapsed_ms) && vote.elapsed_ms >= 0, 'elapsed time required');
-  return { packet_sha256: vote.packet_sha256, rater: vote.rater, pair_id: vote.pair_id, choice: vote.choice,
+  return { packet_sha256: vote.packet_sha256, ...(s.export_sha256 ? { export_sha256: s.export_sha256 } : {}), rater: vote.rater, pair_id: vote.pair_id, choice: vote.choice,
     identity_known: vote.identity_known, human: true, elapsed_ms: vote.elapsed_ms, primary: item.primary };
 }
-export function summarizeHuman(bundle, votes) {
+export function summarizeHuman(bundle, votes, receipt) {
+  const privacy = receipt ? validatePrivacy(bundle, receipt) : null;
   const hostTyped=bundle.data.collection.scope==='host_typed';
   score(bundle, []); // Validate the frozen identities, packet and corpus before interpreting votes.
   const accepted = new Map();
   for (const raw of votes) {
-    const vote = validateVote(bundle, raw), key = `${vote.rater}:${vote.pair_id}`;
+    const vote = validateVote(bundle, raw, privacy), key = `${vote.rater}:${vote.pair_id}`;
     need(!accepted.has(key), 'duplicate vote');
     accepted.set(key, vote);
   }
@@ -70,6 +77,7 @@ export function summarizeHuman(bundle, votes) {
     else if (choice !== pair.lamp_side) losses++;
   }
   return {schema:'reply-eval-human-score/1',packet_sha256:bundle.data.packet.sha256,
+    privacy_export_sha256:privacy?.sha256??null,withheld_pairs:privacy?.withheld.size??0,
     scope:bundle.data.collection.scope??'physical_spoken',scope_note:bundle.data.collection.scope_note??null,
     measurement:'human transcript preference; panel attendance is holder-attested, not authenticated by this form',
     wins,denominator:200,rate:wins/200,reviewed,missing:200-reviewed,ties,neither,losses,
@@ -82,13 +90,15 @@ export function summarizeHuman(bundle, votes) {
     target_met:!hostTyped&&unrunPairs===0&&reviewed===200&&known===0&&wins>=100,
     note:'One preassigned primary vote per pair. The ten extra votes measure agreement only; they never replace a missing primary vote. No population-level inference from this small convenience panel.'};
 }
-export function ratingServer(bundle, directory) {
-  score(bundle, []);
+export function ratingServer(bundle, directory, receipt) {
+  bundle = structuredClone(bundle);
+  receipt = structuredClone(receipt);
+  const privacy = validatePrivacy(bundle, receipt);
   need(Object.values(bundle.data.answerMap).every(m => m.status !== 'not_run'), 'collect every pair before opening human ratings');
   mkdirSync(directory,{recursive:true,mode:0o700});
   const binding = join(directory,'packet.json');
-  if (existsSync(binding)) need(JSON.parse(readFileSync(binding,'utf8')).sha256 === bundle.data.packet.sha256,'ratings directory belongs to another packet');
-  else writeFileSync(binding,JSON.stringify({sha256:bundle.data.packet.sha256}),{flag:'wx',mode:0o600});
+  if (existsSync(binding)) need(JSON.parse(readFileSync(binding,'utf8')).sha256 === bundle.data.packet.sha256 && JSON.parse(readFileSync(binding,'utf8')).export_sha256 === privacy.sha256,'ratings directory belongs to another packet or privacy export');
+  else writeFileSync(binding,JSON.stringify({sha256:bundle.data.packet.sha256,export_sha256:privacy.sha256}),{flag:'wx',mode:0o600});
   const votes=()=>readdirSync(directory).filter(n=>/^vote-[1-7]-[a-f0-9]{32}\.json$/.test(n)).map(n=>JSON.parse(readFileSync(join(directory,n),'utf8')));
   return createServer(async (req,res)=>{
     const send=(status,value,type='application/json')=>{
@@ -103,7 +113,7 @@ export function ratingServer(bundle, directory) {
         return send(200,readFileSync(join(here,name)),{'index.html':'text/html; charset=utf-8','form.js':'text/javascript; charset=utf-8','style.css':'text/css; charset=utf-8'}[name]);
       }
       if(req.method==='GET'&&url.pathname==='/api/session'){
-        const result=session(bundle,Number(url.searchParams.get('rater')));
+        const result=sessionWithPrivacy(bundle,Number(url.searchParams.get('rater')),privacy);
         result.saved=votes().filter(v=>v.rater===result.rater);
         return send(200,result);
       }
@@ -112,7 +122,7 @@ export function ratingServer(bundle, directory) {
         need(req.headers.origin&&new URL(req.headers.origin).host===req.headers.host,'same-origin page required');
         need((req.headers['content-type']??'').startsWith('application/json'),'JSON required');
         let body='';for await(const chunk of req){body+=chunk;need(Buffer.byteLength(body)<=8192,'body too large');}
-        const vote=validateVote(bundle,JSON.parse(body));
+        const vote=validateVote(bundle,JSON.parse(body),privacy);
         const file=join(directory,`vote-${vote.rater}-${vote.pair_id}.json`);
         if(existsSync(file)) return send(409,{error:'This pair is already saved for this rater.'});
         writeFileSync(file,JSON.stringify({...vote,received_at:new Date().toISOString()})+'\n',{flag:'wx',mode:0o600});
@@ -123,16 +133,17 @@ export function ratingServer(bundle, directory) {
   });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  const [command,privatePath,ratingsDir,host='127.0.0.1',port='8895']=process.argv.slice(2);
+  const [command,privatePath,ratingsDir,privacyPath,host='127.0.0.1',port='8895']=process.argv.slice(2);
   try{
-    need(command==='serve'||command==='report','usage: node human.mjs serve PRIVATE RATINGS_DIR [HOST] [PORT] | report PRIVATE RATINGS_DIR');
+    need((command==='serve'||command==='report')&&privacyPath,'usage: node human.mjs serve PRIVATE RATINGS_DIR PRIVACY [HOST] [PORT] | report PRIVATE RATINGS_DIR PRIVACY');
     const bundle=JSON.parse(readFileSync(privatePath,'utf8'));
+    const receipt=JSON.parse(readFileSync(privacyPath,'utf8'));validatePrivacy(bundle,receipt);
     if(command==='report'){
       const votes=readdirSync(ratingsDir).filter(n=>/^vote-[1-7]-[a-f0-9]{32}\.json$/.test(n)).map(n=>JSON.parse(readFileSync(join(ratingsDir,n),'utf8')));
-      process.stdout.write(JSON.stringify(summarizeHuman(bundle,votes),null,2)+'\n');
+      process.stdout.write(JSON.stringify(summarizeHuman(bundle,votes,receipt),null,2)+'\n');
     }else{
       need(Number.isInteger(Number(port))&&Number(port)>=0&&Number(port)<65536,'invalid port');
-      const server=ratingServer(bundle,ratingsDir);
+      const server=ratingServer(bundle,ratingsDir,receipt);
       server.on('error',error=>{process.stderr.write(`${error.message}\n`);process.exitCode=1;});
       server.listen(Number(port),host,()=>process.stdout.write(`Rating form: http://${host}:${server.address().port}/\n`));
       for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close());
