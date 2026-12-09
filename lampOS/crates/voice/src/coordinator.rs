@@ -10859,6 +10859,11 @@ fn conversation_with_gate_inner(
                     session,
                     waiting_for_barrier,
                 } => {
+                    // A line told the parked look before this one has sent
+                    // no put-back by now: what it played counts.
+                    if let Some(parked) = look_parked.as_mut() {
+                        parked.started(request);
+                    }
                     // What is heard from here on is told as this turn's
                     // (#800, `crate::policy_holds`).
                     if let Some(bus) = bus_out.as_mut() {
@@ -18254,6 +18259,12 @@ pub(crate) struct ParkedLook {
     /// The line that put this look back (`LookPutBack`): nothing it plays
     /// after (its "my thoughts are slow") is an answer that drops it.
     put_back: Option<u64>,
+    /// The line told the look before a newer one was, and what it played:
+    /// kept until its put-back comes, or until the newer line's first output
+    /// from the route (`Started`), by which its put-back would have come;
+    /// then what it played counts (the review's P2 on #9756: a newer line's
+    /// tell wiped an answer the earlier line played without the look).
+    previous: Option<(u64, bool)>,
 }
 
 /// What a parked look does on a step of the loop ([`ParkedLook::step`]).
@@ -18274,14 +18285,34 @@ impl ParkedLook {
             carrying: None,
             carry_played: false,
             put_back: None,
+            previous: None,
         }
     }
 
-    /// The line `line` was told this look held: it may carry it.
+    /// The line `line` was told this look held: it may carry it. A line told
+    /// it before keeps what it played aside until its put-back or `line`'s
+    /// first output ([`Self::started`]).
     pub(crate) fn told_held(&mut self, line: u64) {
-        if self.carrying != Some(line) {
-            self.carrying = Some(line);
-            self.carry_played = false;
+        if self.carrying == Some(line) {
+            return;
+        }
+        if let Some(earlier) = self.carrying.take() {
+            // One kept aside already had its chance: what it played counts.
+            if let Some((_, played)) = self.previous.take() {
+                self.played |= played;
+            }
+            self.previous = Some((earlier, std::mem::take(&mut self.carry_played)));
+        }
+        self.carrying = Some(line);
+    }
+
+    /// The route's first output for `line` (`Started`): a line told the look
+    /// before it has sent no put-back by now, so what it played counts.
+    pub(crate) fn started(&mut self, line: u64) {
+        if self.carrying == Some(line)
+            && let Some((_, played)) = self.previous.take()
+        {
+            self.played |= played;
         }
     }
 
@@ -18289,11 +18320,15 @@ impl ParkedLook {
     /// nothing, so what it played never drops the look. False when it is
     /// not the line told this look held.
     pub(crate) fn put_back_by(&mut self, line: u64) -> bool {
-        if self.carrying != Some(line) {
+        if self.carrying == Some(line) {
+            self.carrying = None;
+            self.carry_played = false;
+        } else if self.previous.is_some_and(|(earlier, _)| earlier == line) {
+            // Put back by a line a newer one has cut: what it played goes.
+            self.previous = None;
+        } else {
             return false;
         }
-        self.carrying = None;
-        self.carry_played = false;
         self.put_back = Some(line);
         true
     }

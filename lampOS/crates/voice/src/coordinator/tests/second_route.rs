@@ -9116,13 +9116,14 @@ fn a_dropped_look_is_never_told_to_a_line_no_longer_taking_input() {
         played.summary()
     );
     // The line told the look held played its answer: the look is dropped
-    // once that line has left the hand (`ParkedLook`'s carrying line), its
-    // tell forgotten as it settled, so nothing is queued for it; any tell
-    // considered is left untold.
-    let untold = played.events("look_let_go_untold");
-    assert!(untold.len() <= 1, "{}", played.summary());
+    // only once that line has left the hand (`ParkedLook`'s carrying line,
+    // the look run on #9756), after it settled, when its tell had been
+    // forgotten with it (`look_held_told`): so no tell is even considered,
+    // and nothing is queued for a line not taking input. Before, the drop
+    // came while the line was in hand after its End, and the tell was
+    // considered and left untold.
     assert!(
-        untold.iter().all(|event| event["turn"] == 1),
+        played.events("look_let_go_untold").is_empty(),
         "{}",
         played.summary()
     );
@@ -9256,6 +9257,26 @@ fn a_parked_looks_carrying_line_drops_it_only_once_it_answered_without_it() {
     // Told nothing (the switch off): as before.
     let mut parked = ParkedLook::new(1, 2, 0);
     assert_eq!(parked.step(Some((2, true)), 1_000), dropped);
+    // The review's P2 on #9756: a line told the look that played its answer
+    // without it, then a newer line told it too. The earlier line's sound is
+    // kept aside, never wiped: with no put-back from it by the newer line's
+    // first output (`Started`), it drops the look.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
+    parked.told_held(3);
+    parked.started(3);
+    assert_eq!(parked.step(Some((3, false)), 2_000), dropped);
+    // Its put-back before that, though the newer line holds the tell, is
+    // taken (the review's P3: no "unheld"), and its sound never counts.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
+    parked.told_held(3);
+    assert!(parked.put_back_by(2));
+    parked.started(3);
+    assert_eq!(parked.step(Some((3, false)), 2_000), Parked::Waits);
+    assert_eq!(parked.step(None, 3_000), Parked::GoesOn);
 }
 
 /// [`super::super::held_look`]: the look held as a line begins is told only

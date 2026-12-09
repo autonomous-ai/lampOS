@@ -2852,6 +2852,12 @@ struct Shared {
     /// cutting its line (which puts it back, [`Shared::put_back_carried`])
     /// reach it too (the reviews' P2s on #9756).
     look_carrying: Mutex<Option<CarriedLook>>,
+    /// A look a line put back while it may still answer (a refused still,
+    /// its words answered in its place): its put-back (`LookPutBack`) is owed
+    /// the coordinator, told at that line's end only if nothing was answered
+    /// (the review's P2 on #9756: told at once, an answer after it no longer
+    /// dropped the look, and an empty look turn followed).
+    look_put_back_owed: Mutex<Option<ProviderOutput>>,
     /// How many times [`Shared::look_note`] has been set: a note's mark.
     look_note_set: AtomicU64,
     /// The mark of the note kept with the parked look, 0 for none: letting
@@ -5109,6 +5115,13 @@ impl Shared {
         Some(told)
     }
 
+    /// The put-back owed for a line up to `through` (`LookPutBack`), taken.
+    fn take_put_back_owed(&self, through: u64) -> Option<ProviderOutput> {
+        self.look_put_back_owed.lock().ok()?.take_if(|told| {
+            matches!(told, ProviderOutput::LookPutBack { request, .. } if *request <= through)
+        })
+    }
+
     /// The let-go of a carry already taken: said, its note let go and its
     /// asking exchange kept as it stands ([`Self::let_go_carried`]).
     fn let_go_taken(&self, carried: CarriedLook, why: &str) {
@@ -6264,6 +6277,7 @@ impl Engine {
                 carry_still: None,
                 look_held: Mutex::new(None),
                 look_carrying: Mutex::new(None),
+                look_put_back_owed: Mutex::new(None),
                 look_note_set: AtomicU64::new(0),
                 look_parked_note: AtomicU64::new(0),
                 look_told: false,
@@ -10614,10 +10628,15 @@ impl Engine {
             through,
             "a newer line cut the stop before it told the look ended",
         );
-        let put_back_told = self.shared.put_back_carried(
-            |carried| carried.line <= through,
-            "a newer line began before its line answered it",
-        );
+        let put_back_told = self
+            .shared
+            .put_back_carried(
+                |carried| carried.line <= through,
+                "a newer line began before its line answered it",
+            )
+            // One owed by a line put back earlier (a refused still), now cut
+            // before it answered: told now.
+            .or_else(|| self.shared.take_put_back_owed(through));
         if self
             .turn
             .as_ref()
@@ -10684,6 +10703,9 @@ impl Engine {
             through,
             "the stop was stopped before it told the look ended",
         );
+        // A put-back owed by a stopped line is never told: the coordinator lets
+        // its own look go on the stop.
+        self.shared.take_put_back_owed(through);
         self.shared
             .let_go_carried(|carried| carried.line <= through, "its line was stopped");
         // A look asked is not dropped here: an authority with no owner
@@ -17971,11 +17993,12 @@ impl<'a> Carrying<'a> {
     /// mute or privacy close, a stop or the coordinator let it go first
     /// ([`Shared::let_go_carried`]), or a newer line put it back
     /// ([`Shared::put_back_carried`]).
-    /// The put-back is returned to be told (`LookPutBack`), so the
-    /// coordinator sends the look on and never drops it for what this line
-    /// played (a wait sound, "my thoughts are slow"; the look run of 9 Dec on
-    /// #9756).
-    fn put_back(&self, why: &str) -> Option<ProviderOutput> {
+    /// Its put-back (`LookPutBack`) is owed the coordinator, told at this
+    /// line's end only if nothing was answered ([`Shared::look_put_back_owed`]),
+    /// so the coordinator sends the look on and never drops it for what this
+    /// line played (a wait sound, "my thoughts are slow"; the look run of 9 Dec
+    /// on #9756).
+    fn put_back(&self, why: &str) {
         let told = self.shared.look_parked.lock().ok().and_then(|mut parked| {
             if parked.is_some() {
                 return None;
@@ -18002,13 +18025,19 @@ impl<'a> Carrying<'a> {
             *parked = Some((carried.ask, carried.since));
             Some(told)
         });
-        if told.is_none() {
-            self.shared.let_go_carried(
-                |carried| carried.line == self.request,
-                "another look was parked since",
-            );
+        match told {
+            Some(told) => {
+                if let Ok(mut owed) = self.shared.look_put_back_owed.lock() {
+                    *owed = Some(told);
+                }
+            }
+            None => {
+                self.shared.let_go_carried(
+                    |carried| carried.line == self.request,
+                    "another look was parked since",
+                );
+            }
         }
-        told
     }
 }
 
@@ -24109,11 +24138,10 @@ async fn answer(
                         );
                         // A carried look's still refused: the look was not
                         // answered, so it is put back as parked.
-                        if let Some(told) = carrying_ref
-                            .and_then(|carrying| carrying.put_back("the chat refused its still"))
-                            && !shared.emit(told).await
-                        {
-                            return Err(Stop::Gone);
+                        // Its put-back is told at the line's end, only if
+                        // its words alone play nothing.
+                        if let Some(carrying) = carrying_ref {
+                            carrying.put_back("the chat refused its still");
                         }
                         // The app's photo refused: the person's words
                         // alone, never the look's note.
@@ -28194,11 +28222,10 @@ async fn answer(
         // #9756), so the look goes on with its ask. Put back with the
         // `declined_in_place` lock released, so no other lock is ever taken
         // under it here.
-        if let Some(told) = carrying
-            .as_ref()
-            .and_then(|carrying| carrying.put_back("its answer played nothing"))
-        {
-            shared.emit(told).await;
+        // Its put-back is told at the end of the answer in its place, only if
+        // that plays nothing.
+        if let Some(carrying) = carrying.as_ref() {
+            carrying.put_back("its answer played nothing");
         }
         return;
     }
@@ -28287,21 +28314,25 @@ async fn answer(
     // A carried look the line did not answer goes back as parked before the
     // turn's end is told, so the coordinator finds it there when it sends
     // the look on (the re-review's P3 on #9756).
-    if let Some(told) = carrying
-        .as_ref()
-        .and_then(|carrying| carrying.put_back("its answer played nothing"))
-        && !shared.emit(told).await
-    {
-        return;
+    if let Some(carrying) = carrying.as_ref() {
+        carrying.put_back("its answer played nothing");
     }
     if answered.load(Ordering::Relaxed) {
         // A line told the look held that played its answer without it (not
         // carried, or put back, its still refused): the coordinator drops
         // that look ("a line begun before it was answered"), after this
         // line's End, when no tell can reach the route. Its parked ask goes
-        // here, so no later look turn takes it (the re-review's P3 on #9756).
+        // here, so no later look turn takes it (the re-review's P3 on #9756),
+        // and a put-back it owed is never told.
         // A carried look answered with the line is held no more: nothing.
+        shared.take_put_back_owed(request);
         shared.let_go_held_parked(request, "its line played its answer");
+    } else if let Some(told) = shared.take_put_back_owed(request)
+        && !shared.emit(told).await
+    {
+        // Nothing answered: the put-back goes before the turn's end, so the
+        // coordinator sends the look on.
+        return;
     }
     // Its turn over: nothing of it is carried.
     if let Ok(mut in_flight) = shared.in_flight.lock() {

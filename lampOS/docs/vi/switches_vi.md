@@ -86,7 +86,9 @@ trên tuyến thứ hai.
   rồi mới lấy cái nhìn. Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ
   cái nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu
   mới hơn cắt ngang một câu không phải "dừng", thì đặt cái nhìn về trạng thái
-  giữ như cũ và báo cho điều phối viên (`LookPutBack`): tiếng mà câu đó phát
+  giữ như cũ và báo cho điều phối viên (`LookPutBack`) lúc câu đó kết thúc,
+  chỉ khi không có gì được trả lời (nếu câu vẫn trả lời bằng lời, cái nhìn bị
+  bỏ như mọi câu đã trả lời): tiếng mà câu đó phát
   (tiếng chờ, "my thoughts are slow") không bao giờ làm bỏ cái nhìn, và cái nhìn
   được gửi tiếp thành lượt nhìn riêng khi các câu chen vào kết thúc. Một câu
   "dừng" bị cắt ngang hay bị dừng trước khi kịp báo thì bỏ

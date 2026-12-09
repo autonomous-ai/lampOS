@@ -25491,7 +25491,7 @@ async fn a_stops_look_end_goes_out_though_its_line_is_retired_before_it_is_read(
 /// takes it. The look is never told answered with the line.
 async fn carried_then_answered_in_place(
     in_place: Vec<net::Result<ChatEvent>>,
-) -> (Engine, Vec<String>, Option<u64>, Vec<Vec<Message>>) {
+) -> (Engine, Vec<String>, Option<u64>, Vec<Vec<Message>>, bool) {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
@@ -25593,6 +25593,7 @@ async fn carried_then_answered_in_place(
     engine.submit(end(9214));
     let mut said = Vec::new();
     let mut carried = None;
+    let mut put_back = false;
     loop {
         match tokio::time::timeout(Duration::from_secs(5), engine.next())
             .await
@@ -25604,12 +25605,17 @@ async fn carried_then_answered_in_place(
                 ..
             } if !text.is_empty() => said.push(text),
             ProviderOutput::LookCarried { look, .. } => carried = Some(look),
+            ProviderOutput::LookPutBack {
+                request: 9214,
+                look: 9211,
+                ..
+            } => put_back = true,
             ProviderOutput::TurnComplete { request: 9214, .. } => break,
             _ => {}
         }
     }
     let asked = script.asked.lock().unwrap().clone();
-    (engine, said, carried, asked)
+    (engine, said, carried, asked, put_back)
 }
 
 /// [`carried_then_answered_in_place`]: the ask answered in the line's place
@@ -25619,9 +25625,12 @@ async fn carried_then_answered_in_place(
 /// #9756: without the put-back the line's end let it go).
 #[tokio::test]
 async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that_plays() {
-    let (engine, said, carried, asked) =
+    let (engine, said, carried, asked, put_back) =
         carried_then_answered_in_place(vec![text("Sunny in Hanoi."), Ok(ChatEvent::Done)]).await;
     assert_eq!(said, ["Sunny in Hanoi."], "{asked:?}");
+    // The answer in its place played: the put-back owed is never told (the
+    // review's P2 on #9756).
+    assert!(!put_back);
     // The line carried the look's still, and only declined.
     assert!(format!("{:?}", asked[2]).contains("image"), "{asked:?}");
     assert_eq!(carried, None);
@@ -25630,9 +25639,12 @@ async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that
     assert!(engine.take_parked_look(9215, Some(9211)).is_none());
 
     // The answer in its place plays nothing: the look stays parked, whole.
-    let (engine, said, carried, asked) =
+    let (engine, said, carried, asked, put_back) =
         carried_then_answered_in_place(vec![Ok(ChatEvent::Done)]).await;
     assert!(said.is_empty(), "{said:?}");
+    // Nothing played: the put-back is told, at the end of the answer in its
+    // place, so the coordinator sends the look on.
+    assert!(put_back);
     assert!(format!("{:?}", asked[2]).contains("image"), "{asked:?}");
     assert_eq!(carried, None);
     assert!(engine.shared.look_carrying.lock().unwrap().is_none());
@@ -25699,10 +25711,38 @@ async fn a_line_told_a_look_that_played_its_answer_without_it_lets_its_parked_as
 #[tokio::test]
 async fn a_carried_look_put_back_is_told_before_its_lines_end() {
     const LINE: &str = "Three screen. One screen.";
-    for (answers, put_back) in [
-        (vec![vec![Ok(ChatEvent::Done)]], true),
-        (vec![vec![text("Three what?"), Ok(ChatEvent::Done)]], false),
-    ] {
+    // (the line's chats, whether its put-back is told, whether it is
+    // answered with the look)
+    type Chats = Vec<Vec<Result<ChatEvent, net::Error>>>;
+    let cases: [(Chats, bool, bool); 4] = [
+        (vec![vec![Ok(ChatEvent::Done)]], true, false),
+        (
+            vec![vec![text("Three what?"), Ok(ChatEvent::Done)]],
+            false,
+            true,
+        ),
+        // The still refused, the words alone answered: the look is never
+        // told put back, and drops as the line answered (the review's P2 on
+        // #9756: told at once, an empty look turn followed the answer).
+        (
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![text("Three what?"), Ok(ChatEvent::Done)],
+            ],
+            false,
+            false,
+        ),
+        // The still refused, the words alone fail too: told at the end.
+        (
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![Err(net::Error::Transport("chat"))],
+            ],
+            true,
+            false,
+        ),
+    ];
+    for (answers, put_back, answered_with) in cases {
         let (mut engine, _) = parked_by_a_wordless_line(answers, LINE).await;
         engine.submit(start(9213));
         engine.submit(held(9213, 9211, 77));
@@ -25737,7 +25777,7 @@ async fn a_carried_look_put_back_is_told_before_its_lines_end() {
         assert_eq!(
             seen.iter()
                 .any(|event| matches!(event, ProviderOutput::LookCarried { .. })),
-            !put_back,
+            answered_with,
             "{put_back}: {seen:?}"
         );
         assert_eq!(
