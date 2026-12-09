@@ -18063,7 +18063,12 @@ fn service_called(
 /// taken for that turn as if the lamp had said it would look, whatever the
 /// model says. Only with a full look on (`LAMP_LOOK_FULL`), only for the
 /// turn in hand, never for a reminder's, and once a turn: the model's own
-/// "Let me take a look." after it asks nothing more.
+/// "Let me take a look." after it asks nothing more. A look call in a turn
+/// whose model also called a linked service stands, as [`service_called`]
+/// keeps a held one: "what's on my calendar, and what's this I'm holding?"
+/// reads the calendar and then looks. `LAMP_LOOK_BEFORE_WORDS`'s own look,
+/// asked when the model made no call, is never asked after any call in the
+/// turn: the second route stops it there (#9612's review).
 fn record_tool_look(
     full: bool,
     request: u64,

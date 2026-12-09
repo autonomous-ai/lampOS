@@ -2784,6 +2784,8 @@ struct Shared {
     words_heard: Option<WordsHeard>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
     look_by_call: bool,
+    /// [`Engine::looking_before_words`] (`LAMP_LOOK_BEFORE_WORDS`).
+    look_before_words: bool,
     /// A skill's answer with `"look": true` asks for the turn's look
     /// ([`Engine::looking_for_skills`]): which calls go to the skills.
     skill_look: Option<SkillCall>,
@@ -6155,6 +6157,7 @@ impl Engine {
                 policy: None,
                 words_heard: None,
                 look_by_call: false,
+                look_before_words: false,
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
@@ -8799,6 +8802,20 @@ impl Engine {
     pub fn looking_by_call(mut self) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_by_call = true;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_BEFORE_WORDS=on` ([`crate::look_first::ENVIRONMENT`]): with
+    /// [`Self::looking_by_call`], once a spoken turn's answer opens with the
+    /// lamp's words for a look ("Let me look."), nothing more the model
+    /// writes in that round is said or kept; the round ends in the look, by
+    /// its call or, with none, asked as the call would ask it. A round that
+    /// calls other functions lets the hold go for the rounds after it
+    /// ([`crate::look_first`]). Before any turn only.
+    pub fn looking_before_words(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_before_words = on;
         }
         self
     }
@@ -17663,6 +17680,28 @@ async fn look_told_text(
     crate::look_told::turn_text(&ask.args, hits.as_deref(), &note)
 }
 
+/// `LAMP_LOOK_BEFORE_WORDS`'s hold for a round about to be asked (#9612's
+/// review): a fresh one, watching again from the round's first word, while
+/// the turn has the hold (`offered`) and no round before it called anything;
+/// none once one did, since the rounds after answer from what was found (a
+/// service read, a recall) and never end in a look.
+fn look_first_for_round(
+    offered: bool,
+    called_earlier: bool,
+) -> Option<crate::look_first::LookFirst> {
+    (offered && !called_earlier).then(crate::look_first::LookFirst::default)
+}
+
+/// `LAMP_LOOK_BEFORE_WORDS`'s journal line for a round whose answer said it
+/// would look: how many characters of the model's words after them were not
+/// said, and how the round ends. Counts only, never the words.
+fn look_first_line(request: u64, round: usize, held: usize, ends: &str) {
+    eprintln!(
+        "lamp-voice second: request {request} chat round {round}: its words said it would look; {held} characters after them not said before the picture; {ends} ({})",
+        crate::look_first::ENVIRONMENT
+    );
+}
+
 /// Asks the coordinator for `request`'s full look (`LookAsked`), made by a
 /// call of `name`'s: dropped, and why, in a turn the lamp wrote itself
 /// (unless `heard` says it may look all the same: a skill's search's own
@@ -22937,6 +22976,12 @@ async fn answer(
         // answered with its calls' own line is one whose first calls are
         // all short (`LAMP_SHORT_DONE`, #2877).
         let mut called_earlier = false;
+        // `LAMP_LOOK_BEFORE_WORDS`: whether a round before called anything
+        // but a `not_for_me` not taken: a round asked again after a named
+        // decline starts watching afresh, as round 1 (the re-check's P3 on
+        // #9612). Apart from `called_earlier`, whose readers (the decline's
+        // ask again) count that call, so the switch off is unchanged.
+        let mut look_called_earlier = false;
         // Whether the coordinator was told this request called a linked
         // service (`ProviderOutput::ServiceCalled`): once a request.
         let mut service_told = false;
@@ -23032,6 +23077,13 @@ async fn answer(
             Asker::Reminder { timer } if shared.limit_local => Some(timer),
             _ => None,
         };
+        // `LAMP_LOOK_BEFORE_WORDS` ([`crate::look_first`]): in a spoken turn
+        // offered the look, once the answer opens with the lamp's words for
+        // a look, nothing more the model writes in that round is said or
+        // kept; the round ends in the look. Read before any other hold, so
+        // none of them, nor the round's text, ever has those words.
+        let mut look_first = (shared.look_before_words && shared.look_by_call && heard)
+            .then(crate::look_first::LookFirst::default);
         let mut round = 0;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
@@ -23043,6 +23095,28 @@ async fn answer(
         loop {
             if round >= MAX_ROUNDS && std::mem::replace(&mut words_round, true) {
                 break;
+            }
+            // `LAMP_LOOK_BEFORE_WORDS` holds within one round only (#9612's
+            // review): every round starts watching again, so a round asked
+            // again (a skill-choice retry, the retry after a named
+            // not_for_me) is never held for the last round's "Let me
+            // look."; and once any round has called something (a service
+            // read, a recall), the rounds after it answer from what those
+            // calls found and are never held, nor end in a look.
+            if look_first.is_some() {
+                let held = look_first
+                    .as_ref()
+                    .filter(|first| first.said())
+                    .map(crate::look_first::LookFirst::held);
+                if let Some(held) = held {
+                    look_first_line(
+                        request,
+                        round,
+                        held,
+                        "the round was asked again, so the hold starts over",
+                    );
+                }
+                look_first = look_first_for_round(true, look_called_earlier);
             }
             if let Some(note) = keep_claim_note.take() {
                 messages.push(Message::system(note));
@@ -23774,6 +23848,15 @@ async fn answer(
                         if piece.is_empty() {
                             continue;
                         }
+                        // After the lamp's words for a look, held: never
+                        // said, never the round's text (`LAMP_LOOK_BEFORE_WORDS`).
+                        let piece = match look_first.as_mut() {
+                            None => piece,
+                            Some(first) => match first.piece(piece) {
+                                Some(piece) if !piece.is_empty() => piece,
+                                _ => continue,
+                            },
+                        };
                         text.push_str(&piece);
                         // A call narrated as words: its sentence goes, and
                         // what follows it is the reply.
@@ -24054,6 +24137,11 @@ async fn answer(
                 .map(|silent| stage.piece(&silent.finish()))
                 .unwrap_or_default();
             rest.push_str(&stage.finish());
+            if !rest.is_empty()
+                && let Some(first) = look_first.as_mut()
+            {
+                rest = first.piece(rest).unwrap_or_default();
+            }
             if !rest.is_empty() {
                 text.push_str(&rest);
                 aloud_held.get_or_insert_default().push_str(&rest);
@@ -25230,6 +25318,10 @@ async fn answer(
                 }
                 continue;
             }
+            // `LAMP_LOOK_BEFORE_WORDS`: only calls that go on to run end the
+            // hold for the rounds after: a named decline's round, whatever
+            // else it called, ran none of it (the re-check's P3 on #9612).
+            look_called_earlier |= !calls.is_empty();
             // Only calls that go on to run back a claim: a round declined
             // above and asked once more ran none, so none of it is kept
             // (Reviewer-three's after-merge P2 on #5215: `[not_for_me,
@@ -25285,6 +25377,9 @@ async fn answer(
                 }
                 if asked_look && !queue.started {
                     queue.push(shared.fixed(LOOKING).to_owned()).await?;
+                }
+                if let Some(first) = look_first.as_ref().filter(|first| first.said()) {
+                    look_first_line(request, round, first.held(), "its take_a_look call looks");
                 }
                 return Ok(());
             }
@@ -25463,6 +25558,37 @@ async fn answer(
                 queue.push(again.to_owned()).await?;
                 return Ok(());
             }
+            // `LAMP_LOOK_BEFORE_WORDS`: the answer said it would look and
+            // called nothing (request 153 on lamp-6baf, 4 Dec): what it
+            // wrote after its words was not said, and the look is asked now
+            // as its call would ask it, with the line's words for the look
+            // turn, so the picture comes as soon as "Let me look." is said.
+            if calls.is_empty()
+                && !service_told
+                && let Some(first) = look_first.as_ref().filter(|first| first.said())
+            {
+                look_first_line(
+                    request,
+                    round,
+                    first.held(),
+                    "no call: the look is asked as its call would ask it",
+                );
+                let asked_look =
+                    ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;
+                if asked_look {
+                    look_asked_by_call(
+                        shared,
+                        request,
+                        scope.as_ref(),
+                        crate::look_told::LookArgs::default(),
+                        &heard_words,
+                    );
+                }
+                if asked_look && !queue.started {
+                    queue.push(shared.fixed(LOOKING).to_owned()).await?;
+                }
+                return Ok(());
+            }
             if calls.is_empty() {
                 if let Some(instead) =
                     instead_of_silence(shared, &mut quiet, queue.started, request)
@@ -25495,6 +25621,22 @@ async fn answer(
             }
             // Its calls run now: the next round is out.
             round_out.send_replace(true);
+            // `LAMP_LOOK_BEFORE_WORDS`: an answer that said it would look and
+            // called other functions instead ("Let me look." before a search
+            // is a look-up): the rounds after answer from what they find, so
+            // the hold is let go; what it held stays unsaid.
+            if let Some(first) = look_first.as_mut().filter(|first| first.said()) {
+                let held = first.let_go();
+                look_first_line(
+                    request,
+                    round,
+                    held,
+                    &format!(
+                        "it called {} other function(s), so the hold is let go for the rounds after",
+                        calls.len()
+                    ),
+                );
+            }
             if std::mem::take(&mut seeing) {
                 messages[asked_at] = words.clone();
             }
