@@ -75,6 +75,9 @@ all 28 match, `--strict` goes on by default.
 - A move's step (`step_ms`, a beat a program measured): 20 ms or 2 %, whichever is larger.
 - `p4-focus-buddy` also by 1 s: it looks at the room once a second and the scripted senses tick once a
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
+- `p4-turn-to-face` also by 0.5 s: it sends a gaze at most every 0.5 s (and the scripted face is seen every 0.1 s),
+  so the gaze before the face settles lands 0.1 to 0.6 s ahead of the clearing one, by where the throttle's beat
+  fell. Not a body timing: the same program on `lm sim` showed 0.2 to 0.3 s in three runs, the container 0.6 s, a lamp 0.1 s.
 
 ## What it can and cannot show
 

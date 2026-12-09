@@ -54,7 +54,7 @@ PROGRAMS = [
     Program("p4-see-you", "showcase/see-you/main.py", scenario="stood-up"),
     Program("p4-sound-light", "examples/sound_light.py", timeout=14, scenario="room-noise"),
     Program("p4-sitting-nudge", "examples/sitting_nudge.py", timeout=60, scenario="present", args=("--minutes", "0.1")),
-    Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right"),
+    Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right", tick=0.5),
     Program("p4-record-replay", "examples/record_replay.py", timeout=75, scenario="present",
             steps=(("record", "m.json", "room/presence"), ("replay", "m.json"))),
     Program("p4-little-dance", "showcase/little-dance/main.py", timeout=22, scenario="music"),
