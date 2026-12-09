@@ -211,7 +211,7 @@ def run(args):
     lamp = Lamp(shlex.split(args.ssh), log, near)
     played, outcome, changed, previous_end = [], "incomplete", False, None
     # The case in progress and whether its recorder runs, for an interrupted run.
-    current, recording, play_started = None, False, False
+    current, recording, play_started, stop_confirmed = None, False, False, None
     stop_at = last_start_ns(args.last_start)
     try:
         if lamp.dropin_state() != "absent":
@@ -223,7 +223,7 @@ def run(args):
                 write(dict(case, played=False, reason="after_last_start"))
                 continue
             changed = True
-            current, recording, play_started = case, False, False
+            current, recording, play_started, stop_confirmed = case, False, False, None
             restarted_s = wall_ns() // 1_000_000_000
             lamp.set_arm(case["arm"], args.ready_within)
             ready = time.monotonic()
@@ -259,7 +259,7 @@ def run(args):
                 if check.returncode == 0 and check.stdout.strip() == "stopped":
                     stopped = True
                     break
-            recording = not stopped
+            recording, stop_confirmed = not stopped, stopped
             after = lamp.observe()
             try:
                 routes = lamp.route_counts(restarted_s, timeout=10)
@@ -303,7 +303,7 @@ def run(args):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         if current is not None:
             segment = out / "segments" / f"{current['attempt']:03d}"
-            stopped = None
+            stopped = stop_confirmed  # None: never started; True: already confirmed
             if recording:
                 stopped = False
                 for _ in range(2):

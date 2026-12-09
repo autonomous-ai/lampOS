@@ -46,6 +46,10 @@ def main(state, command, stdin):
     elif command == "systemctl is-active lamp-voice.service || true":
         print("active" if s["active"] else "failed")
     elif m := re.fullmatch(r"cd (\S+) && python3 -I arm_settings.py observe", command):
+        s["observes"] = s.get("observes", 0) + 1
+        if fault == "second_observe_fails" and s["observes"] == 2:
+            status.write_text(json.dumps(s))
+            return 3
         print(json.dumps(observe(state, s, dropin, fault)))
     elif command.startswith(f"rm -f {DROPIN} && "):
         if fault != "restore_keeps_dropin":

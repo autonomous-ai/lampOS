@@ -186,6 +186,14 @@ class DryRun(unittest.TestCase):
         settings = [json.loads(p.read_text()) for p in sorted((self.dir / "near" / "cases").glob("*-before.json"))]
         self.assertEqual(len({r["other_config_sha256"] for r in settings}), 1)
 
+    def test_a_failed_read_after_a_confirmed_stop_keeps_the_stop_in_the_row(self):
+        order, pin = self.small(2)
+        with pin:
+            code, summary, ledger, *_ = self.run_kit("after-stop", fault="second_observe_fails", order=order)
+        self.assertEqual(code, 1)
+        self.assertEqual((ledger[0]["reason"], ledger[0]["recorder_stopped"]), ("interrupted", True))
+        self.assertEqual(summary["product"], "PRODUCT RESTORED")
+
     def test_dropins_carry_exactly_each_arms_switches(self):
         self.assertEqual(friday_run.dropin("off"), "[Service]\nEnvironment=LAMP_SECOND_PREPARED=on\nEnvironment=LAMP_SECOND_STAGE_CLOCKS=on\n")
         self.assertIn("LAMP_SECOND_CHAT_HTTP_TAIL=on", friday_run.dropin("end"))
