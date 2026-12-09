@@ -19973,80 +19973,100 @@ mod tests {
             heeding.hear(request, Heard::Samples(&samples));
             heeding.hear(request, Heard::Ended);
         };
-        let run = |follow_ups: bool, score: Option<i16>, carried: bool| {
-            let _clock = clock_with_history();
-            // The product's follow-ups switch, on as the unit sets it or off.
-            let mut heeding = product_heeding_with(
-                Arc::default(),
-                &[(
+        let run_with =
+            |follow_ups: bool, score: Option<i16>, carried: bool, extra: &[(&str, &str)]| {
+                let _clock = clock_with_history();
+                // The product's follow-ups switch, on as the unit sets it or off.
+                let mut changed: Vec<(&str, &str)> = vec![(
                     crate::said_to_me::FOLLOW_UPS,
                     if follow_ups { "on" } else { "off" },
-                )],
-            );
-            heeding.keeping_line_rooms();
-            heeding.checking_the_voice_for_the_join(Box::new(Voice::default()));
-            // Age the stored words past the fallback window so only the lamp's
-            // playback-end timestamps can establish and renew this window.
-            let first_words = Instant::now() - Duration::from_secs(90);
-            let mut thread = crate::thread::Thread::new();
-            thread.person("Hey Lamp, what is nine times eight?", true, first_words);
-            thread.lamp(8, "Seventy-two.", first_words);
-            *crate::thread::THREAD.lock().unwrap() = thread;
-            say(&mut heeding, 8, Some(100));
-            heeding
-                .for_services
-                .as_mut()
-                .unwrap()
-                .decided(8, true, false);
-            heeding.lamp_did(Did::Said(8, monotonic_us()));
-            if carried {
-                heeding.keep_spoken(9, &Vec::new(), (Room::Quiet, true), false, Some(0.26));
-                assert_eq!(heeding.another_person, Some(9));
-            }
-
-            crate::scenario_clock::elapse_in_pass(Duration::from_secs(15)).unwrap();
-            say(&mut heeding, 10, score);
-            let measured = heeding.for_services.as_mut().unwrap().likeness_so_far(10);
-            assert_eq!(measured, score.map(|s| f32::from(s) / 100.0));
-            let start = monotonic_us();
-            let admitted = heeding
-                .heed(10, (start, start + 500_000), "And times two?", None)
-                .is_none();
-            if admitted {
-                let next_words = first_words + Duration::from_secs(15);
-                {
-                    let mut thread = crate::thread::THREAD.lock().unwrap();
-                    thread.person("And times two?", true, next_words);
-                    thread.lamp(10, "One hundred forty-four.", next_words);
+                )];
+                changed.extend_from_slice(extra);
+                let mut heeding = product_heeding_with(Arc::default(), &changed);
+                heeding.keeping_line_rooms();
+                heeding.checking_the_voice_for_the_join(Box::new(Voice::default()));
+                // Age the stored words past the fallback window so only the lamp's
+                // playback-end timestamps can establish and renew this window.
+                let first_words = Instant::now() - Duration::from_secs(90);
+                let mut thread = crate::thread::Thread::new();
+                thread.person("Hey Lamp, what is nine times eight?", true, first_words);
+                thread.lamp(8, "Seventy-two.", first_words);
+                *crate::thread::THREAD.lock().unwrap() = thread;
+                say(&mut heeding, 8, Some(100));
+                heeding
+                    .for_services
+                    .as_mut()
+                    .unwrap()
+                    .decided(8, true, false);
+                heeding.lamp_did(Did::Said(8, monotonic_us()));
+                if carried {
+                    heeding.keep_spoken(9, &Vec::new(), (Room::Quiet, true), false, Some(0.26));
+                    assert_eq!(heeding.another_person, Some(9));
                 }
-                heeding.lamp_did(Did::Said(10, start + 1_000_000));
-            }
-            // 31 s after the first answer and 15 s after the second. Only
-            // an answer eligible to renew the window can carry this line.
-            crate::scenario_clock::elapse_in_pass(Duration::from_secs(16)).unwrap();
-            let start = monotonic_us();
-            let renewed = heeding.signs(11, (start, start)).going_on;
-            assert_eq!(
-                heeding.said_until_free_us == Some(start - 15_000_000),
-                renewed
-            );
-            crate::scenario_clock::elapse_in_pass(Duration::from_secs(6)).unwrap();
-            let expired = monotonic_us();
-            assert!(!heeding.signs(12, (expired, expired)).going_on);
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            (admitted, renewed)
-        };
+
+                crate::scenario_clock::elapse_in_pass(Duration::from_secs(15)).unwrap();
+                say(&mut heeding, 10, score);
+                let measured = heeding.for_services.as_mut().unwrap().likeness_so_far(10);
+                assert_eq!(measured, score.map(|s| f32::from(s) / 100.0));
+                let start = monotonic_us();
+                let admitted = heeding
+                    .heed(10, (start, start + 500_000), "And times two?", None)
+                    .is_none();
+                if admitted {
+                    let next_words = first_words + Duration::from_secs(15);
+                    {
+                        let mut thread = crate::thread::THREAD.lock().unwrap();
+                        thread.person("And times two?", true, next_words);
+                        thread.lamp(10, "One hundred forty-four.", next_words);
+                    }
+                    heeding.lamp_did(Did::Said(10, start + 1_000_000));
+                }
+                // 31 s after the first answer and 15 s after the second. Only
+                // an answer eligible to renew the window can carry this line.
+                crate::scenario_clock::elapse_in_pass(Duration::from_secs(16)).unwrap();
+                let start = monotonic_us();
+                let renewed = heeding.signs(11, (start, start)).going_on;
+                assert_eq!(
+                    heeding.said_until_free_us == Some(start - 15_000_000),
+                    renewed
+                );
+                crate::scenario_clock::elapse_in_pass(Duration::from_secs(6)).unwrap();
+                let expired = monotonic_us();
+                assert!(!heeding.signs(12, (expired, expired)).going_on);
+                *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+                *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+                (admitted, renewed)
+            };
         for score in [Some(26), Some(29), Some(30), None, Some(100)] {
             for carried in [false, true] {
                 assert_eq!(
-                    run(true, score, carried),
+                    run_with(true, score, carried, &[]),
                     (true, true),
                     "{score:?}, carried={carried}"
                 );
             }
         }
-        assert_eq!(run(false, Some(26), false), (false, false), "switch off");
+        // #9963: in the product, `LAMP_SIMPLE_CALL`'s own window (a line
+        // begun within 20 s of the end of the lamp's last words is let out,
+        // and every answer renews it; switches.md, the product owner's
+        // 27 Nov ruling) takes this line with `LAMP_FOLLOW_UPS` off too.
+        assert_eq!(
+            run_with(false, Some(26), false, &[]),
+            (true, true),
+            "follow-ups off, simple call on"
+        );
+        // Without either, the older rule holds the no-look line and nothing
+        // renews.
+        assert_eq!(
+            run_with(
+                false,
+                Some(26),
+                false,
+                &[(crate::second_provider::SIMPLE_CALL_ENVIRONMENT, "off")]
+            ),
+            (false, false),
+            "switch off"
+        );
     }
 
     /// `LAMP_FOLLOW_UPS` in a room not busy (the product owner's "about 20 s
