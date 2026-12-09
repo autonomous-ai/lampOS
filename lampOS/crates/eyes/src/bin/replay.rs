@@ -32,6 +32,7 @@ use lamp_eyes::{
 use serde::Deserialize;
 
 const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
+lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--arrive-fps N] [--jitter-us US]
 
 Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
@@ -54,10 +55,29 @@ person's): read when it is there, so detection and recognition run once per reco
 when it is not. Writes looks.jsonl, one line per look in the recording's format,
 checks.jsonl, one line per check with the near face's score, eye distance, turn and tilt, its
 likeness and path, a copy of timeline.jsonl and of the people file, in --out (DIR/replay by
-default, made new).";
+default, made new).
+
+With --asd, a recording at 25 frames a second (DIR/frames.bin, DIR/faces.jsonl and DIR/mfcc.f32,
+lamp_eyes::asd::replay) goes through the lamp's own Light-ASD read (LAMP_EYES_SPEAKING_ASD), its
+two encoders run by tract from their ONNX files and its head from asd_head_f32.bin; it writes
+scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
+--lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
+smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
+zune-jpeg instead of the faces' region with libjpeg-turbo, as the lamp does; --arrive-fps N
+leaves out frames evenly so only N of each 25 arrive (about 21 on a lamp); --jitter-us US moves
+each frame's timestamp by a fixed pseudo-random amount up to US either way, as a camera's are.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `--asd DIR …`: Light-ASD's read on a recording at 25 frames a second
+    // (`lamp_eyes::asd::replay`), the lamp's own code with tract's encoders.
+    if args.first().map(String::as_str) == Some("--asd") {
+        if let Err(error) = lamp_eyes::asd::replay::main(&args) {
+            eprintln!("lamp-eyes-replay --asd: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
     if let Err(error) = run(&args) {
         eprintln!("{error}");
         std::process::exit(2);
