@@ -347,10 +347,17 @@ async fn a_round_after_calls_follows_the_last_and_another_chat_goes_as_before() 
     heard_line(&hop, 12).await;
     hop.open_speech_ahead(12);
     let first = vec![Message::user("set a timer")];
-    all(hop.chat(first.clone())).await;
+    let wire = crate::second_provider::stage_clocks::Wire::default();
+    let observed =
+        |stream| crate::second_provider::stage_clocks::Wire::observing(Some(&wire), stream);
+    all(observed(hop.chat(first.clone()))).await;
     let mut next = first.clone();
     next.push(Message::tool("call_0", "{\"ok\":true}"));
-    all(hop.chat(next.clone())).await;
+    all(observed(hop.chat(next.clone()))).await;
+    assert_eq!(
+        wire.snapshot(),
+        Some(crate::provider_worker::ProviderStageClocks::default())
+    );
     let mut asked = Vec::new();
     while asked.len() < 2 {
         if let got @ (Got::Go(_) | Got::ToolResult(_)) = relay.next_own().await {
