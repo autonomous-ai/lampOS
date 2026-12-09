@@ -8777,7 +8777,9 @@ mod tests {
             quiet_lifted: None,
         };
         // No local time and no quiet hours set: not quiet (quiet hours are
-        // the owner's setting, off unless set, Queue #9075, 4 Dec).
+        // the owner's setting, off unless set, Queue #9075, 4 Dec). Held
+        // off, so a machine with the file doesn't read its own.
+        let _owner = lamp_local_time::hold_quiet_window(None);
         assert!(!room.seen().quiet);
         // No local time with the skill's own window set is quiet; a told
         // answer its owner asked for by voice lifts it until its lift's end,

@@ -2543,8 +2543,8 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   owner's, the one face in view, `services::owner_sees_alone`, as a read in
   full is held; otherwise it is not said and the hold lapses quietly); never
   in the lamp's quiet
-  hours (`lamp_local_time::quiet_hours`; a local time not known is quiet,
-  as for a skill). The model is told to say this program's read-back word
+  hours (`lamp_local_time::quiet_hours`; a local time not known is quiet
+  while the owner has quiet hours set, as for a skill). The model is told to say this program's read-back word
   for word after the skill's name: "Your <skill> skill wants to send: ….
   Shall I send it?", and to call nothing. The line goes in the note as one
   JSON string after a header the worker reads first, so nothing the run
