@@ -463,8 +463,8 @@ thêm gì và lần tìm không bao giờ lỗi.
 
 `LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt cùng `LAMP_MEMORY_TOLD_MEANING` (#9388), chỉ có tác dụng
-khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` và `LAMP_MEMORY_HITS_WITHIN_MS=400`
-(#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
+khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`) và
+`LAMP_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
 ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
@@ -480,8 +480,9 @@ bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và
 tìm như trước, từng byte. Cái giá là thời gian trước tiếng đầu tiên của mô
 hình: ở 1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính người đó
 mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
-không tìm theo nghĩa, và 3 trên 107 câu hỏi corpus ON (2,8%) bị cắt ở giới
-hạn nên không kể gì (memory-builder `score-v2/R6-1208j.md`).
+không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
+ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
+`score-v2/R6-1208j.md`:25-27). Nhánh ON của kit ban đêm đã chạy nó, nên các số p90 tiếng đầu tiên ON−OFF của mục tiêu đã gồm cái giá này: 1208g (đồng hồ kit) corpus4 +54 ms, corpus5 +357 ms, quá ngưỡng +300 ms (memory-builder `score-v2/NIGHT-REPORT-1209.txt`:49, :53); 1208h (đồng hồ nghe được, `night_report.py`) corpus4 +358 ms, quá ngưỡng, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5 khớp thời gian trên đồng hồ nghe được +237 ms, hoặc +385 ms với các cặp n≥5 (cùng file, :74-75).
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
@@ -491,14 +492,22 @@ gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` 
 dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
 tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
 câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
-hạn 3, nên không bao giờ chiếm chỗ của một dòng chung từ. Cửa sổ ngày, cuộc
+hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
+chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Cửa sổ ngày, cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
-được kể như trước. Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
+không bao giờ được đánh dấu. Nó có tác dụng với `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, và lưới "không biết" (`remember::dont_know_note`)
+cũng nhận các dòng này. Cần lamp-memory cùng bản build: bản cũ hơn từ chối
+`meant` (`bad_request`), và giọng nói gửi lại lần tìm một lần nữa không có nó
+(`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
 R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
 không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
 kể. Phát lại trên các journal đó ở giới hạn 3 kể được dòng được hỏi ở 3 trên 7
-lần trượt như vậy, không đẩy ra dòng chung từ nào. Tắt thì yêu cầu và các dòng
+lần trượt như vậy, không đẩy ra dòng chung từ nào ở phạm vi nào; trong 4 lần
+còn lại, 2 lần đã đầy chỗ và 2 lần có 2 chỗ đánh dấu bị các dòng chỉ tìm theo
+nghĩa đứng trước lấy mất. Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).

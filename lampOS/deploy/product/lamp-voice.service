@@ -636,8 +636,8 @@ Environment=LAMP_MEMORY_RECALL_FUSED=on
 Environment=LAMP_MEMORY_LOOKUP_FOCUS=on
 # LAMP_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
 Environment=LAMP_MEMORY_OVERALL_SPAN=on
-# LAMP_MEMORY_HITS_MEANING, LAMP_MEMORY_TOLD_MEANING: their rows in docs/switches.md (#9388); they act only with
-# LAMP_MEMORY_HITS_TOLD and LAMP_MEMORY_HITS_WITHIN_MS above 250 (#9933).
+# HITS_MEANING, TOLD_MEANING (#9388, docs/switches.md): act with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
+# (#9933) and a same-build lamp-memory.
 Environment=LAMP_MEMORY_HITS_MEANING=on
 Environment=LAMP_MEMORY_TOLD_MEANING=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
