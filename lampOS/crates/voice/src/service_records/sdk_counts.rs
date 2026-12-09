@@ -133,10 +133,18 @@ pub fn since(midnight_ms: u64) -> u64 {
 }
 
 /// The rows of lamp-control's `answer` for `owner` on `day` (`YYYYMMDD`,
-/// `day_said` `YYYY-MM-DD`): one for each computer whose count is higher
-/// than the one last put, nothing with no known owner. Each row put is
-/// remembered.
-pub fn rows(answer: &Value, owner: Option<&str>, day: &str, day_said: &str) -> Vec<Linked> {
+/// `day_said` `YYYY-MM-DD`) that are due: one for each computer whose count
+/// is higher than the one last put, at most `room`, nothing with no known
+/// owner. Each comes with the count it was made from; none is remembered
+/// until [`put_rows`] has queued it, so a row left out for want of room is
+/// due again on the next ask.
+fn due(
+    answer: &Value,
+    owner: Option<&str>,
+    day: &str,
+    day_said: &str,
+    room: usize,
+) -> Vec<(Linked, u64)> {
     let Some(owner) = owner.filter(|owner| lamp_msgs::known::is_person_id(owner)) else {
         return Vec::new();
     };
@@ -152,30 +160,54 @@ pub fn rows(answer: &Value, owner: Option<&str>, day: &str, day_said: &str) -> V
             let last = computer["last_unix_ms"].as_u64()?;
             let name = name_of(computer["name"].as_str().unwrap_or(""), client);
             let key = format!("s-{client}-{day}");
-            let higher = kept::with(|_, put| {
-                let before = put.get(&key).copied().unwrap_or(0);
-                (changes > before).then(|| put.insert(key.clone(), changes))
-            });
-            higher?;
+            let before = kept::with(|_, put| put.get(&key).copied().unwrap_or(0));
+            (changes > before).then_some(())?;
             let times = if changes == 1 { "time" } else { "times" };
-            Some(Linked {
-                person: owner.to_owned(),
-                key,
-                kind: Kind::Sdk,
-                service: "sdk".to_owned(),
-                action: "notes_changed".to_owned(),
-                status: Status::Done,
-                source_ref: json!({"service": "sdk", "id": client, "computer": name}),
-                summary: format!(
-                    "The paired computer {name} changed its notes {changes} {times} on {day_said}"
-                ),
-                deed_ms: last,
-                asked_ms: last,
-                changed_ms: last,
-                links: Vec::new(),
-            })
+            Some((
+                Linked {
+                    person: owner.to_owned(),
+                    key,
+                    kind: Kind::Sdk,
+                    service: "sdk".to_owned(),
+                    action: "notes_changed".to_owned(),
+                    status: Status::Done,
+                    source_ref: json!({"service": "sdk", "id": client, "computer": name}),
+                    summary: format!(
+                        "The paired computer {name} changed its notes {changes} {times} on {day_said}"
+                    ),
+                    deed_ms: last,
+                    asked_ms: last,
+                    changed_ms: last,
+                    links: Vec::new(),
+                },
+                changes,
+            ))
         })
+        .take(room)
         .collect()
+}
+
+/// Puts the due rows of `answer` in the linked outbox, no more than it has
+/// room for (the outbox holds [`super::linked::LINKED_MOST`] and drops its
+/// oldest when full, which would lose the rows of the computers past the
+/// first few, for good). A count is remembered only for a row that was
+/// queued; the rest are due again on the next ask. The rows queued.
+pub fn put_rows(answer: &Value, owner: Option<&str>, day: &str, day_said: &str) -> Vec<Linked> {
+    use super::linked::Put;
+    let mut queued = Vec::new();
+    for (row, changes) in due(answer, owner, day, day_said, super::linked::room()) {
+        let key = row.key.clone();
+        if matches!(
+            super::linked::put(row.clone()),
+            Put::Waiting | Put::DroppedOldest
+        ) {
+            kept::with(|_, put| {
+                put.insert(key, changes);
+            });
+            queued.push(row);
+        }
+    }
+    queued
 }
 
 /// A computer's name as a row may hold it: no control characters, at most
@@ -263,20 +295,17 @@ fn poll_once() {
     let owner = owner_ids()
         .into_iter()
         .find(|id| lamp_msgs::known::is_person_id(id));
-    let rows = rows(
+    let queued = put_rows(
         &answer,
         owner.as_deref(),
         &format!("{year:04}{month:02}{date:02}"),
         &format!("{year:04}-{month:02}-{date:02}"),
     );
-    if !rows.is_empty() {
+    if !queued.is_empty() {
         eprintln!(
             "lamp-voice: {} computers' notes counts put (LAMP_SERVICE_RECORDS_SDK)",
-            rows.len()
+            queued.len()
         );
-    }
-    for row in rows {
-        super::linked::put(row);
     }
 }
 
@@ -320,7 +349,8 @@ mod tests {
     /// One row a computer a day, put again only when its count went up.
     #[test]
     fn one_row_a_day_its_count_put_again_only_higher() {
-        let first = rows(&answer(1), Some(OWNER), "20261117", "2026-11-17");
+        switch_on();
+        let first = put_rows(&answer(1), Some(OWNER), "20261117", "2026-11-17");
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].key, "s-c_0123456789abcdef-20261117");
         assert_eq!(first[0].kind, Kind::Sdk);
@@ -329,40 +359,66 @@ mod tests {
             first[0].summary,
             "The paired computer Dev laptop changed its notes 1 time on 2026-11-17"
         );
-        assert!(rows(&answer(1), Some(OWNER), "20261117", "2026-11-17").is_empty());
-        let higher = rows(&answer(4), Some(OWNER), "20261117", "2026-11-17");
+        assert!(put_rows(&answer(1), Some(OWNER), "20261117", "2026-11-17").is_empty());
+        let higher = put_rows(&answer(4), Some(OWNER), "20261117", "2026-11-17");
         assert_eq!(higher.len(), 1);
         assert_eq!(higher[0].key, first[0].key);
         assert!(higher[0].summary.contains("4 times"));
-        let next_day = rows(&answer(1), Some(OWNER), "20261118", "2026-11-18");
+        let next_day = put_rows(&answer(1), Some(OWNER), "20261118", "2026-11-18");
         assert_eq!(next_day[0].key, "s-c_0123456789abcdef-20261118");
     }
 
+    fn many(n: usize) -> Value {
+        let computers: Vec<Value> = (0..n)
+            .map(|i| {
+                json!({"client": format!("c_{i:016x}"), "name": format!("Laptop {i}"),
+                       "changes": 1, "last_unix_ms": 1_000})
+            })
+            .collect();
+        json!({ "computers": computers })
+    }
+
+    fn switch_on() {
+        super::super::on_for_test(true);
+        on_for_test(true);
+    }
+
     /// A lamp keeps up to 128 paired computers: every one whose notes changed
-    /// gets its row, not only the first 16, and no more than 128 are read.
+    /// is due a row, not only the first 16, and no more than 128 are read.
     #[test]
-    fn every_computer_up_to_128_gives_a_row() {
-        let many = |n: usize| {
-            let computers: Vec<Value> = (0..n)
-                .map(|i| {
-                    json!({"client": format!("c_{i:016x}"), "name": format!("Laptop {i}"),
-                           "changes": 1, "last_unix_ms": 1_000})
-                })
-                .collect();
-            json!({ "computers": computers })
-        };
-        assert_eq!(
-            rows(&many(20), Some(OWNER), "20261120", "2026-11-20").len(),
-            20
-        );
-        assert_eq!(
-            rows(&many(128), Some(OWNER), "20261121", "2026-11-21").len(),
-            128
-        );
-        assert_eq!(
-            rows(&many(130), Some(OWNER), "20261122", "2026-11-22").len(),
-            128
-        );
+    fn every_computer_up_to_128_is_due_a_row() {
+        let counted =
+            |n: usize| due(&many(n), Some(OWNER), "20261120", "2026-11-20", usize::MAX).len();
+        assert_eq!(counted(20), 20);
+        assert_eq!(counted(128), 128);
+        assert_eq!(counted(130), 128);
+    }
+
+    /// The outbox holds 16 and drops its oldest when full: 40 computers are
+    /// put 16 at a time as the writer frees room, the rest on later asks, and
+    /// each gets its row with nothing dropped and no count remembered for a
+    /// row that was not queued.
+    #[test]
+    fn many_computers_are_put_over_several_asks_none_dropped() {
+        use super::super::{Saved, linked};
+        switch_on();
+        let answer = many(40);
+        let dropped = linked::dropped();
+        let mut keys = std::collections::HashSet::new();
+        let first = put_rows(&answer, Some(OWNER), "20261120", "2026-11-20");
+        assert_eq!(first.len(), linked::LINKED_MOST);
+        assert!(put_rows(&answer, Some(OWNER), "20261120", "2026-11-20").is_empty());
+        keys.extend(first.into_iter().map(|row| row.key));
+        for _ in 0..3 {
+            while matches!(
+                linked::save_next(|_| Some(json!({"ok": true}))),
+                Saved::Done
+            ) {}
+            let more = put_rows(&answer, Some(OWNER), "20261120", "2026-11-20");
+            keys.extend(more.into_iter().map(|row| row.key));
+        }
+        assert_eq!(keys.len(), 40);
+        assert_eq!(linked::dropped(), dropped);
     }
 
     /// The most lamp-control can answer with (128 computers, the longest names,
@@ -387,21 +443,22 @@ mod tests {
     /// With no known owner nothing is kept.
     #[test]
     fn no_row_without_a_known_owner() {
-        assert!(rows(&answer(3), None, "20261117", "2026-11-17").is_empty());
-        assert!(rows(&answer(3), Some("Minh"), "20261117", "2026-11-17").is_empty());
+        assert!(put_rows(&answer(3), None, "20261117", "2026-11-17").is_empty());
+        assert!(put_rows(&answer(3), Some("Minh"), "20261117", "2026-11-17").is_empty());
     }
 
     /// The row holds a count, the computer's id and its name: whatever else
     /// lamp-control's answer carried (a planted key name) is never in it.
     #[test]
     fn no_key_name_is_ever_in_a_row() {
+        switch_on();
         let planted = json!({"computers": [{
             "client": "c_0123456789abcdef", "name": "Dev\u{7}laptop",
             "changes": 2, "last_unix_ms": 1_000,
             "keys": ["secret_token_name"], "key": "secret_token_name",
             "value": "secret_value"
         }]});
-        let rows = rows(&planted, Some(OWNER), "20261117", "2026-11-17");
+        let rows = put_rows(&planted, Some(OWNER), "20261117", "2026-11-17");
         assert_eq!(rows.len(), 1);
         let line = rows[0].line().to_string();
         assert!(!line.contains("secret"), "{line}");
@@ -414,19 +471,20 @@ mod tests {
     /// count be put; another person's forget changes nothing.
     #[test]
     fn the_owners_forget_moves_the_count_start_and_another_does_not() {
+        switch_on();
         owners_for_test(&[OWNER]);
         assert_eq!(since(500), 500);
         assert_eq!(
-            rows(&answer(2), Some(OWNER), "20261117", "2026-11-17").len(),
+            put_rows(&answer(2), Some(OWNER), "20261117", "2026-11-17").len(),
             1
         );
         forgot(Some(OTHER), 9_000);
         assert_eq!(since(500), 500);
-        assert!(rows(&answer(2), Some(OWNER), "20261117", "2026-11-17").is_empty());
+        assert!(put_rows(&answer(2), Some(OWNER), "20261117", "2026-11-17").is_empty());
         forgot(Some(OWNER), 9_000);
         assert_eq!(since(500), 9_000);
         assert_eq!(
-            rows(&answer(2), Some(OWNER), "20261117", "2026-11-17").len(),
+            put_rows(&answer(2), Some(OWNER), "20261117", "2026-11-17").len(),
             1
         );
         forgot(None, 12_000);
@@ -442,7 +500,7 @@ mod tests {
         on_for_test(true);
         super::super::on_for_test(false);
         assert!(!on());
-        let row = rows(&answer(1), Some(OWNER), "20261117", "2026-11-17").remove(0);
+        let (row, _) = due(&answer(1), Some(OWNER), "20261117", "2026-11-17", 1).remove(0);
         assert_eq!(
             super::super::linked::put(row),
             super::super::linked::Put::Off
