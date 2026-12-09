@@ -111,7 +111,9 @@ def run(scorer, archive, model_path):
                     kit / "clips" / (play["id"] + ".wav"),
                     anchor[0],
                     recognize,
-                    lambda words: score.answer_prefix(words, anchor[1], play["script"]),
+                    lambda words, texts=anchor[1], script=play["script"]: (
+                        score.answer_prefix(words, texts, script)
+                    ),
                 )
                 candidate = (
                     None
