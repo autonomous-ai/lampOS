@@ -2855,7 +2855,8 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
   `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
-- **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771, tắt).**
+- **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771; unit
+  lamp-voice của sản phẩm có đặt, #9388).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
   biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
   (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
@@ -2872,6 +2873,14 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
   embed busy, none started` trước dòng cắt. Không có
   `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Dòng chỉ tìm thấy theo nghĩa, được đánh dấu (`meant`, tức
+  `LAMP_MEMORY_TOLD_MEANING` của giọng nói, #9388).** Một `search` gộp hỏi
+  thêm `"meant":true` thì mỗi mục mà danh sách gộp có nhờ nghĩa, không nhờ kết
+  quả theo từ, mang `"meant":true` (giá trị thứ ba của
+  `Days::search_wider_more`, theo thứ tự của danh sách gộp). Không gộp (của
+  phòng, hoặc không có `fused`) thì không mục nào được đánh dấu; không có
+  `meant` thì câu trả lời như trước, từng byte. Giọng nói kể tối đa 2 dòng như
+  vậy vào chỗ còn trống của các dòng đã kể (memory.md, "Recall fused").
 - **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `lamp-memory:
   panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
   vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).

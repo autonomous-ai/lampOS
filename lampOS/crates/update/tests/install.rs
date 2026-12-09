@@ -4282,6 +4282,30 @@ fn the_product_tells_a_known_person_their_rich_note() {
     );
 }
 
+/// A turn's own search is fused (`LAMP_MEMORY_HITS_MEANING`, #9771) and its
+/// lines only meaning found are told in free places
+/// (`LAMP_MEMORY_TOLD_MEANING`, #9388): each set `=on` exactly once in the
+/// voice's unit and named by no other product unit.
+#[test]
+fn the_product_voice_unit_tells_lines_only_meaning_found() {
+    for switch in ["LAMP_MEMORY_HITS_MEANING", "LAMP_MEMORY_TOLD_MEANING"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(&format!("{switch}=")))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// A recall ranks keyword, meaning and names together
 /// (`LAMP_MEMORY_RECALL_FUSED`, #9681), and word searches by how many of the
 /// question's words a line holds (`LAMP_MEMORY_RANK_MATCH_FIRST`, #9762):
