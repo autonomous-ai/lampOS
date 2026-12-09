@@ -786,7 +786,7 @@ Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
 Environment=LAMP_MEMORY_ROLE=on
 # LAMP_MEMORY_LOOKUP_FOCUS: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_MEMORY_LOOKUP_FOCUS=on
-# docs/switches.md
+# LAMP_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
 Environment=LAMP_MEMORY_OVERALL_SPAN=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
