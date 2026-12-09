@@ -8360,8 +8360,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   variant): confidently wrong 8 to 3 of 38, plain wrong 6 to 10, correct 23 to 22 (switches.md).
   That first wording still named 5 of 75 confidently wrong on lamp-6baf's 9 Dec 19:31 run, from
   close-ups and moiré; this one, replayed on the 165 stills of the 07:17 and 19:31 runs, took
-  confidently wrong from 3.5 % to 2.8 % of 284 look answers, correct 85.9 % to 85.6 %, and on
-  can't-tell scenes from 5 to 2 of 44 (the vision evals' `look-confident-20261209`). When point-light is offered in the same
+  confidently wrong from 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct from 87.0 % to
+  88.7 %, plain (hedged) wrong from 5 to 9, and on can't-tell scenes confidently wrong from 4 to
+  2 of 44 (the vision evals' `look-confident-20261209`). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
