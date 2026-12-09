@@ -1283,6 +1283,24 @@ mod tests {
             ended,
             "a watched part did not end within 5 s of its group's TERM"
         );
+        // No orphan: the part itself (the shell's background child) and the shell's `sleep` are in the group too, so none is left.
+        let empty = || {
+            matches!(
+                rustix::process::test_kill_process_group(group),
+                Err(rustix::io::Errno::SRCH)
+            )
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !empty() && std::time::Instant::now() < until {
+            thread::sleep(Duration::from_millis(50));
+        }
+        if !empty() {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+        }
+        assert!(
+            empty(),
+            "a process of a watched part's group was left after its TERM"
+        );
     }
 
     use super::*;
