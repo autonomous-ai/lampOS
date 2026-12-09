@@ -9568,8 +9568,8 @@ it is read by `lamp-voice` (passed to the provider and second routes),
 it in those four units alone (#6686, the install census test
 `the_product_takes_a_skills_keys_in_the_app`), so a drop-in setting it
 off on each of the four turns it off. An uploaded file's names reach its
-`skill.toml` only as an agent skill (`LAMP_UPLOAD_TO_AGENT`, still off);
-until then the switch serves a Store or pushed skill whose `do.task`
+`skill.toml` only as an agent skill (`LAMP_UPLOAD_TO_AGENT`, on in the
+product units); otherwise the switch serves a Store or pushed skill whose `do.task`
 names its `secrets`. `lamp-skills` takes a `secrets` list either way, so a
 skill kept with it on still loads with it off. Off, a file that names a
 key or token's variable (the same `names_in`) is refused at the upload in

@@ -38,7 +38,7 @@
 //! off, so the model is told to add nothing to them.
 //!
 //! With `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `lamp_msgs::consent`, off
-//! unless set, in no unit) a missing file is on, so a way off keeps a no
+//! unless set, on in the product units) a missing file is on, so a way off keeps a no
 //! ([`run_by_default`]): the stop writes `"no"` for seen activity and face
 //! expressions both, under the mark's lock with the mark raised, as the
 //! removal is today. `look_at_my_desk` ("start looking again") keeps

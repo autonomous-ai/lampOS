@@ -55,8 +55,8 @@ treated so:
   by mistake and says "Go on." gets nothing, and says it again after the
   4 s or at more length. `not_speech.after_stop` in the record counts what
   that costs. A Stop pressed while the lamp was not speaking opens no 4 s
-  (Second on #1107). With `LAMP_STOP_TOLD=on` (off until it is played on
-  lamp-4ace), the first request after such a Stop, on the session of the
+  (Second on #1107). With `LAMP_STOP_TOLD=on` (on in the product unit,
+  #1332), the first request after such a Stop, on the session of the
   answer it cut and within two minutes (`TELL_STOP_WITHIN_US`), says so in
   its Start (`after_stop`, and in its `input_admitted` record). The model
   is told beside it, in the lamp's "(For you to know, not to answer: …)"

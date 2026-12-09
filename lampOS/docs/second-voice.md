@@ -4826,7 +4826,7 @@ after a take-over, but now for every turn:
   on 13333, 13417 and 13495, "Hold on, hey Lamp, make the light a little
   warmer." answered in three words with `calls=none`): the phrase runs
   read only what was done or promised, and `LAMP_ACTION_CLAIM_WORDED` is
-  off in the product. With this switch a reply whose first sentence past
+  on in the product's `lamp-voice.service`. With this switch a reply whose first sentence past
   lead words opens with a verb acting on the light in "-ing"
   (`action_claim::LIGHT_VERBS`: warm, cool, dim, brighten, switch, turn,
   change, make, set, each held by a test to the light functions' text; not

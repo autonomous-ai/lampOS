@@ -7480,7 +7480,7 @@ fn conversation_with_gate_inner(
     // just after is the tap's own, not an answer (#829, 16:33).
     let mut stopped_at_us: Option<u64> = None;
     // A Stop the model has not been told of yet: the next request on the
-    // session it cut tells it (`LAMP_STOP_TOLD=on`, off until it is played).
+    // session it cut tells it (`LAMP_STOP_TOLD=on`, on in the product, #1332).
     let stop_told = crate::not_speech::stop_told_from_environment();
     let mut stop_untold = crate::not_speech::StopToTell::default();
     // What was played of a reply that a line or a Stop cut is told to that

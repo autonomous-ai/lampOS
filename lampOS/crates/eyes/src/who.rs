@@ -2257,7 +2257,7 @@ pub const FOLLOW_GAP: Duration = Duration::from_secs(5);
 /// at least [`TAKEOVER_SCORE`] ([`takeover_uncounted`]). Row 5 on lamp-06c1
 /// (20 Nov): a covered face scored 0.60 to 0.81 and matched another enrolled
 /// person at 0.34 to 0.50; a real swap (leg F) scored 0.85 to 0.89. A new
-/// cap, off in the product until the owner rules on it.
+/// cap, on in the product's `lamp-eyes.service` (#7933).
 pub const TAKEOVER_SCORE_ENVIRONMENT: &str = "LAMP_FACE_TAKEOVER_SCORE";
 
 pub fn takeover_score_on() -> bool {

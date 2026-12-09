@@ -205,7 +205,7 @@ pub(crate) fn set_writes_here(on: Option<bool>) {
 /// The switch that loosens a skill made here (the owner's ask on the Queue,
 /// #6059, 11 Nov: a made skill is the person's own): here and in
 /// `lamp-skills`' manage helper (which holds it again to [`capped`]). `on`
-/// only; off unless set, in no product unit. On, for a skill made here alone
+/// only; off unless set, on in the product units. On, for a skill made here alone
 /// (never one added from a file, from the Store or installed):
 ///
 /// - a `[[do]]` step, or a key of a step, `lamp-skills pack` refuses is left
@@ -369,7 +369,7 @@ pub fn set_asks_here(on: Option<bool>) {
 /// The switch for a made skill turned off and back on by voice (#7445: on
 /// lamp-9adf "turn off the coffee time skill" was asked "Remove coffee
 /// time?", since `make_skill` had only a remove for it): `on` only, off
-/// unless set, in no product unit. On, `make_skill` takes `turn_off` or
+/// unless set, on in the product's `lamp-voice.service`. On, `make_skill` takes `turn_off` or
 /// `turn_on`, the name as heard, given alone, and its description tells a
 /// turn-off, a pause or a stop from a remove, so the model never reaches
 /// for the remove to turn one off (`crate::made_turn`): the owner's alone,
