@@ -4055,11 +4055,13 @@ the one `--overload release` makes ("Letting go under overload"):
   second trip within ten minutes is `--overload release`'s alone. On
   lamp-52e6 the first version's run ended on the base's load (236) with a
   hand still on it after it was taken again.
-- **Found far off at start.** A head roll or a base further from home
-  than waking brings back (400), as a hand may leave it after a slump, is
-  taken hold of where it lies and the lamp runs from there, its home moved
-  by as much, as V1 took hold where the joints lay; never the head's
-  pitch, which carries the head. Without `--limp on` it is refused as
+- **Found far off at start.** A base further from home than waking
+  brings back (400), as a hand may leave it after a slump, is taken hold
+  of where it lies and the lamp runs from there, its home moved by as
+  much, as V1 took hold where the joints lay; never the head's pitch,
+  which carries the head, nor its roll: a roll found up to half a turn off
+  is woken home slowly like any joint, so that its degrees keep counting
+  from `--home` (#9092). Without `--limp on` it is refused as
   before (on lamp-52e6 the base 545 counts off was refused at every
   restart, and the lamp had no body).
 - **A shorter push** (a bump, or a hand that lets go within the second)

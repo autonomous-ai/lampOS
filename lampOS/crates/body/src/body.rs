@@ -6882,8 +6882,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
             // `--limp on`: a head roll or a base that a hand left far off,
             // as after the lamp slumped, is taken hold of where it lies, as
-            // V1 did, and it runs from there: its home moved there. Never
-            // the head's pitch, which carries the head.
+            // V1 did, and it runs from there: its home moved there. Only the
+            // base: never the head's pitch, which carries the head, nor the
+            // roll, brought home below (#9092).
+            // The roll is not: it is brought home like any joint found
+            // off, from up to half a turn (#9092), so that every client's
+            // degrees keep counting from `--home`'s roll.
+            if limits.limp && index == 1 {
+                to_wake = true;
+                continue;
+            }
             if limits.limp && index != 0 {
                 let moved = i32::from(home[index]) + i32::from(found_pose[index])
                     - home_found[index].round() as i32;
