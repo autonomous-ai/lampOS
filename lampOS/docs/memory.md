@@ -3598,15 +3598,19 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
   `also`, 2 or 3 other words or short phrasings for the same thing, filled by
   the model in the same call (no model of the lamp's, no extra call); it is
-  told on the parameter, since the description is at its 1,024 bytes. A recall
-  with words sends the first three, trimmed, at most 60 bytes each, as the
-  search's `also`, to both scopes `recall_both` asks. lamp-memory searches the
-  query and each of them alike (the same person, day or span, kinds and
+  told on the parameter, so the description stays as it was. A recall with
+  words sends the first three that, trimmed, are non-empty and at most 60
+  bytes (a longer one is left out), as the search's `also`, to both scopes
+  `recall_both` asks. lamp-memory searches the query and each of them alike (the same person, day or span, kinds and
   rules) and merges them into one list (`Days::find_more`): each record at the
   best rank any of them gave it, a tie to one the query itself found, then to
   the newer id (#9681's fusion, where present, does not read `also`), then
-  the same `limit` and `max_bytes`. The memory needs no switch: a request
-  without `also`, or with an empty one, is answered as before. An older
+  the same `limit` and `max_bytes`; with lamp-memory's
+  `LAMP_MEMORY_RANK_MATCH_FIRST` (off in the product) the merged pool is then
+  ranked by match count, the other words' matches counted as the query's
+  (`rank_match_first`), so the tie to the query's own hit holds only within
+  a count.
+  The memory needs no switch: a request without `also`, or with an empty one, is answered as before. An older
   memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
   voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and
   every request byte for byte as before. Tests:
