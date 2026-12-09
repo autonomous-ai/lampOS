@@ -11,6 +11,7 @@ from pathlib import Path
 
 UNIT = "lamp-voice.service"
 MODE = "LAMP_SECOND_PAUSE_CHAT"
+TAIL = "LAMP_SECOND_CHAT_HTTP_TAIL"
 FLAGS = (
     MODE,
     "LAMP_SIMPLE_CALL",
@@ -49,7 +50,7 @@ def service():
     return pid, invocation
 
 
-def settings(raw, command):
+def settings(raw, command, mode=MODE):
     env = {}
     for item in raw.split(b"\0"):
         if item.startswith(b"LAMP_"):
@@ -58,7 +59,7 @@ def settings(raw, command):
                 raise ValueError("ambiguous lamp environment")
             env[key] = value
     flags = {}
-    for key in FLAGS:
+    for key in (*FLAGS, TAIL) if mode == TAIL else FLAGS:
         value = env.get(key.encode())
         flags[key] = (
             "unset"
@@ -68,7 +69,7 @@ def settings(raw, command):
             )
         )
     # Bind the complete other LAMP settings and argv without exposing their contents.
-    rest = [k + b"=" + v for k, v in sorted(env.items()) if k != MODE.encode()]
+    rest = [k + b"=" + v for k, v in sorted(env.items()) if k != mode.encode()]
     digest = hashlib.sha256()
     for field in [*rest, command]:
         digest.update(len(field).to_bytes(8, "big"))
@@ -76,14 +77,14 @@ def settings(raw, command):
     return flags, digest.hexdigest()
 
 
-def snapshot(proc_root=Path("/proc")):
+def snapshot(proc_root=Path("/proc"), mode=MODE):
     if socket.gethostname().split(".")[0] != "lamp-dbda":
         raise ValueError("expected lamp-dbda")
     start = time.time_ns()
     pid, invocation = service()
     proc = proc_root / str(pid)
     flags, config = settings(
-        (proc / "environ").read_bytes(), (proc / "cmdline").read_bytes()
+        (proc / "environ").read_bytes(), (proc / "cmdline").read_bytes(), mode
     )
     with (proc / "exe").open("rb") as stream:
         hasher = hashlib.sha256()
@@ -109,14 +110,17 @@ def snapshot(proc_root=Path("/proc")):
     }
 
 
-def compare(binary, off_before, off_after, on_before, on_after):
+def compare(binary, off_before, off_after, on_before, on_after, mode=MODE):
+    if mode not in (MODE, TAIL):
+        raise ValueError("unknown comparison")
+    flags = (*FLAGS, TAIL) if mode == TAIL else FLAGS
     if not re.fullmatch("[0-9a-f]{64}", binary):
         raise ValueError("invalid expected voice digest")
     samples = (off_before, off_after, on_before, on_after)
     for r in samples:
         if (
             r["device"] != "lamp-dbda"
-            or set(r["flags"]) != set(FLAGS)
+            or set(r["flags"]) != set(flags)
             or not set(r["flags"].values()) <= {"on", "off", "unset", "end", "other"}
             or not re.fullmatch(
                 r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", r["system_boot"]
@@ -157,10 +161,13 @@ def compare(binary, off_before, off_after, on_before, on_after):
         raise ValueError("different system boot or reused invocation")
     a, b = off_before["flags"], on_before["flags"]
     if off_before["other_config_sha256"] != on_before["other_config_sha256"] or any(
-        a[k] != b[k] for k in FLAGS if k != MODE
+        a[k] != b[k] for k in flags if k != mode
     ):
         raise ValueError("other settings differ between arms")
-    if (a[MODE], b[MODE]) != ("unset", "end") or a["LAMP_SECOND_PREPARED"] != "on":
+    if mode == TAIL:
+        if (a[TAIL], b[TAIL]) != ("unset", "on") or a["LAMP_SIMPLE_CALL"] != "on" or a[MODE] != "unset":
+            raise ValueError("wrong chat-tail room settings")
+    elif (a[MODE], b[MODE]) != ("unset", "end") or a["LAMP_SECOND_PREPARED"] != "on":
         raise ValueError("the requested prepared-chat arms were not observed")
     return {
         "voice_sha256": binary,
@@ -176,6 +183,7 @@ def compare(binary, off_before, off_after, on_before, on_after):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chat-tail", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("observe")
     analysis = sub.add_parser("compare")
@@ -183,11 +191,12 @@ if __name__ == "__main__":
     for name in ("off_before", "off_after", "on_before", "on_after"):
         analysis.add_argument(name, type=Path)
     args = parser.parse_args()
+    mode = TAIL if args.chat_tail else MODE
     if args.command == "observe":
-        result = snapshot()
+        result = snapshot(mode=mode)
     else:
         paths = (args.off_before, args.off_after, args.on_before, args.on_after)
         result = compare(
-            args.voice_sha256, *(json.loads(path.read_bytes()) for path in paths)
+            args.voice_sha256, *(json.loads(path.read_bytes()) for path in paths), mode=mode
         )
     print(json.dumps(result))

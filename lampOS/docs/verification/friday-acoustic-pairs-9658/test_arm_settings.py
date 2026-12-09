@@ -34,7 +34,7 @@ class Settings(unittest.TestCase):
             self.observe(30, 7),
         ]
 
-    def observe(self, pid, at, replacement=None):
+    def observe(self, pid, at, replacement=None, mode=arm.MODE):
         before = (pid, f"{pid:032x}")
         after = before if replacement is None else replacement
         with (
@@ -42,7 +42,7 @@ class Settings(unittest.TestCase):
             patch.object(arm, "service", side_effect=[before, after]),
             patch.object(arm.time, "time_ns", side_effect=[at * 100, at * 100 + 5]),
         ):
-            return arm.snapshot(self.root)
+            return arm.snapshot(self.root, mode)
 
     def test_both_block_orders_bind_running_flags_without_exporting_values(self):
         for rows in (
@@ -60,6 +60,23 @@ class Settings(unittest.TestCase):
             )
             self.assertNotIn("PRIVATE", json.dumps([result, rows]))
             self.assertNotIn("LAMP_TEST_SECRET", json.dumps(rows))
+
+    def test_chat_tail_alone_changes_and_friday_mode_cannot_pass(self):
+        path = self.root / "30/environ"
+        valid = self.flags + b"LAMP_SECOND_CHAT_HTTP_TAIL=on\0"
+        for extra in (b"", b"LAMP_SECOND_PAUSE_CHAT=end\0", b"LAMP_OTHER=off\0"):
+            path.write_bytes(valid + extra)
+            samples = [self.observe(pid, at, mode=arm.TAIL)
+                       for pid, at in ((20, 1), (20, 3), (30, 5), (30, 7))]
+            if extra:
+                with self.assertRaises(ValueError):
+                    arm.compare(self.digest, *samples, mode=arm.TAIL)
+            else:
+                self.assertEqual(arm.compare(self.digest, *samples, mode=arm.TAIL)["simple_call"], "on")
+                with self.assertRaises(ValueError):
+                    arm.compare(self.digest, *samples)
+        with self.assertRaises(ValueError):
+            arm.compare(self.digest, *self.rows, mode=arm.TAIL)
 
     def test_changed_process_during_a_read_and_duplicate_input_fail(self):
         with self.assertRaises(ValueError):
