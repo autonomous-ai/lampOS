@@ -979,12 +979,15 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// Ranked by match count, ten lines sharing the asked word fill the
-    /// answer and the line only meaning finds goes last, past it; with
-    /// `LAMP_MEMORY_FUSED_INTERLEAVE` it takes one of the last 3 places.
+    /// Ranked by match count, ten lines sharing an asked word fill the answer
+    /// and the lines only meaning finds go last, past it; with
+    /// `LAMP_MEMORY_FUSED_INTERLEAVE` the best two take the 2nd and 4th
+    /// places, and the line holding most of the asked words keeps the 1st.
     #[test]
-    fn fused_interleave_ranks_a_meaning_only_line_into_a_full_answer() {
+    fn fused_interleave_puts_meaning_only_lines_in_the_top_five() {
+        const SOAP: &str = "the dish soap is under the sink";
         const MEAL: &str = "crab salad for dinner, a lovely meal";
+        const CLASS: &str = "a cooking class on Tuesday evening";
         for interleave in [false, true] {
             let (mut store, dir) = open(&format!("fused-interleave-{interleave}"));
             on(&mut store);
@@ -993,19 +996,25 @@ mod tests {
             if interleave {
                 store.enable_fused_interleave();
             }
+            store.remember(&olivia(), NOW, SOAP).unwrap();
             for n in 0..12 {
                 let line = format!("dish rack number {n} by the window needs a screw");
                 store.remember(&olivia(), NOW, &line).unwrap();
             }
             store.remember(&olivia(), NOW, MEAL).unwrap();
+            store.remember(&olivia(), NOW, CLASS).unwrap();
             ready(&mut store);
-            let found = searched(&mut store, &olivia(), "dish", 10);
+            let found = searched(&mut store, &olivia(), "dish soap", 10);
             assert_eq!(found.len(), 10);
-            assert_eq!(
-                found.iter().any(|text| text == MEAL),
-                interleave,
-                "{found:?}"
-            );
+            assert_eq!(found[0], SOAP, "{found:?}");
+            if interleave {
+                assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
+            } else {
+                assert!(
+                    !found.iter().any(|text| text == MEAL || text == CLASS),
+                    "{found:?}"
+                );
+            }
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }

@@ -1896,13 +1896,15 @@ Vietnamese-aware word count is a follow-up before switch-on.
 With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set, on in the
 product's lamp-memory unit; read at start, `fused_interleave=on` in the journal), a known person's fused search
 (`LAMP_MEMORY_RECALL_FUSED`, with meaning search on), whose fusion's order
-otherwise stands, is ranked by match count over the whole fused list and keeps
-the last 3 of each 10 places of its limit (`limit * 3 / 10` rounded up) for the best of its
-meaning hits, closest first, that are not already ahead of them
-(`days::meaning_in`); the first 7 of 10 keep the match-count order and the
-rest follow. A line only meaning search found holds none of the question's
-words, so by match count alone it went behind every line sharing one, and ten
-of those filled the answer (BOUNDS-AUDIT-1208 item 3). Only a `search` that asks
+otherwise stands, is ranked by match count over the whole fused list, and its 2 best lines only
+meaning search found (not in the keyword list; by fused rank) are moved up to
+the 2nd and 4th places, never down (`days::meaning_in`): the 1st stays the best
+keyword line's and the rest keep the match-count order. A line only meaning
+search found holds none of the question's words, so by match count alone it
+went behind every line sharing one, and ten of those filled the answer
+(BOUNDS-AUDIT-1208 item 3); the switch's first rule, the last 3 of each 10
+places, brought such lines into the top 10 but never into the 5 told
+(C-MISSES-1209 R2, 9 Dec). Only a `search` that asks
 `"fused":true` (the voice's recall with words, #9771) is fused, so a turn's hits
 are unchanged. No meaning hits, or the switch off, gives the
 same order as before, byte for byte.
