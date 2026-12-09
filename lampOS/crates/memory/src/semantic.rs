@@ -1090,7 +1090,10 @@ mod tests {
         let (found, _) = answered(&mut store, &ask(""));
         assert!(!found.contains(&porridge), "{found:?}");
         let (found, _) = answered(&mut store, &ask(r#","also":["porridge"]"#));
-        assert!(found.contains(&porridge) && found.contains(&car), "{found:?}");
+        assert!(
+            found.contains(&porridge) && found.contains(&car),
+            "{found:?}"
+        );
         assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 2);
         drop(store);
         fs::remove_dir_all(dir).unwrap();

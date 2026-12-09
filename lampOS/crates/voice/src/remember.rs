@@ -12351,7 +12351,7 @@ fn journal_told(
     let mut count = HitsCount::default();
     let focus = told_on && lookup_focus_on();
     let mut ids = vec![];
-    let mut found: Vec<(bool, u64, String, &str, i64)> = answer
+    let mut found: Vec<(bool, u64, String, &str, i64, bool)> = answer
         .get("entries")?
         .as_array()?
         .iter()
@@ -12378,8 +12378,16 @@ fn journal_told(
                 } else {
                     "noticed here"
                 };
-                return (shared && !private_line(text))
-                    .then(|| (true, id, text.chars().take(HIT_CHARS).collect(), who, day, false));
+                return (shared && !private_line(text)).then(|| {
+                    (
+                        true,
+                        id,
+                        text.chars().take(HIT_CHARS).collect(),
+                        who,
+                        day,
+                        false,
+                    )
+                });
             }
             if entry["kind"] != "exchange" || thread.contains(&id) || today - day >= window {
                 return None;
