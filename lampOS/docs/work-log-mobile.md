@@ -4,6 +4,42 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-09 09:46 +07: the PR rules of #9934 applied to my open PRs
+
+Ready for lamp-voice: no (log only)
+
+- lampOS: no open PRs of mine; none of my issues has one left open.
+- ecm-sds-mobile #491 (#8859's sign-off shots, a draft never meant to
+  merge) closed, `Superseded by #498`; branch kept. #498's body says so.
+- ecm-sds-mobile #488 (#9648, draft since 7 Dec 16:11) kept, with a line
+  on the PR: ready or closed by 10 Dec 16:11. It waits on lampOS #9671
+  (part 2); its Remove is gated on `can` naming `engines.uninstall`, which
+  #9671 doesn't add, so it can go ready once #9671 lands. If not, closed
+  with the reason and this same PR reopened later.
+- ecm-sds-mobile #498 (#8859): ready, no conflicts, waits on a merge.
+
+## 2026-12-08 23:4x +07: #8859 signed off; ecm-sds-mobile #498
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- The First builder signed the map off at 23:26 (the owner's product
+  calls are the PM's), with one change: Buttons & gestures gets a row under
+  Support before the flag goes on; the Touch box stays hidden; the flag
+  comes out after a release with it on.
+- #498: the row leads SUPPORT above Maintenance and opens the guide, then
+  `FEATURE_LAMP_ADVANCED_MAP` on by default. Eight test files that describe
+  Settings without the map pin it off. Whole suite: the 12 that fail on
+  the app's `main` (10 device, 2 brick schedule), nothing new; analyze 28.
+
+## 2026-12-08 20:3x +07: #9703's Danish voices on stable 18572
+
+Ready for lamp-voice: no (log only)
+
+- The PM promoted 18572 at 20:21, which carries `e42e5fa104` (#9789). Said
+  so on #9703 with the ROW's steps (app 2661: Dansk, Søren, "Mia DK", put
+  back). I hold no lamp; the PM asked the Lead for a lamp and a listener,
+  9 Dec 09:00–11:00.
+
 ## 2026-12-08 14:54 +07: #9807's app part ready, ecm-sds-mobile #496
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
