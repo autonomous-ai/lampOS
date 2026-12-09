@@ -10006,6 +10006,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
         privacy_generation: 1,
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
+        look_of: None,
         quoted: false,
     };
     engine.submit(start(1));
@@ -24720,6 +24721,17 @@ async fn parked_by_a_wordless_line_holding(
     line: &str,
     hold: bool,
 ) -> (Engine, Arc<Script>) {
+    parked_by_a_wordless_line_with(answers, line, hold, false).await
+}
+
+/// As [`parked_by_a_wordless_line_holding`], the route's own looks ending
+/// with the can't-tell note while `cant_tell` (`LAMP_LOOK_SAYS_CANT_TELL`).
+async fn parked_by_a_wordless_line_with(
+    answers: Vec<Vec<Result<ChatEvent, net::Error>>>,
+    line: &str,
+    hold: bool,
+    cant_tell: bool,
+) -> (Engine, Arc<Script>) {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
@@ -24750,6 +24762,7 @@ async fn parked_by_a_wordless_line_holding(
         .telling_looks_what_was_said(true)
         .parking_looks_for_wordless_lines(true)
         .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .saying_cant_tell_on_looks(cant_tell)
         .announcing(false);
     engine.submit(start(9211));
     engine.submit(audio(9211, 1));
@@ -24764,6 +24777,64 @@ async fn parked_by_a_wordless_line_holding(
     engine.retire_through(9212);
     assert!(engine.shared.look_parked.lock().unwrap().is_some());
     (engine, script)
+}
+
+/// The local3e merge review of #9756 and #9823: with
+/// `LAMP_LOOK_SAYS_CANT_TELL`, a worded line that carries a parked look's
+/// still (`LAMP_LOOK_CARRIES_STILL`) carries the can't-tell note the look's
+/// own turn would end with, after the look's notes and before the carry
+/// note, so its answer names only what it can see well enough. Off, the
+/// carried still's words are as before, with no can't-tell note.
+#[tokio::test]
+async fn a_carried_still_says_what_it_cant_make_out_as_its_look_turn_would() {
+    const LINE: &str = "Three screen. One screen.";
+    const ASKED: &str = "what does this say?";
+    let args = crate::look_told::LookArgs::from_args(&json!({"question": ASKED}));
+    let with = carry_note(
+        LINE,
+        ASKED,
+        Some(&args),
+        Some(crate::look_told::CANT_TELL_NOTE),
+    );
+    assert!(
+        with.contains(&format!(
+            "{HEAD_STILL_NOTE}\n\n{}\n\n(While you looked",
+            crate::look_told::CANT_TELL_NOTE
+        )),
+        "{with}"
+    );
+    for cant_tell in [true, false] {
+        let (mut engine, script) = parked_by_a_wordless_line_with(
+            vec![vec![
+                text("It says \"Please knock before entering.\""),
+                Ok(ChatEvent::Done),
+            ]],
+            LINE,
+            false,
+            cant_tell,
+        )
+        .await;
+        engine.submit(start(9213));
+        engine.submit(held(9213, 9211, 77));
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let (carried, _, _) = carried_and_first_audio(&mut engine, 9213).await;
+        assert_eq!(carried, Some((9213, 1, 9211)), "{cant_tell}");
+        let note = if cant_tell {
+            with.clone()
+        } else {
+            carry_note(LINE, ASKED, Some(&args), None)
+        };
+        let asked = script.asked.lock().unwrap();
+        assert!(
+            asked.last().unwrap().contains(&Message::user_seeing(
+                format!("{LINE}{note}"),
+                &crate::sight::still_of(77)
+            )),
+            "{cant_tell}: {:?}",
+            asked.last()
+        );
+    }
 }
 
 /// The line `request`'s `LookCarried`, and where it came among its outputs
@@ -24841,7 +24912,7 @@ async fn a_worded_line_over_a_parked_look_carries_its_still_with_the_switch() {
         let seeing = Message::user_seeing(
             format!(
                 "{LINE}{}",
-                carry_note(LINE, "what does this say?", Some(&args))
+                carry_note(LINE, "what does this say?", Some(&args), None)
             ),
             &crate::sight::still_of(77),
         );
@@ -26329,7 +26400,12 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
     // The note: the look's own notes, what was asked with LAMP_LOOK_TOLD,
     // then the replay's wording with the line, trimmed, and the question.
-    let note = carry_note(" What time? ", carried_question(&taken), Some(&taken.args));
+    let note = carry_note(
+        " What time? ",
+        carried_question(&taken),
+        Some(&taken.args),
+        None,
+    );
     assert!(
         note.starts_with("\n\nThey asked: \"what is this?\"\n\n"),
         "{note}"
@@ -26340,12 +26416,12 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
         "\n\n(While you looked, this was also heard: \"What time?\". If it takes the look back (\"stop\", \"never mind\", \"forget that\", \"don't worry about it\"), do only what else it asks and say nothing about what you see. If it only asks you something else without taking the look back, answer both: what you were asked to look at, \"what is this?\", from what you see, and then that line. But a line said to someone else, such as one that begins with another person's name, is not for you: answer what you were asked from what you see, and leave that line alone, as you do when it is likely someone else in the room.)"
     ), "{note}");
     assert!(
-        carry_note("Stop.", "", None)
+        carry_note("Stop.", "", None, None)
             .starts_with(&format!("\n\n{}", crate::speak_up::LOOK_FULL_NOTE))
     );
     // A long question is named only up to its first 200 characters.
     let long = "é".repeat(CARRIED_QUESTION_MAX + 50);
-    let note = carry_note("What time?", &long, None);
+    let note = carry_note("What time?", &long, None, None);
     assert!(
         note.contains(&format!(
             ", \"{}\", from what you see",
@@ -26355,7 +26431,7 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     );
     // No question at all: the note names none.
     assert!(
-        carry_note("What time?", " ", None)
+        carry_note("What time?", " ", None, None)
             .contains("what you were asked to look at, from what you see"),
     );
 }

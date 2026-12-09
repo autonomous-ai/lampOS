@@ -18044,12 +18044,15 @@ pub(crate) fn carried_question(ask: &crate::look_told::LookAsk) -> &str {
 /// The words after a carried look's line `said`, beside its still: the
 /// look's own notes ([`crate::speak_up::LOOK_FULL_NOTE`], with
 /// `LAMP_LOOK_TOLD` what they asked and told, `told`, as its look turn
-/// would say them; [`HEAD_STILL_NOTE`]), then [`CARRY_NOTE`] naming the
-/// line and what the look was asked, `asked` ([`carried_question`]).
+/// would say them; [`HEAD_STILL_NOTE`]; with `LAMP_LOOK_SAYS_CANT_TELL`
+/// the can't-tell note its look turn would end with, `cant_tell`), then
+/// [`CARRY_NOTE`] naming the line and what the look was asked, `asked`
+/// ([`carried_question`]), last, as replayed.
 pub(crate) fn carry_note(
     said: &str,
     asked: &str,
     told: Option<&crate::look_told::LookArgs>,
+    cant_tell: Option<&str>,
 ) -> String {
     let look = match told {
         Some(args) => crate::look_told::turn_text(args, None, crate::speak_up::LOOK_FULL_NOTE),
@@ -18061,8 +18064,11 @@ pub(crate) fn carry_note(
     } else {
         format!(", {}", serde_json::json!(asked.trim_end()))
     };
+    let cant_tell = cant_tell
+        .map(|note| format!("\n\n{note}"))
+        .unwrap_or_default();
     format!(
-        "\n\n{look}{HEAD_STILL_NOTE}{}",
+        "\n\n{look}{HEAD_STILL_NOTE}{cant_tell}{}",
         CARRY_NOTE
             .replace("{line}", said.trim())
             .replace("{asked}", &asked)
@@ -22701,10 +22707,18 @@ async fn answer(
     let (picture, attached, carried, carrying) = match (picture, found) {
         (Some(jpeg), _) => (Some(jpeg), false, None, None),
         (None, Some(((jpeg, ask, since, still), session))) => {
+            // An answer from a carried still names only what it can see
+            // well enough, as its look turn's would (`LAMP_LOOK_SAYS_CANT_TELL`,
+            // the local3e merge review of #9756 and #9823): told what it is,
+            // the variant that keeps "it may be what they mean".
+            let told_given = shared.look_told && ask.args.told.is_some();
             let note = carry_note(
                 &said,
                 carried_question(&ask),
                 shared.look_told.then_some(&ask.args),
+                shared
+                    .look_cant_tell
+                    .then(|| crate::look_told::cant_tell_note(told_given)),
             );
             let carrying = Carrying::new(shared, request, session, ask, since, still, false);
             (Some(jpeg), false, Some(note), Some(carrying))

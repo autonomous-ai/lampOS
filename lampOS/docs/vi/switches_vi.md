@@ -236,7 +236,9 @@ trên tuyến thứ hai.
 - `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
   cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
   điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
-  nhớ. Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
+  nhớ. Khi bật `LAMP_LOOK_SAYS_CANT_TELL`, ảnh tĩnh được mang theo cũng kèm lời
+  dặn chỉ gọi tên khi thấy rõ, như lượt nhìn của chính cái nhìn đó (`carry_note`).
+  Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
   200 ký tự) và dặn trả lời cả hai khi câu mới chỉ hỏi đèn việc khác: cái
   nhìn trước, rồi câu mới (lamp-6baf, 9 Dec, obj-19: "What time?" chỉ được
   trả lời giờ); câu nói với người khác (mở đầu bằng tên người đó) thì để

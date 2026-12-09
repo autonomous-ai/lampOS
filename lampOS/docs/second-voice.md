@@ -8252,7 +8252,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   that it isn't sure; and say first and plainly when it can't make out what is shown or held
   (`look_told::CANT_TELL_NOTE`, added by `second_provider::with_cant_tell`). When they told the lamp what it is (`LAMP_LOOK_TOLD`'s
   `told`), its variant keeps the told line's "it may be what they mean"
-  (`look_told::CANT_TELL_NOTE_TOLD`). Offline on 28 of lamp-6baf's 8 Dec stills (56 answers a
+  (`look_told::CANT_TELL_NOTE_TOLD`). A worded line that carries a parked look's still
+  (`LAMP_LOOK_CARRIES_STILL`) carries the same note, after the look's notes and before the carry
+  note (`second_provider::carry_note`). Offline on 28 of lamp-6baf's 8 Dec stills (56 answers a
   variant): confidently wrong 8 to 3 of 38, plain wrong 6 to 10, correct 23 to 22 (switches.md).
   That first wording still named 5 of 75 confidently wrong on lamp-6baf's 9 Dec 19:31 run, from
   close-ups and moiré; this one, replayed on the 165 stills of the 07:17 and 19:31 runs, took
