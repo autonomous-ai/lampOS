@@ -971,9 +971,9 @@ mod tests {
     /// Every unit a build carries, made from the repository's own folders,
     /// stays 4 KiB under [`manifest::MOST_UNIT_BYTES`]: one unit over it
     /// refuses the whole build on every lamp. lamp-voice.service reached
-    /// 64,360 of 65,536 bytes with two open pull requests adding 1,756
-    /// (#9973). A unit inside the 4 KiB: shorten its comments, whose detail
-    /// lives in docs/switches.md, before its next line lands.
+    /// 64,360 of 65,536 bytes (#9973). A unit inside the 4 KiB: shorten its
+    /// comments, whose detail lives in docs/switches.md, before its next line
+    /// lands.
     #[test]
     fn every_carried_unit_stays_under_the_cap_with_room() {
         let folder = tempfile::tempdir().unwrap();
