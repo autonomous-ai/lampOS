@@ -274,3 +274,101 @@ async fn paired_end_only_packets() {
         })
         .await;
 }
+
+/// First-content qualification of a candidate local service. Use the real chat
+/// client and declarations, and take call scope from the admitted fixture turn.
+#[tokio::test]
+#[ignore = "requires a pinned local model and synthetic replay inputs"]
+async fn measure_declared_local_chat() {
+    let port: u16 = std::env::var("LAMP_TEST_LOCAL_CHAT_PORT")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let character = include_str!("../../../../../deploy/character/lamp.txt").trim_end();
+    let chat = net::Chat::own_compatible(
+        &format!("http://127.0.0.1:{port}/v1"),
+        "desk-model",
+        "synthetic",
+        Arc::new(super::super::probe::cache::functions),
+        None,
+    )
+    .unwrap();
+    let data = std::fs::read_to_string(std::env::var("LAMP_END_PACKET_CASES").unwrap()).unwrap();
+    let mut rows: Vec<Row> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    for row in &mut rows {
+        // No field service waits in the request builder. The real model is
+        // timed only after the engine has selected the final conversation.
+        row.first_ms = 10;
+        row.final_ms = 5;
+        row.synthesis_us = 0;
+        row.offsets = None;
+        row.events.clear();
+        row.end_ms = 10;
+        let mut messages = run(row, "end_fixed_note").await.selected;
+        let system = messages
+            .iter_mut()
+            .find(|m| m.role == "system" && m.words() == Some("SYSTEM"))
+            .unwrap();
+        *system = Message::system(format!(
+            "{character}\n\nSynthetic room. Friday 11 December 2026, 06:35 in Ho Chi Minh City. No screen or calendar observation."
+        ));
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.words().is_some_and(|s| s.contains(worker::SIMPLE_NOTE)))
+        );
+        let body = chat.body(&messages);
+        let tools = body["tools"].as_array().unwrap();
+        assert!(!tools.is_empty());
+        let start = Instant::now();
+        let mut first_ms = None;
+        let mut first_call_ms = None;
+        let mut chunks = Vec::new();
+        let mut calls = Vec::new();
+        let mut done = false;
+        let result = tokio::time::timeout(Duration::from_secs(90), async {
+            let mut stream = chat.send(&messages).await?;
+            while let Some(event) = stream.next().await? {
+                match event {
+                    ChatEvent::Text(piece) => {
+                        if !piece.trim().is_empty() {
+                            first_ms.get_or_insert_with(|| start.elapsed().as_millis());
+                        }
+                        chunks.push((start.elapsed().as_millis(), piece));
+                    }
+                    ChatEvent::Calling(_) | ChatEvent::Argued(_, _) => {
+                        first_call_ms.get_or_insert_with(|| start.elapsed().as_millis());
+                    }
+                    ChatEvent::ToolCalls(items) => {
+                        first_call_ms.get_or_insert_with(|| start.elapsed().as_millis());
+                        calls.extend(items.into_iter().map(|item| item.name));
+                    }
+                    ChatEvent::Done => done = true,
+                    _ => {}
+                }
+            }
+            Ok::<_, net::Error>(stream.stopped_at_length())
+        })
+        .await;
+        let status = match result {
+            Ok(Ok(false)) if done => "complete",
+            Ok(Ok(true)) => "length",
+            Ok(Ok(false)) => "incomplete",
+            Ok(Err(_)) => "provider_error",
+            Err(_) => "timeout",
+        };
+        println!(
+            "LOCAL_DECLARED {}",
+            json!({
+                "voice":row.voice,"order":row.order,"play":row.play,
+                "request_bytes":serde_json::to_vec(&body).unwrap().len(),"tools":tools.len(),
+                "first_text_ms":first_ms,"first_call_ms":first_call_ms,"total_ms":start.elapsed().as_millis(),
+                "status":status,"chunks":chunks,"calls":calls,
+            })
+        );
+    }
+}
