@@ -1,4 +1,8 @@
-"""Verify the 74 Friday attempts against the retained 400-clip bank, without playing audio."""
+"""Verify Friday's attempts against the retained 400-clip bank, without playing audio.
+
+With `--three-arm`, verify the 159-case rotated order and print the inputs map
+(clip -> verified WAV path, SHA-256 and original level) that friday_run.py reads.
+"""
 
 import argparse
 import csv
@@ -10,6 +14,7 @@ import re
 from pathlib import Path, PurePosixPath
 
 ORDER_SHA = "444a3be90a4daba811d4f47ddeec741a97ce8c0f4fbd3f7ee56b4ddd89f0a4ed"
+THREE_SHA = "5d24362160076693909849f91bb2815e1989ad7049d266dd30f6435b5014cdef"
 PLAYLIST_SHA = "3970ffa57703fa31effb8a0e459b6563416116d48e5b8e01ec24b2e1aa15932f"
 SUMS_SHA = "09eafebbcbae0fdee762c2422b027c0728e960d1ecc431ca39ad2a603f8bd694"
 
@@ -62,7 +67,7 @@ def layout(order, playlist, sums, waves):
                 raise ValueError(f"no source digest for {clip}")
             pinned(waves / f"{clip}.wav", digest)
             reads[clip] = digest
-        block = planned["block"], planned["arm"]
+        block = planned.get("block", planned.get("phase")), planned["arm"]
         local[block] = local.get(block, 0) + 1
         result.append(
             {
@@ -75,14 +80,40 @@ def layout(order, playlist, sums, waves):
     return result
 
 
+def inputs_map(rows, clips):
+    """One entry per clip: the verified WAV, its digest and its single original level."""
+    result = {}
+    for row in rows:
+        entry = {
+            "wav": str((clips / f"{row['clip']}.wav").resolve()),
+            "sha256": row["wav_sha256"],
+            "level": float(row["level"]),
+        }
+        if result.setdefault(row["clip"], entry) != entry:
+            raise ValueError(f"clip {row['clip']} has two levels or digests")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("live_run_wed", type=Path)
     parser.add_argument(
         "clips", type=Path, help="directory containing the retained ID.wav files"
     )
+    parser.add_argument(
+        "--three-arm", action="store_true", help="the 159-case rotated order"
+    )
     args = parser.parse_args()
     bank = args.live_run_wed
+    if args.three_arm:
+        rows = layout(
+            json.loads(pinned(Path(__file__).with_name("friday-three-order.json"), THREE_SHA)),
+            pinned(bank / "live-playlist.tsv", PLAYLIST_SHA),
+            pinned(bank / "SHA256SUMS", SUMS_SHA),
+            args.clips,
+        )
+        print(json.dumps(inputs_map(rows, args.clips), indent=2, sort_keys=True))
+        return
     rows = layout(
         json.loads(pinned(Path(__file__).with_name("friday-order.json"), ORDER_SHA)),
         pinned(bank / "live-playlist.tsv", PLAYLIST_SHA),
