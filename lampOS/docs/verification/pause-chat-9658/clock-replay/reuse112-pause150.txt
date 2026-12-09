@@ -1,0 +1,2090 @@
+
+running 1 test
+test second_provider::tests::pause_chat::first_gain_with_bounded_offers ... lamp-voice second: request 1: speech to text opened in 4 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 494 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 640 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 276 ms
+lamp-voice second: request 1 first piece to the voice 319 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 594 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 5 words, the last 383 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 378 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 428 ms
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first piece to the voice 459 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 728 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 5 words, the last 367 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 439 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 256 ms
+lamp-voice second: request 1 first piece to the voice 288 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 563 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[768,564],"play":2,"requests":[1,2],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"stage_us":[407009,294736],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 359 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 360 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 5 words, the last 366 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 367 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 327 ms
+lamp-voice second: request 1 first piece to the voice 358 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 702 ms
+lamp-voice second: request 1 first piece to the voice 735 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 628 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[729,629],"play":2,"requests":[1,3],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"stage_us":[460139,359396],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 970 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 359 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 360 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 7 words, the last 360 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 518 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 702 ms
+lamp-voice second: request 1 first piece to the voice 744 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 432 ms
+lamp-voice second: request 1 first piece to the voice 466 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 981 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 702 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[971,703],"play":5,"requests":[1,2],"spoken":["Hey!","Hmm, let me check.","The moon’s about 384,400 kilometers away."],"stage_us":[736080,466676],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 278 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 280 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 7 words, the last 359 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 536 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 374 ms
+lamp-voice second: request 1 first piece to the voice 411 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 415 ms
+lamp-voice second: request 1 first piece to the voice 455 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 642 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 688 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[982,689],"play":5,"requests":[1,2],"spoken":["Hey!","Hmm, let me check.","The moon is about 384,400 kilometers away."],"stage_us":[744427,455266],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 279 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 519 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 23 ms
+lamp-voice second: request 1 first piece to the voice 60 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 278 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 277 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 292 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 377 ms
+lamp-voice second: request 1 first piece to the voice 408 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[643,293],"play":6,"requests":[1,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"stage_us":[411447,60905],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 639 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 361 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 363 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 278 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 519 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 22 ms
+lamp-voice second: request 1 first piece to the voice 54 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 284 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 724 ms
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[640,286],"play":6,"requests":[1,1],"spoken":["Hmm.","Let me check.","You have a meeting at 09:00."],"stage_us":[409835,54628],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first piece to the voice 758 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1052 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 8 words, the last 360 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 362 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 361 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 602 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 725 ms
+lamp-voice second: request 1 first piece to the voice 756 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1051 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 372 ms
+lamp-voice second: request 1 first piece to the voice 404 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 699 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1053,700],"play":15,"requests":[1,1],"spoken":["Hey!","Hmm, let me check.","It’s Friday, and it’s getting pretty warm out.","How about some pho?"],"stage_us":[758968,405252],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 8 words, the last 361 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 602 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 373 ms
+lamp-voice second: request 1 first piece to the voice 403 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 698 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1053,699],"play":15,"requests":[1,1],"spoken":["Hey!","Hmm, let me check.","There’s a pho place down the street that looks pretty good.","It’s called “Bún Chả Hưng”."],"stage_us":[756981,404199],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 327 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 328 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 628 ms
+lamp-voice second: request 1 first piece to the voice 692 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 1117 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 327 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 328 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 628 ms
+lamp-voice second: request 1 first piece to the voice 663 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1087 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 327 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2168 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 427 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1117,429],"play":26,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[692860,3118],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 327 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2030 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 425 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1088,425],"play":26,"requests":[1,2],"spoken":["Hey!","It’s Friday, and it’s 6:35."],"stage_us":[664177,2322],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 1227 ms
+lamp-voice second: request 1 first piece to the voice 1262 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 9 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 255 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1560 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 970 ms
+lamp-voice second: request 1 first piece to the voice 1008 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1307 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 255 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 255 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 256 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1114 ms
+lamp-voice second: request 1 first piece to the voice 1149 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1447 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 857 ms
+lamp-voice second: request 1 first piece to the voice 895 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1561,1448],"play":34,"requests":[2,3],"spoken":["Hey!","That’s a mouthful.","Just “Lamp” is fine, you know.","What did you want to write?"],"stage_us":[1262599,1150339],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 1194 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1307,1194],"play":34,"requests":[1,3],"spoken":["Hey!","That sounds… complicated.","What’s the message?"],"stage_us":[1008934,896174],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 325 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 327 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 325 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 326 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 661 ms
+lamp-voice second: request 1 first piece to the voice 695 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 660 ms
+lamp-voice second: request 1 first piece to the voice 695 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1167 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 1166 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 6 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 7 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 8 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 9 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 326 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 327 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 9 words, the last 325 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 327 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 548 ms
+lamp-voice second: request 1 first piece to the voice 583 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 547 ms
+lamp-voice second: request 1 first piece to the voice 581 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1053 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 1052 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1167,1054],"play":35,"requests":[1,3],"spoken":["Hey!","Hmm, a stretch, you say?","Let me look.","You should reach for your toes, maybe a little twist in your shoulders.","It’s a good way to wake up!"],"stage_us":[696257,583451],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 6 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 7 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 8 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 9 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1168,1053],"play":35,"requests":[1,3],"spoken":["Hey!","Hmm.","Let me check.","A quick stretch, you said?","Okay.","Reach your arms up high, like you’re trying to touch the ceiling.","Then, let them fall down nice and slow.","And then, reach for your toes, if you can!","That’s it."],"stage_us":[696142,581402],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 252 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 254 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 253 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 575 ms
+lamp-voice second: request 1 first piece to the voice 608 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 577 ms
+lamp-voice second: request 1 first piece to the voice 613 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 949 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 first answer audio 955 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 252 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 253 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 253 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 254 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 464 ms
+lamp-voice second: request 1 first piece to the voice 497 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 463 ms
+lamp-voice second: request 1 first piece to the voice 497 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 841 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[950,841],"play":39,"requests":[1,3],"spoken":["Hey!","Let me look."],"stage_us":[608613,498313],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 840 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[957,841],"play":39,"requests":[1,3],"spoken":["Hey!","Let me look."],"stage_us":[613490,498234],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 280 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 281 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 279 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 280 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 560 ms
+lamp-voice second: request 1 first piece to the voice 597 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 560 ms
+lamp-voice second: request 1 first piece to the voice 601 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 864 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 867 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 279 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2120 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 3 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 280 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2121 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 269 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[865,270],"play":40,"requests":[1,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"stage_us":[597398,3482],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 268 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[868,269],"play":40,"requests":[1,1],"spoken":["Hey!","Hmm, let me check… Ten minutes, starting now."],"stage_us":[601564,2104],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 615 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 616 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 616 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 617 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 175 ms
+lamp-voice second: request 1 chat round 1 first event in 173 ms
+lamp-voice second: request 1 first piece to the voice 216 ms after the words were heard, 1 words
+lamp-voice second: request 1 first piece to the voice 204 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 488 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 474 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 614 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 857 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 614 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 855 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 274 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 273 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[488,274],"play":41,"requests":[1,1],"spoken":["Hey!","It’s Friday already.","What’s up?"],"stage_us":[217116,3321],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+VERDICT_PHRASE {"order":"ascending","packet_ms":[474,273],"play":41,"requests":[1,1],"spoken":["Hey!","It’s Friday.","What’s up?"],"stage_us":[204645,3102],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 412 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 413 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 8 words, the last 415 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 575 ms
+lamp-voice second: request 1 first piece to the voice 608 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 946 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 990 ms
+lamp-voice second: request 1 first piece to the voice 1021 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1360 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 413 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 538 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 338 ms
+lamp-voice second: request 1 first piece to the voice 371 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 8 words, the last 411 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 709 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[946,709],"play":43,"requests":[1,2],"spoken":["Hey!","Hmm, let me check.","There are twenty-seven."],"stage_us":[609247,372132],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 877 ms
+lamp-voice second: request 1 first piece to the voice 909 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 387 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 388 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1248 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1361,1248],"play":43,"requests":[2,2],"spoken":["Hey!","Hmm, let me check… Twelve ounces in a pound."],"stage_us":[1022288,910169],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 387 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 388 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1114 ms
+lamp-voice second: request 1 first piece to the voice 1145 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1386 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 1113 ms
+lamp-voice second: request 1 first piece to the voice 1149 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 386 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 573 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1390 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 816 ms
+lamp-voice second: request 1 first piece to the voice 848 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 387 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 439 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1089 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1387,1090],"play":45,"requests":[1,2],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"stage_us":[1145922,849210],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 252 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 948 ms
+lamp-voice second: request 1 first piece to the voice 983 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1224 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1391,1226],"play":45,"requests":[1,2],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"stage_us":[1149836,983460],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 996 ms
+lamp-voice second: request 1 first piece to the voice 1033 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1337 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 374 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 250 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 251 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 762 ms
+lamp-voice second: request 1 first piece to the voice 800 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1104 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1337,1104],"play":54,"requests":[1,2],"spoken":["Hey!","Hmm, a message?","What should I say?"],"stage_us":[1034051,800543],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 997 ms
+lamp-voice second: request 1 first piece to the voice 1030 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1332 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 266 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 267 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 252 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1090 ms
+lamp-voice second: request 1 first piece to the voice 1151 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 1472 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 884 ms
+lamp-voice second: request 1 first piece to the voice 917 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1221 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1334,1221],"play":54,"requests":[1,3],"spoken":["Hey!","A lamb, huh?","That’s… interesting.","Let me check."],"stage_us":[1030391,918065],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 265 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2103 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 325 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1472,325],"play":56,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[1152019,3052],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 345 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 266 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 267 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 426 ms
+lamp-voice second: request 1 first piece to the voice 495 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 859 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 1091 ms
+lamp-voice second: request 1 first piece to the voice 1161 ms after the words were heard, 2 words
+lamp-voice second: request 1 heard 6 words, the last 343 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 584 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1483 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 74 ms
+lamp-voice second: request 1 first piece to the voice 144 ms after the words were heard, 2 words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 508 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[860,509],"play":57,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[495657,145359],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 345 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 425 ms
+lamp-voice second: request 1 first piece to the voice 487 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 851 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 264 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1859 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 2 words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 323 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1484,324],"play":56,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[1161346,1990],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 367 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 292 ms
+lamp-voice second: request 1 first piece to the voice 353 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 717 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[852,718],"play":57,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[488578,353788],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 312 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 313 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 466 ms
+lamp-voice second: request 1 first piece to the voice 553 ms after the words were heard, 2 words
+lamp-voice second: request 1 heard 6 words, the last 312 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 313 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 885 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 468 ms
+lamp-voice second: request 1 first piece to the voice 500 ms after the words were heard, 1 words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 832 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 312 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1175 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 3 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 335 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[886,336],"play":59,"requests":[1,2],"spoken":["Hmm… “necessary”?","Let me check.","It’s ne-cess-ary.","Like, needed, you know?"],"stage_us":[554097,3563],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1293 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 334 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[833,336],"play":59,"requests":[1,2],"spoken":["Hey!","Land?","Like… lam?"],"stage_us":[501140,2457],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 7 words, the last 253 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 255 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 998 ms
+lamp-voice second: request 1 first piece to the voice 1031 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 742 ms
+lamp-voice second: request 1 first piece to the voice 759 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1299 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1027 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 253 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 7 words, the last 253 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 494 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 389 ms
+lamp-voice second: request 1 first piece to the voice 407 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 676 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1028,677],"play":70,"requests":[1,1],"spoken":["Four."],"stage_us":[760148,407852],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 887 ms
+lamp-voice second: request 1 first piece to the voice 919 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1187 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1300,1187],"play":70,"requests":[2,2],"spoken":["Hey!","Hmm, two plus two?","Four."],"stage_us":[1031844,920135],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 345 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 346 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 949 ms
+lamp-voice second: request 1 first piece to the voice 979 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1285 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 5 words, the last 342 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 343 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 952 ms
+lamp-voice second: request 1 first piece to the voice 983 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1290 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1213 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 3 ms after the words were heard, 1 words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 first answer audio 308 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1285,309],"play":72,"requests":[1,2],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"stage_us":[980044,3388],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 345 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 346 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 310 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 311 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 837 ms
+lamp-voice second: request 1 first piece to the voice 869 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1174 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1291,1175],"play":72,"requests":[1,3],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"stage_us":[983597,870248],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 1101 ms
+lamp-voice second: request 1 first piece to the voice 1133 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1457 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 311 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 5 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2150 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 322 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1457,322],"play":74,"requests":[1,2],"spoken":["Hey!","It’s a bit early, isn’t it?"],"stage_us":[1133647,2351],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 1100 ms
+lamp-voice second: request 1 first piece to the voice 1136 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 351 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 352 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1458 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 595 ms
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 first piece to the voice 627 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1083 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 351 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 592 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 243 ms
+lamp-voice second: request 1 first piece to the voice 276 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 732 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 5 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 312 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1083,732],"play":75,"requests":[1,1],"spoken":["Hey!","Hmm, let me check… Did you know that in Vietnam, it’s traditional to eat Pho on Tết?","It’s like a really big, delicious New Year’s celebration."],"stage_us":[627767,276776],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 351 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 352 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 987 ms
+lamp-voice second: request 1 first piece to the voice 1022 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 595 ms
+lamp-voice second: request 1 first piece to the voice 626 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1344 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1458,1344],"play":74,"requests":[1,3],"spoken":["Land?","Like, a field?","Wow, that’s… expansive.","It’s a pretty busy place, I bet."],"stage_us":[1136392,1022745],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 1082 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 351 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 592 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 241 ms
+lamp-voice second: request 1 first piece to the voice 274 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 4 words, the last 322 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 323 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 730 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 776 ms
+lamp-voice second: request 1 first piece to the voice 809 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1083,731],"play":75,"requests":[1,1],"spoken":["Hey!","Hmm, let me check… Okay, did you know that in Vietnam, it’s traditional to eat *banh chung* on Tết?","It’s a sticky rice cake filled with mung beans and pork, and it’s steamed in banana leaves.","Sounds pretty tasty, doesn’t it?"],"stage_us":[627119,274535],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 1115 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 4 words, the last 322 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1993 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 309 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1117,309],"play":76,"requests":[1,2],"spoken":["Hey!","Oh, it’s you.","What’s up?"],"stage_us":[810131,2190],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 4 words, the last 322 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 322 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 776 ms
+lamp-voice second: request 1 first piece to the voice 810 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1118 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 4 words, the last 322 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 322 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 663 ms
+lamp-voice second: request 1 first piece to the voice 694 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1002 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 4 words, the last 322 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 322 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 665 ms
+lamp-voice second: request 1 first piece to the voice 700 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1007 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"ascending","packet_ms":[1119,1007],"play":76,"requests":[1,3],"spoken":["Hey!","You said “lamb.” That’s… funny.","It’s a bit of a weird thing to say, isn’t it?"],"stage_us":[810449,700692],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 4 words, the last 321 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 415 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 683 ms
+lamp-voice second: request 1 first piece to the voice 713 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 4 words, the last 322 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1995 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 4 ms
+lamp-voice second: request 1 first piece to the voice 4 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1021 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 319 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1115,1002],"play":76,"requests":[1,3],"spoken":["Hey!","You said “lamb.” That’s… funny.","It’s a bit of a weird thing to say, isn’t it?"],"stage_us":[713951,694842],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 351 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 594 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 241 ms
+lamp-voice second: request 1 first piece to the voice 272 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 730 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 4 words, the last 320 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 323 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 776 ms
+lamp-voice second: request 1 first piece to the voice 807 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 351 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 353 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1115 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1116,320],"play":76,"requests":[1,2],"spoken":["Hey!","Oh, it’s you.","What’s up?"],"stage_us":[807973,5650],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 593 ms
+lamp-voice second: request 1 first piece to the voice 625 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 349 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 593 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1080 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 245 ms
+lamp-voice second: request 1 first piece to the voice 277 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 732 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1081,731],"play":75,"requests":[1,1],"spoken":["Hey!","Hmm, let me check… Okay, did you know that in Vietnam, it’s traditional to eat *banh chung* on Tết?","It’s a sticky rice cake filled with mung beans and pork, and it’s steamed in banana leaves.","Sounds pretty tasty, doesn’t it?"],"stage_us":[626094,275549],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 350 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 354 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 594 ms
+lamp-voice second: request 1 first piece to the voice 625 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1082 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1084,733],"play":75,"requests":[1,1],"spoken":["Hey!","Hmm, let me check… Did you know that in Vietnam, it’s traditional to eat Pho on Tết?","It’s like a really big, delicious New Year’s celebration."],"stage_us":[626409,278395],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 313 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 987 ms
+lamp-voice second: request 1 first piece to the voice 1024 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1347 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 5 words, the last 309 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2152 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 3 ms
+lamp-voice second: request 1 first piece to the voice 3 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 327 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 310 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 312 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 5 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 312 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1100 ms
+lamp-voice second: request 1 chat round 1 first event in 1099 ms
+lamp-voice second: request 1 first piece to the voice 1140 ms after the words were heard, 1 words
+lamp-voice second: request 1 first piece to the voice 1132 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1471 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 1455 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1456,329],"play":74,"requests":[1,2],"spoken":["Hey!","It’s a bit early, isn’t it?"],"stage_us":[1133137,4560],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1473,1348],"play":74,"requests":[1,3],"spoken":["Land?","Like, a field?","Wow, that’s… expansive.","It’s a pretty busy place, I bet."],"stage_us":[1150365,1025166],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 heard 5 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1212 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 6 ms
+lamp-voice second: request 1 first piece to the voice 6 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 312 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 5 words, the last 345 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 336 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 846 ms
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first piece to the voice 880 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1187 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 5 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 346 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 949 ms
+lamp-voice second: request 1 first piece to the voice 983 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1288 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1290,313],"play":72,"requests":[1,2],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"stage_us":[984060,7082],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 495 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 390 ms
+lamp-voice second: request 1 first piece to the voice 409 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 5 words, the last 345 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 346 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 677 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 255 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 947 ms
+lamp-voice second: request 1 first piece to the voice 980 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1287 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 741 ms
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1287,1188],"play":72,"requests":[1,3],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"stage_us":[981157,880911],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first piece to the voice 761 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1030 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1031,678],"play":70,"requests":[1,1],"spoken":["Four."],"stage_us":[762079,409649],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 889 ms
+lamp-voice second: request 1 first piece to the voice 931 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1291 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1198 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 333 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 252 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 312 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 313 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1000 ms
+lamp-voice second: request 1 first piece to the voice 1041 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1309 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1311,1202],"play":70,"requests":[2,2],"spoken":["Hey!","Hmm, two plus two?","Four."],"stage_us":[1041452,933836],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 468 ms
+lamp-voice second: request 1 first piece to the voice 501 ms after the words were heard, 1 words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 833 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[833,333],"play":59,"requests":[1,2],"spoken":["Hey!","Land?","Like… lam?"],"stage_us":[501717,2487],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 342 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 364 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 309 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1170 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 3 ms
+lamp-voice second: request 1 first piece to the voice 3 ms after the words were heard, 2 words
+lamp-voice second: request 1 chat round 1 first event in 298 ms
+lamp-voice second: request 1 first piece to the voice 357 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 333 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 first answer audio 720 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 345 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 426 ms
+lamp-voice second: request 1 first piece to the voice 486 ms after the words were heard, 2 words
+lamp-voice second: request 1 heard 6 words, the last 311 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 312 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 849 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[850,721],"play":57,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[487005,357802],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 469 ms
+lamp-voice second: request 1 first piece to the voice 547 ms after the words were heard, 2 words
+lamp-voice second: request 1 heard 6 words, the last 343 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 582 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 76 ms
+lamp-voice second: request 1 first answer audio 878 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first piece to the voice 137 ms after the words were heard, 2 words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[879,334],"play":59,"requests":[1,2],"spoken":["Hmm… “necessary”?","Let me check.","It’s ne-cess-ary.","Like, needed, you know?"],"stage_us":[548272,3908],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 501 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 344 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 345 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 425 ms
+lamp-voice second: request 1 first piece to the voice 487 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 848 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[848,502],"play":57,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[487567,137825],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 266 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 1877 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 323 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 264 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2102 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 324 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 265 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 265 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1091 ms
+lamp-voice second: request 1 first piece to the voice 1156 ms after the words were heard, 2 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1478 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1478,323],"play":56,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[1156714,1941],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 heard 6 words, the last 264 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 265 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1092 ms
+lamp-voice second: request 1 first piece to the voice 1154 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 1477 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1478,325],"play":56,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[1155239,3296],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 248 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 372 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 9 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 252 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 765 ms
+lamp-voice second: request 1 first piece to the voice 802 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 884 ms
+lamp-voice second: request 1 first piece to the voice 919 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1105 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 1222 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 252 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 997 ms
+lamp-voice second: request 1 first piece to the voice 1033 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1338 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1338,1105],"play":54,"requests":[1,2],"spoken":["Hey!","Hmm, a message?","What should I say?"],"stage_us":[1034186,803234],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 252 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 386 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 439 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 996 ms
+lamp-voice second: request 1 first piece to the voice 1031 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 950 ms
+lamp-voice second: request 1 first piece to the voice 983 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1333 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1333,1223],"play":54,"requests":[1,3],"spoken":["Hey!","A lamb, huh?","That’s… interesting.","Let me check."],"stage_us":[1031794,919713],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1222 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 386 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 572 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 385 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 386 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 816 ms
+lamp-voice second: request 1 first piece to the voice 849 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1090 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 1115 ms
+lamp-voice second: request 1 first piece to the voice 1148 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1388 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1389,1223],"play":45,"requests":[1,2],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"stage_us":[1149239,984013],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 385 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 386 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 8 words, the last 413 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1114 ms
+lamp-voice second: request 1 first piece to the voice 1147 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1388 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 878 ms
+lamp-voice second: request 1 first piece to the voice 911 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1390,1091],"play":45,"requests":[1,2],"spoken":["Hey!","It’s Friday.","Six thirty-five in Ho Chi Minh City."],"stage_us":[1148138,849889],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1250 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 412 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 539 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 338 ms
+lamp-voice second: request 1 heard 8 words, the last 412 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first piece to the voice 370 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 708 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 989 ms
+lamp-voice second: request 1 first piece to the voice 1021 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 8 words, the last 412 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 413 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1360 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1360,1250],"play":43,"requests":[2,2],"spoken":["Hey!","Hmm, let me check… Twelve ounces in a pound."],"stage_us":[1022071,911461],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 576 ms
+lamp-voice second: request 1 first piece to the voice 607 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 946 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[947,709],"play":43,"requests":[1,2],"spoken":["Hey!","Hmm, let me check.","There are twenty-seven."],"stage_us":[607776,370287],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 615 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 856 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 273 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 615 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 857 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 273 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 615 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 616 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 172 ms
+lamp-voice second: request 1 first piece to the voice 205 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 476 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[477,274],"play":41,"requests":[1,1],"spoken":["Hey!","It’s Friday.","What’s up?"],"stage_us":[206094,2948],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 614 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 615 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 175 ms
+lamp-voice second: request 1 first piece to the voice 207 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 478 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[479,274],"play":41,"requests":[1,1],"spoken":["Hey!","It’s Friday already.","What’s up?"],"stage_us":[207643,3102],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 279 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2120 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 269 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 280 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2121 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 269 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 280 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 281 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 561 ms
+lamp-voice second: request 1 first piece to the voice 594 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 278 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 279 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 860 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[861,269],"play":40,"requests":[1,1],"spoken":["Hey!","Hmm, let me check… Ten minutes, starting now."],"stage_us":[594475,2122],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 563 ms
+lamp-voice second: request 1 first piece to the voice 596 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 862 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[863,269],"play":40,"requests":[1,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"stage_us":[596673,3305],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 heard 6 words, the last 251 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 252 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 465 ms
+lamp-voice second: request 1 first piece to the voice 500 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 842 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 252 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 253 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 464 ms
+lamp-voice second: request 1 first piece to the voice 499 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 252 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 253 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 842 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 575 ms
+lamp-voice second: request 1 first piece to the voice 611 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 954 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[955,843],"play":39,"requests":[1,3],"spoken":["Hey!","Let me look."],"stage_us":[611997,500489],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 heard 6 words, the last 252 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 253 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 576 ms
+lamp-voice second: request 1 first piece to the voice 611 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 954 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[955,843],"play":39,"requests":[1,3],"spoken":["Hey!","Let me look."],"stage_us":[611640,499889],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 heard 9 words, the last 325 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 326 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 548 ms
+lamp-voice second: request 1 first piece to the voice 585 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1057 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 9 words, the last 325 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 326 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 549 ms
+lamp-voice second: request 1 first piece to the voice 582 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1053 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 6 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 7 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 9 words, the last 326 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 327 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 8 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 9 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 660 ms
+lamp-voice second: request 1 first piece to the voice 697 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1169 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 9 words, the last 326 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 327 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1169,1058],"play":35,"requests":[1,3],"spoken":["Hey!","Hmm, a stretch, you say?","Let me look.","You should reach for your toes, maybe a little twist in your shoulders.","It’s a good way to wake up!"],"stage_us":[697211,585510],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 660 ms
+lamp-voice second: request 1 first piece to the voice 693 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1163 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 5 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 6 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 piece 7 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 8 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 9 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1163,1054],"play":35,"requests":[1,3],"spoken":["Hey!","Hmm.","Let me check.","A quick stretch, you said?","Okay.","Reach your arms up high, like you’re trying to touch the ceiling.","Then, let them fall down nice and slow.","And then, reach for your toes, if you can!","That’s it."],"stage_us":[693843,583277],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 254 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 255 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 chat round 1 first event in 858 ms
+lamp-voice second: request 1 first piece to the voice 895 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1194 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 255 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 1115 ms
+lamp-voice second: request 1 first piece to the voice 1151 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 9 words, the last 253 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 255 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 1449 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 970 ms
+lamp-voice second: request 1 first piece to the voice 1008 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1308 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1309,1195],"play":34,"requests":[1,3],"spoken":["Hey!","That sounds… complicated.","What’s the message?"],"stage_us":[1009241,896329],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 9 words, the last 255 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is dropped: the final words are not the early ones
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 327 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2030 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 1 ms
+lamp-voice second: request 1 first piece to the voice 1 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 425 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 1227 ms
+lamp-voice second: request 1 first piece to the voice 1263 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1560 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1562,1450],"play":34,"requests":[2,3],"spoken":["Hey!","That’s a mouthful.","Just “Lamp” is fine, you know.","What did you want to write?"],"stage_us":[1263830,1151770],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 327 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 328 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 629 ms
+lamp-voice second: request 1 first piece to the voice 673 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 326 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 2167 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 2 ms
+lamp-voice second: request 1 first piece to the voice 2 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 1097 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 425 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1098,425],"play":26,"requests":[1,2],"spoken":["Hey!","It’s Friday, and it’s 6:35."],"stage_us":[673951,1837],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 361 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 602 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 372 ms
+lamp-voice second: request 1 first piece to the voice 408 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 703 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 6 words, the last 326 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 327 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 361 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 362 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 629 ms
+lamp-voice second: request 1 first piece to the voice 694 ms after the words were heard, 2 words
+lamp-voice second: request 1 first answer audio 1119 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1119,425],"play":26,"requests":[1,2],"spoken":["Six thirty-five."],"stage_us":[694849,2717],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 723 ms
+lamp-voice second: request 1 first piece to the voice 759 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 1054 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 8 words, the last 360 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 602 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1055,704],"play":15,"requests":[1,1],"spoken":["Hey!","Hmm, let me check.","There’s a pho place down the street that looks pretty good.","It’s called “Bún Chả Hưng”."],"stage_us":[760290,409179],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 372 ms
+lamp-voice second: request 1 first piece to the voice 409 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 705 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 6 words, the last 278 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 518 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 23 ms
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first piece to the voice 59 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 290 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 8 words, the last 360 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 361 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 heard 6 words, the last 279 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 280 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 375 ms
+lamp-voice second: request 1 first piece to the voice 412 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 724 ms
+lamp-voice second: request 1 first piece to the voice 759 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 642 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[643,291],"play":6,"requests":[1,1],"spoken":["Hmm.","Let me check.","You have a meeting at 09:00."],"stage_us":[412360,60118],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 1054 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[1054,706],"play":15,"requests":[1,1],"spoken":["Hey!","Hmm, let me check.","It’s Friday, and it’s getting pretty warm out.","How about some pho?"],"stage_us":[759995,410005],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 6 words, the last 278 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 519 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 24 ms
+lamp-voice second: request 1 first piece to the voice 57 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 289 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 7 words, the last 360 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 536 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 415 ms
+lamp-voice second: request 1 first piece to the voice 451 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 6 words, the last 279 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 280 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 686 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 chat round 1 first event in 373 ms
+lamp-voice second: request 1 first piece to the voice 407 ms after the words were heard, 1 words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 638 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 heard 7 words, the last 358 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 359 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[638,289],"play":6,"requests":[1,1],"spoken":["Hey!","Oh, you called me Lamp.","That’s… nice.","It’s Friday, isn’t it?"],"stage_us":[407537,57554],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 7 words, the last 360 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 520 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 701 ms
+lamp-voice second: request 1 first piece to the voice 739 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 975 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 431 ms
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first piece to the voice 462 ms after the words were heard, 1 words
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[976,687],"play":5,"requests":[1,2],"spoken":["Hey!","Hmm, let me check.","The moon is about 384,400 kilometers away."],"stage_us":[739376,451794],"voice":"Samantha"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 first answer audio 697 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1 heard 7 words, the last 359 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 360 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 366 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 367 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 703 ms
+lamp-voice second: request 1 first piece to the voice 736 ms after the words were heard, 1 words
+lamp-voice second: request 1 chat round 1 first event in 328 ms
+lamp-voice second: request 1 first piece to the voice 363 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 971 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 first answer audio 632 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[972,698],"play":5,"requests":[1,2],"spoken":["Hey!","Hmm, let me check.","The moon’s about 384,400 kilometers away."],"stage_us":[736570,462656],"voice":"Daniel"}
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1: the chat begun on its early words is dropped: the person went on
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 heard 5 words, the last 367 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 438 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 chat round 1 first event in 255 ms
+lamp-voice second: request 1 first piece to the voice 289 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 560 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1: speech to text opened in 0 ms, 10 ms of the line's sound waiting
+lamp-voice second: request 1 heard 5 words, the last 368 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 369 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1: its chat is begun on the line's early words
+lamp-voice second: request 1 chat round 1 first event in 437 ms
+lamp-voice second: request 1 first piece to the voice 473 ms after the words were heard, 1 words
+lamp-voice second: request 1 heard 5 words, the last 368 ms after the line ended
+lamp-voice second: request 1: the chat begun on its early words is kept, begun 369 ms ago
+lamp-voice second: request 1: round 1: task_offered=y make_offered=y forced=? make_ask=n sentences=1 ask_in=none opening=none
+lamp-voice second: request 1 first answer audio 744 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 chat round 1 first event in 438 ms
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[745,633],"play":2,"requests":[1,3],"spoken":["Hey!","It’s a bit chilly in here, isn’t it?"],"stage_us":[473994,363484],"voice":"Samantha"}
+lamp-voice second: request 1 first piece to the voice 471 ms after the words were heard, 1 words
+lamp-voice second: request 1 first answer audio 743 ms after the words were heard
+lamp-voice second: request 1 piece 1 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 2 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 3 handed to the speaker: 62 ms of audio
+lamp-voice second: request 1 piece 4 handed to the speaker: 62 ms of audio
+VERDICT_PHRASE {"order":"descending","packet_ms":[743,561],"play":2,"requests":[1,2],"spoken":["Hey!","It’s… bright.","Hmm.","Is it a nice day out there?"],"stage_us":[472054,290031],"voice":"Daniel"}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9424 filtered out; finished in 205.53s
+

@@ -41,6 +41,24 @@ Every one of the 336 new pairs kept the selected request and the spoken pieces o
 
 To reproduce, generate the schedule with `interim_edits.py ... --quiet 10 --cap 2` (add `--hold 100` for the last row). Then run the ignored test with `LAMP_INTERIM_EDITS_CASES` and `LAMP_FIRST_GAIN_MS=112` (or `0`), and read the log with `interim_edits_report.py LOG HOLDER QUESTION_PLAYS`. A row with no offers runs the candidate as End-only with the faster first content.
 
+### Projected to the speaker event, and a schedule closer to the product
+
+The product's `LAMP_SECOND_PAUSE_CHAT=on` makes its offers at the early-finalize pause. That pause comes at 150 ms of coordinator quiet, it needs `LAMP_SECOND_EARLY_FINALIZE=on`, and it allows two offers. So the replay was repeated with `--quiet 15 --hold 0 --cap 2`. The host's Vosk interims stand in for Nova's. `bounded_forecast.py` adds each pair's candidate-minus-control packet difference to that play's End-only speaker-event projection from `event_forecast.py`. Its reuse-only rows reproduce the committed `http-tail112` medians within 4 ms.
+
+| Arm (17 eligible per group) | Speaker-event p50 | p90 | Within 2.2 s | Chat requests per 17 |
+|---|---:|---:|---:|---:|
+| End-only, as booked | 2,480.2–2,520.4 | 4,231.9–4,237.9 | 4 | 18–19 |
+| End-only + reuse | 2,366.2–2,410.4 | 4,121.9–4,125.9 | 4–5 | 18–19 |
+| 150 ms pause offers | 2,328.2–2,341.2 | 3,220.6–4,238.9 | 7 | 33–36 |
+| 150 ms pause offers + reuse | 2,245.2–2,259.3 | 3,216.6–4,117.9 | 7 | 33–36 |
+| 100 ms quiet offers + reuse | 2,165.2–2,255.3 | 3,220.6–3,250.6 | 8–9 | 35 |
+
+With the 150 ms schedule, the stage saving with reuse was 269.4–273.9 ms p50 for Daniel but only 129.2–134.8 ms for Samantha: her interims more often differed from the final words at the pause. Every pair again kept its control's request and spoken pieces. These projections end at the attributable speaker event. The first word is heard later, and that offset is not measured. [150 ms pause](clock-replay/pause150.txt) · [150 ms pause + reuse](clock-replay/reuse112-pause150.txt)
+
+```sh
+python3 bounded_forecast.py S0_EVENTS HOLDER clock-replay/reuse112-pause150.txt
+```
+
 Trên máy thử, giai đoạn này gần như chỉ là thời gian chờ nội dung đầu tiên từ nhà cung cấp (660 ms p50); ghép cụm từ đầu chỉ mất 16 ms. Kết hợp dùng lại kết nối (112 ms đo trên lamp) với yêu cầu sớm chỉ khi người nói đã ngừng 100 ms giảm 204–220 ms ở p50, thiếu 80–96 ms so với mục tiêu 300 ms. Số yêu cầu chat tăng từ 18–19 lên 35 trên 17 lượt. Lời đáp và điểm chấm giữ nguyên trên cả 336 cặp.
 
 ## Reproduce
