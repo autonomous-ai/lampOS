@@ -8679,3 +8679,33 @@ fn a_note_that_needs_the_model_ends_a_refusal_only_once_answered() {
         .collect::<BTreeSet<_>>();
     assert_eq!(answered.len(), 1, "{answered:?}\n{}", run.summary());
 }
+
+/// #9998, through the loop: one line held open 126 s (talk that leaves no
+/// pause), past the detector's 120 s bound. The line is cut as a capture
+/// gap cuts it, the conversation goes on, and a call said 2 s after the
+/// talk stops is taken as a new line and answered.
+#[test]
+fn a_line_past_the_detectors_bound_is_cut_and_the_next_call_is_answered() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        turn_taking: TurnTaking::VadOnly,
+        speech_frames: 12_600,
+        speak_at: &[20 + 12_600 + 200],
+        mute_at_frame: Some(20 + 12_600 + 2_000),
+        limit: Duration::from_secs(240),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    let cut = run.events("input_too_long");
+    assert_eq!(cut.len(), 1, "{}", run.summary());
+    let cut_at = cut[0]["at_us"].as_u64().unwrap();
+    assert!(
+        run.events("input_admitted")
+            .iter()
+            .any(|admitted| admitted["at_us"].as_u64().unwrap() > cut_at),
+        "the call after it is a line taken: {}",
+        run.summary()
+    );
+}

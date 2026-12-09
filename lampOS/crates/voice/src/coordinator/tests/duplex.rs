@@ -376,6 +376,7 @@ impl Harness {
                 record_input_rejection(&mut self.trace, rejection).unwrap();
                 None
             }
+            AdmissionStep::TooLong => None,
             AdmissionStep::Audio(audio) | AdmissionStep::End(audio) => {
                 // The person goes on: more of the request for the provider.
                 queue_input(
