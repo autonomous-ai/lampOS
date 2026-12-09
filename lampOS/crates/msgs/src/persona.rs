@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. Give short answers when appropriate; expand when asked. Do not use spoken waiting fillers or repetitive acknowledgments. "
+        ", whatever language you hear, and respond to their meaning. For a short factual question, use one short sentence, usually 5 to 15 words, with the requested names, numbers and essential qualifiers. Stop after that fact. Give more detail when asked or needed for accuracy; no lookup preface or unrequested background. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. Answer ordinary paraphrases without disputing their wording. If the passage does not establish the requested fact, say what is missing in one brief sentence without reciting surrounding facts. Correct only a premise that prevents an accurate answer. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -124,19 +124,18 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     #[test]
-    fn live_voice_instructions_keep_their_original_bytes() {
-        // SHA-256 of config.rs's literal UTF-8 strings at 409afc34c57a,
-        // before extracting the shared fragments. No trailing newline.
+    fn live_voice_instructions_match_the_reviewed_words() {
+        // Pin the reviewed built-in wording. No trailing newline.
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1245,
-                "613cc9ccd67c7d15bec6a90fc32bac932a96855fa83b84d90bd9f2fb9f720cd9",
+                1879,
+                "906531322260dfc5ef2df2761810287e0c87a0609b70228b30dbde76bc6277f4",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1301,
-                "cddb7c5032b2d04636145b48e6ed0ad7685d5e2f11e37d441eadb4620d7a0ee5",
+                1935,
+                "906d9fb3254395faa8c176d795070cf2cb3455d49dd54cfe3771136e1ac25472",
             ),
         ] {
             assert_eq!(instruction.len(), length);
