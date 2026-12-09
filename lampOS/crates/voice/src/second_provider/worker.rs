@@ -1939,6 +1939,12 @@ pub(crate) const SIMPLE_CALLED: &str =
 pub(crate) const SIMPLE_GOING_ON: &str =
     "begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)";
 
+/// Why a line is let out with `LAMP_SIMPLE_CALL`: setup's walk is under way,
+/// and every line said meanwhile is its answer, with no "Hey Lamp" and no
+/// window.
+pub(crate) const SIMPLE_IN_THE_WALK: &str =
+    "setup's walk is under way: every line is its answer (LAMP_SIMPLE_CALL)";
+
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 15 s of a
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
@@ -11816,6 +11822,11 @@ impl Heeding {
             Verdict::Play(SIMPLE_CALLED)
         } else if !heard.chars().any(char::is_alphanumeric) {
             Verdict::Hold(crate::second_provider::SIMPLE_NO_WORDS)
+        } else if crate::onboarding::under_way_now() {
+            // Setup's walk under way (lamp-0c89, 9 Dec 12:04: two answers
+            // more than 20 s after the lamp's words were held): every line
+            // with words is the person's answer to the walk.
+            Verdict::Play(SIMPLE_IN_THE_WALK)
         } else if crate::follows_on::due(true, false, said_until_us, began_us) {
             Verdict::Play(SIMPLE_GOING_ON)
         } else if after_the_call {

@@ -3993,6 +3993,19 @@ impl Onboarding {
                     }
                     false
                 } else if face_kept && led.heard.name && read.refuses {
+                    // Counts only, never the words (lamp-0c89, 9 Dec 12:05:
+                    // an 11-word line read as a no).
+                    eprintln!(
+                        "lamp-voice: onboarding: who_you_are read: {} words, agrees {}, refuses {}, asks {}, again {}, puts off {}, read back {}, language {}",
+                        text.split_whitespace().count(),
+                        read.agrees,
+                        read.refuses,
+                        read.asks,
+                        read.again,
+                        read.puts_off,
+                        read_back,
+                        language.map_or("en", crate::language::Language::code)
+                    );
                     // With a face to keep, a no after a name neither ends the
                     // step nor erases the name (the Reviewer-lead's P2 on
                     // #3992): a no to "Marie, right?" ended it before the

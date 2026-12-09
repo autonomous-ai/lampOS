@@ -19584,7 +19584,13 @@ fn yes_save(
     if !open {
         return None;
     }
-    if !face {
+    // With the four-angle face photos (`LAMP_FACE_ANGLES`, walk v1): the
+    // yes to the name said back starts the photos itself, as the model's
+    // save would, with their privacy line; the walk never waits on the
+    // model's call (lamp-0c89, 9 Dec 12:04: no save called, the photos
+    // never began). The same save, gates and runner; never twice.
+    let angles = crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on();
+    if !face && !angles {
         return Some(Err(name));
     }
     Some(Ok(HeldSave {

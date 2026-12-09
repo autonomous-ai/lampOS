@@ -68,6 +68,11 @@ use lamp_turn_owner::BootId;
 use serde_json::json;
 use std::time::Duration;
 
+/// A hearing of the name this sure or more is the step's call in walk v1,
+/// though under the busy-near rule's bar (`lamp_near_call::SCORE`): the
+/// detector heard "Hey Lamp", and the step only needs that it was called.
+pub(crate) const STEP_CALL_SCORE: f32 = 0.8;
+
 /// Evidence is gathered to the end of the rise window of a hearing that
 /// began at the window's very end.
 const COLLECT_MS: u64 = WINDOW_MS + RISE_MS;
@@ -345,6 +350,16 @@ pub(crate) struct NearFlow {
 }
 
 impl NearFlow {
+    /// Whether the sentence part is under way: its prompt offered or its
+    /// line listened for.
+    fn sentence_part(&self) -> bool {
+        self.offer.as_ref().is_some_and(|offer| offer.sentence)
+            || self
+                .listening
+                .as_ref()
+                .is_some_and(|listening| listening.sentence)
+    }
+
     /// Whether the name part waits for a call (#3504): from its prompt
     /// handed to the model, through its playing, to its try's judgement. A
     /// line begun in it that is only the lamp's name is the step's, not a
@@ -1197,8 +1212,23 @@ impl Onboarding {
     }
 
     /// [`NearFlow::waits_for_call`], while this step collects (`collecting`).
+    /// In walk v1, the whole of the step's name part, not only a prompt's
+    /// window (lamp-0c89, 9 Dec 12:06: "Hey Lamp" said three times was
+    /// answered as a chat's call, "what do you need"): a line that is only
+    /// the lamp's name is the step's, never a turn.
     pub(crate) fn near_waits_for_call(&self) -> bool {
-        self.collecting() && self.near.waits_for_call()
+        self.collecting()
+            && (self.near.waits_for_call()
+                || (!self.near.v2 && !self.near.sentence_part() && self.walk_led_now()))
+    }
+
+    /// Whether "how you sound" is led now, in a walk under way.
+    fn walk_led_now(&self) -> bool {
+        self.under_way() == Some(true)
+            && self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.step == Step::HowYouSound)
     }
 
     /// Whether the sentence part's window is open at `at_us`, from the
@@ -1470,6 +1500,17 @@ impl Onboarding {
         }
         let (mut hearings, said_lines, levels, mut spoke, spoiled) = self.near.take_evidence();
         hearings.retain(|hearing| !own_hearing(hearing, listening.ended_ms));
+        // Walk v1 (lamp-0c89, 9 Dec 12:06: "Hey Lamp" heard at 0.925, under
+        // the busy-near rule's 0.95, with no words from speech to text,
+        // three times refused): the detector's own hearing of the call is
+        // the step's call, at [`STEP_CALL_SCORE`] or more.
+        if !self.near.v2 {
+            for hearing in &mut hearings {
+                if (STEP_CALL_SCORE..SCORE).contains(&hearing.score) {
+                    hearing.score = SCORE;
+                }
+            }
+        }
         if listening.gapped && !own_heard && !calls_heard && said.is_empty() {
             self.give_prompt_back(false, listening.prompt, GAPPED, now_us);
             return;
