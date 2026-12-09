@@ -26,8 +26,8 @@
 //! app step on from the next capture; false turns it off at once, and ends
 //! a wait under way as `kept_no_app`.
 use lamp_msgs::face_angles::{
-    Angle, Choice, DECIDE_MS, Ended, FaceApp, FaceCapture, MOST_ENDED, MOST_RETAKES, Offered,
-    Outcome, REACH_WAIT_MS,
+    Angle, Choice, DECIDE_MS, Ended, FaceApp, FaceCapture, Fault, MOST_ENDED,
+    MOST_NOT_SEEN_RETRIES, MOST_RETAKES, Offered, Outcome, REACH_WAIT_MS,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -50,10 +50,26 @@ pub const ONE: &str = "One.";
 /// One beat of the countdown: each number begins this long after the last.
 pub const BEAT_MS: u64 = 1_000;
 pub const CHOOSE: &str = "Look at the photo in the app: keep it, or take it again.";
+/// Said before an angle not reached is cued again (the owner, 9 Dec).
+pub const AGAIN: &str = "I couldn't see that clearly. Let's try this one again.";
+/// Said once when the camera stops the photos ([`Action::Fault`]).
+pub const CAMERA_FAULT: &str = "My camera isn't working right now, so I can't take the photos.";
 
 /// Every fixed line of the phase, each in the walk's seven languages
 /// (`in_language::LINES`).
-pub const LINES: [&str; 9] = [INTRO, FRONT, LEFT, RIGHT, DOWN, THREE, TWO, ONE, CHOOSE];
+pub const LINES: [&str; 11] = [
+    INTRO,
+    FRONT,
+    LEFT,
+    RIGHT,
+    DOWN,
+    THREE,
+    TWO,
+    ONE,
+    CHOOSE,
+    AGAIN,
+    CAMERA_FAULT,
+];
 
 /// The cue for an angle.
 pub fn cue(angle: Angle) -> &'static str {
@@ -86,6 +102,9 @@ pub enum Action {
     Finished(BTreeMap<Angle, Outcome>),
     /// No front was taken: nothing is kept, as a refused save.
     Failed,
+    /// The camera stopped them (`why`, as [`Fault`]'s): [`CAMERA_FAULT`] is
+    /// said, nothing kept, and "where you sit" ends failed.
+    Fault(String),
 }
 
 /// What happened.
@@ -105,6 +124,8 @@ pub enum Event {
     Tick,
     /// The eyes remembered, or refused.
     Remembered(bool),
+    /// The camera failed this capture (`why`, as [`Fault`]'s).
+    Fault(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,6 +138,8 @@ enum Phase {
     WaitingReach(String),
     /// Offered, the choice line playing.
     ChooseLine(String),
+    /// [`AGAIN`] playing, the angle's cue next.
+    Again,
     /// Offered, the line over, until `decide_by`.
     Deciding(String),
     Remembering,
@@ -136,6 +159,9 @@ pub struct Flow {
     outcomes: BTreeMap<Angle, Outcome>,
     ended: Vec<Ended>,
     offered: Option<Offered>,
+    /// The lamp's own retries of this angle, not reached.
+    not_seen_tries: u8,
+    fault: Option<Fault>,
     /// Whether the face was kept, once the phase is over.
     saved: Option<bool>,
     mint: Box<dyn FnMut() -> String + Send>,
@@ -162,6 +188,8 @@ impl Flow {
                 outcomes: BTreeMap::new(),
                 ended: Vec::new(),
                 offered: None,
+                not_seen_tries: 0,
+                fault: None,
                 saved: None,
                 mint,
             },
@@ -193,6 +221,7 @@ impl Flow {
             offered: self.offered.clone(),
             ended: self.ended[start..].to_vec(),
             done: over.then(|| self.outcomes.clone()),
+            fault: self.fault.clone(),
         }
     }
 
@@ -219,8 +248,22 @@ impl Flow {
                 _ => Vec::new(),
             };
         }
+        if let Event::Fault(why) = event {
+            if self.phase == Phase::Over {
+                return Vec::new();
+            }
+            self.fault = Some(Fault {
+                angle: Some(self.angle()),
+                why: why.clone(),
+            });
+            self.offered = None;
+            self.phase = Phase::Over;
+            self.saved = Some(false);
+            return vec![Action::Fault(why)];
+        }
         match (self.phase.clone(), event) {
             (Phase::Intro, Event::Said) => self.cue(),
+            (Phase::Again, Event::Said) => self.cue(),
             (Phase::Cue, Event::Said) => {
                 self.phase = Phase::Countdown;
                 vec![Action::Say(COUNTDOWN)]
@@ -234,6 +277,21 @@ impl Flow {
                     capture_id,
                     angle: self.angle(),
                 }]
+            }
+            // Not reached: said so and taken again, twice, each told to
+            // the app as a retake (the owner, 9 Dec); only then not seen.
+            (Phase::Capturing(id), Event::NotSeen(seen))
+                if id == seen && self.not_seen_tries < MOST_NOT_SEEN_RETRIES =>
+            {
+                self.not_seen_tries += 1;
+                self.ended.push(Ended {
+                    capture_id: id,
+                    angle: self.angle(),
+                    outcome: Outcome::Retake,
+                    why: Some("not_seen".into()),
+                });
+                self.phase = Phase::Again;
+                vec![Action::Say(AGAIN)]
             }
             (Phase::Capturing(id), Event::NotSeen(seen)) if id == seen => {
                 self.record(&id, Outcome::NotSeen);
@@ -336,6 +394,7 @@ impl Flow {
             capture_id: id.to_owned(),
             angle,
             outcome,
+            why: None,
         });
         if outcome != Outcome::Retake {
             self.outcomes.insert(angle, outcome);
@@ -345,6 +404,7 @@ impl Flow {
     fn next(&mut self) -> Vec<Action> {
         self.at += 1;
         self.attempt = 1;
+        self.not_seen_tries = 0;
         if self.at < Angle::ALL.len() {
             return self.cue();
         }
@@ -411,11 +471,26 @@ pub fn remember_line_fresh(
 }
 
 /// The eyes' answer to a capture: `Event::Captured` or `Event::NotSeen`
-/// for that id; anything else (`busy`, `eyes_shut`, no answer) is not
-/// seen, so the walk goes on.
+/// for that id; the camera's faults are `Event::Fault`, never a silent
+/// "not seen" (the owner, 9 Dec): no answer or the angles unknown to the
+/// eyes is `eyes_unavailable`, a shut camera (the privacy slide) is
+/// `slide_closed`, no frame in the whole window `no_frames`, a camera busy
+/// with another capture `camera`.
 pub fn capture_answered(capture_id: &str, answer: Option<&Value>) -> Event {
+    let Some(answer) = answer else {
+        return Event::Fault("eyes_unavailable".into());
+    };
+    if let Some(error) = answer.get("error").and_then(Value::as_str) {
+        return match error {
+            "not_seen" => Event::NotSeen(capture_id.to_owned()),
+            "eyes_shut" => Event::Fault("slide_closed".into()),
+            "no_frames" => Event::Fault("no_frames".into()),
+            "not_understood" => Event::Fault("eyes_unavailable".into()),
+            _ => Event::Fault("camera".into()),
+        };
+    }
     match answer
-        .and_then(|answer| answer.get("captured"))
+        .get("captured")
         .and_then(|captured| captured.get("capture_id"))
         .and_then(Value::as_str)
     {
@@ -440,7 +515,7 @@ pub const SKILL: &str = "face-photos";
 /// kept in the speech cache in the owner's language
 /// (`language::Language::fixed`).
 #[rustfmt::skip]
-pub const FIXED: [(&str, [&str; 6]); 9] = [
+pub const FIXED: [(&str, [&str; 6]); 11] = [
     (INTRO, [
         "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
         "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
@@ -491,6 +566,22 @@ pub const FIXED: [(&str, [&str; 6]); 9] = [
         "앱에서 사진을 확인해 주세요. 그대로 두거나 다시 찍을 수 있어요.",
         "Regardez la photo dans l'application : gardez-la, ou reprenez-la.",
         "Se billedet i appen: behold det, eller tag det igen.",
+    ]),
+    (AGAIN, [
+        "Mình chưa thấy rõ, mình thử lại góc này nhé.",
+        "よく見えませんでした。この角度をもう一度やってみましょう。",
+        "我没看清楚，我们再试一次这个角度。",
+        "잘 안 보였어요. 이 각도로 다시 해 볼게요.",
+        "Je n'ai pas bien vu. Essayons encore une fois cet angle.",
+        "Jeg kunne ikke se det tydeligt. Lad os prøve den vinkel igen.",
+    ]),
+    (CAMERA_FAULT, [
+        "Camera của mình đang gặp trục trặc, nên mình chưa chụp ảnh được.",
+        "今カメラの調子が悪いので、写真を撮れません。",
+        "我的摄像头现在出了点问题，所以没法拍照。",
+        "지금 카메라에 문제가 있어서 사진을 찍을 수 없어요.",
+        "Ma caméra ne fonctionne pas pour le moment, je ne peux donc pas prendre les photos.",
+        "Mit kamera virker ikke lige nu, så jeg kan ikke tage billederne.",
     ]),
 ];
 
@@ -875,6 +966,7 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     eprintln!("lamp-voice: face photos: the four angles begin");
     let mut held: Option<std::time::Instant> = None;
     let mut kept = false;
+    let mut fault: Option<String> = None;
     loop {
         set_heartbeat(flow.heartbeat(), false);
         if !save.pending && held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
@@ -957,6 +1049,12 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                 }
                 Action::Finished(outcomes) => over = Some(outcomes.len()),
                 Action::Failed => over = Some(0),
+                Action::Fault(why) => {
+                    eprintln!("lamp-voice: face photos: stopped by the camera: {why}");
+                    say(CAMERA_FAULT);
+                    fault = Some(why);
+                    over = Some(0);
+                }
             }
         }
         if over.is_some() || began.elapsed() >= LONGEST {
@@ -964,11 +1062,17 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
         }
         for said in app_said() {
             events.push(match said {
-                FaceApp::Choose { capture_id, choice } => Event::Chose(capture_id, choice),
+                FaceApp::Choose { capture_id, choice } => {
+                    eprintln!("lamp-voice: face photos: the app chose {choice:?} for {capture_id}");
+                    Event::Chose(capture_id, choice)
+                }
                 FaceApp::Reach {
                     walk_id: of,
                     reachable,
-                } if of == walk_id => Event::Reach(reachable),
+                } if of == walk_id => {
+                    eprintln!("lamp-voice: face photos: the app can see the photos: {reachable}");
+                    Event::Reach(reachable)
+                }
                 FaceApp::Reach { .. } => continue,
             });
         }
@@ -983,7 +1087,13 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     // Out of time: over, the face not kept, so the app is told the end
     // (`face.capture.done` with `saved` false), never left waiting.
     flow.give_up();
-    if save.pending {
+    if save.pending
+        && let Some(why) = &fault
+    {
+        // The camera stopped them: "where you sit" ends failed, said so.
+        discard_pending(eyes);
+        crate::onboarding::photos_failed(walk, why);
+    } else if save.pending {
         // "Where you sit"'s end, the photos pending a name.
         crate::onboarding::photos_ended(walk, kept);
     } else if !kept {

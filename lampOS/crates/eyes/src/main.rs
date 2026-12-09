@@ -2707,9 +2707,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let preview = captured.preview.is_some();
                         let id = capture.capture_id.clone();
                         eprintln!(
-                            "lamp-eyes: a face's {} angle captured, {frames} frames",
-                            capture.angle.name()
+                            "lamp-eyes: a face's {} angle captured, {frames} frames; {}",
+                            capture.angle.name(),
+                            capture.seen_line()
                         );
+                        if capture.angle == lamp_msgs::face_angles::Angle::Front {
+                            lamp_eyes::angles::set_front(capture.kept_mean());
+                        }
                         who.angle_held.hold(id.clone(), captured, now_us);
                         answer(
                             &mut stream,
@@ -2718,10 +2722,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     }
                     Some(Err(())) => {
                         eprintln!(
-                            "lamp-eyes: a face's {} angle not seen",
-                            capture.angle.name()
+                            "lamp-eyes: a face's {} angle not seen; {}",
+                            capture.angle.name(),
+                            capture.seen_line()
                         );
-                        answer(&mut stream, serde_json::json!({"error": "not_seen"}));
+                        // No frame at all in its window is the camera's
+                        // fault, told as such, never "not seen".
+                        let error = if capture.no_frames() {
+                            "no_frames"
+                        } else {
+                            "not_seen"
+                        };
+                        answer(&mut stream, serde_json::json!({"error": error}));
                     }
                     None if port.is_none() => {
                         answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
@@ -3861,9 +3873,21 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     aligned.as_deref().and_then(lamp_eyes::angles::face_bytes),
                                 )
                                 .map(|(print, face)| lamp_eyes::angles::Shot { print, face });
+                                if let Some((yaw, pitch)) =
+                                    near_face.and_then(|face| lamp_eyes::angles::yaw_pitch(&face.marks))
+                                {
+                                    capture.saw(yaw, pitch);
+                                }
+                                // The front's own pose is the person's front;
+                                // the other angles are read from it.
+                                let front = (capture.angle != lamp_msgs::face_angles::Angle::Front)
+                                    .then(lamp_eyes::angles::front)
+                                    .flatten();
                                 capture.look(
                                     near_count,
-                                    near_face.and_then(|face| lamp_eyes::angles::pose(&face.marks)),
+                                    near_face.and_then(|face| {
+                                        lamp_eyes::angles::pose_from(&face.marks, front)
+                                    }),
                                     shot,
                                     lamp_ipc::monotonic_us(),
                                     || near_face.and_then(|face| {

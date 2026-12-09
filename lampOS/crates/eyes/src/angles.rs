@@ -71,6 +71,68 @@ pub fn pose(marks: &[(f32, f32); 5]) -> Option<Angle> {
     })
 }
 
+/// A side is a turn at least this far from the person's own front (the
+/// yaw their front photo was taken at), however far past it, until the face
+/// is lost (lamp-0c89, 9 Dec: a person sat off the camera's axis fronts at
+/// -0.15 of a turn, and their right turn read past the trial's 40 degrees,
+/// never "seen").
+pub const SIDE_FROM_FRONT_DEG: f32 = 15.0;
+/// Down is a head bowed at least this far below the person's own front
+/// pitch (lamp-0c89, 9 Dec: "down" never reached the absolute 20 degrees).
+pub const DOWN_FROM_FRONT_DEG: f32 = 10.0;
+
+/// The yaw (signed, the picture's side) and pitch (positive down) of a face
+/// by its five marks, in degrees.
+pub fn yaw_pitch(marks: &[(f32, f32); 5]) -> Option<(f32, f32)> {
+    Some((trial::signed_yaw(marks)?, facing::pitch_deg(marks)?))
+}
+
+/// The person's front, as their front photo was taken (yaw, pitch): the
+/// other angles are read from it ([`pose_from`]). Set at each front capture.
+static FRONT: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
+
+pub fn set_front(front: Option<(f32, f32)>) {
+    if let Ok(mut kept) = FRONT.lock() {
+        *kept = front;
+    }
+}
+
+pub fn front() -> Option<(f32, f32)> {
+    FRONT.lock().ok().and_then(|kept| *kept)
+}
+
+/// The pose of a face by its marks, read from the person's own front
+/// (`front`, else straight at the camera): front within
+/// [`trial::FRONT_DEGREES`] of it, a side at [`SIDE_FROM_FRONT_DEG`] or
+/// more from it (left and right the person's own, [`PICTURE_MIRRORED`]),
+/// down bowed [`DOWN_FROM_FRONT_DEG`] or more below it and turned no
+/// further than a side's start. `None`: no head the marks could make.
+pub fn pose_from(marks: &[(f32, f32); 5], front: Option<(f32, f32)>) -> Option<Angle> {
+    let (yaw, pitch) = yaw_pitch(marks)?;
+    let (front_yaw, front_pitch) = front.unwrap_or((0.0, 0.0));
+    let turn = yaw - front_yaw;
+    let bow = pitch - front_pitch;
+    if !turn.is_finite() || turn.abs() >= facing::LOST_DEG {
+        return None;
+    }
+    if bow >= DOWN_FROM_FRONT_DEG && turn.abs() < SIDE_FROM_FRONT_DEG {
+        return Some(Angle::Down);
+    }
+    if turn.abs() <= trial::FRONT_DEGREES.min(SIDE_FROM_FRONT_DEG) && bow < DOWN_FROM_FRONT_DEG {
+        return Some(Angle::Front);
+    }
+    if turn.abs() < SIDE_FROM_FRONT_DEG {
+        return None;
+    }
+    // The picture's right is the person's left, not mirrored.
+    let picture_right = turn > 0.0;
+    Some(if picture_right != PICTURE_MIRRORED {
+        Angle::Left
+    } else {
+        Angle::Right
+    })
+}
+
 /// Whether the camera's picture is mirrored: the one place left and right
 /// are decided. Not mirrored, a head turned to its own left shows its nose
 /// toward the picture's right, the trial's `Yaw::Right` (its sign is the
@@ -107,6 +169,13 @@ pub struct Capture {
     last_us: Option<u64>,
     shots: Vec<Shot>,
     preview: Option<Preview>,
+    /// The yaw and pitch seen while it ran (least yaw, most yaw, most
+    /// pitch), for the journal; and the mean at its kept frames.
+    seen: Option<(f32, f32, f32)>,
+    kept_pose: Vec<(f32, f32)>,
+    last_seen: Option<(f32, f32)>,
+    /// Frames looked at while it ran: none is the camera giving no frames.
+    looks: u32,
 }
 
 /// A head crop for the owner's app: a JPEG of at most
@@ -137,6 +206,48 @@ impl Capture {
             last_us: None,
             shots: Vec::new(),
             preview: None,
+            seen: None,
+            kept_pose: Vec::new(),
+            last_seen: None,
+            looks: 0,
+        })
+    }
+
+    /// A near face's yaw and pitch seen while it runs, and whether its next
+    /// frame kept counts it: kept with the frame ([`Self::kept_mean`]).
+    pub fn saw(&mut self, yaw: f32, pitch: f32) {
+        let (least, most, bowed) = self.seen.unwrap_or((yaw, yaw, pitch));
+        self.seen = Some((least.min(yaw), most.max(yaw), bowed.max(pitch)));
+        self.last_seen = Some((yaw, pitch));
+    }
+
+    /// Whether no frame at all came while it ran.
+    pub fn no_frames(&self) -> bool {
+        self.looks == 0
+    }
+
+    /// The journal's line on the yaw and pitch it saw, numbers only.
+    pub fn seen_line(&self) -> String {
+        match self.seen {
+            Some((least, most, bowed)) => format!(
+                "yaw {least:.0} to {most:.0} degrees, pitch to {bowed:.0} (front at {})",
+                front().map_or("none".to_owned(), |(yaw, pitch)| format!(
+                    "{yaw:.0}/{pitch:.0}"
+                ))
+            ),
+            None => "no face's yaw seen".to_owned(),
+        }
+    }
+
+    /// The mean yaw and pitch at the frames kept.
+    pub fn kept_mean(&self) -> Option<(f32, f32)> {
+        let count = self.kept_pose.len() as f32;
+        (count > 0.0).then(|| {
+            let (yaw, pitch) = self
+                .kept_pose
+                .iter()
+                .fold((0.0, 0.0), |(y, p), (yaw, pitch)| (y + yaw, p + pitch));
+            (yaw / count, pitch / count)
         })
     }
 
@@ -152,6 +263,7 @@ impl Capture {
         now_us: u64,
         preview: impl FnOnce() -> Option<Preview>,
     ) {
+        self.looks = self.looks.saturating_add(1);
         if near != 1
             || pose != Some(self.angle)
             || self.shots.len() >= MOST_FRAMES
@@ -164,6 +276,9 @@ impl Capture {
         let Some(shot) = shot else {
             return;
         };
+        if let Some(pose) = self.last_seen.take() {
+            self.kept_pose.push(pose);
+        }
         self.shots.push(shot);
         self.last_us = Some(now_us);
         if self.preview.is_none() {

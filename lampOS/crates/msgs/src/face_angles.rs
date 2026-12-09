@@ -146,6 +146,26 @@ pub struct Ended {
     pub capture_id: String,
     pub angle: Angle,
     pub outcome: Outcome,
+    /// Why the lamp itself took it again: `not_seen` for an angle not
+    /// reached, retried by the lamp ([`MOST_NOT_SEEN_RETRIES`]). Absent for
+    /// the app's own retake and every other end, and from an older voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// An angle not reached is taken again by the lamp this many times before
+/// it ends `not_seen`.
+pub const MOST_NOT_SEEN_RETRIES: u8 = 2;
+
+/// The photos stopped by the camera: the eyes never answered, gave no
+/// frames, the camera was shut (the privacy slide) or the face model is
+/// not there. lamp-cloud pushes `face.capture.error` once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fault {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Angle>,
+    /// `camera`, `no_frames`, `slide_closed` or `eyes_unavailable`.
+    pub why: String,
 }
 
 /// The voice's four-angle capture, on its `onboarding/pending` heartbeat
@@ -179,6 +199,9 @@ pub struct FaceCapture {
     /// Each angle's last outcome, once the four are done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done: Option<BTreeMap<Angle, Outcome>>,
+    /// The camera's fault that stopped them, with `done` and `saved` false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<Fault>,
 }
 
 /// The most ends a heartbeat carries: four angles of three captures each.

@@ -5352,8 +5352,12 @@ impl Onboarding {
                 }
                 let since = *led.held_since.get_or_insert(now_us);
                 if now_us.saturating_sub(since) >= HOLD_US {
+                    // Said once: never again while the photos it began run.
+                    let photos_before = self.sit_photos;
                     self.finish(step, Outcome::Done, Some(framing), now_us);
-                    self.owed = Some(self.definition.words.sit_done.clone());
+                    if photos_before != SitPhotos::Running {
+                        self.owed = Some(self.definition.words.sit_done.clone());
+                    }
                     return None;
                 }
                 // Settled, a face that never stays still fails at 60 s.
@@ -7182,7 +7186,12 @@ impl Onboarding {
             if step == Step::WhereYouSit
                 && told.get("by").and_then(Value::as_str) == Some(face_angles::BY_PHOTOS)
             {
-                if self.sit_photos == SitPhotos::Running {
+                if self.sit_photos == SitPhotos::Running && outcome == Outcome::Failed {
+                    self.sit_photos = SitPhotos::Idle;
+                    self.records.push(json!({"kind":"onboarding_sit_photos",
+                        "state":"camera_fault","at_us":now_us}));
+                    self.finish(step, Outcome::Failed, None, now_us);
+                } else if self.sit_photos == SitPhotos::Running {
                     self.sit_photos = SitPhotos::Taken;
                     self.finish(step, Outcome::Done, None, now_us);
                     // Taken again with the name already confirmed (the
@@ -8774,6 +8783,16 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
 /// The face photos in "where you sit" ended (`face_angles::run`, pending
 /// mode): the step done, the sitting seen before them; `kept` whether any
 /// photo waits for the name.
+/// The face photos stopped by the camera (`why`): "where you sit" ends
+/// failed, never a silent success (the owner, 9 Dec).
+pub fn photos_failed(file: &Path, why: &str) {
+    let line = json!({"step": Step::WhereYouSit.name(), "outcome": "failed",
+        "by": face_angles::BY_PHOTOS, "why": why});
+    if let Err(error) = post(file, &line) {
+        eprintln!("lamp-voice: onboarding: the face photos' fault not noted: {error}");
+    }
+}
+
 pub fn photos_ended(file: &Path, kept: bool) {
     let line = json!({"step": Step::WhereYouSit.name(), "outcome": "done",
         "by": face_angles::BY_PHOTOS, "kept": kept});
@@ -17711,12 +17730,26 @@ mod tests {
                     .any(|step| step.name() == "face_photos")
             );
             assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
-            room.wait(8 * S, Some(NEAR_MIDDLE));
+            let seen = room.wait(8 * S, Some(NEAR_MIDDLE));
             assert_eq!(
                 room.walk.sit_photos,
                 SitPhotos::Running,
                 "seen: the photos begin"
             );
+            // lamp-0c89, 9 Dec 16:38: the seen line was said again every
+            // hold while the photos ran. Said once; then the photos' own
+            // cues alone, however long they take.
+            let during = room.wait(60 * S, Some(NEAR_MIDDLE));
+            assert_eq!(
+                seen.iter()
+                    .chain(&during)
+                    .filter(|note| *note == SIT_DONE)
+                    .count(),
+                1,
+                "{seen:?} {during:?}"
+            );
+            assert!(during.is_empty(), "{during:?}");
+            assert_eq!(room.outcome(Step::WhereYouSit), None);
             assert_eq!(
                 room.outcome(Step::WhereYouSit),
                 None,

@@ -44,6 +44,8 @@ pub const START_KIND: &str = "face.capture.start";
 pub const READY_KIND: &str = "face.capture.ready";
 pub const ENDED_KIND: &str = "face.capture.ended";
 pub const DONE_KIND: &str = "face.capture.done";
+/// The camera stopped the photos ([`lamp_msgs::face_angles::Fault`]).
+pub const ERROR_KIND: &str = "face.capture.error";
 /// The photos taken before a name (`pending` on `done`), now kept under the
 /// name "who you are" confirmed, or let go with none.
 pub const SAVED_KIND: &str = "face.capture.saved";
@@ -288,12 +290,15 @@ impl Photos {
             let key = (ended.capture_id.clone(), ended.outcome.name().to_owned());
             if !state.ended_told.contains(&key) {
                 state.ended_told.push(key);
-                let told = json!({
+                let mut told = json!({
                     "walk_id": capture.walk_id,
                     "capture_id": ended.capture_id,
                     "angle": ended.angle,
                     "outcome": ended.outcome,
                 });
+                if let Some(why) = &ended.why {
+                    told["why"] = json!(why);
+                }
                 state.ended.push(told.clone());
                 pushes.push((ENDED_KIND, told));
             }
@@ -324,12 +329,30 @@ impl Photos {
                 if !state.ready_told.contains(&offered.capture_id) {
                     state.ready_told.push(offered.capture_id.clone());
                     if let Some(ready) = fields(&state, now_ms) {
+                        eprintln!(
+                            "lamp-cloud: face photos: offered to the app: {} {}",
+                            offered.capture_id,
+                            ready["local"]["url"]
+                                .as_str()
+                                .unwrap_or("(no local url: no Wi-Fi address or no preview)")
+                        );
                         pushes.push((READY_KIND, ready));
                     }
                 }
             }
             // Ended, past its time, or none: its preview goes.
             _ => state.offer = None,
+        }
+        if let Some(fault) = &capture.fault {
+            let mut told = json!({"walk_id": capture.walk_id, "why": fault.why});
+            if let Some(angle) = fault.angle {
+                told["angle"] = json!(angle);
+            }
+            eprintln!(
+                "lamp-cloud: face photos: the camera stopped them: {}",
+                fault.why
+            );
+            pushes.push((ERROR_KIND, told));
         }
         if let Some(done) = &capture.done {
             state.done_told = true;
@@ -922,7 +945,42 @@ mod tests {
             offered: None,
             ended: Vec::new(),
             done: None,
+            fault: None,
         }
+    }
+
+    /// The owner, 9 Dec: an angle the lamp retries is told as a retake
+    /// with why `not_seen`; a camera fault is `face.capture.error` once,
+    /// before the end.
+    #[test]
+    fn a_lamps_retry_and_a_camera_fault_are_told() {
+        let (photos, _) = photos();
+        let mut beat = heartbeat();
+        photos.look(Some(&beat), WALK, |_| None);
+        beat.ended = vec![Ended {
+            capture_id: ID.into(),
+            angle: Angle::Left,
+            outcome: Outcome::Retake,
+            why: Some("not_seen".into()),
+        }];
+        let pushes = photos.look(Some(&beat), WALK + 1, |_| None);
+        assert_eq!(pushes[0].0, ENDED_KIND);
+        assert_eq!(pushes[0].1["outcome"], "retake");
+        assert_eq!(pushes[0].1["why"], "not_seen");
+        beat.fault = Some(lamp_msgs::face_angles::Fault {
+            angle: Some(Angle::Right),
+            why: "slide_closed".into(),
+        });
+        beat.done = Some(BTreeMap::new());
+        beat.saved = Some(false);
+        let pushes = photos.look(Some(&beat), WALK + 2, |_| None);
+        let kinds: Vec<&str> = pushes.iter().map(|(kind, _)| *kind).collect();
+        assert_eq!(kinds, [ERROR_KIND, DONE_KIND]);
+        assert_eq!(
+            pushes[0].1,
+            json!({"walk_id": WALK, "why": "slide_closed", "angle": "right"})
+        );
+        assert!(photos.look(Some(&beat), WALK + 3, |_| None).is_empty());
     }
 
     fn photos() -> (Photos, Fake) {
@@ -975,6 +1033,7 @@ mod tests {
             capture_id: ID.into(),
             angle: Angle::Left,
             outcome: Outcome::KeptNoAnswer,
+            why: None,
         }];
         let ended = photos.look(Some(&beat), WALK + 11_000, |_| None);
         assert_eq!(
@@ -1059,6 +1118,7 @@ mod tests {
             capture_id: ID.into(),
             angle: Angle::Front,
             outcome: Outcome::KeptNoApp,
+            why: None,
         }];
         photos.look(Some(&beat), WALK + 2, |_| None);
         let caught = photos.get(&json!({}), WALK + 3).unwrap();
