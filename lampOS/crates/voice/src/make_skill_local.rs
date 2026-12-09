@@ -15820,7 +15820,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     }
 
     /// `LAMP_TASK_NET` and what a task for the lamp's agent needs, on for
-    /// this test's thread; `LAMP_MAKE_NO_CANNOT` off, as in the product.
+    /// this test's thread; `LAMP_MAKE_NO_CANNOT` off (on in the product,
+    /// `lamp-voice.service`).
     fn net_make_here(on: Option<bool>) {
         crate::skill_task_yes::set_net_here(on);
         made_skill::set_scripts_here(on);

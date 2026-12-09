@@ -8308,7 +8308,7 @@ mod tests {
     /// again in the same place as f43, f44, f46, each print matching Bea at
     /// 0.36 to 0.50 with a detector score of 0.60 to 0.72. With
     /// LAMP_FACE_FOLLOW_NEAR_NEW_ID and LAMP_FACE_TAKEOVER_SCORE on, Ann
-    /// stays named throughout, past 30 s; with both off (the product today), Bea is
+    /// stays named throughout, past 30 s (the product, `lamp-eyes.service`); with both off, Bea is
     /// named on the first print, on its new id; with only the follow on, Bea
     /// takes the name on two looks within 4 s.
     #[test]

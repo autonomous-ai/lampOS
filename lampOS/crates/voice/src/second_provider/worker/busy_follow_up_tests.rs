@@ -6,8 +6,8 @@
 //! reply to a question the lamp left unanswered" (`AFTER_QUESTION`), the
 //! question being the owner's own r45.
 //!
-//! Each scene is played with `LAMP_BUSY_FOLLOW_UP_RENEWS` off, as the
-//! product runs today, and on; both with `LAMP_SPOKEN_TO` and
+//! Each scene is played with `LAMP_BUSY_FOLLOW_UP_RENEWS` off and on (on as
+//! the product runs it, `lamp-voice.service`); both with `LAMP_SPOKEN_TO` and
 //! `LAMP_WINDOW_FROM_START`, as the product sets them, and the eyes'
 //! speaking faces read.
 use super::*;

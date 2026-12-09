@@ -4,10 +4,10 @@ For the people who keep [harness-getting-started.md](harness-getting-started.md)
 
 ## When the getting-started guide is true
 
-The guide describes the lamp once a build carrying PR #5379 is on stable. Today the product keeps both pieces off:
+The guide describes the lamp once a build carrying PR #5379 is on stable. The product units on `lamp-voice` (52d4f4a6e1) turn both pieces on:
 
-- Harness installed at onboarding: `crates/update/src/harness_install/product.rs:42` (`PRODUCT_DEFAULT = false`), `docs/switches.md:454`.
-- Sign-in from the app by an 8-digit code: `deploy/product/lamp-tasks.service:36` has no `--sign-in-by-code` and no app socket; `docs/switches.md:406`. The voice's own switches (`LAMP_TASKS_SIGN_IN`, `LAMP_TASKS_SIGN_IN_APP`) are not set in `deploy/product/lamp-voice.service`.
+- Harness installed at onboarding: `crates/update/src/harness_install/product.rs:44` (`PRODUCT_DEFAULT = true`, on since #5197), `docs/switches.md:704` (`LAMP_HARNESS_AT_ONBOARDING`).
+- Sign-in from the app by an 8-digit code: `deploy/product/lamp-tasks.service:116` runs `lamp-tasks serve` with `--sign-in-by-code` and `--app-socket`; `docs/switches.md:840`. The voice's own switches are set in `deploy/product/lamp-voice.service:440-441` (`LAMP_TASKS_SIGN_IN=on`, `LAMP_TASKS_SIGN_IN_APP=on`), and `LAMP_TASKS_SIGN_IN_APP=on` in `deploy/product/lamp-cloud.service:141`; `docs/switches.md:635-636`.
 
 Link the guide from the app only for a build whose lamps have both.
 
@@ -49,7 +49,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 | After a yes the lamp looks at once for the computers; the targets file is read again each minute | `docs/tasks.md:1237-1238`, `:986-988` |
 | The lamp says plainly when Harness or a computer is missing | `docs/tasks.md:1015-1020` (`handovers_off`: `no_harness`, `no_computer`, `not_signed_in`) |
 | The Harness window can be closed; the service keeps running; after a restart, Windows starts it again, a Mac or Linux needs Harness opened once (or `harness service install`) | Harness `cli/src/cli.ts:1721-1729`, `desktop/macos/Runner/AppDelegate.swift:55`, `desktop/lib/core/windows_status_tray.dart:11`, `cli/scripts/install.ps1:450`, `cli/src/harnessd/platform.ts:132-141` (checked by Mobile) |
-| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; `LAMP_HARNESS_HOLD_UPDATES` (`docs/switches.md:455`, off today). Not on the page |
+| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; `LAMP_HARNESS_HOLD_UPDATES` (`docs/switches.md:718`, on in the product: `deploy/product/lamp-tasks.service:28`). Not on the page |
 | Sign-in is Harness's own; the lamp only passes the person's answer on | `docs/tasks.md:9-15` (Tasks implements no pairing, login or credential) |
 
 ### Left out because it is not proven

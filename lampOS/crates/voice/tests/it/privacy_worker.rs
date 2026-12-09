@@ -642,8 +642,8 @@ impl Rig {
         if gap_ride {
             arguments.push(GAP_RIDE_FLAG);
         }
-        // A riding rig runs as the product unit will once #6672's switch is
-        // on: with `LAMP_PRIVACY_RIDES_STALL=on` beside the gap ride, so a runner held
+        // A riding rig runs as the product unit does (#6672's switch, on in
+        // lamp-voice.service): with `LAMP_PRIVACY_RIDES_STALL=on` beside the gap ride, so a runner held
         // up 250 ms past a granting lease is ridden, closed, not exit 1
         // (train 976). `Rig::start` keeps it off, so
         // `a_lapse_of_a_granting_lease_still_ends_the_real_worker` still

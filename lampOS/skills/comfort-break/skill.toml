@@ -6,9 +6,9 @@
 # owner, 27 Nov: "drop all the other in view, no need"). Written to lamp-skills' schema
 # (docs/skills.md, "The schema, as lamp-skills reads it").
 needs = ["eyes", "body", "voice"]
-# Comes with the lamp (#5207), in the product's install, and off there: it
+# Comes with the lamp (#5207), in the product's install, disabled: it
 # starts itself only with LAMP_NUDGES_PRESENT=on, by its `[present]` below,
-# until its played check on a lamp.
+# and that is on in the product (lamp-skills.service).
 kind = "core"
 enabled = false
 version = "1.0.0"

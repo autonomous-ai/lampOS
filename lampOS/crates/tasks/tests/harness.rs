@@ -10784,7 +10784,8 @@ fn a_one_path_make_on_a_gateway_default_is_one_harness_new_then_closed_and_gone(
         task.contains("rules.md") && task.contains("answer.md"),
         "{task}"
     );
-    // V1's tools on (LAMP_OPENCLAW_V1_TOOLS unset, the product's): the
+    // V1's tools on (LAMP_OPENCLAW_V1_TOOLS unset, which is on, as the
+    // product's `=on` in lamp-tasks.service is): the
     // guide's check, run from the make's folder.
     assert!(
         task.contains(&format!(

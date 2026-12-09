@@ -4646,7 +4646,7 @@ as a Harness task with the agent's own tools
   a gateway agent (OpenClaw) with the kept session on is typed into the
   lamp's kept session, not a new one (`HarnessRunner::run`, `makes`).
 - **The guide (`"guide":true`, lamp-voice's `LAMP_MAKE_AGENT_GUIDE`,
-  off):** only when the line says `true` (a boolean, `false` by default),
+  off by default, on in the product unit):** only when the line says `true` (a boolean, `false` by default),
   the lamp's skill-creator guide (`skill_make::GUIDE`, from
   `skill_make_guide.md`: a lamp version of V1's
   `skills/skill-creator/SKILL.md`, Apache-2.0, its first line naming that
