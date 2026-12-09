@@ -35,7 +35,8 @@
 //!   and lamp-tasks' work folder shown read-only, with one read-write
 //!   folder only, the one the agent was started in when its parent is
 //!   exactly the work root (a turn), lamp-tasks' work folder (a `skill-*`
-//!   run) or its `lamp` folder (a `make-` folder); the home a fresh tmpfs
+//!   run) or its `lamp` folder (`make-` or a `make-*`: a make or live ask);
+//!   the home a fresh tmpfs
 //!   each run with the agent's config pinned read-only; the skills and
 //!   [`Engine::reads`] read-only; lamp-tasks' skill-start socket folder
 //!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
@@ -126,8 +127,9 @@ pub struct Engine {
     /// [`Engine::ns`] a fresh tmpfs over it each run, its files written
     /// from [`Engine::config`] and [`Engine::seeds`] ([`fresh_home_lines`]).
     pub home: &'static str,
-    /// The work root, `lampos`'s, 0700: lamp-tasks makes each turn's
-    /// folder in it, the one folder of it [`Engine::ns`] shows read-write.
+    /// The work root, `lampos`'s, 0700: lamp-tasks makes each spoken turn's
+    /// fresh folder in it, the one folder of it [`Engine::ns`] shows
+    /// read-write, for that turn (a skill run's or make's is lamp-tasks').
     pub work: &'static str,
     /// The npm package.
     pub package: &'static str,

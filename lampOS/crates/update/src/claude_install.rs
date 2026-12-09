@@ -34,8 +34,9 @@ pub const VERSION: &str = "2.1.337";
 pub const PLACE: &str = "/var/lib/lampos-claude";
 /// Its npm folder.
 pub const PREFIX: &str = "/var/lib/lampos-claude/npm";
-/// The work root: each turn's folder in it, the one folder of it the
-/// namespace shows read-write ([`crate::tap_install::Engine::work`]).
+/// The work root: each spoken turn's fresh folder in it, the one folder of
+/// it the namespace shows read-write, for that turn
+/// ([`crate::tap_install::Engine::work`]).
 pub const WORK: &str = "/var/lib/lampos-claude/work";
 /// Its `CLAUDE_CONFIG_DIR`.
 pub const HOME: &str = "/var/lib/lampos-claude/home";
