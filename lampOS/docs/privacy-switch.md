@@ -521,14 +521,15 @@ rest at its muted level when nothing drives it: a section with no pull, or not
 active-low and pulled down, is refused.
 
 The voice's own reader (without `LAMP_PRIVACY_CONTROLS=on`,
-`crates/voice/src/physical_privacy.rs`) reads v1's slide only. Before it opens
-the line it reads the lamp's own pins file (`/etc/lampOS/controls/controls-pins.json`)
-and the board's USB devices (`crates/voice/src/slide_wiring.rs`). With a
-privacy section other than v1's, a HAT v2 speaker (ReSpeaker Lite,
-`2886:0019`), a pins file it cannot read or parse, or USB devices it cannot
-list, it opens no line, says why in the journal and reports muted every 5 ms,
-so the voice stays muted until Controls owns the slide. A lamp with no pins
-file and v1's board reads as before.
+`crates/voice/src/physical_privacy.rs`) reads v1's slide only, and only once
+the board is positively v1 (`crates/voice/src/slide_wiring.rs`): v1's speaker
+(C-Media `0d8c:0014`) among the board's USB devices, no HAT v2 speaker
+(ReSpeaker Lite `2886:0019`), and the lamp's own pins file
+(`/etc/lampOS/controls/controls-pins.json`) absent or with v1's privacy
+section. Until then it opens no line, reports muted every 5 ms and asks again
+every second. On a HAT v2 speaker, a privacy section other than v1's, or a
+pins file that does not parse, it settles: no line is ever read, the journal
+says why once, and the voice stays muted until Controls owns the slide.
 
 ## A lamp with no slide (`no-slide`)
 
