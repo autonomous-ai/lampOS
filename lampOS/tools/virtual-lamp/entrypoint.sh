@@ -51,9 +51,13 @@ for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoc
 # asks (lamp-sim's `--camera`, on demand), so it is on unless you gave your own --camera flag. The plain body has no camera in a container (no host device): it stays
 # closed, and this says so.
 camera=()
+# Whether the camera is on demand: this script's own --camera, or your own bare --camera (not --camera=always, which is always open, nor another value).
+camera_on_demand=no
 if [ "${#body[@]}" -gt 0 ]; then
   have=no; for arg in "$@"; do case "$arg" in --camera|--camera=*) have=yes ;; esac; done
-  [ "$have" = no ] && camera=(--camera)
+  [ "$have" = no ] && camera=(--camera) && camera_on_demand=yes
+  for arg in "$@"; do [ "$arg" = --camera ] && camera_on_demand=yes; done
+  for arg in "$@"; do [ "$arg" = --camera=always ] && camera_on_demand=no; done
 else
   echo "lamp-container: the camera stays closed on the plain body (a container has no camera device): start with --body mujoco for the lamp's head camera" >&2
 fi
@@ -84,7 +88,7 @@ node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" "$DOOR" &
 RELAY=$!
 # A developer kit client that subscribes to camera/jpeg gets the SIMULATED head camera, as on a lamp: the bridge writes this file while subscribed and lamp-sim
 # opens the head for it. In this container's own private folder; only with the on-demand camera and the kit on.
-if [ "${LAMP_KIT:-on}" = on ] && [ ${#camera[@]} -gt 0 ]; then export LAMP_SIM_CAMERA_WANTED="$PRIV/camera-wanted" LAMP_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
+if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export LAMP_SIM_CAMERA_WANTED="$PRIV/camera-wanted" LAMP_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
   --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
