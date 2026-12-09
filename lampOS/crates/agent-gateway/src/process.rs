@@ -1,9 +1,13 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
 //! agent's CLI, started in the agent's home through the program
-//! lamp-update wrote for it (`/usr/local/bin/<engine>`, the tap install's
-//! wrapper, #9671), as lamp-tasks' user (`lampos`). A skill's run or a
-//! make goes to it only while that wrapper is lamp-update's namespaced one
+//! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
+//! which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`:
+//! its own user, mount and PID namespace, built as Hermes's gateway's), so
+//! it runs as lamp-tasks' user (`lampos`), shown only its own folder,
+//! lamp-tasks' work folder, the skills and the skill-start launcher, as
+//! Hermes's direct runs are. A skill's run or a make goes to it only while
+//! that wrapper is lamp-update's namespaced one
 //! (`lamp_tasks::direct::takes_runs`); its arguments follow the turn's
 //! kind ([`Args`]). No kept
 //! conversation: every task starts fresh, so [`AgentSession::reset`] has
