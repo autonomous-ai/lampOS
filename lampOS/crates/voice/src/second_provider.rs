@@ -1035,8 +1035,9 @@ pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 /// said [`APP_WAIT_LINE_AFTER`] after the person's words ended, over the
 /// reads or the round after them ([`Engine::saying_while_recalling`]): `on`,
 /// and nothing else. Recall turns took a median 3.55 s to their first audio
-/// against 1.91 s with no tool; desk time 3.70 s and the reminder ask 3.26 s
-/// from the words (#9784).
+/// against 1.91 s with no tool; desk time 3.70 s (n=31) and the reminder ask
+/// 3.26 s (n=29) from the words heard (#9784,
+/// ~/lamp-rows/seventh-goal2/CHECKING-LINE-FIGURES-1209.md).
 pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
 
 /// Where the worker reads whether a due reminder said on time, alone and
