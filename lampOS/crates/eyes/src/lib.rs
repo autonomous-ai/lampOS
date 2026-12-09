@@ -54,6 +54,7 @@ pub mod own_speech;
 pub mod permit;
 pub mod photo;
 pub mod picture;
+pub mod read_rt;
 pub mod record;
 pub mod remember_speaker;
 pub mod reopen;

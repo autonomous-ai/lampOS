@@ -4275,6 +4275,16 @@ with the known face's id the eyes keep beside the known file
     camera's four buffers at 25 a second, and frames were lost about once a
     second while a line was heard. Host test:
     `the_voices_own_detector_opens_the_line_while_the_words_come`.
+  - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`,
+    `LAMP_EYES_CAMERA_READ_CPUS`; development only, #9157).** A camera read
+    has 10 ms; one past it fails the camera, closed and opened again about
+    5 s later. On lamp-6baf on 9 Dec the failing reads ran 19 to 88 ms in
+    dequeue, copy or queue alike (a failed read says its stage and time):
+    the main thread, at Nice=10, held off its CPU while lamp-voice runs at
+    real-time priority 20. READ_RT (a priority, 1 to 49) has each read at
+    `SCHED_FIFO` and the ordinary policy again as it returns, with the
+    unit's `LimitRTPRIO`; READ_CPUS (`6,7`) keeps the main thread on those
+    CPUs. Host tests: `read_rt::tests`.
   - **Each Light-ASD read in the journal (`LAMP_EYES_ASD_LOG=on`;
     development only, #9157).** Each read says its face, the end of its
     second, its mean score and its share over the bar, and the crop thread

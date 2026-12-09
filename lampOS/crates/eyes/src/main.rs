@@ -2047,6 +2047,33 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     const SET_ASIDE_EVERY: Duration = Duration::from_secs(60);
     let mut aside = 0;
     let mut aside_counted: Option<Instant> = None;
+    // LAMP_EYES_CAMERA_READ_RT and LAMP_EYES_CAMERA_READ_CPUS (development,
+    // #9157): each camera read at real-time priority, or the main thread
+    // kept on the CPUs listed, against reads held off their CPU past their
+    // budget (read_rt.rs).
+    let mut read_rt = lamp_eyes::read_rt::ReadRt::from_environment();
+    if let Some(priority) = read_rt.priority() {
+        eprintln!(
+            "lamp-eyes: {}={priority}: each camera read at SCHED_FIFO {priority}, the ordinary policy again after it",
+            lamp_eyes::read_rt::ENVIRONMENT
+        );
+    }
+    if let Some(cpus) = lamp_eyes::read_rt::cpus_of(
+        std::env::var(lamp_eyes::read_rt::CPUS_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    ) {
+        match lamp_eyes::read_rt::pin_calling_thread(&cpus) {
+            Ok(()) => eprintln!(
+                "lamp-eyes: {}: the main thread, which reads the camera, kept on CPUs {cpus:?}",
+                lamp_eyes::read_rt::CPUS_ENVIRONMENT
+            ),
+            Err(error) => eprintln!(
+                "lamp-eyes: {}: not kept on CPUs {cpus:?}: {error}",
+                lamp_eyes::read_rt::CPUS_ENVIRONMENT
+            ),
+        }
+    }
     eprintln!("lamp-eyes: ready; the camera stays closed until it is permitted");
     loop {
         if let Some(who) = who.as_mut().filter(|who| who.required_trial)
@@ -3140,7 +3167,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .filter(|who| who.required_trial)
                     .and_then(|_| permit.held());
                 let image_before = camera_image.as_ref().and_then(|_| permit.held());
-                match open.try_frame(&mut frame, budget(READ_BUDGET_US)) {
+                // With LAMP_EYES_CAMERA_READ_RT: raised before the read's
+                // budget begins, back to the ordinary policy as it returns.
+                let raised = read_rt.raise();
+                let read = open.try_frame(&mut frame, budget(READ_BUDGET_US));
+                if raised {
+                    read_rt.lower();
+                }
+                match read {
                     Ok(Some(got)) => {
                         let retained_hold = dequeue_hold
                             .and_then(|hold| frame_dequeue_hold(Some(hold), permit.held()));
