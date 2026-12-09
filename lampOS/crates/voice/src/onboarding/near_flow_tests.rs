@@ -1721,6 +1721,7 @@ fn a_sentence_said_close_with_its_words_covering_it_ends_the_step_done_and_keeps
         [
             "near_call_prompts",
             "near_call_tries",
+            "order",
             "privacy_discard_pending",
             "privacy_invitation_tries",
             "sentence_prompts",

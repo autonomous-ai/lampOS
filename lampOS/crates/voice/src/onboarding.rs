@@ -5739,9 +5739,10 @@ impl Onboarding {
             && outcome == Outcome::Done
             && face_photos_on()
             && !self.walk_v2
-            && self.sit_photos == SitPhotos::Idle
-            && self.begin_sit_photos(now_us)
+            && (self.sit_photos == SitPhotos::Running
+                || (self.sit_photos == SitPhotos::Idle && self.begin_sit_photos(now_us)))
         {
+            // Being taken: the step ends only with their end.
             return;
         }
         // "Who you are" ended: the photos kept under its name, or let go.
@@ -17686,7 +17687,11 @@ mod tests {
         for (name, settled) in [(Some("Minh"), Some("Minh".to_owned())), (None, None)] {
             SIT_PHOTOS_FOR_TEST.set(Some(true));
             SIT_PHOTOS_SETTLED.with(|settled| settled.borrow_mut().clear());
-            let mut room = Room::new("sit-photos");
+            let mut room = Room::new(if name.is_some() {
+                "sit-photos-named"
+            } else {
+                "sit-photos-none"
+            });
             assert!(
                 !room
                     .walk
@@ -17748,22 +17753,25 @@ mod tests {
         report(&room.walk, "preferences", "skipped");
         room.wait(8 * S, Some(SIDE));
         assert_eq!(room.walk.under_way(), Some(false));
-        // Restarted on a build whose order has one more step.
+        // Restarted on a build whose order has one more step (parked out of
+        // the order before: it keeps that, never led nor told).
+        let touch_before = room.outcome(Step::Touch);
+        let ended_before = room.walk.pending().steps_ended;
         let mut again = Onboarding::at(room.walk.file.clone());
         let mut definition = (*room.walk.definition).clone();
         definition.order.insert(2, Step::Touch);
         again.definition = Arc::new(definition);
         room.walk = again;
         assert_eq!(room.wait(30 * S, Some(SIDE)), NONE, "nothing said");
-        assert_eq!(room.outcome(Step::Touch), Some(Outcome::Skipped));
+        assert_eq!(
+            room.outcome(Step::Touch),
+            touch_before.or(Some(Outcome::Skipped))
+        );
         assert_eq!(room.walk.under_way(), Some(false), "still over");
-        assert!(
-            !room
-                .walk
-                .pending()
-                .steps_ended
-                .iter()
-                .any(|end| end.step == "touch")
+        assert_eq!(
+            room.walk.pending().steps_ended,
+            ended_before,
+            "nothing new told"
         );
     }
 
