@@ -25,11 +25,11 @@ The gap after an action that is one `lm call` alone (cli05, actions 2 and 3), in
 | source | n | gaps |
 |---|---|---|
 | real lamp (`real/cli05.json`) | 1 | 0.497, 0.456 |
-| container in CI (`ci-48394362356.json`, `ci-48394418902.json`) | 2 | 0.271 to 0.316 |
+| container in CI (`ci-<runid>.json`, five recordings) | 5 | 0.211 to 0.337 |
 | `lm sim` (`lm-sim-1..3.json`) | 3 | 0.290 to 0.335 |
 
-That is 0.14 to 0.23 s a command more on the real lamp than in CI, and 0.12 to 0.21 s more than `lm sim`.
-cli04's last gap (one `lm pub`): real 1.038, CI 0.777 and 0.757, `lm sim` 0.758 to 0.795: 0.26 s.
+That is 0.12 to 0.29 s a command more on the real lamp than in CI, and 0.12 to 0.21 s more than `lm sim`.
+cli04's last gap (one `lm pub`): real 1.038, CI 0.721 to 0.778 (five recordings), `lm sim` 0.758 to 0.795: 0.26 s.
 
 ## 3. What it allows, and where it leaves the two rows
 
@@ -52,8 +52,23 @@ The body's tick holds at 20 ms, moving or not (a real lamp's `body/joint_states`
 `pitch-window-lamp-52e6-20261014/`: steps 692, 717, 742, 767, 792 at 0.500 s apart while the head moves). The CI job
 log shows team-turn taken at step 6544 and over at 6644 (run 48394235524), 6706 and 6807 (48394362356): 100 steps,
 2.0 s, on the container as on the lamp. So nothing is slowed or sped in the sim. What remains of cli05's gap after the
-link (about 0.2 s) is inside CI's own run-to-run spread (2.4 to 2.62 s over five runs: 2.4, 2.4, 2.5, 2.538, 2.624).
+link (about 0.2 s) is inside CI's own run-to-run spread (2.4 to 2.65 s over eight runs: 2.4, 2.4, 2.5, 2.454, 2.538, 2.597, 2.624, 2.652).
 
 Laptop container runs (`container-laptop-lite-N`, `-full-N`: 6 of 6 matched, gaps 1.56 to 1.67 s and 3.11 to 3.23 s)
 are slower in the commands (0.55 to 0.69 s a call after the move) than CI or `lm sim`: a loaded computer's own cost,
 which the allowance does not take on.
+
+## 5. The container job with the allowance
+
+The same workflow, on this branch's head 3fb55692aa (dispatched by hand: 48410618615 was cancelled by GitHub, whose
+concurrency group keeps one pending run): 3 of 3 runs 28 of 28, the recordings in `../cli04/` and `../cli05/`.
+
+| run | cli04 gaps | cli05 gaps |
+|---|---|---|
+| 48410566135 | 0.930, 0.721 | 2.454, 0.211, 0.217 |
+| 48410673224 | 1.095, 0.775 | 2.597, 0.310, 0.337 |
+| 48419463791 | 1.018, 0.778 | 2.652, 0.314, 0.336 |
+
+The lamp-voice tip without the allowance: 26, 26, 27 of 28 over three runs (48380497578 at a8c1e9706d, 48394235524 and
+48394291581 at 6ac38f3483). Of the three recordings above, cli05's 2.454 s is below the old edge (2.508 s, real
+3.135 s less 20 %) and passes only with the allowance; cli04's 0.930 s is 3 ms above its old edge (0.927 s).
