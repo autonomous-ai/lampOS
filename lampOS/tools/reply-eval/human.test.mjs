@@ -75,8 +75,32 @@ test('report cannot certify human preference while comparator attempts are unrun
  collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');
  const b=pack(manifest,collection),votes=[];
  for(let r=1;r<=7;r++)for(const item of session(b,r).items)votes.push(vote(b,r,item));
- const result=summarizeHuman(b,votes);assert.equal(result.reviewed,200);assert.equal(result.wins,150);
- assert.equal(result.not_run_pairs,50);assert.equal(result.collection_complete,false);assert.equal(result.target_met,false);
+ const result=summarizeHuman(b,votes);assert.equal(result.reviewed,150);assert.equal(result.wins,150);assert.equal(result.missing,50);
+ assert.equal(result.denominator,200);assert.equal(result.not_run_pairs,50);assert.equal(result.collection_complete,false);assert.equal(result.target_met,false);
+});
+
+test('unrun pairs are never served, refuse votes, and stay in the 200 as missing',async()=>{
+ const {manifest,collection}=fixture();
+ collection.records=collection.records.filter(r=>!(r.system==='lamp'&&Number(r.request_id.slice(1))<20));
+ collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');
+ const b=pack(manifest,collection);
+ const unrun=new Set(Object.entries(b.data.pairMap).filter(([,p])=>b.data.answerMap[p.lamp_answer].status==='not_run').map(([id])=>id));
+ assert.equal(unrun.size,20);
+ let served=0,unrunAssigned=0;
+ for(let r=1;r<=7;r++){const s=session(b,r);served+=s.items.length;unrunAssigned+=s.unrun_assigned;
+  for(const item of s.items)assert.ok(!unrun.has(item.id));
+  assert.ok(!JSON.stringify(s).includes('not_run'));}
+ assert.equal(unrunAssigned+served,210);
+ const unrunPair=[...unrun][0];
+ assert.throws(()=>summarizeHuman(b,[{rater:1,packet_sha256:b.data.packet.sha256,pair_id:unrunPair,choice:'left',identity_known:false,human:true,elapsed_ms:1}]),/not assigned/);
+ const dir=mkdtempSync(join(tmpdir(),'reply-human-unrun-'));
+ const server=ratingServer(b,dir,cleared(b));server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{const s=await(await fetch(`http://127.0.0.1:${server.address().port}/api/session?rater=1`)).json();
+  assert.ok(s.items.every(item=>!unrun.has(item.id)));}
+ finally{server.close();server.closeAllConnections();await once(server,'close');rmSync(dir,{recursive:true,force:true});}
+ const votes=[];for(let r=1;r<=7;r++)for(const item of session(b,r).items)votes.push(vote(b,r,item));
+ const result=summarizeHuman(b,votes);assert.equal(result.denominator,200);assert.equal(result.missing,20);
+ assert.equal(result.wins,180);assert.equal(result.not_run_pairs,20);assert.equal(result.target_met,false);
 });
 
 test('human report labels host slots and cannot certify a host headline',()=>{
