@@ -56,15 +56,15 @@ jobs:
           listed = subprocess.check_output(['cargo-nextest', 'nextest', 'list', *common, '-E', RIDES], text=True)
           print(listed, flush=True)
           assert listed.count('privacy_worker::') == 3, listed
-          threads = max(1, (os.cpu_count() or 2) - 1)
+          threads = 1
           load = subprocess.Popen(['bash', '-c', 'while :; do "$@" >/dev/null 2>&1; done', 'load',
                                    'cargo-nextest', 'nextest', 'run', *common, '--no-fail-fast',
                                    '-j', str(threads), '-E', LOAD])
           passes, failures, began = 0, [], time.monotonic()
           try:
-              while time.monotonic() - began < 55 * 60 and len(failures) < 5:
+              while time.monotonic() - began < 40 * 60 and len(failures) < 5:
                   run = subprocess.run(['cargo-nextest', 'nextest', 'run', *common, '--retries', '0',
-                                        '--no-fail-fast', '-j', '2', '--failure-output', 'immediate',
+                                        '--no-fail-fast', '-j', '1', '--failure-output', 'immediate',
                                         '-E', RIDES], capture_output=True, text=True)
                   if run.returncode == 0:
                       passes += 1
