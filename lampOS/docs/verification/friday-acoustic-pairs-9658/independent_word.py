@@ -6,10 +6,17 @@ import json
 from pathlib import Path
 import re
 from statistics import median
+import tempfile
 import vosk
 from pocketsphinx import Decoder, get_model_path
 
 RATE = 16_000
+# Kaldi's default dither (1.0) adds pseudo-random noise to every frame, so the
+# same samples could decode to marks one 30 ms frame apart (Reviewer 1's HOLD on
+# #9658, 9 Dec). The pinned mfcc.conf is loaded with one line added,
+# --dither=0, and the result is pinned too.
+DITHER0_MFCC_SHA = "0fae68884a6bd62a86d0be65a7fd6e266de9262ea2ffb395e8a4561d8bf33ec0"
+VOSK_ENTRIES = ("am", "graph", "ivector")
 
 
 def words(text):
@@ -36,8 +43,22 @@ class Reader:
                     if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                         raise ValueError("unexpected acoustic model")
         vosk.SetLogLevel(-1)
-        self.model = vosk.Model(str(model))
+        self.model = vosk.Model(str(self._without_dither(Path(model))))
         self.phone_dir = Path(get_model_path()) / "en-us"
+
+    def _without_dither(self, model):
+        """A private view of the verified model whose mfcc.conf turns dither off."""
+        self._private = tempfile.TemporaryDirectory(prefix="vosk-dither0-")
+        private = Path(self._private.name)
+        for name in VOSK_ENTRIES:
+            (private / name).symlink_to((model / name).resolve(), target_is_directory=True)
+        (private / "conf").mkdir()
+        (private / "conf/model.conf").symlink_to((model / "conf/model.conf").resolve())
+        mfcc = (model / "conf/mfcc.conf").read_bytes().rstrip(b"\n") + b"\n--dither=0\n"
+        if hashlib.sha256(mfcc).hexdigest() != DITHER0_MFCC_SHA:
+            raise ValueError("unexpected acoustic model")
+        (private / "conf/mfcc.conf").write_bytes(mfcc)
+        return private
 
     def observations(self, pcm, expected):
         decoder = vosk.KaldiRecognizer(self.model, RATE)

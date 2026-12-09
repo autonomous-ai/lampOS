@@ -9,15 +9,21 @@ For each single, cue-free answered question, the first positive speaker interval
 | Condition | Estimates / trials | Signed error on estimates |
 |---|---:|---:|
 | Original ten room tracks | 10/10 | −24.1 to −1.8 ms |
-| Answer moved 400 ms later | 7/10 | −13.9 to +5.9 ms |
-| 50 ms tone before intact speech, four distances | 30/40 | −34.1 to +5.9 ms |
-| Broadband noise, same four distances | 36/40 | −21.1 to +16.1 ms |
+| Answer moved 400 ms later | 2/10 | −11.1 ms |
+| 50 ms tone before intact speech, four distances | 37/40 | −34.1 to +5.9 ms |
+| Broadband noise, same four distances | 37/40 | −21.1 to +16.1 ms |
 | Harmonic buzz, same four distances | 11/40 | −21.1 to +13.2 ms |
 | Muted or wrong expected words | 0/20 | — |
 | Eight other scripted replies spoken in each of three voices, intact | 8/24 | −39.8 to −18.5 ms |
-| Those replies with a different 40 ms tone | 8/24 | −26.6 to +11.5 ms |
-| Those replies with a different 40 ms noise burst | 9/24 | −24.8 to +26.5 ms |
+| Those replies with a different 40 ms tone | 9/24 | −26.6 to +11.5 ms |
+| Those replies with a different 40 ms noise burst | 10/24 | −24.8 to +26.5 ms |
 | Other replies muted or checked against different expected words | 0/48 | — |
+
+**Dither off (9 Dec, after Reviewer 1's HOLD).** Kaldi's default dither of 1.0 added pseudo-random noise to every frame, so the same samples could decode to marks one 30 ms frame apart, and a row could flip between an estimate and an abstention. The reader now verifies the pinned model and loads it through a private copy whose `mfcc.conf` adds `--dither=0`. That copy's SHA-256 is pinned in `independent_word.py` as `DITHER0_MFCC_SHA`.
+- **The table above comes from dither-off runs.** The 160 fixture rows are byte-identical on arm64 and on x86_64 (SHA-256 of the rows `f9654dfa2cdc21ed…`), and match Reviewer 1's two runs on Intel Mac 2.
+- **Rows that moved from the dither-on table:** "answer moved 400 ms later" goes from 7/10 to 2/10, the tone rows from 30/40 to 37/40 and the noise rows from 36/40 to 37/40. The unseen tone and noise rows each gain one estimate.
+- **Unchanged:** the 54 similar-word and competing-voice controls (0/18 wrong word, 0/18 different phrase first, 2/18 when another source said the same phrase first).
+- `test_independent_word_dither.py` decodes the four previously unstable tracks and one intact track three times each, in one process, and requires identical marks.
 
 The first 160 variants reuse ten tracks and five answer texts. The other 120 reuse 24 utterances of eight other answers. In the latter set the waveform insertion time was known from construction, and search-anchor placement varied. Unchanged audio often gives a slightly early estimate. The error range describes these synthetic samples only. Low coverage can select easier utterances. An unrelated source speaking the expected words is intrinsically ambiguous on one microphone. The procedure is restricted to the holder's retained, empty-room test with one attributable output. A hypothesis about which source made an indistinguishable sound cannot establish a speaker’s identity.
 
