@@ -456,7 +456,7 @@ Environment=LAMP_PROGRESS_NEWS=still
 #Environment=LAMP_PROGRESS_STILL_FIRST_S=60
 #Environment=LAMP_PROGRESS_STILL_EVERY_S=90
 #Environment=LAMP_PROGRESS_STILL_MOST=2
-# A skill made for the person by voice or the app, put on only by a spoken yes (#1685, #2813, #4914, #4946).
+# A skill made for the person by voice or the app (#1685, #2813, #4914, #4946); with the make flow below it goes on at once (#8180).
 Environment=LAMP_MAKE_SKILL=on
 # #7783, docs/switches.md; first builder, 19 Nov (#7819: a voice make is on at once, one line with its undo, never asked)
 Environment=LAMP_MAKE_NO_ASKS=on
@@ -519,13 +519,13 @@ Environment=LAMP_MADE_SKILL_ASKS=on
 Environment=LAMP_MADE_SKILL_SAID=on
 # #7445, docs/skills.md "Turned off and on by voice": a turn-off by voice is never a remove
 Environment=LAMP_MADE_SKILL_OFF_SAID=on
-# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in lamp-control; LAMP_SKILL_WRITTEN waits on #7977.
+# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in lamp-control; LAMP_SKILL_WRITTEN is not on here (its own pull request).
 Environment=LAMP_MAKE_NO_CANNOT=on
 Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
 Environment=LAMP_MAKE_CORE_OFFER=on
 Environment=LAMP_SKILL_KEYTERM=on
 Environment=LAMP_SKILL_RECURRING_TOLD=on
-# A skill's task runs only when the owner named it (#8475, #8535); same line in lamp-control, lamp-skills, lamp-services.
+# A skill run needs no folder yes; a send's yes is freed only for the owner's named ask, a half match runs no task (#8475, #8535); same line in lamp-control, lamp-skills, lamp-services.
 Environment=LAMP_TASK_NO_YES=on
 # A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
@@ -552,7 +552,7 @@ Environment=LAMP_REMINDERS_ASKED=on
 # And a line that is only a plain ask for a light scene or a light show calls its skill (lamp-52e6, 9 Nov: "movie
 # light" and "show me a light show" were answered in words and no call, and the light never changed).
 Environment=LAMP_SKILL_ASKED=on
-# An installed skill's name said plainly calls it as round 1 (#6772, #6782, docs/skills.md); second route only.
+# An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
 Environment=LAMP_SKILL_NAMED=on
 # #7180, docs/skills.md; first builder, 16 Nov
 Environment=LAMP_TOLD_WHEN_ASKED=on
