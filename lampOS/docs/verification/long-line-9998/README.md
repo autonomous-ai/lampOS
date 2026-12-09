@@ -8,12 +8,39 @@ For PR #10009 on lamp-dbda: one line of about 130 s, then calls. The voice keeps
 
 The script refuses the clip, exiting 1, if any run of 10 ms frames quieter than −45 dBFS lasts over 100 ms. On the builder Mac the longest such run was 20 ms (SHA-256 `88abaff4…`). `say` differs between macOS versions, so the quiet check is the acceptance test, not the hash.
 
-## The run (Thu 14:00–14:30, #8309)
+## The run (Thu 05:00–05:45, #8309; fallback 14:00–14:30)
 
-1. Stage the PR's ARM build with the helper's temporary-service procedure. Note `NRestarts`, and that the voice is resting and permitted.
-2. Play `long-line-9998.wav` from the desk Mac at the bank's usual level.
-3. 2 s after it ends, play one bank v2 call. Then two more, 30 s apart.
-4. Restore the product build. Read counts only.
+**Render the track** on the desk Mac, in this folder:
+
+```sh
+python3 -I make_long_line.py
+```
+
+The script makes exactly these three `say` calls, then converts each to 16 kHz mono with `afconvert -f WAVE -d LEI16@16000 -c 1`. It mixes them with offsets of 0, 0.4 and 0.8 s at half gain, and keeps the first 130 s:
+
+```sh
+say -v Samantha -r 190 -o Samantha.aiff "$(python3 -c 'import make_long_line as m; print((m.TEXT*40)[0:])')"
+say -v Daniel   -r 190 -o Daniel.aiff   "$(python3 -c 'import make_long_line as m; print((m.TEXT*40)[37:])')"
+say -v Karen    -r 190 -o Karen.aiff    "$(python3 -c 'import make_long_line as m; print((m.TEXT*40)[74:])')"
+```
+
+`make_long_line.py` is the reference: it prints `longest_quiet_ms` and the WAV's SHA-256, and exits 1 if the longest quiet run is over 100 ms. The builder Mac's render gave `longest_quiet_ms 20`, SHA-256 `88abaff41cbe48cb3e274c1fc133425c0a3747c13a8a142b21b1e8cb4577f764`. Another macOS's `say` may give another hash; the quiet check is the acceptance test.
+
+**The three calls**, from bank v2 (#9422 c7539630137: A0–A19 are the synthetic called-question corpus). File SHA-256, each as listed in the bank's `SHA256SUMS` (`3f86e3f3…`):
+
+| Call | File SHA-256 |
+|---|---|
+| A0 | `a8de410ea27a83c05288e9c20633012f1c8f720628277cd725774df1aa809290` |
+| A7 | `05901b62b808624663fa052b0bbe18a6f5d5b58856d9597449e66f137ebb3724` |
+| A14 | `a8757ebaf197008dd3286527888af5d84315489a0c87a709f4b2f09e0d3f9c60` |
+
+**Play volume:** the desk Mac's output volume set to **70** (`osascript -e 'set volume output volume 70'`) for the track and the calls alike. That's the level of the 9–10 Dec #9697 run (`mac_output_volume=70` in all 6 receipts). That night played the #9697 playlist, not bank v2, so 70 is that run's setting, not a measured bank v2 level.
+
+**Steps:**
+1. Stage PR #10009's ARM build at its CI-green head with the helper's temporary-service procedure. Note `NRestarts`, and that the voice is resting and permitted with `room/presence` nobody and fresh.
+2. Play `long-line-9998.wav`.
+3. 2 s after it ends, play A0. Then A7 30 s later, and A14 30 s after that.
+4. Restore the product build, with no drop-in left and `voice/mute` false. Read counts only. FREE.
 
 ## The bar
 
