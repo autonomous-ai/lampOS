@@ -120,7 +120,7 @@ class Lamp:
             time.sleep(0.5)
         raise Stop("the voice did not become active")
 
-    def route_counts(self, since_s):
+    def route_counts(self, since_s, timeout=60):
         """Counts of this case's journal lines since its restart, never their text:
         relay routes, and early chats begun, kept and dropped (the keep rate)."""
         out = self.run(
@@ -129,7 +129,8 @@ class Lamp:
             "/chat is begun on the line.s early words/{b++} "
             "/chat begun on its early words is kept/{k++} "
             "/chat begun on its early words is dropped/{d++} "
-            "END{print n+0, f+0, b+0, k+0, d+0}'"
+            "END{print n+0, f+0, b+0, k+0, d+0}'",
+            timeout=timeout,
         ).split()
         if len(out) != 5 or not all(x.isdigit() for x in out):
             raise Stop("the journal counts could not be read")
@@ -208,7 +209,9 @@ def run(args):
     for url in near.values():
         near_url(url)
     lamp = Lamp(shlex.split(args.ssh), log, near)
-    played, outcome, changed, previous_end = [], "complete", False, None
+    played, outcome, changed, previous_end = [], "incomplete", False, None
+    # The case in progress and whether its recorder runs, for an interrupted run.
+    current, recording, play_started = None, False, False
     stop_at = last_start_ns(args.last_start)
     try:
         if lamp.dropin_state() != "absent":
@@ -220,6 +223,7 @@ def run(args):
                 write(dict(case, played=False, reason="after_last_start"))
                 continue
             changed = True
+            current, recording, play_started = case, False, False
             restarted_s = wall_ns() // 1_000_000_000
             lamp.set_arm(case["arm"], args.ready_within)
             ready = time.monotonic()
@@ -231,6 +235,7 @@ def run(args):
                 raise Stop(f"attempt {n}: the {case['arm']} arm was not observed")
             segment = out / "segments" / f"{n:03d}"
             segment.mkdir(parents=True)
+            recording = True  # a start that failed half-way is still stopped below
             if local(config["record_start"], attempt=n, segment=segment).returncode:
                 raise Stop(f"attempt {n}: the recorder did not start")
             # The rest runs from the previous capture's end, so the restart overlaps
@@ -242,6 +247,7 @@ def run(args):
             if sha256(wav.read_bytes()) != clip["sha256"]:
                 raise Stop(f"attempt {n}: clip {case['clip']} changed")
             play_start, began = wall_ns(), time.monotonic()
+            play_started = True
             played_ok = local(config["play"], wav=wav, level=clip["level"]).returncode == 0
             play_end = wall_ns()
             sleep_until(began + args.capture)
@@ -253,9 +259,10 @@ def run(args):
                 if check.returncode == 0 and check.stdout.strip() == "stopped":
                     stopped = True
                     break
+            recording = not stopped
             after = lamp.observe()
             try:
-                routes = lamp.route_counts(restarted_s)
+                routes = lamp.route_counts(restarted_s, timeout=10)
             except (Stop, subprocess.SubprocessError):
                 routes = None  # a missing count never stops the measurement
 
@@ -279,12 +286,39 @@ def run(args):
                 )
             )
             played.append((case["arm"], before, after))
+            current = None
             if not stopped:
                 raise Stop("RECORDER NOT STOPPED")
+        outcome = "complete"
     except Stop as stop:
         outcome = str(stop)
         log(f"STOP {outcome}")
+    except BaseException as failure:
+        outcome = f"error: {type(failure).__name__}: {failure}"
+        log(f"STOP {outcome}")
+        raise
     finally:
+        # Nothing may cut the clean-up short.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if current is not None:
+            segment = out / "segments" / f"{current['attempt']:03d}"
+            stopped = None
+            if recording:
+                stopped = False
+                for _ in range(2):
+                    try:
+                        local(config["record_stop"], attempt=current["attempt"], segment=segment)
+                        check = local(config["record_stopped"], attempt=current["attempt"], segment=segment)
+                    except (subprocess.SubprocessError, OSError):
+                        continue
+                    if check.returncode == 0 and check.stdout.strip() == "stopped":
+                        stopped = True
+                        break
+                if not stopped:
+                    log("RECORDER NOT STOPPED")
+            write(dict(current, played=False, reason="interrupted",
+                       play_started=play_started, recorder_stopped=stopped))
         done = {json.loads(line)["attempt"] for line in (out / "ledger.jsonl").read_text().splitlines()}
         for case in order:
             if case["attempt"] not in done:
@@ -328,7 +362,11 @@ def main(argv=None):
     parser.add_argument("config", type=Path, help="recorder and player commands")
     parser.add_argument("voice_sha256", help="the reviewed lamp-voice build")
     parser.add_argument("out", type=Path)
-    parser.add_argument("--ssh", default="ssh lamp-dbda", help="how to reach the lamp")
+    parser.add_argument(
+        "--ssh",
+        default="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes lamp-dbda",
+        help="how to reach the lamp",
+    )
     parser.add_argument("--last-start", default="2026-12-11T07:45:00")
     parser.add_argument("--rest", type=float, default=22.0)
     parser.add_argument("--capture", type=float, default=20.0)

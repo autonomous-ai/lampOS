@@ -124,27 +124,48 @@ class DryRun(unittest.TestCase):
         self.assertEqual([r["reason"] for r in ledger], ["after_last_start"] * 4)
         self.assertEqual(summary["product"], "PRODUCT RESTORED")
 
-    def test_changed_clip_and_wrong_order_stop(self):
+    def test_changed_clip_stops_with_the_recorder_stopped_and_the_case_interrupted(self):
         order, pin = self.small(3)
         Path(json.loads(self.inputs.read_text())[self.order[1]["clip"]]["wav"]).write_bytes(b"x")
         with pin:
             code, summary, ledger, *_ = self.run_kit("clip", order=order)
+        self.assertEqual(code, 1)
         self.assertIn("changed", summary["outcome"])
-        self.assertEqual([r["played"] for r in ledger], [True, False, False])
+        self.assertEqual([(r["played"], r["reason"]) for r in ledger],
+                         [(True, None), (False, "interrupted"), (False, "not_reached")])
+        self.assertEqual((ledger[1]["recorder_stopped"], ledger[1]["play_started"]), (True, False))
+        self.assertFalse((self.dir / "clip" / "segments" / "002" / "recording").exists())
+        self.assertEqual(summary["product"], "PRODUCT RESTORED")
         with self.assertRaises(SystemExit):
             friday_run.main([str(order), str(self.inputs), str(self.inputs), VOICE, str(self.dir / "o")])
+
+    def test_an_unexpected_error_mid_case_is_no_complete_run(self):
+        # The second clip's file vanishes: an OSError, not a Stop, after its recorder started.
+        order, pin = self.small(3)
+        Path(json.loads(self.inputs.read_text())[self.order[1]["clip"]]["wav"]).unlink()
+        with pin, self.assertRaises(FileNotFoundError):
+            self.run_kit("vanished", order=order)
+        out = self.dir / "vanished"
+        summary = json.loads((out / "summary.json").read_text())
+        ledger = [json.loads(x) for x in (out / "ledger.jsonl").read_text().splitlines()]
+        self.assertTrue(summary["outcome"].startswith("error: FileNotFoundError"))
+        self.assertEqual(summary["product"], "PRODUCT RESTORED")
+        self.assertEqual([r["reason"] for r in ledger], [None, "interrupted", "not_reached"])
+        self.assertTrue(ledger[1]["recorder_stopped"])
+        self.assertFalse((out / "segments" / "002" / "recording").exists())
 
     def test_rest_counts_from_the_previous_capture_and_settle_follows_the_restart(self):
         order, pin = self.small(4)
         with pin:
             code, _, ledger, *_ = self.run_kit(
-                "paced", order=order, extra=("--rest", "0.6", "--capture", "0.3", "--settle", "0.4")
+                "paced", order=order, extra=("--rest", "3.0", "--capture", "0.3", "--settle", "0.4")
             )
         self.assertEqual(code, 0)
         starts = [r["play_start_ns"] for r in ledger]
         gaps = [(b - a) / 1e9 for a, b in zip(starts, starts[1:])]
-        # capture 0.3 s + rest 0.6 s from its end; the restart and reads overlap the rest
-        self.assertTrue(all(0.9 <= g < 1.6 for g in gaps), gaps)
+        # capture 0.3 s + rest 3.0 s from its end: the rest is long enough to hold the
+        # fake lamp's restart and reads even on a slow host (Reviewer 1, x86)
+        self.assertTrue(all(3.3 <= g < 4.3 for g in gaps), gaps)
 
     def test_near_route_option_is_off_by_default_and_the_same_in_every_arm(self):
         for arm in ("off", "end", "pause"):
