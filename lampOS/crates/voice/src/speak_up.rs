@@ -43,6 +43,33 @@ pub const NO_LOOK_NOTE: &str = "(You tried to look, but your eye is shut just no
 /// model described the desk unasked (#1712). Until the closing mark comes,
 /// more words may follow, so it is not yet a look.
 pub fn asks_to_look(opening: &str) -> bool {
+    matches!(look_opening(opening), LookOpening::Said(_))
+}
+
+/// The lamp's words for a look ([`asks_to_look`]), each word lowercased.
+const LOOK_PHRASES: [&[&str]; 3] = [
+    &["let", "me", "look"],
+    &["let", "me", "take", "a", "look"],
+    &["let", "me", "have", "a", "look"],
+];
+
+/// Where an answer's opening stands against the lamp's words for a look,
+/// by the one rule [`asks_to_look`] reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LookOpening {
+    /// It says it will look; the byte just past the phrase's closing mark.
+    Said(usize),
+    /// Not yet: every word so far may still be the phrase's (the last one
+    /// perhaps only begun), or the phrase has no closing mark yet.
+    Undecided,
+    /// It is not the lamp saying it will look, whatever follows.
+    Not,
+}
+
+/// [`asks_to_look`]'s rule, read as an answer streams: whether `opening`
+/// says it will look, may yet, or never will; and where the phrase ends
+/// (`LAMP_LOOK_BEFORE_WORDS`, [`crate::look_first`]).
+pub fn look_opening(opening: &str) -> LookOpening {
     // Each word, lowercased, with where it ends in `opening`.
     let mut words: Vec<(String, usize)> = Vec::new();
     let mut began = None;
@@ -56,26 +83,47 @@ pub fn asks_to_look(opening: &str) -> bool {
     if let Some(from) = began {
         words.push((opening[from..].to_lowercase(), opening.len()));
     }
-    let closes = |rest: &str| {
-        rest.trim_start()
-            .chars()
-            .next()
-            .is_some_and(|c| matches!(c, '.' | '!' | '…' | ',' | ';' | ':' | '—' | '–' | '-'))
-    };
-    [
-        &["let", "me", "look"][..],
-        &["let", "me", "take", "a", "look"][..],
-        &["let", "me", "have", "a", "look"][..],
-    ]
-    .iter()
-    .any(|phrase| {
-        words.len() >= phrase.len()
-            && words
-                .iter()
-                .zip(phrase.iter())
-                .all(|((word, _), said)| word == said)
-            && closes(&opening[words[phrase.len() - 1].1..])
-    })
+    let closes = |c: char| matches!(c, '.' | '!' | '…' | ',' | ';' | ':' | '—' | '–' | '-');
+    let last = words.len().checked_sub(1);
+    let mut undecided = false;
+    for phrase in LOOK_PHRASES {
+        // The opening's last word, still being written, may be one of the
+        // phrase's only begun.
+        let fits = words
+            .iter()
+            .zip(phrase.iter())
+            .enumerate()
+            .all(|(at, ((word, end), said))| {
+                word == said
+                    || (Some(at) == last
+                        && *end == opening.len()
+                        && said.starts_with(word.as_str()))
+            });
+        if !fits {
+            continue;
+        }
+        let Some((word, end)) = words.get(phrase.len() - 1) else {
+            undecided = true;
+            continue;
+        };
+        if word != phrase[phrase.len() - 1] {
+            undecided = true;
+            continue;
+        }
+        let rest = opening[*end..].trim_start();
+        match rest.chars().next() {
+            Some(mark) if closes(mark) => {
+                return LookOpening::Said(opening.len() - rest.len() + mark.len_utf8());
+            }
+            Some(_) => {}
+            None => undecided = true,
+        }
+    }
+    if undecided {
+        LookOpening::Undecided
+    } else {
+        LookOpening::Not
+    }
 }
 
 const THERE_FOR_US: u64 = 3_000_000;
@@ -415,6 +463,44 @@ mod tests {
             ("", false),
         ] {
             assert_eq!(asks_to_look(opening), asks, "{opening:?}");
+        }
+    }
+
+    /// `LAMP_LOOK_BEFORE_WORDS`: the same rule read as an answer streams,
+    /// with where the lamp's words for a look end.
+    #[test]
+    fn a_streaming_opening_says_where_the_look_ends_or_that_it_may_yet() {
+        for (opening, stands) in [
+            ("Let me look.", LookOpening::Said(12)),
+            (
+                "Let me look. It says \"Tuesday\" across the top.",
+                LookOpening::Said(12),
+            ),
+            ("let me take a look, one moment", LookOpening::Said(19)),
+            ("\"Let me have a look!\" A dog.", LookOpening::Said(20)),
+            ("Let me look — a dog.", LookOpening::Said(15)),
+            ("Let me look ... okay.", LookOpening::Said(13)),
+            ("", LookOpening::Undecided),
+            ("  ", LookOpening::Undecided),
+            ("L", LookOpening::Undecided),
+            ("Let me", LookOpening::Undecided),
+            ("Let me lo", LookOpening::Undecided),
+            ("Let me look", LookOpening::Undecided),
+            ("Let me look ", LookOpening::Undecided),
+            ("Let me ta", LookOpening::Undecided),
+            ("let me take a look", LookOpening::Undecided),
+            ("Let me look that up.", LookOpening::Not),
+            ("Let me looks.", LookOpening::Not),
+            ("Let me check.", LookOpening::Not),
+            ("Let me see.", LookOpening::Not),
+            ("Your middle monitor shows a dog.", LookOpening::Not),
+            ("Sure, let me look.", LookOpening::Not),
+            ("Lo", LookOpening::Not),
+        ] {
+            assert_eq!(look_opening(opening), stands, "{opening:?}");
+            if let LookOpening::Said(end) = stands {
+                assert!(asks_to_look(&opening[..end]), "{opening:?}");
+            }
         }
     }
 
