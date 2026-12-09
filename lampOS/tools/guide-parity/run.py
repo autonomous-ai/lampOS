@@ -31,7 +31,7 @@ from typing import Any
 
 import lamp
 
-from compare import compare, normal, shape
+from compare import LINK_S, compare, normal, shape
 from programs import DEV, KNOWN, NOT_RUN, PROGRAMS, SKILLS_LEFT_OUT, Program
 from relay import Relay
 from scenarios import SCENARIOS
@@ -52,6 +52,19 @@ def source(program: Program) -> str:
     if not found:
         raise RuntimeError(f"{program.path} has no Python block")
     return found.group(1)
+
+
+ACTING = ("pub", "call", "move")  # the lm commands that make an action the recorder keeps; the others only read
+
+
+def commands_in_gaps(program: Program) -> tuple[int, ...]:
+    """For a CLI page: how many `lm` commands run between one kept action and the next (the one that makes the next
+    action included), so a gap can be allowed what each command costs to reach a real lamp over a network."""
+    if not program.cli:
+        return ()
+    lines = [line.split()[1] for line in source(program).splitlines() if line.startswith("lm ")]
+    acting = [i for i, verb in enumerate(lines) if verb in ACTING]
+    return tuple(b - a for a, b in zip(acting, acting[1:]))
 
 
 def digest(program: Program) -> str:
@@ -370,7 +383,7 @@ def main() -> int:
                 rows.append(f"{program.id}: STALE: the program changed since its real recording")
                 failed += 1
                 continue
-            found = compare(got, real, program.tick)
+            found = compare(got, real, program.tick, LINK_S, commands_in_gaps(program))
             matched += not found
             known = expected.get(program.id)
             failed += failure(found, got, real, known, args.strict)

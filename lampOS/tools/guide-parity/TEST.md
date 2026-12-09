@@ -90,6 +90,10 @@ minutes: `lm sim`'s count, not the goal's. On the day all 28 match, `--strict` g
   0.2 to 0.3 s; the container 1 of 5 differed, at 0.6 s (CI job run 48266744113), and 4 of 5 matched: three runs with
   `tick=0.5` at 0.1 to 0.2 s, and CI job run 48276192050 (its gap not kept); a lamp 0.1 s (`real/p4-turn-to-face.json`).
 
+- A CLI page's real gap may be longer by 0.15 s for each `lm` command in it (`LINK_S` in `compare.py`): a command reaches a
+  real lamp over a network and a container on the same computer without one. Never the other way. The numbers it rests on,
+  with their files: `runs/link-cost/README.md`.
+
 ## What it can and cannot show
 
 - One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
