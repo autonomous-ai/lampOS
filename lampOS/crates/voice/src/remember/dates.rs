@@ -25,8 +25,8 @@
 //!   a keep's and a told line's alike: also "last" before a weekday, "in N
 //!   days" and "N days ago", N 1 to 60 in digits or one to ten in words.
 //!   A phrase of weeks ("a week tomorrow", "once a week, on Friday") has
-//!   no rule of its own by either rules: its day word is read as #9377
-//!   reads it (#9959).
+//!   no rule of its own, and a line with a week word is read by #9377's
+//!   rules alone, `LAMP_TOLD_DATES` on or off ([`says_weeks`], #9959).
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -213,7 +213,6 @@ fn dated<'a>(
     zone: Option<&LocalTime>,
     rules: Rules,
 ) -> Cow<'a, str> {
-    let told = rules == Rules::Told;
     let today = super::local_day(now_unix_ms, zone);
     let mut spans = Vec::new();
     let mut start = None;
@@ -230,6 +229,8 @@ fn dated<'a>(
     spans.extend(start.map(|from| (from, text.len())));
     let raw: Vec<&str> = spans.iter().map(|&(from, to)| &text[from..to]).collect();
     let words: Vec<String> = raw.iter().map(|word| word.to_lowercase()).collect();
+    // A line with a week word is read by #9377's rules alone (#9959).
+    let told = rules == Rules::Told && !says_weeks(&words);
     let past = words
         .iter()
         .any(|word| PAST.contains(&word.as_str()) || VI_PAST.contains(&word.as_str()));
@@ -355,6 +356,18 @@ fn read(
             _ => return None,
         },
     )
+}
+
+/// Whether a line says a week word ("week", "weeks", "fortnight",
+/// "fortnights", hyphened or not: "week-long" is "week" and "long"). Such
+/// a line is read by #9377's rules even with `LAMP_TOLD_DATES` on, here
+/// and in `on::names_the_day`: the told rules would date a phrase of weeks
+/// by its tail ("a week and two days ago" as two days ago), so it is read
+/// exactly as before #9390 (#9959).
+pub(super) fn says_weeks<S: AsRef<str>>(words: &[S]) -> bool {
+    words
+        .iter()
+        .any(|word| matches!(word.as_ref(), "week" | "weeks" | "fortnight" | "fortnights"))
 }
 
 /// A count of days as said: 1 to 60 in digits, or one to ten in words.
@@ -1062,18 +1075,22 @@ mod tests {
         ),
     ];
 
+    /// Week phrasings the told rules would date by their tail: kept as said
+    /// by either rules.
+    const WEEKS_TOLD_AS_SAID: &[&str] = &[
+        "A week and two days ago",
+        "Two weeks ago Tuesday",
+        "In a week and a half",
+        "Back in a fortnight and 3 days",
+        "Saw him a week last Friday",
+        "Week-long course in 3 days",
+    ];
+
     #[test]
     fn a_week_phrase_reads_as_lamp_voice_reads_it() {
         let zone = zone();
         let today = crate::local_time::day_of("2026-12-02").unwrap();
         for &(said, kept, named) in AS_LAMP_VOICE {
-            // The told rules' own "last W" dates this one's "last Friday";
-            // no week rule does.
-            let told = if said == "Moved in a week last Friday" {
-                "Moved in a week last Friday (Fri 27 Nov)"
-            } else {
-                kept
-            };
             assert_eq!(
                 keep_text(said, true, now(), Some(&zone), Rules::Keep),
                 kept,
@@ -1081,10 +1098,10 @@ mod tests {
             );
             assert_eq!(
                 keep_text(said, true, now(), Some(&zone), Rules::Told),
-                told,
+                kept,
                 "{said}"
             );
-            assert_eq!(told_text(said, true, now(), Some(&zone)), told, "{said}");
+            assert_eq!(told_text(said, true, now(), Some(&zone)), kept, "{said}");
             for told_on in [false, true] {
                 let days: Vec<i64> = (today - 7..=today + 60)
                     .filter(|day| super::super::on::names_the_day(said, *day, today, told_on))
@@ -1092,6 +1109,76 @@ mod tests {
                     .collect();
                 assert_eq!(days, named, "{said}");
             }
+        }
+        // Said on each day Monday 30 November to Sunday 6 December, a line
+        // with a week word reads the same by the told rules as by #9377's
+        // (`says_weeks`), and names the same days.
+        for date in [
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+            "2026-12-04",
+            "2026-12-05",
+            "2026-12-06",
+        ] {
+            let at = said_on(date);
+            let day = crate::local_time::day_of(date).unwrap();
+            let lines = AS_LAMP_VOICE.iter().map(|row| row.0);
+            for said in lines.chain(WEEKS_TOLD_AS_SAID.iter().copied()) {
+                let kept = keep_text(said, true, at, Some(&zone), Rules::Keep);
+                assert_eq!(
+                    keep_text(said, true, at, Some(&zone), Rules::Told),
+                    kept,
+                    "{said} {date}"
+                );
+                assert_eq!(
+                    told_text(said, true, at, Some(&zone)),
+                    kept,
+                    "{said} {date}"
+                );
+                for on in day - 7..=day + 60 {
+                    assert_eq!(
+                        super::super::on::names_the_day(said, on, day, true),
+                        super::super::on::names_the_day(said, on, day, false),
+                        "{said} {date} {on}"
+                    );
+                }
+            }
+        }
+        // The told rules' own words a week word leaves as said: no "N days
+        // ago", "in N days", "last W" read off a phrase of weeks's tail.
+        for &said in WEEKS_TOLD_AS_SAID {
+            for rules in [Rules::Keep, Rules::Told] {
+                assert!(
+                    matches!(keep_text(said, true, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == said),
+                    "{said}"
+                );
+            }
+        }
+        // "a week next Friday" said on a Friday: #9377's 14 days on, the
+        // Friday after next, not the told rules' 7.
+        let friday = said_on("2026-12-04");
+        for rules in [Rules::Keep, Rules::Told] {
+            assert_eq!(
+                keep_text("Party a week next Friday", true, friday, Some(&zone), rules),
+                "Party a week next Friday (Fri 18 Dec)"
+            );
+        }
+        let friday_day = crate::local_time::day_of("2026-12-04").unwrap();
+        for told in [false, true] {
+            let named: Vec<i64> = (friday_day..=friday_day + 60)
+                .filter(|on| {
+                    super::super::on::names_the_day(
+                        "party a week next friday",
+                        *on,
+                        friday_day,
+                        told,
+                    )
+                })
+                .map(|on| on - friday_day)
+                .collect();
+            assert_eq!(named, [14]);
         }
         // The one intended change: two days back, where lamp-voice dated
         // the day before yesterday as yesterday.
