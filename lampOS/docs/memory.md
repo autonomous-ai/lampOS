@@ -1981,8 +1981,9 @@ or without a model adds nothing, and the search never fails. With the same switc
 asking `semantic` after the word results, so a recall makes one meaning
 query, not two.
 
-`LAMP_MEMORY_HITS_MEANING` (#9771, off unless `on`, in no product unit, the
-voice's, passed to the second route's worker) brings meaning back to a turn's
+`LAMP_MEMORY_HITS_MEANING` (#9771, off unless `on`; on in the product's
+lamp-voice unit with `LAMP_MEMORY_TOLD_MEANING`, #9388; the voice's, passed
+to the second route's worker) brings meaning back to a turn's
 hits, bounded: a known person's own search of the turn also sends
 `"fused":true` with `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`,
 20 to 1,000, else 250). The memory embeds the question on its own thread and
@@ -1993,7 +1994,32 @@ lines sharing no word with the ask, and the model called recall in 0 of the
 22 such not-found asks. With the turn's hits fused (arts 1208g/h), 62 of 726
 lookups in 17 runs were cut at the kit's `LAMP_MEMORY_HITS_WITHIN_MS=400`,
 against hits p50 ~240 and p90 ~390 ms (same file, :158). Off, the search as
-before, byte for byte.
+before, byte for byte. Its cost is time before the model's first word: at
+1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) the person's own hits search took
+p50 279-288 / p90 332-387 ms with it on, against 30-33 / 41-43 ms on the arm
+without meaning search, and 3 of 107 ON corpus asks (2.8%) were cut at the
+bound and told nothing (memory-builder `score-v2/R6-1208j.md`).
+
+`LAMP_MEMORY_TOLD_MEANING` (#9388, off unless `on`; on in the product's
+lamp-voice unit; the voice's, passed to the second route's worker) is what
+lets a line found that way be told. With `LAMP_MEMORY_HITS_MEANING`, the
+person's own told-lines search also sends `"meant":true`, and lamp-memory
+marks each entry its fused search found only by meaning, not by its
+keywords, `"meant":true`. `remember::journal_told` tells a line sharing no
+heard word only when it is marked so: at most 2 (`TOLD_MEANING_MOST`), on
+its heard side, in the answer's order, and only in places the lines sharing
+a word leave free under the cap of 3, so it never takes such a line's place.
+The window, the conversation going on, `private_line` and the
+told-kept-thing dedupe hold for it as for any line; the room's search is
+never fused, so the room's lines are told as before. Why: on 1208j's ON arm
+the turn's own search ranked the asked line 1-5 with no shared word in 17 of
+97 owner asks and 16 were never told (memory-builder
+`score-v2/C-MISSES-1208j-partial.md`, R7a). A replay on those journals at the
+cap of 3 tells the asked line in 3 of the 7 such misses, with no line sharing
+a word pushed out. Off, the request and the told lines byte for byte as
+before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
+`told_meaning_asks_marks_on_their_own_fused_search_only`;
+`semantic::tests::hits_meant_marks_only_the_line_meaning_alone_found`).
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 

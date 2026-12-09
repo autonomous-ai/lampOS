@@ -1427,20 +1427,21 @@ impl Days {
         Ok(self.search_wider_more(person, ask, history, wider)?.0)
     }
 
-    /// [`Self::search_wider`], and whether there was more than it gives
-    /// ([`Self::find_more`]).
+    /// [`Self::search_wider`], whether there was more than it gives
+    /// ([`Self::find_more`]), and the ids a fused search found only by
+    /// meaning, not by its keywords (none unfused; `meant` in the answer).
     pub fn search_wider_more(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
         history: bool,
         wider: Wider,
-    ) -> Result<(Vec<Record>, bool)> {
+    ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
         if ask
             .query
             .is_none_or(|query| search::query_with(query, wider.second).is_none())
         {
-            return Ok((Vec::new(), false));
+            return Ok((Vec::new(), false, Vec::new()));
         }
         // #9681: a known person's own lines, by meaning too. Meaning search
         // off or failing gives none: keyword and names still rank.
@@ -1478,7 +1479,7 @@ impl Days {
                 Err(_) => Some(Vec::new()),
             }
         };
-        let (records, more) =
+        let (records, more, meant_only) =
             self.find_more_fused(person, ask, true, history, wider, meant.as_deref())?;
         let used: Vec<u64> = records
             .iter()
@@ -1486,7 +1487,7 @@ impl Days {
             .map(|record| record.id)
             .collect();
         self.mark_used(person, &used)?;
-        Ok((records, more))
+        Ok((records, more, meant_only))
     }
 
     /// What a read gave is used, so it does not fade ([`UNUSED_DAYS`], the
@@ -1596,7 +1597,9 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        self.find_more_fused(person, ask, observations, history, wider, None)
+        let (records, more, _) =
+            self.find_more_fused(person, ask, observations, history, wider, None)?;
+        Ok((records, more))
     }
 
     /// [`Self::find_more`]; with `meant` (#9681, a known person's meaning
@@ -1604,7 +1607,9 @@ impl Days {
     /// hits, `meant` and the lines naming the query's names
     /// ([`search::names`]) ranked together ([`search::fused`]). Each list
     /// holds only lines the keyword search could give: this person's, in
-    /// the same days, kinds and activeness.
+    /// the same days, kinds and activeness. Also the fused list's ids
+    /// `meant` holds and its keyword hits do not, in its order (none
+    /// unfused).
     fn find_more_fused(
         &self,
         person: &Person,
@@ -1613,7 +1618,7 @@ impl Days {
         history: bool,
         wider: Wider,
         meant: Option<&[u64]>,
-    ) -> Result<(Vec<Record>, bool)> {
+    ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
         let expression = query.and_then(|query| {
             if wider.stem {
@@ -1623,7 +1628,7 @@ impl Days {
             }
         });
         if query.is_some() && expression.is_none() {
-            return Ok((vec![], false));
+            return Ok((vec![], false, vec![]));
         }
         let day = ask.day.map(|d| d.to_string());
         // One day is a span from it to itself; `day_to` without a first day
@@ -1710,6 +1715,7 @@ impl Days {
             found.into_iter().map(|(id, _)| id).collect()
         };
         let names = search::names(query.unwrap_or_default());
+        let mut meant_only = vec![];
         if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
             // The keyword search's own filter, without its words. ponytail:
             // reads every such line of the person's to match names, a few
@@ -1747,6 +1753,11 @@ impl Days {
             let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             let fused_ids = search::fused(&[&ids, &meant, &named]);
             let keyword = std::mem::replace(&mut ids, fused_ids);
+            meant_only = ids
+                .iter()
+                .copied()
+                .filter(|id| meant.contains(id) && !keyword.contains(id))
+                .collect();
             // Fusion's order replaces the keyword one. With
             // [`FUSED_INTERLEAVE_SWITCH`] and #9762, a recall's fused list
             // that holds a line only meaning found is ranked by match count
@@ -1758,9 +1769,9 @@ impl Days {
             // re-rank reads each fused line again, outside that bound.
             let lifted: Vec<u64> =
                 if self.fused_interleave && by_match && wider.meaning_within.is_none() {
-                    ids.iter()
+                    meant_only
+                        .iter()
                         .copied()
-                        .filter(|id| meant.contains(id) && !keyword.contains(id))
                         .take(MEANING_SLOTS.len())
                         .collect()
                 } else {
@@ -1822,7 +1833,7 @@ impl Days {
                 .filter_map(|line| ranked[line].take())
                 .collect();
         }
-        Ok((result, more))
+        Ok((result, more, meant_only))
     }
 
     /// For `newer_first`: which of `records` a later one of them corrects
