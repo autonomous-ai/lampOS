@@ -421,6 +421,13 @@ trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt v�
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
 nào. Tắt thì mọi câu trả lời như trước.
 
+Một lần `search` có thể kèm `also` (#9773, `LAMP_MEMORY_RECALL_ALSO` của giọng
+nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
+hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
+Giới hạn và số byte giữ nguyên. Không có `also` thì như trước; bản lamp-memory
+cũ từ chối trường này và giọng nói hỏi lại một lần không có nó.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn

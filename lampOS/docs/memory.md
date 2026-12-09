@@ -3468,6 +3468,31 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     not nine, a kept thing by span, bad spans, and without the option the
     same answers).
 
+- **Recall's other words** (#9773, `LAMP_MEMORY_RECALL_ALSO=on`, `lamp-voice`
+  only, off unless set; on in the product's `lamp-voice.service`; the second
+  route's worker). A question in other words than the kept line ("breakfast"
+  for "porridge with honey") found nothing: 7 of the 21 never-found owner refs
+  in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
+  `also`, 2 or 3 other words or short phrasings for the same thing, filled by
+  the model in the same call (no model of the lamp's, no extra call); it is
+  told on the parameter, since the description is at its 1,024 bytes. A recall
+  with words sends the first three, trimmed, at most 60 bytes each, as the
+  search's `also`, to both scopes `recall_both` asks. lamp-memory searches the
+  query and each of them alike (the same person, day or span, kinds and
+  rules) and merges them into one list (`Days::find_more`): each record at the
+  best rank any of them gave it, a tie to one the query itself found, then to
+  the newer id (#9681's fusion, where present, does not read `also`), then
+  the same `limit` and `max_bytes`. The memory needs no switch: a request
+  without `also`, or with an empty one, is answered as before. An older
+  memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
+  voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and
+  every request byte for byte as before. Tests:
+  `remember::tests::with_the_also_switch_recall_sends_the_models_other_words`
+  (the function and the requests, on and off) and
+  `days_protocol::tests::a_searchs_other_words_find_more_of_the_same_scope_only`
+  (an entry only an alternate matches, limit and bytes, another person's and
+  the room's never, none or empty as before).
+
 - **A newer correction first** (`LAMP_MEMORY_NEWER_FIRST=on`, the memory
   owner's Tiers-ideas plan, 3 Nov, P1; with the Days client only; off unless
   set; adapted from memory-tiers' supersession, [memory-tiers.md](memory-tiers.md)).
