@@ -1093,7 +1093,10 @@ impl Tts {
     /// `LAMP_SECOND_SPEECH_WARM_SOON=on` (#9658): a line's start warms the
     /// connection after [`super::chat::WARM_AFTER_KEPT`] with nothing sent,
     /// as the chat's does, not [`WARM_AFTER`].
-    pub fn warming_soon(self, _on: bool) -> Self {
+    pub fn warming_soon(mut self, on: bool) -> Self {
+        if on {
+            self.warm_after = super::chat::WARM_AFTER_KEPT;
+        }
         self
     }
 
