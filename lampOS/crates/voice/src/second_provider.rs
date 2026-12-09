@@ -12715,8 +12715,12 @@ async fn spoken(
     // drops this request; with none, the name alone is answered as a call,
     // a short line as it is (`LAMP_SECOND_NAME_CARRIES`). A line said by a
     // name waits no more.
+    // With `LAMP_NAME_ALONE_LOOKS`, a name said again inside a held name's
+    // wait ("Lamp?" once more) is still only the name: it waits again, a
+    // look and no reply, so the question after it is still said by it.
+    let name_again = shared.name_alone_looks && name_of.is_some() && name_alone(&text);
     let name_waits = shared.name_carries
-        && name_of.is_none()
+        && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
     if name_waits {

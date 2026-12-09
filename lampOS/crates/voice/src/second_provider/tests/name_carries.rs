@@ -870,8 +870,8 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
     let mut engine = engine.looking_at_its_name(true);
     say_the_name(&mut engine, false, true);
     say_after(&mut engine, &now, Duration::from_millis(1_500)).await;
-    turn(&mut engine).await;
-    tokio::time::sleep(Duration::from_millis(5_000)).await;
+    // Still only the name: it waits again, a look and no reply.
+    turn_within(&mut engine, Duration::from_secs(6)).await;
     assert!(asked(&wordless).is_empty(), "{:?}", asked(&wordless));
     // Off: the name alone is answered as a call after the 2.5 s wait.
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
@@ -885,6 +885,54 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
     let asked = asked(&alone);
     assert_eq!(asked.len(), 1);
     assert!(asked[0].contains(&called), "{:?}", asked[0]);
+}
+
+/// The Reviewer-lead's HOLD on #9941: with `LAMP_NAME_ALONE_LOOKS=on`, the
+/// name said again 2 s into the held name's wait ("Lamp?") waits again, a
+/// look and no reply, and the question 3 s after it is said by it: one
+/// answer, to the question. Off, the name said again is answered, as before.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_name_said_again_waits_again() {
+    async fn line(
+        engine: &mut Engine,
+        now: &Arc<Mutex<Instant>>,
+        request: u64,
+        at_ms: u64,
+        after: Duration,
+    ) {
+        tokio::time::sleep(after).await;
+        *now.lock().unwrap() += after;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, NAME_READ_US + at_ms * 1_000));
+        engine.submit(ended(request, true));
+    }
+    for looks in [true, false] {
+        let played = script(&["Lamp.", "Lamp?", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(looks);
+        say_the_name(&mut engine, false, true);
+        line(&mut engine, &now, 2, 2_000, Duration::from_millis(2_000)).await;
+        line(&mut engine, &now, 3, 5_000, Duration::from_millis(3_000)).await;
+        tokio::time::sleep(Duration::from_millis(6_000)).await;
+        let asked = asked(&played);
+        if looks {
+            assert_eq!(asked.len(), 1, "{asked:?}");
+            assert!(
+                last_words(&asked[0])
+                    .and_then(Message::words)
+                    .is_some_and(|words| words.ends_with("What time is it?")),
+                "{asked:?}"
+            );
+        } else {
+            assert!(
+                asked.iter().any(|ask| last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| !words.contains("What time is it?"))),
+                "off: the name said again is answered, {asked:?}"
+            );
+        }
+    }
 }
 
 /// The voice's window for a name held back at night is the stir's hold in
