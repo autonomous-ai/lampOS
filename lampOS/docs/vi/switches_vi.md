@@ -16,6 +16,22 @@ với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi ch
 được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
 chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
 
+## Giọng nói qua một kết nối với máy chủ chuyển tiếp (#9422)
+
+`LAMP_VOICE_ONE_HOP=on` bật thử nghiệm trên tuyến giọng nói thứ hai. Mặc định
+công tắc tắt. Khi nhận dạng lời nói, DeepSeek và giọng ElevenLabs của đèn đều
+dùng máy chủ chuyển tiếp và khóa của hệ thống, đèn mở một WebSocket cho mỗi
+lượt nói. Kết nối đó truyền âm thanh câu hỏi, yêu cầu trò chuyện và âm thanh
+câu trả lời. Đèn vẫn quyết định lúc kết thúc câu hỏi và chọn phần nào để đọc.
+Các cấu hình dùng khóa riêng của người dùng tiếp tục đi theo tuyến thông thường.
+
+Nếu đèn đã gửi yêu cầu trò chuyện trước khi lấy kết nối của lượt nói, câu trả
+lời đã chuẩn bị sẽ dùng tuyến trò chuyện và tổng hợp giọng nói thông thường.
+Khi so sánh hai chế độ, hãy đối chiếu mã yêu cầu của lượt trò chuyện đầu tiên
+và phần âm thanh trả lời đầu tiên. Giữ cả lượt đi theo tuyến dự phòng trong
+số liệu của chế độ đã chọn. Báo cáo thời gian nghe thấy tiếng trả lời, số lượt
+đo được và chất lượng câu trả lời cho từng chế độ.
+
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
