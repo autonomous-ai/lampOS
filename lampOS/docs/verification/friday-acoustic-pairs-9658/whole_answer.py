@@ -233,11 +233,12 @@ def check_payload(topic, body):
                 raise ValueError("invalid terminal timing state")
 
 
-def native_groups(folder, plays):
+def native_groups(folder, plays, topics=TOPICS):
     starts = [p["start"] for p in plays]
     groups = [defaultdict(list) for _ in plays]
     totals = defaultdict(Counter)
-    for topic, (kind_name, kind) in TOPICS.items():
+    for topic in topics:
+        kind_name, kind = TOPICS[topic]
         path = folder / "bus" / (topic.replace("/", "_") + ".jsonl")
         if not path.is_file():
             raise ValueError("missing native voice topic")
@@ -301,6 +302,8 @@ def native_groups(folder, plays):
                     continue
                 if body.get("request") is not None:
                     totals[topic][body["request"]] += 1
+                if topic == "voice/turn" and body["verdict"] == "answered":
+                    totals["native_answered"][body["request"]] += 1
                 if i < 0 or wall > plays[i]["end"] + 25_000_000:
                     continue
                 groups[i][topic].append((h, body))
