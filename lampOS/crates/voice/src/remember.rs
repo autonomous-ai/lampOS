@@ -12433,7 +12433,8 @@ fn journal_told(
         .iter()
         .filter_map(|entry| {
             let id = entry.get("id")?.as_u64()?;
-            let day = local_day(entry.get("at_unix_ms")?.as_u64()?, zone);
+            let at = entry.get("at_unix_ms")?.as_u64()?;
+            let day = local_day(at, zone);
             // `LAMP_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
             // noticed, as `recall` tells one ([`days_answer`]).
             if focus
@@ -12505,6 +12506,12 @@ fn journal_told(
             });
             let lamp = shared[1] > shared[0];
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
+            // Its relative days dated from the day it was said, as recall
+            // reads a told line back (`LAMP_TOLD_DATES`, [`told_dated`]):
+            // the turn's told lines are where the model reads most of them
+            // (#9759: desmond-a43 told "Walter popped round yesterday" here
+            // and answered "Yesterday"). Off, as before.
+            let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
             let who = match (lamp, person) {
                 (true, _) => "you said",
                 (false, Some(_)) => "they said",
@@ -34198,6 +34205,49 @@ mod tests {
             about_me_note(&json!({"ok":true,"summary":null,"entries":[]}), NOW, None).0,
             None
         );
+    }
+
+    /// #9759 (`LAMP_TOLD_DATES`): a turn's told lines are dated from the
+    /// day each was said, as recall reads one back. desmond-a43 (8 Dec) was
+    /// told "Walter popped round yesterday" said on Thursday 3 December in
+    /// a turn's lines and answered "Yesterday". Said here on Tuesday 1
+    /// December, so its yesterday is in November. Off, as before; on, only
+    /// the date is added, with the week's and the keep window's lines alike;
+    /// the stored entry never changes.
+    #[test]
+    fn a_turns_told_lines_are_dated_from_the_day_each_was_said() {
+        const DAY: u64 = 86_400_000;
+        let said = crate::local_time::day_of("2026-12-01").unwrap() as u64 * DAY + 10 * 3_600_000;
+        let today = local_day(said + 2 * DAY, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":8,"kind":"exchange","at_unix_ms":said,
+                "heard":"Walter popped round yesterday with a pork pie","said":"How kind."}
+        ]});
+        let stored = answer.clone();
+        let heard = "when did Walter pop round?";
+        for told in [false, true] {
+            set_hits_told_for_test(told);
+            let lines = |on: bool| {
+                dates::set_told_for_test(on);
+                let lines = journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 3);
+                dates::set_told_for_test(false);
+                lines.unwrap()
+            };
+            let (off, off_count, off_ids) = lines(false);
+            let (on, on_count, on_ids) = lines(true);
+            set_hits_told_for_test(false);
+            assert!(
+                off.starts_with("- Walter popped round yesterday with a pork pie ("),
+                "{off}"
+            );
+            assert_eq!(
+                on,
+                off.replace("yesterday with", "yesterday (Mon 30 Nov) with"),
+                "told switch {told}"
+            );
+            assert_eq!((on_count.told, on_ids), (off_count.told, off_ids));
+        }
+        assert_eq!(answer, stored, "the store's line is never changed");
     }
 
     /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): a known person's turn reads what
