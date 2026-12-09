@@ -149,6 +149,9 @@ pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us:
     if let Some(spans) = own {
         spans.looked(now_us);
         heard.own_line(spans.speech_at(look_us), now_us);
+        // `LAMP_EYES_SPEAKING_SPAN`'s line, and where its veto's mean begins:
+        // the span that covers the look's frame.
+        heard.own_span(spans.span_at(look_us), now_us);
     }
 }
 
@@ -377,6 +380,18 @@ impl Spans {
                 .any(|(from, end)| *from <= at_us && at_us < *end)
     }
 
+    /// The start of the span [`Spans::speech_at`] finds at `at_us`, if any.
+    pub fn span_at(&self, at_us: u64) -> Option<u64> {
+        self.open_from_us
+            .filter(|from| *from <= at_us && (at_us < self.open_until_us || self.ongoing))
+            .or_else(|| {
+                self.closed
+                    .iter()
+                    .find(|(from, end)| *from <= at_us && at_us < *end)
+                    .map(|(from, _)| *from)
+            })
+    }
+
     /// Whether a span is open now.
     pub fn is_open(&self) -> bool {
         self.open_from_us.is_some()
@@ -399,6 +414,11 @@ impl Shared {
     pub fn looking(&self, now_us: u64) -> bool {
         let last = self.1.load(std::sync::atomic::Ordering::Relaxed);
         last > 0 && now_us.saturating_sub(last) < LOOKS_GONE_US
+    }
+
+    /// [`Spans::span_at`] now.
+    pub fn span_at(&self, at_us: u64) -> Option<u64> {
+        self.0.lock().ok().and_then(|spans| spans.span_at(at_us))
     }
 
     /// [`Spans::speech_at`] now.
