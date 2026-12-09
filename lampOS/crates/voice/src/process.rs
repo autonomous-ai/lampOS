@@ -6173,6 +6173,7 @@ mod tests {
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_LOOK_NOTE=on",
                     "LAMP_SECOND_LOOK_WALK=on",
+                    "LAMP_SECOND_MEMORY_FIRST=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
                     "LAMP_SECOND_NAME_ONE_FACE=on",
