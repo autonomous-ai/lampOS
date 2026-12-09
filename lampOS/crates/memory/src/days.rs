@@ -636,7 +636,7 @@ impl Days {
     }
 
     /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
-    /// match count keeps 3 of 10 places for its meaning hits
+    /// match count keeps the last 30% of places (rounded up) for its meaning hits
     /// ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
@@ -1445,7 +1445,7 @@ impl Days {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
             let query = ask.query.unwrap_or_default();
-            self.semantic_find(person, query, crate::semantic::MOST_FOUND)
+            self.semantic_find_in(person, query, crate::semantic::MOST_FOUND, true)
                 .map(|found| {
                     found
                         .into_iter()
@@ -1725,7 +1725,7 @@ impl Days {
             ids = search::fused(&[&ids, &meant, &named]);
             // Fusion's order replaces the keyword one; with
             // [`FUSED_INTERLEAVE_SWITCH`] and #9762 the fused list is ranked
-            // by match count and its meaning hits keep 3 of 10 places.
+            // by match count and its meaning hits keep the last 30% of places.
             ranked = if self.fused_interleave && by_match {
                 let pool = ids
                     .iter()

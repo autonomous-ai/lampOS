@@ -271,7 +271,10 @@ impl Semantic for Local {
         person: &Person,
         query: &str,
         k: usize,
+        exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
+        // Exchanges are compared only when indexed and asked for.
+        let exchanges = self.exchanges && exchanges;
         if self.exchanges {
             self.hold();
         } else {
@@ -311,7 +314,7 @@ impl Semantic for Local {
         // thousand); an ANN index only if a scope ever holds far more.
         let mut found: Vec<(u64, f32)> = db
             .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND v.model=?2")?
-            .query_map(params![person.as_str(), self.model, self.exchanges], |r| {
+            .query_map(params![person.as_str(), self.model, exchanges], |r| {
                 Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
             })?
             .map(|row| {
@@ -326,12 +329,14 @@ impl Semantic for Local {
             .collect::<rusqlite::Result<_>>()?;
         // ponytail: one lookup per held vector, a turn's line or a find's
         // fill (at most QUEUE) until the next write.
-        let mut held = db.prepare("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR kind='exchange') AND (text=?3 OR (kind='exchange' AND heard=?3))")?;
+        let mut held = db.prepare("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR (?4 AND kind='exchange')) AND (text=?3 OR (kind='exchange' AND heard=?3))")?;
         for (rid, text, vector) in &self.held {
             if let (Some(vector), Some(id)) = (
                 vector,
-                held.query_row(params![rid, person.as_str(), text], |r| r.get::<_, u64>(0))
-                    .optional()?,
+                held.query_row(params![rid, person.as_str(), text, exchanges], |r| {
+                    r.get::<_, u64>(0)
+                })
+                .optional()?,
             ) {
                 found.push((id, cosine(&asked, vector)));
             }
