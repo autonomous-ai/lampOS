@@ -1984,7 +1984,8 @@ query, not two.
 `LAMP_MEMORY_HITS_MEANING` (#9771, off unless `on`; on in the product's
 lamp-voice unit with `LAMP_MEMORY_TOLD_MEANING`, #9388; the voice's, passed
 to the second route's worker) brings meaning back to a turn's
-hits, bounded: a known person's own search of the turn also sends
+hits, bounded: a known person's own search of the turn (never an overall
+ask's recall, `LAMP_MEMORY_OVERALL_SPAN`, which has no words to rank) also sends
 `"fused":true` with `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`,
 20 to 1,000, else 250). The memory embeds the question on its own thread and
 waits at most N ms; later, it answers the keyword hits alone, as an unfused
