@@ -10071,7 +10071,7 @@ fn confirming_by_voice(engine: Engine, heeding: &Arc<Mutex<Heeding>>, bar: f32) 
 /// How a line is heeded, as each switch's value from `switch` sets it
 /// (#9963): the worker gives its own environment, which the product unit
 /// (`deploy/product/lamp-voice.service`) sets, and the tests give that unit's
-/// own lines (`tests::product_heeding`), so both judge the one voice the lamp
+/// own lines (`tests::product_heeding_with`), so both judge the one voice the lamp
 /// runs. A switch read at the worker's start that changes how a line is
 /// heeded is read here, never beside it:
 /// `tests::the_start_sets_how_a_line_is_heeded_only_by_the_switches` fails
@@ -33768,7 +33768,7 @@ mod tests {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, OLDER_RULE);
             heeding.attention.tie_the_second_sign(true);
             if follow_ups {
                 heeding.taking_follow_ups();
@@ -33854,7 +33854,7 @@ mod tests {
             *crate::thread::THREAD.lock().unwrap() = thread;
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, OLDER_RULE);
             heeding.attention.tie_the_second_sign(true);
             heeding.taking_follow_ups();
             if after_only {
@@ -34061,14 +34061,9 @@ mod tests {
     /// `lamp-voice.service` sets, read from the unit itself and set by the
     /// worker's own [`super::heeding_by_switches`] and
     /// [`super::heeding_by_flags`], as the lamp's only voice; the eyes given,
-    /// not read from the bus.
-    fn product_heeding(eyes: Arc<crate::speaking_faces::SpeakingFaces>) -> super::Heeding {
-        product_heeding_with(eyes, &[])
-    }
-
-    /// [`product_heeding`] with each switch in `changed` set to its value
+    /// not read from the bus. Each switch in `changed` is set to its value
     /// instead of the unit's (`off` turns one the unit sets off), so a test
-    /// compares the product with one switch otherwise, never an older voice.
+    /// names how it differs from the product, never an older voice.
     fn product_heeding_with(
         eyes: Arc<crate::speaking_faces::SpeakingFaces>,
         changed: &[(&str, &str)],
@@ -34095,11 +34090,20 @@ mod tests {
         heeding
     }
 
-    /// #7891's two switches: `LAMP_SAID_TO_ME`, on in the product, and
-    /// `LAMP_TURNED_FACE_SPEAKS`, off in it since the product owner's ruling of
-    /// 26 Nov 2026 (`lamp-voice.service`), so the `with_both_switches_` tests
-    /// turn it on beside the product's own (#9963).
+    /// The product without `LAMP_SIMPLE_CALL`: with it on, as the unit sets
+    /// it, one rule decides and every older hold and let-out is set aside
+    /// (the product owner, 27 Nov 2026), so a test of an older rule (the
+    /// follow-ups, the tied second sign, #7891's said-to-me) turns it off
+    /// and keeps every other switch the product sets (#9963).
+    const OLDER_RULE: &[(&str, &str)] = &[(crate::second_provider::SIMPLE_CALL_ENVIRONMENT, "off")];
+
+    /// #7891's two switches, judged by the older rule ([`OLDER_RULE`]):
+    /// `LAMP_SAID_TO_ME`, on in the product, and `LAMP_TURNED_FACE_SPEAKS`,
+    /// off in it since the product owner's ruling of 26 Nov 2026
+    /// (`lamp-voice.service`), so the `with_both_switches_` tests turn it on
+    /// beside the product's own (#9963).
     const BOTH_SWITCHES: &[(&str, &str)] = &[
+        (crate::second_provider::SIMPLE_CALL_ENVIRONMENT, "off"),
         (crate::said_to_me::ENVIRONMENT, "on"),
         (crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT, "on"),
     ];
@@ -34121,13 +34125,13 @@ mod tests {
         }
         assert!(
             product_flags(&product_switches()).attention,
-            "the product unit no longer turns the rule on (LAMP_ATTENTION): product_heeding judges a voice the lamp does not run"
+            "the product unit no longer turns the rule on (LAMP_ATTENTION): product_heeding_with judges a voice the lamp does not run"
         );
     }
 
     /// Every switch that sets how a line is heeded is set at the worker's
     /// start only through [`super::heeding_by_switches`] and
-    /// [`super::heeding_by_flags`], which [`product_heeding`] runs on the
+    /// [`super::heeding_by_flags`], which [`product_heeding_with`] runs on the
     /// product unit (#9963). Anything else the start sets on the rule fails
     /// here unless it is listed with why the tests cannot take it from the
     /// unit, so a switch turned on in the unit is on in the tests that day.
@@ -34137,7 +34141,7 @@ mod tests {
         const NOT_FROM_THE_UNIT: &[(&str, &str)] = &[
             (
                 "as_the_only_voice",
-                "the route's; product_heeding sets it from the unit's flags",
+                "the route's; product_heeding_with sets it from the unit's flags",
             ),
             (
                 "telling_another_voice",
@@ -34217,7 +34221,7 @@ mod tests {
             .collect();
         assert!(
             beside.is_empty(),
-            "the worker's start sets {beside:?} on the rule beside heeding_by_switches and heeding_by_flags: set it there, so product_heeding takes it from the product unit, or list it here with why it cannot"
+            "the worker's start sets {beside:?} on the rule beside heeding_by_switches and heeding_by_flags: set it there, so product_heeding_with takes it from the product unit, or list it here with why it cannot"
         );
     }
 
@@ -34343,7 +34347,7 @@ mod tests {
             // Eyes on, nobody in view: no look.
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, OLDER_RULE);
             heeding.attention.tie_the_second_sign(tied);
             let signs = super::Signs {
                 going_on: true,
