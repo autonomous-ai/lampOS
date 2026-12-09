@@ -111,13 +111,13 @@ Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
 Environment=LAMP_TURN_END_PRIORITY=10
 Environment=LAMP_TURN_END_NO_SPIN=on
 Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
-# The second route since 19 Oct (#1712, docs/second-voice.md): all via the relay; needs second.json and the relay key, never falls back to Live.
+# The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (LAMP_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
 Environment=LAMP_VOICE_ROUTE=second
 Environment=LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json
 Environment=LAMP_SECOND_CHAT=deepseek
 Environment=LAMP_SECOND_SEARCH=deepseek
 Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
-# DeepSeek via the relay address from second.json (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
+# DeepSeek via the relay address from second.json unless LAMP_OWN_KEYS (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
 Environment=LAMP_SECOND_DOWN_LINE=on
 Environment=LAMP_SECOND_WAIT_CUE=on
 Environment=LAMP_SECOND_LOOK=on
@@ -456,7 +456,7 @@ Environment=LAMP_PROGRESS_NEWS=still
 #Environment=LAMP_PROGRESS_STILL_FIRST_S=60
 #Environment=LAMP_PROGRESS_STILL_EVERY_S=90
 #Environment=LAMP_PROGRESS_STILL_MOST=2
-# A skill made for the person by voice or the app (#1685, #2813, #4914, #4946); with the make flow below it goes on at once (#8180).
+# A skill made for the person by voice or the app goes on at once once kept (#1685, #2813, #4914, #4946, #5977); one with code with the make flow below (#8180).
 Environment=LAMP_MAKE_SKILL=on
 # #7783, docs/switches.md; first builder, 19 Nov (#7819: a voice make is on at once, one line with its undo, never asked)
 Environment=LAMP_MAKE_NO_ASKS=on
@@ -585,7 +585,7 @@ Environment=LAMP_CARRIED_LINES_KEEP_TALK=on
 Environment=LAMP_CONVERSATION_ROOM_LINES_TOLD=on
 # LAMP_SECOND_FACE_NAME: its why and rules are its row in docs/switches.md (#2539, #3371, #4090).
 Environment=LAMP_SECOND_FACE_NAME=on
-# The memory a friend has (#1693, #3127): OBSERVE, EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
+# The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
 Environment=LAMP_MEMORY_OBSERVE=on
 Environment=LAMP_MEMORY_EVENTS=on
 Environment=LAMP_MEMORY_THREADS=on
