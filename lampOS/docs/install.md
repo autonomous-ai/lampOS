@@ -1462,8 +1462,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        installer reads four more manifests from its CDN, each with its own
        variable: the Node runtime (`HARNESS_RUNTIME_METADATA_URL`), tmux
        (`HARNESS_TMUX_METADATA_URL`), grid (`HARNESS_GRID_METADATA_URL`) and
-       hn (`HARNESS_TUI_MANIFEST_URL`). Byte-for-byte copies of them and of
-       the installer itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
+       hn (`HARNESS_TUI_MANIFEST_URL`). Copies of them, byte for byte but
+       for a file URL CI moves to the CDN (below), and of the installer
+       itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
        are under `deploy/harness/`, copied on 13 Nov 2026 (the four
        manifests again on 17 Nov 2026, when Harness's CDN had moved the files
        they name from `storage.googleapis.com` to `cdn.autonomous.ai`, #6256
@@ -1519,8 +1520,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `.github/workflows/lampos-harness-pin.yml`): once a day (01:00 UTC,
        or by hand) it reads `product::ORIGIN`, and when its `cli.version` is
        a newer plain version than `product::VERSION` it copies the six
-       files, checks every linux-arm64 file they name against its SHA-256
-       (and size), updates `product.rs` and this section's version and date,
+       files, checks every file they name for a lamp (the CLI manifest's
+       files and each manifest's linux-arm64 build) against its SHA-256
+       (and size), and puts each of those files on `cdn.autonomous.ai` in
+       the copy: a lamp downloads them from the host the copy names, and
+       some lamps cannot reach `storage.googleapis.com` (#9974). A URL
+       Harness named elsewhere is rewritten to the CDN's copy of the same
+       path, which must have the same SHA-256 (and size); a file with no
+       such copy fails the run. It then updates `product.rs` and this
+       section's version and date,
        runs `cargo test -p lamp-update --lib harness_install`, and installs
        that pin in an ARM64 container from the copies on `127.0.0.1`
        (`harness version` says the new version, `harness --help` runs). It
