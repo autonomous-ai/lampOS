@@ -31,6 +31,16 @@ cannot establish a representative first-audible-word median.
 | Route a turn through one relay connection | Whole-path saving unmeasured | Stage source and executable passed review. The holder booked Thursday 14:00–16:00 for a separate 40-pair comparison using local bank v2. [Runtime read](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540095430) · [Paired bank](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540184207) |
 | Prepare the speech transport before the first piece | No scored pairs in either silent trial | TLS finished in 136.8 ms in the second trial. The relay sent HTTP 101, but the client timed out awaiting the upgrade. The dialogue experiment is parked. [Matched client and relay records](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540218318) |
 
+The reversible STT flush saved **0 ms at the finished-human median** on
+the frozen replay (214 distinct recordings, 272 turns). Earlier endpoint
+decisions also had no qualified median saving. The p99 model's more
+permissive threshold improved intact finishes by 600 ms from 39/70 to
+40/70, at the cost of an additional human split and four late-qualifier
+splits. Its conservative threshold matched stock. Scicom's A76 median
+inference took 226.053 ms against the 190 ms remaining in its deadline.
+The two ARM models' wall times and their offline quality results answer
+different questions. [Flush review](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7520863948) · [Frozen endpoint qualification](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7519160631)
+
 The largest measured stage on s0 is the answered verdict to the coordinator’s
 first recorded output phrase, **1,235.9 ms p50 and 1,606.8 ms p90** on 26/31
 answered rows. Its median share is 66.0% of the decision-to-answer-packet
