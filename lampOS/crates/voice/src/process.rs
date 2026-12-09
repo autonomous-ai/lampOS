@@ -3690,6 +3690,8 @@ fn second_route_worker_environment(
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
         // Only for an ask about them as a whole, beside the search.
         crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
+        // And an overall ask ("how has my week been?") as its span's lines.
+        crate::remember::OVERALL_SPAN_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4322,6 +4324,7 @@ mod tests {
             crate::remember::RECALL_ALSO_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
+            crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5887,6 +5890,7 @@ mod tests {
                     || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
+                    || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6183,6 +6187,7 @@ mod tests {
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
+                    "LAMP_MEMORY_OVERALL_SPAN=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_ALSO=on",
