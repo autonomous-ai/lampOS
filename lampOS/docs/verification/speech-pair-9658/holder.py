@@ -89,6 +89,11 @@ def report(raw):
         if arm:
             if not (0 < upgrade <= after_ready <= first and 0 < transport <= lead + after_ready):
                 raise ValueError("inconsistent dialogue opening clocks")
+            # The producer records each interval in whole microseconds.
+            # Subtracting two floored dial-relative timestamps can add 1 us.
+            residual = max(0, transport - lead)
+            if residual + upgrade > after_ready + 1:
+                raise ValueError("transport and upgrade exceed the observed opening")
             if after_ready > 400_000:
                 raise ValueError("dialogue exceeded its post-ready opening budget")
         elif (transport, upgrade, after_ready) != (0, 0, 0):

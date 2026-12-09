@@ -38,6 +38,21 @@ class Rows(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     report(b"\n".join(data))
 
+    def test_transport_and_upgrade_share_one_interval(self):
+        def with_dialogue(fields):
+            rows = list(self.rows)
+            rows[2] = fields
+            return report(b"\n".join(rows))
+        with self.assertRaises(ValueError):
+            with_dialogue(b"1 0 1 0 450000 500000 96000 400000 800000 350000 400000")
+        for transport, upgrade, after in [(300000, 400000, 400000),
+                                          (650000, 150000, 400000),
+                                          (650001, 150000, 400000)]:
+            fields = f"1 0 1 0 450000 500000 96000 400000 {transport} {upgrade} {after}"
+            self.assertEqual(with_dialogue(fields.encode())["pairs"], 20)
+        with self.assertRaises(ValueError):
+            with_dialogue(b"1 0 1 0 450000 500000 96000 400000 650002 150000 400000")
+
     def test_refusals(self):
         for head in [self.rows[1], b"0 0 0 6 0 0 0", b"0 0 0 0 90 20 200", b"0 0 0 0 9 20 3"]:
             with self.assertRaises(ValueError):
