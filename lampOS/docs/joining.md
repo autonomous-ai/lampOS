@@ -514,6 +514,15 @@ dependency had to be found by hand. Decided: yes, but as follows.
   the builder posts a close-ask with its evidence, and the PM closes the
   issue at the promote that carries it, naming the stable build and what
   was and was not delivered; the Queue gives the next task.
+- **A redo stays on the same pull request** (Leo, 9 Dec). A rework or a
+  rebase is pushed to the same branch (`--force-with-lease`); a new pull
+  request is never opened for the same change. When one cannot be avoided
+  (a new base, a split), the old one is closed in the same turn with
+  `Superseded by #N` and the reason.
+- **At the promote that closes an issue, its other pull requests close
+  too.** Whoever closes the issue checks it for pull requests still open
+  and closes each with the reason (`Superseded by #N`, or not taken), so
+  none outlives its issue.
 
 Pieces marked ready on a `lamp-<name>` branch before this was decided are
 taken once more as before. A builder never pushes to `lamp-voice` or to
