@@ -1566,6 +1566,54 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// #9388's `meant` (the voice's `LAMP_MEMORY_TOLD_MEANING`): with it, a
+    /// fused hits search marks the line only meaning found, never the
+    /// keyword hit; without it, or unfused, no entry says `meant`.
+    #[test]
+    fn hits_meant_marks_only_the_line_meaning_alone_found() {
+        let (mut store, dir) = open("hits-meant");
+        on(&mut store);
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let entries = |store: &mut Days, request: &str| -> Vec<(u64, serde_json::Value)> {
+            let line = crate::days_protocol::answer(store, request.as_bytes(), NOW).line;
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            answer["entries"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{answer}"))
+                .iter()
+                .map(|entry| (entry["id"].as_u64().unwrap(), entry["meant"].clone()))
+                .collect()
+        };
+        let fused = format!(
+            r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{A18} blue","limit":6,"fused":true,"meaning_within_ms":250"#
+        );
+        let mut marked = entries(&mut store, &format!(r#"{fused},"meant":true}}"#));
+        marked.sort_by_key(|(id, _)| *id);
+        let mut want = vec![
+            (crab, serde_json::json!(true)),
+            (car, serde_json::Value::Null),
+        ];
+        want.sort_by_key(|(id, _)| *id);
+        assert_eq!(marked, want);
+        for request in [
+            format!("{fused}}}"),
+            format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{A18} blue","limit":6,"meant":true}}"#
+            ),
+        ] {
+            let found = entries(&mut store, &request);
+            assert!(
+                found.iter().all(|(_, meant)| meant.is_null()),
+                "{request}: {found:?}"
+            );
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     const SLOW_TEST: &str =
         "semantic::tests::hits_meaning_past_its_bound_tells_the_keywords_and_says_so";
 

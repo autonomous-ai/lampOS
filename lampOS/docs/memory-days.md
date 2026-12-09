@@ -2142,7 +2142,8 @@ words).
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
-- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771, off).** With
+- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771; on in the
+  product's lamp-voice unit, #9388).** With
   it in the voice's environment, a known person's own `search` of a turn's
   hits also sends `"fused":true` and `"meaning_within_ms":N`
   (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
@@ -2159,6 +2160,13 @@ words).
   hits at once, journalling `lamp-memory: hits meaning embed busy, none
   started` before the cut line. Without `meaning_within_ms` (a recall), the
   meaning search is waited on whole, as before.
+- **Lines only meaning found, marked (`meant`, the voice's
+  `LAMP_MEMORY_TOLD_MEANING`, #9388).** A fused `search` that also asks
+  `"meant":true` gives each entry its fused list holds by meaning and not by
+  its keyword hits `"meant":true` (`Days::search_wider_more`'s third value,
+  in the fused list's order). Unfused (the room's, or without `fused`) none
+  is marked; without `meant`, the answer as before, byte for byte. The voice
+  tells up to 2 such lines in free told places (memory.md, "Recall fused").
 - **A panic's line.** Memory's panic hook journals only `lamp-memory:
   panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
   carry a person's words (an embed's tokenizer or model included).
