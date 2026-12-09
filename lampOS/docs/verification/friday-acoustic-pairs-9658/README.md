@@ -86,3 +86,55 @@ The Friday arms are fixed in `ARMS`. **off** leaves `LAMP_SECOND_PAUSE_CHAT` and
 The offline comparison accepts either arm order. It checks the executable, other settings and system boot, a single unchanged service invocation within each observation pair, two different invocations across the arms, and prepared chat enabled with the comparison switch unset or set to `end` in the respective arm. It prints the common simple-call and stage-clock settings and the two observation brackets. Compare those brackets to the actual capture window before attributing a block. A simple-call value of `on` records configuration. The effective prompt on a particular turn and Nova’s actual service events need their own evidence. Synthetic controls covered altered config, command line, process, executable, boot label, duplicate settings, overlapping times and both block orders. This tool has had no device run.
 
 Trên lamp-dbda, người giữ đèn có thể dùng `observe` để ghi lại cấu hình của tiến trình giọng nói trước và sau mỗi lượt thử. Lệnh chỉ đọc, rồi in mã cấu hình và mã băm. Dùng `compare` ngoại tuyến để kiểm tra hai lượt chạy cùng bản chương trình và cùng các thiết lập còn lại. Đối chiếu khoảng thời gian in ra với bản ghi thực tế.
+
+## Three rotated arms on Friday (replaces the 74 + 20 order)
+
+The first builder decided on 9 Dec at 15:54 that Friday runs three arms, rotated case by case ([#9658 c7545684903](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7545684903)).
+
+| Arm | Drop-in `Environment` lines (all arms also set `LAMP_SECOND_PREPARED=on` and `LAMP_SECOND_STAGE_CLOCKS=on`) |
+|---|---|
+| off | none |
+| end | `LAMP_SECOND_PAUSE_CHAT=end`, `LAMP_SECOND_CHAT_HTTP_TAIL=on` |
+| pause | `LAMP_SECOND_PAUSE_CHAT=on`, `LAMP_SECOND_CHAT_HTTP_TAIL=on`, `LAMP_SECOND_EARLY_FINALIZE=on` |
+
+`friday_three_order.py` writes `friday-three-order.json` (SHA-256 `5d24362160076693909849f91bb2815e1989ad7049d266dd30f6435b5014cdef`) from the pinned 74-attempt order, the frozen reserve and the eligible-question index.
+- **Primary, 111 cases:** each of the original 37 clips is played once in every arm. Clips go in triples. The nine cases of a triple run `x-A y-B z-C`, `x-B y-C z-A`, `x-C y-A z-B`, so the arm sequence reads A B C, B C A, C A B, and a clip's three plays are three cases apart. The last four clips form one group of four in the same pattern. Each arm's mean position is 56, and each arm has the same 17 direct-rule clips.
+- **Reserve, 48 cases:** the frozen 20 reserve clips plus the next four eligible bank questions (plays 133, 136, 137, 140) are each played in end and pause.
+- No clip plays twice in a row.
+
+`friday_run.py` plays the order on lamp-dbda. For every case it:
+1. writes the arm's drop-in (`zz-9658-friday.conf`) and restarts the voice;
+2. checks that the running binary is the reviewed build and that the arm's switches are the observed ones (`arm_settings.py observe`);
+3. starts the holder's recorder;
+4. rests until 22 s after the previous capture ended (at least `--settle` 8 s after the restart);
+5. checks the clip's SHA-256 and plays it with the holder's player;
+6. records to 20 s after the play began;
+7. stops the recorder (two tries, confirmed) and reads the settings again.
+
+The run stops before any change if the drop-in is already present. It stops after the current case on any failed restart, unexpected binary or arm, changed clip, unconfirmed recorder stop or interruption. No case starts after `--last-start` (default 07:45 GMT+7 on 11 Dec). Whatever stopped it, the drop-in is removed, the voice is restarted and the drop-in's absence is confirmed: `PRODUCT RESTORED`, or `PRODUCT NOT RESTORED`. `arm_settings.verify_cases` then checks every case: one invocation per case, a new invocation per case, one boot, one binary, one other-settings hash, and each arm's switches. The ledger lists every attempt, with the reason for any that were not played.
+
+The holder's config names the Mac-side commands: `record_start`, `record_stop`, `record_stopped` (which must print `stopped`) and `play`. They take `{attempt}`, `{segment}`, `{wav}` and `{level}`. The inputs file maps each clip to its verified WAV, SHA-256 and recorded level.
+
+```sh
+python3.12 -I friday_run.py friday-three-order.json INPUTS.json CONFIG.json VOICE_SHA256 OUT_DIR
+python3.12 -I test_friday_run.py   # host dry runs against fake_lamp.py
+```
+
+**Host dry run.** `fake_lamp.py` answers only the commands the run script sends. It runs the real `arm_settings.snapshot` over a fake `/proc` built from the product environment plus the drop-in. The full 159-case order played every case in its frozen arm: 37 off, 61 end, 61 pause. `verify_cases` passed, and the drop-in was absent with `PRODUCT RESTORED`. Faults were injected one at a time:
+
+| Fault | Result |
+|---|---|
+| Drop-in already present | Nothing changed (1 lamp call) |
+| Restart never becomes active | Stopped and restored |
+| Wrong binary | Stopped and restored |
+| Arm not taken | Stopped and restored |
+| Recorder never confirmed stopped | Ended after that case and restored |
+| Clip changed | Stopped at that case |
+| Restore leaves the drop-in | `PRODUCT NOT RESTORED` |
+| Past the last start | Whole tail left unplayed and listed |
+
+With the pacing compressed, consecutive plays were exactly one capture plus one rest apart. The fake lamp exercises the script's logic only. It does not show lamp-dbda's restart time, recorder or player.
+
+**Slot arithmetic.** A case takes about the longer of the 22 s rest and restart + 8 s settle + two settings reads, plus the 20 s capture and the recorder stop. That is about 45 s per case if lamp-dbda restarts within roughly 12 s, so the 159 cases take about 2 h. From a 05:00 start with about 10 min of setup, the last case starts about 07:10. Every 5 s of restart beyond that costs about 13 min across the run. The reserve tail is the part that would go unplayed.
+
+Thứ Sáu chạy ba nhánh, đổi nhánh theo từng lượt (A B C, B C A, C A B). Mỗi lượt: ghi drop-in, khởi động lại giọng nói, kiểm tra bản dựng và công tắc, ghi âm, phát câu hỏi, đọc lại cấu hình. Dù dừng vì lý do gì, script cũng gỡ drop-in, khởi động lại và xác nhận đèn trở về trạng thái sản phẩm.

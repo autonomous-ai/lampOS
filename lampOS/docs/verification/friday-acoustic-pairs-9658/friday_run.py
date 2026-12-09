@@ -1,0 +1,301 @@
+"""Play Friday's frozen three-arm order on lamp-dbda, one arm per case, then restore.
+
+Every case sets its arm with one systemd drop-in, restarts the voice, reads the
+running settings, records, plays one frozen clip, records the rest of the
+capture window and reads the settings again. The arm changes case by case in
+the frozen rotation. Whatever stops the run, the drop-in is removed, the
+voice is restarted on its product unit and its absence is confirmed.
+
+The Mac-side recorder and player are the holder's own commands, named in the
+config. This script never installs a voice binary: the holder stages the
+reviewed build first, and every settings read checks the running binary.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE))
+import arm_settings  # noqa: E402
+
+ORDER_SHA = "5d24362160076693909849f91bb2815e1989ad7049d266dd30f6435b5014cdef"
+DROPIN = "/run/systemd/system/lamp-voice.service.d/zz-9658-friday.conf"
+STAGE = "/var/lib/9658-friday."
+UNIT = "lamp-voice.service"
+ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
+# Set in every arm: the product unit sets neither, and both booked arms used them.
+BASE_ENV = {"LAMP_SECOND_PREPARED": "on", "LAMP_SECOND_STAGE_CLOCKS": "on"}
+
+
+class Stop(Exception):
+    """A condition that ends the run before its next case."""
+
+
+def arm_env(arm):
+    env = dict(BASE_ENV)
+    env.update({k: v for k, v in arm_settings.ARMS[arm].items() if v != "unset"})
+    return env
+
+
+def dropin(arm):
+    lines = ["[Service]"] + [f"Environment={k}={v}" for k, v in sorted(arm_env(arm).items())]
+    return "\n".join(lines) + "\n"
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class Lamp:
+    """The lamp, reached with `ssh` (or the dry-run fake): a fixed set of commands."""
+
+    def __init__(self, ssh, log):
+        self.ssh, self.log, self.stage = ssh, log, None
+
+    def run(self, command, data=None, timeout=60):
+        self.log(f"lamp: {command.splitlines()[0]}")
+        done = subprocess.run(
+            [*self.ssh, command], input=data or b"", capture_output=True, timeout=timeout
+        )
+        if done.returncode:
+            raise Stop(f"lamp command failed ({done.returncode}): {command.splitlines()[0]}")
+        return done.stdout.decode()
+
+    def dropin_state(self):
+        state = self.run(f"if test -e {DROPIN}; then echo present; else echo absent; fi").strip()
+        if state not in ("present", "absent"):
+            raise Stop("the drop-in's state could not be read")
+        return state
+
+    def stage_settings(self):
+        stage = self.run(f"umask 077; mktemp -d {STAGE}XXXXXX").strip()
+        if not re.fullmatch(re.escape(STAGE) + "[A-Za-z0-9]{6}", stage):
+            raise Stop("unexpected staging path")
+        self.stage = stage
+        source = (BASE / "arm_settings.py").read_bytes()
+        echoed = self.run(
+            f"cd {stage} && cat > arm_settings.py && sha256sum arm_settings.py", data=source
+        ).split()[0]
+        if echoed != sha256(source):
+            raise Stop("the staged settings reader differs")
+
+    def set_arm(self, arm, ready_within):
+        text = dropin(arm)
+        self.run(
+            f"mkdir -p {os.path.dirname(DROPIN)} && cat > {DROPIN} && "
+            f"systemctl daemon-reload && systemctl restart {UNIT}",
+            data=text.encode(),
+        )
+        self.wait_active(ready_within)
+
+    def wait_active(self, within):
+        deadline = time.monotonic() + within
+        while time.monotonic() < deadline:
+            if self.run(f"systemctl is-active {UNIT} || true").strip() == "active":
+                return
+            time.sleep(0.5)
+        raise Stop("the voice did not become active")
+
+    def observe(self):
+        return json.loads(self.run(f"cd {self.stage} && python3 -I arm_settings.py observe"))
+
+    def restore(self, ready_within):
+        self.run(f"rm -f {DROPIN} && systemctl daemon-reload && systemctl restart {UNIT}")
+        self.wait_active(ready_within)
+        if self.dropin_state() != "absent":
+            raise Stop("the drop-in is still present")
+        if self.stage:
+            self.run(f"rm -rf {self.stage}")
+
+
+def local(template, **values):
+    command = template.format(**{k: shlex.quote(str(v)) for k, v in values.items()})
+    return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=120)
+
+
+def wall_ns():
+    return time.time_ns()
+
+
+def sleep_until(monotonic):
+    while (left := monotonic - time.monotonic()) > 0:
+        time.sleep(min(left, 0.5))
+
+
+def last_start_ns(spec):
+    if spec.isdigit():
+        return int(spec)
+    return int(datetime.fromisoformat(spec).replace(tzinfo=ZONE).timestamp() * 1e9)
+
+
+def load_inputs(path, order):
+    inputs = json.loads(path.read_bytes())
+    for case in order:
+        row = inputs.get(case["clip"])
+        if not row or not re.fullmatch("[0-9a-f]{64}", row.get("sha256", "")):
+            raise Stop(f"no verified input for clip {case['clip']}")
+    return inputs
+
+
+def run(args):
+    raw = args.order.read_bytes()
+    if sha256(raw) != ORDER_SHA:
+        raise SystemExit("wrong frozen order")
+    order = json.loads(raw)
+    config = json.loads(args.config.read_bytes())
+    inputs = load_inputs(args.inputs, order)
+    out = args.out
+    out.mkdir(mode=0o700)
+    (out / "cases").mkdir()
+    ledger = (out / "ledger.jsonl").open("a")
+    journal = (out / "run.log").open("a")
+
+    def log(line):
+        journal.write(f"{wall_ns()} {line}\n")
+        journal.flush()
+
+    def write(row):
+        ledger.write(json.dumps(row, separators=(",", ":")) + "\n")
+        ledger.flush()
+        os.fsync(ledger.fileno())
+
+    def interrupted(*_):
+        raise Stop("interrupted")
+
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
+    lamp = Lamp(shlex.split(args.ssh), log)
+    played, outcome, changed, previous_end = [], "complete", False, None
+    stop_at = last_start_ns(args.last_start)
+    try:
+        if lamp.dropin_state() != "absent":
+            raise Stop(f"{DROPIN} is already on the lamp: nothing changed")
+        lamp.stage_settings()
+        for case in order:
+            n = case["attempt"]
+            if wall_ns() >= stop_at:
+                write(dict(case, played=False, reason="after_last_start"))
+                continue
+            changed = True
+            lamp.set_arm(case["arm"], args.ready_within)
+            ready = time.monotonic()
+            before = lamp.observe()
+            if before["voice_sha256"] != args.voice_sha256:
+                raise Stop("the running voice is not the reviewed build")
+            wanted = arm_settings.ARMS[case["arm"]]
+            if any(before["flags"][k] != v for k, v in wanted.items()):
+                raise Stop(f"attempt {n}: the {case['arm']} arm was not observed")
+            segment = out / "segments" / f"{n:03d}"
+            segment.mkdir(parents=True)
+            if local(config["record_start"], attempt=n, segment=segment).returncode:
+                raise Stop(f"attempt {n}: the recorder did not start")
+            # The rest runs from the previous capture's end, so the restart overlaps
+            # it; the voice still gets `settle` seconds after it is active.
+            start_rest = ready if previous_end is None else previous_end
+            sleep_until(max(start_rest + args.rest, ready + args.settle))
+            clip = inputs[case["clip"]]
+            wav = Path(clip["wav"])
+            if sha256(wav.read_bytes()) != clip["sha256"]:
+                raise Stop(f"attempt {n}: clip {case['clip']} changed")
+            play_start, began = wall_ns(), time.monotonic()
+            played_ok = local(config["play"], wav=wav, level=clip["level"]).returncode == 0
+            play_end = wall_ns()
+            sleep_until(began + args.capture)
+            previous_end = time.monotonic()
+            stopped = False
+            for _ in range(2):
+                local(config["record_stop"], attempt=n, segment=segment)
+                check = local(config["record_stopped"], attempt=n, segment=segment)
+                if check.returncode == 0 and check.stdout.strip() == "stopped":
+                    stopped = True
+                    break
+            after = lamp.observe()
+            files = {}
+            for name, receipt in (("before", before), ("after", after)):
+                data = json.dumps(receipt, sort_keys=True).encode()
+                (out / "cases" / f"{n:03d}-{name}.json").write_bytes(data)
+                files[name] = sha256(data)
+            write(
+                dict(
+                    case,
+                    played=played_ok,
+                    reason=None if played_ok else "player_failed",
+                    wav_sha256=clip["sha256"],
+                    level=clip["level"],
+                    play_start_ns=play_start,
+                    play_end_ns=play_end,
+                    settings_sha256=files,
+                    recorder_stopped=stopped,
+                )
+            )
+            played.append((case["arm"], before, after))
+            if not stopped:
+                raise Stop("RECORDER NOT STOPPED")
+    except Stop as stop:
+        outcome = str(stop)
+        log(f"STOP {outcome}")
+    finally:
+        done = {json.loads(line)["attempt"] for line in (out / "ledger.jsonl").read_text().splitlines()}
+        for case in order:
+            if case["attempt"] not in done:
+                write(dict(case, played=False, reason="not_reached"))
+        restored = "PRODUCT NOT RESTORED"
+        if changed or lamp.stage:
+            try:
+                lamp.restore(args.ready_within)
+                restored = "PRODUCT RESTORED"
+            except (Stop, subprocess.SubprocessError, OSError) as failure:
+                log(f"restore failed: {failure}")
+        else:
+            restored = "PRODUCT UNCHANGED"
+        verdict = None
+        if played:
+            try:
+                verdict = arm_settings.verify_cases(args.voice_sha256, played)
+            except ValueError as failure:
+                verdict = {"error": str(failure)}
+        summary = dict(
+            outcome=outcome,
+            product=restored,
+            played={a: sum(1 for x, _, _ in played if x == a) for a in arm_settings.ARMS},
+            settings=verdict,
+        )
+        (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+        print(json.dumps(summary))
+        print(restored)
+        ledger.close()
+        journal.close()
+    ok = outcome == "complete"
+    good = verdict is None or "error" not in verdict
+    return 0 if ok and good and restored == "PRODUCT RESTORED" else 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("order", type=Path, help="friday-three-order.json")
+    parser.add_argument("inputs", type=Path, help="clip -> {wav, sha256, level}")
+    parser.add_argument("config", type=Path, help="recorder and player commands")
+    parser.add_argument("voice_sha256", help="the reviewed lamp-voice build")
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--ssh", default="ssh lamp-dbda", help="how to reach the lamp")
+    parser.add_argument("--last-start", default="2026-12-11T07:45:00")
+    parser.add_argument("--rest", type=float, default=22.0)
+    parser.add_argument("--capture", type=float, default=20.0)
+    parser.add_argument("--settle", type=float, default=8.0, help="minimum seconds after the restart")
+    parser.add_argument("--ready-within", type=float, default=60.0)
+    return run(parser.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

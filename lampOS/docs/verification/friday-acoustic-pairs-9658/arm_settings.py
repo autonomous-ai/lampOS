@@ -138,35 +138,45 @@ def valid(r):
     )
 
 
-def compare_arms(binary, arms):
-    """`arms` maps "off", "end" and optionally "pause" to (before, after) receipts."""
+def verify_cases(binary, cases):
+    """Check every played case: `cases` is a list of (arm, before, after) receipts.
+
+    Each case keeps one unchanged voice invocation between its two reads. Cases
+    never overlap, never reuse an invocation and share one system boot, one
+    voice binary and one other-settings hash. Each arm's flags are those in
+    `ARMS`, and every flag an arm leaves out matches the off arm.
+    """
     if not re.fullmatch("[0-9a-f]{64}", binary):
         raise ValueError("invalid expected voice digest")
-    if set(arms) not in ({"off", "end"}, {"off", "end", "pause"}):
+    labels = {label for label, _, _ in cases}
+    if not {"off", "end"} <= labels <= set(ARMS):
         raise ValueError("unsupported arm set")
-    samples = [r for pair in arms.values() for r in pair]
+    samples = [r for _, before, after in cases for r in (before, after)]
     if not all(valid(r) for r in samples):
         raise ValueError("invalid settings receipt")
     keys = ("system_boot", "pid", "invocation", "voice_sha256", "other_config_sha256", "flags")
-    for before, after in arms.values():
+    for _, before, after in cases:
         if before["end_ns"] >= after["begin_ns"] or any(
             before[k] != after[k] for k in keys
         ):
             raise ValueError("arm observations overlap or the voice changed")
-    spans = sorted((b["begin_ns"], a["end_ns"]) for b, a in arms.values())
+    spans = sorted((b["begin_ns"], a["end_ns"]) for _, b, a in cases)
     if any(prev[1] >= nxt[0] for prev, nxt in zip(spans, spans[1:])):
         raise ValueError("arm brackets overlap")
     if any(r["voice_sha256"] != binary for r in samples):
         raise ValueError("unexpected running voice")
-    first = [before for before, _ in arms.values()]
+    first = [before for _, before, _ in cases]
     if len({r["system_boot"] for r in first}) != 1 or len(
         {r["invocation"] for r in first}
     ) != len(first):
         raise ValueError("different system boot or reused invocation")
     if len({r["other_config_sha256"] for r in first}) != 1:
         raise ValueError("other settings differ between arms")
-    off = arms["off"][0]["flags"]
-    for label, (before, _) in arms.items():
+    offs = [before["flags"] for label, before, _ in cases if label == "off"]
+    if any(f != offs[0] for f in offs):
+        raise ValueError("the off arm's settings changed")
+    off = offs[0]
+    for label, before, _ in cases:
         wanted = ARMS[label]
         for k in FLAGS:
             if before["flags"][k] != wanted.get(k, off[k]):
@@ -175,16 +185,28 @@ def compare_arms(binary, arms):
         raise ValueError("the requested prepared-chat arms were not observed")
     return {
         "voice_sha256": binary,
-        "other_config_sha256": arms["off"][0]["other_config_sha256"],
+        "other_config_sha256": first[0]["other_config_sha256"],
         "simple_call": off["LAMP_SIMPLE_CALL"],
         "provider_clocks": off["LAMP_SECOND_STAGE_CLOCKS"],
         "early_finalize": off[EARLY],
         "flux_setting": off["LAMP_SECOND_FLUX"],
-        **{
+        "cases": {label: sum(1 for x, _, _ in cases if x == label) for label in sorted(labels)},
+    }
+
+
+def compare_arms(binary, arms):
+    """`arms` maps "off", "end" and optionally "pause" to one (before, after) pair."""
+    if set(arms) not in ({"off", "end"}, {"off", "end", "pause"}):
+        raise ValueError("unsupported arm set")
+    result = verify_cases(binary, [(label, *pair) for label, pair in arms.items()])
+    del result["cases"]
+    result.update(
+        {
             f"{label}_bracket_ns": [before["end_ns"], after["begin_ns"]]
             for label, (before, after) in arms.items()
-        },
-    }
+        }
+    )
+    return result
 
 
 def compare(binary, off_before, off_after, on_before, on_after):
