@@ -25,13 +25,28 @@ async fn answered(
     Vec<u64>,
     Vec<Vec<Message>>,
 ) {
+    answered_with(said, note, false, rounds).await
+}
+
+/// [`answered`], with `LAMP_NOT_FOR_ME_WORDS` as `in_words` says.
+async fn answered_with(
+    said: Option<bool>,
+    note: &'static str,
+    in_words: bool,
+    rounds: Vec<Vec<net::Result<ChatEvent>>>,
+) -> (
+    Vec<String>,
+    Vec<(u64, lamp_msgs::TurnVerdict)>,
+    Vec<u64>,
+    Vec<Vec<Message>>,
+) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(TALK.to_owned())].into()),
         chats: Mutex::new(rounds.into()),
         piece_gap: Some(Duration::from_millis(40)),
         ..Script::default()
     });
-    let (mut engine, told, declined) = switched(&script, said, note);
+    let (mut engine, told, declined) = switched_with(&script, said, note, in_words);
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
@@ -49,16 +64,28 @@ fn switched(
     said: Option<bool>,
     note: &'static str,
 ) -> (Engine, TurnsTold, Arc<Mutex<Vec<u64>>>) {
+    switched_with(script, said, note, false)
+}
+
+/// [`switched`], with `LAMP_NOT_FOR_ME_WORDS` as `in_words` says. The
+/// conversation's note is the line's own when it may be people's talk
+/// (`worker::may_be_peoples_talk`), as `worker::Heeding::conversation_note_for`
+/// gives it.
+fn switched_with(
+    script: &Arc<Script>,
+    said: Option<bool>,
+    note: &'static str,
+    in_words: bool,
+) -> (Engine, TurnsTold, Arc<Mutex<Vec<u64>>>) {
     let (engine, _, _) = scripted(script.clone());
     let declined: Arc<Mutex<Vec<u64>>> = Arc::default();
     let seen = declined.clone();
-    let alone = note == worker::CONVERSATION_ALONE;
+    let alone = worker::may_be_peoples_talk(note);
     let engine = engine
-        .noting_the_conversation_alone(Arc::new(move |_| {
-            alone.then_some(worker::CONVERSATION_ALONE)
-        }))
+        .noting_the_conversation_alone(Arc::new(move |_| alone.then_some(note)))
         .noting_whether_called(Arc::new(move |_, _| Some(note)))
         .declining_silently(said.is_some())
+        .declining_in_words(in_words)
         .cutting_first_words(4)
         .heeding(Arc::new(|_, _, _, _, _| None));
     let engine = match said {
@@ -389,4 +416,83 @@ async fn a_going_on_line_replaced_before_its_words_is_answered_once_on_and_off()
             "{said:?}"
         );
     }
+}
+
+/// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` (#9697): a line begun over the lamp's
+/// answer, told `worker::CUT_IN_GOING_ON_NOTE`, is held and declined as a line
+/// told `CONVERSATION_ALONE` is (Reviewer 1's HOLD on #9957: the engine's
+/// gates matched that note alone, so a cut-in's words before its
+/// `not_for_me` were said, and "Not for me." in words was spoken).
+#[tokio::test(start_paused = true)]
+async fn a_cut_in_going_on_line_declined_says_nothing() {
+    let (labels, told, declined, asked) = answered(
+        Some(false),
+        worker::CUT_IN_GOING_ON_NOTE,
+        vec![round("Oh, sure — I'll stay out of it.", true)],
+    )
+    .await;
+    assert_eq!(spoken(&labels), "", "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::HeldBack)],
+        "{labels:?}"
+    );
+    assert_eq!(declined, vec![1], "{labels:?}");
+    assert_eq!(asked.len(), 1);
+}
+
+/// The same line declined in words, with `LAMP_NOT_FOR_ME_WORDS` (on in the
+/// product): "Not for me." is the decline, never said.
+#[tokio::test(start_paused = true)]
+async fn a_cut_in_going_on_line_declined_in_words_says_nothing() {
+    let (labels, told, declined, _) = answered_with(
+        Some(false),
+        worker::CUT_IN_GOING_ON_NOTE,
+        true,
+        vec![round("Not for me.", false)],
+    )
+    .await;
+    assert_eq!(spoken(&labels), "", "{labels:?}");
+    assert_eq!(declined, vec![1], "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::HeldBack)],
+        "{labels:?}"
+    );
+}
+
+/// A cut-in going-on line the model answers (a follow-up said to the lamp
+/// over its answer): its words are said, and its one verdict is answered.
+#[tokio::test(start_paused = true)]
+async fn a_cut_in_going_on_line_answered_is_said_and_told_answered_once() {
+    let (labels, told, declined, _) = answered_with(
+        Some(false),
+        worker::CUT_IN_GOING_ON_NOTE,
+        true,
+        vec![round("Oh, sure — it's about 384,000 km.", false)],
+    )
+    .await;
+    assert!(spoken(&labels).contains("384,000 km."), "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::Answered)],
+        "{labels:?}"
+    );
+    assert!(declined.is_empty(), "{labels:?}");
+}
+
+/// The gates that read a line's note as maybe people's talk read the cut-in
+/// note so too, and no other line's note.
+#[test]
+fn the_cut_in_note_is_peoples_talk_at_every_gate() {
+    assert!(worker::may_be_peoples_talk(worker::CONVERSATION_ALONE));
+    assert!(worker::may_be_peoples_talk(worker::CUT_IN_GOING_ON_NOTE));
+    assert!(!worker::may_be_peoples_talk(worker::FOLLOW_UP_NOTE));
+    assert!(!worker::may_be_peoples_talk(worker::SIMPLE_NOTE));
+    assert!(!worker::may_be_peoples_talk(worker::DECLINE_NOTE));
+    assert!(day_alone_held(
+        crate::day_shed::Level::Near,
+        Some(worker::CUT_IN_GOING_ON_NOTE),
+        true
+    ));
 }
