@@ -2923,14 +2923,20 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the coming one being today when today is that weekday), not #9377's 8
     to 14; "last <weekday>" 1 to 7 days back; "in N days" and "N days
     ago", N 1 to 60 in digits or one to ten in words. "next time", "last
-    time" and "a few days" stay as said. A line with a week word (week,
-    weeks, fortnight, fortnights, hyphened or not) is read by #9377's
-    rules alone, the switch on too, here and in `on::names_the_day`
-    (`dates::says_weeks`): exactly as before this switch, its day word
-    dated alone ("a week tomorrow" as tomorrow, "a week next Friday" said
-    on a Friday 14 days on), the told rules' words left as said ("a week
-    and two days ago", "saw him a week last Friday"); dating a phrase of
-    weeks is #9959
+    time" and "a few days" stay as said. A line with a unit longer than a
+    day (week, fortnight, month, quarter, year, decade, either number,
+    hyphened or not; "of the month" included) is read by #9377's rules
+    alone, the switch on too, here and in `on::names_the_day`
+    (`dates::says_other_unit`): exactly as before this switch, its day
+    word dated alone ("a week tomorrow" as tomorrow, "a week next Friday"
+    said on a Friday 14 days on), the told rules' words left as said ("a
+    week and two days ago", "a month and two days ago", "the last Friday
+    of the month"); dating a phrase of weeks is #9959. With the switch,
+    "in N days" is left as said in a line that says the thing took its
+    days (a past word, did, took, made, got, built, ..., or a word ending
+    in "ed" but need, speed and the like: "I did the course in 3 days";
+    `dates::took_days`), and "last <weekday>" after "the", "every" or
+    "each" ("the last Friday before Christmas") is left as said
     (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`). On, a keep is dated by them too (`dates::rules`,
     with `LAMP_KEEP_DATES`) and `on::names_the_day` reads "next <weekday>"
     as 7 to 13, so a kept fact's `on` (`LAMP_MEMORY_EVENTS`) is the day its
