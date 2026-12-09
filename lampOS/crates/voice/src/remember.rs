@@ -2873,7 +2873,7 @@ fn semantic_ids(
 /// Only the exact value `on` (#9681): lamp-memory ranks a known person's
 /// own `search` by keyword, meaning and names together, so a recall does
 /// not ask `semantic` again after the word results ([`DaysClient::meant`]),
-/// which would cost a second meaning query (p90 ~179 ms on a lamp). Off,
+/// which would cost a second meaning query. Off,
 /// the recall is as before. Turn it on for the voice and the memory
 /// together.
 pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
@@ -10658,8 +10658,11 @@ static HITS_MEANING_SWITCH: OnceLock<bool> = OnceLock::new();
 /// unset, not a number or out of that range, [`HITS_MEANING_WITHIN`]. It
 /// sits inside [`hits_within`]'s, so set that one above it.
 pub const HITS_MEANING_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_MS";
-/// The default of [`hits_meaning_within`]: a MiniLM question took p50 ~227
-/// ms of a fused hits search on 1208g (62 of 726 past 400 ms).
+/// The default of [`hits_meaning_within`]: with the turn's hits fused (arts
+/// 1208g/h), 62 of 726 lookups in 17 runs ran past the kit's 400 ms bound,
+/// whole hits search p50 ~240 and p90 ~390 ms (memory-builder
+/// score-v2/C-MISSES-1209.md:158). 250 ms sits near that p50, so a late
+/// meaning leg is cut and the keyword hits answer.
 pub const HITS_MEANING_WITHIN: Duration = Duration::from_millis(250);
 static HITS_MEANING_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
 
