@@ -380,6 +380,8 @@ Environment=LAMP_DESK_TIME=on
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on
 Environment=LAMP_RESTORED_MUTE=on
+# LAMP_OWED_SLEEP_NOTE: its why and rules are its row in docs/switches.md (#9998).
+Environment=LAMP_OWED_SLEEP_NOTE=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
 # it wakes as at a tap, with no touch; a POWER mute stays. The lead's yes on 6 Nov, after lamp-e82d's row at 10441.
 Environment=LAMP_SLIDE_WAKES=on
