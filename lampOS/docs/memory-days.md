@@ -180,6 +180,27 @@ not sent and every answer is byte for byte as before
 (`off_is_byte_identical`). Needs a lamp-memory from the same build: an
 older memory refuses the field.
 
+With `LAMP_MEMORY_CORRECTION_PULL=on` in lamp-memory's own environment
+(off unless exactly `on`; on in the product's `lamp-memory.service`, #9813;
+`correction_pull=on` in its journal; the voice passes nothing), a known person's `search` and `recall` also give a found
+line's later change that the words alone missed: for each line found, up
+to 2 of the person's own later exchanges within 30 days of it that carry a
+correction cue (the list above) and share at least one distinctive word,
+a name often, with it (`search::follows_up`). Each pulled line goes just
+before the line it changes ("Reg says Saturday instead" before "Wednesday
+dinner at the Fox with Reg"); a recall still answers in time order. The
+limit and bytes are the same: the tail is cut, and `more` says so. Never
+the room's scope, and never a line of `not_ids` (the conversation going on:
+a change said moments ago is not told back as a memory). The read is
+bounded, since it runs inside the turn's bounded hits search: at most 200
+of the person's later exchanges, the oldest after the first found line
+first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
+of at most 200 later lines in M ms`, counts and time only. Off, every
+answer is as before
+(`days::tests::correction_pull_puts_a_later_change_before_the_old_line`,
+`correction_pull_never_pulls_the_conversation_going_on`,
+`correction_pull_scan_stops_at_its_bound`).
+
 With `profile:true` on `session_open` (the voice's `LAMP_MEMORY_PROFILE`,
 off by default; the memory owner's Tiers-ideas plan, 3 Nov, the owner
 profile idea of [memory-tiers](memory-tiers.md) (Tiers), adapted), the note

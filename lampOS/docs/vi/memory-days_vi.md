@@ -406,6 +406,21 @@ trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true`
 từ của voice, #9771) mới được gộp, nên gợi ý của một lượt không đổi. Không có kết quả theo nghĩa, hoặc tắt công tắc,
 thì thứ tự giống hệt trước.
 
+Khi đặt `LAMP_MEMORY_CORRECTION_PULL=on` trong môi trường của lamp-memory
+(#9813, tắt nếu không đặt đúng `on`; bật trong unit sản phẩm
+`lamp-memory.service`; giọng nói không truyền gì), lần tìm (`search`) và
+truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
+dòng tìm thấy mà từ khóa bỏ sót: với mỗi dòng tìm thấy, tối đa 2 lượt hội
+thoại về sau của chính người đó trong vòng 30 ngày, có một dấu hiệu sửa lại
+(`search::CORRECTION_CUES`: "instead", "actually", "no longer"...) và chung
+ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
+đổi; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
+Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
+trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
+trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
+(`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
+nào. Tắt thì mọi câu trả lời như trước.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn

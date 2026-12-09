@@ -330,6 +330,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_fused_interleave();
             log("fused_interleave=on");
         }
+        // A found line's later change joins the answer, off unless exactly `on`.
+        if std::env::var(lamp_memory::days::CORRECTION_PULL_SWITCH).as_deref() == Ok("on") {
+            store.enable_correction_pull();
+            log("correction_pull=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store
