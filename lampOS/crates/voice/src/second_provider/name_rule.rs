@@ -52,6 +52,36 @@ pub const MORE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_MORE";
 /// (#9697).
 pub const LATE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_LATE";
 
+/// [`LATE_ENVIRONMENT`]'s three values. `shadow` rules a late hearing and
+/// says so as `path=late shadow`, never acting: the line waits for nothing
+/// more and its ruling stands ([`Ruled::shadow_late`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LateRule {
+    Off,
+    Shadow,
+    On,
+}
+
+impl LateRule {
+    /// From [`LATE_ENVIRONMENT`]'s value: `shadow` or `on` exactly; anything
+    /// else, unset included, is off.
+    pub fn from(value: Option<&str>) -> Self {
+        match value {
+            Some("on") => Self::On,
+            Some("shadow") => Self::Shadow,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Shadow => "shadow",
+            Self::On => "on",
+        }
+    }
+}
+
 /// With the two more steps, a line whose own words open with a greeting and
 /// another name is a call from this score ([`Path::LineAnother`]).
 ///
@@ -1152,20 +1182,8 @@ impl Ruled {
             let Some(score) = self.steps.best(from, to) else {
                 continue;
             };
-            let (ruling, read) = match decided_by_the_line(score, None, bars) {
-                Some(decided) => (decided, Read::None),
-                None => {
-                    let read = self.read_of(Some(segment));
-                    (decide(score, None, read.opening(), bars), read)
-                }
-            };
-            let late = Late {
-                at_us: segment,
-                score,
-                ruling,
-                read,
-            };
-            if ruling.is_ok() {
+            let late = Self::late(segment, score, bars, || self.read_of(Some(segment)));
+            if late.ruling.is_ok() {
                 return Some(late);
             }
             if highest.is_none_or(|highest| score > highest.score) {
@@ -1173,6 +1191,61 @@ impl Ruled {
             }
         }
         highest
+    }
+
+    /// [`Self::rule_late`] as `LAMP_NAME_WORDS_LATE=shadow` has it, changing
+    /// nothing: no sure hearing leaves the no-line count, and a second read
+    /// still out is not waited for, not given up and not counted late. It
+    /// is said as `late` (`segment=late`): not measured, never a call.
+    pub fn shadow_late(&self, request: u64, began_us: u64, bars: &Bars) -> Option<Late> {
+        let mut highest: Option<Late> = None;
+        for segment in self.late_segments(request, began_us) {
+            let (from, to) = Self::window(segment);
+            let Some(score) = self.steps.best(from, to) else {
+                continue;
+            };
+            let late = Self::late(segment, score, bars, || self.read_in_hand(segment));
+            if late.ruling.is_ok() {
+                return Some(late);
+            }
+            if highest.is_none_or(|highest| score > highest.score) {
+                highest = Some(late);
+            }
+        }
+        highest
+    }
+
+    /// A late hearing at `segment` of `score` ruled: by the score alone
+    /// when that decides, else by its own second read, as `read` gives it.
+    fn late(segment: u64, score: f32, bars: &Bars, read: impl FnOnce() -> Read) -> Late {
+        let (ruling, read) = match decided_by_the_line(score, None, bars) {
+            Some(decided) => (decided, Read::None),
+            None => {
+                let read = read();
+                (decide(score, None, read.opening(), bars), read)
+            }
+        };
+        Late {
+            at_us: segment,
+            score,
+            ruling,
+            read,
+        }
+    }
+
+    /// The second read of the wake segment begun at `segment` as it is in
+    /// hand, changing nothing: one still out is `Late`.
+    fn read_in_hand(&self, segment: u64) -> Read {
+        match self
+            .readings
+            .iter()
+            .find(|(of, _)| *of == segment)
+            .map(|(_, reading)| reading)
+        {
+            Some(Reading::Done(read)) => *read,
+            Some(Reading::Sent(..)) => Read::Late,
+            Some(Reading::Waiting) | None => Read::None,
+        }
     }
 }
 
@@ -1193,13 +1266,14 @@ pub struct Late {
 /// long the ruling came after the hearing began (`after_ms`), how far into
 /// its line it began (`into_ms`), and the path or refusal it was ruled by
 /// (`by`). No words.
-pub fn ruled_late(request: u64, late: &Late, after_ms: u64, into_ms: u64) -> String {
+pub fn ruled_late(request: u64, late: &Late, after_ms: u64, into_ms: u64, shadow: bool) -> String {
     let (call, by) = match late.ruling {
         Ok(path) => ("call", path.as_str()),
         Err(refused) => ("no call", refused.as_str()),
     };
     format!(
-        "lamp-voice second: request {request}: name words: {call} path=late score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by} ({LATE_ENVIRONMENT})",
+        "lamp-voice second: request {request}: name words: {call} path=late{} score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by} ({LATE_ENVIRONMENT})",
+        if shadow { " shadow" } else { "" },
         late.score,
         late.read.as_str(),
         late.read.opening().map_or(0, |read| read.words),
@@ -1223,7 +1297,7 @@ mod tests {
             ruling: Ok(Path::Segment),
             read: Read::Back(opening("Hey Lamp.")),
         };
-        let said = ruled_late(240, &call, 2_640, 3_400);
+        let said = ruled_late(240, &call, 2_640, 3_400, false);
         assert_eq!(
             said,
             "lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)"
@@ -1235,9 +1309,34 @@ mod tests {
             ..call
         };
         assert_eq!(
-            ruled_late(240, &refused, 3_000, 3_400),
+            ruled_late(240, &refused, 3_000, 3_400, false),
             "lamp-voice second: request 240: name words: no call path=late score=0.914 line=none line_words=0 segment=late segment_words=0 after_ms=3000 into_ms=3400 by=no_path (LAMP_NAME_WORDS_LATE)"
         );
+        // `shadow`: the same, said as `path=late shadow`. The live kit's
+        // scorers count `path=WORD score=` lines only, so a shadow line is
+        // kept by the saver and counted by neither goal.
+        let shadowed = ruled_late(240, &call, 2_640, 3_400, true);
+        assert_eq!(
+            shadowed,
+            "lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)"
+        );
+        assert!(!shadowed.contains("path=late score="));
+    }
+
+    #[test]
+    fn the_late_switch_is_shadow_or_on_exactly() {
+        assert_eq!(LateRule::from(Some("on")), LateRule::On);
+        assert_eq!(LateRule::from(Some("shadow")), LateRule::Shadow);
+        for off in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("ON"),
+            Some("Shadow"),
+            Some("1"),
+        ] {
+            assert_eq!(LateRule::from(off), LateRule::Off, "{off:?}");
+        }
     }
 
     #[test]
