@@ -620,6 +620,8 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
             ProviderOutput::MakeWaiting { request } => (format!("make_waiting:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
+            // A look asked by its call, dropped or not (`LookAsked`).
+            ProviderOutput::LookAsked { request, .. } => (format!("look_asked:{request}"), false),
             other => panic!("the second route never sends {other:?}"),
         };
         if labels.last() != Some(&label) || !label.starts_with("audio:") {
