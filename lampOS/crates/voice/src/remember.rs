@@ -11273,16 +11273,22 @@ fn kept_hits(
         .and_then(Option::as_ref)
         .filter(|client| client.socket == socket && client.replaces.load(Ordering::Acquire));
     let (told, shown, texts, count) = hits_told(&answer, heard, now_unix_ms, zone, ids.is_some())?;
-    // Told by id, so shown: one of them may be corrected (#2510).
-    if let Some(client) = ids
+    told_as_shown(ids, person, &answer, &shown);
+    Some((told, texts, count, shown))
+}
+
+/// Told by id, so shown: one of them may be corrected (#2510). `answer`'s
+/// entries `shown`, in `person`'s scope, with `client` (the Days memory with
+/// `LAMP_MEMORY_REPLACES`).
+fn told_as_shown(client: Option<&DaysClient>, person: Option<&str>, answer: &Value, shown: &[u64]) {
+    if let Some(client) = client
         && let Ok(mut context) = client.context.lock()
     {
-        context.hit(person, &shown);
-        for (id, text) in entry_texts(&answer, &shown) {
+        context.hit(person, shown);
+        for (id, text) in entry_texts(answer, shown) {
             context.shown_as(person, id, &text);
         }
     }
-    Some((told, texts, count, shown))
 }
 
 /// The line a turn's hits end with: whose they are.
@@ -12335,13 +12341,14 @@ pub fn turn_hits_told(
             .and_then(Option::as_ref)
             .filter(|client| client.socket == socket)
             .and_then(|client| client.known_name_of(person));
+        let asked = without_yes_no_frame(heard);
         if about_me_narrow_on() {
-            if asks_about_me_whole(heard, name.as_deref()) {
+            if asks_about_me_whole(&asked, name.as_deref()) {
                 let about = about_me_told(socket, person, now_unix_ms, zone);
                 let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
                 return about_me_and_searched(about, searched);
             }
-        } else if asks_about_me(heard, name.as_deref()) {
+        } else if asks_about_me(&asked, name.as_deref()) {
             return about_me_told(socket, person, now_unix_ms, zone);
         }
     }
@@ -12466,6 +12473,33 @@ fn about_me_words(text: &str) -> String {
         .join(" ")
 }
 
+/// `heard` with a Vietnamese yes/no frame taken off: a last word "không"
+/// after a "có" earlier in the line, both dropped ("bạn có biết gì về tôi
+/// không?" asks what "bạn biết gì về tôi" asks). Any other line as heard.
+fn without_yes_no_frame(heard: &str) -> String {
+    let bare = |word: &str| {
+        word.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    let words: Vec<&str> = heard.split_whitespace().collect();
+    let Some((last, before)) = words.split_last() else {
+        return heard.to_owned();
+    };
+    let Some(co) = before.iter().position(|word| bare(word) == "có") else {
+        return heard.to_owned();
+    };
+    if bare(last) != "không" {
+        return heard.to_owned();
+    }
+    before
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| *at != co)
+        .map(|(_, word)| *word)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Whether `heard` asks about the one asking: one of [`ABOUT_ME_PHRASES`]
 /// as whole words, or words but no content word ([`hit_words`]) beyond the
 /// asker's own `name`. A line of no words at all is not.
@@ -12554,6 +12588,13 @@ fn about_me_told(
         return (None, None, ToldIds::default());
     };
     let (note, count, kept) = about_me_note(&answer, now_unix_ms, zone);
+    // Shown as the turn's kept hits are, so a correction or a bare forget
+    // after it can name one of them (RL on #9916).
+    let client = DAYS
+        .get()
+        .and_then(Option::as_ref)
+        .filter(|client| client.socket == socket && client.replaces.load(Ordering::Acquire));
+    told_as_shown(client, Some(person), &answer, &kept);
     (
         note.map(|note| (note, count)),
         None,
@@ -35198,6 +35239,108 @@ mod tests {
         let asked = served.join().unwrap();
         let ops: Vec<&str> = asked.iter().filter_map(|r| r["op"].as_str()).collect();
         assert_eq!(ops, ["kept", "about_me", "about_me", "kept"], "{asked:?}");
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// RL on #9916 (P3): the Vietnamese yes/no frame "có … không" is taken
+    /// off before the about-me rules, so "bạn có biết gì về tôi không?" is
+    /// the whole ask "bạn biết gì về tôi" is; a framed question with words
+    /// of its own is not.
+    #[test]
+    fn a_yes_no_framed_vietnamese_about_me_ask_is_a_whole_one() {
+        assert_eq!(
+            without_yes_no_frame("Bạn có biết gì về tôi không?"),
+            "Bạn biết gì về tôi"
+        );
+        for heard in [
+            "Bạn có biết gì về tôi không?",
+            "Hey Lamp, bạn có biết gì về tôi không",
+        ] {
+            let asked = without_yes_no_frame(heard);
+            assert!(asks_about_me_whole(&asked, None), "{heard}");
+            assert!(asks_about_me(&asked, None), "{heard}");
+        }
+        for heard in [
+            "Bạn có biết thời tiết hôm nay không?",
+            "Bạn có biết gì về Lan không?",
+            "Có không?",
+        ] {
+            assert!(
+                !asks_about_me_whole(&without_yes_no_frame(heard), None),
+                "{heard}"
+            );
+        }
+        // No frame, or only half of one: the line as heard.
+        for heard in ["Bạn biết gì về tôi?", "Không có gì", "Có gì mới"] {
+            assert_eq!(without_yes_no_frame(heard), heard);
+        }
+    }
+
+    /// RL on #9916 (P3): the about-me lines are shown as the turn's kept
+    /// hits are, so a correction or a bare forget after them can name one;
+    /// in a child process of its own (the Days client is once per process),
+    /// with `LAMP_MEMORY_REPLACES` as in the product.
+    #[test]
+    fn the_about_me_lines_are_shown_as_the_kept_hits_are() {
+        const CHILD: &str = "LAMP_TEST_9916_ABOUT_ME_SHOWN";
+        const NAME: &str = "remember::tests::the_about_me_lines_are_shown_as_the_kept_hits_are";
+        if std::env::var(CHILD).is_err() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let said = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.status.success(), "{said}");
+            assert!(said.contains("1 passed"), "the child ran it: {said}");
+            return;
+        }
+        const NOW: u64 = 1_792_000_000_000;
+        // One request: the ask has no content word, so no kept search.
+        let (socket, served) = memory("about-me-shown", 1, |request| {
+            match request["op"].as_str() {
+                Some("about_me") => json!({"ok":true,
+                "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
+                "entries":[
+                    {"id":9,"at_unix_ms":NOW,"text":"Likes short answers."},
+                    {"id":8,"at_unix_ms":NOW,"text":"Takes her coffee black."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        });
+        assert!(days_for_test(&socket));
+        set_about_me_told_for_test(true);
+        set_about_me_narrow_for_test(true);
+        let (note, _, ids) = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "What do you know about me?",
+            NOW,
+            None,
+        );
+        set_about_me_narrow_for_test(false);
+        set_about_me_told_for_test(false);
+        assert!(note.unwrap().0.starts_with(ABOUT_ME_NOTE));
+        assert_eq!(ids.kept, [9, 8]);
+        let client = DAYS.get().and_then(Option::as_ref).unwrap();
+        let context = client.context.lock().unwrap();
+        let mut shown = context.shown(Some("p-1"));
+        shown.sort_unstable();
+        assert_eq!(shown, [8, 9]);
+        assert_eq!(
+            context.shown_texts(Some("p-1")).len(),
+            2,
+            "{:?}",
+            context.shown_texts(Some("p-1"))
+        );
+        // Never the room's.
+        assert!(context.shown(None).is_empty());
+        drop(context);
+        served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }
 
