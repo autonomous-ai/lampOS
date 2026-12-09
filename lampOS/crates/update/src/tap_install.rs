@@ -31,8 +31,12 @@
 //!   [`ns_edits`]: lamp-cloud's forwarder token read before `/var/lib` is
 //!   hidden and given in the agent's environment only
 //!   ([`Engine::token_env`]), never in a file the install writes; the
-//!   agent's folder ([`Engine::place`], its home in it) and lamp-tasks'
-//!   whole work folder shown read-write, the skills and
+//!   agent's folder ([`Engine::place`]: its npm tree, home and work root)
+//!   and lamp-tasks' work folder shown read-only, with one read-write
+//!   folder only, the one the agent was started in when its parent is
+//!   exactly the work root (a turn), lamp-tasks' work folder (a `skill-*`
+//!   run) or its `lamp` folder (a `make-` folder); the home a fresh tmpfs
+//!   each run with the agent's config pinned read-only; the skills and
 //!   [`Engine::reads`] read-only; lamp-tasks' skill-start socket folder
 //!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
 //!   `skill-start`; `/run` read-only. The agent's config names the
