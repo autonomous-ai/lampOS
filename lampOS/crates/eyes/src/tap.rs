@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(size_of("640x480\n"), Some((640, 480)));
         assert_eq!(size_of("1280x720"), Some((1_280, 720)));
         assert_eq!(size_of("1280x960"), Some((1_280, 960)));
-        assert_eq!(size_of("1280x960"), None);
+        assert_eq!(size_of("1920x1080"), None);
         assert_eq!(size_of("big"), None);
     }
 
@@ -290,7 +290,7 @@ mod tests {
         let path = socket();
         let mut tap = Tap::bind_allowing(&path, Box::new(|_| true)).unwrap();
         let mut wrong = UnixStream::connect(&path).unwrap();
-        wrong.write_all(b"1280x960\n").unwrap();
+        wrong.write_all(b"1920x1080\n").unwrap();
         assert!(tap.accept().unwrap().starts_with("refused a frames reader"));
         assert_eq!(tap.size(), None);
         let mut reader = UnixStream::connect(&path).unwrap();
