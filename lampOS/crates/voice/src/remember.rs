@@ -12306,7 +12306,9 @@ fn journal_told(
     // `every`: at most [`OVERALL_PER_DAY`] of one day.
     if every {
         let mut days = vec![];
-        found.retain(|(.., day)| {
+        // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`): the day
+        // is next to last.
+        found.retain(|(.., day, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
             told < OVERALL_PER_DAY
