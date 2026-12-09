@@ -4419,6 +4419,15 @@ pub fn serve(
     // Forgets reach the account's history (`LAMP_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
     crate::cut_in_told::marking_cut_answers(files.cut_in_told);
+    let reminders_fixed = std::env::var(crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    if reminders_fixed {
+        eprintln!(
+            "lamp-voice second: a due reminder on time, alone and not again is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+        );
+    }
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -4441,6 +4450,9 @@ pub fn serve(
     .doing_though_held(though_held)
     .announcing(!route.only_voice)
     .saying_reminders(reminders)
+    // A plain due reminder said as the lamp's own line, with no chat asked
+    // (`LAMP_REMINDER_SAID_FIXED=on`, #9784).
+    .saying_reminders_fixed(reminders_fixed)
     // Words cut short in talk between people are never answered in a held
     // line's place (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945).
     .letting_go_cut_words_said_to_a_person(
