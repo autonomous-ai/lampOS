@@ -2879,7 +2879,9 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   quả theo từ, mang `"meant":true` (giá trị thứ ba của
   `Days::search_wider_more`, theo thứ tự của danh sách gộp). Không gộp (của
   phòng, hoặc không có `fused`) thì không mục nào được đánh dấu; không có
-  `meant` thì câu trả lời như trước, từng byte. Giọng nói kể tối đa 2 dòng như
+  `meant` thì câu trả lời như trước, từng byte. Một trí nhớ cũ hơn từ chối
+  `meant` (`bad_request`, `deny_unknown_fields`); khi đó giọng nói gửi lại lần
+  tìm một lần nữa không có nó. Giọng nói kể tối đa 2 dòng như
   vậy vào chỗ còn trống của các dòng đã kể (memory.md, "Recall fused").
 - **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `lamp-memory:
   panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
