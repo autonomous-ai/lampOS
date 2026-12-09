@@ -2568,7 +2568,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   (`remember::keep_out`, from `tools::keeps_out`) before the call runs.
   - **A keep that kept nothing gives its line back**
     (`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on`, the second route; off unless
-    set). On lamp-06c1 on 17 Nov (build 13894) the nightly seed lost lines
+    set, on in the product with the memory stack, #9390). On lamp-06c1 on 17 Nov (build 13894) the nightly seed lost lines
     this way: the model kept a date or a habit quietly, the keep was refused
     (`keep_quietly::unheard`: not seen said, or words the person didn't
     say), and the exchange had already been marked out, so the line was
@@ -4085,7 +4085,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (`conversation_end` without `submit`, its answer read up to 48 KiB) and
     hands it to one observation thread, never on a turn's path.
   - **Also at each fold** (#9399, `LAMP_MEMORY_OBSERVE_FOLDS=on`, off unless
-    set; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
+    set, on in the product with the memory stack, #9390; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
     time the running summary folds a scope's exchanges
     ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary)),
     those of the Days writer's conversation going on, of the same scope and
@@ -4628,10 +4628,11 @@ night away).
   list, so a restart or an update before the pass loses no day. With no
   answer (Days not listening yet, at boot) it asks again at each later
   look, until `ok:true`; an older lamp-memory answers `unknown_op`, and
-  the list is this run's, as off. The nobody-at-the-desk gate
-  (`LAMP_DESK_OWNER_HOLD`) waits on #9372: until it merges, a pass may run
-  while someone sits quietly at the desk (a marked hook in `nightly.rs`),
-  and the row before switch-on checks it. Off, byte for byte as before.
+  the list is this run's, as off. The nobody-at-the-desk gate is
+  not wired yet: `LAMP_DESK_OWNER_HOLD` (#9372) has merged and is on in the
+  product (#9390), but the pass does not read it, so a pass may run while
+  someone sits quietly at the desk (a marked hook in `nightly.rs`). Off,
+  byte for byte as before.
 - **What is sent:** `nightly_prepare {person, day, after_id}`; the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in
@@ -4651,9 +4652,11 @@ night away).
 - **Yielding:** speech heard, a line handed on, or the slide closing drops
   the call in flight within 20 ms and applies nothing; the day is asked
   again after the next quiet. A timeout or an unread reply is applied as an
-  empty proposal, which closes the job with nothing kept, so nothing is
-  retried in a loop. A refused prepare lets that day go.
-- **One more try (`LAMP_NIGHTLY_RETRY_ONCE=on`, off unless set, #9378):** a
+  empty proposal (with `LAMP_NIGHTLY_RETRY_ONCE`, on in the product, only
+  at the second failure: below), which closes the job with nothing kept, so
+  nothing is retried in a loop. A refused prepare lets that day go.
+- **One more try (`LAMP_NIGHTLY_RETRY_ONCE=on`, off unless set, on in the
+  product with the memory stack, #9390; #9378):** a
   day's call that timed out or whose reply did not read is not applied at
   once: like a call stopped by speech, nothing is applied and the day waits,
   and Days gives the same job back at the next look that finds the lamp
@@ -5950,8 +5953,8 @@ A line the lamp begins itself, a turn it writes or a due reminder, is
 admitted as the room's (`ScopeSnapshot::room()`, #1794): a skill's say, a
 wellbeing nudge, an agent's task news, a care line. On a personal lamp it is
 said to its owner, yet the owner's thread and memory never had it. With
-`LAMP_LAMP_LINES_OWNER=on` in the voice's unit (#9373, off unless set;
-passed to the second route's worker only), such a line is admitted in the
+`LAMP_LAMP_LINES_OWNER=on` in the voice's unit (#9373, off unless set, on
+in the product with the memory stack, #9390; passed to the second route's worker only), such a line is admitted in the
 owner's scope when:
 
 - the lamp has an owner, by the memory id `known_faces::owner_snapshot`
