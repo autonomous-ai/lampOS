@@ -26,6 +26,12 @@ path = "src/bin/seems_measure.rs"
 name = "lamp-eyes-replay"
 path = "src/bin/replay.rs"
 
+# A stand-in for lamp-voice's MFCCs to the eyes (#9838), from mic2/audio, for
+# the live attention check only (#9157). A tool; nothing deploys it.
+[[bin]]
+name = "lamp-eyes-mfcc-standin"
+path = "src/bin/mfcc_standin.rs"
+
 # Replays `--glance-log` files and scores the change bar's rules; its tests
 # run with the crate's.
 [[example]]
