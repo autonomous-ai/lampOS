@@ -216,8 +216,9 @@ local). Khi bật, vector câu hỏi của một lần tìm theo nghĩa được
 cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì không nhúng lại
 (~180 ms trên một đèn). Chỉ giữ câu hỏi, không giữ dòng đã lưu; mọi lần quên
 như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
-được trả lời sớm hơn một chút. Số liệu (nhật ký bộ kiểm 9/12): 3 trong 161
-lần tìm của công cụ recall trùng chữ (1,9%), nên riêng nó tiết kiệm ít.
+được trả lời sớm hơn một chút. Mô hình tự viết `about` của recall bằng lời
+của nó, nên một recall ít khi trùng chữ với lần tìm trước, và riêng nó tiết
+kiệm ít.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 

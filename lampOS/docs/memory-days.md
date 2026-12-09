@@ -2021,11 +2021,10 @@ words).
   (~180 ms on a lamp). It holds questions only, never a kept line's words or
   vector: stored vectors and forgets are as above, and a find still scores
   only the asker's own active lines. Any value but `on`, `off` or empty is
-  said and meaning search stays off. Measured on the kit journals of 9 Dec,
-  only 3 of 161 recall-tool searches had the same words as the turn's hits
-  search or any search in the 120 s before (the model writes recall's
-  `about` in its own words), so alone it saves little; it is the seam for a
-  recall that reuses the turn's question.
+  said and meaning search stays off. The model writes recall's `about` in
+  its own words, so a recall seldom repeats the turn's hits search or any
+  search in the 120 s before, and alone it saves little; it is the seam for
+  a recall that reuses the turn's question.
 - **Scope.** A known person's own (`p-` ids) only. The room's, a guest's and
   a rules scope are never indexed and are refused (`bad_person`). Only the
   person's active kept things are answered, whatever a backend returns: a
