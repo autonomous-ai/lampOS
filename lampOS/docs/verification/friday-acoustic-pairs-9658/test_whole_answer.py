@@ -211,6 +211,57 @@ class WholeAnswerTest(unittest.TestCase):
                 result["room_sha256"],
                 hashlib.sha256(json.dumps(room).encode()).hexdigest(),
             )
+            # Real producers repeat Finished at rest after the recording window closes.
+            timing = bus / "voice_timing.jsonl"
+            original_timing = timing.read_bytes()
+            native_t = list(map(json.loads, original_timing.splitlines()))
+            template = native_t[-1]["header"]
+
+            def finish(seq, offset, **changes):
+                header = dict(
+                    template,
+                    seq=seq,
+                    at_us=61_000_000 + offset,
+                    at_unix_ms=1796945459200 + offset // 1000,
+                )
+                body = dict(
+                    request=1,
+                    turn=1,
+                    session_id="fixture",
+                    event="finished",
+                    state="resting",
+                    accepting_input=True,
+                    stamp=dict(
+                        at_us=header["at_us"], sequence=seq, clock_id="fixture-clock"
+                    ),
+                )
+                body.update(changes)
+                return dict(
+                    header=header,
+                    payload_b64=base64.b64encode(json.dumps(body).encode()).decode(),
+                )
+
+            # End +25s is .305937; last source echo at .400 is outside.
+            first = finish(2, 0)
+            second = finish(3, 100_000)
+            for last, accepted in (
+                (finish(4, 200_000), True),
+                (finish(5, 200_000), False),
+                (finish(4, 800_000), False),
+                (finish(4, 200_000, session_id="other"), False),
+                (finish(4, 200_000, event="interrupted", state="listening"), False),
+            ):
+                timing.write_text(
+                    "".join(
+                        json.dumps(x) + "\n" for x in [*native_t, first, second, last]
+                    )
+                )
+                if accepted:
+                    self.assertEqual(report()["counts"], {"expected": 1})
+                else:
+                    with self.assertRaises(ValueError):
+                        report()
+            timing.write_bytes(original_timing)
             for attr, other in [
                 ("boot", "other"),
                 ("session", "other"),

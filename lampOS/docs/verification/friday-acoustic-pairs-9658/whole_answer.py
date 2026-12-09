@@ -258,6 +258,7 @@ def native_groups(folder, plays):
         }
         declared = False
         previous = None
+        last_finished = None
         seen = set()
         with path.open("rb") as stream:
             for line in stream:
@@ -306,8 +307,39 @@ def native_groups(folder, plays):
                         for affected in range(max(0, old), i + 1):
                             groups[affected]["incomplete"].append(topic)
                 previous = i, *key, wall, at
-                if topic == "voice/timing" and body["event"] == "state":
-                    continue
+                if topic == "voice/timing":
+                    # Once a turn ends, ExpressionOut repeats its terminal status at rest.
+                    # Keep the first edge. Only adjacent matching Finished heartbeats may
+                    # carry across play windows without becoming a second turn event.
+                    stamp = body["stamp"]
+                    terminal = None
+                    if (
+                        body["event"] == "finished"
+                        and body["state"] == "resting"
+                        and stamp["at_us"] == at
+                        and h.get("clock") in (None, stamp["clock_id"])
+                    ):
+                        terminal = (
+                            key[0],
+                            body["request"],
+                            body["turn"],
+                            body["session_id"],
+                            stamp["clock_id"],
+                            body["accepting_input"],
+                        )
+                    repeat = (
+                        terminal is not None
+                        and last_finished is not None
+                        and last_finished[0] == terminal
+                        and key[1] == last_finished[1] + 1
+                        and stamp["sequence"] == last_finished[2] + 1
+                        and 0 < at - last_finished[3] <= 500_000
+                    )
+                    last_finished = (
+                        (terminal, key[1], stamp["sequence"], at) if terminal else None
+                    )
+                    if repeat or body["event"] == "state":
+                        continue
                 if body.get("request") is not None:
                     totals[topic][body["request"]] += 1
                 if i < 0 or wall > plays[i]["end"] + 25_000_000:
