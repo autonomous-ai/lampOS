@@ -10544,6 +10544,73 @@ fn hits_within_from(value: Option<&str>) -> Duration {
         .filter(|ms| (20..=1000).contains(ms))
         .map_or(HITS_WITHIN, Duration::from_millis)
 }
+/// Only the exact value `on` (#9771): a turn's own search (the journal's
+/// or told lines', [`hits_with_journal`]) asks the memory's fused ranking
+/// (`"fused":true`, as a recall's with `LAMP_MEMORY_RECALL_FUSED`), its
+/// meaning search waited on at most [`hits_meaning_within`]
+/// (`meaning_within_ms`); later, the memory answers the keyword hits alone.
+/// The memory fuses only with its own `LAMP_MEMORY_RECALL_FUSED` and
+/// `LAMP_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
+/// Read once.
+pub const HITS_MEANING_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING";
+static HITS_MEANING_SWITCH: OnceLock<bool> = OnceLock::new();
+/// [`HITS_MEANING_ENVIRONMENT`]'s bound in milliseconds, 20 through 1,000;
+/// unset, not a number or out of that range, [`HITS_MEANING_WITHIN`]. It
+/// sits inside [`hits_within`]'s, so set that one above it.
+pub const HITS_MEANING_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_MS";
+/// The default of [`hits_meaning_within`]: a MiniLM question took p50 ~227
+/// ms of a fused hits search on 1208g (62 of 726 past 400 ms).
+pub const HITS_MEANING_WITHIN: Duration = Duration::from_millis(250);
+static HITS_MEANING_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`HITS_MEANING_ENVIRONMENT`] for one test's own thread.
+    static HITS_MEANING_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`HITS_MEANING_ENVIRONMENT`] is on in this process.
+pub fn hits_meaning_on() -> bool {
+    #[cfg(test)]
+    if HITS_MEANING_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *HITS_MEANING_SWITCH
+        .get_or_init(|| std::env::var(HITS_MEANING_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`hits_meaning_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_hits_meaning_for_test(on: bool) {
+    HITS_MEANING_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// The most a turn's search waits on its meaning search in the memory:
+/// [`HITS_MEANING_MS_ENVIRONMENT`], read once, else [`HITS_MEANING_WITHIN`].
+pub fn hits_meaning_within() -> Duration {
+    *HITS_MEANING_WITHIN_SET.get_or_init(|| {
+        hits_meaning_within_from(std::env::var(HITS_MEANING_MS_ENVIRONMENT).ok().as_deref())
+    })
+}
+
+/// [`HITS_MEANING_MS_ENVIRONMENT`]'s value as a bound.
+fn hits_meaning_within_from(value: Option<&str>) -> Duration {
+    value
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|ms| (20..=1000).contains(ms))
+        .map_or(HITS_MEANING_WITHIN, Duration::from_millis)
+}
+
+/// With [`hits_meaning_on`], a turn's own search `line` asks the fused
+/// ranking within [`hits_meaning_within`]; off, `line` as it is.
+fn hits_meaning_fields(mut line: Value) -> Value {
+    if hits_meaning_on() {
+        line["fused"] = json!(true);
+        line["meaning_within_ms"] = json!(hits_meaning_within().as_millis() as u64);
+    }
+    line
+}
+
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -11354,7 +11421,8 @@ fn hits_with_journal_told(
     };
     let journal = left().filter(|_| person.is_some()).and_then(|left| {
         send_with_stem(
-            &for_person(search.clone(), person),
+            // Their own search only: the room's is never fused (#9681).
+            &hits_meaning_fields(for_person(search.clone(), person)),
             &(person.map(str::to_owned), thread.to_vec()),
             |line| bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES),
         )
@@ -13765,7 +13833,8 @@ impl DaysClient {
             request["op"] = json!("search");
         }
         // #9681: only a recall's search asks the memory to rank by keyword,
-        // meaning and names together; a turn's hits never do.
+        // meaning and names together; a turn's hits only with
+        // `LAMP_MEMORY_HITS_MEANING`, bounded ([`hits_meaning_fields`]).
         if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
             request["fused"] = json!(true);
         }
@@ -32324,6 +32393,52 @@ mod tests {
             "the room's after theirs, never anyone else's"
         );
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9771's `LAMP_MEMORY_HITS_MEANING`: the person's own search asks the
+    /// memory's fused ranking with its meaning bound; the room's after it is
+    /// as before, never fused.
+    #[test]
+    fn hits_meaning_asks_fused_for_their_own_search_only() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("hits-meaning", 3, |_| json!({"ok":true,"entries":[]}));
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        let heard = "what did I say about the wedding?";
+        let _ = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        let asked = served.join().unwrap();
+        assert_eq!(
+            asked[1],
+            json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1",
+                "fused":true,"meaning_within_ms":250})
+        );
+        assert_eq!(
+            asked[2],
+            json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES})
+        );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// `LAMP_MEMORY_HITS_MEANING_MS`: 20 through 1,000 ms, anything else
+    /// 250 ms.
+    #[test]
+    fn the_hits_meaning_bound_is_the_switch_or_250_ms() {
+        assert_eq!(hits_meaning_within_from(None), Duration::from_millis(250));
+        assert_eq!(
+            hits_meaning_within_from(Some("150")),
+            Duration::from_millis(150)
+        );
+        for unfit in ["abc", "19", "1001", "", "250ms"] {
+            assert_eq!(
+                hits_meaning_within_from(Some(unfit)),
+                HITS_MEANING_WITHIN,
+                "{unfit:?}"
+            );
+        }
     }
 
     /// #9390 F1, privacy: in the room's scope (nobody placed), an ask about

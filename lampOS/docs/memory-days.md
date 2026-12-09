@@ -2022,6 +2022,18 @@ product unit.
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
+- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771, off).** With
+  it in the voice's environment, a known person's own `search` of a turn's
+  hits also sends `"fused":true` and `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250). With
+  `LAMP_MEMORY_RECALL_FUSED` on here too, the search ranks keyword, meaning
+  and names together (memory.md, "Recall fused"), but waits on the
+  question's embedding at most N ms (`Semantic::find_within`; the local
+  backend embeds it on its own thread). Later, the keyword hits alone, as
+  without `fused`, and the journal says `lamp-memory: hits meaning cut at N
+  ms, keywords told`. A cut embedding runs on to its end holding the model;
+  the next find waits for it. Without `meaning_within_ms` (a recall), the
+  meaning search is waited on whole, as before.
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
   the unit, and the cloud backend. Done when, per #9388: a corpus row with
   it on.

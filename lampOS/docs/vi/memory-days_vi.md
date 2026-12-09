@@ -2594,6 +2594,17 @@ trong unit sản phẩm.
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
   `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
+- **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771, tắt).**
+  Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
+  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250). Khi
+  `LAMP_MEMORY_RECALL_FUSED` cũng bật ở đây, lần tìm xếp theo từ, theo nghĩa
+  và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
+  (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
+  hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
+  `lamp-memory: hits meaning cut at N ms, keywords told`. Lần nhúng bị cắt vẫn
+  chạy đến hết và giữ mô hình; lần tìm sau chờ nó. Không có
+  `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
 - **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
   backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
