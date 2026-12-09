@@ -935,6 +935,53 @@ async fn looking_at_its_name_a_name_said_again_waits_again() {
     }
 }
 
+/// The Reviewer-lead's HOLD at 59add16cf5: the name said again as a call
+/// lamp-name heard ("Life.", `Called`), not the bare name, also waits
+/// again, so the question 3 s after it is said by it: one answer, to the
+/// question. Off, the repeat is answered, as before.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_called_repeat_waits_again() {
+    for looks in [true, false] {
+        let played = script(&["Lamp.", "Life.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(looks);
+        say_the_name(&mut engine, false, true);
+        tokio::time::sleep(Duration::from_millis(2_000)).await;
+        *now.lock().unwrap() += Duration::from_millis(2_000);
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+        engine.submit(ProviderInput::Called {
+            request: 2,
+            privacy_generation: 1,
+        });
+        engine.submit(ended(2, true));
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        *now.lock().unwrap() += Duration::from_millis(3_000);
+        engine.submit(start(3));
+        engine.submit(audio_at(3, NAME_READ_US + 5_000_000));
+        engine.submit(ended(3, true));
+        tokio::time::sleep(Duration::from_millis(6_000)).await;
+        let asked = asked(&played);
+        if looks {
+            assert_eq!(asked.len(), 1, "{asked:?}");
+            assert!(
+                last_words(&asked[0])
+                    .and_then(Message::words)
+                    .is_some_and(|words| words.ends_with("What time is it?")),
+                "{asked:?}"
+            );
+        } else {
+            assert!(
+                asked.iter().any(|ask| last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| !words.contains("What time is it?"))),
+                "off: the called repeat is answered, {asked:?}"
+            );
+        }
+    }
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]
