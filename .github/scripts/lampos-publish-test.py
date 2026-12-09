@@ -2,6 +2,8 @@
 """Offline publisher tests: every git, gh and updater command is simulated."""
 
 import base64
+import copy
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -1063,15 +1065,19 @@ class PublicationTests(unittest.TestCase):
             self.env["GITHUB_SHA"] = sha
             before = self.fake.canonical()
             with mock.patch.dict(globals(), {"SHA": sha}):
-                try:
-                    result = self.publish()
-                except P.Refused as error:
-                    self.assertEqual(str(error), "candidate sequence is stale or repeated")
+                remote = copy.deepcopy((self.fake.release_map, self.fake.refs))
+                calls_before = len(self.fake.calls)
+                result = self.publish()
+                self.assertEqual(result["sequence"], sequence)
+                self.assertEqual(result["commit"], sha)
+                if result.get("skipped") == "superseded":
                     self.assertEqual(self.fake.canonical(), before)
+                    self.assertGreater(result["channel_sequence"], sequence)
+                    self.assertNotIn("published", result)
+                    self.assert_remote_unchanged(remote, calls_before)
                     stale.append(sequence)
                 else:
-                    self.assertEqual(result["sequence"], sequence)
-                    self.assertEqual(result["commit"], sha)
+                    self.assertEqual(result["published"], f"{P.HEAD}-{sequence}")
                     published.append(sequence)
         head = json.loads(base64.b64decode(json.loads(self.fake.canonical())["manifest"]))
         return published, stale, head
@@ -1114,13 +1120,86 @@ class PublicationTests(unittest.TestCase):
         self.assertNotIn(1000, order)
         self.assertEqual(cancelled, [1000])
 
-    def test_stale_or_repeated_sequence_never_mutates_head(self):
-        for sequence in (10, 11):
-            with self.subTest(sequence=sequence):
-                self.fake = FakeCommands(sequence)
-                self.refused_unchanged("stale or repeated")
-                self.assertEqual(self.fake.head_mutations, [])
-                self.assertNotIn("lampos-lamp-voice-10", self.fake.release_map)
+    def assert_remote_unchanged(self, before, calls_before=0):
+        self.assertEqual((self.fake.release_map, self.fake.refs), before)
+        for call in self.fake.calls[calls_before:]:
+            if call[0] != "gh":
+                continue
+            self.assertEqual(call[1], "api", call)
+            if "--method" in call:
+                self.assertEqual(call[call.index("--method") + 1], "GET", call)
+            self.assertTrue(set(call).isdisjoint({"-f", "-F", "--field", "--raw-field"}), call)
+
+    def test_older_candidate_is_an_explicit_noop_without_remote_writes(self):
+        self.fake = FakeCommands(11)
+        before = copy.deepcopy((self.fake.release_map, self.fake.refs))
+        artifact = P.tree_info(self.artifact)
+        result = self.publish()
+        self.assertEqual(result, {
+            "skipped": "superseded", "sequence": 10, "channel_sequence": 11,
+            "commit": SHA, "run_id": "1234", "attempt": "1",
+        })
+        self.assert_remote_unchanged(before)
+        self.assertEqual(self.fake.head_mutations, [])
+        self.assertEqual(P.tree_info(self.artifact), artifact)
+        self.assertTrue(all(not path.exists() for path in self.fake.key_paths))
+
+    def test_superseded_retry_does_not_requalify_an_older_release_attempt(self):
+        self.fake = FakeCommands(11)
+        release = self.fake.release(f"{P.HEAD}-10", SHA)
+        release["body"] = f"Built and tested from {SHA}; ARM64 workflow run 1234, attempt 1, sequence 10.\n"
+        self.env["GITHUB_RUN_ATTEMPT"] = "2"
+        before = copy.deepcopy((self.fake.release_map, self.fake.refs))
+        result = self.publish()
+        self.assertEqual(result["skipped"], "superseded")
+        self.assertEqual(result["attempt"], "2")
+        self.assert_remote_unchanged(before)
+        self.assertIn("attempt 1,", release["body"])
+        self.assertNotIn("resumed", result)
+
+    def test_superseded_cli_returns_zero_and_never_claims_publication(self):
+        self.fake = FakeCommands(11)
+        publisher = P.Publisher(self.artifact, self.root, self.env, self.fake)
+        output = io.StringIO()
+        with mock.patch.object(P, "Publisher", return_value=publisher), \
+                mock.patch("sys.argv", ["publisher", "--artifact", str(self.artifact), "--source", str(self.root)]), \
+                mock.patch.object(P.signal, "signal"), contextlib.redirect_stdout(output):
+            self.assertEqual(P.main(), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["skipped"], "superseded")
+        self.assertNotIn("published", result)
+
+    def test_newer_head_does_not_hide_candidate_or_api_failures(self):
+        for failure in ("bad-manifest-hash", "check", "release-lookup"):
+            with self.subTest(failure=failure):
+                self.fake = FakeCommands(11)
+                self.fake.fail = failure
+                before = copy.deepcopy((self.fake.release_map, self.fake.refs))
+                self.refused_unchanged()
+                self.assert_remote_unchanged(before)
+        self.fake = FakeCommands(11)
+        self.fake.api_fail = True
+        before = copy.deepcopy((self.fake.release_map, self.fake.refs))
+        self.refused_unchanged("API")
+        self.assert_remote_unchanged(before)
+
+    def test_superseded_requires_a_verified_newer_channel_head(self):
+        self.fake = FakeCommands(11)
+        asset = self.fake.release_map[P.HEAD]["assets"][P.ENVELOPE]
+        value = json.loads(asset["data"])
+        value["signature"] = "wrong-signature"
+        asset["data"] = json.dumps(value).encode()
+        asset["size"] = len(asset["data"])
+        self.fake.before = self.fake.canonical()
+        before = copy.deepcopy((self.fake.release_map, self.fake.refs))
+        self.refused_unchanged("signature")
+        self.assert_remote_unchanged(before)
+
+    def test_repeated_sequence_without_matching_release_still_refuses(self):
+        self.fake = FakeCommands(10)
+        self.refused_unchanged("stale or repeated")
+        self.assertEqual(self.fake.head_mutations, [])
+        self.assertNotIn("lampos-lamp-voice-10", self.fake.release_map)
 
     def test_failed_or_corrupt_build_upload_never_mutates_head(self):
         for failure in ("create-upload", "corrupt-upload"):
