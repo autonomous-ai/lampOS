@@ -164,12 +164,15 @@ voice_on=no; input_pid=""
 # the voice back within seconds (lamp-9224, 9 Nov).
 quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl stop lamp-voice; }; }
 quiet_voice
-amp_pid=""; controls_on=no                  # HAT v2: the amp's holder, lamp-controls stopped
+amp_pid=""                                  # HAT v2: the amp's holder
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
-  [[ $controls_on == yes ]] && systemctl start lamp-controls
+  # HAT v2: lamp-controls stays held off (CTL_HOLD below) and is NOT started
+  # again. It reads v2's floating line 100 as v1's reset button (phantom reset
+  # presses: a wipe once setup is done, #9865); it comes back only with a
+  # reboot, and the v2 lamps stay unset and unshipped until #9865's fix is on stable.
   [[ $voice_on == yes ]] && systemctl start lamp-voice
   report                                     # this trap replaces report's own
 }
@@ -256,8 +259,8 @@ else
   # prompt plays (MUTE_AMP, gpiochip0 line 37, low; high again after 2 s of
   # quiet). Only this run's aplay sees it: an aplay first on PATH gives it a
   # HOME whose .asoundrc replaces device_speaker; lampOS's /etc/asound.conf is
-  # not touched. lamp-controls holds line 37 as a v1 pad on v2, so it stays
-  # stopped for the run and is started again at the end.
+  # not touched. lamp-controls holds line 37 as a v1 pad on v2, so it is
+  # held off for the rest of this boot (cleanup above).
   V2_AUDIO=$DIR/hat-v2-audio
   mkdir -p "$V2_AUDIO/bin"
   cat >"$V2_AUDIO/.asoundrc" <<'EOF'
@@ -276,8 +279,24 @@ EOF
   printf '#!/bin/sh\nHOME=%s exec /usr/bin/aplay "$@"\n' "$V2_AUDIO" >"$V2_AUDIO/bin/aplay"
   chmod 0755 "$V2_AUDIO/bin/aplay"
   export PATH=$V2_AUDIO/bin:$PATH
-  systemctl is-active -q lamp-controls && { controls_on=yes; systemctl stop lamp-controls; }
-  python3 - <<'EOF' &
+  # Held off until the next boot, not only stopped: lamp-voice Wants it, and
+  # input-check.py and servo-calibrate.py start again what they stopped. A
+  # runtime drop-in whose condition never holds makes every start a no-op;
+  # /run is emptied at boot.
+  CTL_HOLD=/run/systemd/system/lamp-controls.service.d/zz-factory-hat-v2.conf
+  mkdir -p "${CTL_HOLD%/*}"
+  printf '%s\n' "# factory-run.sh (HAT v2): lamp-controls reads v1's lines, v2's floating line 100 as reset (#9865)" \
+    "# held off until the next boot" "[Unit]" "ConditionPathExists=/run/lamp-test/hat-v2-controls-never" >"$CTL_HOLD"
+  systemctl daemon-reload
+  if systemctl is-active -q lamp-controls; then
+    systemctl stop lamp-controls || fail "HAT v2: lamp-controls did not stop: it holds line 37 (the amp's mute)"
+  fi
+  systemctl start lamp-controls 2>/dev/null
+  systemctl is-active -q lamp-controls && fail "HAT v2: lamp-controls could not be held off ($CTL_HOLD)"
+  rec "CONTROLS=held off until the next boot (HAT v2: lampOS reads v1's lines, line 100 as reset; #9865)"
+  # The holder says READY once line 37 is its own (muted); its error, if any, goes to amp.err.
+  rm -f "$V2_AUDIO/amp.ready" "$V2_AUDIO/amp.err"
+  READY=$V2_AUDIO/amp.ready python3 - 2>"$V2_AUDIO/amp.err" <<'EOF' &
 import fcntl, glob, os, signal, struct, sys, time
 def iowr(nr, size): return (3 << 30) | (size << 16) | (0xB4 << 8) | nr
 req = bytearray(592)                         # struct gpio_v2_line_request
@@ -303,6 +322,7 @@ else:
     sys.exit("factory-run: line 37 (MUTE_AMP) stays busy: the prompts stay muted")
 fd = struct.unpack_from("<i", req, 588)[0]
 def mute(m): fcntl.ioctl(fd, iowr(0x0F, 16), bytearray(struct.pack("<QQ", m, 1)))
+open(os.environ["READY"], "w").close()       # line 37 held, muted: the prompts can play
 def end(*_):
     mute(1)
     os._exit(0)
@@ -330,6 +350,16 @@ while True:
     time.sleep(0.02)
 EOF
   amp_pid=$!
+  for _ in $(seq 80); do                     # the holder tries for 5 s
+    [[ -e $V2_AUDIO/amp.ready ]] && break
+    kill -0 "$amp_pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  if [[ ! -e $V2_AUDIO/amp.ready ]]; then
+    kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; amp_pid=""
+    why=$(tail -1 "$V2_AUDIO/amp.err" 2>/dev/null)
+    fail "HAT v2: the amp's mute (line 37) could not be held, the prompts would be silent: ${why:-the holder was not ready in 8 s}"
+  fi
   # The softvol control comes with the first open: a second of silence, then the level.
   aplay -q -D device_speaker -t raw -f S16_LE -r 16000 -c 2 -d 1 /dev/zero 2>/dev/null \
     || fail "the HAT v2 speaker (ReSpeaker Lite, card Lite) cannot be opened"

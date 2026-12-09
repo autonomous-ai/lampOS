@@ -146,6 +146,26 @@ def main():
                 records(out).get("INPUTS", ""))
     rc, out, _ = run(Board({**V2_REST, (CHIP1, 9): 0, (CHIP1, 4): 0}), V1_PINS, v2_touched)
     ok &= check("v2 slide short fails", rc == 1 and records(out).get("SLIDE_SWITCH", "").startswith("SHORT"), out)
+    # A short that starts after the slide was read at rest, in a window, fails too.
+    class ShortingBoard(Board):
+        """v2 at rest, then PL4 low after its first two reads: both ends low."""
+        def install(self):
+            super().install()
+            base = ic.Line
+
+            class Line(base):
+                def __init__(self, chip, line, pull):
+                    super().__init__(chip, line, pull)
+                    self.at, self.calls = (chip, line), 0
+
+                def value(self):
+                    self.calls += 1
+                    return 0 if self.at == (CHIP1, 4) and self.calls > 2 else self.v
+            ic.Line = Line
+            return self
+    rc, out, _ = run(ShortingBoard(V2_REST), V1_PINS, v2_touched, "--quiet-seconds", "0.3")
+    ok &= check("v2 slide short in the quiet window fails", rc == 1 and records(out).get("SLIDE_SWITCH", "")
+                .startswith("SHORT (both ends low) in the quiet window"), records(out).get("SLIDE_SWITCH", ""))
     rc, out, _ = run(Board(V2_REST), V1_PINS, {**v2_touched, "SLIDE_PL4": pressed(0)})
     ok &= check("v2 slide end not wired is named", rc == 0 and "PL4 not: one end not wired"
                 in records(out).get("SLIDE_SWITCH", ""), records(out).get("SLIDE_SWITCH", ""))

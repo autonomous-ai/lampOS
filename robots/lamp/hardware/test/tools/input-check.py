@@ -276,11 +276,25 @@ def pad_reads(t):
     return ("pulses" if pulses else "level"), dropout
 
 
-def watch(inputs, seconds, every=0.01, cue=None, settle=None):
+# v2's slide switch shorted (both ends low) at any poll of any window, not
+# only where it started: (window, s into it) of the first, and the polls seen.
+SLIDE_SHORT = {"first": None, "polls": 0}
+
+
+def note_short(values, window, at):
+    """Count a poll whose two slide ends both read low (v2 only)."""
+    if values.get("SLIDE_PL9") == 0 and values.get("SLIDE_PL4") == 0:
+        SLIDE_SHORT["polls"] += 1
+        if SLIDE_SHORT["first"] is None:
+            SLIDE_SHORT["first"] = (window, round(at, 2))
+
+
+def watch(inputs, seconds, every=0.01, cue=None, settle=None, window="watch"):
     """Poll every input for seconds. inputs: name -> (Line, rest level).
     Per input: completed pulses away from rest, the longest, every change,
     and whether it is away from rest at the end. cue: (at s, callable) once.
-    settle: end early once every input has been at rest that many seconds."""
+    settle: end early once every input has been at rest that many seconds.
+    Every poll also checks v2's slide for a short (SLIDE_SHORT)."""
     out = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False, "gaps": []} for k in inputs}
     away = {k: None for k in inputs}
     back = {k: None for k in inputs}
@@ -310,6 +324,7 @@ def watch(inputs, seconds, every=0.01, cue=None, settle=None):
                     out[k]["longest_s"] = max(out[k]["longest_s"], now - away[k])
                     away[k] = None
                 prev[k] = v
+        note_short(prev, window, now - start)
         time.sleep(every)
     for k in inputs:
         if away[k] is not None:
@@ -327,12 +342,14 @@ def merged(a, b):
 
 
 def first_touch(inputs, seconds, every=0.01):
-    """Wait for any input to leave its rest; True when one does."""
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        for l, rest in inputs.values():
-            if l.value() != rest:
-                return True
+    """Wait for any input to leave its rest; True when one does. Every poll
+    also checks v2's slide for a short (SLIDE_SHORT)."""
+    start = time.monotonic()
+    while time.monotonic() < start + seconds:
+        values = {k: l.value() for k, (l, _) in inputs.items()}
+        note_short(values, "waiting", time.monotonic() - start)
+        if any(values[k] != rest for k, (_, rest) in inputs.items()):
+            return True
         time.sleep(every)
     return False
 
@@ -378,6 +395,7 @@ def main():
         subprocess.run([SYSTEMCTL, "stop", u], check=False)
     held = {}
     try:
+        SLIDE_SHORT.update(first=None, polls=0)     # this run's windows only
         held, rest, switches, said = open_inputs(hat, profile)
         for s in said:
             print(s)
@@ -394,7 +412,7 @@ def main():
             voice.say("factory_padcheck_rest")
             time.sleep(args.settle_seconds)
             print(f"quiet: {args.quiet_seconds:g} s, hands off", flush=True)
-            quiet = watch(held, args.quiet_seconds)
+            quiet = watch(held, args.quiet_seconds, window="quiet")
             started = None
         else:
             voice.say("factory_inputs_wait")
@@ -412,15 +430,15 @@ def main():
             pass
         elif started:
             # The first touch is still under the hand: watch() starts from rest, so it counts.
-            touch = watch(held, args.touch_seconds,
+            touch = watch(held, args.touch_seconds, window="touch",
                           cue=(args.touch_seconds - 10, lambda: voice.say("factory_padcheck_10")))
             voice.say("factory_padcheck_rest")
             # Touches finishing after "hands off" are touches: the quiet window
             # waits for nothing to be touched for --settle-seconds (at most 60 s).
-            late = watch(held, 60, settle=args.settle_seconds)
+            late = watch(held, 60, settle=args.settle_seconds, window="touch")
             touch = merged(touch, late)
             print(f"quiet: {args.quiet_seconds:g} s, hands off (opened after {args.settle_seconds:g} s untouched)", flush=True)
-            quiet = watch(held, args.quiet_seconds)
+            quiet = watch(held, args.quiet_seconds, window="quiet")
         else:
             touch = quiet = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False} for k in held}
             print(f"nobody touched the lamp within {args.wait_seconds:g} s", flush=True)
@@ -480,6 +498,11 @@ def main():
         if slide_start.startswith("SHORT"):
             state = slide_start
             problems.append("slide switch: PL9 and PL4 both low, a short")
+        elif SLIDE_SHORT["first"]:
+            window, at = SLIDE_SHORT["first"]
+            state = (f"SHORT (both ends low) in the {window} window at {at:g} s, "
+                     f"{SLIDE_SHORT['polls']} polls (from {slide_start})")
+            problems.append(f"slide switch: PL9 and PL4 both low in the {window} window, a short")
         elif not moved:
             state = f"not moved ({slide_start})"
         elif len(moved) == len(slide):
