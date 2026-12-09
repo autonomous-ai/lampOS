@@ -64,6 +64,12 @@ const SUBSCRIBER: &str = "voice_hand";
 /// Off unless `on`: keep the restart guard's marker, so a restored mute can be
 /// told from a chosen one (#960).
 pub const RESTORED_MUTE_ENVIRONMENT: &str = "LAMP_RESTORED_MUTE";
+/// Off unless `on` (#9998): an owed sleep (a hold's or one asked aloud,
+/// waiting for its sleep line) is noted on disk beside the mute record, and
+/// the next start of the same boot lands it.
+pub const OWED_SLEEP_NOTE_ENVIRONMENT: &str = "LAMP_OWED_SLEEP_NOTE";
+/// The owed-sleep note's suffix on the mute record's name.
+const OWED_NOTE_SUFFIX: &str = ".owed-sleep";
 const GUARD_MARKER_SUFFIX: &str = ".restart-guard";
 /// Off unless `on`: a run that fails before it heard anything, with no
 /// control input in flight, does not leave the lamp muted (#1567, B), and a
@@ -510,6 +516,8 @@ pub struct HandControls {
     touch: Option<TouchReceiver>,
     /// `LAMP_RESTORED_MUTE=on`: arming leaves the guard's marker.
     mark_guard: bool,
+    /// `LAMP_OWED_SLEEP_NOTE=on` ([`OWED_SLEEP_NOTE_ENVIRONMENT`]).
+    owed_note: bool,
     /// `LAMP_GUARD_NEVER_LISTENED=on` (#1567).
     never_listened: bool,
     /// Runs in a row that failed before they heard anything, since the last
@@ -1206,6 +1214,7 @@ impl HandControls {
             persistence_failed: false,
             touch,
             mark_guard: false,
+            owed_note: false,
             never_listened: false,
             could_not_start: 0,
             restored_after_fault: false,
@@ -2799,6 +2808,12 @@ fn ended_by_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> 
     listening.save(path)?;
     restored.record = listening;
     Ok(asleep)
+}
+
+/// At a start, after the power-cut rules: an owed sleep noted by an earlier
+/// run of this boot lands (#9998). Whether it did.
+fn land_owed_note(_path: &Path, _owed_note: bool, _restored: &mut Restored) -> io::Result<bool> {
+    Ok(false)
 }
 
 /// What [`restored_record`] reads at a start.
