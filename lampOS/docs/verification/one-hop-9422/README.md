@@ -20,7 +20,7 @@ The 10 December crossover uses local **bank v2**. The original 20 PCM
 identities survive on the builder Mac. Mac 2 could not reproduce A0 on
 its current renderer, and the two machines have no approved transfer path.
 The original manifest below remains the 2 December record.
-[Holder decision](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540132037)
+[Holder decision](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540174387)
 
 On Mac 2 use the original `fixtures.py` and `scenes.json` from
 `f9309027fbb4ff8506897be3b4203f68058f91d6`. Render A0 through A19
@@ -33,6 +33,7 @@ inventory. Its columns are `scene_index` (1 for A0 through 20 for A19),
 ```sh
 python3.12 -I scene_order.py LOCAL_V2_BANK V2_INVENTORY_TSV V2_INVENTORY_SHA256 > v2-order.json
 shasum -a 256 V2_INVENTORY_TSV v2-order.json
+python3.12 -I verify_frozen_order.py V2_INVENTORY_TSV V2_INVENTORY_SHA256 v2-order.json V2_ORDER_SHA256
 ```
 
 Post the v2 inventory and order digests on #9422 before playback. Each
@@ -40,6 +41,10 @@ of the four blocks uses the same local 20 files. Each of the 40 pairs
 must match on scene, raw PCM hash and frame count, in the original
 off/on/on/off order. Keep the v2 result separate from the 2 December
 timings. The new hashes are expected to differ from the historical ones.
+The last command needs only the inventory and order. It checks every
+scheduled arm, scene and matched pair against the original frozen
+crossover, along with consistent frame counts and PCM hashes within v2.
+The preceding command on the holder checks the actual WAV bytes.
 
 Thử nghiệm ngày 10 tháng 12 dùng bộ v2 tạo tại Mac 2. Ghi mã băm, số mẫu
 và thứ tự trước khi đọc bộ thử. Hai nhánh phát cùng tệp cho từng cặp.
