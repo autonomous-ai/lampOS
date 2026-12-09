@@ -678,6 +678,7 @@ pub fn running() -> bool {
 /// The face phase's state for the `onboarding/pending` heartbeat: while it
 /// runs, and for a minute after it ends; none otherwise.
 pub fn heartbeat_now() -> Option<FaceCapture> {
+    expire_pending();
     let kept = HEARTBEAT.lock().ok()?;
     let (heartbeat, ended) = kept.as_ref()?;
     ended
@@ -814,12 +815,45 @@ pub const BY_PHOTOS: &str = "face_photos";
 /// socket they are held at.
 static PENDING: std::sync::Mutex<Option<(std::path::PathBuf, Vec<(Angle, String)>)>> =
     std::sync::Mutex::new(None);
+/// When the pending photos were taken: let go once the eyes no longer hold
+/// them ([`PENDING_FOR`]).
+static PENDING_SINCE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// The eyes hold a capture 10 minutes (`HELD_FOR_US`); the pending photos
+/// are let go then, and the app told (lamp-0c89, 9 Dec: walk
+/// 1796809047276's were still pending 20 minutes on).
+pub const PENDING_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The pending photos let go once older than [`PENDING_FOR`]: looked at
+/// with each heartbeat.
+pub fn expire_pending() {
+    let old = PENDING_SINCE
+        .lock()
+        .ok()
+        .and_then(|since| *since)
+        .is_some_and(|since| since.elapsed() >= PENDING_FOR);
+    if !old {
+        return;
+    }
+    if let Ok(mut since) = PENDING_SINCE.lock() {
+        *since = None;
+    }
+    eprintln!("lamp-voice: face photos: pending 10 minutes with no name: let go");
+    let eyes = std::env::var_os(crate::known_faces::ENVIRONMENT)
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    discard_pending(&eyes);
+    // None left to drop (taken by a name meanwhile): the heartbeat ends.
+    settle_heartbeat(false);
+}
 
 /// The pending photos ([`Save::pending`]) kept under `name`, replacing any
 /// face kept for that name or face (`fresh`), on a thread of its own. The
 /// heartbeat then says `saved` true (or false, the eyes refusing) and no
 /// longer `pending`, and lamp-cloud tells the app (`face.capture.saved`).
 pub fn attach_pending(eyes: &std::path::Path, name: &str, one_face: bool) {
+    if let Ok(mut since) = PENDING_SINCE.lock() {
+        *since = None;
+    }
     let Some((held_at, captures)) = PENDING.lock().ok().and_then(|mut pending| pending.take())
     else {
         return;
@@ -860,6 +894,9 @@ pub fn attach_pending(eyes: &std::path::Path, name: &str, one_face: bool) {
 
 /// The pending photos let go: no name came, so nothing unnamed is kept.
 pub fn discard_pending(eyes: &std::path::Path) {
+    if let Ok(mut since) = PENDING_SINCE.lock() {
+        *since = None;
+    }
     let Some((held_at, captures)) = PENDING.lock().ok().and_then(|mut pending| pending.take())
     else {
         return;
@@ -1005,6 +1042,11 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                 Action::Remember(captures) if save.pending => {
                     if let Ok(mut pending) = PENDING.lock() {
                         *pending = Some((eyes.to_path_buf(), captures));
+                        // Timed from the phase's start, as the eyes time
+                        // their first capture.
+                        if let Ok(mut since) = PENDING_SINCE.lock() {
+                            *since = Some(began);
+                        }
                     }
                     kept = true;
                     events.push(Event::Remembered(true));
@@ -1265,6 +1307,37 @@ mod tests {
             assert!(flow.step(Event::Fault("camera".into()), 0).is_empty());
         }
         assert!(LINES.contains(&CAMERA_FAULT) && LINES.contains(&AGAIN));
+    }
+
+    /// lamp-0c89, 9 Dec: pending photos no name took were still told as
+    /// pending 20 minutes on. Past [`PENDING_FOR`] they are let go and the
+    /// heartbeat says so (saved false, no longer pending).
+    #[test]
+    fn pending_photos_are_let_go_after_ten_minutes() {
+        let mut beat = Flow::start(1, 0, Box::new(|| "0000000000000001".into()))
+            .0
+            .heartbeat();
+        beat.pending = Some(true);
+        set_heartbeat(beat, false);
+        if let Ok(mut pending) = PENDING.lock() {
+            *pending = Some((
+                std::path::PathBuf::from("/nonexistent/eyes.sock"),
+                Vec::new(),
+            ));
+        }
+        let now = std::time::Instant::now();
+        if let Ok(mut since) = PENDING_SINCE.lock() {
+            *since = Some(now);
+        }
+        expire_pending();
+        assert_eq!(heartbeat_now().and_then(|beat| beat.pending), Some(true));
+        if let Ok(mut since) = PENDING_SINCE.lock() {
+            *since = now.checked_sub(PENDING_FOR);
+        }
+        expire_pending();
+        let beat = heartbeat_now().unwrap();
+        assert_eq!((beat.pending, beat.saved), (Some(false), Some(false)));
+        assert!(PENDING.lock().unwrap().is_none());
     }
 
     #[test]

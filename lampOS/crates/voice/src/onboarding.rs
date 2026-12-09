@@ -6217,6 +6217,16 @@ impl Onboarding {
                 self.app.waiting_from_us = None;
             }
             app_leads::Command::Finish => {
+                // Each finish of the app's is told it (`onboarding.done`),
+                // a redo's too (Mobile, 9 Dec): dated again once its
+                // closing has played, so lamp-cloud sends the new date.
+                if self.desired.done_at_unix_ms.is_some() {
+                    self.desired.done_at_unix_ms = None;
+                    self.desired.done_waits_closing = true;
+                    if self.closing.is_none() {
+                        self.closing = Some(self.preferences_done().to_owned());
+                    }
+                }
                 let left: Vec<Step> = self
                     .definition
                     .order

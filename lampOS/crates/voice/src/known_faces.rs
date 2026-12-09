@@ -846,6 +846,13 @@ pub(crate) fn read_back_name(said: &Said) -> Option<String> {
 /// script without one), not one of the lamp's everyday words. The longest
 /// such run of words; only with the turn in hand a plain yes to it.
 pub(crate) fn read_back_common_name(said: &Said) -> Option<String> {
+    let name = read_back_common_candidate(said)?;
+    yes_to_the_read_back(&name, said).then_some(name)
+}
+
+/// The name [`read_back_common_name`] reads from the last exchange, yes or
+/// not.
+pub(crate) fn read_back_common_candidate(said: &Said) -> Option<String> {
     let (person, lamp) = said.before.last()?;
     let theirs = folded_words(person);
     let tokens: Vec<&str> = lamp
@@ -871,8 +878,7 @@ pub(crate) fn read_back_common_name(said: &Said) -> Option<String> {
         }
         run.clear();
     }
-    let name = best?.join(" ");
-    yes_to_the_read_back(&name, said).then_some(name)
+    Some(best?.join(" "))
 }
 
 /// Whether the turn in hand is a plain yes to `name` said back in the

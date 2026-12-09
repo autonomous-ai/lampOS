@@ -19533,6 +19533,47 @@ fn note_face_kept(shared: &Shared, now: Instant) {
     }
 }
 
+/// With the face photos at setup: a plain yes to the name the lamp said
+/// back ends "who you are" with it (`onboarding::name_confirmed`), the
+/// model's call or not. Each spoken turn while the step is open is judged
+/// and the judgement logged, counts only: the exchanges in the window, the
+/// name read back (its words' count), whether this turn is a plain yes.
+fn photos_name_yes(shared: &Shared, request: u64) {
+    let open = match &shared.setup_open {
+        Some(open) => open(),
+        None => crate::onboarding::file_from_environment()
+            .is_some_and(|file| crate::onboarding::who_you_are_open(&file)),
+    };
+    if !open {
+        return;
+    }
+    let said = said_window(shared);
+    let confirmed = crate::known_faces::face_agreed_name(&said)
+        .or_else(|| crate::known_faces::read_back_name(&said))
+        .or_else(|| crate::known_faces::read_back_common_name(&said));
+    let candidate = crate::known_faces::read_back_common_candidate(&said);
+    eprintln!(
+        "lamp-voice second: request {request}: who you are: {} exchanges before this turn, the name said back {}, this turn a plain yes to it: {}",
+        said.before.len(),
+        candidate
+            .as_deref()
+            .map_or("none".to_owned(), |name| format!(
+                "of {} words",
+                name.split_whitespace().count()
+            )),
+        confirmed.is_some()
+    );
+    let Some(name) = confirmed else {
+        return;
+    };
+    if let Some(file) = crate::onboarding::file_from_environment() {
+        eprintln!(
+            "lamp-voice second: request {request}: their yes to the read-back confirms the name for the face photos"
+        );
+        crate::onboarding::name_confirmed(&file, &name);
+    }
+}
+
 /// The setup face save a plain yes to their face runs when no save was
 /// called for it, so the face no longer waits on the model (#5684, the
 /// Walter trace: the model said "Now I'll take a quick look" with no call,
@@ -19557,6 +19598,14 @@ fn yes_save(
     now: Instant,
 ) -> Option<Result<HeldSave, String>> {
     if !heard {
+        return None;
+    }
+    // With the face photos at setup the yes to the name said back keeps no
+    // face: it confirms the name, whatever `LAMP_FACE_NO_ASK` says
+    // (lamp-0c89, 9 Dec 17:23: on with it, no yes was ever read, and "who
+    // you are" ran 3 min 51 s until the model called setup_step).
+    if crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on() {
+        photos_name_yes(shared, request);
         return None;
     }
     // With `LAMP_FACE_NO_ASK` (the product owner's no-asks rule; the first
