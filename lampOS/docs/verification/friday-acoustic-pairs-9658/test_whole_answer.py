@@ -92,22 +92,56 @@ class WholeAnswerTest(unittest.TestCase):
                 "n\tid\tlamp_minus_mac_ns\tstart_ns\tend_ns\tended\tstate_at_start\n1\t0001\t0\t1796945432764687000\t1796945434305937000\twhole\tresting\n"
             )
 
+            types = {
+                "said": "Speech",
+                "heard": "Speech",
+                "turn": "VoiceTurn",
+                "exchange": "VoiceExchange",
+                "playout": "VoicePlayout",
+                "timing": "VoiceTiming",
+            }
+            boots = {name: f"{i:016x}" for i, name in enumerate(types, 1)}
+
             def records(topic, payloads, restart=False):
-                rows = []
+                full = "voice/" + topic
+                decl = {
+                    "type": "lamp_msgs/" + types[topic],
+                    "kind": "latest" if topic == "timing" else "event",
+                    "version": 1,
+                }
+                if topic in ("timing", "playout"):
+                    period, lifespan = (100, 500) if topic == "timing" else (20, 200)
+                    decl.update(period_ms=period, lifespan_ms=lifespan)
+                rows = [json.dumps(dict(topic=full, declaration=decl))]
                 for i, payload in enumerate(payloads, 1):
                     header = dict(
-                        topic="voice/" + topic,
-                        boot=topic + ("2" if restart and i > 1 else ""),
+                        topic=full,
+                        type=decl["type"],
+                        kind=decl["kind"],
+                        source="voice",
+                        enc="json",
+                        boot="0123456789abcdef" if restart and i > 1 else boots[topic],
                         seq=i,
                         at_us=35735937 + i,
                         at_unix_ms=1796945435735,
                     )
+                    body = dict(request=1, **payload)
+                    if topic in ("timing", "playout"):
+                        body["stamp"] = {
+                            "at_us": 35735936,
+                            "sequence": i,
+                            "clock_id": "fixture-clock",
+                        }
+                    if topic == "timing":
+                        body.update(state="thinking", accepting_input=False)
+                    if topic == "playout":
+                        body["level"] = 0.5
                     rows.append(
                         json.dumps(
                             dict(
                                 header=header,
                                 payload_b64=base64.b64encode(
-                                    json.dumps(dict(request=1, **payload)).encode()
+                                    json.dumps(body).encode()
                                 ).decode(),
                             )
                         )
@@ -120,7 +154,7 @@ class WholeAnswerTest(unittest.TestCase):
                 "playout",
                 [
                     dict(
-                        turn=1, session_id="fixture", start_us=35735937, end_us=36735937
+                        turn=1, session_id="fixture", start_us=35735937, end_us=35885937
                     )
                 ],
             )
@@ -144,7 +178,7 @@ class WholeAnswerTest(unittest.TestCase):
             row = dict(
                 play=1,
                 clip="0001",
-                boot="turn",
+                boot=boots["turn"],
                 verdict_seq=1,
                 request=1,
                 session="fixture",
@@ -163,7 +197,7 @@ class WholeAnswerTest(unittest.TestCase):
 
             result = report()
             self.assertEqual(result["counts"], {"expected": 1})
-            self.assertEqual(result["rows"][0]["boot"], "turn")
+            self.assertEqual(result["rows"][0]["boot"], boots["turn"])
             self.assertEqual(
                 result["room_sha256"],
                 hashlib.sha256(json.dumps(room).encode()).hexdigest(),
@@ -181,6 +215,82 @@ class WholeAnswerTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         report()
                     row[attr] = before
+            # Every supporting topic must come from its declared, typed native publisher.
+            for topic in types:
+                path = bus / f"voice_{topic}.jsonl"
+                original = path.read_bytes()
+                native = [json.loads(x) for x in original.splitlines()]
+
+                def put(data):
+                    path.write_text("".join(json.dumps(rec) + "\n" for rec in data))
+
+                for field, value in (
+                    ("source", "ears"),
+                    ("kind", "unknown"),
+                    ("type", "lamp_msgs/Audio"),
+                    ("enc", "raw"),
+                    ("seq", True),
+                    ("at_us", True),
+                ):
+                    with self.subTest(topic=topic, field=field):
+                        h = dict(native[1]["header"], **{field: value})
+                        put([native[0], dict(native[1], header=h), *native[2:]])
+                        with self.assertRaises(ValueError):
+                            report()
+                for invalid in (
+                    native[1:],
+                    [
+                        dict(
+                            native[0],
+                            declaration=dict(native[0]["declaration"], version=True),
+                        ),
+                        *native[1:],
+                    ],
+                    [*native, native[-1]],
+                ):
+                    put(invalid)
+                    with self.assertRaises(ValueError):
+                        report()
+                payload = json.loads(base64.b64decode(native[1]["payload_b64"]))
+                for raw in (
+                    json.dumps(dict(payload, request=True)),
+                    '{"request":1,"request":1,' + json.dumps(payload)[1:],
+                ):
+                    put(
+                        [
+                            native[0],
+                            dict(
+                                native[1],
+                                payload_b64=base64.b64encode(raw.encode()).decode(),
+                            ),
+                            *native[2:],
+                        ]
+                    )
+                    with self.assertRaises(ValueError):
+                        report()
+                path.write_bytes(original)
+            path = bus / "voice_said.jsonl"
+            original = path.read_bytes()
+            records_inside = [json.loads(x) for x in original.splitlines()]
+            last = records_inside[-1]
+            extra = dict(
+                last,
+                header=dict(
+                    last["header"], seq=3, at_us=65_000_000, at_unix_ms=1796945465735
+                ),
+            )
+            path.write_text(
+                "".join(json.dumps(v) + "\n" for v in [*records_inside, extra])
+            )
+            with self.assertRaises(ValueError):
+                report()
+            path.write_bytes(original)
+            for k in ("play", "request", "verdict_seq", "room_first_answer_us"):
+                old = row[k]
+                row[k] = True
+                with self.assertRaises(ValueError):
+                    report()
+                row[k] = old
             records("said", pieces, restart=True)
             with self.assertRaises(ValueError):
                 report()
@@ -194,6 +304,7 @@ class WholeAnswerTest(unittest.TestCase):
                 )
                 with self.assertRaises(ValueError):
                     report()
+            records("said", pieces)
             row["direct"] = False
             self.assertEqual(report()["rows"], [])
 

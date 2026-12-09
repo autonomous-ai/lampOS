@@ -1,7 +1,9 @@
 """Check complete emitted text locally for strict, room-timed Friday questions."""
 
 import argparse
-from collections import Counter
+import base64
+from bisect import bisect_right
+from collections import Counter, defaultdict
 from datetime import datetime
 import hashlib
 import json
@@ -104,10 +106,218 @@ def check(form, raw, *, start_ms=None, heard_ms=None, zone=None):
     return "unresolved"
 
 
+# Recorder declarations for the six native sources consumed by attribution on 18572.
+# The timing publisher is latest-value, so its sequence can skip without an event loss.
+TOPICS = {
+    "voice/heard": ("lamp_msgs/Speech", "event"),
+    "voice/said": ("lamp_msgs/Speech", "event"),
+    "voice/turn": ("lamp_msgs/VoiceTurn", "event"),
+    "voice/exchange": ("lamp_msgs/VoiceExchange", "event"),
+    "voice/timing": ("lamp_msgs/VoiceTiming", "latest"),
+    "voice/playout": ("lamp_msgs/VoicePlayout", "event"),
+}
+CADENCE = {
+    "voice/timing": {"period_ms": 100, "lifespan_ms": 500},
+    "voice/playout": {"period_ms": 20, "lifespan_ms": 200},
+}
+
+
+def strict_json(raw):
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("duplicate JSON key in source evidence")
+        return obj
+
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def number(value):
+    if type(value) is not int or not 0 <= value < 2**64:
+        raise ValueError("invalid unsigned integer in source evidence")
+    return value
+
+
+def ident(value):
+    if (
+        not isinstance(value, str)
+        or not 0 < len(value.encode()) <= 128
+        or not value.isprintable()
+    ):
+        raise ValueError("invalid session or clock identifier")
+
+
+def check_payload(topic, body):
+    if not isinstance(body, dict):
+        raise ValueError("invalid native message")
+    if topic in ("voice/heard", "voice/said"):
+        if body.get("request") is not None:
+            number(body["request"])
+        if (
+            not isinstance(body.get("text"), str)
+            or type(body.get("finished")) is not bool
+            or (body.get("locale") is not None and not isinstance(body["locale"], str))
+        ):
+            raise ValueError("invalid Speech message")
+        return
+    number(body["request"])
+    if topic == "voice/turn":
+        if body["verdict"] not in ("answered", "held_back"):
+            raise ValueError("invalid turn verdict")
+    elif topic == "voice/exchange":
+        for field in ("words_ms", "cue_ms", "chat_first_ms", "first_answer_audio_ms"):
+            if body.get(field) is not None:
+                number(body[field])
+        calls = body.get("calls", [])
+        if (
+            not isinstance(calls, list)
+            or len(calls) > 16
+            or any(
+                not isinstance(c, dict)
+                or not isinstance(c.get("name"), str)
+                or not re.fullmatch("[a-z0-9_]{1,40}", c["name"])
+                for c in calls
+            )
+        ):
+            raise ValueError("invalid exchange calls")
+        words = [body.get("sent"), body.get("reply")]
+        for call in calls:
+            words.extend((call.get("args"), call.get("result")))
+        for item in words:
+            if item is not None and (
+                not isinstance(item, dict)
+                or not isinstance(item.get("text"), str)
+                or len(item["text"].encode()) > 2048
+                or type(item.get("cut", False)) is not bool
+            ):
+                raise ValueError("invalid exchange word field")
+    else:
+        ident(body["session_id"])
+        number(body["turn"])
+        stamp = body["stamp"]
+        ident(stamp["clock_id"])
+        now = number(stamp["at_us"])
+        number(stamp["sequence"])
+        if topic == "voice/playout":
+            start, end = number(body["start_us"]), number(body["end_us"])
+            if (
+                not 0 < end - start <= 200_000
+                or start > now + 2_000_000
+                or type(body["level"]) not in (int, float)
+                or not 0 <= body["level"] <= 1
+            ):
+                raise ValueError("invalid playout interval")
+        else:
+            event, state = body["event"], body["state"]
+            if (
+                event
+                not in ("state", "scheduled", "finished", "interrupted", "cancelled")
+                or state not in ("resting", "listening", "thinking", "speaking")
+                or type(body.get("accepting_input")) is not bool
+            ):
+                raise ValueError("invalid voice timing event")
+            if event == "scheduled":
+                if (
+                    state != "thinking"
+                    or not now <= number(body["first_audio_us"]) <= now + 2_000_000
+                ):
+                    raise ValueError("invalid scheduled audio timing")
+            elif body.get("first_audio_us") is not None:
+                raise ValueError("audio schedule on a non-scheduled event")
+            if (
+                event == "interrupted"
+                and state != "listening"
+                or event in ("finished", "cancelled")
+                and state not in ("resting", "listening")
+            ):
+                raise ValueError("invalid terminal timing state")
+
+
+def native_groups(folder, plays):
+    starts = [p["start"] for p in plays]
+    groups = [defaultdict(list) for _ in plays]
+    totals = defaultdict(Counter)
+    for topic, (kind_name, kind) in TOPICS.items():
+        path = folder / "bus" / (topic.replace("/", "_") + ".jsonl")
+        if not path.is_file():
+            raise ValueError("missing native voice topic")
+        declaration = {
+            "type": kind_name,
+            "version": 1,
+            "kind": kind,
+            **CADENCE.get(topic, {}),
+        }
+        declared = False
+        previous = None
+        seen = set()
+        with path.open("rb") as stream:
+            for line in stream:
+                record = strict_json(line)
+                if "declaration" in record:
+                    d = record["declaration"]
+                    if (
+                        set(record) != {"topic", "declaration"}
+                        or record["topic"] != topic
+                        or d != declaration
+                        or any(
+                            type(d[k]) is not type(v) for k, v in declaration.items()
+                        )
+                    ):
+                        raise ValueError("unexpected recorder declaration")
+                    declared = True
+                    continue
+                if not declared or set(record) != {"header", "payload_b64"}:
+                    raise ValueError("missing declaration or invalid recorder envelope")
+                h = record["header"]
+                if (
+                    (h["topic"], h["type"], h["kind"], h["source"], h["enc"])
+                    != (topic, kind_name, kind, "voice", "json")
+                    or not isinstance(h["boot"], str)
+                    or not re.fullmatch("[a-f0-9]{16}", h["boot"])
+                ):
+                    raise ValueError("unexpected recorder header")
+                key = h["boot"], number(h["seq"])
+                wall = number(h["at_unix_ms"]) * 1000
+                at = number(h["at_us"])
+                if key[1] == 0 or key in seen:
+                    raise ValueError("duplicate or invalid publisher sequence")
+                seen.add(key)
+                body = strict_json(
+                    base64.b64decode(record["payload_b64"], validate=True)
+                )
+                check_payload(topic, body)
+                i = bisect_right(starts, wall) - 1
+                if previous is not None:
+                    old, boot, seq, old_wall, old_at = previous
+                    if wall < old_wall or (
+                        boot == key[0] and (at < old_at or key[1] <= seq)
+                    ):
+                        raise ValueError("out-of-order native records")
+                    if boot != key[0] or (kind != "latest" and key[1] != seq + 1):
+                        for affected in range(max(0, old), i + 1):
+                            groups[affected]["incomplete"].append(topic)
+                previous = i, *key, wall, at
+                if topic == "voice/timing" and body["event"] == "state":
+                    continue
+                if body.get("request") is not None:
+                    totals[topic][body["request"]] += 1
+                if i < 0 or wall > plays[i]["end"] + 25_000_000:
+                    continue
+                groups[i][topic].append((h, body))
+        if not declared:
+            raise ValueError("missing recorder declaration")
+    return groups, totals
+
+
 def audit(score, kit, raw_room, zone):
-    room = json.loads(raw_room)
+    room = strict_json(raw_room)
     plays, unplayed = score.ledger(kit, "s0")
-    if (room["scorer"], room["segment"], room["played"], room["unplayed"]) != (
+    if (
+        room["scorer"],
+        room["segment"],
+        number(room["played"]),
+        number(room["unplayed"]),
+    ) != (
         "5657c4f81",
         "s0",
         len(plays),
@@ -116,13 +326,14 @@ def audit(score, kit, raw_room, zone):
         raise ValueError("room and play ledger disagree")
     if zone is not None:
         ZoneInfo(zone)
-    groups = {
-        p["n"]: (p, g)
-        for p, g in zip(plays, score.bus_by_play(kit / "s0", plays), strict=True)
-    }
+    native, totals = native_groups(kit / "s0", plays)
+    groups = {p["n"]: (p, g) for p, g in zip(plays, native, strict=True)}
     rows, seen = [], set()
     for row in room["answered"]:
-        key = row["boot"], row["verdict_seq"]
+        key = row["boot"], number(row["verdict_seq"])
+        number(row["request"])
+        if row.get("play") is not None:
+            number(row["play"])
         if key in seen:
             raise ValueError("duplicate acoustic verdict")
         seen.add(key)
@@ -132,6 +343,8 @@ def audit(score, kit, raw_room, zone):
             "complete_question",
         ) or row.get("direct") is not True:
             continue
+        number(row["room_first_answer_us"])
+        ident(row["session"])
         play, group = groups[row["play"]]
         if (
             play["id"],
@@ -159,6 +372,21 @@ def audit(score, kit, raw_room, zone):
         for topic, events in group.items():
             if topic.startswith("voice/") and len({h["boot"] for h, _ in events}) > 1:
                 raise ValueError("publisher restarted within a topic")
+        req = row["request"]
+        for topic in TOPICS:
+            if totals[topic][req] != sum(
+                b.get("request") == req for _, b in group[topic]
+            ):
+                raise ValueError("request evidence spans multiple play windows")
+        playout = group["voice/playout"][0][1]
+        timing_id = playout["stamp"]["clock_id"], playout["session_id"], playout["turn"]
+        for topic in ("voice/timing", "voice/playout"):
+            if any(
+                (b["stamp"]["clock_id"], b["session_id"], b["turn"]) != timing_id
+                for _, b in group[topic]
+                if b["request"] == req
+            ):
+                raise ValueError("mixed timing or playout identity")
         said = [v for _, v in group["voice/said"] if v.get("request") == row["request"]]
         if (
             not said

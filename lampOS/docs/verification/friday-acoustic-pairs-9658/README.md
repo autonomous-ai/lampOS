@@ -42,6 +42,8 @@ python3.12 -I test_whole_answer.py SCORER_DIR
 
 The reader checks the script against the recognized question, the single answered verdict, its playout session and the ordered text pieces ending in exactly one finished reply. A strict acoustic row supplies evidence that the answer began in the room. The content label describes the complete emitted text. The report contains the room file's digest, publisher and numeric verdict identifiers, form codes, labels and counts. The receipt builder checks the digest and publisher before accepting the labels.
 
+The reader validates each of the six native voice declarations, publisher headers, typed request identity and message fields before attribution. It rejects duplicated publisher sequences or JSON keys, incomplete event windows, request evidence outside the play, and disagreement between playout and timing identity. Each topic has its own publisher boot. The latest-value timing heartbeat may skip sequences. Earlier synthetic transcripts that omitted recorder declarations require a native-format fixture for this reader.
+
 Closed forms currently cover local and London time, weekday, ounces in a pound, two plus two, fifteen percent of eighty, Australia's capital, spelling “necessary,” “thank you” in Spanish, and the morning greeting. Time and weekday checks require the same applicable clock minute or date from the start of the played question through first heard answer. Unsupported answers and additional unparsed clauses stay unresolved. Each independently numbered five-question synthetic recording produced three expected answers and two contradictions. Both the single-recording and block reporters retained the same three corroborated pairs.
 
 ### Verify the retained input bank before playing
