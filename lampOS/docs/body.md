@@ -1953,6 +1953,9 @@ it a call changes nothing the body writes (test
   thing seen is not later; only the glance with nobody in view, and the
   two seconds a call adds while the voice rests, are left out. Off, as
   before. Test: `with_the_wordless_bar_only_a_sure_hearing_is_a_call`.
+- With `LAMP_BODY_CALL_NEEDS_LINE=on` (#9784), a hearing is held, not turned
+  to, until the voice opens a line for it within 6500 ms (`name_in::LINE_WITHIN_MS`);
+  no line in that time, no motion. See [switches.md](switches.md).
 
 On lamp-52e6 on 2026-10-14, with calls published by hand and nobody in view
 ([verification](verification/look-at-name-lamp-52e6-20261014/)): standing,
