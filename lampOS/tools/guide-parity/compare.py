@@ -20,6 +20,9 @@ CLOCK = re.compile(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b")  # the time of day a progra
 POSE_KEYS = {"base_yaw", "shoulder", "elbow", "head_roll", "head_pitch", "pitch", "roll", "yaw"}
 
 
+LINK_S = 0.15  # seconds one `lm` command costs more to a real lamp than to a container (runs/link-cost/README.md)
+
+
 def normal(value: Any) -> Any:
     """A recording without what is new on every run: random ids, and keys that only say when."""
     if isinstance(value, dict):
@@ -62,8 +65,13 @@ def _same(a: Any, b: Any, key: str, path: str, found: list[str]) -> None:
         found.append(f"{path}: {a!r} virtual, {b!r} real")
 
 
-def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0) -> list[str]:
-    """``tick``: how often the program looks at the world, so a gap may be one look longer or shorter."""
+def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
+            link: float = 0.0, commands: tuple[int, ...] = ()) -> list[str]:
+    """``tick``: how often the program looks at the world, so a gap may be one look longer or shorter.
+    ``link`` and ``commands``: a program that is a list of `lm` commands pays, for each command, what it costs to
+    reach a real lamp over a network and does not on a container on the same computer: ``commands[i]`` lm commands
+    run in the gap before action ``i``, and the real gap may be longer than the virtual one by ``link`` seconds each
+    (never the other way: a real gap shorter than the virtual one gets no allowance)."""
     found: list[str] = []
     a, b = virtual["actions"], real["actions"]
     names = lambda actions: [f"{x['kind']} {x['name']}" for x in actions]  # noqa: E731
@@ -73,7 +81,10 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0) ->
         _same(x["payload"], y["payload"], "", f"actions[{i}] {x['name']}", found)
         if i:
             gap_a, gap_b = x["t"] - a[i - 1]["t"], y["t"] - b[i - 1]["t"]
-            if abs(gap_a - gap_b) > max(0.5, 0.2 * max(gap_a, gap_b), tick + 0.1 if tick else 0.0):
+            allowed = max(0.5, 0.2 * max(gap_a, gap_b), tick + 0.1 if tick else 0.0)
+            if gap_b > gap_a and i - 1 < len(commands):
+                allowed += link * commands[i - 1]  # the real lamp's longer gap, by what its link costs a command
+            if abs(gap_a - gap_b) > allowed:
                 found.append(f"actions[{i}] {x['name']}: after {gap_a:.1f} s virtual, {gap_b:.1f} s real")
     if virtual["exit"] != real["exit"]:
         found.append(f"exit: {virtual['exit']!r} virtual, {real['exit']!r} real")

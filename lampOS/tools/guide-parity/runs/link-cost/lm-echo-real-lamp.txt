@@ -1,0 +1,10 @@
+real lamp try 1: 298 ms rc=0 bytes=42
+real lamp try 2: 365 ms rc=0 bytes=42
+real lamp try 3: 396 ms rc=0 bytes=42
+real lamp try 4: 369 ms rc=0 bytes=42
+real lamp try 5: 372 ms rc=0 bytes=42
+real lamp try 6: 371 ms rc=0 bytes=42
+real lamp try 7: 377 ms rc=0 bytes=42
+real lamp try 8: 399 ms rc=0 bytes=42
+real lamp try 9: 351 ms rc=0 bytes=42
+real lamp try 10: 366 ms rc=0 bytes=42
