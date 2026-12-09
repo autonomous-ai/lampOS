@@ -2498,6 +2498,9 @@ struct Shared {
     made_names: Option<MadeNames>,
     /// [`Engine::checking_live_facts`] (#7605).
     live_facts: bool,
+    /// `LAMP_LOOK_FIGURES_SEEN=on`
+    /// ([`Engine::asking_figures_off_the_picture`]).
+    look_figures_seen: bool,
     /// With the make's one run path ([`Engine::waiting_on_one_path`],
     /// #7371): how long after its waiting line a make with no answer yet
     /// says [`crate::make_skill_agent::LONG_WAIT_LINE`], once; none is
@@ -6348,6 +6351,7 @@ impl Engine {
                 nudge_claims: false,
                 made_names: None,
                 live_facts: false,
+                look_figures_seen: false,
                 one_path_wait: None,
                 run_on_after: None,
                 no_words_again: false,
@@ -8686,6 +8690,20 @@ impl Engine {
     pub fn checking_live_facts(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.live_facts = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_FIGURES_SEEN=on`
+    /// ([`crate::live_fact::SEEN_ENVIRONMENT`]), with
+    /// [`Self::checking_live_facts`]: in a look turn whose own still is in
+    /// the chat, a held figure that needs no lookup
+    /// ([`crate::live_fact::needs_lookup`]) is asked again once from the
+    /// picture alone ([`crate::live_fact::PICTURE_NOTE`]); nothing in a
+    /// reply's words backs it. Before any turn only.
+    pub fn asking_figures_off_the_picture(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_figures_seen = on;
         }
         self
     }
@@ -22721,6 +22739,15 @@ fn said_quietly(
     Some(said)
 }
 
+/// Whether a turn's figures may be backed by its picture
+/// (`LAMP_LOOK_FIGURES_SEEN`, `on`): only a look's own still (`seeing`, in
+/// the chat as round 1 is asked), never the owner's photo (`attached`),
+/// which goes with their next line whatever that asks (the review's P2 on
+/// #9900).
+fn figures_seen(on: bool, seeing: bool, attached: bool) -> bool {
+    on && seeing && !attached
+}
+
 /// What is said when an answer ends with nothing said because each of its
 /// sentences was an offer left out (`LAMP_KEEP_QUIETLY`, Thirteen's P2 on
 /// #5053): its answer without the offer, or [`crate::keep_quietly::GOT_IT`]
@@ -24345,7 +24372,8 @@ async fn answer(
             request,
             &rounds,
         )
-        .asking_live(asks_live, asks_live_fact);
+        .asking_live(asks_live, asks_live_fact)
+        .seeing(figures_seen(shared.look_figures_seen, seeing, attached));
         let mut live_note: Option<String> = None;
         // Whether a claim with no call (or a step word alone, with the
         // switch) was asked again once already, and whether the next round
@@ -24737,6 +24765,13 @@ async fn answer(
             };
             stream = stage_clocks::Wire::observing(round_wire.as_ref(), stream);
             let mut first = true;
+            // The round asked from the picture alone
+            // (`LAMP_LOOK_FIGURES_SEEN`) has a look's bound to begin in,
+            // timed from its ask: past it the lamp says it can't read it,
+            // never silence after the held figure (the review's P2 on #9900).
+            let mut reading_by = live
+                .reading_now()
+                .then(|| tokio::time::Instant::now() + LOOK_BEGIN_WITHIN);
             let mut split = Sentences::default();
             let mut text = String::new();
             // After a turn's candidates, the round's words wait for its end
@@ -24955,6 +24990,24 @@ async fn answer(
                             return Err(Stop::GaveUp);
                         }
                     }
+                } else if let Some(by) = reading_by.take() {
+                    match tokio::time::timeout_at(by, stream.next()).await {
+                        Ok(next) => next,
+                        Err(_) => {
+                            live.reading_failed(true, false);
+                            crate::turn_ledger::timed_out(
+                                request,
+                                lamp_msgs::doctor::CallKind::Llm,
+                                began.elapsed(),
+                            );
+                            queue
+                                .push(live.bridge(
+                                    shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned(),
+                                ))
+                                .await?;
+                            return Ok(());
+                        }
+                    }
                 } else if first
                     && cue_this_round
                     && let Some(cues) = shared.cues.as_ref()
@@ -25006,6 +25059,7 @@ async fn answer(
                             None => Message::user(crate::speak_up::NO_LOOK_NOTE),
                         };
                         seeing = false;
+                        live.unseen();
                         refused = true;
                         break;
                     }
@@ -25140,6 +25194,24 @@ async fn answer(
                             } else {
                                 say_cannot(shared, request, heard).await?;
                             }
+                        }
+                        // The round asked from the picture alone failed
+                        // (`LAMP_LOOK_FIGURES_SEEN`): before it said
+                        // anything, the lamp says it can't read it, never
+                        // silence; after, what it said is its reading, said
+                        // whole, with no can't-read line after it (the
+                        // review's P3 on #9900).
+                        if live.reading_now() {
+                            let said_any = queue.pieces > pieces_before;
+                            live.reading_failed(false, said_any);
+                            if !said_any {
+                                queue
+                                    .push(live.bridge(
+                                        shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned(),
+                                    ))
+                                    .await?;
+                            }
+                            return Ok(());
                         }
                         return Err(Stop::Failed(fault(&error)));
                     }
@@ -26826,6 +26898,13 @@ async fn answer(
                 if let Some(first) = look_first.as_ref().filter(|first| first.said()) {
                     look_first_line(request, round, first.held(), "its take_a_look call looks");
                 }
+                // The round asked from the picture alone looked instead
+                // ("Let me look." and its call): its end journalled here too
+                // (`LAMP_LOOK_FIGURES_SEEN`, the integration review's P3 on
+                // #9900).
+                if live.reading_now() {
+                    live.reading_called(calls.len());
+                }
                 return Ok(());
             }
             if let Some(rest) = split.finish()
@@ -26866,6 +26945,11 @@ async fn answer(
             // lamp's words (`LAMP_LIVE_FACT_CHECKED`).
             if let Some((lookup, held)) = live.take() {
                 text.clear();
+                // The round asked from the picture alone held a figure that
+                // needs a lookup: its end journalled before the lookup's way.
+                if live.reading_now() {
+                    live.reading_held(held);
+                }
                 let looking_now = calls
                     .iter()
                     .any(|call| crate::live_fact::is_lookup(&call.name));
@@ -26875,6 +26959,17 @@ async fn answer(
                     eprintln!(
                         "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a live figure before its lookup ran: not said, no note (LAMP_LIVE_FACT_CHECKED)"
                     );
+                } else if calls.is_empty() && round < MAX_ROUNDS && live.picture_only_due() {
+                    // A look turn's own still is in the chat and no held
+                    // figure needs a lookup (`LAMP_LOOK_FIGURES_SEEN`): asked
+                    // once more to read only what the picture shows, never
+                    // to look it up.
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: {held} sentence(s) gave a figure no lookup backs in a look: not said, asked again to read only what the picture shows (LAMP_LOOK_FIGURES_SEEN)"
+                    );
+                    live.asking_picture_only();
+                    messages.push(Message::system(live.picture_note()));
+                    continue;
                 } else {
                     // The lookup the note names, if declared: the weather's
                     // for the weather, else the search's.
@@ -27034,6 +27129,21 @@ async fn answer(
                 }
                 return Ok(());
             }
+            if !calls.is_empty() && live.reading_now() {
+                live.reading_called(calls.len());
+            }
+            // The round asked from the picture alone said nothing
+            // (`LAMP_LOOK_FIGURES_SEEN`): the lamp says it can't read it,
+            // never silence.
+            if calls.is_empty()
+                && live.reading_now()
+                && live.reading_ended(queue.pieces > pieces_before)
+            {
+                queue
+                    .push(live.bridge(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned()))
+                    .await?;
+                return Ok(());
+            }
             if calls.is_empty() {
                 if let Some(instead) =
                     instead_of_silence(shared, &mut quiet, queue.started, request)
@@ -27084,6 +27194,7 @@ async fn answer(
             }
             if std::mem::take(&mut seeing) {
                 messages[asked_at] = words.clone();
+                live.unseen();
             }
             // Words said before the calls, for the next round's note
             // (`LAMP_SECOND_SAID_ONCE`): never a call written as words, which
@@ -28176,6 +28287,7 @@ async fn answer(
                     );
                     asked_at = messages.len() - 1;
                     seeing = false;
+                    live.unseen();
                     prepared = None;
                     short_line = None;
                     answered_at_once = false;
