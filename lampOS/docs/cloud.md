@@ -3212,7 +3212,18 @@ voice's (the walk itself); off, nothing changes. Walk v1 only. The app's
 asks go to the voice on its own socket beside the say service's
 (`/run/lampos-say/face.sock`, `face_capture::ask_voice`, taken from
 lamp-cloud's process alone), as `{"walk": {"start"|"go"|"finish": <data>}}`,
-and the voice answers from the walk's own state.
+and the voice answers from the walk's own state, from the voice's start
+on (read from the walk's file before its runner first ticks: it waits while
+the privacy slide is closed).
+
+**The order** with `LAMP_FACE_ANGLES` on (walk v1) is five steps, these ids
+exactly: `where_you_sit`, `who_you_are` (the name only: asked, read back,
+one yes), `face_photos` (the four angles, `face.capture.*` inside it, kept
+under the name `who_you_are` confirmed, in place of any face kept before
+for that name or face), `touch`, `how_you_sound`. The app shows
+`face_photos` as a step of its own with its own check mark; `go
+face_photos` runs (or runs again) just the photos. Without the photos
+switch, the four steps as before. There is no face question anywhere.
 
 - **`onboarding.start`** `{}` or `{"over": true}`: the app takes the lead.
   A walk under way keeps its id; one not begun is given a new one; a walk
