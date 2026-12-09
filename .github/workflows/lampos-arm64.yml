@@ -135,12 +135,15 @@ jobs:
           ready = threading.Event()
           receipt_lock = threading.Lock()
           processes = []
+          process_by_name = {}
           def execute(name):
               start = time.monotonic()
               passes = 0
+              co_load_active = []
               process = subprocess.Popen(commands[name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, bufsize=1, start_new_session=True)
               processes.append(process)
+              process_by_name[name] = process
               with (OUT / f'{name}.log').open('w') as log, (OUT / f'{name}-timeline.jsonl').open('w') as timeline:
                   for line in process.stdout:
                       now = time.monotonic()
@@ -150,10 +153,11 @@ jobs:
                           ready.set()
                       if name == 'fixture' and re.search(r'\bPASS\s', line) and line.rstrip().endswith(TEST):
                           passes += 1
+                          co_load_active.append(process_by_name["shard3"].poll() is None)
                           if passes % 25 == 0:
                               print(f'fixture: {passes}/200 consecutive passes', flush=True)
               code = process.wait()
-              result = {'start': start, 'end': time.monotonic(), 'exit_code': code, 'fixture_passes': passes}
+              result = {'start': start, 'end': time.monotonic(), 'exit_code': code, 'fixture_passes': passes, 'co_load_active_at_pass': co_load_active}
               with receipt_lock:
                   receipt['results'][name] = result
                   (OUT / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
@@ -162,14 +166,16 @@ jobs:
           try:
               load_future = pool.submit(execute, 'shard3')
               assert ready.wait(120), 'shard workload did not begin within 120 seconds'
-              assert not load_future.done(), 'shard finished before stress began'
+              assert not load_future.done() and process_by_name['shard3'].poll() is None, 'shard finished before stress began'
               stress_future = pool.submit(execute, 'fixture')
               stress = stress_future.result(timeout=1800)
               load = load_future.result(timeout=1800)
               overlap = load['start'] <= stress['start'] and load['end'] >= stress['end']
               receipt['full_overlap'] = overlap
               receipt['qualified'] = (stress['exit_code'] == 0 and stress['fixture_passes'] == 200
-                                      and load['exit_code'] == 0 and overlap)
+                                      and load['exit_code'] == 0 and overlap
+                                      and len(stress['co_load_active_at_pass']) == 200
+                                      and all(stress['co_load_active_at_pass']))
               print(json.dumps(receipt, indent=2), flush=True)
               assert receipt['qualified'], 'qualification failed; retain both first-attempt logs'
           finally:
