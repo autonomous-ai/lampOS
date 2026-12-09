@@ -549,9 +549,14 @@ previously let the later-arriving older build 18736 cancel the waiting tip
 18737 while 18735 was publishing.
 
 [GitHub processes this queue by arrival at the concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
-not commit order. The publisher's existing signed-sequence check still
-refuses an older build that runs after a newer one; it cannot move the
-channel backward. That stale job remains a failure, not a successful publish.
+not commit order. After validating the candidate and verifying the signed
+channel head, the publisher finishes a strictly older candidate with a
+successful no-op (#9946). Its JSON says `"skipped": "superseded"`, names the
+candidate and channel sequences, and has no `published` field. No remote
+release, asset or channel is changed; the job succeeds without claiming a
+publication. This does not erase failures from earlier runs. A repeated
+sequence still needs the existing exact-build resume proof; conflicting
+sequences, invalid artifacts or signatures, and API errors still fail.
 Signing, release verification and the shared writer remain unchanged.
 
 This is a bounded queue, not a guarantee against every missing release:
@@ -785,7 +790,9 @@ that build could never be promoted. Now:
   tool reads the run's success from that attempt. A stage left by a failed
   switch is used again only if it holds these bytes. If the channel's head
   is already this build's envelope, the job finishes without touching it.
-  A newer head refuses as stale, as before.
+  A verified newer head finishes as superseded without writing remotely or
+  updating the old release's attempt notes; it does not make an earlier failed
+  release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
 `manifest::UPDATER` is 14 (2 reads models, 3 settings, 4 image, 5 reset plans,

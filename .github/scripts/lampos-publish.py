@@ -646,6 +646,10 @@ class Publisher:
             require(isinstance(repo, dict) and repo.get("full_name") == REPO and repo.get("private") is False, "wrong or inaccessible public repository")
             tag = f"{HEAD}-{self.sequence}"
             previous = self.head()
+            if previous and self.sequence < previous["sequence"]:
+                # Builds finish out of order. The verified newer head already
+                # supersedes this candidate; no remote write is needed (#9946).
+                return {"skipped": "superseded", "commit": self.sha, "sequence": self.sequence, "channel_sequence": previous["sequence"], "run_id": self.env["GITHUB_RUN_ID"], "attempt": self.env["GITHUB_RUN_ATTEMPT"]}
             if previous and previous["sequence"] == self.sequence and tag in self.releases():
                 # An earlier attempt switched the channel, then failed after:
                 # finished once the head is this build's envelope, byte for byte,
