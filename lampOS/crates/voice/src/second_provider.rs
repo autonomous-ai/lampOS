@@ -1260,6 +1260,33 @@ pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<
     may_decline && value == Some("on")
 }
 
+/// `on` exactly, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697 goal 2, the Team Lead at
+/// 02:41 on 10 Dec): a held line that answers, in its place, the words of a
+/// line that switch lets the model decline, cut short by it (#1712's
+/// carry), may be declined as that line could be
+/// ([`Engine::carrying_declines`], `worker::Heeding::carrying_a_decline`).
+/// Its own switch, so a night may run `LAMP_GOING_ON_MAY_DECLINE` with or
+/// without it. Not in the product unit.
+pub const GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CARRY_MAY_DECLINE";
+
+/// Whether [`GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT`] is on in this process,
+/// with [`going_on_may_decline_on`]: without it, it is nothing.
+pub fn going_on_carry_may_decline_on() -> bool {
+    going_on_carry_may_decline_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_carry_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
+/// state and the switch's value: `on` exactly, and only with it.
+pub(crate) fn going_on_carry_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
+    may_decline && value == Some("on")
+}
+
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -1802,6 +1829,8 @@ fn answer_told_later(shared: &Shared, request: u64) -> bool {
 /// Tells `Answered` for a request whose verdict waited
 /// ([`answer_told_later`]), once; nothing for any other.
 fn told_answered_later(shared: &Shared, request: u64) {
+    // A carried answer's words said: its cut request is answered.
+    told_for_the_carry(shared, request, lamp_msgs::TurnVerdict::Answered);
     if waited_for_its_round(shared, request)
         && let Some(told) = shared.verdicts.as_ref()
     {
@@ -1828,6 +1857,93 @@ fn waited_for_its_round(shared: &Shared, request: u64) -> bool {
         .answer_later
         .lock()
         .is_ok_and(|mut later| later.remove(&request))
+}
+
+/// With [`Engine::carrying_declines`]: `request`, cut short with none of its
+/// answer said, its verdict still waiting ([`answer_told_later`]), waits on
+/// its words' carry instead of its own end. Any older wait is told
+/// `Answered` first, as without the switch. Whether it waits.
+fn wait_on_the_carry(shared: &Shared, request: u64) -> bool {
+    if shared.carries_declines.is_none() {
+        return false;
+    }
+    tell_carry_waits(shared, None);
+    let waits = waited_for_its_round(shared, request);
+    if waits && let Ok(mut wait) = shared.carry_wait.lock() {
+        *wait = Some(request);
+    }
+    waits
+}
+
+/// A cut request waiting on its carry, and a carried answer's cut request
+/// not yet told, but `keep`'s: told `Answered`, their one verdict, as
+/// without the switch (the carry let go, answered as a line of its own, or
+/// replaced by a newer cut).
+fn tell_carry_waits(shared: &Shared, keep: Option<u64>) {
+    let waiting = shared
+        .carry_wait
+        .lock()
+        .ok()
+        .and_then(|mut wait| wait.take_if(|of| Some(*of) != keep));
+    let carried = shared
+        .carried_verdict
+        .lock()
+        .ok()
+        .and_then(|mut carried| carried.take_if(|(_, of)| Some(*of) != keep))
+        .map(|(_, of)| of);
+    if let Some(told) = shared.verdicts.as_ref() {
+        for of in waiting.into_iter().chain(carried) {
+            told(of, lamp_msgs::TurnVerdict::Answered);
+        }
+    }
+}
+
+/// With [`Engine::carrying_declines`]: `request`, held, answers `cut`'s words
+/// in its place. When `cut` waits on its carry and the worker says `request`
+/// may be declined as `cut` could be, `cut`'s verdict is told by
+/// `request`'s answer ([`told_for_the_carry`]); otherwise it is told
+/// `Answered` now, as without the switch. Whether `request` may be declined
+/// as `cut` could be: then it is told the worker's note for it.
+fn carry_the_wait(shared: &Shared, cut: u64, request: u64) -> bool {
+    let waiting = shared
+        .carry_wait
+        .lock()
+        .is_ok_and(|wait| *wait == Some(cut));
+    let carries = waiting
+        && shared
+            .carries_declines
+            .as_ref()
+            .is_some_and(|carries| carries(cut, request));
+    if carries {
+        if let Ok(mut wait) = shared.carry_wait.lock() {
+            wait.take();
+        }
+        if let Ok(mut carried) = shared.carried_verdict.lock() {
+            *carried = Some((request, cut));
+        }
+        eprintln!(
+            "lamp-voice second: request {request}: answers request {cut}'s cut words in its place and may be declined as it could be; request {cut}'s verdict waits on this answer (LAMP_GOING_ON_CARRY_MAY_DECLINE)"
+        );
+    } else {
+        tell_carry_waits(shared, None);
+    }
+    carries
+}
+
+/// The cut request whose verdict `request`'s answer tells
+/// ([`carry_the_wait`]), told `verdict` now, once.
+fn told_for_the_carry(shared: &Shared, request: u64, verdict: lamp_msgs::TurnVerdict) {
+    let cut = shared
+        .carried_verdict
+        .lock()
+        .ok()
+        .and_then(|mut carried| carried.take_if(|(by, _)| *by == request))
+        .map(|(_, cut)| cut);
+    if let Some(cut) = cut
+        && let Some(told) = shared.verdicts.as_ref()
+    {
+        told(cut, verdict);
+    }
 }
 
 /// Where the worker reads whether a skill's answer with `"look": true`
@@ -2788,6 +2904,16 @@ struct Shared {
     /// Of those, the ones told `Answered` as their words were said
     /// ([`told_answered_later`]), until their turn ends.
     answer_told: Mutex<std::collections::HashSet<u64>>,
+    /// Whether a held request answering a cut request's words in its place
+    /// may be declined as that one could be ([`Engine::carrying_declines`]).
+    carries_declines: Option<CarryDecline>,
+    /// With it, the cut request whose verdict waited and now waits on its
+    /// words' carry ([`wait_on_the_carry`]).
+    carry_wait: Mutex<Option<u64>>,
+    /// With it, the request answering a cut request's words in its place,
+    /// and that cut request, whose one verdict that answer tells
+    /// ([`told_for_the_carry`]).
+    carried_verdict: Mutex<Option<(u64, u64)>>,
     /// The Policy's decision for a line that waits for it
     /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
     policy_now: Option<PolicyNow>,
@@ -5727,6 +5853,11 @@ struct Turn {
 /// Whether a request was judged in a busy room (`worker::Heeding`).
 pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
+/// `LAMP_GOING_ON_MAY_DECLINE`: whether a held request (the second) that
+/// answers a request's cut words in its place (the first) may be declined
+/// as the first could be ([`Engine::carrying_declines`]).
+pub type CarryDecline = Arc<dyn Fn(u64, u64) -> bool + Send + Sync>;
+
 /// What the rule says of a line that waits for the Policy's decision
 /// (`LAMP_GOING_ON_ASKS`, #1522): in a busy room, a line it would let out
 /// only as a conversation going on. The turn then asks
@@ -6230,6 +6361,9 @@ impl Engine {
                 said_to_it: None,
                 answer_later: Mutex::new(std::collections::HashSet::new()),
                 answer_told: Mutex::new(std::collections::HashSet::new()),
+                carries_declines: None,
+                carry_wait: Mutex::new(None),
+                carried_verdict: Mutex::new(None),
                 policy_now: None,
                 call_note: None,
                 name_sounded: None,
@@ -7392,6 +7526,21 @@ impl Engine {
     pub fn never_declining(mut self, said: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.said_to_it = Some(said);
+        }
+        self
+    }
+
+    /// `LAMP_GOING_ON_MAY_DECLINE=on` (#9697 goal 2): a held request that
+    /// answers, in its place, the words of a request it cut short (#1712)
+    /// may be declined as that request could be, when `carries` says so.
+    /// The cut request's verdict, if it waited for its first round
+    /// ([`answer_told_later`]), waits on the carry instead: `Answered` when
+    /// the carried answer's first words are said or it ends any other way,
+    /// `HeldBack` alone when it is declined with no tool run. Without it,
+    /// as before. Before any turn only.
+    pub fn carrying_declines(mut self, carries: CarryDecline) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.carries_declines = Some(carries);
         }
         self
     }
@@ -10813,6 +10962,9 @@ impl Engine {
             "lamp-voice second: request {}: ended before its answer: a newer line began; its words wait for that line's verdict",
             carried.request
         );
+        // `LAMP_GOING_ON_MAY_DECLINE`: its verdict, if it waited, waits on
+        // its words' carry, not on its own end.
+        wait_on_the_carry(&self.shared, carried.request);
         // Cut in its pause's grace, its answer still kept back
         // (`LAMP_ENDPOINT_PAUSE_JOIN`): never lost to another person's line.
         let in_the_grace = self.shared.pause_join
@@ -13818,6 +13970,9 @@ async fn spoken(
             }
             let_out
         });
+        // `LAMP_GOING_ON_MAY_DECLINE`: a cut request whose words are not
+        // carried on is answered, as without the switch.
+        tell_carry_waits(&shared, carried.as_ref().map(|carried| carried.request));
         if let Some(carried) = carried {
             // In flight before any wait, so a line begun meanwhile carries
             // them (the Reviewer on #2657; reviewer-three's P3 on the chain).
@@ -13910,6 +14065,7 @@ async fn spoken(
                 "lamp-voice second: request {request} is held, so request {}'s words, cut short by it, are answered in its place",
                 carried.request
             );
+            let carries_decline = carry_the_wait(&shared, carried.request, request);
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
             crate::seen_yes::answered_in_place(carried.request, request);
@@ -13960,9 +14116,22 @@ async fn spoken(
             } else {
                 Vec::new()
             };
+            // `LAMP_GOING_ON_CARRY_MAY_DECLINE`: the carry may be declined as
+            // the cut line could be, so it is told the worker's note for it
+            // (the cut line's), and its round 1 waits as that line's would.
+            let carried_note = carries_decline
+                .then(|| {
+                    shared
+                        .conversation_alone
+                        .as_ref()
+                        .and_then(|note| note(request))
+                        .map(str::to_owned)
+                })
+                .flatten();
             let notes = earlier
                 .into_iter()
                 .chain(notes)
+                .chain(carried_note)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
             tokio::join!(
@@ -27957,6 +28126,18 @@ async fn answer(
         told_answered_later(shared, request);
         answered_after_waiting(shared, request);
     }
+    // A cut request older than this one still waiting on a carry that never
+    // came: answered, as without the switch.
+    let stale = shared
+        .carry_wait
+        .lock()
+        .ok()
+        .and_then(|mut wait| wait.take_if(|of| *of < request));
+    if let Some(of) = stale
+        && let Some(told) = shared.verdicts.as_ref()
+    {
+        told(of, lamp_msgs::TurnVerdict::Answered);
+    }
     let last = match ended {
         Ok(_) => {
             // Answered to its end: not left on a holding line
@@ -27995,6 +28176,17 @@ async fn answer(
             // admission without the switch.
             let waited = waited_for_its_round(shared, request);
             let answered = answered_after_waiting(shared, request);
+            // A carried answer declined with no tool run: the cut request it
+            // answered is held back, its one verdict (#9697 goal 2).
+            told_for_the_carry(
+                shared,
+                request,
+                if ran.load(Ordering::Relaxed) {
+                    lamp_msgs::TurnVerdict::Answered
+                } else {
+                    lamp_msgs::TurnVerdict::HeldBack
+                },
+            );
             // Its words said and told `Answered`: that stays its one verdict.
             if let Some(told) = shared.verdicts.as_ref().filter(|_| !answered) {
                 if !ran.load(Ordering::Relaxed) {
