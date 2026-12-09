@@ -91,6 +91,36 @@ pub struct Look {
     pub taking: bool,
     /// Frames and lines dropped so far in this recording.
     pub dropped: u64,
+    /// When the look was judged and said on the bus, on the same clock as
+    /// `at_us`: the replay judges at this time when it is there (#9639's
+    /// review). Absent in recordings made before it, and without the bus.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub judged_us: Option<u64>,
+    /// Whether the lamp's head was moving at this frame, as the speaking
+    /// read took it (`speaking::Mouths::set_head_moved`): `null` unknown.
+    /// Absent without LAMP_EYES_SPEAKING_STEADY.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<HeadMoved>,
+    /// Each face as the bus said it: its passing id, speaking and facing,
+    /// so a replay can be checked against what the lamp decided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<Published>,
+}
+
+/// The head's motion at a look's frame, as the speaking read took it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HeadMoved {
+    pub moved: Option<bool>,
+    pub age_ms: u64,
+}
+
+/// One face as `humans/faces/tracked` said it: nothing of who it is.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Published {
+    pub id: String,
+    pub speaking: Option<lamp_msgs::SpeakingState>,
+    pub speaking_score: Option<f32>,
+    pub facing: Option<bool>,
 }
 
 impl Look {
@@ -110,6 +140,28 @@ impl Look {
             })
             .collect();
         self.near = near;
+    }
+
+    /// What the bus said of this look, at `judged_us`, and the head's motion
+    /// the speaking read took at its frame.
+    pub fn published(
+        &mut self,
+        judged_us: u64,
+        faces: &lamp_msgs::Faces,
+        head: Option<(Option<bool>, u64)>,
+    ) {
+        self.judged_us = Some(judged_us);
+        self.head = head.map(|(moved, age_ms)| HeadMoved { moved, age_ms });
+        self.published = faces
+            .faces
+            .iter()
+            .map(|face| Published {
+                id: face.id.clone(),
+                speaking: face.speaking.map(|speaking| speaking.state),
+                speaking_score: face.speaking.map(|speaking| speaking.score),
+                facing: face.facing,
+            })
+            .collect();
     }
 
     /// A recognition check: the print's likeness to each person, when read.
@@ -255,6 +307,9 @@ impl Recorder {
             known: None,
             taking: false,
             dropped: self.dropped,
+            judged_us: None,
+            head: None,
+            published: Vec::new(),
         })
     }
 
@@ -408,6 +463,50 @@ mod tests {
         assert_eq!(line["path"], "found");
         assert_eq!(line["known"], "Ann");
         assert_eq!(line["dropped"], 0);
+        // Without the bus nothing of it is written: the old format.
+        assert!(line.get("judged_us").is_none());
+        assert!(line.get("head").is_none());
+        assert!(line.get("published").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_look_keeps_what_the_bus_said_of_it() {
+        let dir = private_dir("published");
+        let folder = {
+            let mut recorder = Recorder::open(&dir).unwrap();
+            let mut look = recorder.begin(1_000, 1_700_000_000_000, b"jpeg").unwrap();
+            let said = lamp_msgs::Faces {
+                faces: vec![lamp_msgs::Face {
+                    id: "f7".into(),
+                    xmin: 0.1,
+                    ymin: 0.1,
+                    xmax: 0.3,
+                    ymax: 0.4,
+                    confidence: 0.9,
+                    yaw: Some(0.2),
+                    facing: Some(true),
+                    pitch: None,
+                    looking: None,
+                    speaking: Some(lamp_msgs::Speaking {
+                        state: lamp_msgs::SpeakingState::Yes,
+                        score: 0.8,
+                        from: None,
+                    }),
+                    follows: None,
+                }],
+            };
+            look.published(1_090, &said, Some((Some(false), 40)));
+            recorder.finish(look);
+            recorder.folder().to_path_buf()
+        };
+        let line = &lines(&folder)[0];
+        assert_eq!(line["judged_us"], 1_090);
+        assert_eq!(line["head"]["moved"], false);
+        assert_eq!(line["head"]["age_ms"], 40);
+        assert_eq!(line["published"][0]["id"], "f7");
+        assert_eq!(line["published"][0]["speaking"], "yes");
+        assert_eq!(line["published"][0]["facing"], true);
         let _ = fs::remove_dir_all(&dir);
     }
 

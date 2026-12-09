@@ -8,6 +8,7 @@
 //! bands of same-person and different-person likeness.
 
 pub mod agree;
+pub mod attention;
 pub mod bands;
 pub mod input;
 pub mod labels;

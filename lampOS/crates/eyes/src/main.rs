@@ -3370,7 +3370,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             if let Some((moved, age_ms)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                             }
-                            bus.saw(&faces, &opens, picture.filled, now);
+                            let said = bus.saw(&faces, &opens, picture.filled, now);
+                            // With --record on: what the bus said of this
+                            // look, beside its frame, so a replay can be
+                            // checked against the lamp (#9639's review).
+                            if let Some(record) = look_record.as_mut() {
+                                record.published(now, &said, head_at_frame);
+                            }
                             // An unprinted check holds the known one only
                             // while their passing id stays in every look,
                             // but for a short run of looks with no face

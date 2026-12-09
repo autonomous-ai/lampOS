@@ -152,6 +152,9 @@ pub enum Script {
         minutes: u32,
         photo_minutes: Option<u32>,
     },
+    /// The attention set (scholes-P3): one enrolled person, a colleague
+    /// helping, about 30 minutes ([`attention_steps`]).
+    Attention,
 }
 
 /// How long an empty desk is watched unless `--minutes` says otherwise.
@@ -168,7 +171,10 @@ impl Script {
                 minutes: EMPTY_MINUTES,
                 photo_minutes: None,
             }),
-            _ => Err(format!("--script is guided, solo or empty, not {text}")),
+            "attention" => Ok(Self::Attention),
+            _ => Err(format!(
+                "--script is guided, solo, empty or attention, not {text}"
+            )),
         }
     }
 
@@ -180,6 +186,7 @@ impl Script {
                 minutes,
                 photo_minutes,
             } => empty_steps(minutes, photo_minutes),
+            Self::Attention => attention_steps(),
         }
     }
 
@@ -195,6 +202,7 @@ impl Script {
                 " --script empty --minutes {minutes}{}",
                 photo_minutes.map_or_else(String::new, |photo| format!(" --photo-minutes {photo}"))
             ),
+            Self::Attention => " --script attention".to_owned(),
         }
     }
 }
@@ -514,6 +522,179 @@ pub const PHOTO_DESK: &str = "photo_desk";
 /// view, and past the 30 s the eyes hold a name with nobody near.
 pub const LEAVE_S: u32 = 60;
 
+/// The attention set (scholes-P3): who is present, facing the lamp and
+/// speaking. One enrolled person sits; a colleague helps in the steps tagged
+/// `two`. The tags label each step for scoring:
+/// - facing: `facing`, `turned`, `head_down`;
+/// - the sitter's mouth: `speaks` or `silent`, with `chewing` and
+///   `expressive` for the silent faces that move;
+/// - whom the lines are for: `to_lamp`, `to_other`, and `other_speaks` when
+///   someone else talks;
+/// - `two`: a second face in view.
+///
+/// The lines heard are taken from the voice's journal afterwards, on the
+/// same clock; nothing of sound is kept by the eyes.
+pub fn attention_steps() -> Vec<Step> {
+    vec![
+        step(
+            "arrive",
+            "Sit down at the lamp, then press Enter.",
+            &[],
+            Do::Arrive,
+        ),
+        step(
+            "silent_look",
+            "Look at the lamp, silent, until the beep (not at this screen).",
+            &["facing", "silent"],
+            Do::Timed(30),
+        ),
+        step(
+            "ask_short",
+            "Facing the lamp, ask it short questions (\"Hey Lamp, what time is it?\"), waiting for each answer, until the beep. Keep your eyes on the lamp and your hands away from your mouth.",
+            &["facing", "speaks", "to_lamp"],
+            Do::Timed(120),
+        ),
+        step(
+            "ask_long",
+            "Facing the lamp, ask it longer questions (6 to 10 s each), waiting for each answer, until the beep. Keep your eyes on the lamp and your hands away from your mouth.",
+            &["facing", "speaks", "to_lamp"],
+            Do::Timed(120),
+        ),
+        step(
+            "ask_monitor",
+            "Keep looking at your screen and ask the lamp short questions without turning to it, waiting for each answer.",
+            &["turned", "speaks", "to_lamp"],
+            Do::Timed(120),
+        ),
+        step(
+            "silent_monitor",
+            "Work at your screen, silent.",
+            &["turned", "silent"],
+            Do::Timed(60),
+        ),
+        step(
+            "chew",
+            "Facing the lamp, silent: chew (gum or a snack) until the beep.",
+            &["facing", "silent", "chewing"],
+            Do::Timed(45),
+        ),
+        step(
+            "expressive",
+            "Facing the lamp, silent: smile, nod, laugh without words, as if listening to someone, until the beep.",
+            &["facing", "silent", "expressive"],
+            Do::Timed(45),
+        ),
+        step(
+            "head_down",
+            "Head down: read your phone, silent.",
+            &["head_down", "silent"],
+            Do::Timed(30),
+        ),
+        step(
+            "colleague_in",
+            "Your colleague sits beside you, in view; then press Enter.",
+            &["two"],
+            Do::Confirm,
+        ),
+        step(
+            "each_other",
+            "Talk with each other, not to the lamp (no \"Hey Lamp\"), until the beep.",
+            &["speaks", "to_other", "other_speaks", "two"],
+            Do::Timed(90),
+        ),
+        step(
+            "colleague_behind",
+            "Your colleague stands behind you and talks (to you, or on their phone); you stay silent, looking at your screen.",
+            &["turned", "silent", "other_speaks", "two"],
+            Do::Timed(60),
+        ),
+        step(
+            "colleague_asks",
+            "Your colleague asks the lamp short questions (\"Hey Lamp, ...\"); you stay silent, facing the lamp until the beep.",
+            &["facing", "silent", "other_speaks", "to_lamp", "two"],
+            Do::Timed(90),
+        ),
+        step(
+            "colleague_out",
+            "Your colleague leaves the lamp's view; then press Enter.",
+            &[],
+            Do::Confirm,
+        ),
+        step(
+            "phone",
+            "Make a phone call with the phone at your ear (not on speaker), looking at your screen; talk normally.",
+            &["turned", "speaks", "to_other"],
+            Do::Timed(60),
+        ),
+        step(
+            "turn_away",
+            "Turn to the side, away from the lamp and your screen (a window, the door), silent.",
+            &["turned", "silent"],
+            Do::Timed(30),
+        ),
+        step(
+            "lean",
+            "Lean back as far as is comfortable, then lean in close, silent.",
+            &["facing", "silent"],
+            Do::Timed(40),
+        ),
+        step(
+            "leave_short",
+            "Press Enter, then walk out of the lamp's view.",
+            &[],
+            Do::GoNow(4),
+        ),
+        step(
+            "away_short",
+            "Stay out of view about 30 s (it beeps when it is time).",
+            &[],
+            Do::Timed(30),
+        ),
+        step(
+            "back_short",
+            "Come back, sit down, press Enter.",
+            &[],
+            Do::Arrive,
+        ),
+        step(
+            "look_back",
+            "Look at the lamp, silent, until the beep (not at this screen).",
+            &["facing", "silent"],
+            Do::Timed(15),
+        ),
+        step(
+            "leave_minute",
+            "Press Enter, then walk out of view.",
+            &[],
+            Do::GoNow(4),
+        ),
+        step(
+            "away_minute",
+            "Stay out of view about a minute (it beeps when it is time).",
+            &[],
+            Do::Timed(60),
+        ),
+        step(
+            "back_minute",
+            "Come back, sit down, press Enter.",
+            &[],
+            Do::Arrive,
+        ),
+        step(
+            "work",
+            "Work as you normally do for 3 minutes, silent: type, read, look around.",
+            &["work", "silent"],
+            Do::Timed(180),
+        ),
+        step(
+            "go",
+            "Press Enter, then leave the lamp's view.",
+            &[],
+            Do::GoNow(4),
+        ),
+    ]
+}
+
 /// Nobody at the desk (`docs/vision-eval.md`, "Nobody at the lamp"): with
 /// `photo_minutes`, a printed generated face first stands alone on the desk
 /// for that long; then, after a minute to leave, `minutes` with the desk
@@ -724,6 +905,50 @@ mod tests {
         assert!(!resume(&steps, after_leave).unwrap().1);
         assert_eq!(Script::parse("solo"), Ok(Script::Solo));
         assert!(Script::parse("alone").is_err());
+    }
+
+    #[test]
+    fn the_attention_script_labels_whom_each_line_is_for() {
+        let alone = Person::parse("PA:enrolled").unwrap();
+        assert_eq!(Script::parse("attention"), Ok(Script::Attention));
+        assert_eq!(Script::Attention.args(), " --script attention");
+        let steps = Script::Attention.steps(&alone, false);
+        let timed: u32 = steps
+            .iter()
+            .filter_map(|step| match step.action {
+                Do::Timed(seconds) => Some(seconds),
+                _ => None,
+            })
+            .sum();
+        // About half an hour with the Enters.
+        assert_eq!(timed, 1_225);
+        assert_eq!(steps[0].action, Do::Arrive);
+        assert!(matches!(steps.last().unwrap().action, Do::GoNow(_)));
+        for step in &steps {
+            // The sitter's mouth is labelled wherever they are asked to talk
+            // or keep still, never both.
+            assert!(
+                !(step.tags.contains(&"speaks") && step.tags.contains(&"silent")),
+                "{}",
+                step.name
+            );
+            // Lines to the lamp are spoken by someone.
+            if step.tags.contains(&"to_lamp") {
+                assert!(step.tags.contains(&"speaks") || step.tags.contains(&"other_speaks"));
+            }
+        }
+        // Questions to the lamp both facing it and from the screen, and
+        // lines meant for someone else.
+        let with = |tags: &[&str]| {
+            steps
+                .iter()
+                .filter(|step| tags.iter().all(|tag| step.tags.contains(tag)))
+                .count()
+        };
+        assert!(with(&["facing", "to_lamp", "speaks"]) >= 2);
+        assert_eq!(with(&["turned", "to_lamp", "speaks"]), 1);
+        assert!(with(&["to_other"]) >= 2);
+        assert_eq!(with(&["silent", "other_speaks", "to_lamp"]), 1);
     }
 
     #[test]

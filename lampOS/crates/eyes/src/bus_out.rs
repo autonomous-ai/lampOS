@@ -133,6 +133,17 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 }
 
 impl Ids {
+    /// Ids as [`BusOut::on`] makes them, from switches already read: the
+    /// replay builds its judge this way, from a unit's lines (#9639's review).
+    pub fn with(mouths: Option<speaking::Mouths>, follows: bool, pitch_gaze: bool) -> Self {
+        Self {
+            mouths,
+            follows,
+            pitch_gaze,
+            ..Self::default()
+        }
+    }
+
     /// The ids of these boxes, in their order.
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
         self.seen
@@ -288,7 +299,10 @@ pub struct MouthObservation {
     pub decision: speaking::MouthDiagnostic,
 }
 
-fn message_observed(
+/// One look's `humans/faces/tracked` message, and with `diagnostic` the
+/// largest face's speaking decision. Public so the replay judges a recorded
+/// look with this very code, never a copy (#9639's review).
+pub fn message_observed(
     found: &[faces::Face],
     opens: &[Option<f32>],
     filled: (usize, usize),
@@ -742,14 +756,16 @@ impl BusOut {
         }
     }
 
-    /// One look: what the detector found in it.
+    /// One look: what the detector found in it. Returns the message said
+    /// on `humans/faces/tracked`, so a recording keeps what the lamp
+    /// published beside its frame (#9639's review).
     pub fn saw(
         &mut self,
         found: &[faces::Face],
         opens: &[Option<f32>],
         filled: (usize, usize),
         now_us: u64,
-    ) {
+    ) -> Faces {
         let mut diagnostic = None;
         let seen = message_observed(
             found,
@@ -799,6 +815,7 @@ impl BusOut {
         {
             eprintln!("lamp-eyes: mouth diagnostic {line}");
         }
+        seen
     }
 
     /// The passing id the last look gave the face at `index` of what the

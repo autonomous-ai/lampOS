@@ -25,11 +25,14 @@ use lamp_eyes::{
     bus_out::{self, Ids},
     faces::{Detector, Face},
     identity,
-    picture::Picture,
+    picture::{Frame, Picture},
     record,
     who::{self, Held, NEAR_ENOUGH, People, Recent, Recogniser, Takeover},
 };
 use serde::Deserialize;
+
+#[path = "replay/mesh_head.rs"]
+mod mesh_head;
 
 const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
 
@@ -54,7 +57,21 @@ person's): read when it is there, so detection and recognition run once per reco
 when it is not. Writes looks.jsonl, one line per look in the recording's format,
 checks.jsonl, one line per check with the near face's score, eye distance, turn and tilt, its
 likeness and path, a copy of timeline.jsonl and of the people file, in --out (DIR/replay by
-default, made new).";
+default, made new). With --attention on|off (scholes-P3), --models also holds
+face_mesh_v2.onnx, and attention.jsonl gets one line per look: each face's passing id, size,
+turn, pitch and facing, its mouth as meshed and its speaking, judged by the eyes' own
+bus_out::message_observed with the speaking switches the identity reads too: --unit's
+Environment= lines, or this process's environment (LAMP_EYES_SPEAKING, _STEADY, _DROP_OUTLIER,
+_SKIP_JUMP, _ALL_FACES, LAMP_EYES_MOUTH_FULL_LOOK, LAMP_EYES_PITCH_GAZE); --attention on is refused
+with LAMP_EYES_SPEAKING off. The faces meshed are the eyes' (mesh::meshed_order: the largest, or
+up to three with _ALL_FACES, without the lamp's 200 ms budget). Each look is judged at its
+recorded judged_us when the recording has it, else at its at_us, and with its recorded head motion
+when it has one; else --head-moved still|unknown: still (the default), or unknown, as the product
+takes a look with no joint reading (moving). --mouth-full on|off overrides
+LAMP_EYES_MOUTH_FULL_LOOK: the mesh's crop cut from the frame at its own size. Each meshed face also
+gets the mesh's own yaw and pitch (#8932's geometry). A look whose frame is missing gets
+\"faces\": null; the speaking windows just after it can differ from the lamp's, and the count of such
+looks and of failed meshes is said at the end.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -88,13 +105,7 @@ struct Switches {
 impl Switches {
     /// From a unit file's `Environment=KEY=VALUE` lines.
     fn from_unit(text: &str) -> Self {
-        let on = |key: &str| {
-            text.lines()
-                .filter_map(|line| line.trim().strip_prefix("Environment="))
-                .filter_map(|pair| pair.trim_matches('"').split_once('='))
-                .rfind(|(name, _)| *name == key)
-                .is_some_and(|(_, value)| value == "on")
-        };
+        let on = |key: &str| unit_value(text, key).as_deref() == Some("on");
         Self {
             full_crop: on(who::FULL_CROP_ENVIRONMENT),
             known_hold: on(who::KNOWN_HOLD_ENVIRONMENT),
@@ -159,6 +170,18 @@ struct Recorded {
     taking: bool,
     #[serde(default)]
     dropped: u64,
+    /// When the lamp judged this look (recordings since #9639's review).
+    #[serde(default)]
+    judged_us: Option<u64>,
+    /// The head's motion the speaking read took at this frame.
+    #[serde(default)]
+    head: Option<RecordedHead>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+struct RecordedHead {
+    moved: Option<bool>,
+    age_ms: u64,
 }
 
 /// The first look on which the session's people are known: the one after
@@ -182,6 +205,22 @@ struct Options {
     bars: Tuning,
     cache: Option<PathBuf>,
     out: Option<PathBuf>,
+    attention: bool,
+    head_unknown: bool,
+    /// `--mouth-full`, when given: over the unit's LAMP_EYES_MOUTH_FULL_LOOK.
+    mouth_full: Option<bool>,
+}
+
+/// An on|off value, nothing else (#9639's review: any other was read as off).
+fn on_off(key: &str, value: &Path) -> Result<bool, String> {
+    match value.to_str() {
+        Some("on") => Ok(true),
+        Some("off") => Ok(false),
+        _ => Err(format!(
+            "{key}: on or off, not {}\n\n{USAGE}",
+            value.display()
+        )),
+    }
 }
 
 /// `--bars`: the bars and the sticky hold, the product's unless set.
@@ -280,6 +319,7 @@ fn gate(text: &str) -> Result<identity::Gate, String> {
 fn options(args: &[String]) -> Result<Options, String> {
     let (mut recording, mut people, mut models, mut unit, mut out) = (None, None, None, None, None);
     let (mut limits, mut bars, mut cache) = (None, Tuning::default(), None);
+    let (mut attention, mut head_unknown, mut mouth_full) = (false, false, None);
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let value = rest
@@ -295,6 +335,20 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--bars" => bars = tuning(&value?.to_string_lossy())?,
             "--cache" => cache = Some(value?),
             "--out" => out = Some(value?),
+            "--attention" => attention = on_off(key, &value?)?,
+            "--head-moved" => {
+                head_unknown = match value?.to_str() {
+                    Some("still") => false,
+                    Some("unknown") => true,
+                    other => {
+                        return Err(format!(
+                            "--head-moved: still or unknown, not {}\n\n{USAGE}",
+                            other.unwrap_or("?")
+                        ));
+                    }
+                }
+            }
+            "--mouth-full" => mouth_full = Some(on_off(key, &value?)?),
             _ => return Err(format!("{key}: not known\n\n{USAGE}")),
         }
     }
@@ -310,15 +364,28 @@ fn options(args: &[String]) -> Result<Options, String> {
         bars,
         cache,
         out,
+        attention,
+        head_unknown,
+        mouth_full,
     })
 }
 
 fn run(args: &[String]) -> Result<(), String> {
     let options = options(args)?;
     let say = |path: &Path, error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
-    let switches = match &options.unit {
-        Some(unit) => Switches::from_unit(&fs::read_to_string(unit).map_err(|e| say(unit, &e))?),
+    let unit_text = match &options.unit {
+        Some(unit) => Some(fs::read_to_string(unit).map_err(|e| say(unit, &e))?),
+        None => None,
+    };
+    let switches = match &unit_text {
+        Some(text) => Switches::from_unit(text),
         None => Switches::from_environment(),
+    };
+    // One source for every switch the replay reads: the unit's lines when
+    // given, else this process's environment (#9639's review).
+    let setting = |name: &str| match &unit_text {
+        Some(text) => unit_value(text, name),
+        None => std::env::var(name).ok(),
     };
     eprintln!("lamp-eyes-replay: switches {switches:?}");
     let detector = Detector::load(&options.models.join("face_detection_yunet_2023mar.onnx"))
@@ -381,6 +448,47 @@ fn run(args: &[String]) -> Result<(), String> {
         _ => None,
     };
     let mut caching = Vec::new();
+    let mut attention = if options.attention {
+        let mouths = lamp_eyes::speaking::from_settings(setting).ok_or_else(|| {
+            format!(
+                "--attention on needs {}=on, in --unit's lines or this process's environment",
+                lamp_eyes::speaking::ENVIRONMENT
+            )
+        })?;
+        let all_faces = setting(lamp_eyes::mesh::ALL_FACES_ENVIRONMENT).as_deref() == Some("on");
+        let mouth_full = options
+            .mouth_full
+            .unwrap_or(setting(lamp_eyes::mesh::FULL_LOOK_ENVIRONMENT).as_deref() == Some("on"));
+        let pitch_gaze = setting(bus_out::PITCH_GAZE_ENVIRONMENT).as_deref() == Some("on");
+        eprintln!(
+            "lamp-eyes-replay: attention: {}, all_faces {all_faces}, mouth_full {mouth_full}, pitch_gaze {pitch_gaze}, head {} where the recording has none",
+            mouths.switches(),
+            if options.head_unknown {
+                "unknown"
+            } else {
+                "still"
+            },
+        );
+        let mesh = lamp_eyes::mesh::Mesh::load(&options.models.join(lamp_eyes::mesh::MODEL_FILE))
+            .map_err(|error| format!("the mesh: {error}"))?;
+        let path = out.join("attention.jsonl");
+        Some(Attention {
+            mesh,
+            ids: Ids::with(
+                Some(mouths),
+                bus_out::follows_on(switches.known_hold, switches.refound),
+                pitch_gaze,
+            ),
+            all_faces,
+            head_unknown: options.head_unknown,
+            mouth_full,
+            out: BufWriter::new(private_file(&path)?),
+            missing: 0,
+            mesh_failed: 0,
+        })
+    } else {
+        None
+    };
     let (mut count, mut checks) = (0_u64, 0_u64);
     for recorded in &looks {
         let people = if recorded.look < enrolled {
@@ -388,20 +496,36 @@ fn run(args: &[String]) -> Result<(), String> {
         } else {
             &everyone
         };
+        // The frame is decoded once a look (#9639's review): the working
+        // picture and the frame at its own size come from the same decode.
+        // With the faces cached it is decoded only for the attention read.
+        let decoded = (cached.is_none() || attention.is_some())
+            .then(|| {
+                recorded
+                    .frame
+                    .as_ref()
+                    .and_then(|name| fs::read(options.recording.join("frames").join(name)).ok())
+                    .and_then(|bytes| Picture::from_jpeg_full(&bytes).ok())
+            })
+            .flatten();
         let sight = match &cached {
             Some(cached) => cached.get(&recorded.look).cloned().flatten(),
             None => {
-                let frame = recorded
-                    .frame
-                    .as_ref()
-                    .and_then(|name| fs::read(options.recording.join("frames").join(name)).ok());
-                let sight = replay.sight(frame.as_deref(), recorded.check.is_some());
+                let sight = replay.sight(decoded.as_ref(), recorded.check.is_some());
                 if options.cache.is_some() {
                     caching.push(cache_line(recorded.look, sight.as_ref()));
                 }
                 sight
             }
         };
+        if let Some(attention) = attention.as_mut() {
+            match (decoded.as_ref(), sight.as_ref()) {
+                (Some((picture, frame)), Some(sight)) => {
+                    attention.saw(recorded, Some((picture, frame, sight.faces.as_slice())));
+                }
+                _ => attention.saw(recorded, None),
+            }
+        }
         let look = replay.look(recorded, sight.as_ref(), people);
         checks += u64::from(look.check.is_some());
         count += 1;
@@ -422,6 +546,13 @@ fn run(args: &[String]) -> Result<(), String> {
     let mut text = replay.checks.join("\n");
     text.push('\n');
     write_private(&checked, text.as_bytes())?;
+    if let Some(attention) = attention.as_mut() {
+        attention.out.flush().map_err(|error| error.to_string())?;
+        eprintln!(
+            "lamp-eyes-replay: attention.jsonl written beside it; {} looks with no frame (the speaking windows just after them can differ from the lamp's), {} meshes failed",
+            attention.missing, attention.mesh_failed
+        );
+    }
     eprintln!(
         "lamp-eyes-replay: {count} looks, {checks} checks, written to {}",
         written.display()
@@ -603,27 +734,18 @@ impl<'a> Replay<'a> {
     /// What a frame gives, as the look loop makes it: decoded (the full
     /// frame kept with the hold on, for the print), its faces found, and at
     /// a check the near face's print. None when it cannot be read.
-    fn sight(&self, frame: Option<&[u8]>, check: bool) -> Option<Sight> {
-        let full_crop = self.held.on();
-        let (picture, full) = frame.and_then(|bytes| {
-            if full_crop {
-                Picture::from_jpeg_full(bytes)
-                    .ok()
-                    .map(|(picture, full)| (picture, Some(full)))
-            } else {
-                Picture::from_jpeg(bytes)
-                    .ok()
-                    .map(|picture| (picture, None))
-            }
-        })?;
-        let faces = self.detector.find(&picture).ok()?;
+    fn sight(&self, decoded: Option<&(Picture, Frame)>, check: bool) -> Option<Sight> {
+        let (picture, frame) = decoded?;
+        // With the full crop, prints come from the frame at its own size.
+        let full = self.held.on().then_some(frame);
+        let faces = self.detector.find(picture).ok()?;
         let tall = picture.filled.1.max(1) as f32;
         let began = Instant::now();
         let print = near_of(&faces, tall)
             .filter(|_| check)
-            .and_then(|index| match full.as_ref() {
+            .and_then(|index| match full {
                 Some(full) => who::align_full(full, &faces[index].marks),
-                None => who::align(&picture, &faces[index].marks),
+                None => who::align(picture, &faces[index].marks),
             })
             .and_then(|aligned| self.recogniser.print(&aligned).ok());
         let print_ms = print.as_ref().map(|_| began.elapsed().as_millis());
@@ -657,6 +779,10 @@ impl<'a> Replay<'a> {
             known: None,
             taking: recorded.taking,
             dropped: recorded.dropped,
+            // The identity replay writes what it decided, not the bus.
+            judged_us: None,
+            head: None,
+            published: Vec::new(),
         };
         // A frame that cannot be read is a look that made nothing.
         if let Some(sight) = sight {
@@ -785,6 +911,199 @@ impl<'a> Replay<'a> {
     }
 }
 
+/// scholes-P3: each look's attention as the eyes judge it, by the eyes' own
+/// `bus_out::message_observed` (#9639's review: no copy), on its own passing
+/// ids (the same boxes and times give the same ids as the identity's), so the
+/// identity replay is untouched.
+struct Attention {
+    mesh: lamp_eyes::mesh::Mesh,
+    ids: Ids,
+    /// LAMP_EYES_SPEAKING_ALL_FACES: up to three faces meshed a look.
+    all_faces: bool,
+    head_unknown: bool,
+    mouth_full: bool,
+    out: BufWriter<fs::File>,
+    /// Looks whose frame was missing or unreadable.
+    missing: u64,
+    /// Meshes that failed (the lamp says "mouth not read" for each).
+    mesh_failed: u64,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct AttentionFace {
+    id: u32,
+    height: f32,
+    width: f32,
+    from_middle: f32,
+    score: f32,
+    turn_deg: Option<f32>,
+    pitch_deg: Option<f32>,
+    facing: Option<bool>,
+    mouth_open: Option<f32>,
+    /// The mesh's own head angles (#8932's geometry), for a meshed face.
+    mesh_yaw_deg: Option<f32>,
+    mesh_pitch_deg: Option<f32>,
+    speaking: Option<lamp_msgs::SpeakingState>,
+    speaking_score: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diagnostic: Option<lamp_eyes::speaking::MouthDiagnostic>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct AttentionLook {
+    look: u64,
+    at_us: u64,
+    at_unix_ms: u64,
+    /// When it was judged: the recording's `judged_us`, else `at_us`.
+    judged_us: u64,
+    /// `None`: the frame was missing or unreadable.
+    faces: Option<Vec<AttentionFace>>,
+    /// The meshing's time, when a mesh read a mouth.
+    mesh_ms: Option<u128>,
+}
+
+impl Attention {
+    fn saw(&mut self, recorded: &Recorded, seen: Option<(&Picture, &Frame, &[Face])>) {
+        let judged_us = recorded.judged_us.unwrap_or(recorded.at_us);
+        let mut line = AttentionLook {
+            look: recorded.look,
+            at_us: recorded.at_us,
+            at_unix_ms: recorded.at_unix_ms,
+            judged_us,
+            faces: None,
+            mesh_ms: None,
+        };
+        match seen {
+            Some((picture, frame, faces)) => {
+                let (faces_out, mesh_ms) = self.judge(picture, frame, faces, recorded, judged_us);
+                line.faces = Some(faces_out);
+                line.mesh_ms = mesh_ms;
+            }
+            None => self.missing += 1,
+        }
+        if let Ok(text) = serde_json::to_string(&line) {
+            let _ = writeln!(self.out, "{text}");
+        }
+    }
+
+    /// One look's faces as the look loop judges them: the eyes' faces
+    /// meshed in the eyes' order, then `bus_out::message_observed`.
+    fn judge(
+        &mut self,
+        picture: &Picture,
+        frame: &Frame,
+        faces: &[Face],
+        recorded: &Recorded,
+        judged_us: u64,
+    ) -> (Vec<AttentionFace>, Option<u128>) {
+        let filled = picture.filled;
+        let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
+        let mouth_frame = self.mouth_full.then_some(frame);
+        let heights: Vec<f32> = faces.iter().map(|face| face.height).collect();
+        let mut opens = vec![None; faces.len()];
+        let mut heads = vec![None; faces.len()];
+        let began = Instant::now();
+        let mut read_one = false;
+        for index in lamp_eyes::mesh::meshed_order(&heights, self.all_faces) {
+            let Some(input) = lamp_eyes::mesh::crop_of(picture, mouth_frame, &faces[index]) else {
+                continue;
+            };
+            match self.mesh.landmarks_of(input) {
+                Ok(landmarks) => {
+                    read_one = true;
+                    opens[index] = lamp_eyes::mesh::mouth_open(&landmarks);
+                    heads[index] = mesh_head::mesh_head(&landmarks);
+                }
+                Err(_) => self.mesh_failed += 1,
+            }
+        }
+        let mesh_ms = read_one.then(|| began.elapsed().as_millis());
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_mesh_scale(mouth_frame.map_or(1.0, |frame| 1.0 / frame.scale));
+            match recorded.head {
+                Some(head) => mouths.set_head_moved(head.moved, head.age_ms),
+                None => mouths.set_head_moved((!self.head_unknown).then_some(false), 0),
+            }
+        }
+        let mut observed = None;
+        let said = bus_out::message_observed(
+            faces,
+            &opens,
+            filled,
+            &mut self.ids,
+            judged_us,
+            Some(&mut observed),
+        );
+        let kept = boxed(faces, filled);
+        let largest = faces
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.height.total_cmp(&b.1.height))
+            .map(|(index, _)| index);
+        let out = kept
+            .into_iter()
+            .zip(said.faces)
+            .map(|(index, published)| {
+                let face = &faces[index];
+                let width_share = face.width / width;
+                let measured = width_share >= lamp_eyes::facing::LEAST_WIDTH
+                    && lamp_eyes::facing::marks_seen(&face.marks, width, height);
+                AttentionFace {
+                    id: published
+                        .id
+                        .trim_start_matches('f')
+                        .parse()
+                        .unwrap_or(u32::MAX),
+                    height: face.height / height,
+                    width: width_share,
+                    from_middle: ((face.x + face.width / 2.0) / width * 2.0 - 1.0).abs(),
+                    score: face.score,
+                    turn_deg: measured
+                        .then(|| lamp_eyes::facing::yaw_deg(&face.marks))
+                        .flatten(),
+                    pitch_deg: measured
+                        .then(|| lamp_eyes::facing::pitch_deg(&face.marks))
+                        .flatten(),
+                    facing: published.facing,
+                    mouth_open: opens[index],
+                    mesh_yaw_deg: heads[index].map(|head| head.yaw_deg),
+                    mesh_pitch_deg: heads[index].map(|head| head.pitch_deg),
+                    speaking: published.speaking.map(|speaking| speaking.state),
+                    speaking_score: published.speaking.map(|speaking| speaking.score),
+                    diagnostic: (largest == Some(index))
+                        .then(|| observed.take().map(|observed| observed.decision))
+                        .flatten(),
+                }
+            })
+            .collect();
+        (out, mesh_ms)
+    }
+}
+
+/// The faces `bus_out::message_observed` keeps, the ones with a box, by
+/// their place in `faces`: its message's faces in the same order.
+fn boxed(faces: &[Face], filled: (usize, usize)) -> Vec<usize> {
+    faces
+        .iter()
+        .enumerate()
+        .filter(|(_, face)| {
+            let edges = bus_out::edges(face, filled);
+            edges[0] < edges[2] && edges[1] < edges[3]
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// The last value a unit file's `Environment=` lines give `key`, as
+/// systemd takes it.
+fn unit_value(text: &str, key: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("Environment="))
+        .filter_map(|pair| pair.trim_matches('"').split_once('='))
+        .rfind(|(name, _)| *name == key)
+        .map(|(_, value)| value.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -815,7 +1134,113 @@ mod tests {
             path: None,
             taking,
             dropped: 0,
+            judged_us: None,
+            head: None,
         }
+    }
+
+    #[test]
+    fn the_attention_options_take_only_their_words() {
+        let base = |extra: &[&str]| {
+            let mut args: Vec<String> = ["--recording", "r", "--people", "p", "--models", "m"]
+                .iter()
+                .map(|word| word.to_string())
+                .collect();
+            args.extend(extra.iter().map(|word| word.to_string()));
+            options(&args)
+        };
+        let all = base(&[
+            "--attention",
+            "on",
+            "--head-moved",
+            "unknown",
+            "--mouth-full",
+            "off",
+        ])
+        .unwrap();
+        assert!(all.attention && all.head_unknown);
+        assert_eq!(all.mouth_full, Some(false));
+        let none = base(&[]).unwrap();
+        assert!(!none.attention && !none.head_unknown);
+        assert_eq!(none.mouth_full, None);
+        // Anything else is refused, never read as off (#9639's review).
+        for bad in [
+            ["--attention", "yes"],
+            ["--attention", "On"],
+            ["--head-moved", "moving"],
+            ["--mouth-full", "1"],
+        ] {
+            assert!(base(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_attention_reads_the_product_units_speaking_switches() {
+        // The P1 of #9639's review: the judge is built from the unit's
+        // lines, so the product's STEADY is on whatever this process has.
+        let unit = include_str!("../../../../deploy/product/lamp-eyes.service");
+        let mouths = lamp_eyes::speaking::from_settings(|name| unit_value(unit, name))
+            .expect("the product unit turns LAMP_EYES_SPEAKING on");
+        assert!(
+            mouths.switches().contains("steady true"),
+            "{}",
+            mouths.switches()
+        );
+        // A unit without LAMP_EYES_SPEAKING has no judge, so --attention on
+        // is refused rather than run with defaults.
+        assert!(
+            lamp_eyes::speaking::from_settings(|name| unit_value("[Service]\n", name)).is_none()
+        );
+        // The last line for a key wins, quoted or not.
+        let text = "Environment=A=off\nEnvironment=\"A=on\"\n# Environment=A=off\n";
+        assert_eq!(unit_value(text, "A").as_deref(), Some("on"));
+        assert_eq!(unit_value(text, "B"), None);
+    }
+
+    #[test]
+    fn the_judged_faces_line_up_with_the_detectors() {
+        let face = |x: f32, width: f32| Face {
+            score: 0.9,
+            x,
+            y: 40.0,
+            width,
+            height: width * 1.2,
+            marks: [
+                (x + 10.0, 60.0),
+                (x + 30.0, 60.0),
+                (x + 20.0, 70.0),
+                (x + 12.0, 80.0),
+                (x + 28.0, 80.0),
+            ],
+        };
+        // The middle one has no size, so the message leaves it out.
+        let faces = [face(10.0, 40.0), face(100.0, 0.0), face(200.0, 50.0)];
+        let filled = (320, 256);
+        let kept = boxed(&faces, filled);
+        assert_eq!(kept, vec![0, 2]);
+        let mut ids = Ids::with(Some(lamp_eyes::speaking::Mouths::default()), false, false);
+        let said = bus_out::message_observed(&faces, &[None; 3], filled, &mut ids, 1_000, None);
+        assert_eq!(said.faces.len(), kept.len());
+        // Each kept face is the message's face at the same place.
+        for (index, published) in kept.iter().zip(&said.faces) {
+            let edges = bus_out::edges(&faces[*index], filled);
+            assert!((published.xmin - edges[0]).abs() < 1e-6);
+            assert!(published.speaking.is_some());
+        }
+    }
+
+    #[test]
+    fn a_recorded_looks_judging_time_and_head_are_read_when_there() {
+        let old: Recorded = serde_json::from_str(r#"{"look":1,"at_us":5,"at_unix_ms":6}"#).unwrap();
+        assert_eq!(old.judged_us, None);
+        assert!(old.head.is_none());
+        let new: Recorded = serde_json::from_str(
+            r#"{"look":1,"at_us":5,"at_unix_ms":6,"judged_us":9,"head":{"moved":null,"age_ms":40}}"#,
+        )
+        .unwrap();
+        assert_eq!(new.judged_us, Some(9));
+        let head = new.head.unwrap();
+        assert_eq!((head.moved, head.age_ms), (None, 40));
     }
 
     #[test]
