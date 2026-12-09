@@ -139,7 +139,16 @@ impl Local {
                 while asked.load(Ordering::Acquire) {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
-                let vector = (lock_model(&embedder))(&text).ok();
+                // A panicking embed skips its line, never ends this thread:
+                // its row stays pending until settled, then a later find
+                // queues it again, as one whose embedding failed.
+                let vector = match embed_caught(&embedder, &text) {
+                    Some(made) => made.ok(),
+                    None => {
+                        eprintln!("lamp-memory: backlog embed panicked, item skipped");
+                        None
+                    }
+                };
                 if done.send((rid, text, vector)).is_err() {
                     return;
                 }
@@ -232,8 +241,10 @@ impl Local {
         }
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
-        let vector = (lock_model(&self.embed))(text)
-            .map_err(|_| Error::new("semantic", "the words could not be embedded"));
+        // On the server's own thread: a panic here would end lamp-memory.
+        let vector = embed_caught(&self.embed, text)
+            .and_then(|made| made.ok())
+            .ok_or_else(|| Error::new("semantic", "the words could not be embedded"));
         if let (Some(cache), Some(key), Ok(vector)) = (self.cache.as_mut(), key, &vector) {
             cache.put(key, vector.clone());
         }
@@ -444,6 +455,11 @@ fn lock_model(embed: &Mutex<Embed>) -> std::sync::MutexGuard<'_, Embed> {
     embed
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// One embed on a thread that must outlive it; none when it panicked.
+fn embed_caught(embed: &Mutex<Embed>, text: &str) -> Option<std::result::Result<Vec<f32>, String>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (lock_model(embed))(text))).ok()
 }
 
 fn cosine(a: &[f32], b: &[f32]) -> f32 {
