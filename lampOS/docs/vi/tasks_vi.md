@@ -4354,7 +4354,10 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   được tạo (việc make của chính lamp) không bao giờ được giao như việc của
   người dùng, nên nó không có dòng nào. Sau lệnh "quên hết" của owner cũng
   không có dòng nào ("Bản ghi công việc", bên dưới).
-  Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
+  Việc được coi là làm trên đèn khi engine là Hermes, OpenClaw, hoặc một
+  engine khác của chính đèn theo lần phần tasks báo gần nhất (Codex, Claude
+  Code chạy trực tiếp, #9646, #9647; nên một máy tính ai đó đặt tên `lamp`
+  vẫn là máy tính). Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
   chủ đèn): lời đọc lại, `where` và lời giao việc nói "the lamp", tin báo
   nói "the lamp" và thêm "Never tell the person which agent runs their
   work; say what is being done or what was found." (`NO_AGENT_NAME`, nghiêm

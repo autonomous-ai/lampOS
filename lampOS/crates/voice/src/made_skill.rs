@@ -807,15 +807,21 @@ pub enum MadeWith {
     Hermes,
     /// The lamp's agent, OpenClaw, on the one run path.
     OpenClaw,
+    /// The lamp's agent, Codex, on its direct path (#9646).
+    Codex,
+    /// The lamp's agent, Claude Code, on its direct path (#9647).
+    ClaudeCode,
 }
 
 impl MadeWith {
-    /// The engine `crate::make_skill_agent` names (`Hermes`, `OpenClaw`):
-    /// any other is the lamp's own model's.
+    /// The engine `crate::make_skill_agent` names (`Hermes`, `OpenClaw`,
+    /// `Codex`, `Claude Code`): any other is the lamp's own model's.
     pub fn of_engine(engine: &str) -> Self {
         match engine.to_ascii_lowercase().as_str() {
             "hermes" => Self::Hermes,
             "openclaw" => Self::OpenClaw,
+            "codex" => Self::Codex,
+            "claude code" | "claude" => Self::ClaudeCode,
             _ => Self::DeepSeek,
         }
     }
@@ -826,6 +832,8 @@ impl MadeWith {
             Self::DeepSeek => "deepseek",
             Self::Hermes => "hermes",
             Self::OpenClaw => "openclaw",
+            Self::Codex => "codex",
+            Self::ClaudeCode => "claude",
         }
     }
 }
@@ -22858,6 +22866,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             (MadeWith::DeepSeek, "deepseek"),
             (MadeWith::Hermes, "hermes"),
             (MadeWith::OpenClaw, "openclaw"),
+            (MadeWith::Codex, "codex"),
+            (MadeWith::ClaudeCode, "claude"),
         ] {
             assert_eq!(with.key(), key);
             let marked = card_asked(&written, "said", Maker::Voice, false, Some(with))
@@ -22874,6 +22884,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         }
         assert_eq!(MadeWith::of_engine("Hermes"), MadeWith::Hermes);
         assert_eq!(MadeWith::of_engine("OpenClaw"), MadeWith::OpenClaw);
+        assert_eq!(MadeWith::of_engine("Codex"), MadeWith::Codex);
+        assert_eq!(MadeWith::of_engine("Claude Code"), MadeWith::ClaudeCode);
         assert_eq!(MadeWith::of_engine("other"), MadeWith::DeepSeek);
         let unmarked = card_asked(&written, "said", Maker::Voice, false, None)
             .unwrap()

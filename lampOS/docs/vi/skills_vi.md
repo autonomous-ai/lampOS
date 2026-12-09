@@ -3800,8 +3800,9 @@ cả hai người viết.
   của chính coordinator (`Agent::for_app`), nên một lần tạo gõ trong app
   trên đèn OpenClaw được giao cho OpenClaw như lần tạo bằng giọng nói;
   trước đây lần tạo từ app chỉ giao cho Hermes. Khi bật, lần tạo được giao cho agent của đèn mỗi khi lamp-tasks
-  báo agent đó nhận lần chạy, Hermes hay OpenClaw
-  (`make_skill_agent::ONE_PATH_ENGINES`), và dòng của nó mang
+  báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex hay Claude Code
+  (`make_skill_agent::ONE_PATH_ENGINES`; Codex và Claude Code đi đường trực
+  tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md), và dòng của nó mang
   `"one_path":true`. lamp-tasks giữ runner namespace của Hermes cho Hermes;
   với OpenClaw nó gửi luật thành một lượt qua `harness new <engine>` trong
   một thư mục tạo mới (đường chạy chung của #7133), đọc lại `answer.md`,
@@ -4311,7 +4312,7 @@ cả hai người viết.
   trên topic hiện diện hoặc con người (`made_skill::BEHAVIOUR_TOPICS`) giữ
   phép tắc của đèn kể cả khi `LAMP_MADE_SKILL_LOOSE` bật (đánh dấu
   `limits: asked`). Ai tạo là dòng của riêng đèn: `made_with: deepseek`,
-  `hermes` hoặc `openclaw` trên thẻ sau `made_by`, và `"made_with"` trong
+  `hermes`, `openclaw`, `codex` hoặc `claude` trên thẻ sau `made_by`, và `"made_with"` trong
   mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
   tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
   tiếng Anh.
@@ -4993,8 +4994,9 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   phần tasks) thì kỹ năng được giữ mà không thử. Không áp cho kỹ năng thêm
   từ tệp.
 - **Ai đã viết nó** luôn có trên thẻ và trong mục `made.json`:
-  `made_with: openclaw`, `hermes` (engine phần tasks báo cho lần tạo) hoặc
-  `deepseek` (model riêng của đèn), bất kể `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`;
+  `made_with: openclaw`, `hermes`, `codex`, `claude` (engine phần tasks báo
+  cho lần tạo; Codex và Claude Code #9646, #9647) hoặc `deepseek` (model
+  riêng của đèn), bất kể `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`;
   `made_by` vẫn là người yêu cầu (`voice`, `app`).
 
 Kiểm thử: `a_made_skill_always_says_the_engine_that_wrote_it`,

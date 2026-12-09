@@ -2647,10 +2647,19 @@ pub(crate) fn their_computer(task: &Value) -> String {
 
 /// Whether the work was done on the lamp itself, by OpenClaw or Hermes
 /// there (`lamp-tasks` with `LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP`,
-/// #5978, #6226).
+/// #5978, #6226), or by another of the lamp's own engines as the tasks
+/// part last said them (Codex, Claude Code run directly, #9646, #9647;
+/// `crate::agent_tasks::lamp_engines`), so a computer someone named `lamp`
+/// by hand is still no lamp.
 pub(crate) fn on_the_lamp(task: &Value) -> bool {
     *alias_of(task) == crate::agent_tasks::LAMP_TARGET
-        && (*engine_of(task) == "hermes" || *engine_of(task) == "openclaw")
+        && engine_of(task).as_str().is_some_and(|engine| {
+            engine == "hermes"
+                || engine == "openclaw"
+                || crate::agent_tasks::lamp_engines()
+                    .iter()
+                    .any(|own| own == engine)
+        })
 }
 
 /// Where the task's work is, as a `get_task` answer names it: the machine
@@ -7026,6 +7035,31 @@ mod tests {
         assert_eq!(their_computer(&on("office", "claude")), "their computer");
         // A computer someone named `lamp` by hand is no lamp.
         assert_eq!(their_computer(&on("lamp", "claude")), "their computer");
+    }
+
+    /// #9646, #9647: work done by Codex or Claude Code on the lamp itself
+    /// (one of the lamp's own engines, as the tasks part said them) is told
+    /// as done here on the lamp, never naming it; without it among the
+    /// lamp's engines, a computer named `lamp` by hand stays a computer.
+    #[test]
+    fn work_done_by_codex_or_claude_on_the_lamp_is_told_as_done_here() {
+        let done =
+            json!({"state":"idle","answer":"A short poem about the rain.","truncated":false});
+        for (engine, name) in [("codex", "Codex"), ("claude", "Claude Code")] {
+            let on =
+                json!({"text":"Write a poem","target":{"engine":engine},"target_alias":"lamp"});
+            crate::agent_tasks::tests::lamp_engines_here(Some(&["hermes"]));
+            assert!(!on_the_lamp(&on), "{engine}");
+            assert_eq!(their_computer(&on), "their computer");
+            crate::agent_tasks::tests::lamp_engines_here(Some(&[engine, "hermes"]));
+            assert!(on_the_lamp(&on), "{engine}");
+            assert_eq!(who(&on), crate::agent_tasks::OWN_ENGINE);
+            assert_eq!(their_computer(&on), "the lamp");
+            let lamp = note(&own(), &on, &done, 0).unwrap();
+            assert!(!lamp.contains(name), "{lamp}");
+            assert!(lamp.ends_with(&format!("{})", *ON_THE_LAMP)), "{lamp}");
+            crate::agent_tasks::tests::lamp_engines_here(None);
+        }
     }
 
     /// #6226: work done by OpenClaw on the lamp itself is told as done
