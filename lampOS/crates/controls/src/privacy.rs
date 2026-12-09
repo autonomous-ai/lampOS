@@ -54,9 +54,17 @@ impl Pins {
     /// written (#9865). v1's slide is active-low chip 1 line 9, pulled up;
     /// HAT v2's is chip 1 line 9, not active-low, pulled up, so a lost
     /// contact reads HIGH, which is muted: it fails closed.
+    ///
+    /// A slide's line must rest at its muted level when nothing drives it, so
+    /// a slide with no pull, or one not active-low pulled down, is refused.
     pub fn check(&self) -> Result<(), String> {
         crate::touch_pins::check_chip(&self.chip)
-            .map_err(|_| "the privacy chip is a device under /dev".to_string())
+            .map_err(|_| "the privacy chip is a device under /dev".to_string())?;
+        match (self.active_low, self.pull) {
+            (_, Pull::None) => Err("the privacy line needs a pull".into()),
+            (false, Pull::Down) => Err("a privacy line that is not active-low is pulled up".into()),
+            _ => Ok(()),
+        }
     }
 
     /// Whether `high`, the line's level, is the slide's active level, which
