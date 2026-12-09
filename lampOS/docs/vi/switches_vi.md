@@ -154,7 +154,8 @@ lamp-memory tự đọc từ môi trường của nó khi khởi động (cần 
 giọng nói không truyền gì. Khi bật, lần tìm và truy xuất của một người đã biết
 đưa thêm, ngay trước mỗi dòng tìm thấy, tối đa 2 lượt về sau của chính người đó
 trong 30 ngày có dấu hiệu sửa lại ("Saturday instead") và chung một từ riêng
-với dòng đó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
+với dòng đó; một thay đổi đã tìm thấy nhưng xếp dưới dòng đó được chuyển lên
+ngay trước nó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
