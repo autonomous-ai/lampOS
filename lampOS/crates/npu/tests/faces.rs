@@ -2239,6 +2239,9 @@ fn with_looks_first_off_a_look_is_busy_at_once_and_an_encoder_never_waits_for_a_
         });
     assert_eq!(faces.looks_first_line(), None);
     let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    // A look that says when the next is due is read past: answered as any.
+    let (look, _) = ask(&socket, &faces::ask_line_next(240), &frame()).unwrap();
+    assert_eq!(look["ok"], true, "{look}");
     // The models loaded first, so no load is timed.
     let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(warm["ok"], true, "{warm}");
@@ -2260,8 +2263,43 @@ fn with_looks_first_off_a_look_is_busy_at_once_and_an_encoder_never_waits_for_a_
         // The run alone, never a look's wait or burst before it.
         assert!(took < Duration::from_millis(400), "{took:?}");
     }
-    assert_eq!(detector.runs.load(Ordering::SeqCst), 3);
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 4);
     assert_eq!(faces.looks_first_line(), None);
+}
+
+#[test]
+fn with_looks_first_eyes_that_say_no_due_get_what_off_gives() {
+    // An eyes build that says no `next_ms` with its looks: an encoder runs
+    // as it comes, right after a look, and a look during its run is `busy`
+    // at once, as with the switch off.
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, detector, slow) = with_slow_asd_and(
+        dir.path(),
+        Duration::from_millis(150),
+        looks_first(LooksFirst::default()),
+    );
+    let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(warm["ok"], true, "{warm}");
+    for _ in 0..3 {
+        let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        assert_eq!(look["ok"], true, "{look}");
+        let visual = visual_on_its_own(&socket);
+        until_runs(&slow, slow.runs.load(Ordering::SeqCst) + 1);
+        let asked = Instant::now();
+        let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        assert_eq!(look["code"], "busy", "{look}");
+        assert!(
+            look["why"].as_str().unwrap().contains("never queued"),
+            "{look}"
+        );
+        assert!(asked.elapsed() < Duration::from_millis(100));
+        let (visual, took) = visual.join().unwrap();
+        assert_eq!(visual["ok"], true, "{visual}");
+        // No burst or look waited for before it.
+        assert!(took < Duration::from_millis(400), "{took:?}");
+    }
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 3);
 }
 
 #[test]
@@ -2276,21 +2314,28 @@ fn with_looks_first_a_look_waits_for_a_run_that_ends_within_its_hold_and_runs_on
     // No look yet: a run goes as it comes, and times the encoder (60 ms).
     let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(warm["ok"], true, "{warm}");
+    // A look whose next is due in a second: the run fits after its burst.
+    let (look, _) = ask(&socket, &faces::ask_line_next(1000), &frame()).unwrap();
+    assert_eq!(look["ok"], true, "{look}");
     let visual = visual_on_its_own(&socket);
     until_runs(&slow, 2);
+    // A look sooner than it said (as the eyes never ask): held for the
+    // rest of the run, within the eyes' 150 ms.
     let asked = Instant::now();
-    let (look, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let (look, bytes) = ask(&socket, &faces::ask_line_next(1000), &frame()).unwrap();
     let took = asked.elapsed();
     assert_eq!(look["ok"], true, "{look}");
     assert!(!bytes.is_empty());
-    assert_eq!(detector.runs.load(Ordering::SeqCst), 1);
-    // Held for what was left of the run, within the eyes' 150 ms.
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 2);
     assert!(took < Duration::from_millis(150), "a look took {took:?}");
-    let (visual, _) = visual.join().unwrap();
+    let (visual, took) = visual.join().unwrap();
     assert_eq!(visual["ok"], true, "{visual}");
+    // It waited for the look's burst (120 ms) first.
+    assert!(took >= Duration::from_millis(100), "{took:?}");
     let line = faces.looks_first_line().unwrap();
     assert!(line.contains(" 1 held behind"), "{line}");
     assert!(line.contains(" 0 told busy behind it"), "{line}");
+    assert!(line.contains(" 1 waited for the looks"), "{line}");
     // Counted again from nothing after each line.
     let line = faces.looks_first_line().unwrap();
     assert!(line.contains(" 0 looks' asks, 0 held"), "{line}");
@@ -2307,21 +2352,24 @@ fn with_looks_first_a_look_behind_a_run_past_its_hold_is_busy_at_once() {
         looks_first(LooksFirst::default()),
     );
     let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    let (look, _) = ask(&socket, &faces::ask_line_next(1000), &frame()).unwrap();
+    assert_eq!(look["ok"], true, "{look}");
     let visual = visual_on_its_own(&socket);
     until_runs(&slow, 1);
     let asked = Instant::now();
-    let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let (look, _) = ask(&socket, &faces::ask_line_next(1000), &frame()).unwrap();
     assert_eq!(look["code"], "busy", "{look}");
     assert!(look["why"].as_str().unwrap().contains("hold"), "{look}");
     assert_eq!(look["retry_ms"], 50, "{look}");
     assert!(asked.elapsed() < Duration::from_millis(100));
-    assert_eq!(detector.runs.load(Ordering::SeqCst), 0);
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 1);
     assert_eq!(visual.join().unwrap().0["ok"], true);
     let line = faces.looks_first_line().unwrap();
     assert!(line.contains(" 1 told busy behind it"), "{line}");
 }
 
-/// Looks every `every` on their own thread until `stop`: each answer.
+/// Looks every `every` on their own thread until `stop`, each saying the
+/// next is due `every` on: each answer.
 fn looking(
     socket: &Path,
     every: Duration,
@@ -2332,8 +2380,13 @@ fn looking(
         let mut answers = Vec::new();
         let mut at = Instant::now();
         while !stop.load(Ordering::SeqCst) {
-            answers.push(ask(&socket, &faces::ask_line(), &frame()).unwrap().0);
             at += every;
+            let next_ms = at.saturating_duration_since(Instant::now()).as_millis() as u64;
+            answers.push(
+                ask(&socket, &faces::ask_line_next(next_ms), &frame())
+                    .unwrap()
+                    .0,
+            );
             std::thread::sleep(at.saturating_duration_since(Instant::now()));
         }
         answers
@@ -2350,6 +2403,7 @@ fn with_looks_first_an_encoder_runs_between_the_looks_and_every_look_stays_on_th
         Duration::from_millis(40),
         looks_first(LooksFirst {
             hold: Duration::from_millis(60),
+            burst: Duration::from_millis(20),
             ..LooksFirst::default()
         }),
     );
@@ -2382,18 +2436,16 @@ fn with_looks_first_an_encoder_that_never_fits_between_the_looks_is_busy_in_time
     // eyes' wait for it ends; every look stays on the NPU. Once the looks
     // stop, it runs.
     let dir = tempfile::tempdir().unwrap();
-    let looks_first_lines = LooksFirst {
+    let lines = LooksFirst {
         hold: Duration::from_millis(30),
+        burst: Duration::from_millis(20),
         stopped: Duration::from_millis(300),
         asd_wait: Duration::from_millis(700),
         asd_margin: Duration::from_millis(50),
         ..LooksFirst::default()
     };
-    let (faces, _, _) = with_slow_asd_and(
-        dir.path(),
-        Duration::from_millis(150),
-        looks_first(looks_first_lines),
-    );
+    let (faces, _, _) =
+        with_slow_asd_and(dir.path(), Duration::from_millis(150), looks_first(lines));
     let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
     let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(warm["ok"], true, "{warm}");
@@ -2416,7 +2468,7 @@ fn with_looks_first_an_encoder_that_never_fits_between_the_looks_is_busy_in_time
     }
     let line = faces.looks_first_line().unwrap();
     assert!(line.contains(" 1 told busy for them"), "{line}");
-    std::thread::sleep(Duration::from_millis(350));
+    std::thread::sleep(Duration::from_millis(450));
     let (visual, _) = visual_on_its_own(&socket).join().unwrap();
     assert_eq!(visual["ok"], true, "{visual}");
 }

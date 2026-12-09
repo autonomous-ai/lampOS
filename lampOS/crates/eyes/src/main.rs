@@ -1988,6 +1988,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut asd_fresh = false;
     // The capture time of the frame that look was made on.
     let mut asd_look_us: u64 = 0;
+    // With `,asd` (#9157): the next look's due, said to lamp-npu with each
+    // `faces` ask and kept here: no look begins before it.
+    let next_look = npu.as_ref().and_then(|npu| npu.next_look.clone());
     if who.is_some()
         && let Some(bus) = bus_out.as_mut()
     {
@@ -3577,6 +3580,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(used) = latest
             && looked_at.elapsed() >= every
             && !look_waits
+            && next_look
+                .as_ref()
+                .is_none_or(|next| next.reached(Instant::now()))
         {
             latest = None;
             let frame_us = latest_us;
@@ -3685,6 +3691,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // nobody in it then: nobody in it now either.
                 let faces = if detect {
                     let began = Instant::now();
+                    // With `,asd`: the next look due at this cadence, or at
+                    // four a second if slower (nobody followed: someone
+                    // arriving is looked at as soon as before). A quicker
+                    // one decided after this look begins from the next.
+                    if let Some(next) = next_look.as_ref() {
+                        next.looking(
+                            looked_at,
+                            if halved { every } else { every.min(LOOK_EVERY) },
+                        );
+                    }
                     let faces = match npu.as_mut() {
                         None => detector.find(&picture),
                         Some(npu) => npu.find(&picture, |picture| detector.find(picture)),
