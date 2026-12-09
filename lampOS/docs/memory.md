@@ -2999,7 +2999,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     lamp's local day against UTC).
 - **A told line's relative day words get their date when read back**
   (`LAMP_TOLD_DATES=on`, both voice routes and both clients; off unless
-  set). A line only told, never kept ("my lab refresher is next Friday at
+  set, on in the product unit, #9390). A line only told, never kept ("my lab refresher is next Friday at
   nine", "I bumped into Tess yesterday"), is journalled word for word, and
   recall read it back as said: the lamp then dated "next Friday" from the
   day it was asked, a week late, and put a "yesterday" on the day it was

@@ -683,6 +683,8 @@ Environment=LAMP_MEMORY_OBSERVE_FOLDS=on
 Environment=LAMP_MEMORY_DONE_YES_AGAIN=on
 Environment=LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on
 Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
+# LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
+Environment=LAMP_TOLD_DATES=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.
 Environment=LAMP_MEMORY_ROLE=on
 # LAMP_MEMORY_RECALL_FUSED: a recall with words asks the memory to rank keyword, meaning and names together, and asks
