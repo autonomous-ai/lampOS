@@ -7311,7 +7311,11 @@ turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
 `codex exec --json --skip-git-repo-check <words>` or `claude -p
 --output-format stream-json --verbose <words>`, started through the program
 lamp-update installed on tap (`/usr/local/bin/codex`, `/usr/local/bin/claude`,
-#9671's wrapper) in the agent's home, the one the tap install makes
+which run the agent only inside its own namespace,
+`/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's: its own folder,
+lamp-tasks' work folder and the skills shown, the skill-start launcher on `PATH`,
+lamp-skills' and lamp-control's sockets by the same switches as Hermes's
+gateway; docs/install.md, "Codex and Claude Code on the lamp") in the agent's home, the one the tap install makes
 (`/var/lib/lampos-codex/home`, `/var/lib/lampos-claude/home`; the session is
 not ready without it), as lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
 Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
@@ -7340,9 +7344,10 @@ while the agent's program is lamp-update's namespaced one
 direct runs (#9646 #9647). Written by lamp-update.`, the line `unset
 LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, and as its last line
 `exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, whose
-script shows the skill-start folder (`Q=/run/lampos-skill-start`). Today's
-plain tap wrapper is none of that, so with it a skill's run or a make on
-Codex or Claude Code is refused as before and nothing is started: the switch
+script shows the skill-start folder (`Q=/run/lampos-skill-start`). A wrapper
+without those lines (#9671's first, plain one, or any other) is refused, so a
+skill's run or a make on Codex or Claude Code is refused as before and nothing
+is started: the switch
 never puts an agent outside a namespace on a skill's run. Each turn's
 arguments follow its kind: Claude Code's skill run may run the launcher
 alone (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, as

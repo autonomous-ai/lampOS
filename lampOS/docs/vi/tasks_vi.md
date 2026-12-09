@@ -3964,7 +3964,12 @@ của đèn, đi đường trực tiếp ở trên mà không có gateway: mỗi
 trình CLI của agent (`lamp_agent_gateway::process`), `codex exec --json
 --skip-git-repo-check <lời>` hoặc `claude -p --output-format stream-json
 --verbose <lời>`, chạy qua chương trình lamp-update cài khi bấm cài
-(`/usr/local/bin/<engine>`, wrapper của #9671) trong thư mục nhà mà bản cài
+(`/usr/local/bin/<engine>`, chỉ chạy agent bên trong namespace riêng của nó,
+`/usr/local/lib/lampos/<engine>-ns`, dựng như namespace của gateway Hermes: chỉ
+thấy thư mục của nó, thư mục làm việc của lamp-tasks và các skill, launcher
+skill-start trên `PATH`, socket của lamp-skills và lamp-control theo cùng công
+tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
+trong thư mục nhà mà bản cài
 khi bấm tạo cho agent (`/var/lib/lampos-codex/home`,
 `/var/lib/lampos-claude/home`; thiếu nó thì phiên không sẵn sàng), dưới user
 của lamp-tasks, trong một process group riêng. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
@@ -3990,7 +3995,8 @@ direct runs (#9646 #9647). Written by lamp-update.`, dòng `unset
 LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, và dòng cuối
 `exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, với script
 namespace cho thấy thư mục skill-start (`Q=/run/lampos-skill-start`). Wrapper
-cài khi bấm hiện nay không có những dòng đó, nên với nó skill run hay make
+không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
+khác) bị từ chối, nên với nó skill run hay make
 trên Codex hoặc Claude Code bị từ chối như trước và không gì được chạy: công
 tắc không bao giờ đưa một agent ngoài namespace vào skill run. Tham số mỗi
 lượt theo loại của nó: skill run của Claude Code chỉ được chạy launcher
