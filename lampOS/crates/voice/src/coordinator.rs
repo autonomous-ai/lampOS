@@ -11376,6 +11376,16 @@ fn conversation_with_gate_inner(
                 frame.echo.is_some().then_some(probability),
                 observed_at_us,
             )?;
+            // The pauses the person went on from (`LAMP_ENDPOINT_PAUSE_SHADOW`,
+            // #9658): recorded for counting, never acted on.
+            for shadow in detector.take_pause_shadows() {
+                record(
+                    trace,
+                    json!({"kind":"endpoint_pause_shadow","at_us":monotonic_us(),
+                    "utterance":shadow.utterance,"pause_ms":shadow.pause_ms,
+                    "probability":shadow.probability,"heard_at_ms":shadow.heard_at_ms}),
+                )?;
+            }
             // An end held for unfinished words, let go: counts only.
             if let Some(waited) = detector.take_unfinished_wait() {
                 eprintln!(

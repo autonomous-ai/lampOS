@@ -270,6 +270,9 @@ pub enum Activity {
 /// still be the next one heard.
 const CONTINUITY_US: u64 = 50_000;
 
+/// The most pauses kept for the shadow between takes ([`TurnDetector::take_pause_shadows`]).
+pub const PAUSE_SHADOWS: usize = 64;
+
 /// One pause of a line that the person then went on from
 /// (`LAMP_ENDPOINT_PAUSE_SHADOW=on`, #9658): recorded, never acted on, so a
 /// shorter commit's would-be cut-offs can be counted. The line's last pause,
@@ -326,6 +329,9 @@ pub struct TurnDetector {
     active: bool,
     last: Option<(u64, u64)>,
     confirmation: Option<Confirmation>,
+    /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): the pauses kept, at most
+    /// [`PAUSE_SHADOWS`]; `None` with the switch off.
+    pause_shadows: Option<VecDeque<PauseShadow>>,
     decision: Option<EndpointDecision>,
     abandoned: bool,
     ignore_through_us: Option<u64>,
@@ -386,6 +392,7 @@ impl Default for TurnDetector {
             active: false,
             last: None,
             confirmation: None,
+            pause_shadows: None,
             decision: None,
             abandoned: false,
             ignore_through_us: None,
@@ -430,11 +437,16 @@ impl TurnDetector {
     /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): keep a [`PauseShadow`] of each
     /// pause the person went on from, for [`Self::take_pause_shadows`]. It
     /// changes no decision.
-    pub fn keep_pause_shadows(&mut self, _on: bool) {}
+    pub fn keep_pause_shadows(&mut self, on: bool) {
+        self.pause_shadows = on.then(VecDeque::new);
+    }
 
     /// The pauses kept since the last take, oldest first.
     pub fn take_pause_shadows(&mut self) -> Vec<PauseShadow> {
-        Vec::new()
+        self.pause_shadows
+            .as_mut()
+            .map(|kept| kept.drain(..).collect())
+            .unwrap_or_default()
     }
 
     pub fn with_confirmation(
@@ -715,7 +727,18 @@ impl TurnDetector {
                 }
             }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
-                Some(confirmation) => confirmation.observe(&frame.samples, speech),
+                Some(confirmation) => {
+                    let decision = confirmation.observe(&frame.samples, speech);
+                    if let Some(resumed) = confirmation.resumed.take()
+                        && let Some(kept) = self.pause_shadows.as_mut()
+                    {
+                        if kept.len() == PAUSE_SHADOWS {
+                            kept.pop_front();
+                        }
+                        kept.push_back(resumed);
+                    }
+                    decision
+                }
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
@@ -1382,6 +1405,9 @@ struct Confirmation {
     first: Option<Heard>,
     rechecked: bool,
     rechecked_from: Option<f32>,
+    /// The last pause the person went on from, for the detector's shadow
+    /// (`LAMP_ENDPOINT_PAUSE_SHADOW`, #9658); taken at once.
+    resumed: Option<PauseShadow>,
 }
 
 impl Confirmation {
@@ -1399,6 +1425,7 @@ impl Confirmation {
             first: None,
             rechecked: false,
             rechecked_from: None,
+            resumed: None,
         }
     }
 
@@ -1543,6 +1570,20 @@ impl Confirmation {
             }
         }
         if speech {
+            // A pause long enough to be asked about, which the person went
+            // on from: what an earlier commit would have done with it.
+            if self.pause_blocks >= self.policy.check_blocks {
+                let heard = match self.pause {
+                    Pause::Heard(heard) => Some(heard),
+                    _ => self.first,
+                };
+                self.resumed = Some(PauseShadow {
+                    utterance: self.utterance,
+                    pause_ms: u64::from(self.pause_blocks) * 10,
+                    probability: heard.map(|heard| heard.probability),
+                    heard_at_ms: heard.map(|heard| heard.trace.heard_at_ms),
+                });
+            }
             self.speech_blocks = self.speech_blocks.saturating_add(1);
             if !matches!(self.pause, Pause::Listening) {
                 self.generation = self.generation.wrapping_add(1);
