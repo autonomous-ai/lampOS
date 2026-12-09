@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b5a144a5bd99ce0c0c74e5024b120cdb1fcd54fd
+          ref: b202fbac8cfadbc40418be8f27152cbb306da1c4
           fetch-depth: 1
           persist-credentials: false
       - uses: taiki-e/install-action@v2
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: autonomous-ai/lampOS
-          run-id: 48425722096
+          run-id: 48400000393
           github-token: ${{ github.token }}
           name: lampos-arm64-tests
           path: ${{ runner.temp }}
