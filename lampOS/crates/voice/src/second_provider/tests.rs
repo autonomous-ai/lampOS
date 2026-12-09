@@ -25244,12 +25244,21 @@ async fn a_line_cut_while_its_looks_end_waits_for_room_still_settles_the_look() 
                 "{told:?}"
             );
         } else {
-            // No end is told for a line that is no stop: the look waits.
+            // No end is told for a line that is no stop: its put-back is
+            // (`LookPutBack`), so the coordinator sends the look on.
+            let told = tokio::time::timeout(Duration::from_secs(1), engine.next())
+                .await
+                .expect("the put-back is told");
             assert!(
-                tokio::time::timeout(Duration::from_millis(100), engine.next())
-                    .await
-                    .is_err(),
-                "no look end for a cut line that is no stop"
+                matches!(
+                    told,
+                    ProviderOutput::LookPutBack {
+                        request: 9302,
+                        session: 1,
+                        look: 9301
+                    }
+                ),
+                "no look end for a cut line that is no stop: {told:?}"
             );
             assert_eq!(
                 engine
@@ -25678,6 +25687,63 @@ async fn a_line_told_a_look_that_played_its_answer_without_it_lets_its_parked_as
             engine.shared.look_parked.lock().unwrap().is_some(),
             !plays,
             "{label}"
+        );
+    }
+}
+
+/// The look run on #9756 (9 Dec): a carried look its line puts back, its
+/// answer having played nothing, is told the coordinator (`LookPutBack`)
+/// before the line's end, so it sends the look on and never drops it for
+/// what the line played. A carried look answered with the line is told
+/// carried instead, never put back.
+#[tokio::test]
+async fn a_carried_look_put_back_is_told_before_its_lines_end() {
+    const LINE: &str = "Three screen. One screen.";
+    for (answers, put_back) in [
+        (vec![vec![Ok(ChatEvent::Done)]], true),
+        (vec![vec![text("Three what?"), Ok(ChatEvent::Done)]], false),
+    ] {
+        let (mut engine, _) = parked_by_a_wordless_line(answers, LINE).await;
+        engine.submit(start(9213));
+        engine.submit(held(9213, 9211, 77));
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let mut seen = Vec::new();
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .expect("the turn ends");
+            let over = matches!(
+                event,
+                ProviderOutput::TurnComplete { request: 9213, .. }
+                    | ProviderOutput::TurnFailed { request: 9213, .. }
+            );
+            seen.push(event);
+            if over {
+                break;
+            }
+        }
+        let told = seen.iter().position(|event| {
+            matches!(
+                event,
+                ProviderOutput::LookPutBack {
+                    request: 9213,
+                    session: 1,
+                    look: 9211
+                }
+            )
+        });
+        assert_eq!(told.is_some(), put_back, "{put_back}: {seen:?}");
+        assert_eq!(
+            seen.iter()
+                .any(|event| matches!(event, ProviderOutput::LookCarried { .. })),
+            !put_back,
+            "{put_back}: {seen:?}"
+        );
+        assert_eq!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            put_back,
+            "{put_back}"
         );
     }
 }

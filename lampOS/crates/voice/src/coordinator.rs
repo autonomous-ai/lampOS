@@ -4885,6 +4885,7 @@ fn observe_provider_output(
         ProviderOutput::Unclear { .. }
         | ProviderOutput::LookAsked { .. }
         | ProviderOutput::LookCarried { .. }
+        | ProviderOutput::LookPutBack { .. }
         | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::ServiceCalled { .. }
@@ -10420,6 +10421,29 @@ fn conversation_with_gate_inner(
                         )?;
                     }
                 }
+                // A line that carried the parked look put it back: its answer
+                // played nothing, so the look goes on as its own look turn
+                // once the lines over it end, never dropped for what that
+                // line played (the look run on #9756, 9 Dec). Only from a
+                // line told that look on its session.
+                ProviderOutput::LookPutBack {
+                    request,
+                    session,
+                    look: put_back,
+                } => {
+                    let told = look_told_lines.iter().any(|&(line, look, of)| {
+                        line == request && look == put_back && of == session
+                    });
+                    let held = told
+                        && look_carries
+                        && look_parked.as_mut().is_some_and(|parked| {
+                            parked.turn == put_back && parked.put_back_by(request)
+                        });
+                    record(
+                        trace,
+                        json!({"kind":if held {"look_put_back"} else {"look_put_back_unheld"},"turn":put_back,"by_turn":request,"told":told,"at_us":monotonic_us()}),
+                    )?;
+                }
                 ProviderOutput::LookNoCall { request, session } => {
                     // Only the look's own turn, still in hand on its session.
                     let current = reply.as_ref().is_some_and(|current| {
@@ -12510,6 +12534,11 @@ fn conversation_with_gate_inner(
                                 still,
                             });
                             look_held_told = Some((request, held));
+                            if let Some(parked) = look_parked.as_mut()
+                                && parked.turn == held
+                            {
+                                parked.told_held(request);
+                            }
                             look_told_lines.push_back((request, held, current.cloud.session));
                             if look_told_lines.len() > 4 {
                                 look_told_lines.pop_front();
@@ -14161,7 +14190,13 @@ fn conversation_with_gate_inner(
                 // line's turn shows whether anyone spoke ([`ParkedLook`]).
                 Some(other) if look_outlasts => {
                     look_wanted = None;
-                    look_parked = Some(ParkedLook::new(turn, other, clock));
+                    let mut parked = ParkedLook::new(turn, other, clock);
+                    // Told held with the line that parked it, as it began
+                    // (`LAMP_LOOK_CARRIES_STILL`): that line may carry it.
+                    if look_held_told == Some((other, turn)) {
+                        parked.told_held(other);
+                    }
+                    look_parked = Some(parked);
                     record(
                         trace,
                         json!({"kind":"look_parked","turn":turn,"by_turn":other,"by":if by_tool.is_some() {"tool"} else {"words"},"at_us":clock}),
@@ -18210,6 +18245,15 @@ pub(crate) struct ParkedLook {
     by_turn: u64,
     pub(crate) since_us: u64,
     played: bool,
+    /// The line told this look held (`LookHeld`, `LAMP_LOOK_CARRIES_STILL`),
+    /// which may carry it: what it plays (a wait sound, "my thoughts are
+    /// slow") counts only once it leaves the hand without putting the look
+    /// back (`LookPutBack`) or answering it (`LookCarried`).
+    carrying: Option<u64>,
+    carry_played: bool,
+    /// The line that put this look back (`LookPutBack`): nothing it plays
+    /// after (its "my thoughts are slow") is an answer that drops it.
+    put_back: Option<u64>,
 }
 
 /// What a parked look does on a step of the loop ([`ParkedLook::step`]).
@@ -18227,7 +18271,31 @@ impl ParkedLook {
             by_turn,
             since_us,
             played: false,
+            carrying: None,
+            carry_played: false,
+            put_back: None,
         }
+    }
+
+    /// The line `line` was told this look held: it may carry it.
+    pub(crate) fn told_held(&mut self, line: u64) {
+        if self.carrying != Some(line) {
+            self.carrying = Some(line);
+            self.carry_played = false;
+        }
+    }
+
+    /// The line `line` put this look back (`LookPutBack`): its answer played
+    /// nothing, so what it played never drops the look. False when it is
+    /// not the line told this look held.
+    pub(crate) fn put_back_by(&mut self, line: u64) -> bool {
+        if self.carrying != Some(line) {
+            return false;
+        }
+        self.carrying = None;
+        self.carry_played = false;
+        self.put_back = Some(line);
+        true
     }
 
     /// One step, given the reply in hand (its turn, and whether it plays)
@@ -18239,7 +18307,23 @@ impl ParkedLook {
             && turn != self.turn
         {
             self.by_turn = self.by_turn.max(turn);
-            self.played |= plays;
+            // The line that may carry the look: its sound waits for what it
+            // did with the look (the look run on #9756, 9 Dec: "22." played
+            // a wait sound, gave up with nothing said, and put the look back
+            // after the look had been dropped for that sound).
+            if self.carrying == Some(turn) {
+                self.carry_played |= plays;
+            } else if self.put_back != Some(turn) {
+                self.played |= plays;
+            }
+        }
+        // That line has left the hand with neither tell: it answered without
+        // the look, so what it played counts.
+        if let Some(line) = self.carrying
+            && reply.is_none_or(|(turn, _)| turn != line)
+        {
+            self.carrying = None;
+            self.played |= std::mem::take(&mut self.carry_played);
         }
         if self.played {
             return Parked::Dropped("a line begun before it was answered");

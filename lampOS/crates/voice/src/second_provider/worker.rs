@@ -371,7 +371,7 @@ impl Gate {
     /// it says only that the look ended, so the coordinator never sends it
     /// on after the line (the independent re-review's P3 on #9756).
     fn may_send(&self, now_us: u64, event: &ProviderOutput) -> io::Result<()> {
-        if matches!(event, ProviderOutput::LookCarried { .. }) {
+        if super::look_settled(event) {
             return Ok(());
         }
         let Some(request) = output_request(event) else {
@@ -18321,7 +18321,7 @@ pub async fn run(
 /// (the independent re-review's P3 on #9756). Held, it blocks later output,
 /// so it reaches the coordinator before the newer line's end.
 fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
-    matches!(event, ProviderOutput::LookCarried { .. })
+    super::look_settled(event)
         || output_request(event).is_none_or(|request| request > retired_through)
 }
 

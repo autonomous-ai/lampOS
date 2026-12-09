@@ -5130,26 +5130,38 @@ impl Shared {
     /// The look a line carries, when `which` holds for it, put back as parked
     /// (`why`), as it was before the line took it; let go instead, its
     /// exchange kept as it stands, when another look has been parked since.
-    fn put_back_carried(&self, which: impl Fn(&CarriedLook) -> bool, why: &str) {
-        let back = self.look_parked.lock().is_ok_and(|mut parked| {
-            parked.is_none()
-                && self
-                    .look_carrying
-                    .lock()
-                    .ok()
-                    .and_then(|mut carrying| carrying.take_if(|carried| which(carried)))
-                    .map(|carried| {
-                        eprintln!(
-                            "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
-                            carried.line, carried.ask.request
-                        );
-                        *parked = Some((carried.ask, carried.since));
-                    })
-                    .is_some()
+    /// The look's put-back is returned to be told (`LookPutBack`), so the
+    /// coordinator sends it on and never drops it for what the line played.
+    fn put_back_carried(
+        &self,
+        which: impl Fn(&CarriedLook) -> bool,
+        why: &str,
+    ) -> Option<ProviderOutput> {
+        let told = self.look_parked.lock().ok().and_then(|mut parked| {
+            if parked.is_some() {
+                return None;
+            }
+            let carried = self
+                .look_carrying
+                .lock()
+                .ok()?
+                .take_if(|carried| which(carried))?;
+            eprintln!(
+                "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
+                carried.line, carried.ask.request
+            );
+            let told = ProviderOutput::LookPutBack {
+                request: carried.line,
+                session: carried.session,
+                look: carried.ask.request,
+            };
+            *parked = Some((carried.ask, carried.since));
+            Some(told)
         });
-        if !back {
+        if told.is_none() {
             self.let_go_carried(which, "another look was parked since");
         }
+        told
     }
 
     /// The look told held with the line `line` (`LookHeld`) that the line did
@@ -10602,7 +10614,7 @@ impl Engine {
             through,
             "a newer line cut the stop before it told the look ended",
         );
-        self.shared.put_back_carried(
+        let put_back_told = self.shared.put_back_carried(
             |carried| carried.line <= through,
             "a newer line began before its line answered it",
         );
@@ -10621,10 +10633,12 @@ impl Engine {
         // tell may still wait behind an output held for credit (the review's
         // P2 on #9756). It is told once: its carry was taken once.
         self.urgent.retain(|event| {
-            matches!(event, ProviderOutput::LookCarried { .. })
-                || output_request(event).is_none_or(|r| r > retired)
+            look_settled(event) || output_request(event).is_none_or(|r| r > retired)
         });
         if let Some(told) = stop_told {
+            self.urgent.push_back(told);
+        }
+        if let Some(told) = put_back_told {
             self.urgent.push_back(told);
         }
     }
@@ -11014,7 +11028,7 @@ impl Engine {
         // retired: the route let the look go as it told it, and the
         // coordinator must not send it on after (the independent re-review's
         // P3 on #9756). It says nothing of the line but that.
-        if matches!(event, ProviderOutput::LookCarried { .. }) {
+        if look_settled(event) {
             return true;
         }
         output_request(event).is_none_or(|r| r > self.retired_through)
@@ -11037,6 +11051,17 @@ impl Engine {
                 _ => true,
             }
     }
+}
+
+/// Whether `event` settles a carried look for the coordinator (`LookCarried`,
+/// `LookPutBack`): it goes even for a line just retired, through the
+/// engine's and the worker's filters, so the coordinator never sends a look
+/// on after a stop or drops one a line only put back (the reviews on #9756).
+pub(crate) fn look_settled(event: &ProviderOutput) -> bool {
+    matches!(
+        event,
+        ProviderOutput::LookCarried { .. } | ProviderOutput::LookPutBack { .. }
+    )
 }
 
 /// The request an output belongs to, as the fixture has it: failures and
@@ -11068,6 +11093,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookNoCall { request, .. }
         | ProviderOutput::LookCarried { request, .. }
+        | ProviderOutput::LookPutBack { request, .. }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
@@ -17945,36 +17971,44 @@ impl<'a> Carrying<'a> {
     /// mute or privacy close, a stop or the coordinator let it go first
     /// ([`Shared::let_go_carried`]), or a newer line put it back
     /// ([`Shared::put_back_carried`]).
-    fn put_back(&self, why: &str) {
-        let back = self.shared.look_parked.lock().is_ok_and(|mut parked| {
-            parked.is_none()
-                && self
-                    .take()
-                    .map(|carried| {
-                        eprintln!(
-                            "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
-                            self.request, carried.ask.request
-                        );
-                        // Held with this line again, as the coordinator told
-                        // it: an answer this line plays after (its words
-                        // answered in its place, a still refused) lets it go
-                        // at the line's end ([`Shared::let_go_held_parked`];
-                        // the re-review's P3 on #9756).
-                        if let Ok(mut held) = self.shared.look_held.lock()
-                            && held.is_none()
-                        {
-                            *held = Some((self.request, carried.ask.request, carried.still));
-                        }
-                        *parked = Some((carried.ask, carried.since));
-                    })
-                    .is_some()
+    /// The put-back is returned to be told (`LookPutBack`), so the
+    /// coordinator sends the look on and never drops it for what this line
+    /// played (a wait sound, "my thoughts are slow"; the look run of 9 Dec on
+    /// #9756).
+    fn put_back(&self, why: &str) -> Option<ProviderOutput> {
+        let told = self.shared.look_parked.lock().ok().and_then(|mut parked| {
+            if parked.is_some() {
+                return None;
+            }
+            let carried = self.take()?;
+            eprintln!(
+                "lamp-voice second: request {}: the look parked from request {} is put back: {why} (LAMP_LOOK_CARRIES_STILL)",
+                self.request, carried.ask.request
+            );
+            // Held with this line again, as the coordinator told it: an
+            // answer this line plays after (its words answered in its place,
+            // a still refused) lets it go at the line's end
+            // ([`Shared::let_go_held_parked`]; the re-review's P3 on #9756).
+            if let Ok(mut held) = self.shared.look_held.lock()
+                && held.is_none()
+            {
+                *held = Some((self.request, carried.ask.request, carried.still));
+            }
+            let told = ProviderOutput::LookPutBack {
+                request: self.request,
+                session: self.session,
+                look: carried.ask.request,
+            };
+            *parked = Some((carried.ask, carried.since));
+            Some(told)
         });
-        if !back {
+        if told.is_none() {
             self.shared.let_go_carried(
                 |carried| carried.line == self.request,
                 "another look was parked since",
             );
         }
+        told
     }
 }
 
@@ -24075,8 +24109,11 @@ async fn answer(
                         );
                         // A carried look's still refused: the look was not
                         // answered, so it is put back as parked.
-                        if let Some(carrying) = carrying_ref {
-                            carrying.put_back("the chat refused its still");
+                        if let Some(told) = carrying_ref
+                            .and_then(|carrying| carrying.put_back("the chat refused its still"))
+                            && !shared.emit(told).await
+                        {
+                            return Err(Stop::Gone);
                         }
                         // The app's photo refused: the person's words
                         // alone, never the look's note.
@@ -28157,8 +28194,11 @@ async fn answer(
         // #9756), so the look goes on with its ask. Put back with the
         // `declined_in_place` lock released, so no other lock is ever taken
         // under it here.
-        if let Some(carrying) = carrying.as_ref() {
-            carrying.put_back("its answer played nothing");
+        if let Some(told) = carrying
+            .as_ref()
+            .and_then(|carrying| carrying.put_back("its answer played nothing"))
+        {
+            shared.emit(told).await;
         }
         return;
     }
@@ -28247,8 +28287,12 @@ async fn answer(
     // A carried look the line did not answer goes back as parked before the
     // turn's end is told, so the coordinator finds it there when it sends
     // the look on (the re-review's P3 on #9756).
-    if let Some(carrying) = carrying.as_ref() {
-        carrying.put_back("its answer played nothing");
+    if let Some(told) = carrying
+        .as_ref()
+        .and_then(|carrying| carrying.put_back("its answer played nothing"))
+        && !shared.emit(told).await
+    {
+        return;
     }
     if answered.load(Ordering::Relaxed) {
         // A line told the look held that played its answer without it (not

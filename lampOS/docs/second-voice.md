@@ -8292,10 +8292,17 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the line takes it, the coordinator is told (`LookCarried`, before that
   audio), and the look
   is said carried (`look_carried`) and never goes on after the line. An
-  answer that plays nothing (a silent decline, a failure), or a still the
-  chat refuses, puts the look back as parked before the line's end is told
-  (`TurnComplete`), so it goes on as `LAMP_LOOK_OUTLASTS_WORDLESS` alone
-  would. The look a line carries is held where a mute or a privacy close
+  answer that plays nothing (a silent decline, a failure, a chat that never
+  began), or a still the chat refuses, puts the look back as parked before
+  the line's end is told (`TurnComplete`), and tells the coordinator so
+  (`LookPutBack`). While the line told the look holds it, what it plays (a
+  wait sound, "my thoughts are slow") never drops the parked look; put back,
+  the look goes on as its own look turn once the lines over it end, its
+  still asked again, as `LAMP_LOOK_OUTLASTS_WORDLESS` alone would. A line
+  that leaves with neither tell answered without the look, and what it
+  played drops it, as any line's does (`ParkedLook::step`; the look run on
+  lamp-6baf of 9 Dec, where "22." played its wait sound, gave up, and put
+  the look back 4 s after the look had been dropped for that sound). The look a line carries is held where a mute or a privacy close
   (`privacy`), the line stopped, a newer line, or its task gone reach it
   (`Shared::look_carrying`). A mute, a privacy close, a stop or its task
   gone lets it go, its asking exchange kept as it stands, and nothing puts
