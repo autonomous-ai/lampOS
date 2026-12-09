@@ -4283,7 +4283,10 @@ with the known face's id the eyes keep beside the known file
     lamp-npu waits, at most 400 ms past due, the camera's frames read
     meanwhile, instead of running on the CPU. A CPU look ran past the
     camera's four buffers at 25 a second, and frames were lost about once a
-    second while a line was heard. Host test:
+    second while a line was heard. Never with lamp-npu's
+    `LAMP_NPU_LOOKS_FIRST` (#9821, 942a51cc8e): the eyes would hold a look
+    while lamp-npu holds Light-ASD for it, each waiting on the other; the
+    attention run kit and #9821's measurement kit refuse the pair. Host test:
     `the_voices_own_detector_opens_the_line_while_the_words_come`.
   - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`,
     `LAMP_EYES_CAMERA_READ_CPUS`; development only, #9157).** A camera read
