@@ -108,7 +108,7 @@ pub fn grace() -> bool {
     grace_for(std::env::var(GRACE_ENVIRONMENT).ok().as_deref())
 }
 
-fn grace_for(value: Option<&str>) -> bool {
+pub(crate) fn grace_for(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
@@ -118,7 +118,7 @@ pub fn caller_speaking() -> bool {
     caller_speaking_for(std::env::var(CALLER_SPEAKING_ENVIRONMENT).ok().as_deref())
 }
 
-fn caller_speaking_for(value: Option<&str>) -> bool {
+pub(crate) fn caller_speaking_for(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
@@ -133,11 +133,11 @@ pub fn in_grace(began_us: u64, until_us: u64) -> bool {
         && began_us <= until_us.saturating_add(ANSWER_GRACE.as_micros() as u64)
 }
 
-fn on_for(value: Option<&str>) -> bool {
+pub(crate) fn on_for(value: Option<&str>) -> bool {
     matches!(value, Some("on" | "held"))
 }
 
-fn held_for(value: Option<&str>) -> bool {
+pub(crate) fn held_for(value: Option<&str>) -> bool {
     value == Some("held")
 }
 
