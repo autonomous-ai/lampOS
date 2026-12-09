@@ -176,6 +176,17 @@ sản phẩm nay bật công tắc này cạnh `LAMP_MEMORY_OBSERVE`: phiên k�
 mới, không tiếp nối phiên cũ, ghi nhật ký trở lại, và cuộc trò chuyện kế tiếp có
 lượt quan sát của nó. Vẫn còn nợ một lần kiểm tra trên lamp.
 
+Ngữ cảnh của provider giữ tối đa 64 nguồn (id của các điều đã giữ); mỗi
+ghi chú và mỗi lần `recall` (tới mười id) đều thêm vào, và chỉ một phiên mới
+mới xoá chúng. Id thứ 65 cũng dừng việc ghi nhật ký (`why=sources_limit`), nên
+lượt `recall` vượt qua giới hạn đó mất phần trao đổi của chính nó (art 1208f,
+8/12: cả mười lần "journalling held back" đều là lượt `recall`). Khi bật
+`LAMP_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, tắt nếu không đặt, bật trong sản phẩm, cần
+`LAMP_MEMORY_JOURNAL_RESUMES`), khi các nguồn thêm từ snapshot gần nhất chỉ
+còn chừa dưới 20 trước giới hạn, phiên kế tiếp được mở mới theo đúng đường
+tiếp tục ở trên (`why=sources_near_bound`), nên lượt `recall` sau đó không còn
+vượt giới hạn giữa chừng.
+
 ## Một điều đã giữ, nói lại, vẫn là một điều
 
 Khi bật `LAMP_MEMORY_REMEMBER_ONCE` (#2176), `remember` gửi `once` cho bộ nhớ:

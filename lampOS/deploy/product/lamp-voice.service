@@ -663,6 +663,11 @@ Environment=LAMP_MEMORY_REOPEN_QUIET=on
 # pass above saw nothing more until the voice restarted (lamp-06c1, 27 Oct, Friday's N13 on #3504). The next
 # session opened fresh, with no resumption, starts the journal again and so the next conversation's pass.
 Environment=LAMP_MEMORY_JOURNAL_RESUMES=on
+# A recall turn's exchange is kept (#9797): a finished exchange waits up to 250 ms for a context a lookup holds, and
+# the next session opens fresh before the memory's 64-source bound (needs JOURNAL_RESUMES above). Their rows in
+# docs/switches.md.
+Environment=LAMP_MEMORY_EXCHANGE_WAIT=on
+Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on
 # A long conversation's exchanges about to leave the chat's view are folded, after the reply and off its path, by
 # the same DeepSeek model into a RAM-only running note per person or room: what is going on first (a game's rules,
 # where it stands, the score), then the facts said; told to that scope's next turns as background never read out,
