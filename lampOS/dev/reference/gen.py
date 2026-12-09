@@ -1443,6 +1443,7 @@ PLAIN_WORDS: list[tuple[str, str]] = [
 ]
 # A page that names one anyway.
 FRAMEWORK = re.compile(r"[^\n]*\bROS[^\n]*")
+ROS_WORD = re.compile(r"\bROS")
 PLAIN_USED: set[str] = set()
 
 
@@ -1482,6 +1483,15 @@ RATE_NOTES: dict[str, str] = {
 # What a developer needs to know of a topic that its sources don't say, as
 # programs on a lamp found it (the Mac 3 laptop run, 3 Dec): put before the
 # topic's own meaning, in its row and on its page.
+# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec; the product
+# gap, that the bridge accepts these publishes, is with the first builder, #9075).
+_UNPLUG_WARNING = ("Not a program's to publish: the bridge accepts it, but any message here can stop the unplug "
+                   "skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts.")
+# The first sentence is all a catalog, a docstring, the MCP list and the tables show, so the warning
+# leads, and what it covers follows in the second.
+_UNPLUG_WARNING_MORE = ("That is a request, a cancel or a first declaration of the topic; do not publish on it "
+                        "from a program.")
+
 TOPIC_NOTES: dict[str, str] = {
     "light/state": "The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a "
                    "program's `lamp.light()` doesn't show here, only in `light/drawn`.",
@@ -1491,6 +1501,52 @@ TOPIC_NOTES: dict[str, str] = {
                  "told of this topic, even switched on. It is for the lamp's own skills.",
     "lamp/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
+    **{t: _UNPLUG_WARNING + " " + _UNPLUG_WARNING_MORE + " On in the product, but a part makes this topic's folder "
+          "only when it first publishes, so " + when + " until the lamp restarts" + off + ", and nothing holds it before."
+       for t, when, off in (("body/unplug_request", "a lamp lists it from the first unplug run", ""),
+                            ("body/unplug_cancel", "a lamp lists it from the first \"never mind\"", ""),
+                            ("expression/unplug_state", "a lamp lists it from the first fold the body confirmed ready",
+                             " (a confirmed fold turns the product lamp off)"),
+                            ("ring/unplug_state", "a lamp lists it from the first fold the body confirmed ready",
+                             " (a confirmed fold turns the product lamp off)"))},
+}
+
+# The unplug skill's topics (docs/unplug.md): on in the product, but a part makes a topic's folder only
+# at its first publish, so a lamp lists each from the first time its publisher ran, until it restarts
+# (a confirmed fold turns the product lamp off, which clears the bus); on a lamp at build 18890, 9 Dec,
+# only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
+# `crates/expression/src/unplug.rs`, `crates/voice/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
+# not in `lamp-msgs`' catalogues, so written here; each entry is read from those files. None is a
+# program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
+# readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
+# ring), so a client's message is not harmless.
+UNPLUG_TOPICS: dict[str, dict] = {
+    "body/unplug_request": {
+        "type": "lamp_body/UnplugRequest", "kind": "latest",
+        "rate": "once, when the person says they are unplugging the lamp; kept until cancelled",
+        "meaning": "The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 "
+                   "letters, digits, `_` and `-`.",
+        "who": ("the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)",
+                "the body (it folds only on one whose source is `skills`, but reads one of any source at its "
+                "start); Expression and the ring's writer; the unplug skill itself")},
+    "body/unplug_cancel": {
+        "type": "lamp_body/UnplugCancel", "kind": "latest",
+        "rate": "once, when the person says never mind",
+        "meaning": "The person is not unplugging after all (\"never mind\"): `{request}` of the request to "
+                   "undo. The body takes it only from the unplug skill, for the request it holds.",
+        "who": ("the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)",
+                "the body; Expression; the unplug skill itself")},
+    "expression/unplug_state": {
+        "type": "json", "kind": "latest",
+        "rate": "while the body holds a ready fold: each value lasts 500 ms",
+        "meaning": "Expression's receipt that it shows the asleep face for the body's fold: `{request, asleep: true}`.",
+        "who": ("Expression", "the ring's unplug picture (`ring/unplug_state`) and the unplug skill")},
+    "ring/unplug_state": {
+        "type": "json", "kind": "latest",
+        "rate": "while the ring shows it: each value lasts 500 ms",
+        "meaning": "The ring's receipt that it drew the unplug picture, after its writer accepted the frame: "
+                   "`{request, asleep: true}`.",
+        "who": ("the voice's ring writer", "the unplug skill")},
 }
 
 # About how many topics a lamp lists (`lm ls`): 131 on the rc1 run, 3 Dec. It
@@ -1547,6 +1603,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                               "meaning": "Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`dev/bridge/src/slow.rs`).",
                               "who": ("the bridge's `think/slow`", "any client that asked")},
     }
+    made = made | UNPLUG_TOPICS
     topics = sorted(set(declared) | set(seen) | set(made))
     for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
         need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
@@ -1590,11 +1647,15 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.",
         "",
         "**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape "
-        "(in `lm ros2` a `std_msgs/String`; the joints and the camera are real `sensor_msgs`), not a ROS package.",
+        "(in `lm ros2` a `std_msgs/String`; the joints and the camera are real `sensor_msgs`), not a message package to install.",
         "",
         "**Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, "
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",
+        "",
+        "**Made by programs**, not by the lamp: `lm ls` on a lamp can also list topics a program made, such as "
+        "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
+        "They belong to that program and are not in this reference.",
         "",
         "## Index",
         "",
@@ -2363,9 +2424,10 @@ def generate() -> dict[str, str]:
     unused = [said for said, _ in PLAIN_WORDS if said not in PLAIN_USED]
     need(not unused, f"no source says any more: {unused[0] if unused else ''}; take it out of gen.py's PLAIN_WORDS")
     for name, text in pages.items():
-        named = FRAMEWORK.search(text)
+        # Line by line: FRAMEWORK, unanchored, is quadratic in a long line that has no match.
+        named = next((line for line in text.split("\n") if ROS_WORD.search(line)), None)
         need(named is None, f"{name} would compare the kit to another framework: "
-             f"{named.group(0)[:160] if named else ''}; put it plainly in gen.py's PLAIN_WORDS")
+             f"{named[:160] if named else ''}; put it plainly in gen.py's PLAIN_WORDS")
     return pages
 
 
