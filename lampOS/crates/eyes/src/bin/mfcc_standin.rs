@@ -53,8 +53,13 @@ const FRAME_US: u64 = 10_000;
 const KEPT_FRAMES: usize = 100;
 /// A line is served from this long before its first speech mark...
 const BEFORE_US: u64 = 500_000;
-/// ...until this long after its last.
-const AFTER_US: u64 = 1_500_000;
+/// ...until this long after its last: past the eyes' own gate, which holds a
+/// line 3 s past its last speech mark (`mesh::SPEECH_AFTER_PIECE_US`).
+const AFTER_US: u64 = 3_200_000;
+/// Development: a constant taken off every frame's time, for the time from the
+/// sound reaching the microphone to the voice publishing its block (ALSA's own
+/// delay, which the bus's stamp does not carry), once it is measured.
+const LAG_ENVIRONMENT: &str = "LAMP_MFCC_STANDIN_LAG_US";
 const BLOCK_FRAMES: usize = 10;
 /// Blocks whose publish delay is kept for the timing: 5 s.
 const DELAYS_KEPT: usize = 250;
@@ -216,25 +221,45 @@ fn record(at_us: u64, line: u32, frames: &[[f32; NUMCEP]]) -> Vec<u8> {
 }
 
 /// The sound turned into frames as it comes: the preemphasised samples not
-/// yet framed, and each frame's start time.
+/// yet framed, and the start time of each block they came in, so each frame
+/// takes its time from its own first sample's block (the timing estimate is
+/// recomputed with every block, never frozen at the first).
 struct Framer {
     mfcc: Mfcc,
     samples: VecDeque<f64>,
-    /// The time of `samples[0]`.
-    first_us: Option<u64>,
+    /// The overall index of `samples[0]`.
+    consumed: u64,
+    /// Each block still holding unframed samples: its first sample's overall
+    /// index and its start time.
+    blocks: VecDeque<(u64, u64)>,
     previous: f64,
+    last_at: Option<u64>,
 }
 
 impl Framer {
-    fn push(&mut self, pcm: &[i16], start_us: u64) -> Vec<(u64, [f32; NUMCEP])> {
-        // A jump (sound lost, or the timing moved) starts the framing again.
-        let expected = self
-            .first_us
-            .map(|first| first + self.samples.len() as u64 * 1_000_000 / u64::from(RATE));
-        if expected.is_none_or(|expected| expected.abs_diff(start_us) > 30_000) {
-            self.samples.clear();
-            self.first_us = Some(start_us);
+    fn new() -> Self {
+        Self {
+            mfcc: Mfcc::new(),
+            samples: VecDeque::new(),
+            consumed: 0,
+            blocks: VecDeque::new(),
+            previous: 0.0,
+            last_at: None,
         }
+    }
+
+    /// Lost sound (a block missing, or the voice restarted): the framing
+    /// starts again, so no window joins sound from either side of a gap.
+    fn reset(&mut self) {
+        self.consumed += self.samples.len() as u64;
+        self.samples.clear();
+        self.blocks.clear();
+        self.previous = 0.0;
+    }
+
+    fn push(&mut self, pcm: &[i16], start_us: u64) -> Vec<(u64, [f32; NUMCEP])> {
+        self.blocks
+            .push_back((self.consumed + self.samples.len() as u64, start_us));
         for &sample in pcm {
             let value = f64::from(sample);
             self.samples.push_back(value - PREEMPH * self.previous);
@@ -246,10 +271,26 @@ impl Framer {
             for (slot, value) in window.iter_mut().zip(&self.samples) {
                 *slot = *value;
             }
-            let at = self.first_us.unwrap_or(start_us);
+            // The block holding this window's first sample.
+            while self.blocks.len() > 1 && self.blocks[1].0 <= self.consumed {
+                self.blocks.pop_front();
+            }
+            let (first, block_us) = self
+                .blocks
+                .front()
+                .copied()
+                .unwrap_or((self.consumed, start_us));
+            let mut at = block_us + (self.consumed - first) * 1_000_000 / u64::from(RATE);
+            // Kept rising: the eyes keep only a frame later than the last.
+            if let Some(last) = self.last_at
+                && at <= last
+            {
+                at = last + 1;
+            }
+            self.last_at = Some(at);
             out.push((at, self.mfcc.frame(&window)));
             self.samples.drain(..STEP);
-            self.first_us = Some(at + STEP as u64 * 1_000_000 / u64::from(RATE));
+            self.consumed += STEP as u64;
         }
         out
     }
@@ -270,12 +311,7 @@ fn from_wav(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         .chunks_exact(2)
         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
         .collect();
-    let mut framer = Framer {
-        mfcc: Mfcc::new(),
-        samples: VecDeque::new(),
-        first_us: None,
-        previous: 0.0,
-    };
+    let mut framer = Framer::new();
     let mut out = std::io::stdout().lock();
     for (k, block) in pcm.chunks(320).enumerate() {
         for (at, frame) in framer.push(block, k as u64 * 20_000) {
@@ -303,12 +339,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         lamp_msgs::PersonActivity::TYPE,
     )?;
     eprintln!("lamp-eyes-mfcc-standin: serving {SOCKET} from mic2/audio and voice/activity");
-    let mut framer = Framer {
-        mfcc: Mfcc::new(),
-        samples: VecDeque::new(),
-        first_us: None,
-        previous: 0.0,
-    };
+    let mut framer = Framer::new();
+    let lag_us: u64 = std::env::var(LAG_ENVIRONMENT)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let mut last_sequence: Option<u64> = None;
     let mut kept: VecDeque<(u64, [f32; NUMCEP])> = VecDeque::new();
     let mut client: Option<UnixStream> = None;
     // The line being served: its request, the last speech mark, and the
@@ -347,6 +383,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if message.publisher_restarted {
                 first_block = None;
                 delays.clear();
+                framer.reset();
             }
             let Ok((head, bytes)) = lamp_msgs::Audio::split(&message.payload) else {
                 continue;
@@ -359,6 +396,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                 .collect();
             let block_us = pcm.len() as u64 * 1_000_000 / u64::from(RATE);
+            // A block lost on the way, or skipped by the voice: no window
+            // spans the gap.
+            if message.gap > 0 || last_sequence.is_some_and(|last| head.sequence != last + 1) {
+                framer.reset();
+            }
+            last_sequence = Some(head.sequence);
             let (seq0, _) = *first_block.get_or_insert((head.sequence, message.header.at_us));
             let nominal_end = (head.sequence.saturating_sub(seq0) + 1) * block_us;
             delays.push_back(message.header.at_us as i64 - nominal_end as i64);
@@ -368,6 +411,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let base = delays.iter().copied().min().unwrap_or(0);
             let start_us =
                 (base + (head.sequence.saturating_sub(seq0) * block_us) as i64).max(0) as u64;
+            let start_us = start_us.saturating_sub(lag_us);
             new_frames.extend(framer.push(&pcm, start_us));
             blocks += 1;
             if new_frames.len() >= BLOCK_FRAMES {
@@ -467,12 +511,7 @@ mod tests {
 
     #[test]
     fn frames_come_every_ten_ms_from_the_first_sample() {
-        let mut framer = Framer {
-            mfcc: Mfcc::new(),
-            samples: VecDeque::new(),
-            first_us: None,
-            previous: 0.0,
-        };
+        let mut framer = Framer::new();
         let block: Vec<i16> = (0..320).map(|i| ((i * 37) % 200) as i16 - 100).collect();
         let mut all = Vec::new();
         for k in 0..10u64 {
@@ -482,5 +521,32 @@ mod tests {
         assert_eq!(all.len(), 18);
         assert_eq!(all[0].0, 1_000_000);
         assert!(all.windows(2).all(|pair| pair[1].0 == pair[0].0 + FRAME_US));
+    }
+
+    #[test]
+    fn each_frame_takes_its_own_blocks_time_and_a_gap_starts_again() {
+        let mut framer = Framer::new();
+        let block: Vec<i16> = (0..320).map(|i| ((i * 37) % 200) as i16 - 100).collect();
+        let mut all = Vec::new();
+        for k in 0..5u64 {
+            all.extend(framer.push(&block, 1_000_000 + k * 20_000));
+        }
+        // The timing moves 4 ms from the sixth block on: frames starting in it
+        // follow it, not the first block's estimate.
+        for k in 5..10u64 {
+            all.extend(framer.push(&block, 1_000_000 + k * 20_000 - 4_000));
+        }
+        let moved = all
+            .iter()
+            .find(|(at, _)| *at >= 1_100_000 - 4_000)
+            .expect("a frame in the moved blocks");
+        assert_eq!((moved.0 - (1_100_000 - 4_000)) % FRAME_US, 0);
+        // A lost block: no window spans it, and the frames go on rising.
+        framer.reset();
+        let after = framer.push(&block, 2_000_000);
+        assert!(after.is_empty());
+        let after = framer.push(&block, 2_020_000);
+        assert_eq!(after[0].0, 2_000_000);
+        assert!(all.last().unwrap().0 < after[0].0);
     }
 }
