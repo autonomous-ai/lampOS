@@ -1,0 +1,34 @@
+{
+    "Inputs": {
+        "mfcc_38": {
+            "name": "mfcc",
+            "shape": [
+                1,
+                1,
+                13,
+                100
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 73.04961395263672,
+                "min_value": -100.43058776855469,
+                "fl": 8
+            }
+        }
+    },
+    "Outputs": {
+        "attach_aud/out0_0": {
+            "name": "attach_aud/out0",
+            "shape": [
+                1,
+                25,
+                128
+            ],
+            "format": "nchw",
+            "dtype": "float16"
+        }
+    },
+    "Recurrent_connections": {}
+}
