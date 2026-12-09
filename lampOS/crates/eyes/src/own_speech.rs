@@ -15,8 +15,8 @@
 //!   silero-vad package runs it ([`Vad`]).
 //! - **Smoothed** into spans ([`Smoother`]): a span opens after
 //!   [`ONSET_WINDOWS`] windows in a row at or over [`ON_BAR`] (64 ms at
-//!   0.98: only speech Silero is sure of), from the first of them less
-//!   [`PRE_US`]; a pause in which no window is at or over [`OFF_BAR`] for
+//!   0.98: only speech Silero is sure of), from 96 ms before the first of
+//!   them ([`PRE_US`]); a pause in which no window is at or over [`OFF_BAR`] for
 //!   less than [`HANGOVER_US`] is inside it; it ends [`TAIL_BACK_US`]
 //!   before the end of its last window at or over [`OFF_BAR`].
 //! - **Joined with the voice's own speech parts** (`voice/activity`'s runs
@@ -95,7 +95,7 @@ pub const OFF_BAR: f32 = 0.05;
 /// The windows in a row at or over [`ON_BAR`] that open a span: 64 ms.
 pub const ONSET_WINDOWS: u32 = 2;
 /// How far before its first speech window a span is put to start.
-pub const PRE_US: u64 = 0;
+pub const PRE_US: u64 = 96_000;
 /// A pause with no window at or over [`OFF_BAR`] this long ends a span;
 /// a shorter one is inside it.
 pub const HANGOVER_US: u64 = 640_000;

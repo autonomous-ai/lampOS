@@ -4259,7 +4259,8 @@ with the known face's id the eyes keep beside the known file
   `LAMP_EYES_SPEECH_OWN_MODEL`) runs under tract on a thread of its own on
   `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
   probability per 32 ms window with its state carried. A span opens after 2
-  windows in a row at 0.98 or over (64 ms of speech Silero is sure of); a
+  windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
+  from 96 ms before the first; a
   pause with no window at 0.05 or over is inside it while it is under
   0.64 s; it ends with its last such window. **The line is these spans or
   the voice's own speech parts** (`voice/activity`'s runs of `speaking`,
@@ -4305,7 +4306,13 @@ with the known face's id the eyes keep beside the known file
   tuned on the other two), alone talk seconds caught, alone silent seconds read speaking and TV: quiet room
   86.9%, 7.4%, 6.6% (the spans alone before: 77.8%, 7.7%, 13.1%; the
   voice's lines alone 78.7%, 6.5%, 12.6%); noisy office 71.2%, 4.0%, 12.8%;
-  loud office 79.3%, 20.1%, 12.4%. With office babble mixed in 10 dB under
+  loud office 79.3%, 20.1%, 12.4%. The hold while the lamp speaks is in
+  those numbers: without it the quiet room reads 8 more silent seconds
+  speaking. Tuned with the spans, Light-ASD's veto (#9827's bars) gains
+  catch with the running mean at -2.0 and no long-span veto (held out,
+  quiet 90.0%, 7.7%, 9.3%) but reads more of the TV as speaking; the
+  quiet room's remaining false seconds are talk edges (17 of 25) and
+  short room sounds over before a read lands (5). With office babble mixed in 10 dB under
   the talk the gate stays open and the running-mean
   veto lets about 90% of alone silent seconds through. Host tests
   (`own_speech::tests`; with the model, which is not in git, tract
