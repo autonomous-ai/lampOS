@@ -768,8 +768,8 @@ that build could never be promoted. Now:
   release was read back after being made. A change cut off that way is not
   repeated, and the run does not read past it. It is refused, and a re-run
   goes on from what GitHub made. A 4xx, or any other failure, is never asked
-  again. `lampos-promote` reads GitHub the same way for 5xx (`github.rs`,
-  `retried`); it does not yet ask a cut-off read again.
+  again. `lampos-promote` reads GitHub the same way, 5xx and cut-off reads
+  both (`github.rs`, `retried`, `cut_off`).
 - **A shifted release list is read from the beginning (#9710).** A release
   created while GitHub's list is paged can repeat a tag with the same release
   ID across pages. The publisher discards that inventory and reads all pages
