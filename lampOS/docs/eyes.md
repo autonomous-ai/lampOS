@@ -4275,6 +4275,13 @@ with the known face's id the eyes keep beside the known file
     camera's four buffers at 25 a second, and frames were lost about once a
     second while a line was heard. Host test:
     `the_voices_own_detector_opens_the_line_while_the_words_come`.
+  - **Each Light-ASD read in the journal (`LAMP_EYES_ASD_LOG=on`;
+    development only, #9157).** Each read says its face, the end of its
+    second, its mean score and its share over the bar, and the crop thread
+    says each new frame size with the faces' region: numbers only. On 9 Dec
+    it showed the read at the product's 1280x960 as good as at 640x480 (39
+    reads, 7 yes, median mean score −2.45, against 38, 6, −2.54, the same
+    clip played with sound).
 - **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
   only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
   exactly one face is near enough to be someone at the lamp (0.10 of the
