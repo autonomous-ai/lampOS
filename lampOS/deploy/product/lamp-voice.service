@@ -129,6 +129,10 @@ Environment=LAMP_SECOND_SKILL_LOOK=on
 Environment=LAMP_SECOND_SCOPED_CONTEXT=on
 # LAMP_SECOND_STEADY_FIRST: its why and rules are its row in docs/switches.md (#2135, #2593).
 Environment=LAMP_SECOND_STEADY_FIRST=on
+# The pause-gated early chat (three lines): its why and rules are its rows in docs/switches.md (#9658).
+Environment=LAMP_SECOND_PREPARED=on
+Environment=LAMP_SECOND_EARLY_FINALIZE=on
+Environment=LAMP_SECOND_PAUSE_CHAT=on
 Environment=LAMP_SECOND_CHAT_WARM=on
 Environment=LAMP_SECOND_SPEECH_WARM=on
 Environment=LAMP_SECOND_STT_WARM=on
