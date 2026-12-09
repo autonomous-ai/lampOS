@@ -1,0 +1,73 @@
+"""Friday cases read one segment at a time, with synthetic native voice records."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE))
+import friday_cases as fc  # noqa: E402
+from test_event_playout import BOOT, MONO, WALL, play, records  # noqa: E402
+
+BOOT["voice/exchange"] = "de" * 8
+ORDER = json.loads((BASE / "friday-three-order.json").read_bytes())
+
+
+class Cases(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run_dir = Path(tmp.name) / "run"
+        (self.run_dir / "segments").mkdir(parents=True)
+        self.clip = ORDER[0]["clip"]
+        # the first clip's three cases, one per arm; answer 1.2 / 1.0 / 0.9 s after play end
+        self.mine = [c for c in ORDER if c["clip"] == self.clip]
+        rows = []
+        for c in ORDER:
+            if c in self.mine:
+                after = {"off": 1_200_000, "end": 1_000_000, "pause": 900_000}[c["arm"]]
+                self.segment(c["attempt"], after)
+                rows.append(dict(c, played=True, reason=None, play_start_ns=WALL * 1_000_000,
+                                 play_end_ns=WALL * 1_000_000 + 4_000_000_000))
+            else:
+                rows.append(dict(c, played=False, reason="not_reached"))
+        (self.run_dir / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def segment(self, attempt, after_end_us):
+        root = self.run_dir / f"kit-{attempt}"
+        (root / "s0/bus").mkdir(parents=True)
+        records(root, "voice/turn", [(MONO + 4_400_000, dict(request=1, verdict="answered"))])
+        records(root, "voice/exchange", [(MONO + 4_500_000, dict(request=1, first_answer_audio_ms=1400, cue_ms=None))])
+        records(root, "voice/playout", [play(1, 1, 4_000_000 + after_end_us, 0.2)])
+        records(root, "voice/timing", [])
+        (root / "s0/lamp_minus_mac_ns").write_text("0\n")
+        os.symlink(root / "s0", self.run_dir / "segments" / f"{attempt:03d}")
+
+    def test_each_arm_is_timed_from_its_own_segment_and_paired_by_clip(self):
+        r = fc.report(self.run_dir, BASE)
+        # bank play 2 (clip 0410) ends its last word at 2650 ms of a 4 s play
+        got = {a: r["arms"][a]["last_voiced_to_answer_start"]["median_ms"] for a in fc.ARMS}
+        self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
+        self.assertEqual(r["paired_saving"]["off_minus_end"], dict(clips=1, p50_ms=200, p90_ms=200))
+        self.assertEqual(r["paired_saving"]["end_minus_pause"]["p50_ms"], 100)
+        self.assertEqual(r["arms"]["end"]["scheduled"], 61)
+        self.assertFalse(r["arms"]["end"]["at_least_30"])
+
+    def test_missing_segment_and_changed_ledger_are_reported_or_refused(self):
+        os.unlink(self.run_dir / "segments" / f"{self.mine[1]['attempt']:03d}")
+        r = fc.report(self.run_dir, BASE)
+        row = next(x for x in r["rows"] if x["attempt"] == self.mine[1]["attempt"])
+        self.assertEqual(row["basis"], "missing_segment")
+        lines = (self.run_dir / "ledger.jsonl").read_text().splitlines()
+        first = json.loads(lines[0])
+        first["arm"] = "pause" if first["arm"] != "pause" else "off"
+        (self.run_dir / "ledger.jsonl").write_text("\n".join([json.dumps(first), *lines[1:]]) + "\n")
+        with self.assertRaises(ValueError):
+            fc.report(self.run_dir, BASE)
+
+
+if __name__ == "__main__":
+    unittest.main()

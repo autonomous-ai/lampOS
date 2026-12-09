@@ -1,0 +1,124 @@
+"""Time Friday's rotated cases by arm, each from its own segment.
+
+`friday_run.py` restarts the voice before every case, so each case has its own
+publisher boot and request numbering. Reading all cases as one recording would
+mark every boundary incomplete and merge equal request numbers across cases.
+Each case is therefore read as a one-play kit: its segment's `bus/` topics,
+its ledger play times and its segment's `lamp_minus_mac_ns`. The reviewed
+`native_groups` and `event_questions.measure` then apply unchanged.
+
+The timed measure is the first positive answer playout from the played
+question's last voiced frame (the c baseline's 3.23 s definition). Speaker
+events are not first words: the independent word reader reports those separately.
+"""
+
+import argparse
+import hashlib
+import json
+import math
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from event_questions import QUESTIONS, REFERENCE_SHA, TOPICS, measure, ms, pinned_table, stats
+from friday_run import ORDER_SHA
+from whole_answer import native_groups
+
+ARMS = ("off", "end", "pause")
+PAIRS = (("off", "end"), ("off", "pause"), ("end", "pause"))
+
+
+def nearest(values, q):
+    values = sorted(values)
+    return values[math.ceil(q * len(values)) - 1] if values else None
+
+
+def reference_tables(base):
+    eligible = {int(r["play"]): r["clip"] for r in pinned_table(base / "question-plays.tsv", QUESTIONS)}
+    last = {}
+    for r in pinned_table(base / "c-last-word-ms-400.tsv", REFERENCE_SHA):
+        value = r["last_word_ms"]
+        last[int(r["n"])] = r["id"], None if value in ("-", "") else int(value)
+    return eligible, last
+
+
+def case_row(case, ledger, segment, eligible, last):
+    row = dict(attempt=case["attempt"], arm=case["arm"], phase=case["phase"], clip=case["clip"])
+    if not ledger or not ledger.get("played"):
+        return dict(row, basis=(ledger or {}).get("reason") or "not_played")
+    clock = segment / "lamp_minus_mac_ns"
+    if not (segment / "bus").is_dir() or not clock.is_file():
+        return dict(row, basis="missing_segment")
+    offset = int(clock.read_text().strip())
+    start, end = ledger["play_start_ns"], ledger["play_end_ns"]
+    play = dict(
+        n=case["attempt"], clip=case["clip"], mac_start=start, mac_end=end, offset=offset,
+        start=(start + offset) // 1000, end=(end + offset) // 1000, whole=True,
+    )
+    groups, totals = native_groups(segment, [play], (*TOPICS, "voice/exchange"))
+    s0_play = case["s0_play"]
+    measured = measure(play, groups[0], totals, s0_play in eligible)
+    row.update({k: v for k, v in measured.items() if k not in ("play",)})
+    ref_clip, last_ms = last.get(s0_play, (None, None))
+    if ref_clip != case["clip"]:
+        raise ValueError("last-word reference differs from the played clip")
+    if "answer_start_ms" in row and last_ms is not None:
+        tail = ms(end - start - last_ms * 1_000_000)
+        row["last_voiced_to_answer_start_ms"] = round(row["answer_start_ms"] + tail, 6)
+    return row
+
+
+def report(run, base):
+    raw = (base / "friday-three-order.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != ORDER_SHA:
+        raise ValueError("wrong frozen order")
+    order = json.loads(raw)
+    ledger = {}
+    for line in (run / "ledger.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        if r["attempt"] in ledger:
+            raise ValueError("duplicate ledger attempt")
+        ledger[r["attempt"]] = r
+    if set(ledger) != {c["attempt"] for c in order}:
+        raise ValueError("ledger does not list every frozen attempt")
+    for c in order:
+        r = ledger[c["attempt"]]
+        if (r["arm"], r["clip"], r["s0_play"]) != (c["arm"], c["clip"], c["s0_play"]):
+            raise ValueError("ledger differs from the frozen order")
+    eligible, last = reference_tables(base)
+    rows = [
+        case_row(c, ledger[c["attempt"]], run / "segments" / f"{c['attempt']:03d}", eligible, last)
+        for c in order
+    ]
+    timed = [r for r in rows if r.get("eligible") and r.get("last_voiced_to_answer_start_ms") is not None]
+    arms = {}
+    for arm in ARMS:
+        mine = [r for r in rows if r["arm"] == arm]
+        values = [r["last_voiced_to_answer_start_ms"] for r in timed if r["arm"] == arm]
+        arms[arm] = dict(
+            scheduled=len(mine),
+            played=sum(1 for r in mine if r.get("basis") not in ("not_played", "after_last_start", "not_reached", "player_failed", "missing_segment")),
+            eligible=sum(1 for r in mine if r.get("eligible")),
+            answered=sum(1 for r in mine if r.get("eligible") and r.get("answered")),
+            reasons=dict(Counter(r.get("basis") for r in mine if r.get("eligible"))),
+            last_voiced_to_answer_start=stats(values),
+            at_least_30=len(values) >= 30,
+        )
+    by_clip = defaultdict(dict)
+    for r in timed:
+        by_clip[r["clip"]][r["arm"]] = r["last_voiced_to_answer_start_ms"]
+    paired = {}
+    for a, b in PAIRS:
+        diffs = [v[a] - v[b] for v in by_clip.values() if a in v and b in v]
+        paired[f"{a}_minus_{b}"] = dict(
+            clips=len(diffs), p50_ms=nearest(diffs, 0.5), p90_ms=nearest(diffs, 0.9)
+        )
+    return dict(order_sha256=ORDER_SHA, arms=arms, paired_saving=paired, rows=rows)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("run", type=Path, help="friday_run.py output folder with segments/NNN/bus")
+    a = p.parse_args()
+    print(json.dumps(report(a.run, Path(__file__).resolve().parent), separators=(",", ":"), allow_nan=False))

@@ -138,3 +138,21 @@ With the pacing compressed, consecutive plays were exactly one capture plus one 
 **Slot arithmetic.** A case takes about the longer of the 22 s rest and restart + 8 s settle + two settings reads, plus the 20 s capture and the recorder stop. That is about 45 s per case if lamp-dbda restarts within roughly 12 s, so the 159 cases take about 2 h. From a 05:00 start with about 10 min of setup, the last case starts about 07:10. Every 5 s of restart beyond that costs about 13 min across the run. The reserve tail is the part that would go unplayed.
 
 Thứ Sáu chạy ba nhánh, đổi nhánh theo từng lượt (A B C, B C A, C A B). Mỗi lượt: ghi drop-in, khởi động lại giọng nói, kiểm tra bản dựng và công tắc, ghi âm, phát câu hỏi, đọc lại cấu hình. Dù dừng vì lý do gì, script cũng gỡ drop-in, khởi động lại và xác nhận đèn trở về trạng thái sản phẩm.
+
+### Reading Friday's cases by arm
+
+Because the voice restarts before every case, each case has its own publisher boot and request numbering. `friday_cases.py RUN_DIR` therefore reads each case's segment as a one-play kit, using the reviewed `native_groups` and `event_questions.measure`. It reports, per arm:
+- scheduled, played, eligible and answered counts, with every eligible case's reason;
+- the first answer playout from the played question's last voiced frame, which is the c baseline's 3.23 s definition, as median, p90 and count within 2.2 s;
+- whether the arm reached 30 timed replies.
+
+It also reports paired differences on clips timed in both arms: off − end, off − pause and end − pause. The ledger must list every frozen attempt exactly as frozen. A case without its segment stays listed as `missing_segment`. Speaker events are not first words; the independent first-word reader reports those separately.
+
+**Recorder contract.** The holder's `record_start` and `record_stop` commands receive `{segment}` = `RUN_DIR/segments/NNN`. By the end of the case, that folder must hold:
+- `bus/voice_turn.jsonl`, `bus/voice_timing.jsonl`, `bus/voice_playout.jsonl` and `bus/voice_exchange.jsonl`, in the recorder's usual envelope with its declaration line;
+- `lamp_minus_mac_ns`, a signed integer measured for that case.
+
+```sh
+python3.12 -I friday_cases.py RUN_DIR > friday-cases.json
+python3.12 -I test_friday_cases.py
+```
