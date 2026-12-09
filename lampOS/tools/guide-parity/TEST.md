@@ -77,7 +77,8 @@ all 28 match, `--strict` goes on by default.
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
 - `p4-turn-to-face` also by 0.5 s: it sends a gaze at most every 0.5 s (and the scripted face is seen every 0.1 s),
   so the gaze before the face settles lands 0.1 to 0.6 s ahead of the clearing one, by where the throttle's beat
-  fell. Not a body timing: the same program on `lm sim` showed 0.2 to 0.3 s in three runs, the container 0.6 s, a lamp 0.1 s.
+  fell. Not a body timing. The same head of the container job differed once (0.6 s, run 48266744113) and matched
+  once (run 48276192050); a lamp's gap is 0.1 s (`real/p4-turn-to-face.json`, 3.014 s to 3.114 s).
 
 ## What it can and cannot show
 
