@@ -4257,11 +4257,16 @@ with the known face's id the eyes keep beside the known file
     0.5-1.5 s after its second; with none that fresh the reads stopped, and
     there is no such veto), averages under -1.0 (`LONG_SPAN_ASD_VETO`;
     `asd::Verdicts::last_read`, pooled over every passing id for the one
-    near face), beside the running mean's veto. Offline on 9 Dec's monitor
-    runs with babble 10 dB under the talk, the person's silent seconds read
-    speaking 89% of the time without it and 19-20% with it, and no catch
-    was lost in a quiet room (lamp-vision-evals
-    `attention-own-vad-20261209/README.md`). Without SPAN in force it is
+    near face), beside the running mean's veto. Re-scored offline on 9 Dec's
+    two monitor runs with the reads as live (landing 0.5 to 1.5 s after
+    their second): with babble 10 dB under the talk, the person's silent
+    seconds read speaking 89-90% of the time without it and 17.5-23.2% with
+    it, talk caught 82.5-87.7%; in the quiet room, talk caught 192-199 of 228
+    seconds, against 195-200 without it (lamp-vision-evals
+    `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`). That
+    re-score judges each second once, at its end, and its Light-ASD reads
+    are of the played sound, which has no babble: its false numbers are
+    likely optimistic. Without SPAN in force it is
     said once at start and nothing changes.
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks

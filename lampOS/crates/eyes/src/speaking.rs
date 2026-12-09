@@ -191,10 +191,16 @@ pub const SPAN_ASD_VETO: f32 = -1.75;
 /// at most `asd::LAST_READ_FRESH_US` old; none fresh, no such veto) averages under
 /// [`LONG_SPAN_ASD_VETO`], beside the running mean's veto.
 /// Office babble holds a line open for minutes, and the mean since it began
-/// then stops vetoing: on 9 Dec's monitor runs with babble 10 dB under the
-/// talk, 89% of the person's silent seconds read speaking, 19-20% with this,
-/// and no catch lost in a quiet room (lamp-vision-evals
-/// `attention-own-vad-20261209/README.md`, "Babble"). Off: as before.
+/// then stops vetoing. Re-scored offline on 9 Dec's two monitor runs with
+/// the reads as live (landing 0.5 to 1.5 s after their second, at most
+/// `asd::LAST_READ_FRESH_US` old): with babble 10 dB under the talk, the
+/// person's silent seconds read speaking 89-90% of the time without this and
+/// 17.5-23.2% with it, talk caught 82.5-87.7%; in the quiet room, talk
+/// caught 192-199 of 228 seconds, against 195-200 without it
+/// (lamp-vision-evals `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`).
+/// That re-score judges each second once, at its end, and its Light-ASD reads
+/// are of the played sound, which has no babble: its false numbers are likely
+/// optimistic. Off: as before.
 pub const LONG_SPAN_ENVIRONMENT: &str = "LAMP_EYES_ASD_LONG_SPAN";
 /// [`LONG_SPAN_ENVIRONMENT`]: a line older than this is a long one.
 pub const LONG_SPAN_AFTER_US: u64 = 10_000_000;
@@ -3349,20 +3355,23 @@ mod span_tests {
     #[test]
     fn with_two_near_faces_only_the_faces_own_fresh_last_read_vetoes_it() {
         let verdicts = talking_reads();
+        // Its own read under -1.0 at 9.5 s is stale by its looks from 13 s
+        // (over 2.5 s old): no evidence of those seconds.
+        verdicts.record(1, 9_500_000, &[-1.5; 25]);
         // Another face's read far under the bar is not this face's.
-        verdicts.record(2, 11_000_000, &[-3.0; 25]);
-        let said = two_faces_talking(true, verdicts.clone(), 10_000_000);
+        verdicts.record(2, 13_000_000, &[-3.0; 25]);
+        let said = two_faces_talking(true, verdicts.clone(), 12_000_000);
         assert!(
             said[4..]
                 .iter()
                 .all(|(_, state, _)| *state == SpeakingState::Yes),
             "{said:?}"
         );
-        // Its own read under -1.0, ending at 11.6 s, vetoes it from then on.
-        verdicts.record(1, 11_600_000, &[-1.5; 25]);
-        let said = two_faces_talking(true, verdicts.clone(), 10_000_000);
+        // Its own fresh read under -1.0, ending at 13.6 s, vetoes it from then on.
+        verdicts.record(1, 13_600_000, &[-1.5; 25]);
+        let said = two_faces_talking(true, verdicts.clone(), 12_000_000);
         for (at, state, reason) in &said[4..] {
-            if *at >= 11_600_000 {
+            if *at >= 13_600_000 {
                 assert_eq!(
                     (*state, *reason),
                     (SpeakingState::No, Reason::AsdLongSpanVeto),
@@ -3373,7 +3382,7 @@ mod span_tests {
             }
         }
         // Off, the same reads veto nothing.
-        let said = two_faces_talking(false, verdicts, 10_000_000);
+        let said = two_faces_talking(false, verdicts, 12_000_000);
         assert!(
             said[4..]
                 .iter()
