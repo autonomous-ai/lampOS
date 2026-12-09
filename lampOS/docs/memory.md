@@ -3518,7 +3518,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   alone, so it is not reachable as played.
 
 - **A day's lines when no word is shared** (`LAMP_MEMORY_DAY_LINES_NO_WORD=on`,
-  part of #9674's memory goal; with the Days client only; off unless set).
+  part of #9674's memory goal; with the Days client only; off unless set,
+  on in the product since 9 Dec).
   - **Why:** the memory corpus ask beatrix-a18.p1 (cor14, 7 Dec) asked "what
     was my best dish yesterday?" the day after "the crab salad at the Gull and
     Lantern was lovely, I'd go again." Days search matches words only (FTS5,
