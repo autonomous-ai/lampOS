@@ -271,9 +271,13 @@ impl Local {
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
         // On the server's own thread: a panic here would end lamp-memory.
-        embed_caught(&self.embed, text)
+        let vector = embed_caught(&self.embed, text)
             .and_then(|made| made.ok())
-            .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))
+            .ok_or_else(|| Error::new("semantic", "the words could not be embedded"));
+        if let (Some(cache), Some(key), Ok(vector)) = (self.cache.as_mut(), key, &vector) {
+            cache.put(key, vector.clone());
+        }
+        vector
     }
 
     /// [`Self::vector`] waited on at most `within` (a turn's hits): the
@@ -288,6 +292,14 @@ impl Local {
         text: &str,
         within: std::time::Duration,
     ) -> Result<Option<Vec<f32>>> {
+        // `LAMP_MEMORY_EMBED_CACHE`: the same words asked again are not
+        // embedded again, bounded or not.
+        let key = self.cache.as_ref().map(|_| QueryCache::key(text));
+        if let (Some(cache), Some(key)) = (self.cache.as_mut(), key.as_deref())
+            && let Some(vector) = cache.get(key)
+        {
+            return Ok(Some(vector));
+        }
         if self.within_running.swap(true, Ordering::AcqRel) {
             eprintln!("lamp-memory: hits meaning embed busy, none started");
             return Ok(None);
@@ -308,7 +320,12 @@ impl Local {
             let _ = done.send(vector);
         });
         match vector.recv_timeout(within) {
-            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Ok(vector) => {
+                if let (Some(cache), Some(key), Ok(vector)) = (self.cache.as_mut(), key, &vector) {
+                    cache.put(key, vector.clone());
+                }
+                vector.map(Some).map_err(|why| Error::new("semantic", why))
+            }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 Err(Error::new("semantic", "the model is gone"))

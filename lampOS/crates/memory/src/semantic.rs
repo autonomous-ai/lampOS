@@ -872,6 +872,50 @@ mod tests {
         }
     }
 
+    /// The cache serves a turn's bounded find too (`Semantic::find_within`,
+    /// #9771's `vector_within`): a question a recall embedded is not embedded
+    /// again by a bounded find of the same words, and one a bounded find
+    /// embedded is not embedded again by the recall (#9926 with #9771, found
+    /// assembling art 1208k).
+    #[test]
+    fn a_bounded_find_shares_the_question_cache() {
+        let (mut store, dir) = open("cache-within");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
+            ))
+            .unwrap();
+        let crumble = store
+            .remember(&olivia(), NOW, "I love apple crumble")
+            .unwrap();
+        ready(&mut store);
+        *asked.lock().unwrap() = 0;
+        let within = Some(std::time::Duration::from_secs(5));
+        let bounded = |store: &mut Days, question: &str| {
+            let found = store
+                .semantic_find_within(&olivia(), question, 1, false, within)
+                .unwrap();
+            ids(found.expect("answered within its bound"))
+        };
+        // A recall's question, then a bounded find of the same words: 0 more.
+        store
+            .semantic_find(&olivia(), "which dessert do I like?", 1)
+            .unwrap();
+        assert_eq!(*asked.lock().unwrap(), 1);
+        assert_eq!(bounded(&mut store, "Which dessert do I like?"), [crumble]);
+        assert_eq!(*asked.lock().unwrap(), 1, "the bounded find embedded again");
+        // A bounded find's question, then a recall of the same words: 0 more.
+        bounded(&mut store, "what pudding do I love?");
+        assert_eq!(*asked.lock().unwrap(), 2);
+        store
+            .semantic_find(&olivia(), "what pudding do I love?", 1)
+            .unwrap();
+        assert_eq!(*asked.lock().unwrap(), 2, "the recall embedded again");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// The cache key is the words lower-cased with their spacing collapsed:
     /// other case, leading, trailing and inner spaces, tabs and newlines hit
     /// (one embed); other words, or the same words in another order, miss.
