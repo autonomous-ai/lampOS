@@ -16128,7 +16128,7 @@ impl Heeding {
                 } else if self.alone.is_some() {
                     ", only as the conversation going on: the model is told so"
                 } else {
-                    ""
+                    self.going_on_told(request)
                 };
                 let why = if self.simple_call {
                     why
@@ -16306,6 +16306,39 @@ impl Heeding {
         } else {
             CONVERSATION_ALONE
         })
+    }
+
+    /// What the journal's `its answer is played` line adds for a line let
+    /// out only as begun within 20 s of the lamp's words with
+    /// `LAMP_GOING_ON_MAY_DECLINE` ([`Self::declinable`]): whether it began
+    /// over the lamp's answer, what it is told, and whether it may be
+    /// declined, as [`Self::conversation_note_for`] decides. `LAMP_SIMPLE_CALL`
+    /// clears [`Self::alone`], so the suffixes before this one never say it.
+    /// Empty for every other line.
+    pub(crate) fn going_on_told(&self, request: u64) -> &'static str {
+        if self.declinable != Some(request) {
+            return "";
+        }
+        match (
+            self.conversation_note_for(request),
+            self.began_over == Some(request),
+        ) {
+            (Some(note), _) if note == CUT_IN_GOING_ON_NOTE => {
+                ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: told it may be people's talk, and may be declined (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
+            }
+            (Some(note), _) if note == FOLLOW_UP_NOTE => {
+                ", only as begun within 20 s of the lamp's words: told it is a follow-up, and may be declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+            (Some(_), _) => {
+                ", only as begun within 20 s of the lamp's words: told it may be people's talk, and may be declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+            (None, true) => {
+                ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+            (None, false) => {
+                ", only as begun within 20 s of the lamp's words, asking for the lamp's own work: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+        }
     }
 
     /// [`AFTER_NEWS_NOTE`] for `request` when it was let out as the first
