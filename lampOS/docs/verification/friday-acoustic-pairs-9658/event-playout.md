@@ -27,3 +27,14 @@ The eligible index uses the pinned scorer’s question cohort, excluding greetin
 python3.12 -I event_questions.py KIT_DIR > c-event-questions.json
 python3.12 -I test_event_questions.py
 ```
+
+## Friday block report
+
+On the holder’s analysis Mac, pass each executed block kit with the receipt from `make-block-receipt.py`. The receipt’s observed arm comes from the running settings checks. This reader verifies the room file digest, all in-window native answered identities, clip IDs, monotonic attempt order and the frozen 74-attempt schedule. For each of the 35 eligible questions per arm it reports the event latency from the original clip’s last voiced frame. It also reports the corresponding room interval when present. Missing, partial, ambiguous and unknown-arm observations remain visible. Compare the two arm summaries separately.
+
+```sh
+python3.12 -I friday_event_times.py --block BLOCK_KIT BLOCK_RECEIPT.json --block NEXT_KIT NEXT_RECEIPT.json > friday-event-times.json
+python3.12 -I test_friday_event_times.py
+```
+
+The proposed reserve contains the first 20 distinct eligible clips after original play 80 in playlist order. It excludes every clip in the 74 scheduled attempts. Selection uses only the clip identity, source order and eligibility. On an after-the-fact coverage check, the same 20 clips on retained c yielded 14 answered questions and 13 attributable event starts. The proposal is for the holder to consider within the booked window. Reserve trials would be identified separately from the frozen comparison. [Proposed reserve order](friday-reserve-proposal.json)
