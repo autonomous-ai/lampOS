@@ -770,9 +770,9 @@ Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
 # owner's call of 27 Nov; a row on lamp-06c1 follows. `shadow`, as lamp-memory.service sets it: needs the memory socket
 # and the second route's relay, both above.
 Environment=LAMP_MEMORY_TIERS=shadow
-# Meaning search (#9388; its row in docs/switches.md): a known person's recall with words also asks lamp-memory by
-# meaning. Needs LAMP_MEMORY_SEMANTIC=on and its model in lamp-memory.service; a memory without it answers
-# `unknown_op`, said once, and recall goes on by words.
+# Meaning search (#9388; its row in docs/switches.md): with LAMP_MEMORY_RECALL_FUSED on (below), a known person's recall
+# with words is one fused search that lamp-memory ranks by meaning too; with it off, the recall also asks `semantic`,
+# and a memory without LAMP_MEMORY_SEMANTIC=on and its model answers `unknown_op`, said once, and recall goes on by words.
 Environment=LAMP_MEMORY_SEMANTIC=on
 # Weekly chapters (B2, C109, docs/memory-days.md): the first night after a week ends, one short chapter of each known
 # person's week from the items the nightly pass kept, grounded in them; told only to that person's own recall of a
