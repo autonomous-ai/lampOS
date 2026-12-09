@@ -17335,8 +17335,9 @@ mod tests {
         let notes = ticks(&mut room, 40 * S, false);
         assert!(!notes.iter().any(|note| note == WHO_NOTE), "{notes:?}");
         assert_eq!(controlled_by(&room), "app");
-        // Then 29 s of quiet: still the app's; at 30 s, the lamp's.
-        assert_eq!(ticks(&mut room, 29 * S, true), NONE);
+        // Then the step's own last line, and 29 s of quiet: still the
+        // app's; at 30 s, the lamp's.
+        assert_eq!(ticks(&mut room, 29 * S, true), [WHERE_YOU_SIT_SKIPPED]);
         assert_eq!(controlled_by(&room), "app");
         let notes = ticks(&mut room, 3 * S, true);
         assert_eq!(notes, [WHO_NOTE], "the next step, not the redo asked");
