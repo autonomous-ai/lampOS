@@ -3307,9 +3307,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      build's or an earlier one's, never Harness's own or the agent
      namespace's; its namespace script; then the agent's whole folder, so
      the disk is freed) and its
-     record; the same path Hermes's and OpenClaw's switch-off take. Off,
-     `engines` says the agent `off` (one Harness says installed stays so)
-     and lamp-cloud refuses a tap for it. There
+     record; the same path Hermes's and OpenClaw's switch-off take. Off
+     (every product lamp), `engines` says the agent `off` when Harness says
+     it in any state but `installed` (`installed` stays so; one Harness
+     doesn't name is left out), and lamp-cloud refuses a tap for it. There
      is no uninstall tap yet: it needs a remove field in
      `update/engine_install` and an app button (#9648).
    - **When:** `update/engine_install` for `codex` or `claude`, with its

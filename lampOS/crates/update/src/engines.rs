@@ -30,7 +30,10 @@
 //! its switch `tap` in lamp-update's unit ([`Tap::on`],
 //! `crate::tap_install::switch_on`), and only on a tap ([`Tap::pending`]): no
 //! round installs them on its own (`crate::tap_install::after_round`).
-//! With the switch off they are said as any other engine Harness has.
+//! With the switch off (every product lamp: `off` in its unit), one
+//! Harness says `installed` is said so; one Harness says in any other
+//! state is `off`, so lamp-cloud refuses a tap for it; one Harness doesn't
+//! name is not in `engines`.
 //!
 //! Every other engine is Harness's own (the lead's rule of 12 Nov, V2:
 //! "Harness has more than 10 agents", so nothing here is per agent): a
