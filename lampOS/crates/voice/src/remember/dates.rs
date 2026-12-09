@@ -15,16 +15,22 @@
 //! refresher is next Friday"), is never rewritten in the store: with
 //! `LAMP_TOLD_DATES` on, recall's answer reads its `heard` and `you_said`
 //! back through [`told_text`], dated from the local day of its own
-//! `at_unix_ms`, so "next Friday" said on Thursday 26 November reads
-//! "next Friday (Fri 4 Dec)" on any later day.
+//! `at_unix_ms`, so "yesterday" said on Monday 30 November reads
+//! "yesterday (Sun 29 Nov)" on any later day.
 //!
 //! Only clear words are dated, matched whole and without case:
 //! - English: today, tonight, tomorrow, the day after tomorrow, yesterday,
 //!   the day before yesterday; "this", "next" or "on" before a weekday;
 //!   this weekend; next week. With `LAMP_TOLD_DATES` on ([`Rules::Told`]),
-//!   a keep's and a told line's alike: also a week tomorrow, a week today,
-//!   "last" before a weekday, "in N days" and "N days ago", N 1 to 60 in
-//!   digits or one to ten in words.
+//!   a keep's and a told line's alike: also "N days ago", N 1 to 60 in
+//!   digits or one to ten in words (English only), left as said after an
+//!   earlier day word in the line ("Yesterday Tess told me she flew in
+//!   three days ago"). "in N days" and weekdays ("next W", "last W",
+//!   "this W") are #9377's by either rules (#9959). A phrase of weeks ("a
+//!   week tomorrow", "once a week, on Friday") has no rule of its own, and
+//!   a line with a unit longer than a day (week, fortnight, month,
+//!   quarter, year, decade) is read by #9377's rules alone,
+//!   `LAMP_TOLD_DATES` on or off ([`says_other_unit`], #9959).
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -34,19 +40,8 @@
 //!
 //! The weekday rules, with W the weekday named:
 //! - "this W": the W today or within 6 days on (0 to 6).
-//! - "next W", `LAMP_TOLD_DATES` off: 8 to 14 days on; said on a Friday,
-//!   "next Friday" is 14 days on.
-//! - "next W", `LAMP_TOLD_DATES` on: a week after "this W", 7 to 13 days
-//!   on: the W
-//!   after the coming one, the coming one being today when today is W.
-//!   Said on Thursday 26 November, "next Friday" is Friday 4 December (8
-//!   days on, not tomorrow); said on Friday 27 November, also Friday 4
-//!   December (7 days on).
-//! - "last W", `LAMP_TOLD_DATES` on only: a week before "this W", 1 to 7
-//!   days back.
-//!
-//! `on::names_the_day` reads "next W" by the same switch, so a kept
-//! fact's `on` is the day its text is dated with.
+//! - "next W": 8 to 14 days on; said on a Friday, "next Friday" is 14
+//!   days on, as `on::names_the_day` reads a kept fact's `on`.
 //! - "on W" and "vào <thứ>": 1 to 7 days on.
 //!
 //! A week is Monday to Sunday.
@@ -138,14 +133,14 @@ pub fn undated(text: &str) -> Cow<'_, str> {
 }
 
 /// Which words a text is dated by. With `LAMP_TOLD_DATES` off, #9377's,
-/// unchanged, so `LAMP_KEEP_DATES` and `on::names_the_day`
-/// (`LAMP_MEMORY_EVENTS`) read a keep exactly as before ([`rules`]).
+/// unchanged, so `LAMP_KEEP_DATES` reads a keep exactly as before
+/// ([`rules`]).
 #[derive(Clone, Copy, PartialEq)]
 pub enum Rules {
-    /// #9377's: "next W" 8 to 14 days on; no "last W", "a week
-    /// tomorrow/today", "in N days" or "N days ago".
+    /// #9377's: no "N days ago". "in N days", weekdays and a phrase of
+    /// weeks as #9377 reads them, by either rules (#9959).
     Keep,
-    /// The keep's, with "next W" 7 to 13 days on and those words dated.
+    /// The keep's, with "N days ago" dated.
     Told,
 }
 
@@ -210,7 +205,6 @@ fn dated<'a>(
     zone: Option<&LocalTime>,
     rules: Rules,
 ) -> Cow<'a, str> {
-    let told = rules == Rules::Told;
     let today = super::local_day(now_unix_ms, zone);
     let mut spans = Vec::new();
     let mut start = None;
@@ -227,6 +221,9 @@ fn dated<'a>(
     spans.extend(start.map(|from| (from, text.len())));
     let raw: Vec<&str> = spans.iter().map(|&(from, to)| &text[from..to]).collect();
     let words: Vec<String> = raw.iter().map(|word| word.to_lowercase()).collect();
+    // A line with a unit longer than a day is read by #9377's rules alone
+    // (#9959).
+    let told = rules == Rules::Told && !says_other_unit(&words);
     let past = words
         .iter()
         .any(|word| PAST.contains(&word.as_str()) || VI_PAST.contains(&word.as_str()));
@@ -283,6 +280,11 @@ fn read(
             .position(|name| *name == named)
             .map(|day| day as i64)
     };
+    // "N days ago" after an earlier day word is someone else's day
+    // ("Yesterday Tess told me she flew in three days ago"): as said.
+    let earlier = words[..at].iter().any(|word| {
+        matches!(word.as_str(), "yesterday" | "ago" | "last") || WEEKDAYS.contains(&word.as_str())
+    });
     Some(
         match (word(at)?, word(at + 1), word(at + 2), word(at + 3)) {
             ("the", Some("day"), Some("after"), Some("tomorrow")) => (at + 3, ahead(2), false),
@@ -290,32 +292,17 @@ fn read(
             // Before "yesterday", by either rules: two days back, never one.
             ("the", Some("day"), Some("before"), Some("yesterday")) => (at + 3, ahead(-2), false),
             ("day", Some("before"), Some("yesterday"), _) => (at + 2, ahead(-2), false),
-            // British "a week tomorrow", "a week today": 8 and 7 days on.
-            ("a", Some("week"), Some("tomorrow"), _) if told => (at + 2, ahead(8), false),
-            ("a", Some("week"), Some("today"), _) if told => (at + 2, ahead(7), false),
             ("tomorrow", ..) => (at, ahead(1), false),
             ("today" | "tonight", ..) => (at, ahead(0), false),
             ("yesterday", ..) => (at, ahead(-1), false),
             ("this", Some("weekend"), ..) => (at + 1, Meant::Span(monday + 5, monday + 6), false),
             ("next", Some("week"), ..) => (at + 1, Meant::Span(monday + 7, monday + 13), false),
-            ("in", Some(count), Some("day" | "days"), _) if told => {
-                (at + 2, ahead(number(count)?), false)
-            }
-            (count, Some("day" | "days"), Some("ago"), _) if told => {
+            (count, Some("day" | "days"), Some("ago"), _) if told && !earlier => {
                 (at + 2, ahead(-number(count)?), false)
             }
             ("next", ..) => {
                 let day = english(at + 1)?;
-                let days = if told {
-                    (day - weekday).rem_euclid(7) + 7
-                } else {
-                    (day - weekday - 1).rem_euclid(7) + 8
-                };
-                (at + 1, ahead(days), false)
-            }
-            ("last", ..) if told => {
-                let day = english(at + 1)?;
-                (at + 1, ahead((day - weekday).rem_euclid(7) - 7), false)
+                (at + 1, ahead((day - weekday - 1).rem_euclid(7) + 8), false)
             }
             ("this", ..) if !past => {
                 let day = english(at + 1)?;
@@ -356,6 +343,36 @@ fn read(
         },
     )
 }
+
+/// Whether a line says a time unit longer than a day ([`OTHER_UNITS`]:
+/// week, fortnight, month, quarter, year, decade, in either number,
+/// hyphened or not: "week-long" is "week" and "long"; "of the month" says
+/// "month"). Such a line is read by #9377's rules even with
+/// `LAMP_TOLD_DATES` on: the told rules read days, and would date a phrase
+/// of a longer unit by its tail ("a month and two days ago" as two days
+/// ago), so it is read exactly as before #9390 (#9959). Hours and minutes
+/// are no such unit: no told rule reads them.
+fn says_other_unit<S: AsRef<str>>(words: &[S]) -> bool {
+    words
+        .iter()
+        .any(|word| OTHER_UNITS.contains(&word.as_ref()))
+}
+
+/// Time units longer than a day, singular and plural.
+const OTHER_UNITS: &[&str] = &[
+    "week",
+    "weeks",
+    "fortnight",
+    "fortnights",
+    "month",
+    "months",
+    "quarter",
+    "quarters",
+    "year",
+    "years",
+    "decade",
+    "decades",
+];
 
 /// A count of days as said: 1 to 60 in digits, or one to ten in words.
 fn number(word: &str) -> Option<i64> {
@@ -589,33 +606,24 @@ mod tests {
         }
     }
 
-    /// A told line's words beyond a keep's, said on Wednesday 2 December
-    /// 2026 at the lamp (UTC+7), with "next W" said on a W a week on.
+    /// A told line's words beyond a keep's ("N days ago"),
+    /// and the day before yesterday, said on Wednesday 2 December 2026 at
+    /// the lamp (UTC+7). Weekdays are #9377's ("next Wednesday" said on a
+    /// Wednesday is 14 days on).
     const TOLD_TABLE: &[(&str, &str)] = &[
         (
             "Team call next Wednesday",
-            "Team call next Wednesday (Wed 9 Dec)",
+            "Team call next Wednesday (Wed 16 Dec)",
         ),
-        ("Saw Tess last Friday", "Saw Tess last Friday (Fri 27 Nov)"),
-        ("Swam last Wednesday", "Swam last Wednesday (Wed 25 Nov)"),
         (
             "Met Lan the day before yesterday",
             "Met Lan the day before yesterday (Mon 30 Nov)",
         ),
         (
-            "Eye test a week tomorrow",
-            "Eye test a week tomorrow (Thu 10 Dec)",
-        ),
-        ("Flight in 3 days", "Flight in 3 days (Sat 5 Dec)"),
-        (
             "Started the course two days ago",
             "Started the course two days ago (Mon 30 Nov)",
         ),
         ("Dentist next Friday", "Dentist next Friday (Fri 11 Dec)"),
-        (
-            "Team call next Wednesday",
-            "Team call next Wednesday (Wed 9 Dec)",
-        ),
     ];
 
     #[test]
@@ -637,10 +645,10 @@ mod tests {
     }
 
     /// With `LAMP_TOLD_DATES` off a keep is dated exactly as #9377 dated
-    /// it: "next W" said on a W stays 14 days on, and the newer words stay
-    /// as said ("a week tomorrow" keeps its old "tomorrow" date). "The day
-    /// before yesterday" is two days back by either rules. On, a keep reads
-    /// "next W" as a told line does.
+    /// it: "next W" said on a W stays 14 days on, by either rules, and the
+    /// told rules' words stay as said. "The day before yesterday" is two
+    /// days back by either rules; "a week tomorrow" dates its "tomorrow",
+    /// as #9377 does.
     #[test]
     fn with_the_told_switch_off_a_keep_keeps_the_9377_rules() {
         let zone = zone();
@@ -653,7 +661,7 @@ mod tests {
                 Some(&zone),
                 Rules::Told
             ),
-            "Dentist next Friday (Fri 4 Dec)"
+            "Dentist next Friday (Fri 11 Dec)"
         );
         assert_eq!(
             keep_text(
@@ -730,6 +738,546 @@ mod tests {
         }
     }
 
+    /// Every week phrasing, said Wednesday 2 December 2026 at UTC+7, as
+    /// lamp-voice at 5743dcbaa7 (before #9390) dates it and the days from
+    /// that day `on::names_the_day` names for it: the Reviewer-lead's 43 on
+    /// #9630, rate phrases ("once a week, tomorrow ...") and the forms
+    /// tried there. #9390 reads every one the same, by either rules; dating
+    /// a phrase of weeks is #9959.
+    const AS_LAMP_VOICE: &[(&str, &str, &[i64])] = &[
+        (
+            "Eye test a week tomorrow",
+            "Eye test a week tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Review a week today",
+            "Review a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Party a week on Friday",
+            "Party a week on Friday (Fri 4 Dec)",
+            &[2],
+        ),
+        (
+            "Gig a fortnight on Friday",
+            "Gig a fortnight on Friday (Fri 4 Dec)",
+            &[2],
+        ),
+        (
+            "Visa ready 3 weeks tomorrow",
+            "Visa ready 3 weeks tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Dentist a week yesterday",
+            "Dentist a week yesterday (Tue 1 Dec)",
+            &[],
+        ),
+        (
+            "See you a week tonight",
+            "See you a week tonight (Wed 2 Dec)",
+            &[0],
+        ),
+        ("Dentist a week Monday", "Dentist a week Monday", &[5]),
+        (
+            "Dentist a week next Tuesday",
+            "Dentist a week next Tuesday (Tue 15 Dec)",
+            &[13],
+        ),
+        ("See you in a week or so", "See you in a week or so", &[]),
+        (
+            "Dentist a week from Friday",
+            "Dentist a week from Friday",
+            &[2],
+        ),
+        ("See you a week back", "See you a week back", &[]),
+        (
+            "Party a week before Christmas",
+            "Party a week before Christmas",
+            &[],
+        ),
+        (
+            "Moved in a week last Friday",
+            "Moved in a week last Friday",
+            &[2],
+        ),
+        (
+            "Dinner a week this Saturday",
+            "Dinner a week this Saturday (Sat 5 Dec)",
+            &[3],
+        ),
+        (
+            "We went to Leeds a week today",
+            "We went to Leeds a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "It was a week today",
+            "It was a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Mum had her op a week today",
+            "Mum had her op a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Did it a week today",
+            "Did it a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "She left a week on Friday",
+            "She left a week on Friday (Fri 4 Dec)",
+            &[2],
+        ),
+        (
+            "Dad fell a week today",
+            "Dad fell a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Results a week today, booked it ages ago",
+            "Results a week today (Wed 2 Dec), booked it ages ago",
+            &[0],
+        ),
+        (
+            "We met weeks ago today",
+            "We met weeks ago today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Party a week after we get back on Friday",
+            "Party a week after we get back on Friday (Fri 4 Dec)",
+            &[2],
+        ),
+        (
+            "Exam in two weeks, see you tomorrow",
+            "Exam in two weeks, see you tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "I've booked the eye test for a week tomorrow",
+            "I've booked the eye test for a week tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Eye test tomorrow week",
+            "Eye test tomorrow (Thu 3 Dec) week",
+            &[1],
+        ),
+        (
+            "Party is on Friday week",
+            "Party is on Friday (Fri 4 Dec) week",
+            &[2],
+        ),
+        (
+            "Results tomorrow fortnight",
+            "Results tomorrow (Thu 3 Dec) fortnight",
+            &[1],
+        ),
+        ("Party is Friday week", "Party is Friday week", &[2]),
+        ("Gig Tuesday fortnight", "Gig Tuesday fortnight", &[6]),
+        (
+            "Due date twelve weeks tomorrow",
+            "Due date twelve weeks tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Scan eleven weeks today",
+            "Scan eleven weeks today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Results couple weeks tomorrow",
+            "Results couple weeks tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Dad hurt his back a week today",
+            "Dad hurt his back a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "We won the quiz a week on Friday",
+            "We won the quiz a week on Friday (Fri 4 Dec)",
+            &[2],
+        ),
+        (
+            "I put the deposit down a week today",
+            "I put the deposit down a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Mum rang a week today",
+            "Mum rang a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "We sold the car a week today",
+            "We sold the car a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "I cut my hand a week today",
+            "I cut my hand a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Swimming once a week, tomorrow is the first one",
+            "Swimming once a week, tomorrow (Thu 3 Dec) is the first one",
+            &[1],
+        ),
+        (
+            "I take the pill once a week, today is the day",
+            "I take the pill once a week, today (Wed 2 Dec) is the day",
+            &[0],
+        ),
+        (
+            "Gym twice a week, on Friday it starts",
+            "Gym twice a week, on Friday (Fri 4 Dec) it starts",
+            &[2],
+        ),
+        (
+            "Two lessons a week, on Monday the first",
+            "Two lessons a week, on Monday (Mon 7 Dec) the first",
+            &[5],
+        ),
+        (
+            "Party on Friday, a week tomorrow is the wedding",
+            "Party on Friday (Fri 4 Dec), a week tomorrow (Thu 3 Dec) is the wedding",
+            &[1, 2],
+        ),
+        (
+            "The week after tomorrow",
+            "The week after tomorrow (Thu 3 Dec)",
+            &[2],
+        ),
+        (
+            "Piano three times a week, tomorrow too",
+            "Piano three times a week, tomorrow (Thu 3 Dec) too",
+            &[1],
+        ),
+        (
+            "Bins go out once a week, on Monday",
+            "Bins go out once a week, on Monday (Mon 7 Dec)",
+            &[5],
+        ),
+        (
+            "Yoga every week, this Friday is the first",
+            "Yoga every week, this Friday (Fri 4 Dec) is the first",
+            &[2],
+        ),
+        (
+            "Eye test a week from tomorrow",
+            "Eye test a week from tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Review a week from today",
+            "Review a week from today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Visa two weeks tomorrow",
+            "Visa two weeks tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Exam two weeks today",
+            "Exam two weeks today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Move two weeks on Monday",
+            "Move two weeks on Monday (Mon 7 Dec)",
+            &[5],
+        ),
+        (
+            "Choir a week on Wednesday",
+            "Choir a week on Wednesday (Wed 9 Dec)",
+            &[0, 7],
+        ),
+        (
+            "Results a fortnight today",
+            "Results a fortnight today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Results a fortnight from tomorrow",
+            "Results a fortnight from tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Dinner a fortnight tonight",
+            "Dinner a fortnight tonight (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "Gig a fortnight next Friday",
+            "Gig a fortnight next Friday (Fri 11 Dec)",
+            &[9],
+        ),
+        ("See you a week later", "See you a week later", &[]),
+        ("See you a week from now", "See you a week from now", &[]),
+        (
+            "Results a few weeks tomorrow",
+            "Results a few weeks tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Results a couple of weeks tomorrow",
+            "Results a couple of weeks tomorrow (Thu 3 Dec)",
+            &[1],
+        ),
+        (
+            "Results several weeks on Friday",
+            "Results several weeks on Friday (Fri 4 Dec)",
+            &[2],
+        ),
+        (
+            "It's been a week today",
+            "It's been a week today (Wed 2 Dec)",
+            &[0],
+        ),
+        (
+            "It's a week today since we met",
+            "It's a week today (Wed 2 Dec) since we met",
+            &[0],
+        ),
+        (
+            "A week ago today we moved",
+            "A week ago today (Wed 2 Dec) we moved",
+            &[0],
+        ),
+        (
+            "A week today I started the new job",
+            "A week today (Wed 2 Dec) I started the new job",
+            &[0],
+        ),
+        (
+            "Dentist a week this weekend",
+            "Dentist a week this weekend (Sat 5 Dec–Sun 6 Dec)",
+            &[3, 4, 10, 11],
+        ),
+        (
+            "Exams next week, dentist tomorrow",
+            "Exams next week (Mon 7 Dec–Sun 13 Dec), dentist tomorrow (Thu 3 Dec)",
+            &[1, 5, 6, 7, 8, 9, 10, 11],
+        ),
+        (
+            "Off for two weeks from Monday",
+            "Off for two weeks from Monday",
+            &[5],
+        ),
+    ];
+
+    /// Week phrasings the told rules would date by their tail: kept as said
+    /// by either rules.
+    const WEEKS_TOLD_AS_SAID: &[&str] = &[
+        "A week and two days ago",
+        "Two weeks ago Tuesday",
+        "In a week and a half",
+        "Back in a fortnight and 3 days",
+        "Saw him a week last Friday",
+        "Week-long course in 3 days",
+    ];
+
+    /// Every pattern a told rule could read (N days ago; in N days, which it
+    /// leaves to #9377) with each
+    /// modifier it could misread (a unit longer than a day, "of the month",
+    /// a past verb, "and a half", "before", "after"), and every weekday
+    /// form (last, next, this W, which the told rules leave to #9377). The
+    /// told rules read each exactly as #9377's do.
+    const TOLD_AS_BASE: &[&str] = &[
+        // in N days, said ahead or not: #9377's (#9959).
+        "Flight in 3 days",
+        "Flight in 3 days' time",
+        "Need it in 3 days",
+        "The car will be fixed in 3 days",
+        "Booked it, gonna fly in 3 days",
+        "Finished packing, going to leave in 2 days",
+        "Moved out, I'll be back in 3 days",
+        "Be back refreshed in 3 days",
+        "Shall be finished in 3 days",
+        "Red car in 3 days",
+        "Parcels usually arrive in 3 days",
+        "I hurt my back in 3 days",
+        // N days ago after an earlier day word: someone else's day.
+        "Yesterday Tess told me she flew in three days ago",
+        "On Monday she said she left two days ago",
+        "I did the course in 3 days",
+        "Finished the book in 2 days",
+        "Built the shed in 3 days",
+        "Mum got better in 3 days",
+        "Back in a month and 3 days",
+        "Due in a year and 2 days",
+        "Results in a quarter and 5 days",
+        "Done in 3 and a half days",
+        "In 3 days, it was booked",
+        // "booked" with no future marker in its clause: as said.
+        "I'm booked in 3 days",
+        "I'm booked in 3 days, I'll be there",
+        // A past or not-done word anywhere outweighs a future marker.
+        "I did the course in 3 days, I'll do the next one in January",
+        "I learned it in 3 days, I'll teach you",
+        "Did it in 3 days, shall I do it again?",
+        "Finished the book in 2 days, it's time for a new one",
+        "Finished it in 3 days. Time to rest",
+        "Finished it in 3 days' time",
+        "I'm going to bed. Did 20k steps in 2 days",
+        "We were going to Da Lat and got there in 2 days",
+        "Will built the shed in 3 days",
+        "Yesterday the vet said she'll be fine in 3 days",
+        "Grandpa hasn't eaten in two days",
+        "I haven't eaten in two days",
+        "Haven't slept in 3 days",
+        "I hadn\u{2019}t slept in 3 days",
+        "Haven't heard from Tess in 5 days",
+        "Havent seen him in 4 days",
+        "Not seen her in 10 days",
+        "No rain in 10 days",
+        "Best night in 3 days",
+        "First good sleep in 5 days",
+        "Packed in 3 days",
+        "In 61 days",
+        "Đã xong in 3 days",
+        // N days ago with a longer unit.
+        "Moved a month and two days ago",
+        "Started a year and 3 days ago",
+        "Paid 3 months 2 days ago",
+        "Married a decade and two days ago",
+        "Back 3 days before the move",
+        "Home 3 days after the op",
+        // last W, next W, this W: #9377's, by either rules, ordinal or not.
+        "My last Friday at work is 18 December",
+        "Last Monday in January is a holiday",
+        "Saw Tess last Friday",
+        "Team call next Wednesday",
+        "Dentist this Friday",
+        "Rent is due the last Friday of the month",
+        "Bins go out the last Monday of the year",
+        "Party the last Friday before Christmas",
+        "Choir every last Friday",
+        "Market each last Saturday",
+        "Saw her last Friday of the month",
+        // next W, this W with a longer unit.
+        "Gym next Friday for a month",
+        "Exam next Monday, results in a year",
+        "Dentist this Friday for a month",
+        "Next Friday of the month",
+    ];
+
+    #[test]
+    fn a_week_phrase_reads_as_lamp_voice_reads_it() {
+        let zone = zone();
+        let today = crate::local_time::day_of("2026-12-02").unwrap();
+        for &(said, kept, named) in AS_LAMP_VOICE {
+            assert_eq!(
+                keep_text(said, true, now(), Some(&zone), Rules::Keep),
+                kept,
+                "{said}"
+            );
+            assert_eq!(
+                keep_text(said, true, now(), Some(&zone), Rules::Told),
+                kept,
+                "{said}"
+            );
+            assert_eq!(told_text(said, true, now(), Some(&zone)), kept, "{said}");
+            let days: Vec<i64> = (today - 7..=today + 60)
+                .filter(|day| super::super::on::names_the_day(said, *day, today))
+                .map(|day| day - today)
+                .collect();
+            assert_eq!(days, named, "{said}");
+        }
+        // Said on each day Monday 30 November to Sunday 6 December, every
+        // enumerated line reads the same by the told rules as by #9377's.
+        for date in [
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+            "2026-12-04",
+            "2026-12-05",
+            "2026-12-06",
+        ] {
+            let at = said_on(date);
+            let lines = AS_LAMP_VOICE.iter().map(|row| row.0);
+            let others = WEEKS_TOLD_AS_SAID.iter().chain(TOLD_AS_BASE).copied();
+            for said in lines.chain(others) {
+                let kept = keep_text(said, true, at, Some(&zone), Rules::Keep);
+                assert_eq!(
+                    keep_text(said, true, at, Some(&zone), Rules::Told),
+                    kept,
+                    "{said} {date}"
+                );
+                assert_eq!(
+                    told_text(said, true, at, Some(&zone)),
+                    kept,
+                    "{said} {date}"
+                );
+            }
+        }
+        // The told rules' own words a week word leaves as said: no "N days
+        // ago" read off a phrase of weeks's tail.
+        for &said in WEEKS_TOLD_AS_SAID {
+            for rules in [Rules::Keep, Rules::Told] {
+                assert!(
+                    matches!(keep_text(said, true, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == said),
+                    "{said}"
+                );
+            }
+        }
+        // "a week next Friday" said on a Friday: #9377's 14 days on.
+        let friday = said_on("2026-12-04");
+        for rules in [Rules::Keep, Rules::Told] {
+            assert_eq!(
+                keep_text("Party a week next Friday", true, friday, Some(&zone), rules),
+                "Party a week next Friday (Fri 18 Dec)"
+            );
+        }
+        let friday_day = crate::local_time::day_of("2026-12-04").unwrap();
+        let named: Vec<i64> = (friday_day..=friday_day + 60)
+            .filter(|on| {
+                super::super::on::names_the_day("party a week next friday", *on, friday_day)
+            })
+            .map(|on| on - friday_day)
+            .collect();
+        assert_eq!(named, [14]);
+        // A told "N days ago" on another weekday: said Sunday 29 November.
+        assert_eq!(
+            told_text(
+                "Started two days ago",
+                true,
+                said_on("2026-11-29"),
+                Some(&zone)
+            ),
+            "Started two days ago (Fri 27 Nov)"
+        );
+        // The one intended change: two days back, where lamp-voice dated
+        // the day before yesterday as yesterday.
+        for (said, lamp_voice, kept) in [
+            (
+                "Met Lan the day before yesterday",
+                "Met Lan the day before yesterday (Tue 1 Dec)",
+                "Met Lan the day before yesterday (Mon 30 Nov)",
+            ),
+            (
+                "Paid the rent day before yesterday.",
+                "Paid the rent day before yesterday (Tue 1 Dec).",
+                "Paid the rent day before yesterday (Mon 30 Nov).",
+            ),
+        ] {
+            assert_ne!(lamp_voice, kept);
+            for rules in [Rules::Keep, Rules::Told] {
+                assert_eq!(keep_text(said, true, now(), Some(&zone), rules), kept);
+            }
+            assert_eq!(told_text(said, true, now(), Some(&zone)), kept);
+        }
+    }
+
     /// The words a told line is compared by are the stored line's: the
     /// dates put in are taken out again, other text is left.
     #[test]
@@ -767,12 +1315,12 @@ mod tests {
                 "2026-11-26",
                 "my lab refresher is next Friday (Fri 4 Dec) at nine",
             ),
-            // Friday 27 November: the coming Friday is today, so "next
-            // Friday" is a week on.
+            // Friday 27 November: #9377's "next Friday", 14 days on (the
+            // told rules leave weekdays to #9377, #9959).
             (
                 "my lab refresher is next Friday at nine",
                 "2026-11-27",
-                "my lab refresher is next Friday (Fri 4 Dec) at nine",
+                "my lab refresher is next Friday (Fri 11 Dec) at nine",
             ),
             (
                 "I bumped into Tess at the market yesterday.",
