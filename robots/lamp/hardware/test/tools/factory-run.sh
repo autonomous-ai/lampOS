@@ -36,7 +36,8 @@
 # The main board is HAT v1 or HAT v2, read at the start (input-check.py
 # --detect, recorded as HAT=); on v2 the prompts play on the ReSpeaker Lite
 # for this run only, the inputs are v2's lines, and the pins file is left as
-# it is (lampOS reads v1's).
+# it is (lampOS reads v1's), but for its privacy section: v2's is recorded
+# (PRIVACY_MAP) and written from V2_PRIVACY_FROM_BUILD on (PRIVACY_PINS).
 #
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
@@ -51,6 +52,9 @@ DIR=/var/lib/lamp-test; HOME_DIR=/home/orangepi
 REC=$DIR/factory.env; LOG=$DIR/factory-run.log; STATUS=$DIR/factory-run.status
 GAZE=${GAZE:-755,555}; NUDGE_TARGET=${NUDGE_TARGET:-2010}
 PINS=/etc/lampOS/controls/controls-pins.json; ENV_FILE=/etc/lampOS/body/lamp.env
+# The first lampOS build whose lamp-controls takes HAT v2's privacy section
+# (PL9 HIGH muted, below). Unset: the section is recorded, not written.
+V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD:-}
 [[ $MODE == unset || $MODE == selftest || $MODE == note ]] && [[ $ID =~ ^[0-9a-f]{4}$ ]] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 mkdir -p "$DIR"
 exec >>"$LOG" 2>&1
@@ -450,6 +454,34 @@ mapfile -t inputs < <(sed -n 's/^RECORD //p' <<<"$out")
 rec "${inputs[@]}"
 [[ $rc == 0 ]] || fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"
 rec "FACTORY_4C2=PASS"
+
+# HAT v2's privacy slide (kyle-aus 9 Dec, read on lamp-9e5f): privacy ON is
+# the slide's position 2, PL9 high and PL4 low (hat-v2/pinmap.md). lampOS
+# reads the slide from the pins file's privacy section and takes only v1's,
+# chip 1 line 9 LOW muted (lampOS/crates/controls/src/privacy.rs,
+# Pins::check; any other section fails the whole pins file), so it reads the
+# v2 slide backwards. v2's section, PL9 HIGH muted (a lost contact or a slide
+# between positions reads muted too), is recorded on every v2 lamp, and
+# written into the lamp's own pins file, which updates and the reset keep,
+# from V2_PRIVACY_FROM_BUILD on. lamp-controls is held off for this boot on
+# v2 (above) and reads it at the next one.
+if [[ $HAT == v2 ]]; then
+  V2_PRIVACY='{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}'
+  rec "PRIVACY_MAP=v2: privacy ON = slide position 2 (PL9 high, PL4 low): $V2_PRIVACY"
+  build=$(sed -n 's/^BUILD=//p' "$REC")
+  if [[ $V2_PRIVACY_FROM_BUILD =~ ^[0-9]+$ && $build =~ ^[0-9]+$ ]] && (( build >= V2_PRIVACY_FROM_BUILD )); then
+    keep=$PINS.before-v2-privacy-$(date +%Y%m%d-%H%M%S)
+    cp -p "$PINS" "$keep" || fail "the pins file could not be kept before the v2 privacy section"
+    { jq --argjson p "$V2_PRIVACY" '.privacy = $p' "$PINS" >"$PINS.new" &&
+      chmod "$(stat -c %a "$PINS")" "$PINS.new" && mv "$PINS.new" "$PINS"; } ||
+      fail "the v2 privacy section could not be written into $PINS"
+    jq -e --argjson p "$V2_PRIVACY" '.privacy == $p' "$PINS" >/dev/null ||
+      fail "$PINS does not hold the v2 privacy section after writing it"
+    rec "PRIVACY_PINS=written (lampOS $build, V2_PRIVACY_FROM_BUILD=$V2_PRIVACY_FROM_BUILD; the old file kept as $keep)"
+  else
+    rec "PRIVACY_PINS=not written: lampOS $build takes v1's section only, and reads this slide backwards (V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD:-unset})"
+  fi
+fi
 
 status "RUNNING 4c3 update key"
 speak factory_key_next

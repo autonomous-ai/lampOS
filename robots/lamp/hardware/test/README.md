@@ -163,7 +163,7 @@ The person answers nothing: each question is said, then "Starting in five second
 - `factory.env` — the record:
   - `HAT` (`v1` or `v2`, and why);
   - `HEAD_PAD_LINES` (two of 37, 96, 97, 98, differing by unit; 99 and 98 on HAT v2);
-  - `BUTTON_PRIMARY`, `RESET_BUTTON`, `PRIVACY_SWITCH` (on HAT v2: `BUTTON_PRIMARY`, `BUTTON_BT3`, `SLIDE_SWITCH`);
+  - `BUTTON_PRIMARY`, `RESET_BUTTON`, `PRIVACY_SWITCH` (on HAT v2: `BUTTON_PRIMARY`, `BUTTON_BT3`, `SLIDE_SWITCH`, `PRIVACY_MAP`, `PRIVACY_PINS`);
   - `HEAD_REST`, `BODY_POSES`;
   - each step's result, `SELFTEST_FAILED`, the build and `steps.sh`'s sha256.
 - `factory-run.log` — everything the steps printed.
@@ -210,7 +210,8 @@ The main board decides which lines are read. `factory-run.sh` reads it first (`i
   - **Slide switch:** PL9 and PL4, recorded as `SLIDE_SWITCH` (moved or not, and an end that never moved is named). It fails with both ends low at once, a short: where it starts, or at any poll of the waiting, touch or hands-off window.
   - **Filter:** every v2 input is read as the hardware team's handoff of 8 Dec reads it (`hat_inputs.py`, `hat_test.py`). A pad counts as touched after 80 ms LOW and as released after 100 ms high, and a new touch waits 250 ms after a release; the buttons and the slide take 30 ms each way. The lit LED ring makes the touch chips blink LOW for a few ms: `input-check.py` drops those blinks, prints how many (`HAT v2 filter: … blinks dropped`) and keeps them in its report (`glitches`). servo-calibrate.py reads the inputs the same way.
   - **Never claimed by the input reads:** line 37 (MUTE_AMP, held only by the run's amp holder below), 96 (the fan's tacho), 97 (ENA_PWR, wired to 3V3), 100 (unused) and PK24 (line 344).
-  - **The pins file is left as it is** (`PINS_FILE=not written`). lamp-controls reads v1's lines and cannot read a button on `gpiochip1`, so a v2 profile waits for lampOS.
+  - **The pins file is left as it is** (`PINS_FILE=not written`), but for its privacy section (next item). lamp-controls reads v1's lines and cannot read a button on `gpiochip1`, so a v2 profile waits for lampOS.
+  - **Privacy slide:** privacy ON is the slide's position 2, PL9 high and PL4 low (the hardware lead, 9 Dec, read on a v2 lamp). lampOS reads the slide from the pins file's `privacy` section and takes only v1's, chip 1 line 9 LOW muted (`lampOS/crates/controls/src/privacy.rs`, `Pins::check`; any other section fails the whole pins file), so it reads the v2 slide backwards. `factory-run.sh` records v2's section, `{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}` (PL9 HIGH muted, so a lost contact or a slide between positions reads muted too), on every v2 lamp as `PRIVACY_MAP`. From `V2_PRIVACY_FROM_BUILD`, the first lampOS build whose lamp-controls takes it, the run also writes it into the lamp's own pins file, which updates and the reset keep, with the old file kept beside (`PRIVACY_PINS=written`). Unset, as now: `PRIVACY_PINS=not written`.
   - **The speaker is set for the run only** (`SPEAKER_LEVEL=70% (HAT v2: …)`, `LAMP_VOLUME=not set`). v2 has no C-Media speaker and lampOS has no v2 audio yet, so the run plays its prompts the way [`../hat-v2/docs/03_CHUC_NANG.md`](../hat-v2/docs/03_CHUC_NANG.md) (3.2, 3.3) does:
     - the ReSpeaker Lite (card `Lite`, 16 kHz only) through the softvol `HAT Volume`, at `LAMP_VOLUME`;
     - the TPA3138 amp unmuted while a prompt plays (line 37, MUTE_AMP, held low; high again after 2 s of quiet, and when the run ends). The run waits for the holder to own line 37 and fails, with the holder's reason, if it cannot (the prompts would be silent).
