@@ -976,6 +976,16 @@ impl Told {
 /// builder at 18:56).
 pub const STEADY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_STEADY_FIRST";
 
+/// Where the worker reads whether, with [`STEADY_FIRST_ENVIRONMENT`] on, a
+/// spoken turn's memory note goes in the steady system message, after the
+/// character, the role and the skills, rather than after the exchanges:
+/// `on`, and nothing else (#9658). The note is the session's, frozen when
+/// the session opens, so a service's prompt cache can hold it for the
+/// session's later turns; the time, the room's facts and the thread stay
+/// after the exchanges. Off, or without steady first, the request is as
+/// before.
+pub const MEMORY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_FIRST";
+
 /// Where the worker reads whether, in a quiet room, a line let out only as
 /// the conversation going on is held when it is surely someone else's than
 /// the one the lamp answered: `on`, and nothing else (the first builder at
