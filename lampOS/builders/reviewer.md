@@ -30,7 +30,8 @@ Every ready pull request into `lamp-voice` (not a draft), oldest first.
 `gh pr list -R autonomous-ai/lampOS --base lamp-voice --state open`.
 
 1. **Read it all:** the description, the diff, the issue it closes, and the
-   builder's last comments. Then check it out and run the gate for the
+   builder's last comments. On a new head with new code, read it all again,
+   never only the new commits (joining.md, "New code means a whole re-read"). Then check it out and run the gate for the
    crates it touches, from `lampOS/`: `cargo fmt --all --check`,
    `cargo clippy -p <crate> --all-targets -- -D warnings`, and
    `cargo test -p <crate> -- --test-threads=1`. A test that fails here and

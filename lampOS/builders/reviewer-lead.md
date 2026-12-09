@@ -55,7 +55,9 @@ follows them.
 
 ## How it works
 
-1. Reads the pull request's current head in full.
+1. Reads the pull request's current head in full, every time: when new
+   code lands after its read, it reads the whole pull request again, never
+   only the new commits (joining.md, "New code means a whole re-read").
 2. Posts its findings as P1/P2/P3 with file:line, or
    `no finding on <head sha>`. Every comment starts with `Reviewer-lead,`.
 3. Merges only when **all** of these hold:
