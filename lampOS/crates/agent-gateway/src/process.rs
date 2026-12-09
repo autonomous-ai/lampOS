@@ -1,6 +1,9 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
-//! agent's CLI, started in the agent's home through the program
+//! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
+//! folder under the work root, removed when it ends; a skill's run in its
+//! `skill-*` run folder; a make or live ask in its `make-` folder) through
+//! the program
 //! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
 //! which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`:
 //! its own user, mount and PID namespace, built as Hermes's gateway's), so
