@@ -37,8 +37,15 @@ was published or called, nothing spoke, nothing moved. Client: this branch's kit
 Python (`coverage.py`) and JavaScript (`lampos-kit`, the same listing and the same
 30 s listen) at the same time.
 
+Where each figure comes from: the run's output is committed in
+[goal1-lamp-run-2026-12-09/](goal1-lamp-run-2026-12-09/) (no lamp name, address or key in it):
+`coverage-python.txt` (the Python run, as printed), `lister-js.json` (the JavaScript run: per
+group listed and spoke, the topics heard, the topics not listed, the services),
+`lm-ls.txt` (`lm ls`) and `listened-silent.txt` (the 36 topics listened to that said
+nothing, worked out from the JavaScript run and the catalog).
+
 Listed / spoke in 30 s / spoke with the documented fields (Python and JavaScript
-gave the same numbers):
+gave the same numbers: `coverage-python.txt` and `lister-js.json`, group by group):
 
 | Group | In reference | Listed | Spoke | As documented |
 |---|---|---|---|---|
@@ -52,23 +59,27 @@ gave the same numbers):
 | Voice | 28 | 22 | 10 | 10 |
 | All | 142 | 112 | 49 | 49 |
 
-- **Services:** 24 of 24 listed, from Python and from JavaScript.
-- **`lm ls`:** 120 topics and 24 services: the 112 above and 8 the reference does not
+- **Services:** 24 of 24 listed (`coverage-python.txt`, last lines; `lister-js.json`, `services`).
+- **`lm ls`** (`lm-ls.txt`)**:** 120 topics and 24 services: the 112 above and 8 the reference does not
   have (`demo/replay/room/presence`, `demo/ros2_check`, `demo/team`, `demo/team_event`,
   `focus/state`, `room/lamp_people`, and two `tutorial/hello/run_*` topics left by
   earlier runs). `lm echo body/joint_states --once` printed a joint state with the
   documented five fields and `lm info` named them.
 - **Types:** no listed topic had another type than the reference's. On 7 Dec 32 were typed `json`.
-  Now the bridge names the type for all but the 14 below.
-- **Not listened to:** 27 listed topics (sound, pictures, people's words and faces).
-- **Listed but not heard, typed `json` (14):** `attention/addressed`,
-  `humans/doing_more`, `humans/hands/tracked`, `humans/posture`, `lamp/pause`,
-  `memory/forgot`, `messages/out`, `mood/state`, `selftest/speaker/request`,
-  `tasks/step`, `update/check`, `update/engine_install`, `voice/arrival`,
-  `voice/turn_record`. A subscriber alone made the name appear; nothing showed a
-  writer in 30 s.
+  Now the bridge names the type for all but the 14 below (`coverage-python.txt`).
+- **Not listened to:** 27 listed topics (sound, pictures, people's words and faces;
+  `coverage-python.txt`, "listed but not listened to").
+- **Listened to, nothing heard in 30 s (36):** 112 listed - 27 not listened to = 85
+  listened to; 49 spoke; 36 were silent (`listened-silent.txt`). Many are event topics that
+  only speak when something happens, which a 30 s listen on an idle lamp does not show.
+- **Typed `json` and not heard (14):** `coverage-python.txt`, "listed with no type": a subscriber
+  alone made the name appear, and nothing showed a writer. Seven of them are among the 36
+  silent (`attention/addressed`, `lamp/pause`, `messages/out`, `mood/state`,
+  `selftest/speaker/request`, `update/check`, `update/engine_install`); the other seven
+  are among the 27 not listened to (`humans/doing_more`, `humans/hands/tracked`,
+  `humans/posture`, `memory/forgot`, `tasks/step`, `voice/arrival`, `voice/turn_record`).
 
-### The 30 topics not listed, and why (from the code, one by one)
+### The 30 topics not listed, and why (from the code, one by one; the list is `lister-js.json`, `missing_topics`)
 
 A product lamp lists a topic once something publishes or subscribes to it. These 30
 are not listed on this lamp, and the code says why:
@@ -104,5 +115,5 @@ spoken word and the two list services:
 | `body/gaze`, `skills/call`, `think/slow` | not called (outside the run's scope) |
 | `apps/deploy`, `apps/start`, `apps/stop`, `apps/logs`, `apps/remove`, `skills/check`, `skills/push`, `skills/remove` | listed only (they change the lamp) |
 
-Open: a spoken word and a played nod on an awake, unmuted lamp; the 14 listed topics
-nobody was heard writing; the 3 unplug topics the kit's lists lack.
+Open: a spoken word and a played nod on an awake, unmuted lamp; the 14 listed topics typed
+`json` that nobody was heard writing; the 3 unplug topics the kit's lists lack.
