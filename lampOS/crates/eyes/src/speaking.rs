@@ -597,6 +597,13 @@ impl Mouths {
     pub fn drop_heard(&mut self) {
         self.heard = false;
         self.one_face = false;
+        self.span = false;
+    }
+
+    /// [`SPAN_ENVIRONMENT`] off: its line can't be read (`voice/activity`), so
+    /// [`HEARD_ENVIRONMENT`]'s reading stands, never `no` for want of a line.
+    pub fn drop_span(&mut self) {
+        self.span = false;
     }
 
     /// [`HEARD_ENVIRONMENT`]: whether the voice hears a line at this look
@@ -794,11 +801,19 @@ impl Mouths {
         } else {
             window
         };
+        // The one near face's veto pools every id's reads since the line
+        // began (a track lost and found again mid-line keeps the line's
+        // mean, as the climb's mirror read one near face whatever its id);
+        // with two or more, the face's own.
+        let mean = self.asd.as_ref().and_then(|asd| {
+            if self.alone == Some(id) {
+                asd.running_mean_any(began, now_us)
+            } else {
+                asd.running_mean(id, began, now_us)
+            }
+        });
         if said.state == SpeakingState::Yes
-            && let Some(mean) = self
-                .asd
-                .as_ref()
-                .and_then(|asd| asd.running_mean(id, began, now_us))
+            && let Some(mean) = mean
             && mean < SPAN_ASD_VETO
         {
             detail.reason = Reason::AsdVeto;
@@ -3131,6 +3146,9 @@ mod span_tests {
         assert_eq!(verdicts.running_mean(1, 0, 2_000), Some(1.0));
         assert_eq!(verdicts.running_mean(1, 1_000, 2_000), Some(-1.0));
         assert_eq!(verdicts.running_mean(1, 0, 1_500), Some(2.0));
+        // The one near face's veto pools every id's reads.
+        assert_eq!(verdicts.running_mean_any(0, 2_000), Some(3.0));
+        assert_eq!(verdicts.running_mean_any(1_000, 2_000), Some(4.0));
         verdicts.clear();
         assert_eq!(verdicts.running_mean(1, 0, 2_000), None);
     }

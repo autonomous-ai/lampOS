@@ -4240,8 +4240,13 @@ with the known face's id the eyes keep beside the known file
     `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. A `yes` is
     `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
     began average under -1.75 over all their frames
-    (`asd::Verdicts::running_mean`); a face with no read yet is not vetoed.
-    Light-ASD's own verdict is not used while it is on.
+    (`asd::Verdicts::running_mean`; for the one near face, every passing id's
+    reads, so a track found again mid-line keeps the line's mean); a face
+    with no read yet is not vetoed. Light-ASD's own verdict is not used while
+    it is on. With it on, every frame of a near face goes to Light-ASD's crops
+    (a read without the voice's sound asks lamp-npu nothing), so a line's
+    first second can be read at once. Without a readable `voice/activity` it
+    is dropped, said once, and `LAMP_EYES_SPEAKING_HEARD`'s reading stands.
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks
     lamp-npu waits, at most 400 ms past due, the camera's frames read

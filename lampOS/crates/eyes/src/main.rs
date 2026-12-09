@@ -1441,24 +1441,32 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         None
     };
     let mut heard = lamp_eyes::mesh::Heard::default();
-    if std::env::var(lamp_eyes::speaking::SPAN_ENVIRONMENT)
+    let span_asked = std::env::var(lamp_eyes::speaking::SPAN_ENVIRONMENT)
         .ok()
         .as_deref()
-        == Some("on")
-    {
-        if speaking_heard && activity_lines.is_some() {
+        == Some("on");
+    // SPAN's line comes only from voice/activity: without it the switch is
+    // dropped (below, once the bus is up), never `no` for every face.
+    let span_lost = span_asked && !(speaking_heard && activity_lines.is_some());
+    let span_on = span_asked && !span_lost;
+    if span_on {
+        eprintln!(
+            "lamp-eyes: {}=on: while the voice's line is open by its speech marks (until {} ms past the last), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
+            lamp_eyes::speaking::SPAN_ENVIRONMENT,
+            lamp_eyes::mesh::SPAN_HOLD_US / 1_000,
+            lamp_eyes::speaking::SPAN_ASD_VETO
+        );
+        if std::env::var(lamp_eyes::asd::ENVIRONMENT).ok().as_deref() != Some("on") {
             eprintln!(
-                "lamp-eyes: {}=on: while the voice's line is open by its speech marks (until {} ms past the last), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
-                lamp_eyes::speaking::SPAN_ENVIRONMENT,
-                lamp_eyes::mesh::SPAN_HOLD_US / 1_000,
-                lamp_eyes::speaking::SPAN_ASD_VETO
-            );
-        } else {
-            eprintln!(
-                "lamp-eyes: {}=on needs LAMP_EYES_SPEAKING_HEARD and LAMP_EYES_HEARD_ACTIVITY on: its line never opens",
+                "lamp-eyes: {}=on without LAMP_EYES_SPEAKING_ASD=on: no Light-ASD read, so nothing is vetoed",
                 lamp_eyes::speaking::SPAN_ENVIRONMENT
             );
         }
+    } else if span_lost {
+        eprintln!(
+            "lamp-eyes: {}=on needs LAMP_EYES_SPEAKING_HEARD and a readable LAMP_EYES_HEARD_ACTIVITY: dropped, read as without it",
+            lamp_eyes::speaking::SPAN_ENVIRONMENT
+        );
     }
     // With LAMP_EYES_ASD_LOOK_WAITS=on (development, #9157): a look due while
     // Light-ASD asks lamp-npu waits for it, at most ASD_LOOK_WAIT, instead of
@@ -1792,6 +1800,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // speaking read goes on as without it, never `no` for want of a line.
     if speaking_heard_lost && let Some(bus) = bus_out.as_mut() {
         bus.drop_speaking_heard();
+    }
+    if span_lost && let Some(bus) = bus_out.as_mut() {
+        bus.drop_speaking_span();
     }
     // With LAMP_TURN_TO_ANSWERED=on, the face seen asking is the one sent
     // to the body while the voice answers (#1810), read off the bus.
@@ -3078,7 +3089,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             } else {
                                 lamp_ipc::monotonic_us()
                             };
-                            if heard.hears(at_us) {
+                            // With SPAN, every frame of a near face, so a line's
+                            // first second has crops before it and the veto can
+                            // read it at once (a read without the voice's sound
+                            // asks lamp-npu nothing).
+                            if span_on || heard.hears(at_us) {
                                 let fresh = std::mem::take(&mut asd_fresh);
                                 let offered = asd.offer(lamp_eyes::asd::Job {
                                     at_us,

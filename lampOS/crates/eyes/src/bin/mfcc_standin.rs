@@ -49,10 +49,11 @@ const PREEMPH: f64 = 0.97;
 const LIFTER: f64 = 22.0;
 const BINS: usize = NFFT / 2 + 1;
 const FRAME_US: u64 = 10_000;
-/// Frames kept for a line's start: 1 s.
-const KEPT_FRAMES: usize = 100;
-/// A line is served from this long before its first speech mark...
-const BEFORE_US: u64 = 500_000;
+/// Frames kept for a line's start: 1.5 s.
+const KEPT_FRAMES: usize = 150;
+/// A line is served from this long before its first speech mark (a second's
+/// read ending at the mark has its sound)...
+const BEFORE_US: u64 = 1_000_000;
 /// ...until this long after its last: past the eyes' own gate, which holds a
 /// line 3 s past its last speech mark (`mesh::SPEECH_AFTER_PIECE_US`).
 const AFTER_US: u64 = 3_200_000;
