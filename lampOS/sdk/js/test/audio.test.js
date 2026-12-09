@@ -328,6 +328,26 @@ test('a speaker-only page: the lamp refusing it, a lost link and a stop each end
   assert.equal(audio.speakerOnly(), false);
 });
 
+test('a speaker() still waiting gives up on a stop, a lost link, an Off or the lamp\'s refusal: nothing is taken or told', async () => {
+  const ends = {
+    stop: (audio) => audio.stop(),
+    lost: (audio) => audio.lost(),
+    off: (audio) => audio.cancelSpeaker(),
+    refusal: (audio) => audio.told({ type: 'page_audio', on: false, why: 'another page is the lamp\'s speaker' }),
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const { made, audio } = browser({ holdResume: true });
+    const answer = audio.speaker();
+    end(audio);
+    made.resumes.forEach((resolve) => resolve());
+    assert.deepEqual([(await answer).ok, (await answer).cancelled, audio.speakerOnly()], [false, true, false], name);
+    assert.ok(!made.json.some((m) => m.on === true), `${name}: the twin is never told this page is the lamp's audio`);
+    const again = audio.speaker();
+    made.resumes.forEach((resolve) => resolve());
+    assert.equal((await again).ok, true, `${name}: a later one works`);
+  }
+});
+
 test('a start after speaker() adds the microphone and the speaker stays', async () => {
   const { made, audio } = browser();
   await audio.speaker();
