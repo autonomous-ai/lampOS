@@ -59,6 +59,24 @@ With the 150 ms schedule, the stage saving with reuse was 269.4–273.9 ms p50 f
 python3 bounded_forecast.py S0_EVENTS HOLDER clock-replay/reuse112-pause150.txt
 ```
 
+### How much faster first content closes 2.2 s on each Friday arm
+
+This uses the same paired test with `LAMP_FIRST_GAIN_MS` applied to every chat request of the candidate, and no synthesis change. It is the near route's effect if the route delivers that gain. October's same-model office A/B measured 306 ms on small bodies and 401 ms at 21 KB. Projected to the speaker event, 17 eligible per group, per group in Daniel asc, Daniel desc, Samantha asc, Samantha desc order:
+
+| Arm | First content sooner by | p50 by group | Chat requests per 17 |
+|---|---:|---|---:|
+| End-only | 140 ms | 2,342–2,379 | 18–19 |
+| End-only | 306 ms | 2,231–2,236 | 18–19 |
+| End-only | 400 ms | 2,137–2,143 | 18–19 |
+| 150 ms pause offers | 140 ms | 2,219–2,259 | 33–36 |
+| 150 ms pause offers | 180 ms | 2,182 / 2,175 / 2,258 / 2,254 | 33–36 |
+| 150 ms pause offers | 220 ms | 2,139 / 2,133 / 2,255 / 2,255 | 33–36 |
+| 150 ms pause offers | 306 ms | 2,049–2,176 | 33–36 |
+
+So the pause arm reaches 2.2 s in all four groups with a gain between 220 and 306 ms. Samantha's groups are the last to move, because fewer of her pause offers match. End-only needs between 306 and 400 ms. Every pair kept its control's selected request and spoken pieces.
+
+[route140](clock-replay/route140.txt) · [route306](clock-replay/route306.txt) · [route400](clock-replay/route400.txt) · [pause+140](clock-replay/pause150-route140.txt) · [pause+180](clock-replay/pause150-route180.txt) · [pause+220](clock-replay/pause150-route220.txt) · [pause+306](clock-replay/pause150-route306.txt)
+
 ### If first audio came sooner: the synthesis lever
 
 `LAMP_SYNTHESIS_CUT_US` shortens the candidate's synthesis wait in the same paired test. The control keeps its field wait, and reuse is off (`LAMP_FIRST_GAIN_MS=0`) because it is expected to give about 0 ms at Friday's pacing. Projected to the speaker event, with 17 eligible per group:
