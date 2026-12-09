@@ -4227,8 +4227,7 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
 /// `recall`'s `about` with [`LOOKUP_FOCUS_ENVIRONMENT`]: the words to
 /// look for widened by the model, as the memory matches words, never
 /// meanings ("what kind of commute do I hate?" never found "crowded
-/// buses"). Only the parameter's words: the description's 1,024 bytes
-/// stay as they are.
+/// buses"). Only the parameter's words: the description unchanged.
 pub const RECALL_ABOUT_FOCUS: &str = "Words to look for: the thing asked about and two or three other words for it, and the name or role of anyone it concerns, such as 'commute bus train walk' or 'brother visit Soren'. Leave out for the most recent conversations.";
 
 /// `recall` with [`RECALL_ABOUT_FOCUS`]; the other functions as they are.
@@ -11168,9 +11167,10 @@ pub(crate) fn set_recall_stem_for_test(on: bool) {
 /// words of what was heard that name something ([`focus_words`]: no wake
 /// word, recall verb or time word) and `recall_v2` (the memory leaves out
 /// its common words), so past asks ("Hey Lamp, what did I ...") no longer
-/// outrank the line that answers; a time phrase ("yesterday", "last
-/// night", "today", "last week") becomes the search's span
-/// ([`focus_span`]); [`FOCUS_JOURNAL`] lines are told, not
+/// outrank the line that answers; a past time phrase ("yesterday", "last
+/// night", "last week") becomes the search's span ([`focus_span`]), and an
+/// ask about today ("tonight", [`about_today`]) also finds a plan told the
+/// day before as "tomorrow"; [`FOCUS_JOURNAL`] lines are told, not
 /// [`HITS_JOURNAL`]; a person's noticed preferences, promises and threads
 /// found are told first; and the kept list's hits match by root
 /// ([`same_root`]). The same one search: no extra round trip. Off, byte for
@@ -11233,29 +11233,49 @@ fn focus_words(heard: &str, spanned: bool) -> Vec<String> {
         .collect()
 }
 
-/// The days, from and to, a time phrase of `heard` names, from `today`:
-/// "yesterday" and "last night" the day before, "today", "tonight" and
-/// "this morning" today, "last week" the seven days before today, "this
-/// week" the last seven days. ponytail: no weekday ("on Fridays" may be any
-/// Friday) and no date; add them when a corpus shows the need.
-fn focus_span(heard: &str, today: i64) -> Option<(i64, i64)> {
+/// Whether `heard` holds one of `runs`, each a run of whole words, in any case.
+fn has_phrase(heard: &str, runs: &[&[&str]]) -> bool {
     let lower = heard.to_lowercase();
     let words: Vec<&str> = lower
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    let has = |run: &[&str]| words.windows(run.len()).any(|at| at == run);
-    if has(&["yesterday"]) || has(&["last", "night"]) {
+    runs.iter()
+        .any(|run| words.windows(run.len()).any(|at| at == *run))
+}
+
+/// The days, from and to, a past time phrase of `heard` names, from
+/// `today`: "yesterday" and "last night" the day before, "last week" the
+/// seven days before today. Only a past phrase says when the line was said:
+/// "today", "tonight" or "this week" asks about a plan that may have been
+/// told days before, so it sets no span ([`about_today`]; the
+/// Reviewer-lead's P2 on #9633). ponytail: no weekday ("on Fridays" may be
+/// any Friday) and no date; add them when a corpus shows the need.
+fn focus_span(heard: &str, today: i64) -> Option<(i64, i64)> {
+    if has_phrase(heard, &[&["yesterday"], &["last", "night"]]) {
         Some((today - 1, today - 1))
-    } else if has(&["today"]) || has(&["tonight"]) || has(&["this", "morning"]) {
-        Some((today, today))
-    } else if has(&["last", "week"]) {
+    } else if has_phrase(heard, &[&["last", "week"]]) {
         Some((today - 7, today - 1))
-    } else if has(&["this", "week"]) {
-        Some((today - 6, today))
     } else {
         None
     }
+}
+
+/// Whether `heard` asks about today ("today", "tonight", "this morning",
+/// "this evening"): with [`lookup_focus_on`], its told search also asks for
+/// "tomorrow", and a line said the day before reads its "tomorrow" as
+/// "tonight" ([`journal_told`]), so "what's on tonight?" finds "tomorrow
+/// evening I have pottery" told yesterday.
+fn about_today(heard: &str) -> bool {
+    has_phrase(
+        heard,
+        &[
+            &["today"],
+            &["tonight"],
+            &["this", "morning"],
+            &["this", "evening"],
+        ],
+    )
 }
 
 /// With [`recall_stem_on`]: `line` (a `search` or `recall`) asks for
@@ -11485,8 +11505,14 @@ fn hits_with_journal_told(
         .filter(|words| !words.is_empty())
         .unwrap_or(heard);
     let most = if focus { FOCUS_JOURNAL } else { HITS_JOURNAL };
+    // About today: a plan for it was told the day before as "tomorrow".
+    let query = if focus && about_today(heard) {
+        format!("{asked} tomorrow")
+    } else {
+        asked.to_owned()
+    };
     let mut search = if told_on {
-        json!({"op":"search","query":asked,
+        json!({"op":"search","query":query,
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     } else {
         json!({"op":"search","query":heard,
@@ -11494,8 +11520,10 @@ fn hits_with_journal_told(
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     };
     if focus {
+        // No `alias` here: `journal_told` tells a line only by a word it
+        // shares with the ask, so a name the store added could never be
+        // told (the Reviewer-lead's P2 on #9633); `recall` alone sends it.
         search["recall_v2"] = json!(true);
-        search["alias"] = json!(true);
         if let Some((from, to)) = span {
             search["day_from"] = json!(day_name(from));
             search["day_to"] = json!(day_name(to));
@@ -11733,7 +11761,16 @@ fn journal_told(
             if told_on && sides.iter().any(|side| private_line(side)) {
                 return None;
             }
-            let words = sides.map(hit_words);
+            let mut words = sides.map(hit_words);
+            // `LAMP_MEMORY_LOOKUP_FOCUS`: said the day before, its "tomorrow"
+            // is tonight ([`about_today`]).
+            if focus && today - day == 1 {
+                for side in &mut words {
+                    if side.iter().any(|word| word == "tomorrow") {
+                        side.push("tonight".to_owned());
+                    }
+                }
+            }
             let no = sides.map(says_no);
             if kept.iter().any(|(thing, its_no)| {
                 thing
@@ -32914,10 +32951,20 @@ mod tests {
             focus_span("what did I say yesterday", today),
             Some((today - 1, today - 1))
         );
-        assert_eq!(
-            focus_span("What good news did Morag get today?", today),
-            Some((today, today))
-        );
+        // Today's words ask about a plan that may be told days before: no
+        // span (the Reviewer-lead's P2 on #9633), only about_today.
+        for heard in [
+            "What good news did Morag get today?",
+            "what am I doing tonight",
+            "what's on this morning",
+            "my plans this week",
+        ] {
+            assert_eq!(focus_span(heard, today), None, "{heard}");
+        }
+        assert!(about_today("what am I doing tonight"));
+        assert!(about_today("What good news did Morag get today?"));
+        assert!(!about_today("my plans this week"));
+        assert!(!about_today("what did I say yesterday"));
         assert_eq!(
             focus_span("the garden last week", today),
             Some((today - 7, today - 1))
@@ -32928,6 +32975,93 @@ mod tests {
             None
         );
         assert_eq!(focus_span("what's my cat's name", today), None);
+    }
+
+    /// #9390 lookup focus (the Reviewer-lead's P2 on #9633): an ask about
+    /// tonight searches the whole window, "tomorrow" too, and a plan told
+    /// the day before as "tomorrow evening" is told; a "tomorrow" said on
+    /// another day is not. Made-up names only.
+    #[test]
+    fn a_plan_told_yesterday_for_tomorrow_is_found_tonight() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let (socket, served) = memory("focus-tonight", 2, |request| match request["op"].as_str() {
+            Some("kept") => json!({"ok":true,"entries":[]}),
+            _ => json!({"ok":true,"entries":[
+                {"id":20,"kind":"exchange","at_unix_ms":NOW-DAY,
+                    "heard":"Tomorrow evening I have pottery class.","said":"Have fun."},
+                {"id":21,"kind":"exchange","at_unix_ms":NOW-5*DAY,
+                    "heard":"Tomorrow I fly to Oslo.","said":"Safe trip."}
+            ]}),
+        });
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "what's on tonight?",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let note = note.unwrap().0;
+        assert!(
+            note.contains("Tomorrow evening I have pottery class."),
+            "{note}"
+        );
+        assert!(!note.contains("Oslo"), "{note}");
+        assert_eq!(ids.journal, vec![20]);
+        let asked = served.join().unwrap();
+        assert_eq!(
+            asked[1],
+            json!({"op":"search","query":"tonight tomorrow","limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,"person":"p-1"})
+        );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9390 lookup focus (the Reviewer-lead's P2s on #9633): the told
+    /// search's request. Off, byte for byte as before: the heard line, no
+    /// `recall_v2`, no span. On, the focus words, `recall_v2`, a past
+    /// phrase's span, and never `alias` (a name the store added could not be
+    /// told: `journal_told` tells only a line sharing a word with the ask).
+    #[test]
+    fn the_focus_switch_shapes_the_told_search_only_when_on() {
+        const NOW: u64 = 1_792_000_000_000;
+        let heard = "Hey Lamp, what did I say about the kayak yesterday?";
+        let request = |focus: bool| {
+            let (socket, served) = memory(
+                if focus {
+                    "focus-request-on"
+                } else {
+                    "focus-request-off"
+                },
+                2,
+                |_| json!({"ok":true,"entries":[]}),
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(focus);
+            let _ = hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], None);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            served.join().unwrap().remove(1)
+        };
+        assert_eq!(
+            request(false),
+            json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1"})
+        );
+        let yesterday = day_name(local_day(NOW, None) - 1);
+        assert_eq!(
+            request(true),
+            json!({"op":"search","query":"kayak","limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,
+                "day_from":yesterday,"day_to":yesterday,"person":"p-1"})
+        );
     }
 
     /// #9390 lookup focus: six told lines, not three, and a noticed
