@@ -30,7 +30,7 @@ A lamp that runs on your computer, drawn in 3D, that the SDKs and lamp-mcp drive
 real `lamp-control` (pairing, grants, leases, rates, refusals, events) and the real `lamp-body` (its
 limits, speeds, gestures and lease) run as they are, on a simulated body. Only the hardware is
 stood in for: the servos, the light ring, the speaker, and the camera, microphone and the room's
-people, air and hands, by your computer's camera and microphone or by hand. Linux for now.
+people, air and hands, by your computer's camera and microphone or by hand. Linux and macOS arm64 (the real voice, `--real-voice`, is Linux only: `crates/sim/README.md`).
 
 ```sh
 cd lampOS
