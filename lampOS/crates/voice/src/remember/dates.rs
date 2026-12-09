@@ -69,9 +69,25 @@ static ON: OnceLock<bool> = OnceLock::new();
 pub const TOLD_ENVIRONMENT: &str = "LAMP_TOLD_DATES";
 static TOLD_ON: OnceLock<bool> = OnceLock::new();
 
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_ENVIRONMENT`] for one test's own thread.
+    static TOLD_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Whether a told line read back is dated ([`TOLD_ENVIRONMENT`]).
 pub fn told_on() -> bool {
+    #[cfg(test)]
+    if TOLD_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
     TOLD_ON.get() == Some(&true)
+}
+
+/// [`told_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_for_test(on: bool) {
+    TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
 /// Set it once for this process, as `remember::start` does from the
