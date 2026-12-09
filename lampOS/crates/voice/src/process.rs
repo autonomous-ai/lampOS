@@ -3881,6 +3881,8 @@ fn second_route_worker_environment(
         crate::owner_place::ENVIRONMENT,
         // The owner's chosen voice and character words (#5394).
         lamp_msgs::chosen_voice::ENVIRONMENT,
+        // Answer each asked part, then stop (#9695).
+        crate::reply_stop::ENVIRONMENT,
         // Words of self-harm answered with care and the care line (#7689).
         crate::care_line::ENVIRONMENT,
         crate::care_line::REGION_ENVIRONMENT,
@@ -5850,6 +5852,7 @@ mod tests {
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
                     || name == lamp_msgs::chosen_voice::ENVIRONMENT
+                    || name == crate::reply_stop::ENVIRONMENT
                 {
                     "on"
                 } else if name == crate::remember::FORGET_ASKED_ENVIRONMENT {
@@ -6146,6 +6149,7 @@ mod tests {
                     "LAMP_REMARK_ABOUT_IT=on",
                     "LAMP_REMINDERS_ASKED=on",
                     "LAMP_RENAME_SHORT_YES=on",
+                    "LAMP_REPLY_STOP=on",
                     "LAMP_REST_THROUGH_SOUNDS=on",
                     "LAMP_ROOM_HELD_TALK=on",
                     "LAMP_SAID_TO_ME=on",

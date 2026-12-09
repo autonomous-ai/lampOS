@@ -431,6 +431,10 @@ impl ProviderConfig {
             ),
             |name| std::env::var_os(name),
         );
+        // `LAMP_REPLY_STOP` (#9695): answer each asked part, then stop; off
+        // leaves the character as it is. Before the care line, which stays last.
+        let character =
+            crate::reply_stop::with_stop(character, crate::reply_stop::on_from_environment());
         // `LAMP_CARE_LINE` (#7689): how to answer words of self-harm, last,
         // on every route and after a forget alike.
         Ok(if crate::care_line::on_from_environment() {

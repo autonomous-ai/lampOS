@@ -216,3 +216,13 @@ của lượt được chọn mới đi cùng câu trả lời. Khi máy khách 
 lượt đầu tiên được chọn, bản ghi giữ số lần gửi và mốc nhận dạng nếu có, đồng
 thời bỏ các mốc HTTP dễ nhầm lẫn. Muốn đo lúc người nghe thực sự nghe thấy câu
 trả lời, cần đối chiếu với âm thanh ghi trong phòng.
+
+## Trả lời xong thì dừng (#9695, `LAMP_REPLY_STOP`)
+
+`LAMP_REPLY_STOP=on` (đúng chữ `on`; mặc định tắt): mô hình của mọi tuyến thoại được dặn thêm một câu sau phần tính cách, từ ngữ tính cách đã chọn và ngôn ngữ: "Answer each requested part accurately, then stop." (trả lời đúng từng phần được hỏi rồi dừng). Câu này cũng được dặn sau khi quên, và đứng trước dòng hỗ trợ (`LAMP_CARE_LINE`), vì dòng đó luôn ở cuối. Không có giới hạn số từ, nên ai hỏi chi tiết vẫn nhận đủ chi tiết. Công tắc được chuyển cho tiến trình thoại thứ hai. Khi tắt, lời dặn giữ nguyên từng byte (`reply_stop::tests`).
+
+Lý do: trong lần so sánh ngày 7/12 do hai giám khảo AI chấm, câu trả lời quá dài là lý do lớn nhất khiến Lamp thua (54 trên 91 cặp thua). Công tắc vẫn tắt cho đến khi một phép so sánh A/B ngoại tuyến trên 200 câu hỏi cho thấy bật lên thì câu trả lời ngắn hơn mà không sai hoặc thiếu nhiều hơn, rồi qua một ROW trên lamp-dbda.
+
+| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
+|---|---|---|
+| `LAMP_REPLY_STOP` | `on`; tắt | Đèn trả lời đúng điều bạn hỏi rồi dừng, không nói thêm sau câu trả lời; nếu bạn hỏi chi tiết thì vẫn nhận đủ chi tiết. |

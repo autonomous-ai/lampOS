@@ -213,6 +213,7 @@ pub mod reminder_waits;
 pub mod reminders;
 #[cfg(test)]
 mod replay;
+pub mod reply_stop;
 pub mod reports_stop;
 pub mod requested_audio;
 pub mod resend;
