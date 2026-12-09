@@ -214,7 +214,9 @@ người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
 ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
-keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+keywords told`. Lần recall của một câu hỏi tổng quát
+(`LAMP_MEMORY_OVERALL_SPAN`) không bao giờ được gộp: nó không có chữ nào để
+xếp. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
 từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
 khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
@@ -239,9 +241,12 @@ hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ nhữ
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
 `LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
-lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ; các
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ, và
+với `LAMP_MEMORY_TOLD_RANKED` thì một dòng chỉ chung gốc từ cũng vậy; các
 dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
-bao giờ bị bỏ vì thiếu chỗ (#9996 cùng #9972 và #9921). Cửa sổ ngày, cuộc
+bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
+nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
+#9921). Cửa sổ ngày, cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
 không bao giờ được đánh dấu. Nó có tác dụng với `LAMP_MEMORY_HITS_TOLD` hoặc
