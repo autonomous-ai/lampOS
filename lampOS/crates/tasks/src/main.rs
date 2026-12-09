@@ -212,7 +212,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             from_machines,
             engines: engines_from_machines,
             // The work folder is under `lampos`'s (Harness's) home.
-            lamp: lamp_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)),
+            lamp: lamp_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from))
+                .map(|side| lamp_tasks::runtime::LampSide {
+                    // Codex and Claude Code with their direct switch on are
+                    // the lamp's engines while their wrapper is here (#9646,
+                    // #9647). Hermes and OpenClaw are always direct, no switch.
+                    direct: lamp_tasks::direct::ENGINES
+                        .into_iter()
+                        .filter(|(_, switch)| {
+                            switch.is_some_and(|s| {
+                                lamp_tasks::direct::on(std::env::var(s).ok().as_deref())
+                            })
+                        })
+                        .map(|(engine, _)| engine)
+                        .collect(),
+                    ..side
+                }),
         }),
         sign_in_by_code,
         app_socket,
