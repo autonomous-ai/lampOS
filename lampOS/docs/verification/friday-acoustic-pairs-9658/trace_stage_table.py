@@ -11,9 +11,11 @@ end. Numbers only.
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
-from c_stage_table import kinds
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from c_stage_table import kinds  # noqa: E402
 
 ORDER = ("line_end", "final_words", "chat_sent", "first_content", "first_phrase", "answer_packet", "speaker_write")
 
