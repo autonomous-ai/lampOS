@@ -3700,6 +3700,150 @@ rule (`LAMP_ATTENTION`), this route holds those calls as Live does, by the
 Policy's decision about the turn. Its gate then says Live's own lines with
 the real wait ([attention.md](attention.md#on-the-second-route-1712)).
 
+## One hop (`LAMP_VOICE_ONE_HOP`)
+
+`second_provider/net/one_hop.rs` (the wire) and `second_provider/one_hop.rs`
+(the services over it). `on` exactly; off, and in no product unit: the
+product owner's ask of 2 December 2026 ("the lamp sends the words once"),
+to be judged by an A/B on the main test lamp once the relay's part is
+deployed. Today an answer crosses the link several times: the line's sound
+up to speech to text and its words back, the chat request up and its words
+back, then each sentence up to the voice, on a new connection, and its
+sound back (on lamp-dbda on 2 Dec: the chat's first words 0.78 s into the
+answer, the first sentence to the voice at 0.92 s, its first sound 1.42 s).
+With one hop the relay hears the line, asks the chat and makes the speech
+itself, so the line's sound goes up once and the answer's words and sound
+come down once.
+
+Only the transport changes, so an A/B measures it alone. The lamp still
+ends the line, runs its call rules and checks on the words (`voice/heard`
+and the rest as before), builds every chat request byte for byte as it
+would send it, and decides every piece it says; prompts, tools, bus topics
+and the journal's timing marks (`answer_first_audio`, `answer_stages`) are
+the same. It goes over one hop only when the chat (DeepSeek), the voice
+(ElevenLabs, in the lamp's own voice) and the listening all go to the relay
+with the relay's key, nothing pinned by the unit, and no Gemini voice,
+Phonon, person's own key or Deepgram key of its own speaks or chats; the
+worker says once which (`one hop is on, but …: every line goes as before`).
+
+**The wire, version 1.** One websocket per voice line, at
+`<listening base>/ws/voice/one-hop` (the listening socket's base, made
+`wss://` the same way), signed as the listening socket is, with the same
+key and header. Every text frame is JSON with a `type`.
+
+Up, the lamp to the relay:
+
+- `{"type":"config","v":1,"stt":{"query":"…"}}` first: the query the
+  listening socket would have been opened with (Nova-3's or Flux's, the
+  key terms, the line's language), so the relay asks speech to text with it.
+- The line's audio, 16 kHz 16-bit mono, as binary frames, and speech to
+  text's own messages (`KeepAlive`, `Finalize`, `ForceEndTurn`,
+  `CloseStream`) as they are: any text frame whose `type` is not one of the
+  four below is speech to text's.
+- `{"type":"go","request":N,"body":{…},"tts":{"voice_id":…,"model_id":…,"voice_settings":{"speed":1.0}},"first_words":4}`
+  once the line is answered: `body` is the chat request exactly as it
+  would be posted, `tts` the voice and model a piece would be asked in,
+  and `first_words` the words the answer's first piece waits for
+  (`LAMP_SECOND_FIRST_WORDS`; 0, a clause or a sentence).
+- `{"type":"tool_result","body":{…}}`: each round after calls, its whole
+  request (the calls' results among its messages), sent once the last
+  round's `[DONE]` came.
+- `{"type":"cancel"}`: stop the chat and the speech at once; the socket
+  ends.
+
+Down, the relay to the lamp:
+
+- Speech to text's events as they are (`Results`, `TurnInfo`, `Metadata`,
+  …), and `{"type":"stt_closed","code":…,"reason":…}` when its side ended,
+  which the lamp's stream reads as the service's close; the socket stays
+  for the answer.
+- Each round: `{"type":"chat_head","status":…,"headers":{…},"body":…}`
+  (the chat's status, the `x-usage-day-used` and `retry-after` headers when
+  given, and a refusal's first 4 KiB), then `{"type":"chat","data":…}` for
+  each server-sent event's payload as written, `[DONE]` included, then
+  `{"type":"chat_end"}` (with `"error"` when the answer broke).
+- The answer's speech: `{"type":"segment","seg":K,"text":…}` for each piece
+  of the chat's words the relay says, sent before the `chat` frame that
+  completed it; then binary frames, `K` as 4 bytes little-endian followed
+  by 24 kHz 16-bit mono PCM, as it is made; then
+  `{"type":"segment_end","seg":K,"ok":true}` (or `"ok":false` with the
+  status). The relay cuts segments as the lamp cuts pieces, so the two
+  meet: at a `.`, `!` or `?` followed by a space (not after Mr, Mrs, Ms,
+  Dr, St, Jr, Sr, vs, etc or Prof), at a line break, and, for the answer's
+  first, also at a `,`, `;` or `:` with four words before it, or after
+  `first_words` whole words; the rest at the round's end.
+- `{"type":"error","why":…}`, then the socket closes.
+
+**On the lamp.** A line's socket is opened as the line's listener is
+(`listen_in`; kept ready too, `LAMP_SECOND_STT_WARM`), and the line's own
+stream (`SttStream`, Nova-3's or Flux's, with its end of the line, `Finalize`
+and `ForceEndTurn` as before) runs on it through a websocket inside the
+process, so speech to text behaves as on its own socket. Once the words are
+back the socket waits under the line's request, at most 15 s; the answer
+takes it as it begins (`open_speech_ahead`), and the chat calls its task
+makes after are its rounds, each following the last one's messages. A
+round's answer is read as an HTTP answer is (`ChatStream`), its refusal
+read as one (a 429 `usage_limit` included). A piece is said in the relay's
+speech when its words, letters and digits alone, are whole segments the
+relay made, in order; segments the lamp never says (a narrated call it
+dropped, a claim it held) are let go, and their audio is not kept. The
+pieces are cut into packets and made louder as every piece is.
+
+Everything else goes as before, and nothing ever waits on the socket longer
+than it would have waited on the services: a socket that fails to open, or
+takes past 3 s, listens as before, and after a refusal at the upgrade (a
+4xx: an older relay without the socket answers 404) no line's socket is
+opened for 10 min, so lines don't each pay it; a socket that ends during
+a line leaves the line to the route's own listening, which hears its sound
+again at the line's end (held on the lamp, at most 60 s); a round asked from
+another task, or not following the last, or whose socket ended before its
+answer began, is asked as before (once more, on the route's own chat); a
+piece whose words are not the relay's (a fixed line, a cue, words the lamp
+reshaped) or whose audio does not begin within 1.5 s is said as before.
+A round's answer let go before its end, a turn's end (`spoken`) and a newer
+turn's start each send `cancel`. Journal lines, never words: `request N one
+hop: the line's socket answers it, its chat and speech at the relay`,
+`request N one hop chat round R: B bytes, M messages, T tools; its answer
+began in X ms, HTTP S`, `request N one hop piece K: the relay's speech, its
+first audio X ms after it was asked, Y ms after the words` or `… said as
+before (why)`, and at the turn's end `request N one hop: R chat round(s) on
+the socket; P piece(s) in the relay's speech, Q as before`.
+
+A prepared first chat can begin before the answer claims the line's socket.
+In that order the ordinary chat handles the request. If the lamp accepts its
+reply, the ordinary voice speaks its pieces as well. When comparing routes,
+record the first chat round and the first answer piece for the same request.
+The switch and a successful listening socket alone cannot identify the route
+that produced the first answer sound. Keep these replies in the assigned arm
+and count the observed route separately.
+
+Tests: `net::one_hop::tests` (the socket's address, the switch, segments
+matched to pieces, a Flux line heard through the socket, a round read as an
+HTTP answer and its pieces from whole segments, a refusal, a segment the
+relay could not make and an ended socket, a socket let go, a refused
+upgrade) and `one_hop::tests` (a line heard and answered on one stand-in
+relay socket, a round after calls and a chat that does not follow, a socket
+ended before the answer, a chat from another task, a written turn, a socket
+that does not open, a relay that refuses it asked once, and which routes go
+over one hop). Not run against the
+relay or on a lamp: the relay's part is not deployed. The latency it saves
+is an estimate until the A/B: a new connection per sentence and one trip
+for the sentence's words, against the same chat request on an open socket.
+
+With provider stage clocks enabled, a relay-carried round records zero local
+chat HTTP POSTs. The relay's numeric round and speech-piece counters give its
+route evidence. An ordinary HTTP round keeps its POST, header and first-text
+timings when available.
+
+Cancellation closes the one-hop writer independently of its 400-frame queue. An
+idle writable connection gets a best-effort cancel within 50 ms. A blocked
+write releases the transport immediately. The lamp releases queued and incoming
+PCM for a cancelled turn or abandoned speech piece. Across all pending segments
+one line retains at most 1 MiB and 1,024 PCM chunks. Overflow releases the
+affected segment. A piece with no emitted audio can then use the ordinary
+speech route. Reusing a segment number before its preceding segment ends closes the relay connection.
+
+
 ## The first sound's start horizon (`LAMP_SECOND_PLAYOUT_START_MS`)
 
 Every unit runs the voice with `--playout-start-ms 350` (`deploy/product`,
