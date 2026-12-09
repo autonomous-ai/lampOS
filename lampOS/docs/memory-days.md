@@ -2059,6 +2059,9 @@ product unit.
   hits at once, journalling `lamp-memory: hits meaning embed busy, none
   started` before the cut line. Without `meaning_within_ms` (a recall), the
   meaning search is waited on whole, as before.
+- **A panic's line.** Memory's panic hook journals only `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
+  carry a person's words (an embed's tokenizer or model included).
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
   the unit, and the cloud backend. Done when, per #9388: a corpus row with
   it on.

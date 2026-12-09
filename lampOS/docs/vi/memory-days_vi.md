@@ -2669,6 +2669,9 @@ trong unit sản phẩm.
   mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
   embed busy, none started` trước dòng cắt. Không có
   `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
+  vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
 - **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
   backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
