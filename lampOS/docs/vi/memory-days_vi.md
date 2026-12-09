@@ -329,7 +329,8 @@ chỉ ghi số đếm.
 
 Câu có gọi `remember` hay `forget` không vào nhật ký: nó bị đánh dấu ở ngoài
 (`remember::keep_out`) trước khi lệnh chạy. Với
-`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` (chỉ đường thứ hai; tắt nếu không đặt),
+`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` (chỉ đường thứ hai; tắt nếu không đặt,
+bật trong sản phẩm cùng bộ ký ức mới, #9390),
 một `remember` mà chính nó đánh dấu câu ở ngoài, rồi được trả lời là không giữ
 gì và không giữ chờ lời "có" nào (`remembered` không phải true, không có
 `held`: các lần từ chối giữ lặng lẽ của `keep_quietly::unheard`,

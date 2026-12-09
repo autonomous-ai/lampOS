@@ -5314,7 +5314,7 @@ after a take-over, but now for every turn:
   follow-up no face was seen speaking renews the caller's call too`.
   Latency: none, bookkeeping at the verdict. Test (fails with the switch
   off): `a_no_face_follow_up_renews_the_call`. With
-  `LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on` (on in the product, 26 Nov 2026), a
+  `LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on` (off in the product since 26 Nov 2026), a
   line no face was seen speaking is the caller's own follow-up only in the
   conversation's own voice, as the same-voice check found it
   (`Seen::same_voice`, `unvoiced_follow_up`): a line with no print (too
@@ -6532,7 +6532,8 @@ after a take-over, but now for every turn:
       `Heeding::conversation_note_for` gives it (`CONVERSATION_ALONE` or the
       follow-up note), not `SIMPLE_NOTE`, and `not_for_me` is offered to the
       model for it (`decline_offered`). The exemptions are kept: a line asking
-      for the lamp's own work, or begun over its answer, keeps `SIMPLE_NOTE`.
+      for the lamp's own work, or begun over its answer, keeps `SIMPLE_NOTE`
+      (the second unless `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`, below).
       Declined, it says nothing, is told `held_back`, renews nothing
       (`said_until_us` is as before it was let out) and carries no
       conversation, as `LAMP_DECLINE_SILENT` makes it; its round one waits

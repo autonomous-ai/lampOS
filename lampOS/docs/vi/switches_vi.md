@@ -156,7 +156,8 @@ tuyến thứ hai; không nằm trong unit sản phẩm. Một câu được cho
 bắt đầu trong 20 s sau lời cuối của đèn (`SIMPLE_GOING_ON`) được báo ghi chú
 hội thoại (`conversation_note_for`) thay cho `SIMPLE_NOTE`, và mô hình được
 phép từ chối nó (`not_for_me`). Ngoại lệ giữ nguyên: câu nhờ đèn làm việc của
-nó, hoặc bắt đầu khi đèn đang trả lời, vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
+nó, hoặc bắt đầu khi đèn đang trả lời (trừ khi bật
+`LAMP_GOING_ON_CUT_IN_MAY_DECLINE`), vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
 thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
 (`said_until_us` như trước) và không mở hội thoại, như `LAMP_DECLINE_SILENT`.
 Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
