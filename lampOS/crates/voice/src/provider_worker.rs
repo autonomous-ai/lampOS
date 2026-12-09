@@ -956,6 +956,32 @@ pub enum ProviderInput {
     /// the second route's replies drop the walk's step words in its own
     /// process, which never reads the coordinator's (#5931). The Live
     /// worker takes nothing from it.
+    /// The look the coordinator still holds as this line begins, parked or
+    /// about to go (`LAMP_LOOK_CARRIES_STILL`): the turn that asked it and
+    /// the id its still was asked with (`sight::still_id`). Only that look,
+    /// with that still, may be carried by this line on the second route;
+    /// one the coordinator let go (a stop, a head touch, a gap, a mute, a
+    /// privacy close, a line that played) is never told. Sent just after the
+    /// line's Start, and only with the switch on. The Live worker takes
+    /// nothing from it.
+    LookHeld {
+        request: u64,
+        privacy_generation: u64,
+        look: u64,
+        still: u64,
+    },
+    /// The look told held with the line `request` (`LookHeld`) let go by the
+    /// coordinator before that line answered it: the lines that parked it
+    /// did not end in time, one of them played, a newer look was asked, or a
+    /// push. The route carries it no more, lets go one it carries now, never
+    /// putting it back, and lets go its own parked ask of it
+    /// (`LAMP_LOOK_CARRIES_STILL`, the re-review's P3 on #9756). The Live
+    /// worker takes nothing from it.
+    LookLetGo {
+        request: u64,
+        privacy_generation: u64,
+        look: u64,
+    },
     WalkUnderWay {
         request: u64,
         privacy_generation: u64,
@@ -999,6 +1025,13 @@ pub enum ProviderInput {
         /// is as before for every other turn and on the Live route.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         search: bool,
+        /// For a look's turn (`look`) with `LAMP_LOOK_OUTLASTS_WORDLESS` on:
+        /// the turn that asked that look. The second route takes only that
+        /// look's parked ask for it, never another look's (the re-review's
+        /// P3 on #9756). Set only then, so with the switch off, for every
+        /// other turn and on the Live route the wire is as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        look_of: Option<u64>,
         /// An add-on's quoted line (#2530 part 2, `say::Words::Quoted`):
         /// the second route asks it with no functions declared and runs none
         /// called, and keeps it out of memory. The Live route never gets one
@@ -1066,6 +1099,8 @@ impl ProviderInput {
             | Self::SetupInput { request, .. }
             | Self::Onboarding { request, .. }
             | Self::TurnOpened { request, .. }
+            | Self::LookHeld { request, .. }
+            | Self::LookLetGo { request, .. }
             | Self::WalkUnderWay { request, .. }
             | Self::LongMakeHeard { request, .. }
             | Self::WokenByName { request, .. }
@@ -1112,6 +1147,12 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::TurnOpened {
+                privacy_generation, ..
+            }
+            | Self::LookHeld {
+                privacy_generation, ..
+            }
+            | Self::LookLetGo {
                 privacy_generation, ..
             }
             | Self::WalkUnderWay {
@@ -1280,6 +1321,29 @@ pub enum ProviderOutput {
     LookNoCall {
         request: u64,
         session: u64,
+    },
+    /// A spoken line `request` on the second route carried the still of a
+    /// look parked by it (`LAMP_LOOK_CARRIES_STILL`): the look asked in turn
+    /// `look` is answered in that line's turn, so the coordinator lets its
+    /// parked look go and never sends its look turn after the line. Sent
+    /// only with the switch on.
+    LookCarried {
+        request: u64,
+        session: u64,
+        look: u64,
+    },
+    /// A spoken line `request` that carried the still of the look asked in
+    /// turn `look` (`LookCarried` not sent) put it back as parked: its answer
+    /// played nothing (a silent decline, a failure, a chat that never began,
+    /// a still refused), or a newer line cut it first. The look was not
+    /// answered: what that line played (a wait sound, "my thoughts are
+    /// slow") never drops it, and the coordinator sends it on as its own look
+    /// turn once the lines over it end. Sent only with
+    /// `LAMP_LOOK_CARRIES_STILL` on (the look run's finding on #9756, 9 Dec).
+    LookPutBack {
+        request: u64,
+        session: u64,
+        look: u64,
     },
     /// `check_agent_task` answered `request` with a finished task's news, and
     /// the answer reached the model (#1390): the coordinator puts its `key` on
@@ -1783,6 +1847,8 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookNoCall { request, .. }
+        | ProviderOutput::LookCarried { request, .. }
+        | ProviderOutput::LookPutBack { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
@@ -6992,6 +7058,9 @@ impl InputHandoff {
             ProviderInput::StopWords { .. } => {}
             // The second route's (#5931).
             ProviderInput::WalkUnderWay { .. } => {}
+            // The second route's (`LAMP_LOOK_CARRIES_STILL`).
+            ProviderInput::LookHeld { .. } => {}
+            ProviderInput::LookLetGo { .. } => {}
             // The second route retains the original onboarding make binding.
             ProviderInput::LongMakeHeard { .. } => {}
             // Onboarding's sentence (#1803): from now its words and the
@@ -7590,6 +7659,7 @@ pub(crate) mod tests {
                             look: false,
                             search: false,
                             quoted: false,
+                            look_of: None,
                         },
                         NOW,
                         &sink,

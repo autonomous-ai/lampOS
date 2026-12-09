@@ -428,6 +428,7 @@ fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
                 privacy_generation: 1,
                 text: crate::speak_up::LOOK_FULL_NOTE.into(),
                 look: true,
+                look_of: None,
                 quoted: false,
             });
             asked_of(&mut engine).await;

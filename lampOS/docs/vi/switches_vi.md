@@ -705,3 +705,44 @@ không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms 
 `remember::HITS_WITHIN`, và 20 chỗ có vừa trong đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+
+## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`)
+
+Cả hai tắt trừ khi đặt đúng `on`; không có trong unit sản phẩm nào; chỉ dùng
+trên tuyến thứ hai.
+
+- `LAMP_LOOK_OUTLASTS_WORDLESS`: khi đèn đã nói "Let me look." mà một tiếng ồn
+  trong phòng bắt đầu trước khi nó nhìn, cái nhìn được giữ lại (parked) thay vì
+  bị bỏ. Nếu các câu chen vào kết thúc mà không phát gì, cái nhìn tiếp tục
+  (`look_resumed`); một câu có phát câu trả lời, hay các câu kéo dài quá 15 s
+  (`sight::PARKED_LOOK_WAITS`), thì bỏ nó. Bị giữ lại lần nữa sau khi đã tiếp
+  tục, cái nhìn vẫn tính từ lần giữ đầu tiên (`coordinator::park_look`), nên
+  tổng thời gian chờ không quá 15 s. Cái nhìn tìm kiếm của một kỹ năng không bao
+  giờ được giữ: câu bắt đầu trước thì bỏ nó, như trước. Lượt nhìn ghi rõ cái nhìn mà nó tiếp
+  tục (`look_of` của `ProviderInput::Written`, chỉ đặt khi bật công tắc này),
+  và tuyến thứ hai chỉ lấy đúng yêu cầu nhìn đã giữ của cái nhìn đó, không bao
+  giờ của cái nhìn khác. Yêu cầu đã giữ bị bỏ sau 35 s (`PARKED_ASK_KEPT`).
+- `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
+  cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
+  điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
+  nhớ. Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
+  200 ký tự) và dặn trả lời cả hai khi câu mới chỉ hỏi đèn việc khác: cái
+  nhìn trước, rồi câu mới (lamp-6baf, 9 Dec, obj-19: "What time?" chỉ được
+  trả lời giờ); câu nói với người khác (mở đầu bằng tên người đó) thì để
+  yên. Giới hạn: câu rút lại cái nhìn ("forget that", "don't worry about
+  it") do mô hình tự hiểu, không có danh sách từ trong mã, nên đôi khi vẫn
+  được trả lời theo ảnh. Một câu "dừng" (`says_stop`) không gửi ảnh và báo
+  ngay là cái nhìn đã kết thúc
+  (`LookCarried`). Mọi kết quả của một cái nhìn được mang theo (`LookCarried`,
+  `LookPutBack`) được báo ngay vào hàng kết quả riêng, được đọc trước mọi đầu
+  ra khác (kể cả `Started` của câu mới hơn) và không bị bỏ khi câu bị thay. Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ
+  cái nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu
+  mới hơn cắt ngang một câu không phải "dừng", thì đặt cái nhìn về trạng thái
+  giữ như cũ và báo cho điều phối viên (`LookPutBack`) lúc câu đó kết thúc,
+  chỉ khi không có gì được trả lời (nếu câu vẫn trả lời bằng lời, cái nhìn bị
+  bỏ như mọi câu đã trả lời): tiếng mà câu đó phát
+  (tiếng chờ, "my thoughts are slow") không bao giờ làm bỏ cái nhìn, và cái nhìn
+  được gửi tiếp thành lượt nhìn riêng khi các câu chen vào kết thúc. Một câu
+  "dừng" bị cắt ngang hay bị dừng trước khi kịp báo thì bỏ
+  cái nhìn và việc kết thúc được báo ngay lúc đó. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md) và [second-voice.md](../second-voice.md).
