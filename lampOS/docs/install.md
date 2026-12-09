@@ -3830,8 +3830,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   90,405,214 bytes) and `tokenizer.json` (`be50c362…`, 466,247 bytes), is in
   `models-2026-12-08`, placed in `/opt/lampOS/memory/models/semantic`, which
   the product's `lamp-memory.service` names with both SHA-256s; it is read
-  only with `LAMP_MEMORY_SEMANTIC=on`, unset in the product, yet every lamp
-  fetches it once. Those three earlier
+  with `LAMP_MEMORY_SEMANTIC=on`, which the same unit sets (#9388's
+  switch-on), and every lamp fetches it once. Those three earlier
   releases are published (`models-2026-10-16` since 26 Oct); `models-2026-11-11`
   and `models-2026-12-08` must be before a build listing them is promoted (lampos-promote refuses a
   model whose release or asset is absent). A model that cannot be
