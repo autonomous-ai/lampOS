@@ -24462,3 +24462,153 @@ fn only_the_routes_own_look_is_told_the_head_did_not_move() {
     assert!(kept.contains("the keys"));
     assert!(!kept.contains(super::HEAD_STILL_NOTE));
 }
+
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec: room sound with no words
+/// began a line between "Let me look." and the look, and the look was let
+/// go). With it, a look asked by the route's own call is parked when the
+/// wordless line begins and taken by the look turn after it, with what the
+/// model wrote (`LAMP_LOOK_TOLD`); off, that line lets it go and the look
+/// turn has the note alone, as before.
+#[tokio::test]
+async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
+    const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    for parking in [true, false] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, what colour is this?".to_owned()),
+                    Ok(String::new()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            LOOK_CALL,
+                            json!({"question":"what colour is this?"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Orange."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(parking)
+            .announcing(false);
+        engine.submit(start(9201));
+        engine.submit(audio(9201, 1));
+        engine.submit(end(9201));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9201, 1, None)));
+        engine.stop_through(9201);
+        // Room sound: a line that comes to no words.
+        engine.submit(start(9202));
+        engine.submit(audio(9202, 1));
+        engine.submit(end(9202));
+        let _ = look_and_words(&mut engine).await;
+        engine.retire_through(9202);
+        engine.submit(ProviderInput::Written {
+            search: false,
+            request: 9203,
+            session: 1,
+            privacy_generation: 1,
+            text: crate::speak_up::LOOK_FULL_NOTE.into(),
+            look: true,
+            quoted: false,
+        });
+        look_and_words(&mut engine).await;
+        let asked = script.asked.lock().unwrap();
+        // Off, the wordless line let go both what was asked and the look's
+        // own note for its picture, as before.
+        let expected = if parking {
+            format!(
+                "They asked: \"what colour is this?\"\n\n{}{STILL}",
+                crate::speak_up::LOOK_FULL_NOTE
+            )
+        } else {
+            crate::speak_up::LOOK_FULL_NOTE.to_owned()
+        };
+        assert_eq!(
+            asked.last().and_then(|messages| messages.last()),
+            Some(&Message::user_seeing(expected, &jpeg)),
+            "parking {parking}"
+        );
+    }
+}
+
+/// The Reviewer-lead's P3 on #9684: letting a parked look go
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`, here by a mute) lets go the note kept
+/// with it for its picture, and never a note a newer look set since.
+#[tokio::test]
+async fn letting_a_parked_look_go_lets_go_its_own_note_only() {
+    for newer in [false, true] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, what colour is this?".to_owned()),
+                    Ok(String::new()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"what colour is this?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ]]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(true)
+            .announcing(false);
+        engine.submit(start(9301));
+        engine.submit(audio(9301, 1));
+        engine.submit(end(9301));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9301, 1, None)));
+        engine.stop_through(9301);
+        assert!(
+            engine.shared.look_note.lock().unwrap().is_some(),
+            "its note"
+        );
+        // Room sound: a line that comes to no words parks the look, its
+        // note kept with it.
+        engine.submit(start(9302));
+        engine.submit(audio(9302, 1));
+        engine.submit(end(9302));
+        let _ = look_and_words(&mut engine).await;
+        engine.retire_through(9302);
+        assert!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            "parked"
+        );
+        assert!(engine.shared.look_note.lock().unwrap().is_some(), "kept");
+        if newer {
+            // A newer look sets its own note, as a look call does.
+            *engine.shared.look_note.lock().unwrap() = Some((1, "newer".to_owned()));
+            engine.shared.look_note_set.fetch_add(1, Ordering::SeqCst);
+        }
+        engine.privacy((true, 1, false, 1));
+        assert!(
+            engine.shared.look_parked.lock().unwrap().is_none(),
+            "let go"
+        );
+        let note = engine.shared.look_note.lock().unwrap().clone();
+        if newer {
+            assert_eq!(note, Some((1, "newer".to_owned())), "the newer note stays");
+        } else {
+            assert_eq!(note, None, "its own note goes with it");
+        }
+    }
+}
