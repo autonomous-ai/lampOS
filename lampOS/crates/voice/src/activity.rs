@@ -273,6 +273,22 @@ pub enum Activity {
 /// still be the next one heard.
 const CONTINUITY_US: u64 = 50_000;
 
+/// One pause of a line that the person then went on from
+/// (`LAMP_ENDPOINT_PAUSE_SHADOW=on`, #9658): recorded, never acted on, so a
+/// shorter commit's would-be cut-offs can be counted. The line's last pause,
+/// the one that ended it, is its End's own record.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct PauseShadow {
+    /// The detector's utterance number.
+    pub utterance: u64,
+    /// The pause's length when speech resumed, in ms.
+    pub pause_ms: u64,
+    /// The end-of-turn model's verdict on it, if one came.
+    pub probability: Option<f32>,
+    /// The pause's length when that verdict came, in ms.
+    pub heard_at_ms: Option<u64>,
+}
+
 pub struct TurnDetector {
     prefix: VecDeque<ObservedAudio>,
     /// With first words kept: each prefix block's own score, before any
@@ -414,6 +430,16 @@ impl TurnDetector {
 
     /// Confirm earlier endpoints with a classifier. Without a usable verdict
     /// the detector still ends after this detector's silence window.
+    /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): keep a [`PauseShadow`] of each
+    /// pause the person went on from, for [`Self::take_pause_shadows`]. It
+    /// changes no decision.
+    pub fn keep_pause_shadows(&mut self, _on: bool) {}
+
+    /// The pauses kept since the last take, oldest first.
+    pub fn take_pause_shadows(&mut self) -> Vec<PauseShadow> {
+        Vec::new()
+    }
+
     pub fn with_confirmation(
         mut self,
         classifier: Box<dyn Classifier>,
@@ -1653,6 +1679,90 @@ mod tests {
             .chunks_exact(CAPTURE_SAMPLES)
             .map(|chunk| chunk.try_into().unwrap())
             .collect()
+    }
+
+    /// A classifier that answers every request at once with `probability`.
+    struct Answers(f32, Option<lamp_turn_end_wire::Token>);
+    impl Classifier for Answers {
+        fn submit(
+            &mut self,
+            token: lamp_turn_end_wire::Token,
+            _pcm: &[i16],
+        ) -> lamp_turn_end_wire::Submit {
+            self.1 = Some(token);
+            lamp_turn_end_wire::Submit::Accepted
+        }
+        fn poll(&mut self) -> Option<lamp_turn_end_wire::Outcome> {
+            let token = self.1.take()?;
+            Some(lamp_turn_end_wire::Outcome {
+                token,
+                worker: 1,
+                request: 1,
+                result: Ok(lamp_turn_end_wire::Verdict {
+                    probability: self.0,
+                    ..Default::default()
+                }),
+            })
+        }
+        fn availability(&self) -> lamp_turn_end_wire::Availability {
+            lamp_turn_end_wire::Availability::Ready
+        }
+        fn cancel(&mut self) {}
+    }
+
+    /// #9658, `LAMP_ENDPOINT_PAUSE_SHADOW`: a 300 ms pause, its verdict in
+    /// (0.97, under the 400 ms commit), then more speech: the pause is kept
+    /// with its length and verdict, and nothing ends. The line's last pause
+    /// ends it and is not kept. Off, nothing is kept and the line ends the same.
+    #[test]
+    fn a_pause_the_person_goes_on_from_is_kept_with_its_verdict_and_changes_nothing() {
+        for on in [true, false] {
+            let mut detector = TurnDetector::default()
+                .with_confirmation(Box::new(Answers(0.97, None)), ConfirmPolicy::responsive())
+                .unwrap();
+            detector.keep_pause_shadows(on);
+            let mut sequence = 0;
+            let mut push = |detector: &mut TurnDetector, probability: f32| {
+                sequence += 1;
+                detector.push(
+                    ObservedAudio {
+                        sequence,
+                        captured_at_us: sequence * 10_000,
+                        samples: [0; CAPTURE_SAMPLES],
+                    },
+                    probability,
+                )
+            };
+            let mut feed = |detector: &mut TurnDetector, n: usize, p: f32| {
+                (0..n)
+                    .filter(|_| matches!(push(detector, p), Activity::End(_)))
+                    .count()
+            };
+            let mut ends = feed(&mut detector, 120, 0.95);
+            ends += feed(&mut detector, 30, 0.01);
+            ends += feed(&mut detector, 60, 0.95);
+            assert_eq!(ends, 0, "on {on}: the pause ended nothing");
+            let kept = detector.take_pause_shadows();
+            if on {
+                assert_eq!(kept.len(), 1, "{kept:?}");
+                assert_eq!(kept[0].pause_ms, 300);
+                assert_eq!(kept[0].probability, Some(0.97));
+                assert!(
+                    kept[0]
+                        .heard_at_ms
+                        .is_some_and(|ms| (200..300).contains(&ms)),
+                    "{kept:?}"
+                );
+            } else {
+                assert!(kept.is_empty());
+            }
+            ends += feed(&mut detector, 80, 0.01);
+            assert_eq!(ends, 1, "on {on}: the last pause ends the line");
+            assert!(
+                detector.take_pause_shadows().is_empty(),
+                "the ending pause is the End's"
+            );
+        }
     }
 
     /// #3126 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far ending on a
