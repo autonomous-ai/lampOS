@@ -1292,7 +1292,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` | Talk that cuts into the lamp's answer stops it, and the lamp stays silent unless the talk is meant for it. |
 | `LAMP_NAME_OPENS_FLOOR_MS` | A soft "Hey Lamp" the lamp clearly heard is still answered, not lost under the room's noise floor. |
 | `LAMP_REMINDER_WAITS_FOR_POLICY` | A reminder you set waits for a pause in the talk, at most two minutes, then is said. |
-| `LAMP_REMINDER_SAID_FIXED` | A reminder due now is said at once in fixed words, "You have a reminder." and what it is, so it fits a pause in the talk. |
+| `LAMP_REMINDER_SAID_FIXED` | A reminder due now is said at once in fixed words and what it is, so it fits a pause in the talk. |
 | `LAMP_ONE_REPLY_WINDOW` | After the lamp speaks on its own, you have 20 seconds to reply, as after any answer. |
 | `LAMP_SHORT_REPLIES_CARRY` | In a conversation, a reply of a word or two, like a number in a game, is answered like any other. |
 | `LAMP_MOM_NOT_THE_NAME` | A child saying "Mom, can I have a snack?" near the lamp is no longer answered as a call. |
