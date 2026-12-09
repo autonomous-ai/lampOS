@@ -1390,8 +1390,10 @@ pub fn answer_with(
             }
             Ok(MakeAgent::Hermes) => hermes,
             Ok(MakeAgent::Gateway(engine)) => {
-                // Hermes's direct make keeps the check its own make has.
-                let checked = gateway.checked || engine == crate::harness::EngineKind::Hermes;
+                // Hermes's direct make keeps the check its own make has;
+                // Codex's and Claude Code's too (#9646, #9647): each runs
+                // its shell in its own namespace, as Hermes's make does.
+                let checked = gateway.checked || engine != crate::harness::EngineKind::Openclaw;
                 return answer_on_gateway(&make, work, gateway, checked, started);
             }
             Err(why) => return refusal("run_failed", &why),
@@ -1599,9 +1601,15 @@ impl MakeGateway {
         Self {
             pick: Box::new(move || match looks.make_agent()? {
                 Some((engine, true)) => Ok(MakeAgent::Gateway(engine)),
-                Some((engine @ crate::harness::EngineKind::Hermes, false))
-                    if hermes_direct && crate::direct::takes_runs(engine, false) =>
-                {
+                // Codex and Claude Code likewise (#9646, #9647), only while
+                // their program is lamp-update's namespaced one
+                // (`crate::direct::takes_runs`).
+                Some((
+                    engine @ (crate::harness::EngineKind::Hermes
+                    | crate::harness::EngineKind::Codex
+                    | crate::harness::EngineKind::Claude),
+                    false,
+                )) if hermes_direct && crate::direct::takes_runs(engine, false) => {
                     Ok(MakeAgent::Gateway(engine))
                 }
                 // Hermes lamps unchanged (#7245's done-when): the lamp's

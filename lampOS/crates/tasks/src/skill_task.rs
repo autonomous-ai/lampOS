@@ -3770,11 +3770,15 @@ impl Runner for HarnessRunner {
         // the run (or make) goes into Hermes's kept session as a gateway
         // agent's does, through the skill-start launcher (`by_start`); its
         // per-run wrapper, token file and namespace are not used, so they
-        // are not checked.
+        // are not checked. The same for Codex and Claude Code with their
+        // direct switch on (#9646, #9647), only while their program is
+        // lamp-update's namespaced one (`crate::direct::takes_runs`).
         let default_engine = (harness.default_engine)().unwrap_or(lamp.engine);
-        let hermes_direct = default_engine == EngineKind::Hermes
-            && crate::direct::takes_runs(default_engine, false);
-        let one_path = if hermes_direct {
+        let direct_default = matches!(
+            default_engine,
+            EngineKind::Hermes | EngineKind::Codex | EngineKind::Claude
+        ) && crate::direct::takes_runs(default_engine, false);
+        let one_path = if direct_default {
             Some((default_engine, true))
         } else if self.default_agent || self.makes {
             let engine = default_engine;
