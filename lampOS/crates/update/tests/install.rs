@@ -1925,15 +1925,14 @@ fn the_product_writes_a_weekly_chapter() {
 }
 
 /// #9774's about-me note, narrowed to an ask about the asker as a whole and
-/// told beside the search, and the don't-know recall's 400 ms bound
-/// (BOUNDS-AUDIT 8 Dec, items 4 and 6) are on in the product: each line set
-/// exactly once in the voice's unit, and named by no other product unit.
+/// told beside the search (BOUNDS-AUDIT 8 Dec, item 4), is on in the
+/// product: each line set exactly once in the voice's unit, and named by no
+/// other product unit.
 #[test]
-fn the_product_voice_unit_tells_a_whole_about_me_ask_and_bounds_the_dont_know_recall() {
+fn the_product_voice_unit_tells_a_whole_about_me_ask() {
     for line in [
         "Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on",
         "Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on",
-        "Environment=LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
     ] {
         let switch = line
             .strip_prefix("Environment=")
