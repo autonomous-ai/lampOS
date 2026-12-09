@@ -12269,8 +12269,9 @@ fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
 
 /// Each word of `text` as [`shares_a_root`] reads it: its hit word unless
 /// that is small or common ([`hit_words`], [`hit_stop_words`]); the word as
-/// written, lower-cased, when it is all ASCII and not written capitalised;
-/// and the [`ROOT_VERBS`] verb it is, itself or with an `s`.
+/// written, lower-cased, when it has a hit word, is all ASCII and is not
+/// written capitalised; and the [`ROOT_VERBS`] verb it is, itself or with
+/// an `s`.
 fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'static str>)> {
     let (accented, bare) = hit_stop_words();
     let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
@@ -12287,7 +12288,10 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
                 .iter()
                 .copied()
                 .find(|verb| lower == *verb || lower.strip_suffix('s') == Some(*verb));
-            let form = (lower.is_ascii() && !raw.starts_with(char::is_uppercase)).then_some(lower);
+            // A small or common word has no form: only its verb, if any
+            // ("the" is no root of "thing", the third pre-review on #9921).
+            let form = (key.is_some() && lower.is_ascii() && !raw.starts_with(char::is_uppercase))
+                .then_some(lower);
             (key, form, verb)
         })
         .collect()
@@ -12301,9 +12305,11 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
 ///   a consonant and `y` ("baby", "babies");
 /// - a consonant and `y`: -ing or -ied ("study", "studying", "studied");
 /// - `ie`: -ying or -d ("die", "dying", "died");
-/// - a consonant and `e`: -ing or -ed with the `e` dropped ("ride",
-///   "riding"; "bake", "baked"), not after a vowel or `y` ("see",
-///   "seeing" only, so "seed" is no form of it; "dye" is not "dying");
+/// - `ee`: -ing only ("see", "seeing", so "seed" is no form of it);
+/// - `ae`, `oe` or `ye`: -d or -ing ("dye", "dyed", "dyeing"; "dye" is not
+///   "dying");
+/// - a consonant or `u` and `e`: -ing or -ed with the `e` dropped ("ride",
+///   "riding"; "bake", "baked"; "argue", "argued", "arguing");
 /// - ending consonant, vowel, consonant (not w, x or y): -ing or -ed after
 ///   its last letter doubled ("run", "running"; "stop", "stopped"), and
 ///   plain only for a root of more than one syllable ("garden",
@@ -12316,7 +12322,8 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
 /// spelling only still counts ("even", "evening"; "sing", "singed";
 /// "shed", "shedding"; "fine", "fined"; "long", "longing"; "kid",
 /// "kidding"; "bar", "barring"; "wick", "wicked"), and an irregular form
-/// never does ("buy", "bought"); a word list if the corpus shows one.
+/// never does ("buy", "bought"), nor two forms of one root ("comes",
+/// "coming"; "lives", "living"); a word list if the corpus shows one.
 fn inflected(root: &str, word: &str) -> bool {
     let chars: Vec<char> = root.chars().collect();
     let &[.., third, second, last] = chars.as_slice() else {
@@ -12340,12 +12347,12 @@ fn inflected(root: &str, word: &str) -> bool {
             || after(cut(1)).is_some_and(|rest| rest == "ied" || rest == "ies");
     }
     if last == 'e' {
-        return if second == 'i' {
-            after(cut(2)) == Some("ying") || after(root) == Some("d")
-        } else if !vowel(second) && second != 'y' {
-            after(cut(1)).is_some_and(ending)
-        } else {
-            after(root) == Some("ing")
+        return match second {
+            'i' => after(cut(2)) == Some("ying") || after(root) == Some("d"),
+            'e' => after(root) == Some("ing"),
+            'a' | 'o' | 'y' => after(root) == Some("d") || after(root) == Some("ing"),
+            // A consonant or `u`: "ride", "riding"; "argue", "argued".
+            _ => after(cut(1)).is_some_and(ending),
         };
     }
     let syllables = chars
@@ -12526,8 +12533,12 @@ const DIGIT_WORDS: &[&str] = &[
 ];
 /// Vietnamese digit words that are everyday words too (no, one or a, two,
 /// three or dad, five or year): four of them alone in a row are no secret
-/// ("ba năm không một lần", three years not once).
+/// ("ba năm không một lần", three years not once), unless the line names a
+/// card, an account, a bank, a code or a password ([`SECRET_CONTEXT`]).
 const EVERYDAY_DIGIT_WORDS: &[&str] = &["không", "một", "hai", "ba", "năm"];
+/// Words and phrases that make four everyday digit words a PIN
+/// ("thẻ ngân hàng một hai ba năm"), whole words.
+const SECRET_CONTEXT: &[&str] = &["pin", "thẻ", "mã", "tài khoản", "ngân hàng", "mật khẩu"];
 /// Two-word secrets ("card number"), whole words.
 const SECRET_PHRASES: &[&str] = &[
     "card number",
@@ -12550,13 +12561,15 @@ const SECRET_PHRASES: &[&str] = &[
 /// Whether `text` holds a secret, wherever it was said: a key or a token
 /// ([`crate::upload_agent::carries_secret`]); a word or phrase of
 /// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too); "pin" or
-/// "pins" in a line with a digit; four digit words in a row ([`DIGIT_WORDS`],
-/// not only [`EVERYDAY_DIGIT_WORDS`]); or a number that is one
+/// "pins" in an English (all ASCII) line, or in a Vietnamese one with a
+/// digit ("pin" is a battery there); four digit words in a row
+/// ([`DIGIT_WORDS`]), when not only [`EVERYDAY_DIGIT_WORDS`] or when the
+/// line has a [`SECRET_CONTEXT`] word; or a number that is one
 /// ([`secret_number`]). A told line never holds one through
 /// [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
 // ponytail: a word and digit check, not an understanding; a secret said
-// any other way passes ("the door is 4419", a lone four digits, is not
-// one). Widen the lists if seen.
+// any other way passes ("the door is 4419": a lone four or five digits, or
+// "44 19", is none). Widen the lists if seen.
 fn secret_line(text: &str) -> bool {
     if crate::upload_agent::carries_secret(text) || secret_number(text) {
         return true;
@@ -12566,32 +12579,34 @@ fn secret_line(text: &str) -> bool {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    let has_digit = text.chars().any(|c| c.is_ascii_digit());
-    if words.iter().any(|word| SECRET_WORDS.contains(word))
-        || (has_digit && words.iter().any(|word| matches!(*word, "pin" | "pins")))
+    let joined = format!(" {} ", words.join(" "));
+    let has = |phrase: &str| joined.contains(&format!(" {} ", phrase.nfc().collect::<String>()));
+    let pin = words.iter().any(|word| matches!(*word, "pin" | "pins"))
+        && (text.is_ascii() || text.chars().any(|c| c.is_ascii_digit()));
+    let context = SECRET_CONTEXT.iter().any(|phrase| has(phrase));
+    words.iter().any(|word| SECRET_WORDS.contains(word))
+        || pin
         || words.windows(4).any(|four| {
             four.iter().all(|word| DIGIT_WORDS.contains(word))
-                && !four.iter().all(|word| EVERYDAY_DIGIT_WORDS.contains(word))
+                && (context || !four.iter().all(|word| EVERYDAY_DIGIT_WORDS.contains(word)))
         })
-    {
-        return true;
-    }
-    let joined = format!(" {} ", words.join(" "));
-    SECRET_PHRASES.iter().any(|phrase| {
-        let phrase: String = phrase.nfc().collect();
-        joined.contains(&format!(" {phrase} "))
-    })
+        || SECRET_PHRASES.iter().any(|phrase| has(phrase))
 }
 
 /// Whether `text` holds a number that is a secret ([`secret_line`]). A
-/// number is a run of digit groups joined by single spaces, dashes, dots or
-/// commas. One is a secret when it holds six digits or more ("0912 345
-/// 678", "123456"), or four groups or more of one or two digits ("4 4 1
-/// 9", "12-34-56-78"), or when such numbers hold eight digits or more in
-/// all; never an amount (groups after the first of three digits, or one of
-/// one or two after it, joined by dots or commas: "1.500.000", "1,200",
-/// "12.50", "10.30") or a date ("12-10-2026"). So a reading, a price, a
-/// time, a year or a lone four digits ("1200", "130 80", "4419") is none.
+/// number is a run of digit groups joined by single spaces, dashes, dots,
+/// commas, colons or slashes. One is a secret when it holds six digits or
+/// more ("0912 345 678", "123456", "12-34-56"), or four groups or more of
+/// one or two digits ("4 4 1 9"), or when such numbers hold eight digits or
+/// more in all ("1200 in May and 2400 in June", the safe side). Never one:
+/// an amount (groups after the first of three digits, or one of one or two
+/// after it, joined by dots or commas: "1.500.000", "1,200", "12.50"), a
+/// time (two or three groups of one or two digits joined by colons:
+/// "08:30"), a reading (two groups joined by a slash: "130/80"), or a date
+/// (three groups joined by dashes, dots or slashes, a day up to 31
+/// and a month up to 12 either way round, then two or four digits:
+/// "12-10-2026", "12/10/2026"; never spaced). So a lone "1200", "12345",
+/// "130 80" or "44 19" is none.
 fn secret_number(text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
     let mut at = 0;
@@ -12601,32 +12616,47 @@ fn secret_number(text: &str) -> bool {
             at += 1;
             continue;
         }
-        let (mut groups, mut joins) = (vec![], vec![]);
+        let (mut groups, mut joins): (Vec<u32>, Vec<char>) = (vec![], vec![]);
+        let mut lengths = vec![];
         loop {
             let start = at;
             while chars.get(at).is_some_and(char::is_ascii_digit) {
                 at += 1;
             }
-            groups.push(at - start);
+            lengths.push(at - start);
+            let group: String = chars[start..at].iter().collect();
+            groups.push(group.parse().unwrap_or(u32::MAX));
             match (chars.get(at), chars.get(at + 1)) {
-                (Some(&join @ (' ' | '-' | '.' | ',')), Some(next)) if next.is_ascii_digit() => {
+                (Some(&join @ (' ' | '-' | '.' | ',' | ':' | '/')), Some(next))
+                    if next.is_ascii_digit() =>
+                {
                     joins.push(join);
                     at += 1;
                 }
                 _ => break,
             }
         }
-        let digits: usize = groups.iter().sum();
-        let amount = !joins.is_empty()
-            && joins.iter().all(|join| matches!(join, '.' | ','))
-            && (((1..=3).contains(&groups[0]) && groups[1..].iter().all(|group| *group == 3))
-                || (groups.len() == 2 && groups[1] <= 2));
-        let date =
-            groups.len() == 3 && groups[0] <= 2 && groups[1] <= 2 && matches!(groups[2], 2 | 4);
-        if amount || date {
+        let only =
+            |allowed: &str| !joins.is_empty() && joins.iter().all(|join| allowed.contains(*join));
+        let digits: usize = lengths.iter().sum();
+        let amount = only(".,")
+            && (((1..=3).contains(&lengths[0]) && lengths[1..].iter().all(|length| *length == 3))
+                || (lengths.len() == 2 && lengths[1] <= 2));
+        let time = only(":")
+            && matches!(lengths.len(), 2 | 3)
+            && lengths.iter().all(|length| *length <= 2);
+        let reading = only("/") && lengths.len() == 2;
+        let day_month = |day: u32, month: u32| (1..=31).contains(&day) && (1..=12).contains(&month);
+        let date = only("-./")
+            && lengths.len() == 3
+            && lengths[0] <= 2
+            && lengths[1] <= 2
+            && matches!(lengths[2], 2 | 4)
+            && (day_month(groups[0], groups[1]) || day_month(groups[1], groups[0]));
+        if amount || time || reading || date {
             continue;
         }
-        if digits >= 6 || (groups.len() >= 4 && groups.iter().all(|group| *group <= 2)) {
+        if digits >= 6 || (lengths.len() >= 4 && lengths.iter().all(|length| *length <= 2)) {
             return true;
         }
         digits_in_all += digits;
@@ -34867,6 +34897,19 @@ mod tests {
             ("dye", "dying"),
             ("see", "seed"),
             ("fee", "feed"),
+            ("the", "thing"),
+            ("she", "shed"),
+            ("out", "outing"),
+            ("have", "having"),
+            ("her", "herring"),
+            ("his", "hissing"),
+            ("will", "willing"),
+            ("can", "canned"),
+            ("back", "backing"),
+            ("mine", "mining"),
+            ("please", "pleasing"),
+            ("well", "welling"),
+            ("right", "righting"),
         ] {
             assert!(!matches(line, asked), "{line} / {asked}");
             assert!(!matches(asked, line), "{asked} / {line}");
@@ -34957,6 +35000,13 @@ mod tests {
             ("lady", "ladies"),
             ("dye", "dyeing"),
             ("see", "seeing"),
+            ("argue", "argued"),
+            ("argue", "arguing"),
+            ("glue", "glued"),
+            ("continue", "continued"),
+            ("rescue", "rescued"),
+            ("dye", "dyed"),
+            ("eye", "eyed"),
         ] {
             assert!(matches(line, asked), "{line} / {asked}");
         }
@@ -35075,6 +35125,8 @@ mod tests {
             ("what did I guess?", "still guessing", true),
             ("who died?", "they may die", true),
             ("what about the đan?", "đang đi", false),
+            ("what's that thing on my hand?", "the dentist called", false),
+            ("why did we argue?", "we argued about money", true),
         ] {
             assert_eq!(matches(line, asked), told, "{asked} / {line}");
         }
@@ -35137,6 +35189,11 @@ mod tests {
     /// or dashed digits or as words; a time or a lone number is no secret.
     #[test]
     fn a_code_or_a_pin_said_as_digits_is_a_secret() {
+        // Must stay filtered: every case e261844c02 filtered, sort codes
+        // and account digits in each separator form, PINs with and without
+        // digits, Vietnamese digit-word PINs (everyday digits too, beside a
+        // card, bank, code or password word), codes and passwords (the
+        // Lead and the pre-reviews on #9921).
         for secret in [
             "the gate code is 4419",
             "my mum's code for the shed",
@@ -35146,33 +35203,70 @@ mod tests {
             "mã cửa nhà là gì nhỉ",
             "số của tôi là bốn bốn một chín",
             "4111 1111 1111 1111",
+            "my card is 4111-1111-1111-1111",
             "my pin is 4419",
+            "my PIN is 4419",
             "my pin number is on the card",
+            "pin number 4 4 1 9",
+            "my bank PIN is my mum's birthday",
+            "the doctor's portal pin is the same as my bank card",
             "call me on 0912 345 678",
             "0912, 345, 678",
             "the otp is 123456",
+            "482913",
+            "my bank sort is 12-34-56",
+            "the safe is 12 34 56",
+            "the safe is 12.34.56",
+            "the safe is 123456",
+            "the safe is 12 10 56",
+            "the bank account is 12-34-5678",
+            "the account is 12345678",
+            "the account is 1234 5678",
+            "1234 and 5678",
+            "1200 in May and 2400 in June",
+            "GB29 NWBK 6016 1331 9268 19",
+            "my iban is on the letter",
+            "my password is kelp42",
+            "the passcode is on the fridge",
+            "pin thẻ ngân hàng là một hai ba năm",
+            "thẻ ngân hàng một hai ba năm",
+            "mã pin không một hai ba",
+            "mật khẩu là con mèo",
+            "mã OTP 482913",
+            "số tài khoản của tôi ở trong ví",
+            "pin 4419 nhé",
         ] {
             assert!(secret_line(secret), "{secret}");
         }
+        // Must stay plain, as OWN_PRIVATE is for them: amounts, times,
+        // readings, dates, years, a phone battery, everyday Vietnamese.
         for plain in [
             "my doctor visit is at 7 on Friday",
             "Doctor Brandt wants 3 chapters by the 20th",
             "I take one pill at nine",
             "con chó tên là Mít, năm nay hai tuổi",
-            // The pre-review on #9921: everyday Vietnamese, a battery, and
-            // the amounts, readings and times OWN_PRIVATE is for.
             "ba năm không một lần đi khám bác sĩ",
             "hai ba năm không về quê, bệnh của mẹ nặng hơn",
             "pin điện thoại hết rồi",
             "rent is 1200 a month",
             "I paid $12.50 for the pills",
             "blood pressure 130 80",
+            "blood pressure 130/80 and later 125/85",
             "the bank opens at 10.30",
+            "the clinic is at 08:30, pick up at 12:45",
+            "08:00 and 20:00",
             "50.000 đồng",
             "1.500.000 đồng",
             "I paid 1,200,000 dong",
+            "1,234,567 steps this year",
             "the appointment is on 12-10-2026",
+            "the appointment is on 12/10/2026 and 13/10/2026",
+            "the scan is on 12.10.2026",
             "in 2026 we moved",
+            "12345",
+            "1234 and 567",
+            "4 4 19",
+            "năm nay mẹ không về",
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
