@@ -1,5 +1,11 @@
 # lamp-dbda s0 reply timeline
 
+## Word-onset qualification update, Wednesday 11:52 GMT+7
+
+**Zero retained s0 or c replies currently have an independently qualified first-word mark from this scorer.** Two s0 and two c rows have numerical acoustic outputs from the original exporter. A synthetic pre-word sound received an early timestamp even when the answer words were recognized. The author reproduced 34/40 early assignments and Reviewer 1 reproduced 30/40 in two independent runs. The frequency and timing error on the retained recordings are unknown. Preserve the original ledgers as historical evidence. Treat the acoustic percentiles, strict counts and acoustic-to-event calibration below as historical scorer results until the word edge is repaired and independently requalified. The native speaker-event baseline (107 timed c questions) and the verdict-to-first-phrase stage (26 s0 replies) use different clocks and retain their measured coverage. [Reviewer’s dependency audit](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540738222) · [Independent repeated replay](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540530318)
+
+Các con số âm thanh trong bảng cũ vẫn được lưu để đối chiếu. Hiện có 0 lượt s0 hoặc c đủ điều kiện xác nhận từ đầu tiên bằng bộ chấm này. Mốc phát ra loa và mốc cụm từ đầu tiên vẫn dùng được theo đúng định nghĩa của từng mốc.
+
 ## Wednesday noon checkpoint
 
 The owner’s Friday goal is **2,200 ms median or less from the end of the
@@ -19,9 +25,9 @@ the speaker event. The projection is 280–320 ms above the owner target.
 The larger retained c baseline on lamp-dbda measured **3,233 ms p50 and
 4,751 ms p90** on the same event definition, with 107/119 answered and
 107/163 eligible questions timed. The s0 timeline retains all 31 answered
-rows, including the two sound-to-sound observations of 2,508.5 and
-5,716.5 ms. Only two c answers had acoustic intervals. These samples
-cannot establish a representative first-audible-word median.
+rows, including two historical acoustic outputs of 2,508.5 and
+5,716.5 ms. Two c answers also had historical acoustic outputs. All four
+await independent word-edge qualification.
 [Booked-arm forecast](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7539653321) · [Measured c baseline](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537206502) · [All s0 rows and interval shares](s0-components.md)
 
 | Change | Paired p50 evidence | Quality and next measurement |
@@ -50,9 +56,9 @@ their own columns. In synthetic controls the first-word scorer sometimes
 assigned a tone 75–150 ms before the answer to the answer’s opening word.
 Its occurrence on real turns is unknown. [Per-reply clocks](s0-components.md#answered-verdict-within-the-decision-to-packet-interval) · [Acoustic controls](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540366295)
 
-## Measured s0 results on build 18572
+## Historical s0 scorer results on build 18572
 
-The retained s0 recording yielded **two timed replies among 31 answered verdicts** from 80 plays. The audible intervals were **2,508.5 ms** on play 15 and **5,716.5 ms** on play 43. Only play 43 met the complete-question and verified-direct-opening criteria. The two-row nearest-rank acoustic p50/p90 are 2,508.5/5,716.5 ms. The strict group has one observation and zero replies within 1,500 ms. Typical lamp latency remains unestablished with this coverage. [All 31 timelines and stage shares](s0-prefix.md) · [Joined numeric file](s0-prefix.json) · [Holder’s recording and coverage report](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7526258393)
+The retained s0 recording yielded **two timed replies among 31 answered verdicts** from 80 plays. The original scorer intervals were **2,508.5 ms** on play 15 and **5,716.5 ms** on play 43. Only play 43 met the complete-question and verified-direct-opening criteria. The two-row nearest-rank acoustic p50/p90 are 2,508.5/5,716.5 ms. The strict group has one observation and zero replies within 1,500 ms. Typical lamp latency remains unestablished with this coverage. [All 31 timelines and stage shares](s0-prefix.md) · [Joined numeric file](s0-prefix.json) · [Holder’s recording and coverage report](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7526258393)
 
 The coordinator recorded its first output phrase on **26/31** replies, including all **19/19** that received the complete question. On those 19, the decision-to-phrase interval was **1,584.4 / 1,994.7 ms p50/p90**, followed by **302.4 / 451.9 ms** from phrase to packet. Eleven of the 19 had already spent 1,500 ms by the phrase timestamp alone. On play 43, **4,814.4 ms** elapsed before the phrase and **334.7 ms** afterward. This places most of that reply’s delay before the coordinator saw a speech piece. Model dispatch and the first model token still lack timestamps. [Component timings by reply](s0-components.md) · [Holder’s numeric output](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7526766714)
 
