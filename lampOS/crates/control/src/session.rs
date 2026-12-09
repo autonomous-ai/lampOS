@@ -1869,7 +1869,8 @@ impl Door {
         // talk.
         // A skill's run meets the lamp's quiet hours whatever a paired
         // computer's setting (#7625): a trigger's or a schedule's run could
-        // otherwise talk at 3 a.m.; with the lamp's time unknown, quiet.
+        // otherwise talk at 3 a.m.; with the lamp's time unknown, quiet
+        // while the owner has quiet hours set.
         // A make's tried run's `say` is never said live (#8180, below): it
         // is said after the make, in the make's own tried line, so it does
         // not meet them; refused, every night make whose skill speaks
