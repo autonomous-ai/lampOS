@@ -9279,7 +9279,7 @@ mod tests {
     /// app's tap was refused as the default 41 s later, Harness's look not
     /// yet reporting it. A direct engine with its switch on is offered
     /// while lamp-update's namespaced wrapper is here, after Harness's
-    /// engines; with no wrapper, a plain one (even lamp-update's plain tap
+    /// engines; with no wrapper, a plain one (even #9671's first, plain tap
     /// wrapper, P2-2 on #9947), or its switch off, it is still refused;
     /// before any look, the order is the build's as before.
     #[test]
@@ -9349,7 +9349,7 @@ mod tests {
         // Reported by Harness too: once, in Harness's place.
         *side.reported.lock().unwrap() = Some(vec![Codex, Openclaw]);
         assert_eq!(lamp_order(&side), [Claude, Codex, Openclaw]);
-        // lamp-update's plain tap wrapper (marked, no namespace): never
+        // #9671's first, plain tap wrapper (marked, no namespace): never
         // offered, reported by Harness or not.
         fs::write(bin.join("codex"), PLAIN_TAP_CODEX).unwrap();
         assert_eq!(lamp_order(&side), [Claude, Openclaw]);
