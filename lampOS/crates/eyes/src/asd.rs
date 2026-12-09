@@ -87,6 +87,25 @@ pub const LOOKAHEAD_FRAMES: usize = 5;
 /// 0.56 s a second against the contract's 0.30), lamp-npu allows one
 /// `asd_audio` a second, and the looks it makes busy fall to the CPU.
 pub const HOP_US: u64 = WINDOW_US;
+/// `on` exactly, with `LAMP_EYES_SPEAKING_ASD` (development, the live
+/// attention check, #9157): the lone near face is read every
+/// [`FAST_HOP_US`] over a second's window (each frame read twice, its score
+/// the mean of both, [`merged`]), instead of every [`HOP_US`]; two near faces
+/// each stay at a second, as the NPU can't take two at this rate (one face
+/// at a half second holds it about 60% of the time, against 30%). At either
+/// hop a read is asked as soon as its window's last crop is made (the crop's
+/// 0.2 s lookahead, [`LOOKAHEAD_FRAMES`]) and takes the encoder's 0.3 s, so
+/// it lands about 0.5 s after its window ends; the half second gives the
+/// veto a fresh read twice as often. Offline on 9 Dec's quiet monitor run,
+/// held out, both landing 0.5 s late: 1 s reads caught 89.6% of the
+/// person's talk seconds at 6.8% silent and 6.0% TV false, half-second
+/// reads 89.1%, 5.9% and 4.4% (lamp-vision-evals
+/// `attention-own-vad-20261209/edges2/land05.txt`). A warm NPU lets
+/// lamp-npu take one `asd_audio` a second, so half the half-second reads are
+/// refused (`rate`, counted apart) and the gain halves. Off: as before.
+pub const FAST_ENVIRONMENT: &str = "LAMP_EYES_ASD_FAST_READS";
+/// [`FAST_ENVIRONMENT`]'s hop for the lone near face.
+pub const FAST_HOP_US: u64 = WINDOW_US / 2;
 /// How long crops and MFCCs are kept: the last 2 s, in memory.
 pub const RING_US: u64 = 2_000_000;
 /// One read's span: a second.
@@ -111,6 +130,20 @@ pub const FORGET_US: u64 = RING_US;
 pub const QUEUE: usize = 4;
 
 use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
+
+/// [`FAST_ENVIRONMENT`] read from its value: on for `on` exactly.
+pub fn fast_on_for(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// The live read's [`Smoothing`]: the lamp's, its lone near face read every
+/// [`FAST_HOP_US`] with [`FAST_ENVIRONMENT`] on, every [`HOP_US`] without.
+pub fn live_smoothing(fast: bool) -> Smoothing {
+    Smoothing {
+        hop_us: if fast { FAST_HOP_US } else { HOP_US },
+        ..Smoothing::default()
+    }
+}
 
 /// Whether [`ENVIRONMENT`] is `on`.
 pub fn on() -> bool {
@@ -1239,13 +1272,22 @@ pub struct Counts {
     /// Reads that waited so long their oldest crop passed [`RING_US`]:
     /// dropped unasked.
     pub aged: u64,
+    /// Live reads whose verdict landed, and the sum and the most of how
+    /// long after its window ended each landed (by the clock).
+    pub landed: u64,
+    pub landed_us: u64,
+    pub landed_most_us: u64,
+    /// Reads lamp-npu refused as its breaker sees refusals (`rate` at a warm
+    /// NPU, `busy`, `private`), apart from its failures
+    /// ([`Counts::npu_failed`], with `unavailable` and `bad_request`).
+    pub refused: u64,
 }
 
 impl Counts {
     /// The minute's line, numbers only.
     pub fn line(&self) -> String {
         format!(
-            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records",
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {} (refused {} more); {} MFCC records; landing {:.0} ms after the window on average, {:.0} ms at most; {:.0} ms of the minute asking the NPU",
             self.frames,
             self.dropped,
             self.undecoded,
@@ -1263,7 +1305,15 @@ impl Counts {
             self.no_sound,
             self.few_frames,
             self.npu_failed,
+            self.refused,
             self.mfcc_records,
+            if self.landed > 0 {
+                self.landed_us as f64 / self.landed as f64 / 1000.0
+            } else {
+                0.0
+            },
+            self.landed_most_us as f64 / 1000.0,
+            self.ask_us as f64 / 1000.0,
         )
     }
 }
@@ -1841,8 +1891,19 @@ impl<E: Encoders> Asker<E> {
             return None;
         }
         let took = began.elapsed().as_micros() as u64;
+        // Refused as the breaker sees it: lamp-npu alive but saying no (a warm
+        // NPU's `rate`, `busy`, `private`); `unavailable` and `bad_request`
+        // count as failures there, so here too.
+        let refusal = |answer: &Result<Vec<f32>, Failure>| matches!(answer, Err(failure @ Failure::Refused(_)) if !failure.counts());
+        let refused = refusal(&audio) || visual.as_ref().is_some_and(refusal);
         let (Ok(audio), Some(Ok(visual))) = (audio, visual) else {
-            self.counts.lock().expect("counts").npu_failed += 1;
+            let mut counts = self.counts.lock().expect("counts");
+            // A refusal (a warm NPU's `rate`) is not lamp-npu failing.
+            if refused {
+                counts.refused += 1;
+            } else {
+                counts.npu_failed += 1;
+            }
             return None;
         };
         self.audio_cache = Some((start, audio.clone()));
@@ -1978,6 +2039,8 @@ pub enum Offered {
     Waiting,
     /// [`ASK_QUEUE`] already wait: skipped.
     Full,
+    /// The face's older read still waiting was dropped for this one.
+    Replaced,
     /// From before a clear: dropped.
     Cleared,
 }
@@ -2010,6 +2073,14 @@ impl AskQueue {
         let mut asks = self.asks.lock().expect("asks");
         if ask.generation != generation.load(std::sync::atomic::Ordering::SeqCst) {
             return Offered::Cleared;
+        }
+        // A face's read still waiting is superseded by its newer one, so one
+        // face read every half second never fills both slots.
+        if let Some(older) = asks.iter().position(|waiting| waiting.id == ask.id) {
+            asks.remove(older);
+            asks.push_back(ask);
+            self.ready.notify_one();
+            return Offered::Replaced;
         }
         if asks.len() >= ASK_QUEUE {
             return Offered::Full;
@@ -2115,7 +2186,17 @@ impl Asd {
     /// Starts the threads and the MFCC reader: lamp-npu's faces socket at
     /// `faces_socket`, the voice's MFCCs at `mfcc_socket`.
     pub fn start(head: Head, faces_socket: PathBuf, mfcc_socket: PathBuf) -> std::io::Result<Self> {
-        let asd = Self::start_with(head, Npu::new(faces_socket))?;
+        Self::start_smoothed(head, faces_socket, mfcc_socket, Smoothing::default())
+    }
+
+    /// [`Asd::start`] with another [`Smoothing`] ([`live_smoothing`]).
+    pub fn start_smoothed(
+        head: Head,
+        faces_socket: PathBuf,
+        mfcc_socket: PathBuf,
+        smoothing: Smoothing,
+    ) -> std::io::Result<Self> {
+        let asd = Self::start_with_smoothing(head, Npu::new(faces_socket), smoothing)?;
         spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone());
         Ok(asd)
     }
@@ -2123,6 +2204,15 @@ impl Asd {
     /// The threads with `encoders` (lamp-npu's, or a test's stand-in), the
     /// sound filled by whoever holds [`Asd::sound`].
     pub fn start_with<E: Encoders + 'static>(head: Head, encoders: E) -> std::io::Result<Self> {
+        Self::start_with_smoothing(head, encoders, Smoothing::default())
+    }
+
+    /// [`Asd::start_with`] with another [`Smoothing`].
+    pub fn start_with_smoothing<E: Encoders + 'static>(
+        head: Head,
+        encoders: E,
+        smoothing: Smoothing,
+    ) -> std::io::Result<Self> {
         use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
         let verdicts = Arc::new(Verdicts::default());
         let counts = Arc::new(Mutex::new(Counts::default()));
@@ -2166,8 +2256,16 @@ impl Asd {
                         continue;
                     }
                     ask_asking.store(true, Ordering::SeqCst);
-                    asker.ask_while(&ask, &go_on);
+                    let landed = asker.ask_while(&ask, &go_on);
                     ask_asking.store(false, Ordering::SeqCst);
+                    // How late the read landed after its window ended.
+                    if landed.is_some() {
+                        let late = lamp_ipc::monotonic_us().saturating_sub(ask.end_us);
+                        let mut counts = ask_counts.lock().expect("counts");
+                        counts.landed += 1;
+                        counts.landed_us += late;
+                        counts.landed_most_us = counts.landed_most_us.max(late);
+                    }
                     // A clear while it was asked: its verdict goes too.
                     if ask_generation.load(Ordering::SeqCst) != ask.generation {
                         asker.forget();
@@ -2176,7 +2274,7 @@ impl Asd {
             })?;
         // The crop thread: decode, crop, and a due second handed on, never
         // waited for.
-        let mut cropper = Cropper::new(counts.clone());
+        let mut cropper = Cropper::new(counts.clone()).with_smoothing(smoothing);
         let crop_sound = sound.clone();
         let crop_counts = counts.clone();
         let crop_generation = generation.clone();
@@ -2260,7 +2358,9 @@ impl Asd {
                         ask.generation = job.generation;
                         match crop_asks.offer(ask, &crop_generation) {
                             Offered::Waiting => {}
-                            Offered::Full => crop_counts.lock().expect("counts").asks_skipped += 1,
+                            Offered::Full | Offered::Replaced => {
+                                crop_counts.lock().expect("counts").asks_skipped += 1
+                            }
                             Offered::Cleared => crop_counts.lock().expect("counts").cleared += 1,
                         }
                     }

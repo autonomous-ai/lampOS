@@ -676,7 +676,9 @@ fn when_the_npu_fails_no_verdict_is_given_and_it_is_counted() {
                 .is_empty()
         );
     }
+    // `unavailable` counts toward the breaker, so here a failure, not a refusal.
     assert_eq!(counts.lock().unwrap().npu_failed, 1);
+    assert_eq!(counts.lock().unwrap().refused, 0);
     assert!(verdicts.of(1, start + 29 * FRAME_US).is_none());
 }
 
@@ -1639,4 +1641,250 @@ fn the_pinned_head_passes_the_pin_when_its_file_is_given() {
         return;
     };
     Head::load_pinned(&PathBuf::from(path)).unwrap();
+}
+
+#[test]
+fn the_fast_reads_switch_is_on_only_for_on_exactly() {
+    assert!(fast_on_for(Some("on")));
+    for off in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
+        assert!(!fast_on_for(off), "{off:?}");
+    }
+    // Off, the live read is the lamp's as before: a second a read.
+    assert_eq!(live_smoothing(false), Smoothing::default());
+    assert_eq!(live_smoothing(false).hop_us, WINDOW_US);
+    assert_eq!(live_smoothing(true).hop_us, FAST_HOP_US);
+}
+
+/// Each consecutive pair of reads' distance in time, in ms.
+fn gaps_ms(read: &[(u32, Verdict, Vec<f32>)]) -> Vec<u64> {
+    read.windows(2)
+        .map(|pair| (pair[1].1.at_us - pair[0].1.at_us) / 1000)
+        .collect()
+}
+
+#[test]
+fn with_fast_reads_the_lone_near_face_is_read_every_half_second_and_off_every_second() {
+    // Frames 0..80 (3.2 s), cropped five frames late: on, the second ending
+    // at frame 25 and then each half second on its grid (25, 38, 50, 63, 75).
+    let fast = read_frames(live_smoothing(true), 80 + LOOKAHEAD_FRAMES as u64);
+    assert_eq!(fast.len(), 5, "{:?}", gaps_ms(&fast));
+    assert!(
+        gaps_ms(&fast).iter().all(|gap| (480..=520).contains(gap)),
+        "{:?}",
+        gaps_ms(&fast)
+    );
+    // Each read is a whole second's window.
+    assert!(fast.iter().all(|(_, _, scores)| scores.len() == FRAMES));
+    // Off: a second apart.
+    let off = read_frames(live_smoothing(false), 80 + LOOKAHEAD_FRAMES as u64);
+    assert_eq!(off.len(), 3);
+    assert_eq!(gaps_ms(&off), vec![1000, 1000]);
+}
+
+/// [`read_frames`] with two near faces in every frame (ids 9 and 10).
+fn read_two_faces(smoothing: Smoothing, frames: u64) -> Vec<(u32, Verdict, Vec<f32>)> {
+    let (width, height, bytes) = synthetic();
+    let grey = Grey {
+        width,
+        height,
+        bytes: &bytes,
+    };
+    let faces = [
+        (
+            9u32,
+            FaceBox {
+                x1: 10.0,
+                y1: 30.0,
+                x2: 70.0,
+                y2: 90.0,
+            },
+        ),
+        (
+            10u32,
+            FaceBox {
+                x1: 90.0,
+                y1: 30.0,
+                x2: 150.0,
+                y2: 90.0,
+            },
+        ),
+    ];
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let mut reader = Reader::new(
+        head,
+        StandIn {
+            audio: 0.0,
+            fail: false,
+            asked: 0,
+        },
+        Arc::new(Verdicts::default()),
+        Arc::new(Mutex::new(Counts::default())),
+    )
+    .with_smoothing(smoothing);
+    let start = 50_000_000;
+    let mut sound = Sound::default();
+    let mut fed = start - 200_000;
+    let mut read = Vec::new();
+    for frame in 0..frames {
+        while fed <= start + frame * FRAME_US + 100_000 {
+            sound.push(&MfccRecord {
+                at_us: fed,
+                line: 1,
+                frames: vec![[0.0; MFCC]; 10],
+            });
+            fed += 100_000;
+        }
+        read.extend(reader.frame(
+            start + frame * FRAME_US,
+            &grey,
+            (0, 0),
+            (width, height),
+            &faces,
+            frame % 6 == 0,
+            &sound,
+        ));
+    }
+    read
+}
+
+#[test]
+fn with_fast_reads_two_near_faces_are_each_still_read_every_second() {
+    let read = read_two_faces(live_smoothing(true), 80 + LOOKAHEAD_FRAMES as u64);
+    for id in [9u32, 10] {
+        let own: Vec<_> = read
+            .iter()
+            .filter(|(face, _, _)| *face == id)
+            .cloned()
+            .collect();
+        assert_eq!(own.len(), 3, "face {id}: {:?}", gaps_ms(&own));
+        assert_eq!(gaps_ms(&own), vec![1000, 1000], "face {id}");
+    }
+}
+
+#[test]
+fn live_fast_reads_land_about_the_lookahead_and_the_npus_time_after_their_window() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let asd = Asd::start_with_smoothing(
+        head,
+        Slow {
+            sleep: Duration::from_millis(100),
+            asked,
+        },
+        live_smoothing(true),
+    )
+    .unwrap();
+    // 4 s of frames as they come: the lone face's first second, then a read
+    // every half second (at about 1.0, 1.5, ..., 3.5 s after the first frame).
+    offer_live(&asd, 100, None);
+    std::thread::sleep(Duration::from_millis(600));
+    let counts = asd.counts.lock().unwrap().clone();
+    assert!(counts.seconds >= 5, "{counts:?}");
+    assert!(counts.landed >= 4, "{counts:?}");
+    // Each landed about the crop's 0.2 s lookahead and the NPU's 0.1 s after
+    // its window ended, not a second.
+    let mean = counts.landed_us / counts.landed;
+    assert!((250_000..1_500_000).contains(&mean), "{counts:?}");
+    assert!(counts.landed_most_us < 2_000_000, "{counts:?}");
+    assert!(counts.line().contains(" ms after the window on average"));
+    // The NPU's time asked, for its busy share: at least the stand-in's 100 ms a read.
+    assert!(counts.ask_us >= counts.landed * 100_000, "{counts:?}");
+    assert!(counts.line().contains(" ms of the minute asking the NPU"));
+}
+
+/// lamp-npu as a warm NPU answers a second `asd_audio` within its second
+/// (`rate`), or as a broken socket fails.
+struct Answering {
+    /// lamp-npu's refusal code, or none for a broken socket.
+    refuse: Option<&'static str>,
+}
+
+impl Encoders for Answering {
+    fn visual(&mut self, _crops: &[f32]) -> Result<Vec<f32>, Failure> {
+        Ok(vec![0.0; FRAMES * EMBEDDING])
+    }
+
+    fn audio(&mut self, _mfcc: &[f32]) -> Result<Vec<f32>, Failure> {
+        match self.refuse {
+            Some(code) => Err(Failure::Refused(code.to_owned())),
+            None => Err(Failure::Failed("the socket closed".to_owned())),
+        }
+    }
+}
+
+#[test]
+fn a_refused_read_is_counted_apart_from_a_failed_one() {
+    // As the breaker counts them: `rate`, `busy` and `private` are lamp-npu
+    // alive and saying no; `unavailable` and a broken socket are failures.
+    for (refuse, refused) in [
+        (Some("rate"), true),
+        (Some("busy"), true),
+        (Some("private"), true),
+        (Some("unavailable"), false),
+        (Some("bad_request"), false),
+        (None, false),
+    ] {
+        let counts = Arc::new(Mutex::new(Counts::default()));
+        let mut asker = Asker::new(
+            see_through_head(),
+            Answering { refuse },
+            Arc::new(Verdicts::default()),
+            counts.clone(),
+        );
+        let ask = Ask {
+            id: 1,
+            end_us: 2_000_000,
+            crops: vec![0; FRAMES * SIDE * SIDE],
+            mfcc: vec![0.0; MFCC * MFCC_FRAMES],
+            generation: 0,
+        };
+        assert!(asker.ask_while(&ask, &|| Ok(())).is_none());
+        let counts = counts.lock().unwrap().clone();
+        if refused {
+            assert_eq!((counts.refused, counts.npu_failed), (1, 0), "{refuse:?}");
+        } else {
+            assert_eq!((counts.refused, counts.npu_failed), (0, 1), "{refuse:?}");
+        }
+        assert!(
+            counts
+                .line()
+                .contains(&format!("(refused {} more)", counts.refused))
+        );
+    }
+}
+
+#[test]
+fn a_faces_newer_read_replaces_its_older_one_waiting_so_two_slots_stay_for_two_faces() {
+    let generation = std::sync::atomic::AtomicU64::new(0);
+    let queue = AskQueue::default();
+    // On the clock, so `take` finds none of them aged.
+    let now = lamp_ipc::monotonic_us();
+    let ask = |id: u32, end_us: u64| Ask {
+        id,
+        end_us,
+        crops: Vec::new(),
+        mfcc: Vec::new(),
+        generation: 0,
+    };
+    assert_eq!(queue.offer(ask(1, now), &generation), Offered::Waiting);
+    // The same face half a second later: its older read goes, the newer waits.
+    assert_eq!(
+        queue.offer(ask(1, now + 500_000), &generation),
+        Offered::Replaced
+    );
+    // A second face still finds its slot.
+    assert_eq!(
+        queue.offer(ask(2, now + 500_000), &generation),
+        Offered::Waiting
+    );
+    let taken: Vec<(u32, u64)> = std::iter::from_fn(|| {
+        queue
+            .take(|| 0, &Mutex::new(Counts::default()))
+            .map(|ask| (ask.id, ask.end_us))
+    })
+    .take(2)
+    .collect();
+    assert_eq!(taken, vec![(1, now + 500_000), (2, now + 500_000)]);
 }
