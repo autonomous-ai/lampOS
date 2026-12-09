@@ -83,6 +83,10 @@ pub(crate) const FIRST_AUDIO_WITHIN: Duration = super::tts::SOCKET_FIRST_AUDIO_W
 const HEAD_BYTES: usize = super::REFUSAL_BYTES;
 /// The most segments one socket keeps; past it the relay's are let go.
 const MOST_SEGMENTS: usize = 512;
+// About 22 seconds of 24 kHz mono PCM, across every waiting piece.
+const PCM_BUDGET: usize = 1 << 20;
+const CHUNK_BUDGET: usize = 1024;
+const CANCEL_WITHIN: Duration = Duration::from_millis(50);
 
 /// The one-hop socket's URL under the listening `base_url`: the relay's
 /// listening base made a websocket one, as the speech-to-text socket's is.
@@ -149,7 +153,7 @@ struct Segment {
     seg: u32,
     key: String,
     /// Its audio as it came, each chunk taken once by the piece saying it.
-    chunks: Vec<Vec<u8>>,
+    chunks: std::collections::VecDeque<Vec<u8>>,
     /// Its end: `Ok` whole, `Err` with the relay's status (0 when none).
     end: Option<std::result::Result<(), u16>>,
     /// No piece of the lamp's says it: its audio is not kept.
@@ -192,10 +196,22 @@ struct State {
     /// How many rounds were asked.
     asked: u32,
     segments: Vec<Segment>,
+    pcm_bytes: usize,
+    pcm_chunks: usize,
     /// Segments before it are said or let go.
     cursor: usize,
     /// Why the socket ended; it takes nothing after.
     ended: Option<&'static str>,
+}
+
+impl State {
+    fn release(&mut self, at: usize) {
+        let segment = &mut self.segments[at];
+        segment.let_go = true;
+        let chunks = std::mem::take(&mut segment.chunks);
+        self.pcm_chunks -= chunks.len();
+        self.pcm_bytes -= chunks.iter().map(Vec::len).sum::<usize>();
+    }
 }
 
 /// One line's socket to the relay.
@@ -204,6 +220,7 @@ pub(crate) struct Hop {
     state: Arc<Mutex<State>>,
     /// Bumped at each segment, audio and end, for the pieces waiting.
     changed: watch::Sender<u64>,
+    stopping: watch::Sender<bool>,
     reader: JoinHandle<()>,
     writer: JoinHandle<()>,
 }
@@ -249,14 +266,28 @@ impl Hop {
         let config = json!({"type": "config", "v": VERSION, "stt": {"query": query}});
         // First in the queue, so first on the wire.
         let _ = out.try_send(Message::text(config.to_string()));
-        let writer = tokio::spawn(write_all(write, queued, state.clone(), changed.clone()));
-        let reader = tokio::spawn(read_all(read, state.clone(), changed.clone()));
+        let (stopping, stop) = watch::channel(false);
+        let writer = tokio::spawn(write_all(
+            write,
+            queued,
+            state.clone(),
+            changed.clone(),
+            stop,
+        ));
+        let reader = {
+            let (state, changed, stopping) = (state.clone(), changed.clone(), stopping.clone());
+            tokio::spawn(async move {
+                read_all(read, state, changed).await;
+                stopping.send_replace(true);
+            })
+        };
         Self {
             out,
             state,
             changed,
             reader,
             writer,
+            stopping,
         }
     }
 
@@ -377,31 +408,31 @@ impl Hop {
     /// later pieces look after them. `None` when they are not.
     pub(crate) fn piece(&self, text: &str) -> Option<PieceAudio> {
         let mut state = self.state.lock().ok()?;
+        if state.ended == Some("cancelled") {
+            return None;
+        }
         let cursor = state.cursor;
         let (first, last) = find(&state.segments, cursor, &key(text))?;
         state.cursor = last + 1;
         // What the lamp let go is never read: its audio is dropped, now and
         // as it comes.
-        for skipped in &mut state.segments[cursor..first] {
-            skipped.let_go = true;
-            skipped.chunks = Vec::new();
+        for skipped in cursor..first {
+            state.release(skipped);
         }
         Some(PieceAudio {
             state: self.state.clone(),
             changed: self.changed.subscribe(),
             at: first,
             last,
-            chunk: 0,
             began: false,
         })
     }
 
     /// Stop the chat and the speech at once, and end the socket.
     pub(crate) fn cancel(&self) {
-        let _ = self
-            .out
-            .try_send(Message::text(json!({"type": "cancel"}).to_string()));
         ended(&self.state, &self.changed, "cancelled");
+        self.stopping.send_replace(true);
+        self.reader.abort();
     }
 }
 
@@ -426,7 +457,12 @@ fn socket_config() -> WebSocketConfig {
 /// close, a round in flight ends cut, and every piece waiting is told.
 fn ended(state: &Mutex<State>, changed: &watch::Sender<u64>, why: &'static str) {
     if let Ok(mut state) = state.lock() {
-        if state.ended.is_none() {
+        if why == "cancelled" {
+            for at in 0..state.segments.len() {
+                state.release(at);
+            }
+            state.ended = Some(why);
+        } else if state.ended.is_none() {
             state.ended = Some(why);
         }
         if let Some(stt) = state.stt.take() {
@@ -453,26 +489,40 @@ async fn write_all<W>(
     mut queued: mpsc::Receiver<Message>,
     state: Arc<Mutex<State>>,
     changed: watch::Sender<u64>,
+    mut stop: watch::Receiver<bool>,
 ) where
     W: futures_util::Sink<Message> + Unpin,
 {
     loop {
-        let next = tokio::time::timeout(PING_AFTER, queued.recv()).await;
+        let next = tokio::select! {
+            biased;
+            _ = stop.changed() => break,
+            next = tokio::time::timeout(PING_AFTER, queued.recv()) => next,
+        };
         let frame = match next {
             Ok(Some(frame)) => frame,
-            Ok(None) => {
-                let _ = tokio::time::timeout(CONNECT, write.send(Message::Close(None))).await;
-                break;
-            }
+            Ok(None) => break,
             Err(_) => Message::Ping(Vec::new().into()),
         };
-        match tokio::time::timeout(STALL, write.send(frame)).await {
-            Ok(Ok(())) => {}
-            _ => {
-                ended(&state, &changed, "the link failed");
-                break;
-            }
+        let sent = tokio::select! {
+            biased;
+            // An in-flight write may have handed part of its frame to the
+            // transport. Drop the sink instead of flushing it after cancel.
+            _ = stop.changed() => return,
+            sent = tokio::time::timeout(STALL, write.send(frame)) => sent,
+        };
+        if !matches!(sent, Ok(Ok(()))) {
+            ended(&state, &changed, "the link failed");
+            return;
         }
+    }
+    drop(queued);
+    if state.lock().is_ok_and(|s| s.ended == Some("cancelled")) {
+        let _ = tokio::time::timeout(
+            CANCEL_WITHIN,
+            write.send(Message::text(json!({"type":"cancel"}).to_string())),
+        )
+        .await;
     }
 }
 
@@ -512,6 +562,9 @@ fn heard(state: &Mutex<State>, changed: &watch::Sender<u64>, text: &str) -> Opti
     let Ok(mut held) = state.lock() else {
         return Some("one-hop state");
     };
+    if let Some(why) = held.ended {
+        return Some(why);
+    }
     match message["type"].as_str() {
         Some("stt_closed") => {
             let code = message["code"]
@@ -579,6 +632,13 @@ fn heard(state: &Mutex<State>, changed: &watch::Sender<u64>, text: &str) -> Opti
             ) else {
                 return Some("the relay sent a segment it did not number");
             };
+            if held
+                .segments
+                .iter()
+                .any(|segment| segment.seg == seg && segment.end.is_none())
+            {
+                return Some("the relay reused a segment number");
+            }
             if held.segments.len() < MOST_SEGMENTS {
                 held.segments.push(Segment {
                     seg,
@@ -650,16 +710,24 @@ fn audio(state: &Mutex<State>, changed: &watch::Sender<u64>, bytes: &[u8]) {
     if pcm.is_empty() {
         return;
     }
-    if let Ok(mut state) = state.lock()
-        && let Some(segment) = state
-            .segments
-            .iter_mut()
-            .rev()
-            .find(|segment| segment.seg == seg)
-        && !segment.let_go
-    {
-        segment.chunks.push(pcm.to_vec());
+    let Ok(mut state) = state.lock() else { return };
+    if state.ended.is_some() {
+        return;
     }
+    let Some(at) = state.segments.iter().rposition(|s| s.seg == seg) else {
+        return;
+    };
+    if state.segments[at].let_go || state.segments[at].end.is_some() {
+        return;
+    }
+    if pcm.len() > PCM_BUDGET - state.pcm_bytes || state.pcm_chunks == CHUNK_BUDGET {
+        state.release(at);
+    } else {
+        state.segments[at].chunks.push_back(pcm.to_vec());
+        state.pcm_bytes += pcm.len();
+        state.pcm_chunks += 1;
+    }
+    drop(state);
     changed.send_modify(|count| *count += 1);
 }
 
@@ -804,8 +872,6 @@ pub(crate) struct PieceAudio {
     /// The segment read now, and the piece's last.
     at: usize,
     last: usize,
-    /// The next of its chunks.
-    chunk: usize,
     /// Some audio was given.
     began: bool,
 }
@@ -821,6 +887,16 @@ pub(crate) enum NotBegun {
     Empty,
 }
 
+impl Drop for PieceAudio {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            for at in self.at..=self.last {
+                state.release(at);
+            }
+        }
+    }
+}
+
 impl PieceAudio {
     /// Its next audio, 24 kHz mono 16-bit PCM; `None` at its end. A
     /// segment the relay could not make, or the socket ending, is an error
@@ -830,17 +906,23 @@ impl PieceAudio {
             {
                 let mut state = self.state.lock().map_err(|_| NotBegun::Ended)?;
                 let ended = state.ended.is_some();
+                if state.ended == Some("cancelled") {
+                    return Err(NotBegun::Ended);
+                }
                 let Some(segment) = state.segments.get_mut(self.at) else {
                     return Err(NotBegun::Ended);
                 };
-                if let Some(chunk) = segment.chunks.get_mut(self.chunk) {
-                    self.chunk += 1;
+                if segment.let_go {
+                    return Err(NotBegun::Ended);
+                }
+                if let Some(chunk) = segment.chunks.pop_front() {
+                    state.pcm_bytes -= chunk.len();
+                    state.pcm_chunks -= 1;
                     self.began = true;
-                    return Ok(Some(std::mem::take(chunk)));
+                    return Ok(Some(chunk));
                 }
                 match segment.end {
                     Some(Ok(())) => {
-                        segment.chunks = Vec::new();
                         if self.at == self.last {
                             return if self.began {
                                 Ok(None)
@@ -849,7 +931,6 @@ impl PieceAudio {
                             };
                         }
                         self.at += 1;
-                        self.chunk = 0;
                         continue;
                     }
                     Some(Err(status)) => return Err(NotBegun::Refused(status)),
@@ -1221,6 +1302,108 @@ mod tests {
             Err(NotBegun::Ended)
         );
         assert!(!hop.alive());
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_full_writer_discards_the_queue_and_cancels_once() {
+        let (out, queued) = mpsc::channel(OUT_QUEUE);
+        for _ in 0..OUT_QUEUE {
+            out.try_send(Message::Binary(vec![0, 1].into())).unwrap();
+        }
+        let state = Arc::new(Mutex::new(State::default()));
+        let (changed, _) = watch::channel(0);
+        let (stop, stopping) = watch::channel(false);
+        ended(&state, &changed, "cancelled");
+        stop.send_replace(true);
+        let (written, mut received) = mpsc::unbounded_channel();
+        let sink = futures_util::sink::unfold(written, |written, msg| async move {
+            written.send(msg).unwrap();
+            Ok::<_, ()>(written)
+        });
+        write_all(Box::pin(sink), queued, state, changed, stopping).await;
+        let frame = received.recv().await.unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(frame.to_text().unwrap()).unwrap()["type"],
+            "cancel"
+        );
+        assert!(received.recv().await.is_none());
+        assert!(out.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_blocked_writer_exits_when_cancelled() {
+        let (out, queued) = mpsc::channel(1);
+        out.try_send(Message::text("waiting")).unwrap();
+        let (entered, waiting) = oneshot::channel();
+        let sink = futures_util::sink::unfold(entered, |entered, _| async move {
+            entered.send(()).unwrap();
+            std::future::pending::<std::result::Result<oneshot::Sender<()>, ()>>().await
+        });
+        let state = Arc::new(Mutex::new(State::default()));
+        let (changed, _) = watch::channel(0);
+        let (stop, stopping) = watch::channel(false);
+        let writer = tokio::spawn(write_all(
+            Box::pin(sink),
+            queued,
+            state.clone(),
+            changed.clone(),
+            stopping,
+        ));
+        waiting.await.unwrap();
+        ended(&state, &changed, "cancelled");
+        stop.send_replace(true);
+        tokio::time::timeout(Duration::from_millis(150), writer)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(out.is_closed());
+    }
+
+    #[tokio::test]
+    async fn dropped_over_budget_and_cancelled_audio_is_released() {
+        let mut relay = relay().await;
+        let hop = opened(&relay, "model=nova-3-general").await;
+        let _ = relay.next_json().await;
+        let first = [0; 1028];
+        hop.state.lock().unwrap().segments = segments(&["One.", "Two.", "Three.", "Four."]);
+        let counts = || {
+            let held = hop.state.lock().unwrap();
+            (held.pcm_bytes, held.pcm_chunks)
+        };
+        let mut piece = hop.piece("One.").unwrap();
+        audio(&hop.state, &hop.changed, &first);
+        assert_eq!(piece.next().await.unwrap().unwrap().len(), 1024);
+        audio(&hop.state, &hop.changed, &first);
+        drop(piece);
+        audio(&hop.state, &hop.changed, &first);
+        assert_eq!(counts(), (0, 0));
+
+        let frame = |seg: u32, size| {
+            let mut buf = seg.to_le_bytes().to_vec();
+            buf.resize(size + 4, 0);
+            buf
+        };
+        audio(&hop.state, &hop.changed, &frame(1, PCM_BUDGET / 2));
+        audio(&hop.state, &hop.changed, &frame(2, PCM_BUDGET / 2));
+        assert_eq!(counts(), (PCM_BUDGET, 2));
+        audio(&hop.state, &hop.changed, &frame(1, 2));
+        assert_eq!(counts(), (PCM_BUDGET / 2, 1));
+        assert_eq!(
+            hop.piece("Two.").unwrap().next().await,
+            Err(NotBegun::Ended)
+        );
+        let mut three = hop.piece("Three.").unwrap();
+        for _ in 1..CHUNK_BUDGET {
+            audio(&hop.state, &hop.changed, &frame(3, 2));
+        }
+        assert_eq!(counts().1, CHUNK_BUDGET);
+        audio(&hop.state, &hop.changed, &frame(3, 2));
+        assert_eq!(counts(), (PCM_BUDGET / 2, 1));
+        hop.cancel();
+        audio(&hop.state, &hop.changed, &frame(2, 2));
+        assert_eq!(counts(), (0, 0));
+        assert_eq!(three.next().await, Err(NotBegun::Ended));
+        assert!(hop.piece("Four.").is_none());
     }
 
     #[tokio::test]

@@ -3830,6 +3830,15 @@ relay or on a lamp: the relay's part is not deployed. The latency it saves
 is an estimate until the A/B: a new connection per sentence and one trip
 for the sentence's words, against the same chat request on an open socket.
 
+Cancellation closes the one-hop writer independently of its 400-frame queue. An
+idle writable connection gets a best-effort cancel within 50 ms. A blocked
+write releases the transport immediately. The lamp releases queued and incoming
+PCM for a cancelled turn or abandoned speech piece. Across all pending segments
+one line retains at most 1 MiB and 1,024 PCM chunks. Overflow releases the
+affected segment. A piece with no emitted audio can then use the ordinary
+speech route. Reusing a segment number before its preceding segment ends closes the relay connection.
+
+
 ## The first sound's start horizon (`LAMP_SECOND_PLAYOUT_START_MS`)
 
 Every unit runs the voice with `--playout-start-ms 350` (`deploy/product`,
