@@ -156,6 +156,14 @@ def test_a_program_that_looks_once_a_second_may_be_a_look_apart():
     assert compare(run(5.002), run(4.0), tick=1.0) == []
     assert compare(run(6.1), run(4.0), tick=1.0)
     assert next(p for p in PROGRAMS if p.id == "p4-focus-buddy").tick == 1.0
+    # p4-turn-to-face sends a gaze at most every 0.5 s: its last gap before the clearing one is the beat's phase.
+    assert next(p for p in PROGRAMS if p.id == "p4-turn-to-face").tick == 0.5
+    far = recording(actions=[{"t": 0.0, "kind": "call", "name": "body/gaze", "payload": {}},
+                             {"t": 0.64, "kind": "call", "name": "body/gaze", "payload": {}}])
+    near = recording(actions=[{"t": 0.0, "kind": "call", "name": "body/gaze", "payload": {}},
+                              {"t": 0.1, "kind": "call", "name": "body/gaze", "payload": {}}])
+    assert compare(far, near)
+    assert compare(far, near, tick=0.5) == []
 
 
 @pytest.mark.parametrize("difference, code, strict, fails", [
