@@ -61,13 +61,15 @@ pub trait Semantic: Send {
     /// `person`'s kept things `ids` are gone from Days: let them go too.
     fn forget(&mut self, db: &Connection, person: &Person, ids: &[u64]) -> Result<()>;
     /// At most `k` of `person`'s kept things by meaning, closest first,
-    /// each with its score.
+    /// each with its score; with `exchanges`, their exchanges too when the
+    /// backend indexes them ([`EXCHANGES`]).
     fn find(
         &mut self,
         db: &Connection,
         person: &Person,
         query: &str,
         k: usize,
+        exchanges: bool,
     ) -> Result<Vec<(u64, f32)>>;
     /// [`Self::find`], its question waited on at most `within` (a turn's
     /// hits, `LAMP_MEMORY_HITS_MEANING`): none when it is not ready by
@@ -78,9 +80,10 @@ pub trait Semantic: Send {
         person: &Person,
         query: &str,
         k: usize,
+        exchanges: bool,
         _within: std::time::Duration,
     ) -> Result<Option<Vec<(u64, f32)>>> {
-        self.find(db, person, query, k).map(Some)
+        self.find(db, person, query, k, exchanges).map(Some)
     }
 }
 
@@ -165,28 +168,44 @@ impl Days {
         self.semantic.is_some()
     }
 
-    /// `person`'s own active kept things (and exchanges, with [`EXCHANGES`])
-    /// closest in meaning to `query`, at most `limit`. Whatever a backend
-    /// gives, only ids that are still this person's own active kept things
-    /// or exchanges are answered.
+    /// `person`'s own active kept things closest in meaning to `query`, at
+    /// most `limit`: what `{"op":"semantic"}` answers, whose reader (the
+    /// voice's recall, #9388 chunk 2) tells kept things only, so an exchange
+    /// found by [`EXCHANGES`] never takes a kept thing's place. Whatever a
+    /// backend gives, only ids that are still this person's own active kept
+    /// things are answered.
     pub fn semantic_find(
         &mut self,
         person: &Person,
         query: &str,
         limit: usize,
     ) -> Result<Vec<(u64, f32)>> {
+        self.semantic_find_in(person, query, limit, false)
+    }
+
+    /// [`Self::semantic_find`], with `exchanges` their own active exchanges
+    /// too (with [`EXCHANGES`]): a fused search's meaning list, which ranks
+    /// lines of every kind.
+    pub(crate) fn semantic_find_in(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        exchanges: bool,
+    ) -> Result<Vec<(u64, f32)>> {
         Ok(self
-            .semantic_find_within(person, query, limit, None)?
+            .semantic_find_within(person, query, limit, exchanges, None)?
             .unwrap_or_default())
     }
 
-    /// [`Self::semantic_find`]; with `within`, none when the backend's
+    /// [`Self::semantic_find_in`]; with `within`, none when the backend's
     /// question is not ready by then ([`Semantic::find_within`]).
     pub fn semantic_find_within(
         &mut self,
         person: &Person,
         query: &str,
         limit: usize,
+        exchanges: bool,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
         if !known(person) {
@@ -203,19 +222,21 @@ impl Days {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
         let found = match within {
-            None => backend.find(&self.db, person, query, limit)?,
-            Some(within) => match backend.find_within(&self.db, person, query, limit, within)? {
-                Some(found) => found,
-                None => return Ok(None),
-            },
+            None => backend.find(&self.db, person, query, limit, exchanges)?,
+            Some(within) => {
+                match backend.find_within(&self.db, person, query, limit, exchanges, within)? {
+                    Some(found) => found,
+                    None => return Ok(None),
+                }
+            }
         };
         let mut own = self.db.prepare(
-            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind IN ('kept','exchange') AND active=1)",
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange')) AND active=1)",
         )?;
         let mut answer = Vec::new();
         for (id, score) in found {
             if answer.len() < limit
-                && own.query_row(rusqlite::params![person.as_str(), id], |r| {
+                && own.query_row(rusqlite::params![person.as_str(), id, exchanges], |r| {
                     r.get::<_, bool>(0)
                 })?
             {
@@ -496,7 +517,9 @@ mod tests {
             let car = store.remember(&olivia(), NOW, "My car is blue").unwrap();
             let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
             let found = loop {
-                let found = ids(store.semantic_find(&olivia(), breakfast, 5).unwrap());
+                let found = ids(store
+                    .semantic_find_in(&olivia(), breakfast, 5, true)
+                    .unwrap());
                 if found.len() == if exchanges { 2 } else { 1 } {
                     break found;
                 }
@@ -507,11 +530,15 @@ mod tests {
                 assert_eq!(found, [said, car], "never the lamp's own words");
                 assert!(!found.contains(&lamp_only));
                 let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                while ids(store.semantic_find(&minh(), breakfast, 5).unwrap()) != [minh_said] {
+                while ids(store.semantic_find_in(&minh(), breakfast, 5, true).unwrap())
+                    != [minh_said]
+                {
                     assert!(std::time::Instant::now() < until, "Minh's never made");
                 }
                 let written = vectors(&store);
-                store.semantic_find(&olivia(), breakfast, 5).unwrap();
+                store
+                    .semantic_find_in(&olivia(), breakfast, 5, true)
+                    .unwrap();
                 assert_eq!(vectors(&store), written, "a find never writes");
                 store.remember(&olivia(), NOW, "My bike is red").unwrap();
                 assert!(vectors(&store) >= 3, "the next write writes what was held");
@@ -522,6 +549,57 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// `{"op":"semantic"}` (`semantic_find`), what the voice's recall asks
+    /// without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things only,
+    /// answers kept things only with `LAMP_MEMORY_SEMANTIC_EXCHANGES` on:
+    /// closer exchanges never push a kept thing out of its places.
+    #[test]
+    fn exchanges_never_crowd_kept_things_out_of_the_semantic_op() {
+        let (mut store, dir) = open("exchanges-crowd");
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", Box::new(fake)).with_exchanges(true),
+            ))
+            .unwrap();
+        let mut said = vec![];
+        for n in 0..6 {
+            let heard = format!("porridge for breakfast, I eat porridge {n}");
+            said.push(store.append(&olivia(), NOW, &heard, "Okay.", &[]).unwrap());
+        }
+        let kept = store
+            .remember(&olivia(), NOW, "Breakfast is toast")
+            .unwrap();
+        let question = "what do I eat for breakfast";
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        // The fused search's list holds the exchanges, closer than the kept thing.
+        let fused = loop {
+            let found = ids(store
+                .semantic_find_in(&olivia(), question, 3, true)
+                .unwrap());
+            if found.len() == 3 && found.iter().all(|id| said.contains(id)) {
+                break found;
+            }
+            assert!(std::time::Instant::now() < until, "never made: {found:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!(!fused.contains(&kept));
+        // The op the voice's recall asks: the kept thing, never an exchange.
+        loop {
+            let found = ids(store.semantic_find(&olivia(), question, 3).unwrap());
+            assert!(found.iter().all(|id| !said.contains(id)), "{found:?}");
+            if found == [kept] {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "kept never made: {found:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A backend that records what it is told to forget, the seam a cloud
@@ -549,6 +627,7 @@ mod tests {
             _: &Person,
             _: &str,
             _: usize,
+            _: bool,
         ) -> Result<Vec<(u64, f32)>> {
             Ok(vec![])
         }
@@ -680,7 +759,7 @@ mod tests {
         // The dropped are queued again by later finds, and made off them.
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while local
-            .find(&store.db, &person, "kept thing", 20)
+            .find(&store.db, &person, "kept thing", 20, false)
             .unwrap()
             .len()
             < 9
@@ -1212,6 +1291,7 @@ mod tests {
             _: &Person,
             _: &str,
             _: usize,
+            _: bool,
         ) -> Result<Vec<(u64, f32)>> {
             Err(Error::new("broken", "no model"))
         }
@@ -1255,6 +1335,7 @@ mod tests {
             _: &Person,
             _: &str,
             _: usize,
+            _: bool,
         ) -> Result<Vec<(u64, f32)>> {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(vec![(self.1, 1.0)])
@@ -1453,13 +1534,23 @@ mod tests {
         store
             .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
             .unwrap();
-        let first =
-            store.semantic_find_within(&olivia(), "slow one", 5, Some(Duration::from_millis(20)));
+        let first = store.semantic_find_within(
+            &olivia(),
+            "slow one",
+            5,
+            false,
+            Some(Duration::from_millis(20)),
+        );
         assert!(first.unwrap().is_none());
         // Without the guard this one would spawn and wait its whole 5 s.
         let started = Instant::now();
-        let second =
-            store.semantic_find_within(&olivia(), "slow two", 5, Some(Duration::from_secs(5)));
+        let second = store.semantic_find_within(
+            &olivia(),
+            "slow two",
+            5,
+            false,
+            Some(Duration::from_secs(5)),
+        );
         assert!(second.unwrap().is_none());
         assert!(
             started.elapsed() < Duration::from_secs(1),
@@ -1469,7 +1560,7 @@ mod tests {
         release.send(()).unwrap();
         let until = Instant::now() + Duration::from_secs(10);
         while store
-            .semantic_find_within(&olivia(), "quick", 5, Some(Duration::from_secs(5)))
+            .semantic_find_within(&olivia(), "quick", 5, false, Some(Duration::from_secs(5)))
             .unwrap()
             .is_none()
         {
@@ -1502,6 +1593,7 @@ mod tests {
             &olivia(),
             "this one breaks",
             5,
+            false,
             Some(Duration::from_secs(5)),
         );
         assert!(broken.is_err(), "{broken:?}");
@@ -1511,7 +1603,13 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(10);
         loop {
             let found = store
-                .semantic_find_within(&olivia(), "my allergies", 5, Some(Duration::from_secs(5)))
+                .semantic_find_within(
+                    &olivia(),
+                    "my allergies",
+                    5,
+                    false,
+                    Some(Duration::from_secs(5)),
+                )
                 .unwrap();
             if found.is_some_and(|found| ids(found).contains(&kept)) {
                 break;
