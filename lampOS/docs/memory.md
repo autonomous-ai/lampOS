@@ -2080,8 +2080,9 @@ held, in either scope. With `LAMP_MEMORY_LOOKUP_FOCUS` the cap is its 6
 (`FOCUS_JOURNAL`), and a noticed preference, promise or thread takes a place
 as a line sharing a word does, as does a marked line
 `LAMP_MEMORY_TOLD_RANKED` tells by a root it shares, on the side holding it; an overall ask's lines
-(`LAMP_MEMORY_OVERALL_SPAN`) are each told, never left out for a free place
-(#9996 with #9972 and #9921). The window, the conversation going on,
+(`LAMP_MEMORY_OVERALL_SPAN`) are each told, never left out for a free place,
+and an overall ask is never fused, so its recall is never marked (#9996 with
+#9972 and #9921). The window, the conversation going on,
 `private_line` and the told-kept-thing dedupe hold for it as for any line;
 the room's search is never fused, so the room's lines are never marked. It
 acts with `LAMP_MEMORY_HITS_TOLD` or `LAMP_MEMORY_HITS_JOURNAL`, and the
