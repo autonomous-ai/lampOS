@@ -1979,7 +1979,7 @@ hits (which send `fused` only with `LAMP_MEMORY_HITS_MEANING`, below) are
 unchanged. Meaning search off, failing
 or without a model adds nothing, and the search never fails. With the same switch, the voice stops
 asking `semantic` after the word results, so a recall makes one meaning
-query (p90 ~179 ms on a lamp), not two.
+query, not two.
 
 `LAMP_MEMORY_HITS_MEANING` (#9771, off unless `on`, in no product unit, the
 voice's, passed to the second route's worker) brings meaning back to a turn's
@@ -1988,10 +1988,12 @@ hits, bounded: a known person's own search of the turn also sends
 20 to 1,000, else 250). The memory embeds the question on its own thread and
 waits at most N ms; later, it answers the keyword hits alone, as an unfused
 search, and journals `lamp-memory: hits meaning cut at N ms, keywords told`.
-Why: on 1208g/h the turn's hits were fused (84/82%), and of the misses read on
-9 Dec (C-MISSES-1209) 33 were lines sharing no word with the ask, where the
-model called recall in 0 of 22; the fused hits search took p50 227 ms there,
-62 of 726 cut at 400 ms. Off, the search as before, byte for byte.
+Why: of the 87 misses read on 9 Dec (memory-builder `score-v2/C-MISSES-1209.md`:112-122), 33 of 87 were
+lines sharing no word with the ask, and the model called recall in 0 of the
+22 such not-found asks. With the turn's hits fused (arts 1208g/h), 62 of 726
+lookups in 17 runs were cut at the kit's `LAMP_MEMORY_HITS_WITHIN_MS=400`,
+against hits p50 ~240 and p90 ~390 ms (same file, :158). Off, the search as
+before, byte for byte.
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
