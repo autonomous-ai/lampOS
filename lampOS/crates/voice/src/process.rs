@@ -3677,17 +3677,9 @@ fn second_route_worker_environment(
         crate::remember::TOLD_RANKED_ENVIRONMENT,
         // And the asker's own private line told back to them (8 Dec).
         crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
-        // The bound of the turn's memory searches, a number of ms the
-        // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
-        crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
         // And their own search fused, its meaning bounded (#9771).
         crate::remember::HITS_MEANING_ENVIRONMENT,
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
-        // Stemmed recall and told lines, the conversation going on left out
-        // (#9390, F2).
-        crate::remember::RECALL_STEM_ENVIRONMENT,
-        // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
-        crate::remember::sole_owner::ENVIRONMENT,
         // A finished exchange waits briefly for a busy context (#9674).
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
         // And a fresh session before the sources bound (#9797).
@@ -4323,11 +4315,8 @@ mod tests {
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::TOLD_RANKED_ENVIRONMENT,
             crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
-            crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
-            crate::remember::RECALL_STEM_ENVIRONMENT,
-            crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
