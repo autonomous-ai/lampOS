@@ -8,6 +8,15 @@ import friday_report as fr  # noqa: E402
 ARMS = ("off", "end", "pause")
 
 
+def word_rows(slower):
+    """first-word rows for clips c0.., end at 2400 ms and pause at 2400 + slower[i]"""
+    rows = []
+    for i, d in enumerate(slower):
+        rows += [dict(arm="end", clip=f"c{i}", last_frame_to_mic_word_ms=2400),
+                 dict(arm="pause", clip=f"c{i}", last_frame_to_mic_word_ms=2400 + d)]
+    return rows
+
+
 def inputs(pause_requests):
     ledger, rows = [], []
     for arm in ARMS:
@@ -29,7 +38,8 @@ def inputs(pause_requests):
                  rows=rows)
     words = dict(arms={a: dict(timed=33, p50_ms=v, p90_ms=v + 1400, within_2200=17)
                        for a, v in (("off", 2950), ("end", 2400), ("pause", 2180))},
-                 paired_saving={"end_minus_pause": dict(clips=33, p50_ms=180, p90_ms=40)})
+                 paired_saving={"end_minus_pause": dict(clips=33, p50_ms=180, p90_ms=40)},
+                 rows=word_rows([-180] * 33))
     summary = dict(outcome="complete", product="PRODUCT RESTORED",
                    played={"off": 40, "end": 40, "pause": 40}, near_route=[])
     return summary, ledger, cases, words
@@ -54,7 +64,30 @@ class Report(unittest.TestCase):
         for quality in ({"end": dict(judged=37, both_pass=20), "pause": dict(judged=37, both_pass=18)},
                         {"end": dict(judged=37, both_pass=20), "pause": dict(judged=37, both_pass=20, spoken_discarded=1)}):
             self.assertIn("goal row's arm is **end**", fr.render(s, l, c, w, quality))
+        # rates, not counts: 19 of 35 against 20 of 37 is within one reply
+        ok = {"end": dict(judged=37, both_pass=20), "pause": dict(judged=35, both_pass=19)}
+        self.assertIn("goal row's arm is **pause**", fr.render(s, l, c, w, ok))
 
+    def test_a_median_that_passes_with_a_tail_that_fails_keeps_end(self):
+        # Reviewer 1's case: 34 clips 150 ms faster, 6 clips 800 ms slower
+        s, l, c, w = inputs(pause_requests=2)
+        w["rows"] = word_rows([-150] * 34 + [800] * 6)
+        text = fr.render(s, l, c, w, None)
+        self.assertIn("goal row's arm is **end**", text)
+        self.assertIn("pause saves 150 ms at the median", text)
+        self.assertIn("90th-percentile slowdown is 800 ms", text)
+        # the same median with a tail inside 200 ms still lets pause win
+        w["rows"] = word_rows([-150] * 34 + [150] * 6)
+        self.assertIn("goal row's arm is **pause**", fr.render(s, l, c, w, None))
+
+    def test_without_first_words_the_speaker_events_decide(self):
+        s, l, c, _ = inputs(pause_requests=2)
+        for r in c["rows"]:
+            r["last_voiced_to_answer_start_ms"] = {"off": 2900, "end": 2450, "pause": 2300}[r["arm"]]
+            r["clip"] = f"k{r['attempt'] % 40}"
+        text = fr.render(s, l, c, None, None)
+        self.assertIn("speaker event", text)
+        self.assertIn("goal row's arm is **pause**", text)
 
 if __name__ == "__main__":
     unittest.main()

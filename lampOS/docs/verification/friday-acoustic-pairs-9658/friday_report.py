@@ -9,14 +9,16 @@ Inputs (all from the kit, numbers only):
 
 The rule is the one posted before the run (#9658 c7546142006): end is the goal
 row's arm; pause replaces it only if it is eligible (at least 30 timed first
-words, no spoken discarded reply, both-judges passes no more than 1 below
-end's), is faster by at least 100 ms at the paired median with the paired p90
-no more than 200 ms worse, and asks at most 2.2 times end's chat requests per
-answered reply. The 2.2 s verdict is the chosen arm's first-word median.
+words, no spoken discarded reply, a both-judges pass rate no more than one
+judged reply below end's), and if, on the clips timed in both arms, pause is
+faster by at least 100 ms at the median of pause - end and its 90th-percentile
+slowdown (pause - end) is at most 200 ms, and it asks at most 2.2 times end's
+chat requests per answered reply. The 2.2 s verdict is the chosen arm's first-word median.
 """
 
 import argparse
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -57,7 +59,23 @@ def ledger_counts(ledger, cases):
     return out
 
 
-def decide(words, cases, counts, quality, paired):
+def per_clip(words, cases):
+    """pause - end in ms for every clip timed in both arms, from the reader the
+    verdict uses (first words when given, else speaker events)."""
+    rows, key = (words["rows"], "last_frame_to_mic_word_ms") if words else (cases["rows"], "last_voiced_to_answer_start_ms")
+    by = {}
+    for r in rows:
+        if r.get(key) is not None and r["arm"] in ("end", "pause") and (words or r.get("eligible")):
+            by.setdefault(r["clip"], {})[r["arm"]] = r[key]
+    return [v["pause"] - v["end"] for v in by.values() if "end" in v and "pause" in v]
+
+
+def nearest(values, q):
+    values = sorted(values)
+    return values[max(0, math.ceil(len(values) * q) - 1)] if values else None
+
+
+def decide(words, cases, counts, quality):
     """The rule: which arm is the goal row's, and why."""
     def timed(arm):
         if words:
@@ -72,13 +90,22 @@ def decide(words, cases, counts, quality, paired):
     if q.get("pause", {}).get("spoken_discarded", 0):
         eligible = False
         reasons.append("pause spoke a discarded reply")
-    if q.get("pause") and q.get("end") and q["pause"]["both_pass"] < q["end"]["both_pass"] - 1:
-        eligible = False
-        reasons.append("pause's both-judges passes are more than 1 below end's")
-    saving = paired.get("end_minus_pause", {})
-    faster = (saving.get("p50_ms") or 0) >= 100 and (saving.get("p90_ms") or 0) >= -200
+    if q.get("pause") and q.get("end"):
+        # Rates on the clips both arms answered: pause may be at most one
+        # judged reply below end's rate.
+        e, p = q["end"], q["pause"]
+        if p["both_pass"] / p["judged"] < e["both_pass"] / e["judged"] - 1 / e["judged"]:
+            eligible = False
+            reasons.append("pause's both-judges pass rate is more than one reply below end's")
+    slower = per_clip(words, cases)
+    saving = -nearest(slower, 0.5) if slower else None
+    tail = nearest(slower, 0.9) if slower else None
+    faster = saving is not None and saving >= 100 and tail <= 200
     if not faster:
-        reasons.append(f"pause's paired saving over end is {ms(saving.get('p50_ms'))} ms (needs ≥ 100)")
+        reasons.append(
+            f"on {len(slower)} common clips pause saves {ms(saving)} ms at the median (needs ≥ 100) "
+            f"and its 90th-percentile slowdown is {ms(tail)} ms (needs ≤ 200)"
+        )
     e, p = counts["end"]["requests_per_answered"], counts["pause"]["requests_per_answered"]
     cheap = e is not None and p is not None and p <= 2.2 * e
     if not cheap:
@@ -90,7 +117,7 @@ def decide(words, cases, counts, quality, paired):
 def render(summary, ledger, cases, words, quality):
     counts = ledger_counts(ledger, cases)
     paired = (words or cases)["paired_saving"]
-    chosen, reasons = decide(words, cases, counts, quality, paired)
+    chosen, reasons = decide(words, cases, counts, quality)
     measure = "first word" if words else "speaker event (no cleared first-word reader)"
     if words:
         median = words["arms"][chosen]["p50_ms"]
