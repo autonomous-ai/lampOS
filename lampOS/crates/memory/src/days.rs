@@ -1371,10 +1371,12 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        if ask
-            .query
-            .is_none_or(|query| search::query_with(query, wider.second).is_none())
-        {
+        // All common words with `day_lines` and a day: the day's lines
+        // ([`Self::find_more`], RL's P2-1 on #9706).
+        if ask.query.is_none_or(|query| {
+            search::query_with(query, wider.second).is_none()
+                && !(wider.day_lines && ask.day.is_some())
+        }) {
             return Ok((Vec::new(), false));
         }
         let (records, more) = self.find_more(person, ask, true, history, wider)?;
@@ -1502,7 +1504,9 @@ impl Days {
                 search::query_with(query, wider.second)
             }
         });
-        if query.is_some() && expression.is_none() {
+        // All common words: nothing, except a day asked with `day_lines`,
+        // whose lines the no-word query gives below (RL's P2-1 on #9706).
+        if query.is_some() && expression.is_none() && !(wider.day_lines && ask.day.is_some()) {
             return Ok((vec![], false));
         }
         let day = ask.day.map(|d| d.to_string());

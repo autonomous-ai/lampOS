@@ -2692,10 +2692,11 @@ pub fn switch_newer_first(on: bool) -> bool {
 /// `day_lines`, so a day whose lines share none of its words gives those
 /// lines (the same person's, the memory's no-word day query) instead of
 /// nothing; and a recall with no `days_ago` whose `about` holds a time
-/// phrase ("yesterday", "last night", "today", "tonight", "this morning",
-/// "last week", "this week") asks that span, the time words left out
-/// ([`about_span`]). Off, the request is as before. An older Days refuses
-/// the field, so upgrade the voice and the memory together.
+/// phrase ("the day before yesterday", "yesterday", "last night", "today",
+/// "tonight", "this morning", "last week", "this week") asks that span, the
+/// time words left out ([`about_span`]). Off, the request is as before. An
+/// older Days refuses the field, so upgrade the voice and the memory
+/// together.
 pub const DAY_LINES_NO_WORD_ENVIRONMENT: &str = "LAMP_MEMORY_DAY_LINES_NO_WORD";
 static DAY_LINES_NO_WORD: OnceLock<bool> = OnceLock::new();
 
@@ -2739,7 +2740,12 @@ fn about_span(about: &str, today: i64) -> Option<((i64, i64), Option<String>)> {
         .filter(|word| !word.is_empty())
         .collect();
     let has = |run: &[&str]| words.windows(run.len()).any(|at| at == run);
-    let span = if has(&["yesterday"]) || has(&["last", "night"]) {
+    // "The day before yesterday" is two days back, not yesterday (RL's
+    // P2-2 on #9706).
+    let before = has(&["day", "before", "yesterday"]);
+    let span = if before {
+        (today - 2, today - 2)
+    } else if has(&["yesterday"]) || has(&["last", "night"]) {
         (today - 1, today - 1)
     } else if has(&["today"]) || has(&["tonight"]) || has(&["this", "morning"]) {
         (today, today)
@@ -2752,7 +2758,9 @@ fn about_span(about: &str, today: i64) -> Option<((i64, i64), Option<String>)> {
     };
     let rest: Vec<&str> = words
         .into_iter()
-        .filter(|word| !is_when_word(word) && *word != "this")
+        .filter(|word| {
+            !is_when_word(word) && *word != "this" && !(before && matches!(*word, "the" | "before"))
+        })
         .collect();
     Some((span, (!rest.is_empty()).then(|| rest.join(" "))))
 }
@@ -35634,6 +35642,24 @@ mod tests {
             Value::Null
         );
         set_day_lines_no_word_for_test(false);
+    }
+
+    /// RL's P2-2 on #9706: "the day before yesterday" is two days back, its
+    /// words left out of the query.
+    #[test]
+    fn day_lines_no_word_the_day_before_yesterday_is_two_days_back() {
+        set_day_lines_no_word_for_test(true);
+        let asked = request(
+            &call(RECALL, json!({"about":"the day before yesterday"})),
+            NOW,
+            Some(&EAST),
+        )
+        .unwrap();
+        set_day_lines_no_word_for_test(false);
+        assert_eq!(
+            (&asked["day"], &asked["query"]),
+            (&json!("2026-10-11"), &Value::Null)
+        );
     }
 
     /// #4753: when something was said is how long ago and the day itself,
