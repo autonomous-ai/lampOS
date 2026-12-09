@@ -11956,13 +11956,14 @@ const BATTERY_WORDS: &[&str] = &["điện thoại", "sạc", "hết", "yếu", "
 /// Words that label a number as a card's, an account's, a bank's, a
 /// door's, a lock's or a safe's, whole words, every word of
 /// e261844c02's secret phrases among them ("sort", "security", "access").
-/// With one, any number of four digits or more is a secret, whatever its
-/// shape, but a clock time ([`secret_number`]: "tài khoản 0912", "bank
-/// account ends 4419", "my bank card is 4419"; an amount or a year is held
+/// With one anywhere in the line, four digits or more in all, written or
+/// said as [`DIGIT_WORDS`], outside clock times, are a secret ([`secret_line`]:
+/// "tài khoản 0912", "my bank card is 4, 4, 1, 9", "thẻ ngân hàng của tôi là
+/// một hai ba năm"; an amount, a year, a dose or a colonless time is held
 /// back too, the safe side: "I paid 1,200 by card", "the bank opens at
-/// 10.30"); one in the four words before four everyday digit words makes
-/// them a PIN ("thẻ ngân hàng một hai ba năm"); and a Vietnamese "pin" is
-/// one. The Vietnamese ones name what is locked ("ổ khóa", "khóa cửa"),
+/// 10.30", "it's safe to take 1000 mg"); and a Vietnamese "pin" is one.
+/// "a/c" is matched apart, as written in lower case ("A/C", air
+/// conditioning, and "vitamin A, C" are none). The Vietnamese ones name what is locked ("ổ khóa", "khóa cửa"),
 /// never a bare "khóa" (a course too) or "cửa" ("mở cửa", to open). Words
 /// already secret alone ("mã", "iban", "mật khẩu", "sort code") are not
 /// repeated here.
@@ -11970,8 +11971,8 @@ const SECRET_CONTEXT: &[&str] = &[
     "account",
     "accounts",
     "acct",
-    // "a/c", split at its slash as the words are.
-    "a c",
+    "acc",
+    "credit",
     "bank",
     "banks",
     "banking",
@@ -12009,6 +12010,7 @@ const SECRET_CONTEXT: &[&str] = &[
     "thẻ",
     "tài khoản",
     "stk",
+    "tk",
     "ngân hàng",
     "két",
     "ổ khóa",
@@ -12046,17 +12048,17 @@ const SECRET_PHRASES: &[&str] = &[
 /// "pins" in a line that is not Vietnamese ([`vietnamese`]: "my bank PIN
 /// is my mum’s birthday", "the café card PIN"), or in a Vietnamese one
 /// with a digit, a [`SECRET_CONTEXT`] word, or no [`BATTERY_WORDS`] word
-/// ("pin" is a battery there); four digit words in a row ([`DIGIT_WORDS`]),
-/// when not only [`EVERYDAY_DIGIT_WORDS`] or when the line has a
-/// [`SECRET_CONTEXT`] word or "số"; or a number that is one
-/// ([`secret_number`], any of four digits or more beside a
-/// [`SECRET_CONTEXT`] word). A told line never holds one through
+/// ("pin" is a battery there); a labelled line ([`SECRET_CONTEXT`]) with
+/// four digits or more in all, written or said, outside clock times; four
+/// digit words in a row ([`DIGIT_WORDS`]), when not only
+/// [`EVERYDAY_DIGIT_WORDS`] or with "số" in the four words before; or a
+/// number that is one ([`secret_number`]). A told line never holds one through
 /// [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
 // ponytail: a word and digit check, not an understanding; a secret said
 // any other way passes: an unlabelled lone four or five digits ("the
 // shed is 4419", "44 19"), a long number grouped in threes, which reads as
-// an amount ("123.456.789"), four everyday Vietnamese digit words with no
-// label. Widen the lists if seen.
+// an amount ("123.456.789"), four everyday Vietnamese digit words with
+// neither a label nor "số" before them. Widen the lists if seen.
 fn secret_line(text: &str) -> bool {
     let folded: String = text.nfc().collect::<String>().to_lowercase();
     let words: Vec<&str> = folded
@@ -12065,7 +12067,14 @@ fn secret_line(text: &str) -> bool {
         .collect();
     let joined = format!(" {} ", words.join(" "));
     let has = |phrase: &str| joined.contains(&format!(" {} ", phrase.nfc().collect::<String>()));
-    let context = SECRET_CONTEXT.iter().any(|phrase| has(phrase));
+    // "a/c" as written, with its slash and in lower case: "A/C" (air
+    // conditioning) and "vitamin A, C" are no account.
+    let context = SECRET_CONTEXT.iter().any(|phrase| has(phrase))
+        || text
+            .nfc()
+            .collect::<String>()
+            .split_whitespace()
+            .any(|word| word.trim_matches(|c: char| !c.is_alphanumeric()) == "a/c");
     // "pin" is a battery in Vietnamese: there it counts with a digit, a
     // label, or no battery word beside it ("pin điện thoại hết rồi").
     let pin = words.iter().any(|word| matches!(*word, "pin" | "pins"))
@@ -12073,20 +12082,28 @@ fn secret_line(text: &str) -> bool {
             || text.chars().any(|c| c.is_ascii_digit())
             || context
             || !BATTERY_WORDS.iter().any(|phrase| has(phrase)));
+    let (number, digits) = secret_number(text);
+    // In a labelled line every digit counts, written or said, outside a
+    // clock time: "my bank card is 4, 4, 1, 9", "the money safe is four 4
+    // one 9".
+    let said = words
+        .iter()
+        .filter(|word| DIGIT_WORDS.contains(word))
+        .count();
     crate::upload_agent::carries_secret(text)
-        || secret_number(text, context)
+        || number
+        || (context && digits + said >= 4)
         || words.iter().any(|word| SECRET_WORDS.contains(word))
         || pin
         || (0..words.len().saturating_sub(3)).any(|at| {
+            // Four digit words in a row; four everyday Vietnamese ones only
+            // with "số" in the four words before ("số của tôi là không một
+            // hai ba"), not anywhere ("vì số tiền vé"). A labelled line
+            // counts them above, wherever the label stands.
             let four = &words[at..at + 4];
-            // A label or "số" in the four words before ("số của tôi là
-            // không một hai ba"), not anywhere ("vì số tiền vé").
-            let before = format!(" {} ", words[at.saturating_sub(4)..at].join(" "));
-            let named =
-                |phrase: &str| before.contains(&format!(" {} ", phrase.nfc().collect::<String>()));
+            let near = format!(" {} ", words[at.saturating_sub(4)..at].join(" "));
             four.iter().all(|word| DIGIT_WORDS.contains(word))
-                && (named("số")
-                    || SECRET_CONTEXT.iter().any(|phrase| named(phrase))
+                && (near.contains(" số ")
                     || !four.iter().all(|word| EVERYDAY_DIGIT_WORDS.contains(word)))
         })
         || SECRET_PHRASES.iter().any(|phrase| has(phrase))
@@ -12111,30 +12128,32 @@ fn vietnamese(text: &str) -> bool {
 /// Whether `text` holds a number that is a secret ([`secret_line`]). A
 /// number is a run of digit groups joined by single spaces, dashes, dots,
 /// commas, colons or slashes. A clock time (hours up to 23, minutes and
-/// seconds up to 59, joined by colons: "20:00") is never one. In a
-/// `labelled` line (a [`SECRET_CONTEXT`] word in it) any other number of
-/// four digits or more is one, whatever its shape, an amount or a year
-/// too. Otherwise one is a secret when it holds six digits or
+/// seconds up to 59, joined by colons: "20:00") is never one, and its
+/// digits are left out of the count returned beside the answer: every
+/// other digit, for a labelled line ([`secret_line`]). One is a secret
+/// when it holds six digits or
 /// more ("0912 345 678", "123456", "12-34-56"), or four groups or more of
 /// one or two digits ("4 4 1 9"), or when such numbers hold eight digits or
 /// more in all ("1200 in May and 2400 in June", the safe side). Never one:
-/// an amount (groups after the first of three digits, or one of one or two
-/// after a first of up to six, joined by dots or commas, not opening with a
-/// zero: "1.500.000", "1,200", "12.50", "0.50"; "091.234.567" and
+/// an amount (groups of three after a first of up to three, the last of
+/// three or of one or two, or one of one or two after a first of up to
+/// six, joined by dots or commas, not opening with a zero: "1.500.000",
+/// "1,200", "$1,450.00", "1.234,56", "12.50", "0.50"; "091.234.567" and
 /// "98765432.1" are none), a
 /// time (two or three groups of one or two digits joined by colons:
 /// "08:30"), a reading (two groups of two or three digits joined by a
 /// slash: "130/80"; "1234/5678" is none), or a date
 /// (three groups joined by dashes, dots or slashes, a day up to 31 and a
-/// month up to 12 either way round, then a year from 1900 to 2099: "12-10-2026",
-/// "12/10/2026"; never spaced, and never two digits a group, as a sort code
-/// is: "11-02-23" is one). So a lone "1200", "12345", "130 80" or "44 19"
+/// month up to 12 either way round, then a four-digit year from 1900 to
+/// 2099: "12-10-2026", "12/10/2026"; never spaced, never "12-10-02026",
+/// and never two digits a group, as a sort code is: "11-02-23" is one). So a lone "1200", "12345", "130 80" or "44 19"
 /// is none, unless labelled, and an amount has no size cap
 /// ("123.456.789" reads as one).
-fn secret_number(text: &str, labelled: bool) -> bool {
+fn secret_number(text: &str) -> (bool, usize) {
     let chars: Vec<char> = text.chars().collect();
     let mut at = 0;
     let mut digits_in_all = 0;
+    let mut outside_clock = 0;
     while at < chars.len() {
         if !chars[at].is_ascii_digit() {
             at += 1;
@@ -12174,14 +12193,17 @@ fn secret_number(text: &str, labelled: bool) -> bool {
         if clock {
             continue;
         }
-        if labelled && digits >= 4 {
-            return true;
-        }
+        outside_clock += digits;
         // An amount never opens with a zero, as a phone number or an ID does
         // ("091.234.567", "001.234.567.890"), unless it is "0.50".
         let amount = only(".,")
             && (chars[start_of_run] != '0' || lengths[0] == 1)
-            && (((1..=3).contains(&lengths[0]) && lengths[1..].iter().all(|length| *length == 3))
+            && (((1..=3).contains(&lengths[0])
+                && lengths.len() > 1
+                && lengths[1..lengths.len() - 1]
+                    .iter()
+                    .all(|length| *length == 3)
+                && (lengths[lengths.len() - 1] == 3 || lengths[lengths.len() - 1] <= 2))
                 || (lengths.len() == 2 && lengths[0] <= 6 && lengths[1] <= 2));
         let time = only(":")
             && matches!(lengths.len(), 2 | 3)
@@ -12194,17 +12216,18 @@ fn secret_number(text: &str, labelled: bool) -> bool {
             && lengths.len() == 3
             && lengths[0] <= 2
             && lengths[1] <= 2
+            && lengths[2] == 4
             && (1900..=2099).contains(&groups[2])
             && (day_month(groups[0], groups[1]) || day_month(groups[1], groups[0]));
         if amount || time || reading || date {
             continue;
         }
         if digits >= 6 || (lengths.len() >= 4 && lengths.iter().all(|length| *length <= 2)) {
-            return true;
+            return (true, outside_clock);
         }
         digits_in_all += digits;
     }
-    digits_in_all >= 8
+    (digits_in_all >= 8, outside_clock)
 }
 
 /// Whether `text` names health, medicine or money, as the memory's
@@ -34021,6 +34044,32 @@ mod tests {
             // line with a Vietnamese battery word (read as English).
             "the safe is 44:19",
             "my PIN for the máy is mum’s birthday",
+            // The pre-review of d804776a34: a label anywhere before the
+            // digit words, a labelled PIN split or mixed with digit words,
+            // the Vietnamese pin's digit arm, more labels, zero-led years.
+            "thẻ ngân hàng của tôi là một hai ba năm",
+            "tài khoản ngân hàng của mẹ tôi là không một hai ba",
+            "két sắt đựng tiền của bố là một hai ba năm",
+            "ổ khóa két tiền của tôi là không không một một",
+            "két tiền nhà tôi mở bằng không một hai ba",
+            "my bank card is 4, 4, 1, 9",
+            "tài khoản ngân hàng là 4, 4, 1, 9",
+            "thẻ ngân hàng là 44, 19",
+            "the bank one is 44 - 19",
+            "my bank card ends 4. 4. 1. 9.",
+            "the money safe is four 4 one 9",
+            "pin điện thoại là 4419",
+            "credit 4419",
+            "acc 4419",
+            "tk 4419",
+            "số tk của tôi 4419, tiền lương",
+            "the doctor 05-11-01999",
+            "12-10-02026 the doctor",
+            // Accepted costs, the safe side: a dose or a count, a time with
+            // no colon, and everyday digit words after a label.
+            "the doctor said it's safe to take 1000 mg",
+            "set the alarm at 0730 for my medicine",
+            "thẻ bảo hiểm y tế, hai ba năm không dùng",
             // Accepted costs, the safe side: in a labelled line an amount,
             // a dotted time, a reading or a year is held back too.
             "I paid 1,200 by card",
@@ -34074,6 +34123,14 @@ mod tests {
             "hai ba năm không về quê vì số tiền vé máy bay",
             "ba năm không một lần đi khám, số lần ốm thì nhiều",
             "pin yếu quá",
+            // "a/c" only as written, in lower case; thousands with cents.
+            "vitamin A, C and D, 1000 IU",
+            "the A/C repair cost 1,200",
+            "my rent is $1,450.00 a month",
+            "the surgery bill was $1,234.56",
+            "I paid 1.234,56 euros for the clinic",
+            "tôi trả 1.500.000,50 đồng tiền thuốc",
+            "I owe 10,000.00 on the loan",
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
