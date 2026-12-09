@@ -86,6 +86,11 @@ enum Live {
     /// coordinator only once that next line has begun (the race in the
     /// independent re-review's P3 on #9756).
     CarriedLate(u64),
+    /// Alone: the line carried the look asked in turn `look`, played
+    /// `packets` of a wait sound while its chat had not begun, then gave up
+    /// with no answer and put the look back (`LookPutBack`), as "22." did in
+    /// the look run of 9 Dec (#9756).
+    PlayedThenPutBack(usize, u64),
 }
 
 /// How the Live route answers a turn the lamp wrote itself (a "Sorry?").
@@ -1478,6 +1483,31 @@ impl Peers {
                             self.late_carry = Some((request, look));
                             continue;
                         }
+                        // Alone, a line that carried the look, played a wait
+                        // sound, and put the look back with no answer.
+                        let put_back = self
+                            .live_requests
+                            .iter()
+                            .position(|&r| r == request)
+                            .and_then(|p| self.script.live.get(p).copied())
+                            .and_then(|answer| match answer {
+                                Live::PlayedThenPutBack(packets, look) if self.script.only => {
+                                    Some((packets, look))
+                                }
+                                _ => None,
+                            });
+                        if let Some((packets, look)) = put_back {
+                            self.audio(index, request, packets, SECOND);
+                            self.peers[index]
+                                .queued
+                                .push_back(ProviderOutput::LookPutBack {
+                                    request,
+                                    session: self.second_session,
+                                    look,
+                                });
+                            self.finish(index, request);
+                            continue;
+                        }
                         // Alone, a line that carried the parked look's
                         // still and then plays nothing (a stop heeded).
                         let carried = self
@@ -1636,7 +1666,8 @@ impl Peers {
                         Live::Carried(_)
                         | Live::CarriedOther(_)
                         | Live::CarriedLate(_)
-                        | Live::CarriedAnswer(..) => self.finish(index, request),
+                        | Live::CarriedAnswer(..)
+                        | Live::PlayedThenPutBack(..) => self.finish(index, request),
                         Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
                             let queued = &mut self.peers[index].queued;
                             queued.push_back(ProviderOutput::LookAsked {
@@ -9103,9 +9134,18 @@ fn a_dropped_look_is_never_told_to_a_line_no_longer_taking_input() {
         "{}",
         played.summary()
     );
-    let untold = played.events("look_let_go_untold");
-    assert_eq!(untold.len(), 1, "{}", played.summary());
-    assert_eq!(untold[0]["turn"], 1, "{}", played.summary());
+    // The line told the look held played its answer: the look is dropped
+    // only once that line has left the hand (`ParkedLook`'s carrying line,
+    // the look run on #9756), after it settled, when its tell had been
+    // forgotten with it (`look_held_told`): so no tell is even considered,
+    // and nothing is queued for a line not taking input. Before, the drop
+    // came while the line was in hand after its End, and the tell was
+    // considered and left untold.
+    assert!(
+        played.events("look_let_go_untold").is_empty(),
+        "{}",
+        played.summary()
+    );
 }
 
 /// The independent re-review's P3 on #9756, the race: a line told the look
@@ -9164,6 +9204,98 @@ fn a_look_turn_names_its_look_only_with_the_switch() {
         assert_eq!(look_turns(&run).len(), 1, "{outlasts}\n{}", run.summary());
         assert_eq!(look_ofs(&run), [expected], "{outlasts}\n{}", run.summary());
     }
+}
+
+/// The look run on #9756 (lamp-6baf, 9 Dec, cc-12 and three more): a line
+/// over "Let me look." that carries the look plays a wait sound while its
+/// chat has not begun, gives up with nothing said, and puts the look back
+/// (`LookPutBack`). Through the coordinator's loop with
+/// `LAMP_LOOK_CARRIES_STILL` on, the look is never dropped for that sound
+/// ("a line begun before it was answered", which came before the put-back
+/// on the lamp): once the line is over it goes on as its own look turn,
+/// its still asked again, naming its look. A line that plays and puts
+/// nothing back still drops it, as before.
+#[test]
+fn a_look_a_carrying_line_put_back_goes_on_though_the_line_played_a_wait_sound() {
+    let _one = super::pilot_faults::one_session();
+    TEST_LOOK_CARRIES.set(true);
+    let run = parked_look(true, Live::PlayedThenPutBack(12, 1), None);
+    let played = parked_look(true, Live::Answer(12), None);
+    TEST_LOOK_CARRIES.set(false);
+    run.assert_clean();
+    let put_back = run.events("look_put_back");
+    assert_eq!(put_back.len(), 1, "{}", run.summary());
+    assert_eq!(put_back[0]["turn"], 1, "{}", run.summary());
+    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
+    assert_eq!(run.events("look_resumed").len(), 1, "{}", run.summary());
+    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
+    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
+    assert_eq!(look_ofs(&run), [Some(1)], "{}", run.summary());
+    // A line that answers without the look still drops it.
+    played.assert_clean();
+    assert_eq!(
+        looks_dropped(&played),
+        [(
+            json!(1),
+            json!("parked"),
+            json!("a line begun before it was answered")
+        )],
+        "{}",
+        played.summary()
+    );
+    assert!(look_turns(&played).is_empty(), "{}", played.summary());
+}
+
+/// [`super::super::ParkedLook`] with a line told it held: what that line
+/// plays waits for what it does with the look. Put back (`LookPutBack`), the
+/// look goes on once the line is over; gone with neither tell, what it
+/// played drops the look, as any line's does; another line's sound drops it
+/// at once, as before.
+#[test]
+fn a_parked_looks_carrying_line_drops_it_only_once_it_answered_without_it() {
+    use super::super::{Parked, ParkedLook};
+    let dropped = Parked::Dropped("a line begun before it was answered");
+    // Put back: the line's wait sound never drops it.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
+    assert!(parked.put_back_by(2));
+    assert_eq!(parked.step(Some((2, true)), 2_000), Parked::Waits);
+    assert_eq!(parked.step(None, 3_000), Parked::GoesOn);
+    // Gone with neither tell: what it played counts.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
+    assert_eq!(parked.step(None, 2_000), dropped);
+    // Another line's sound drops it at once; a put-back by another line is
+    // no put-back.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert!(!parked.put_back_by(3));
+    assert_eq!(parked.step(Some((3, true)), 1_000), dropped);
+    // Told nothing (the switch off): as before.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    assert_eq!(parked.step(Some((2, true)), 1_000), dropped);
+    // The review's P2 on #9756: a line told the look that played its answer
+    // without it, then a newer line told it too. The earlier line's sound is
+    // kept aside, never wiped: with no put-back from it by the newer line's
+    // first output (`Started`), it drops the look.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
+    parked.told_held(3);
+    parked.started(3);
+    assert_eq!(parked.step(Some((3, false)), 2_000), dropped);
+    // Its put-back before that, though the newer line holds the tell, is
+    // taken (the review's P3: no "unheld"), and its sound never counts.
+    let mut parked = ParkedLook::new(1, 2, 0);
+    parked.told_held(2);
+    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
+    parked.told_held(3);
+    assert!(parked.put_back_by(2));
+    parked.started(3);
+    assert_eq!(parked.step(Some((3, false)), 2_000), Parked::Waits);
+    assert_eq!(parked.step(None, 3_000), Parked::GoesOn);
 }
 
 /// [`super::super::held_look`]: the look held as a line begins is told only

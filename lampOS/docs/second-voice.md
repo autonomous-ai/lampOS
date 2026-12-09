@@ -8517,16 +8517,34 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the line takes it, the coordinator is told (`LookCarried`, before that
   audio), and the look
   is said carried (`look_carried`) and never goes on after the line. An
-  answer that plays nothing (a silent decline, a failure), or a still the
-  chat refuses, puts the look back as parked before the line's end is told
-  (`TurnComplete`), so it goes on as `LAMP_LOOK_OUTLASTS_WORDLESS` alone
-  would. The look a line carries is held where a mute or a privacy close
+  answer that plays nothing (a silent decline, a failure, a chat that never
+  began), or a still the chat refuses, puts the look back as parked before
+  the line's end is told (`TurnComplete`), and tells the coordinator so
+  (`LookPutBack`) at that line's end, and only if nothing was answered: a
+  line whose words alone (after a refused still) or whose words answered in
+  its place play an answer never tells it, and its parked ask goes as the
+  line ends, so the look drops as for any line that answered. A newer line
+  that cuts a line before it told its put-back tells it then. While the line told the look holds it, what it plays (a
+  wait sound, "my thoughts are slow") never drops the parked look; put back,
+  the look goes on as its own look turn once the lines over it end, its
+  still asked again, as `LAMP_LOOK_OUTLASTS_WORDLESS` alone would. A line
+  that leaves with neither tell answered without the look, and what it
+  played drops it, as any line's does; when a newer line is told the look
+  too, what the earlier one played is kept until its put-back comes or the
+  newer line's first output, then counts (`ParkedLook::step`; the look run on
+  lamp-6baf of 9 Dec, where "22." played its wait sound, gave up, and put
+  the look back 4 s after the look had been dropped for that sound). The look a line carries is held where a mute or a privacy close
   (`privacy`), the line stopped, a newer line, or its task gone reach it
   (`Shared::look_carrying`). A mute, a privacy close, a stop or its task
   gone lets it go, its asking exchange kept as it stands, and nothing puts
-  it back as parked after, so no later look turn takes it. A line's look
-  end waits for room in the output queue before it takes the look, so a
-  line stopped or cut during that wait has taken nothing. A newer line that
+  it back as parked after, so no later look turn takes it. Every carried
+  look's outcome (`LookCarried`, `LookPutBack`) goes into the route's look
+  outcomes at once where it is decided, with no wait between taking the
+  carry and telling it; they are read before any other output, a newer
+  line's `Started` among them, and no retire filters them
+  (`Shared::look_outcomes`). A put-back a line owes (a refused still, its
+  words answered in its place) is never told once the line answers, after a
+  privacy close or a mute, or after a stop. A newer line that
   cuts a line that is no stop before it answers the look puts it back as
   parked, as it was: the coordinator still holds it, and sends it on once
   that line too ends with nothing played, its look turn taking the whole

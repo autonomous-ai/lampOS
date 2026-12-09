@@ -1298,6 +1298,19 @@ pub enum ProviderOutput {
         session: u64,
         look: u64,
     },
+    /// A spoken line `request` that carried the still of the look asked in
+    /// turn `look` (`LookCarried` not sent) put it back as parked: its answer
+    /// played nothing (a silent decline, a failure, a chat that never began,
+    /// a still refused), or a newer line cut it first. The look was not
+    /// answered: what that line played (a wait sound, "my thoughts are
+    /// slow") never drops it, and the coordinator sends it on as its own look
+    /// turn once the lines over it end. Sent only with
+    /// `LAMP_LOOK_CARRIES_STILL` on (the look run's finding on #9756, 9 Dec).
+    LookPutBack {
+        request: u64,
+        session: u64,
+        look: u64,
+    },
     /// `check_agent_task` answered `request` with a finished task's news, and
     /// the answer reached the model (#1390): the coordinator puts its `key` on
     /// that turn, so the tasks part is told it was heard only once the turn
@@ -1788,6 +1801,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookNoCall { request, .. }
         | ProviderOutput::LookCarried { request, .. }
+        | ProviderOutput::LookPutBack { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }

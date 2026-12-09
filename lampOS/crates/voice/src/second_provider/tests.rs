@@ -25243,15 +25243,14 @@ async fn a_carried_look_cut_by_a_newer_line_is_parked_again() {
     assert!(engine.shared.look_parked.lock().unwrap().is_none());
 }
 
-/// The final re-review's P3 on #9756: a carried look's end waits for room
-/// in the output queue (full while the worker waits for credit) before it
-/// takes the carry, so a newer line that retires the line meanwhile, its
-/// task stopped mid-wait, still finds it. A stop's carry is let go there and
-/// its end told by the engine itself (`LookCarried`), so the coordinator
-/// never sends the look on after the stop; a line that is no stop puts it
-/// back as parked.
+/// The reviews on #9756 (a look's end lost in a wait for room, or overtaken
+/// by a newer line's start): a carried look's outcome goes into the
+/// engine's look outcomes at once, with no wait however full the output
+/// queue is, is read before any other output (a newer line's `Started`
+/// among them), and survives a retire and a renewal's retire after it. A
+/// stop's end (`LookCarried`) and a put-back (`LookPutBack`) alike.
 #[tokio::test]
-async fn a_line_cut_while_its_looks_end_waits_for_room_still_settles_the_look() {
+async fn a_look_outcome_is_told_at_once_and_read_before_a_newer_lines_start() {
     let ask = |request: u64| crate::look_told::LookAsk {
         session: 1,
         request,
@@ -25273,51 +25272,48 @@ async fn a_line_cut_while_its_looks_end_waits_for_room_still_settles_the_look() 
             .try_send(ProviderOutput::GenerationComplete { request: 9300 })
             .is_ok()
         {}
-        {
-            let ending = carrying.ended();
-            tokio::pin!(ending);
-            assert!(
-                tokio::time::timeout(Duration::from_millis(50), &mut ending)
-                    .await
-                    .is_err(),
-                "{stop}: it waits for room"
-            );
-            assert!(
-                engine.shared.look_carrying.lock().unwrap().is_some(),
-                "{stop}: nothing is taken while it waits"
-            );
-            // A newer line's owner retires the line; its task stops mid-wait
-            // (the wait dropped with this block).
-            engine.retire_through(9302);
+        if stop {
+            // Its end is told at once, never waiting for room.
+            carrying.ended();
+            assert!(engine.shared.look_carrying.lock().unwrap().is_none());
         }
-        // The next authority, a renewal, retires again before the end is
-        // read: the tell stays (the review's P2 on #9756).
+        // A newer line's owner retires the line (its put-back told then),
+        // and a renewal retires again; then the newer line starts.
+        engine.retire_through(9302);
         engine.retire_through(9302);
         drop(carrying);
-        assert!(engine.shared.look_carrying.lock().unwrap().is_none());
+        engine.queue_for_test(ProviderOutput::Started {
+            request: 9303,
+            session: 1,
+            waiting_for_barrier: false,
+        });
+        let first = tokio::time::timeout(Duration::from_secs(1), engine.next())
+            .await
+            .expect("the outcome is told");
         if stop {
-            assert!(engine.shared.look_parked.lock().unwrap().is_none());
-            let told = tokio::time::timeout(Duration::from_secs(1), engine.next())
-                .await
-                .expect("the stop's look end is told");
             assert!(
                 matches!(
-                    told,
+                    first,
                     ProviderOutput::LookCarried {
                         request: 9302,
                         session: 1,
                         look: 9301
                     }
                 ),
-                "{told:?}"
+                "{first:?}"
             );
+            assert!(engine.shared.look_parked.lock().unwrap().is_none());
         } else {
-            // No end is told for a line that is no stop: the look waits.
             assert!(
-                tokio::time::timeout(Duration::from_millis(100), engine.next())
-                    .await
-                    .is_err(),
-                "no look end for a cut line that is no stop"
+                matches!(
+                    first,
+                    ProviderOutput::LookPutBack {
+                        request: 9302,
+                        session: 1,
+                        look: 9301
+                    }
+                ),
+                "{first:?}"
             );
             assert_eq!(
                 engine
@@ -25325,6 +25321,83 @@ async fn a_line_cut_while_its_looks_end_waits_for_room_still_settles_the_look() 
                     .map(|ask| ask.request),
                 Some(9301)
             );
+        }
+        let second = tokio::time::timeout(Duration::from_secs(1), engine.next())
+            .await
+            .expect("the newer line's start");
+        assert!(
+            matches!(second, ProviderOutput::Started { request: 9303, .. }),
+            "{second:?}"
+        );
+    }
+}
+
+/// The reviews on #9756: a put-back a line owes (its still refused, or its
+/// words answered in its place, its end still to come) is told by a newer
+/// line's retire when the line had not answered, and never once it
+/// answered, after a privacy close or a mute, or after a stop: the
+/// coordinator drops the look for the answer, or lets its own look go on
+/// the close or the stop.
+#[tokio::test]
+async fn an_owed_put_back_is_told_by_a_retire_only_while_its_line_has_not_answered() {
+    let ask = |request: u64| crate::look_told::LookAsk {
+        session: 1,
+        request,
+        args: crate::look_told::LookArgs::from_args(&json!({"question":"what is this?"})),
+        heard: "what is this?".into(),
+        asker: None,
+    };
+    type Then = Box<dyn Fn(&mut Engine)>;
+    let cases: [(&str, Then, bool); 4] = [
+        ("cut", Box::new(|engine| engine.retire_through(9302)), true),
+        (
+            "answered, then cut",
+            Box::new(|engine| {
+                engine.shared.line_answered(9302);
+                engine.retire_through(9302);
+            }),
+            false,
+        ),
+        (
+            "muted, then cut",
+            Box::new(|engine| {
+                engine.privacy((true, 1, false, 1));
+                engine.retire_through(9302);
+            }),
+            false,
+        ),
+        (
+            "stopped",
+            Box::new(|engine| engine.stop_through(9302)),
+            false,
+        ),
+    ];
+    for (label, then, told) in cases {
+        let mut engine = skill_looking(Arc::new(Script::default()), "{}")
+            .parking_looks_for_wordless_lines(true)
+            .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))));
+        engine.privacy((true, 1, true, 1));
+        let shared = engine.shared.clone();
+        let carrying = Carrying::new(&shared, 9302, 1, ask(9301), Instant::now(), 77, false);
+        // Its still refused: put back, owed.
+        carrying.put_back("the chat refused its still");
+        then(&mut engine);
+        drop(carrying);
+        let next = tokio::time::timeout(Duration::from_millis(200), engine.next()).await;
+        if told {
+            assert!(
+                matches!(
+                    next,
+                    Ok(ProviderOutput::LookPutBack {
+                        request: 9302,
+                        session: 1,
+                        look: 9301
+                    })
+                ),
+                "{label}: {next:?}"
+            );
+        } else {
+            assert!(next.is_err(), "{label}: {next:?}");
         }
     }
 }
@@ -25550,7 +25623,7 @@ async fn a_stops_look_end_goes_out_though_its_line_is_retired_before_it_is_read(
 /// takes it. The look is never told answered with the line.
 async fn carried_then_answered_in_place(
     in_place: Vec<net::Result<ChatEvent>>,
-) -> (Engine, Vec<String>, Option<u64>, Vec<Vec<Message>>) {
+) -> (Engine, Vec<String>, Option<u64>, Vec<Vec<Message>>, bool) {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
@@ -25652,6 +25725,7 @@ async fn carried_then_answered_in_place(
     engine.submit(end(9214));
     let mut said = Vec::new();
     let mut carried = None;
+    let mut put_back = false;
     loop {
         match tokio::time::timeout(Duration::from_secs(5), engine.next())
             .await
@@ -25663,12 +25737,17 @@ async fn carried_then_answered_in_place(
                 ..
             } if !text.is_empty() => said.push(text),
             ProviderOutput::LookCarried { look, .. } => carried = Some(look),
+            ProviderOutput::LookPutBack {
+                request: 9214,
+                look: 9211,
+                ..
+            } => put_back = true,
             ProviderOutput::TurnComplete { request: 9214, .. } => break,
             _ => {}
         }
     }
     let asked = script.asked.lock().unwrap().clone();
-    (engine, said, carried, asked)
+    (engine, said, carried, asked, put_back)
 }
 
 /// [`carried_then_answered_in_place`]: the ask answered in the line's place
@@ -25678,9 +25757,12 @@ async fn carried_then_answered_in_place(
 /// #9756: without the put-back the line's end let it go).
 #[tokio::test]
 async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that_plays() {
-    let (engine, said, carried, asked) =
+    let (engine, said, carried, asked, put_back) =
         carried_then_answered_in_place(vec![text("Sunny in Hanoi."), Ok(ChatEvent::Done)]).await;
     assert_eq!(said, ["Sunny in Hanoi."], "{asked:?}");
+    // The answer in its place played: the put-back owed is never told (the
+    // review's P2 on #9756).
+    assert!(!put_back);
     // The line carried the look's still, and only declined.
     assert!(format!("{:?}", asked[2]).contains("image"), "{asked:?}");
     assert_eq!(carried, None);
@@ -25689,9 +25771,12 @@ async fn a_carried_look_put_back_for_an_ask_answered_in_its_place_goes_when_that
     assert!(engine.take_parked_look(9215, Some(9211)).is_none());
 
     // The answer in its place plays nothing: the look stays parked, whole.
-    let (engine, said, carried, asked) =
+    let (engine, said, carried, asked, put_back) =
         carried_then_answered_in_place(vec![Ok(ChatEvent::Done)]).await;
     assert!(said.is_empty(), "{said:?}");
+    // Nothing played: the put-back is told, at the end of the answer in its
+    // place, so the coordinator sends the look on.
+    assert!(put_back);
     assert!(format!("{:?}", asked[2]).contains("image"), "{asked:?}");
     assert_eq!(carried, None);
     assert!(engine.shared.look_carrying.lock().unwrap().is_none());
@@ -25746,6 +25831,91 @@ async fn a_line_told_a_look_that_played_its_answer_without_it_lets_its_parked_as
             engine.shared.look_parked.lock().unwrap().is_some(),
             !plays,
             "{label}"
+        );
+    }
+}
+
+/// The look run on #9756 (9 Dec): a carried look its line puts back, its
+/// answer having played nothing, is told the coordinator (`LookPutBack`)
+/// before the line's end, so it sends the look on and never drops it for
+/// what the line played. A carried look answered with the line is told
+/// carried instead, never put back.
+#[tokio::test]
+async fn a_carried_look_put_back_is_told_before_its_lines_end() {
+    const LINE: &str = "Three screen. One screen.";
+    // (the line's chats, whether its put-back is told, whether it is
+    // answered with the look)
+    type Chats = Vec<Vec<Result<ChatEvent, net::Error>>>;
+    let cases: [(Chats, bool, bool); 4] = [
+        (vec![vec![Ok(ChatEvent::Done)]], true, false),
+        (
+            vec![vec![text("Three what?"), Ok(ChatEvent::Done)]],
+            false,
+            true,
+        ),
+        // The still refused, the words alone answered: the look is never
+        // told put back, and drops as the line answered (the review's P2 on
+        // #9756: told at once, an empty look turn followed the answer).
+        (
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![text("Three what?"), Ok(ChatEvent::Done)],
+            ],
+            false,
+            false,
+        ),
+        // The still refused, the words alone fail too: told at the end.
+        (
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![Err(net::Error::Transport("chat"))],
+            ],
+            true,
+            false,
+        ),
+    ];
+    for (answers, put_back, answered_with) in cases {
+        let (mut engine, _) = parked_by_a_wordless_line(answers, LINE).await;
+        engine.submit(start(9213));
+        engine.submit(held(9213, 9211, 77));
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let mut seen = Vec::new();
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .expect("the turn ends");
+            let over = matches!(
+                event,
+                ProviderOutput::TurnComplete { request: 9213, .. }
+                    | ProviderOutput::TurnFailed { request: 9213, .. }
+            );
+            seen.push(event);
+            if over {
+                break;
+            }
+        }
+        let told = seen.iter().position(|event| {
+            matches!(
+                event,
+                ProviderOutput::LookPutBack {
+                    request: 9213,
+                    session: 1,
+                    look: 9211
+                }
+            )
+        });
+        assert_eq!(told.is_some(), put_back, "{put_back}: {seen:?}");
+        assert_eq!(
+            seen.iter()
+                .any(|event| matches!(event, ProviderOutput::LookCarried { .. })),
+            answered_with,
+            "{put_back}: {seen:?}"
+        );
+        assert_eq!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            put_back,
+            "{put_back}"
         );
     }
 }
