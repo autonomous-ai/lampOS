@@ -2422,9 +2422,11 @@ is sent by a skill's run on the lamp's Hermes, not by `lamp-skills`:
   tried, and a run that ended is its outcome, its send refused here for
   its content or a cap among it.
 - **Off** (the default), the write goes as above, byte for byte as before.
-  It stays off until a 9adf row shows a send on arrival, a changed content
-  refused, the 11th send refused and the fallback with Harness signed out;
-  a lamp with no Harness falls back on every write until a run can go
+  It was to stay off until a 9adf row showed a send on arrival, a changed
+  content refused, the 11th send refused and the fallback with Harness
+  signed out; the product units set it on (`lamp-skills.service`,
+  `lamp-tasks.service`, `lamp-control.service`, `lamp-services.service`).
+  A lamp with no Harness falls back on every write until a run can go
   without Harness (#6685's PR 3).
 
 Set it alike in lamp-skills, lamp-tasks, lamp-control and lamp-services.
@@ -3490,7 +3492,8 @@ still refused (`OWNER_ONLY`).
 - **The MCP hosts are to be confirmed with Backend2**: that the backend's
   `mcp_url` for Slack, monday.com, HubSpot and Amplitude is on the pinned
   hosts above; a link on any other is refused.
-- `lamp-services.service` is installed but off on every lamp, and none of
+- `lamp-services.service` is installed and on in the product
+  (`LAMP_SERVICES=on` in the unit since 3 Nov, 0fd7429a5f), but none of
   this has run on a lamp: the cgroup checks under the real sockets, the IMAP
   and SMTP exchanges with Gmail (a draft's `APPEND` among them), Gmail's REST API with a Google sign-in (and
   which scopes the backend's Gmail sign-in asks for), the backend's
