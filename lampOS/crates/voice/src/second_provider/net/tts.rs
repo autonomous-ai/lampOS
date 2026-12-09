@@ -1089,7 +1089,6 @@ impl Tts {
         })
     }
 
-    /// Whether a connection is known to be idle in the pool now.
     /// `LAMP_SECOND_SPEECH_WARM_SOON=on` (#9658): a line's start warms the
     /// connection after [`super::chat::WARM_AFTER_KEPT`] with nothing sent,
     /// as the chat's does, not [`WARM_AFTER`].
@@ -1110,6 +1109,7 @@ impl Tts {
         }
     }
 
+    /// Whether a connection is known to be idle in the pool now.
     fn idle_known(&self) -> bool {
         self.sockets
             .lock()
