@@ -7315,9 +7315,16 @@ which run the agent only inside its own namespace,
 `/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's: its own folder,
 lamp-tasks' work folder and the skills shown, the skill-start launcher on `PATH`,
 lamp-skills' and lamp-control's sockets by the same switches as Hermes's
-gateway; docs/install.md, "Codex and Claude Code on the lamp") in the agent's home, the one the tap install makes
-(`/var/lib/lampos-codex/home`, `/var/lib/lampos-claude/home`; the session is
-not ready without it), as lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
+gateway; docs/install.md, "Codex and Claude Code on the lamp"), as
+lamp-tasks' user, in a process group of its own, never in the agent's config
+home: a spoken turn in a fresh folder of its own,
+`/var/lib/lampos-<engine>/work/<run id>` (0700, made at its start and removed
+once its process ended, answered, failed or stopped; the session is not
+ready without the work root), a skill run's turn in its run folder
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), a make's or
+live ask's in its make folder (`.../lamp-tasks/lamp/make-...`): the only
+folder the namespace binds writable for that turn, so nothing a turn writes
+becomes config a later turn reads. Its JSON lines are read as a
 Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
 a tool item or `tool_use` is a tool's start and end, the agent's message its
 words, `turn.completed` or `result` the end with the last message as the
@@ -7327,14 +7334,20 @@ SIGTERM to the run's process group, SIGKILL after 3 s, and ends the turn
 `stopped` once the process is gone, as Hermes's `cancelled`. At most two runs
 at once; a third waits as for a gateway not ready. There is no kept
 conversation, so a rotation's reset does nothing. The session is not ready
-while the agent's program is not there, and the lamp's default is never an
-engine not installed (`lamp_order`), so the switch changes nothing on a lamp
-without the agent. With the switch on, the agent is one of the lamp's engines
-(the app may make it the default) as soon as lamp-update's wrapper is there,
-whether or not Harness's last look reported it (#9646, #9647).
+while the agent's program is not there, or while it is not lamp-update's
+namespaced wrapper (below; `lamp_tasks::direct::fence_gate`), so no turn of
+any kind, a spoken one too, runs outside the namespace; and the lamp's
+default is never an engine not installed (`lamp_order`), so the switch
+changes nothing on a lamp without the agent. With the switch on, the agent is
+one of the lamp's engines (the app may make it the default) as soon as
+lamp-update's namespaced wrapper is there, whether or not Harness's last look
+reported it, and never while its wrapper is any other, plain or lamp-update's
+plain tap wrapper included (#9646, #9647).
 
-A skill's `do.task`, a make (and so a live ask) on Codex or Claude Code, the
-lamp's default, takes the same path as on Hermes's direct session
+A skill's `do.task`, a make and a live ask on Codex or Claude Code, the
+lamp's default, take the same path as a skill run or make on Hermes's direct
+session (a live ask as a gateway agent's, with no linked service, which is
+refused `no_services` as on OpenClaw)
 (`skill_turn`: the run's skill-start grant, its prompt naming the launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
 launcher claimed the start and the fence said the script started), but only
@@ -7348,7 +7361,11 @@ script shows the skill-start folder (`Q=/run/lampos-skill-start`). A wrapper
 without those lines (#9671's first, plain one, or any other) is refused, so a
 skill's run or a make on Codex or Claude Code is refused as before and nothing
 is started: the switch
-never puts an agent outside a namespace on a skill's run. Each turn's
+never puts an agent outside a namespace on a skill's run. A make the
+lamp-tasks of a Codex or Claude Code lamp takes none for (its direct switch
+off, or its wrapper not the namespaced one) is refused `not_taken`
+(`lamp_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
+it makes the skill with its own model, as before (docs/skills.md). Each turn's
 arguments follow its kind: Claude Code's skill run may run the launcher
 alone (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, as
 OpenClaw's exec allow-list), its make edits and runs its shell

@@ -3969,23 +3969,33 @@ trình CLI của agent (`lamp_agent_gateway::process`), `codex exec --json
 thấy thư mục của nó, thư mục làm việc của lamp-tasks và các skill, launcher
 skill-start trên `PATH`, socket của lamp-skills và lamp-control theo cùng công
 tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
-trong thư mục nhà mà bản cài
-khi bấm tạo cho agent (`/var/lib/lampos-codex/home`,
-`/var/lib/lampos-claude/home`; thiếu nó thì phiên không sẵn sàng), dưới user
-của lamp-tasks, trong một process group riêng. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
+dưới user của lamp-tasks, trong một process group riêng, không bao giờ trong
+thư mục cấu hình của agent: việc nói trong một thư mục mới riêng của lượt,
+`/var/lib/lampos-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
+tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
+phiên không sẵn sàng), skill run trong thư mục run của nó
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), make hay câu
+hỏi trực tiếp trong thư mục make của nó (`.../lamp-tasks/lamp/make-...`):
+thư mục duy nhất namespace cho ghi trong lượt đó, nên không gì một lượt ghi
+trở thành cấu hình mà lượt sau đọc. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
 tiến trình kết thúc mà không có kết thúc thì hỏng với lỗi cuối nó nói. Người
 dùng dừng (dưới đây) gửi SIGTERM cho process group, SIGKILL sau 3 s, và lượt
 kết thúc `stopped` khi tiến trình đã hết, như `cancelled` của Hermes. Tối đa
 hai run cùng lúc. Không có hội thoại giữ lại nên reset không làm gì. Phiên
-không sẵn sàng khi agent chưa được cài, và mặc định của đèn không bao giờ là
-engine chưa cài, nên công tắc không đổi gì trên đèn không có agent. Khi công
-tắc bật, agent là một engine của đèn (app có thể đặt nó làm mặc định) ngay khi
-wrapper của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay
-không (#9646, #9647).
+không sẵn sàng khi agent chưa được cài, hoặc khi chương trình của nó không
+phải wrapper có namespace của lamp-update (dưới đây;
+`lamp_tasks::direct::fence_gate`), nên không lượt nào, kể cả việc nói, chạy
+ngoài namespace; và mặc định của đèn không bao giờ là engine chưa cài, nên
+công tắc không đổi gì trên đèn không có agent. Khi công tắc bật, agent là một
+engine của đèn (app có thể đặt nó làm mặc định) ngay khi wrapper có namespace
+của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay không, và
+không bao giờ khi wrapper là bản khác, kể cả wrapper thường khi bấm cài của
+lamp-update (#9646, #9647).
 
-`do.task` của một skill, một make (và do đó một câu hỏi trực tiếp) trên Codex
-hoặc Claude Code, agent mặc định của đèn, đi cùng đường như phiên trực tiếp
-của Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
+`do.task` của một skill, một make và một câu hỏi trực tiếp trên Codex hoặc
+Claude Code, agent mặc định của đèn, đi cùng đường như skill run hay make trên
+phiên trực tiếp của Hermes (câu hỏi trực tiếp như của một gateway agent,
+không có dịch vụ liên kết, bị từ chối `no_services` như trên OpenClaw) (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, câu trả lời chỉ được giữ khi
 launcher đã nhận lần chạy và fence báo script đã chạy), nhưng chỉ khi chương
 trình của agent là bản có namespace của lamp-update
@@ -3998,7 +4008,11 @@ namespace cho thấy thư mục skill-start (`Q=/run/lampos-skill-start`). Wrapp
 không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
 khác) bị từ chối, nên với nó skill run hay make
 trên Codex hoặc Claude Code bị từ chối như trước và không gì được chạy: công
-tắc không bao giờ đưa một agent ngoài namespace vào skill run. Tham số mỗi
+tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
+lamp-tasks của đèn Codex hay Claude Code không nhận (công tắc trực tiếp tắt,
+hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
+(`lamp_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
+nó tự làm skill bằng model riêng, như trước (docs/skills.md). Tham số mỗi
 lượt theo loại của nó: skill run của Claude Code chỉ được chạy launcher
 (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, như allow-list
 exec của OpenClaw), make của nó sửa file và chạy shell

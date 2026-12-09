@@ -482,10 +482,12 @@ pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
             .copied()
             .filter(|engine| side.switched_on(*engine))
             .filter(|engine| !side.wrapped || installed_here(side, *engine))
+            .filter(|engine| direct_fenced(side, *engine))
             .chain(side.direct.iter().copied().filter(|engine| {
                 !reported.contains(engine)
                     && side.switched_on(*engine)
                     && installed_here(side, *engine)
+                    && direct_fenced(side, *engine)
             }))
             .collect(),
         None => side
@@ -1124,6 +1126,15 @@ fn lamp_engine_here(side: &LampSide) -> Option<EngineKind> {
 /// ([`LampSide::bin`]): an executable file by the engine's name (#6407),
 /// and, with [`LampSide::wrapped`], a wrapper lamp-update wrote
 /// ([`lamp_update_wrote`], #6506).
+/// Whether `engine`, if it is one of the lamp's direct engines (Codex,
+/// Claude Code with their direct switch on, [`LampSide::direct`]), has
+/// lamp-update's namespaced wrapper (`crate::direct::fenced_here`, #9646,
+/// #9647): a plain one is never offered as the lamp's default, since its
+/// direct session takes no turn through it. Any other engine: `true`.
+fn direct_fenced(side: &LampSide, engine: EngineKind) -> bool {
+    !side.direct.contains(&engine) || crate::direct::fenced_here(engine)
+}
+
 fn installed_here(side: &LampSide, engine: EngineKind) -> bool {
     let program = side.bin.join(engine.argument());
     fs::metadata(&program)
@@ -9331,28 +9342,39 @@ mod tests {
     /// #9646, #9647 (Finn lamp-b028, 7 Dec 20:13): Codex installed by the
     /// app's tap was refused as the default 41 s later, Harness's look not
     /// yet reporting it. A direct engine with its switch on is offered
-    /// while lamp-update's wrapper is here, after Harness's engines; with
-    /// no wrapper, or its switch off, it is still refused; before any
-    /// look, the order is the build's as before.
+    /// while lamp-update's namespaced wrapper is here, after Harness's
+    /// engines; with no wrapper, a plain one (even lamp-update's plain tap
+    /// wrapper, P2-2 on #9947), or its switch off, it is still refused;
+    /// before any look, the order is the build's as before.
     #[test]
     fn a_direct_engine_whose_wrapper_is_here_is_offered_before_harness_reports_it() {
+        use crate::direct::tests::{FENCED_SCRIPT, PLAIN_TAP_CODEX, fenced_wrapper, put_fenced};
         use EngineKind::{Claude, Codex, Openclaw};
         use std::os::unix::fs::PermissionsExt;
-        let bin = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let bin = root.path().join("usr/local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let runs = |name: &str| {
+            fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+        };
         let place = |name: &str| {
-            let path = bin.path().join(name);
             fs::write(
-                &path,
+                bin.join(name),
                 format!(
                     "#!/bin/sh\n# lampOS: {name} on the lamp. {LAMP_WRAPPER_MARK}\nexec true\n"
                 ),
             )
             .unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            runs(name);
+        };
+        let fence = |engine: EngineKind| {
+            put_fenced(root.path(), engine, &fenced_wrapper(engine), FENCED_SCRIPT);
+            runs(engine.argument());
         };
         place("openclaw");
         let side = LampSide {
-            bin: bin.path().to_path_buf(),
+            bin: bin.clone(),
             wrapped: true,
             direct: vec![Codex, Claude],
             ..LampSide::with_order(PathBuf::new(), vec![Openclaw])
@@ -9370,7 +9392,7 @@ mod tests {
         };
         // (c) Nothing reported yet: the build's order, as before; a direct
         // engine is not offered.
-        place("codex");
+        fence(Codex);
         assert_eq!(lamp_order(&side), [Openclaw], "before a look");
         assert_eq!(ask("codex").unwrap_err().code, ENGINE_NOT_INSTALLED);
         // (b) Harness reports only OpenClaw; no wrapper for Claude Code:
@@ -9378,22 +9400,28 @@ mod tests {
         *side.reported.lock().unwrap() = Some(vec![Openclaw]);
         assert_eq!(ask("claude").unwrap_err().code, ENGINE_NOT_INSTALLED);
         assert_eq!(read_engine_default(&file), None);
-        // (a) Codex's wrapper is here: offered after Harness's engines,
-        // and the app's switch to it is taken.
+        // (a) Codex's namespaced wrapper is here: offered after Harness's
+        // engines, and the app's switch to it is taken.
         assert_eq!(lamp_order(&side), [Openclaw, Codex]);
         assert!(ask("codex").is_ok());
         assert_eq!(lamp_order(&side), [Codex, Openclaw]);
         assert_eq!(read_engine_default(&file), Some(Codex));
         // The same for Claude Code once its wrapper is here.
-        place("claude");
+        fence(Claude);
         assert!(ask("claude").is_ok());
         assert_eq!(lamp_order(&side), [Claude, Openclaw, Codex]);
         // Reported by Harness too: once, in Harness's place.
         *side.reported.lock().unwrap() = Some(vec![Codex, Openclaw]);
         assert_eq!(lamp_order(&side), [Claude, Codex, Openclaw]);
-        // A plain program by its name, not lamp-update's wrapper: refused.
-        fs::write(bin.path().join("codex"), "#!/bin/sh\nexec true\n").unwrap();
+        // lamp-update's plain tap wrapper (marked, no namespace): never
+        // offered, reported by Harness or not.
+        fs::write(bin.join("codex"), PLAIN_TAP_CODEX).unwrap();
+        assert_eq!(lamp_order(&side), [Claude, Openclaw]);
         *side.reported.lock().unwrap() = Some(vec![Openclaw]);
+        assert_eq!(lamp_order(&side), [Claude, Openclaw]);
+        assert_eq!(ask("codex").unwrap_err().code, ENGINE_NOT_INSTALLED);
+        // A plain program by its name, not lamp-update's wrapper: refused.
+        fs::write(bin.join("codex"), "#!/bin/sh\nexec true\n").unwrap();
         assert_eq!(lamp_order(&side), [Claude, Openclaw]);
         assert_eq!(ask("codex").unwrap_err().code, ENGINE_NOT_INSTALLED);
         // Its direct switch off: Harness's report alone, as before.
@@ -9402,6 +9430,7 @@ mod tests {
             ..side.clone()
         };
         assert_eq!(lamp_order(&off), [Openclaw]);
+        crate::direct::set_test_root(None);
     }
 
     /// #6226: the lamp's own machine is the target `lamp` with OpenClaw

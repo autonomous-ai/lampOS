@@ -11875,6 +11875,49 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         }
     }
 
+    /// #9646, #9647 (P2-3 on #9947): Codex the lamp's default, the one run
+    /// path on, and lamp-tasks taking no make for it (`not_taken`): the make
+    /// is offered, refused, and DeepSeek makes the skill, as on a lamp with
+    /// no agent; the person never hears the agent's failure.
+    #[test]
+    fn a_make_codex_is_not_taken_for_is_deepseeks() {
+        let (root, keeping) = keeping("agent-codex-not-taken");
+        let tasks = crate::make_skill_agent::tests::stub(
+            Some(crate::make_skill_agent::tests::CODEX_NOT_TAKEN),
+            std::sync::Arc::new(|_: &str| Some(good())),
+        );
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        let (url, served) = service(vec![(200, faces())]);
+        let told = made_by(&keeping, url, Some(&agent), NOW);
+        assert_eq!(served.join().unwrap(), 1);
+        assert!(
+            tasks
+                .sent
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line["op"] == "skill_make"),
+            "offered to lamp-tasks"
+        );
+        assert_ne!(
+            told["error"],
+            format!(
+                "the skill couldn't be made: {}",
+                made_skill::AGENT_FAILED_TRY
+            ),
+            "{told}"
+        );
+        assert_eq!(
+            told["error"],
+            format!("the skill couldn't be made: {}", made_skill::NOT_MADE_TRY),
+            "DeepSeek's answer stands, as with no make run: {told}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// #7245: a make lamp-tasks refuses `not_ready` (Harness or the gateway
     /// not ready yet) is told to the person at once in the lamp's short
     /// words, never DeepSeek's answer, and nothing is kept.

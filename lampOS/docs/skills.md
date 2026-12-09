@@ -7681,7 +7681,9 @@ the same code for both writers.
   make went to Hermes only. With it, the make is handed to the lamp's agent whenever lamp-tasks says
   it takes runs, Hermes, OpenClaw, Codex or Claude Code
   (`make_skill_agent::ONE_PATH_ENGINES`; Codex and Claude Code on their
-  direct path, only through lamp-update's namespaced wrapper, docs/tasks.md),
+  direct path, only through lamp-update's namespaced wrapper, docs/tasks.md;
+  one lamp-tasks takes none for there answers `not_taken`, which the voice
+  reads as no make run, so DeepSeek makes the skill as before),
   and its line carries `"one_path":true`. lamp-tasks keeps Hermes's
   namespace runner for Hermes; for OpenClaw it sends the rules as one turn
   through `harness new <engine>` in a fresh make folder (#7133's one run
