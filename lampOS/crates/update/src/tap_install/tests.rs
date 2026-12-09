@@ -463,8 +463,8 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
 /// none or `absent` `not_installed` (`waiting` with a tap pending),
 /// `installing` (`frozen` while the watch holds a freeze), `installed`
 /// with its version, `failed` with a reason the app knows or `failed`; a
-/// record that does not read is `failed`. Off, the agent is left to
-/// Harness's own word, as any engine.
+/// record that does not read is `failed`. Off, the agent is not said from
+/// its record: Harness's `installed` stays, anything else is `off`.
 #[test]
 fn the_record_states_are_said_as_openclaws() {
     let lamp = Lamp::new();
