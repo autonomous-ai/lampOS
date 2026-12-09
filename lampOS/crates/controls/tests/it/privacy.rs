@@ -93,7 +93,7 @@ impl Drop for Root {
 }
 
 #[test]
-fn only_exact_on_selects_the_separate_fixed_wiring() {
+fn only_exact_on_selects_the_factorys_privacy_section() {
     for value in [None, Some("off"), Some("ON"), Some("true"), Some("")] {
         assert!(!privacy::selected(value.map(OsStr::new)));
     }
@@ -101,6 +101,8 @@ fn only_exact_on_selects_the_separate_fixed_wiring() {
     let pins: lamp_controls::pins::PinsConfig =
         serde_json::from_str(include_str!("../../fixtures/privacy-pins.json")).unwrap();
     pins.check(&Config::default()).unwrap();
+    // The factory's section is taken as written (#9865): any chip under
+    // /dev, line, polarity and pull.
     let original = pins.privacy.unwrap();
     for edit in 0..4 {
         let mut pins = original.clone();
@@ -110,8 +112,78 @@ fn only_exact_on_selects_the_separate_fixed_wiring() {
             2 => pins.active_low = false,
             _ => pins.pull = Pull::Down,
         }
-        assert!(pins.check().is_err());
+        pins.check().unwrap();
     }
+    for chip in ["/tmp/gpiochip1", "gpiochip1", "/dev/../tmp/gpiochip1", ""] {
+        let mut pins = original.clone();
+        pins.chip = chip.into();
+        assert!(pins.check().is_err(), "{chip}");
+    }
+}
+
+/// HAT v2's slide (#9865): chip 1 line 9, not active-low, pulled up. HIGH is
+/// muted (slide position 2, or a lost contact pulled up: it fails closed),
+/// LOW is open. v1's active-low slide is as before: LOW is muted.
+#[test]
+fn the_slides_active_level_is_muted_v1_low_and_hat_v2_high() {
+    let v2: lamp_controls::pins::PinsConfig =
+        serde_json::from_str(include_str!("../../fixtures/privacy-pins-hat-v2.json")).unwrap();
+    v2.check(&Config::default()).unwrap();
+    let v2 = v2.privacy.unwrap();
+    assert_eq!(
+        (v2.chip.as_str(), v2.line, v2.active_low, v2.pull),
+        ("/dev/gpiochip1", 9, false, Pull::Up)
+    );
+    assert_eq!(v2.muted_level(), "HIGH");
+    let v1: lamp_controls::pins::PinsConfig =
+        serde_json::from_str(include_str!("../../fixtures/privacy-pins.json")).unwrap();
+    let v1 = v1.privacy.unwrap();
+    assert_eq!(v1.muted_level(), "LOW");
+    for high in [false, true] {
+        assert_eq!(v1.muted(high), !high, "v1, high {high}");
+        assert_eq!(v2.muted(high), high, "v2, high {high}");
+        let (lines, _, _, _) = line(high);
+        let mut reader = LineReader::for_pins(lines, &v2, CLOCK, "privacy-reader");
+        assert_eq!(
+            reader.read(1_000).unwrap().muted,
+            Some(high),
+            "v2 reader, high {high}"
+        );
+        let (lines, _, _, _) = line(high);
+        let mut reader = LineReader::for_pins(lines, &v1, CLOCK, "privacy-reader");
+        assert_eq!(
+            reader.read(1_000).unwrap().muted,
+            Some(!high),
+            "v1 reader, high {high}"
+        );
+    }
+}
+
+/// The reader asks for the line the factory's section names, not a line of
+/// its own.
+#[test]
+fn the_reader_reads_the_sections_own_line() {
+    struct Asked(Rc<Cell<Option<u32>>>);
+    impl Lines for Asked {
+        fn high(&mut self, line: u32) -> io::Result<bool> {
+            self.0.set(Some(line));
+            Ok(true)
+        }
+    }
+    let asked = Rc::new(Cell::new(None));
+    let pins = privacy::Pins {
+        chip: "/dev/gpiochip3".into(),
+        line: 17,
+        active_low: false,
+        pull: Pull::Down,
+    };
+    let mut reader = LineReader::for_pins(Asked(asked.clone()), &pins, CLOCK, "privacy-reader");
+    assert_eq!(reader.read(1_000).unwrap().muted, Some(true));
+    assert_eq!(asked.get(), Some(17));
+    // `new` is v1's slide: line 9, active-low.
+    let mut reader = LineReader::new(Asked(asked.clone()), CLOCK, "privacy-reader");
+    assert_eq!(reader.read(1_000).unwrap().muted, Some(false));
+    assert_eq!(asked.get(), Some(9));
 }
 
 #[test]

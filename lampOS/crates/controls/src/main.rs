@@ -534,8 +534,10 @@ impl PrivacyRoute {
 fn say_privacy(privacy: &PrivacyRoute) {
     match privacy {
         PrivacyRoute::Slide(pins) => eprintln!(
-            "lamp-controls: privacy route on: {} line {}, LOW is muted",
-            pins.chip, pins.line
+            "lamp-controls: privacy route on: {} line {}, {} is muted",
+            pins.chip,
+            pins.line,
+            pins.muted_level()
         ),
         PrivacyRoute::NoSlide => eprintln!(
             "lamp-controls: privacy route on, no slide: the voice grants from its mute alone"

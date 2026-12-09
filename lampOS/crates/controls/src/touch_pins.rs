@@ -6,7 +6,7 @@ use crate::{
     engine::Config,
     input::{InputError, Observation, PinReader},
     mpr121,
-    pins::{Pin, PinsConfig, Pull},
+    pins::{Pin, PinsConfig},
     touch::{GpioSample, TouchConfig},
 };
 use serde::{Deserialize, Serialize};
@@ -148,39 +148,24 @@ impl TouchPinsConfig {
 
     pub fn check(&self, config: &Config) -> Result<TouchConfig, String> {
         config.check().map_err(|e| e.to_string())?;
-        if self.chip != "/dev/gpiochip0" {
-            return Err(
-                "touch hand wiring describes Orange Pi chip 0; privacy has its own chip-1 section"
-                    .into(),
-            );
-        }
+        // The factory's file is the lamp's wiring (#9865): any chip, line
+        // and polarity it writes for the hand inputs and the slide, checked
+        // for soundness only, never against one board's lines.
+        check_chip(&self.chip)?;
         if let Some(privacy) = &self.privacy {
             privacy.check()?;
         }
         if !(2..=50).contains(&self.every_ms) {
             return Err("GPIO acquisition interval must be 2..50 ms".into());
         }
-        if self.buttons.len() > 1 || self.buttons.iter().any(|pin| pin.line != 99) {
-            return Err("only the optional primary button may be in buttons (chip 0 line 99); reset line 100 has its own field".into());
-        }
-        if self
-            .reset
-            .as_ref()
-            .is_some_and(|pin| pin.line != 100 || !pin.active_low || pin.pull != Pull::Up)
-        {
+        if self.buttons.len() > 1 {
             return Err(
-                "the optional reset is active-low chip 0 line 100, pulled up, reset only".into(),
-            );
-        }
-        if self
-            .head_pads
-            .iter()
-            .any(|pin| !HEAD_CANDIDATES.contains(&pin.line))
-        {
-            return Err(
-                "head pads must be explicitly qualified per-unit candidates 37, 96, 97 or 98"
+                "only the optional primary button may be in buttons; the reset has its own field"
                     .into(),
             );
+        }
+        if self.head_pads.len() > lamp_msgs::CONTROL_MAX_HEAD_PADS {
+            return Err("more head pads than the controls take".into());
         }
         let mut names = BTreeSet::new();
         let mut lines = BTreeSet::new();
@@ -193,6 +178,13 @@ impl TouchPinsConfig {
             crate::input::check_name(&pin.name).map_err(|e| e.to_string())?;
             if !names.insert(&pin.name) || !lines.insert(pin.line) {
                 return Err("touch input names and GPIO lines must be unique".into());
+            }
+            if self
+                .privacy
+                .as_ref()
+                .is_some_and(|privacy| privacy.chip == self.chip && privacy.line == pin.line)
+            {
+                return Err("the privacy line cannot also be a hand input".into());
             }
         }
         // The head pads are the pins file's: a lamp's own settings file
@@ -340,7 +332,7 @@ impl TouchPinsConfig {
             return Ok(false);
         }
         config.check().map_err(|error| error.to_string())?;
-        if self.chip != "/dev/gpiochip0"
+        if check_chip(&self.chip).is_err()
             || !(2..=50).contains(&self.every_ms)
             || !config.buttons.is_empty()
             || !config.head_pads.is_empty()
@@ -354,6 +346,15 @@ impl TouchPinsConfig {
             .check()?;
         Ok(true)
     }
+}
+
+/// A GPIO chip as a pins file names it: a character device under `/dev`,
+/// whichever one the factory wrote (#9865).
+pub(crate) fn check_chip(chip: &str) -> Result<(), String> {
+    if !chip.starts_with("/dev/") || chip.len() > 64 || chip.contains("..") {
+        return Err("a chip is a device under /dev".into());
+    }
+    Ok(())
 }
 
 /// The item health shows for the head pads' lines (#1798).
