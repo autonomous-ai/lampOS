@@ -4278,13 +4278,20 @@ with the known face's id the eyes keep beside the known file
   - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`,
     `LAMP_EYES_CAMERA_READ_CPUS`; development only, #9157).** A camera read
     has 10 ms; one past it fails the camera, closed and opened again about
-    5 s later. On lamp-6baf on 9 Dec the failing reads ran 19 to 88 ms in
+    5 s later. On lamp-6baf on 9 Dec the failing reads ran 19 to 156 ms in
     dequeue, copy or queue alike (a failed read says its stage and time):
-    the main thread, at Nice=10, held off its CPU while lamp-voice runs at
-    real-time priority 20. READ_RT (a priority, 1 to 49) has each read at
-    `SCHED_FIFO` and the ordinary policy again as it returns, with the
-    unit's `LimitRTPRIO`; READ_CPUS (`6,7`) keeps the main thread on those
-    CPUs. Host tests: `read_rt::tests`.
+    the main thread, at Nice=10, held off its CPU or waiting in the kernel,
+    while lamp-voice runs at real-time priority 20. READ_RT (a priority, 1
+    to 49) runs each read at `SCHED_FIFO` (`read_rt::ReadRt::around`) and
+    the ordinary policy again as it returns or unwinds; the unit's
+    `LimitRTPRIO` must allow it; a thread that cannot go back aborts. A
+    failed read is some milliseconds raised: the camera crate clears its
+    16 MiB buffer twice before returning the error. 8 minutes of the monitor
+    clip each, the lamp speaking a test line a minute: 2 stalls with neither
+    switch, 0 at READ_RT=21, the voice's playback no worse (gaps 1.5 an
+    answer against 2.0, no underrun or xrun); 19 with READ_CPUS=`6,7`, not
+    recommended: those are the fast cores lamp-name is kept on at Nice=5
+    (`deploy/units/lamp-name.service`). Host tests: `read_rt::tests`.
   - **Each Light-ASD read in the journal (`LAMP_EYES_ASD_LOG=on`;
     development only, #9157).** Each read says its face, the end of its
     second, its mean score and its share over the bar, and the crop thread

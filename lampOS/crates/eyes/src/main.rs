@@ -3168,12 +3168,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .and_then(|_| permit.held());
                 let image_before = camera_image.as_ref().and_then(|_| permit.held());
                 // With LAMP_EYES_CAMERA_READ_RT: raised before the read's
-                // budget begins, back to the ordinary policy as it returns.
-                let raised = read_rt.raise();
-                let read = open.try_frame(&mut frame, budget(READ_BUDGET_US));
-                if raised {
-                    read_rt.lower();
-                }
+                // budget begins, back to the ordinary policy as it returns
+                // or unwinds (read_rt::Raised).
+                let read = read_rt.around(|| open.try_frame(&mut frame, budget(READ_BUDGET_US)));
                 match read {
                     Ok(Some(got)) => {
                         let retained_hold = dequeue_hold
