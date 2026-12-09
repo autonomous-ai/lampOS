@@ -313,6 +313,7 @@ def native_groups(folder, plays, topics=TOPICS):
                     totals[topic][body["request"]] += 1
                 if topic == "voice/turn" and body["verdict"] == "answered":
                     totals["native_answered"][body["request"]] += 1
+                    totals["answer_identities"][(*key, body["request"])] += 1
                 if i < 0 or wall > plays[i]["end"] + 25_000_000:
                     continue
                 groups[i][topic].append((h, body))

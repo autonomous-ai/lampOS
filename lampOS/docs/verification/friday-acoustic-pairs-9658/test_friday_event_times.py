@@ -125,6 +125,45 @@ class Friday(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(self.blocks[:1])
 
+    def test_outside_native_coverage(self):
+        def append(kit, receipt, header=None, repeats=1):
+            bus = kit / "s0/bus/voice_turn.jsonl"
+            last = json.loads(bus.read_text().splitlines()[-1])
+            if header is None:
+                header = last["header"].copy()
+                header["seq"] += 1
+                header["at_unix_ms"] += 600000
+                header["at_us"] += 600000000
+            last["header"] = header
+            last["payload_b64"] = base64.b64encode(
+                b'{"request":999,"verdict":"answered"}'
+            ).decode()
+            with bus.open("a") as f:
+                f.write(json.dumps(last) + "\n")
+            row = dict(boot=header["boot"], verdict_seq=header["seq"],
+                       request=999, reason="outside_play_window")
+            room = kit / "room.json"
+            data = json.loads(room.read_bytes())
+            data["answered"].extend([row] * repeats)
+            room.write_text(json.dumps(data))
+            r = json.loads(receipt.read_bytes())
+            r["room"]["sha256"] = hashlib.sha256(room.read_bytes()).hexdigest()
+            receipt.write_text(json.dumps(r))
+            return header
+
+        header = append(*self.blocks[0])
+        result = run(self.blocks)
+        self.assertEqual(result["all_answered_verdicts"], 75)
+        self.assertEqual(result["attributed_verdicts"], 74)
+        self.assertEqual(result["outside_answered_verdicts"], 1)
+        self.assertEqual(result["unattributed"][0]["request"], 999)
+        self.assertEqual([a["event"]["timed"] for a in result["arms"].values()], [35, 35])
+        append(*self.blocks[1], header=header)
+        self.assertEqual(run(self.blocks)["outside_answered_verdicts"], 1)
+        append(*self.blocks[2], repeats=2)
+        with self.assertRaisesRegex(ValueError, "outside verdict"):
+            run(self.blocks)
+
     def test_inconsistent_native_source(self):
         kit, _ = self.blocks[0]
         f = kit / "s0/bus/voice_turn.jsonl"

@@ -61,7 +61,19 @@ def load_block(kit, receipt_path):
     ]
     if len(set(reported)) != len(reported) or native != set(reported):
         raise ValueError("room and native verdict identities disagree")
-    return plays, execution, groups, totals, room, native
+    all_answers = set(totals["answer_identities"])
+    outside = all_answers - {r[:3] for r in native}
+    reported_outside = []
+    for row in room["answered"]:
+        if row.get("play") is None:
+            if row.get("reason") != "outside_play_window" or row.get("clip") is not None:
+                raise ValueError("invalid outside verdict attribution")
+            reported_outside.append(
+                (row["boot"], number(row["verdict_seq"]), number(row["request"]))
+            )
+    if len(outside) != len(reported_outside) or outside != set(reported_outside):
+        raise ValueError("room and native outside verdict identities disagree")
+    return plays, execution, groups, totals, room, native, outside
 
 
 def run(blocks):
@@ -89,8 +101,12 @@ def run(blocks):
         for r in plan
     }
     attributed = set()
+    requests = {}
     for kit, receipt in blocks:
-        plays, executed, groups, totals, room, native = load_block(kit, receipt)
+        plays, executed, groups, totals, room, native, outside = load_block(kit, receipt)
+        for boot, seq, req in outside | {row[:3] for row in native}:
+            if requests.setdefault((boot, seq), req) != req:
+                raise ValueError("native answer request differs between recordings")
         for boot, seq, req, n, clip in native:
             if (boot, seq) in attributed:
                 raise ValueError("native answer attributed to more than one recording")
@@ -162,7 +178,17 @@ def run(blocks):
             room_crosschecks=sum("room_ms" in r for r in measured),
             reaches_sample_minimum=len(measured) >= 30,
         )
-    return dict(arms=arms, attempts=list(results.values()))
+    unattributed = [
+        dict(boot=boot, verdict_seq=seq, request=requests[boot, seq])
+        for boot, seq in sorted(requests.keys() - attributed)
+    ]
+    return dict(
+        arms=arms, attempts=list(results.values()),
+        all_answered_verdicts=len(requests),
+        attributed_verdicts=len(attributed),
+        outside_answered_verdicts=len(unattributed),
+        unattributed=unattributed,
+    )
 
 
 if __name__ == "__main__":
