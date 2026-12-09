@@ -56,3 +56,42 @@ có kết luận tiếng như vậy xuất hiện ở hai lượt s0 đã đo.
 Máy arm64 chấp nhận nhầm 34/40 biến thể ở khoảng 75–150 ms. Hai lần
 chạy độc lập trên máy x86_64 đều cho 30/40. Nguyên nhân chênh lệch
 chưa xác định. Cả hai máy đều chấm đúng 10/10 bản gốc.
+
+## Independent timestamp check on the same microphone samples
+
+A second local recognizer reduced false early marks but still accepted five.
+The original scorer proposed an onset. An unconstrained Vosk recognizer ran
+twice on the same modified microphone track, starting 300 and 500 ms before the
+answer packet and ending 1.5 s after it. Both decodes had to start with the
+expected word, at confidence ≥0.8, within 45 ms of the original candidate and
+within 40 ms of one another. These tolerances were fixed before testing the
+new noise and buzz tracks. The known fixture mark was used to insert the
+challenge and score its error. The recognizer received only samples.
+
+| Tracks on the author’s arm64 host | Variants | Original accepted | After the second recognizer |
+|---|---:|---:|---:|
+| Intact answer | 10 | 10 at the fixture mark | 10 at the fixture mark |
+| Muted track | 10 | 0 | 0 |
+| 50 ms tone, starting 55 or 100 ms before the word | 20 | 18 early | 3 early |
+| 50 ms seeded noise, starting 55, 85, 115 or 145 ms before the word | 40 | 35 early | 2 early |
+| 50 ms harmonic buzz at the same four spacings | 40 | 34 early | 0 |
+
+All five surviving false marks were 55 ms early. Both recognizers had a real
+answer word immediately after the unrelated sound. Across the 100 edited
+tracks, the original scorer accepted 87 early marks and the new condition
+accepted five. The ten original tracks were reused in each condition.
+The two decodes produced no words in any of the 20 muted contexts. This
+check does not restore acoustic qualification for the s0, c or Friday exports.
+The independent source review also withdrew clearance for the prior
+exporters’ word onset. [Coverage update](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540738222)
+
+Run `python3.12 verify_word_corroboration.py ORIGINAL_SCORER_DIR VOSK_MODEL_DIR`
+from this directory, with the same Whisper environment and model as above and
+Vosk 0.3.44 on the parent interpreter's import path. The small English 0.15
+model archive SHA-256 is `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`.
+The command writes one coded row per play and variant, with numeric word
+agreement, confidence and timing errors. It needs no retained recordings.
+
+Bộ nhận dạng thứ hai giữ đúng 10/10 mẫu gốc và giảm số mốc sớm từ 87 còn 5
+trên 100 biến thể có âm chen vào. Cả năm mốc còn sai đều sớm 55 ms.
+Phương pháp này chưa đủ để xác nhận thời điểm nói từ đầu trên đèn.
