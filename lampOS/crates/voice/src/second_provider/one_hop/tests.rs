@@ -383,6 +383,38 @@ async fn a_round_whose_socket_ends_before_its_answer_is_asked_as_before() {
     assert_eq!(said, [vec![7i16; 10]]);
 }
 
+/// End-only preparation asks round one before the accepted line's speech socket
+/// is claimed. Count which service handles that chat and its first spoken piece.
+#[tokio::test]
+async fn a_prepared_chat_before_claim_uses_the_ordinary_chat_and_voice() {
+    let mut relay = relay("what time is it", vec![]).await;
+    let before = Arc::new(Before::default());
+    let hop = one_hop("prepared", &relay.base, before.clone());
+    let request = 23;
+    let line = hop.listen_in(None).await.unwrap();
+    line.send(&[300; 1600]).unwrap();
+
+    let events = all(hop.chat(vec![Message::user("what time is it")])).await;
+    assert_eq!(
+        events,
+        [ChatEvent::Text("as before".into()), ChatEvent::Done]
+    );
+    assert_eq!(line.finish(request).await.unwrap(), "what time is it");
+
+    hop.open_speech_ahead(request);
+    let audio = all(hop.speak_for("as before".into(), turn(request))).await;
+    assert_eq!(audio, [vec![7i16; 10]]);
+    hop.spoken(request);
+    assert_eq!(before.calls(), ["chat 1", "speak as before", "spoken 23"]);
+    loop {
+        match relay.next().await {
+            Got::Go(_) | Got::ToolResult(_) => panic!("prepared reply used the relay chat"),
+            Got::Cancel => break,
+            _ => {}
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_chat_from_another_task_or_a_turn_with_no_line_goes_as_before() {
     let mut relay = relay("hello", vec![]).await;
