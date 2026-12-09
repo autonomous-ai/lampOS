@@ -6757,7 +6757,7 @@ hỏi khóa bằng giọng nói. Tắt trừ khi `LAMP_SKILL_SECRETS=on`;
 nó, và sản phẩm chỉ đặt nó trong bốn unit đó (#6686, test kiểm kê cài đặt
 `the_product_takes_a_skills_keys_in_the_app`), nên một drop-in đặt nó tắt
 trên cả bốn sẽ tắt nó. Tên khóa của một tệp tải lên chỉ vào `skill.toml`
-khi nó là kỹ năng agent (`LAMP_UPLOAD_TO_AGENT`, vẫn tắt); cho tới lúc đó
+khi nó là kỹ năng agent (`LAMP_UPLOAD_TO_AGENT`, bật trong các unit sản phẩm); ngoài trường hợp đó
 công tắc phục vụ kỹ năng từ Store hay được đẩy lên có `do.task` nêu
 `secrets` của nó. Khi tắt, một tệp nêu tên biến của một khóa hay token
 (cùng `names_in`) bị từ chối ngay lúc tải lên bằng lời rõ ràng, "it needs
