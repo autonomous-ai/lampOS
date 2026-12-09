@@ -140,7 +140,10 @@ One ask per connection:
 
 - The ask: one line,
   `{"op":"faces","width":320,"height":256,"layout":"bgr_planar","bytes":245760}`,
-  then exactly 245,760 bytes: the eyes' `Picture` planes as bytes.
+  then exactly 245,760 bytes: the eyes' `Picture` planes as bytes. With
+  `,asd` in the switch the line also says when the eyes' next look is due,
+  `"next_ms":N` from the ask (#9157), read only with `LAMP_NPU_LOOKS_FIRST`
+  ("Looks first" below); a lamp-npu without it reads past the field.
 - The answer: one line,
   `{"ok":true,"op":"faces","model":"b51681db39c6","ms":{"input","npu"},
   "tensors":[{"dims":[1,C,H,W],"format":"i16","quant":{"dfp":FL}}…12],"bytes":N}`,
@@ -401,28 +404,41 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   - each thread has its own watchdog clock (`Faces::hung`).
 - **Looks first, with `LAMP_NPU_LOOKS_FIRST=on`** (#9157; off by default,
   development only; `looks_first.rs`). The eyes' looks go first on the one
-  NPU, and Light-ASD's encoders run between them:
-  - **an encoder starts only where the next look would wait for it at
-    most 100 ms** (`LooksFirst::hold`): never while a look's op is under
-    way or within 40 ms of its answer (`burst`: its `mesh` and `print`
-    follow), and only if its expected run (the longest of its last 8, 400 ms
-    for the visual one before its first) ends by the next look, as the eyes'
-    cadence says it comes less a frame (`early`, 40 ms), plus the hold. The
-    cadence is the shorter of the last two gaps between `faces` asks (250 ms
-    following a face, 500 ms while one sits still, 600 ms with nobody
-    there; 250 ms before two). Otherwise it waits for that look, woken at
-    each look's answer, and is answered `busy` (never against the eyes'
-    breaker) once the next look would come too late to leave the eyes' 1.2 s
-    room for its run and answer (`asd_wait` less the run and 150 ms,
-    `asd_margin`); with no `faces` ask for a second the eyes are not
-    looking and it runs as it comes;
+  NPU, and Light-ASD's encoders run between them, against when the eyes
+  say their next look is due:
+  - **the eyes say it:** with `,asd` in `LAMP_EYES_NPU`, each `faces` ask's
+    line carries `next_ms`, the next look's due in ms from the ask
+    (`faces::NEXT_MS`, `lamp_eyes::npu::NextLook`), and the eyes never look
+    before it: at their cadence while one face sits still (500 ms), four a
+    second otherwise (250 ms, also while they look slower with nobody
+    there), so a quicker cadence decided after a look (a face that moved, a
+    second face, a full look or remember asked) begins from the look after.
+    Any lamp-npu reads past the field (`check_ask` checks the fields it
+    names); eyes that do not say it get exactly what off gives;
+  - **an encoder starts only where the due look would wait for it at most
+    100 ms** (`LooksFirst::hold`): never while a look's op is under way or
+    within 120 ms of its answer (`burst`: its next op may follow, a `mesh`
+    after the decode and crop, the check's `print` after the CPU's activity
+    print), and only if its expected run ends by the due, less 5 ms
+    (`early`), plus the hold. The expected run is the longest of its runs
+    in the last 30 s (`runs_for`, at most 8), so one slow run ages out;
+    with none, 400 ms for the visual one. Otherwise it waits for that look,
+    woken at each look's answer, and is answered `busy` (never against the
+    eyes' breaker) once the next look would come too late to leave the
+    eyes' 1.2 s room for its run and answer (`asd_wait` less the run and
+    150 ms, `asd_margin`); a second past a due with no look, the eyes have
+    stopped looking and it runs as it comes;
   - **a look that finds an encoder running waits for it** while the run is
     expected to end within 100 ms of the look's arrival, inside the eyes'
-    150 ms for the whole ask; otherwise it is `busy` at once, as off;
-  - so at 4 looks a second a visual run (0.3 to 0.4 s) never fits and
-    waits for a slower cadence, 2 a second (one face sitting still) leaves
-    room for one after each look, and the audio run (a few ms) fits almost
-    anywhere;
+    150 ms for the whole ask, trying the NPU at each wake; otherwise it is
+    `busy` at once, as off;
+  - so while the eyes look four times a second a visual run (0.3 to 0.4 s)
+    never fits; twice a second (one face sitting still) leaves room for one
+    after each look; the audio run (a few ms) fits almost anywhere;
+  - **never with lamp-eyes' `LAMP_EYES_ASD_LOOK_WAITS`** (only on
+    scholes/attention-live-integration): that one holds a due look while
+    Light-ASD asks, up to 400 ms late, while this one holds Light-ASD for
+    the look, so each would wait on the other;
   - each minute the journal says the looks' asks, those held behind an
     encoder (mean and most ms), those told `busy`, the encoder runs, those
     that waited for the looks (mean ms) and those told `busy` for them
@@ -484,7 +500,7 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | lamp-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
-| Light-ASD's visual encoder holding the NPU (about 0.3 s) | a look's ask: `busy` at once, `retry_ms` 50; never queued behind it. With `LAMP_NPU_LOOKS_FIRST=on`: held while the run is expected to end within 100 ms of the look's arrival, `busy` at once otherwise, and the encoder started only where the next look waits for it at most that | CPU for that look; no breaker | nothing, or up to 100 ms with looks first |
+| Light-ASD's visual encoder holding the NPU (about 0.3 s) | a look's ask: `busy` at once, `retry_ms` 50; never queued behind it. With `LAMP_NPU_LOOKS_FIRST=on` and eyes that say their next look's due: held while the run is expected to end within 100 ms of the look's arrival, `busy` at once otherwise, and the encoder started only where the due look waits for it at most that | CPU for that look; no breaker | nothing, or up to 100 ms with looks first |
 | With `LAMP_NPU_LOOKS_FIRST=on`, no gap between the looks before an encoder's answer is due | the encoder's ask: `busy`, `retry_ms` 250 | that second unread by Light-ASD; no breaker | nothing |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |

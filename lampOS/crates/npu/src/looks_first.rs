@@ -9,33 +9,42 @@
 //! (`lamp_eyes::npu::asd::WAIT`). Off, a look that finds an encoder running
 //! is `busy` at once and done on the eyes' CPU, and an encoder runs as soon
 //! as it is asked (10 Dec's monitor stand-in: 0.2 to 0.8 % of looks on the
-//! CPU, against the NPU goal's 0.1 %). On:
+//! CPU, against the NPU goal's 0.1 %).
+//!
+//! With `,asd` in their switch the eyes say, with each `faces` ask, when
+//! their next look is due (`next_ms`, from the ask), and never look before
+//! it (`lamp_eyes::npu::NextLook`). On, lamp-npu runs the encoders against
+//! that due, never a guess:
 //!
 //! - **an encoder starts only where the next look would wait for it at most
-//!   [`LooksFirst::hold`]**: never while a look is under way or within
-//!   [`LooksFirst::burst`] of one's answer (its mesh and print follow), and
-//!   only if its expected run ends by the next look's arrival, as the eyes'
-//!   cadence now says it comes less [`LooksFirst::early`], plus the hold.
-//!   Otherwise it waits for that
-//!   look, woken at each look's answer; and it is `busy` (never against the
-//!   eyes' breaker) once waiting longer would leave too little of the eyes'
-//!   1.2 s for its run and answer;
+//!   [`LooksFirst::hold`]**: never while a look's op is under way or within
+//!   [`LooksFirst::burst`] of one's answer (its next op may follow), and
+//!   only if its expected run ends by the due, less [`LooksFirst::early`],
+//!   plus the hold. Otherwise it waits for that look, woken at each look's
+//!   answer; and it is `busy` (never against the eyes' breaker) once
+//!   waiting longer would leave too little of the eyes' 1.2 s for its run
+//!   and answer. With no look for [`LooksFirst::stopped`] past the due the
+//!   eyes have stopped looking, and it runs as it comes;
 //! - **a look that finds an encoder running waits for it** while the run is
 //!   expected to end within the hold from the look's arrival, so the look's
 //!   whole ask stays inside the eyes' 150 ms; otherwise it is `busy` at
 //!   once, as off.
 //!
-//! An encoder's expected run is the longest of its last [`RUNS_KEPT`], or
-//! [`VISUAL_RUN_GUESS`] for the visual one (a few ms for the audio one)
-//! before its first. The eyes' cadence is the shorter of the last two gaps
-//! between `faces` asks (250 ms following a face, 500 ms while one sits
-//! still, 600 ms with nobody there), [`LooksFirst::cadence`] before two;
-//! with no `faces` ask for [`LooksFirst::stopped`] the eyes are not looking
-//! and an encoder runs as it comes.
+//! Eyes that say no due (a build before it, or without `,asd`) get exactly
+//! what off gives: an encoder runs as it comes and a look behind one is
+//! `busy` at once.
+//!
+//! An encoder's expected run is the longest of its runs in the last
+//! [`LooksFirst::runs_for`] (at most [`RUNS_KEPT`]), so one slow run ages
+//! out; with none, [`VISUAL_RUN_GUESS`] for the visual one and
+//! [`RUN_GUESS`] for the audio one.
 //!
 //! Everything here is arithmetic on instants; `faces` keeps the [`Turns`]
 //! under one lock and waits on its condition variable.
-use std::time::{Duration, Instant};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 /// The switch, in lamp-npu.service's environment: `on` exactly; off
 /// otherwise.
@@ -43,12 +52,14 @@ pub const SWITCH: &str = "LAMP_NPU_LOOKS_FIRST";
 
 /// An encoder's runs kept for its expected length: the longest of them.
 pub const RUNS_KEPT: usize = 8;
-/// The visual encoder's expected run before its first: above its p95 on
+/// The visual encoder's expected run with none kept: above its p95 on
 /// lamp-6baf (354 to 392 ms, 8 and 9 Dec).
 pub const VISUAL_RUN_GUESS: Duration = Duration::from_millis(400);
-/// Any other model's expected run before its first (the audio encoder's
-/// p95 was 6.8 ms).
+/// Any other model's expected run with none kept (the audio encoder's p95
+/// was 6.8 ms).
 pub const RUN_GUESS: Duration = Duration::from_millis(20);
+/// The longest `next_ms` taken; one past it is none.
+pub const MOST_NEXT_MS: u64 = 10_000;
 
 /// Looks first's lines, on with the switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,19 +68,15 @@ pub struct LooksFirst {
     /// eyes give the whole ask 150 ms, and its own run (12 ms at p95 beside
     /// an encoder), its frame and its answer fit in the rest.
     pub hold: Duration,
-    /// After a look's op is answered, how long the same look's `mesh` and
-    /// `print` may still follow it (the eyes decode and crop between them,
-    /// beside Light-ASD's own crops).
+    /// After a look's op is answered, how long the same look's next op may
+    /// still follow it: the eyes decode, crop and run a CPU print between
+    /// them (`mesh` after `faces`, the check's `print` after the activity
+    /// print, lamp-eyes' main.rs).
     pub burst: Duration,
-    /// No `faces` ask for this long: the eyes are not looking (past their
-    /// slowest cadence, 600 ms with nobody there).
+    /// No look for this long past its due: the eyes have stopped looking.
     pub stopped: Duration,
-    /// The eyes' cadence before two `faces` asks are seen: their quickest,
-    /// `LOOK_EVERY`.
-    pub cadence: Duration,
-    /// How much sooner than the cadence says a look may come: a frame at 25
-    /// a second (a look takes the newest frame once it is due, so the gaps
-    /// run up to a frame long and the shortest of two may be).
+    /// How much sooner than its due a look may reach lamp-npu: the eyes
+    /// never ask before it, so only the socket's own time.
     pub early: Duration,
     /// What the eyes give one Light-ASD ask, from its connection to its
     /// answer's last byte.
@@ -77,18 +84,20 @@ pub struct LooksFirst {
     /// What an encoder's ask keeps of that past its expected run: its
     /// answer, and the wait to be read behind a held look.
     pub asd_margin: Duration,
+    /// How long a run counts toward the expected length.
+    pub runs_for: Duration,
 }
 
 impl Default for LooksFirst {
     fn default() -> Self {
         Self {
             hold: Duration::from_millis(100),
-            burst: Duration::from_millis(40),
+            burst: Duration::from_millis(120),
             stopped: Duration::from_secs(1),
-            cadence: Duration::from_millis(250),
-            early: Duration::from_millis(40),
+            early: Duration::from_millis(5),
             asd_wait: Duration::from_millis(1200),
             asd_margin: Duration::from_millis(150),
+            runs_for: Duration::from_secs(30),
         }
     }
 }
@@ -101,7 +110,7 @@ pub fn from_switch(value: Option<&str>) -> Option<LooksFirst> {
 /// What to do now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plan {
-    /// Run now (an encoder), or take the NPU if it is free (a look).
+    /// Run now (an encoder).
     Go,
     /// Wait until then, or until woken by a look's answer or an encoder's
     /// end, and plan again.
@@ -120,41 +129,29 @@ pub struct Turns {
     /// An encoder's run about to start or under way: when, and how long it
     /// is expected to take.
     pub run: Option<(Instant, Duration)>,
-    /// The last `faces` ask's arrival, and the last two gaps before it,
-    /// the newest first.
-    pub faces_at: Option<Instant>,
-    pub gaps: [Option<Duration>; 2],
+    /// When the eyes' next look is due, as their last `faces` ask said;
+    /// `None` when it said none.
+    pub due: Option<Instant>,
 }
 
 impl Turns {
-    /// A look's op arrived at `at`: a `faces` ask (`faces`) also times the
-    /// eyes' cadence; a gap of `stopped` or more is none.
-    pub fn look_arrived(&mut self, at: Instant, faces: bool, stopped: Duration) {
+    /// A look's op arrived at `at`.
+    pub fn look_arrived(&mut self, at: Instant) {
         self.look = Some(at);
-        if faces {
-            let gap = self
-                .faces_at
-                .and_then(|last| at.checked_duration_since(last))
-                .filter(|gap| *gap < stopped);
-            self.gaps = [gap, self.gaps[0]];
-            self.faces_at = Some(at);
-        }
+    }
+
+    /// A `faces` ask that arrived at `at` said the next look is due
+    /// `next_ms` after it, or said nothing.
+    pub fn faces_asked(&mut self, at: Instant, next_ms: Option<u64>) {
+        self.due = next_ms
+            .filter(|ms| *ms <= MOST_NEXT_MS)
+            .map(|ms| at + Duration::from_millis(ms));
     }
 
     /// The look's op was answered (or refused) at `at`.
     pub fn look_done(&mut self, at: Instant) {
         self.look = None;
         self.look_answered = Some(at);
-    }
-
-    /// The eyes' cadence now: the shorter of the last two gaps, or
-    /// `guess` before any.
-    pub fn cadence(&self, guess: Duration) -> Duration {
-        match self.gaps {
-            [Some(newest), Some(before)] => newest.min(before),
-            [Some(gap), None] | [None, Some(gap)] => gap,
-            [None, None] => guess,
-        }
     }
 }
 
@@ -165,6 +162,10 @@ impl LooksFirst {
         if now >= deadline {
             return Plan::Busy;
         }
+        // Eyes that say no due: as off.
+        let Some(due) = turns.due else {
+            return Plan::Go;
+        };
         let wait = |until: Instant| {
             if until > deadline {
                 Plan::Busy
@@ -176,39 +177,35 @@ impl LooksFirst {
         if turns.look.is_some() {
             return wait(now + self.burst);
         }
-        // Its mesh and print may follow.
+        // Its next op may follow.
         if let Some(answered) = turns.look_answered
             && now < answered + self.burst
         {
             return wait(answered + self.burst);
         }
-        let Some(faces_at) = turns.faces_at else {
-            return Plan::Go;
-        };
-        if now >= faces_at + self.stopped {
+        if now >= due + self.stopped {
             return Plan::Go;
         }
-        let next = faces_at + turns.cadence(self.cadence);
-        if now + run + self.early <= next + self.hold {
+        if now + run + self.early <= due + self.hold {
             return Plan::Go;
         }
-        if now < next {
+        if now < due {
             // After the next look.
-            wait(next)
+            wait(due)
         } else {
-            // The next look is late and may come at any moment: wait for
-            // it, or for the eyes to have stopped looking, at most until
-            // the deadline.
-            Plan::Wait((faces_at + self.stopped).min(deadline))
+            // The look is due and may come at any moment: wait for it, or
+            // for the eyes to have stopped looking, at most until the
+            // deadline.
+            Plan::Wait((due + self.stopped).min(deadline))
         }
     }
 
     /// Whether a look that arrived at `arrived` and finds the NPU held may
     /// wait for it at `now`: while the encoder's run is expected to end
-    /// within the hold.
+    /// within the hold, and only from eyes that say their due.
     pub fn plan_look(&self, turns: &Turns, arrived: Instant, now: Instant) -> Plan {
         let until = arrived + self.hold;
-        if now >= until {
+        if turns.due.is_none() || now >= until {
             return Plan::Busy;
         }
         match turns.run {
@@ -226,11 +223,22 @@ impl LooksFirst {
                 .saturating_sub(run)
                 .saturating_sub(self.asd_margin)
     }
-}
 
-/// An encoder's expected run: the longest of `runs`, or `guess` before any.
-pub fn expected_run(runs: &std::collections::VecDeque<Duration>, guess: Duration) -> Duration {
-    runs.iter().copied().max().unwrap_or(guess)
+    /// An encoder's expected run at `now`: the longest of `runs` (each
+    /// when it ended and how long it took) within [`LooksFirst::runs_for`],
+    /// or `guess` with none.
+    pub fn expected_run(
+        &self,
+        runs: &VecDeque<(Instant, Duration)>,
+        now: Instant,
+        guess: Duration,
+    ) -> Duration {
+        runs.iter()
+            .filter(|(at, _)| now.saturating_duration_since(*at) < self.runs_for)
+            .map(|(_, took)| *took)
+            .max()
+            .unwrap_or(guess)
+    }
 }
 
 #[cfg(test)]
@@ -241,13 +249,13 @@ mod tests {
         Duration::from_millis(value)
     }
 
-    /// Looks at `at`, each answered 5 ms after it arrived.
-    fn looked(first: &LooksFirst, at: &[Instant]) -> Turns {
+    /// A look at `at`, answered 5 ms after it, saying its next is due
+    /// `next_ms` after it.
+    fn looked(at: Instant, next_ms: Option<u64>) -> Turns {
         let mut turns = Turns::default();
-        for &look in at {
-            turns.look_arrived(look, true, first.stopped);
-            turns.look_done(look + ms(5));
-        }
+        turns.look_arrived(at);
+        turns.faces_asked(at, next_ms);
+        turns.look_done(at + ms(5));
         turns
     }
 
@@ -267,7 +275,10 @@ mod tests {
     }
 
     #[test]
-    fn with_no_look_seen_or_the_looks_stopped_an_encoder_runs_as_it_comes() {
+    fn eyes_that_say_no_due_get_what_off_gives() {
+        // No look seen, or a look from eyes that say no due: an encoder
+        // runs as it comes, even during a look, and a look behind one is
+        // `busy` at once.
         let first = LooksFirst::default();
         let t0 = Instant::now();
         let far = t0 + ms(10_000);
@@ -275,69 +286,62 @@ mod tests {
             first.plan_run(&Turns::default(), t0, ms(400), far),
             Plan::Go
         );
-        let turns = looked(&first, &[t0]);
+        let mut turns = looked(t0, None);
+        assert_eq!(first.plan_run(&turns, t0 + ms(6), ms(400), far), Plan::Go);
+        turns.look_arrived(t0 + ms(250));
+        turns.faces_asked(t0 + ms(250), None);
+        assert_eq!(first.plan_run(&turns, t0 + ms(251), ms(400), far), Plan::Go);
+        turns.run = Some((t0 + ms(200), ms(60)));
         assert_eq!(
-            first.plan_run(&turns, t0 + ms(1000), ms(400), far),
-            Plan::Go
+            first.plan_look(&turns, t0 + ms(250), t0 + ms(251)),
+            Plan::Busy
         );
-        // Within a second of the last look, at the guessed 250 ms cadence,
-        // a 400 ms run from 45 ms on would hold the next look 195 ms: it
-        // waits for it.
-        assert_eq!(
-            first.plan_run(&turns, t0 + ms(45), ms(400), far),
-            Plan::Wait(t0 + ms(250))
-        );
+        // A due past MOST_NEXT_MS is none.
+        let turns = looked(t0, Some(MOST_NEXT_MS + 1));
+        assert_eq!(turns.due, None);
     }
 
     #[test]
-    fn an_encoder_never_starts_during_a_look_or_before_its_mesh_and_print_can_follow() {
+    fn an_encoder_never_starts_during_a_look_or_before_its_next_op_can_follow() {
         let first = LooksFirst::default();
         let t0 = Instant::now();
         let far = t0 + ms(10_000);
-        let mut turns = looked(&first, &[t0 - ms(500)]);
-        turns.look_arrived(t0, true, first.stopped);
+        let mut turns = Turns::default();
+        turns.look_arrived(t0);
+        turns.faces_asked(t0, Some(500));
         // Under way: a short audio run waits too, woken at its answer.
         assert_eq!(
             first.plan_run(&turns, t0 + ms(2), ms(5), far),
-            Plan::Wait(t0 + ms(42))
+            Plan::Wait(t0 + ms(122))
         );
         turns.look_done(t0 + ms(6));
         assert_eq!(
             first.plan_run(&turns, t0 + ms(10), ms(5), far),
-            Plan::Wait(t0 + ms(46))
+            Plan::Wait(t0 + ms(126))
         );
-        assert_eq!(first.plan_run(&turns, t0 + ms(46), ms(5), far), Plan::Go);
+        assert_eq!(first.plan_run(&turns, t0 + ms(126), ms(5), far), Plan::Go);
     }
 
     #[test]
-    fn a_run_starts_where_the_next_look_waits_at_most_the_hold() {
+    fn a_run_starts_where_the_due_look_waits_at_most_the_hold() {
         let first = LooksFirst::default();
         let t0 = Instant::now();
         let far = t0 + ms(10_000);
-        // Looking every 500 ms (one face sitting still): right after a look
-        // a 400 ms run ends before the next.
-        let turns = looked(&first, &[t0 - ms(1000), t0 - ms(500), t0]);
-        assert_eq!(turns.cadence(first.cadence), ms(500));
-        assert_eq!(first.plan_run(&turns, t0 + ms(45), ms(400), far), Plan::Go);
-        // Up to 100 ms into the next look should it come 40 ms early: 160
-        // ms after this one.
-        assert_eq!(first.plan_run(&turns, t0 + ms(160), ms(400), far), Plan::Go);
+        // Due in 500 ms (one face sitting still): after the look's burst a
+        // 400 ms run ends before it.
+        let turns = looked(t0, Some(500));
+        assert_eq!(first.plan_run(&turns, t0 + ms(125), ms(400), far), Plan::Go);
+        // Up to 100 ms into the due look, less 5 ms: 195 ms after this one.
+        assert_eq!(first.plan_run(&turns, t0 + ms(195), ms(400), far), Plan::Go);
         assert_eq!(
-            first.plan_run(&turns, t0 + ms(161), ms(400), far),
+            first.plan_run(&turns, t0 + ms(196), ms(400), far),
             Plan::Wait(t0 + ms(500))
         );
-        // Looking every 250 ms (following a face): a 400 ms run never fits
-        // and waits each time for the next look.
-        let turns = looked(&first, &[t0 - ms(500), t0 - ms(250), t0]);
+        // Due in 250 ms (following a face): a 400 ms run never fits and
+        // waits for the next look.
+        let turns = looked(t0, Some(250));
         assert_eq!(
-            first.plan_run(&turns, t0 + ms(45), ms(400), far),
-            Plan::Wait(t0 + ms(250))
-        );
-        // A 250 ms run fits right after a look, up to 60 ms after it.
-        assert_eq!(first.plan_run(&turns, t0 + ms(45), ms(250), far), Plan::Go);
-        assert_eq!(first.plan_run(&turns, t0 + ms(60), ms(250), far), Plan::Go);
-        assert_eq!(
-            first.plan_run(&turns, t0 + ms(61), ms(250), far),
+            first.plan_run(&turns, t0 + ms(125), ms(400), far),
             Plan::Wait(t0 + ms(250))
         );
         // The audio encoder's few ms fit almost anywhere.
@@ -345,18 +349,42 @@ mod tests {
     }
 
     #[test]
-    fn a_late_look_is_waited_for_until_the_eyes_have_stopped_looking() {
+    fn the_due_the_eyes_say_counts_not_the_gaps_between_their_looks() {
+        // The P1 on fbf8b240a2: looks 500 ms apart, then the eyes due again
+        // 250 ms on (a face moved, a full look asked). They say so with the
+        // look: no run starts that would hold the next one.
         let first = LooksFirst::default();
         let t0 = Instant::now();
         let far = t0 + ms(10_000);
-        let turns = looked(&first, &[t0 - ms(250), t0]);
+        let mut turns = looked(t0 - ms(500), Some(500));
+        turns.look_arrived(t0);
+        turns.faces_asked(t0, Some(250));
+        turns.look_done(t0 + ms(5));
+        assert_eq!(
+            first.plan_run(&turns, t0 + ms(125), ms(400), far),
+            Plan::Wait(t0 + ms(250))
+        );
+        // And the other way: 250 ms apart, the next due in 500 ms.
+        let mut turns = looked(t0 - ms(250), Some(250));
+        turns.look_arrived(t0);
+        turns.faces_asked(t0, Some(500));
+        turns.look_done(t0 + ms(5));
+        assert_eq!(first.plan_run(&turns, t0 + ms(125), ms(400), far), Plan::Go);
+    }
+
+    #[test]
+    fn a_due_look_not_yet_come_is_waited_for_until_the_eyes_have_stopped_looking() {
+        let first = LooksFirst::default();
+        let t0 = Instant::now();
+        let far = t0 + ms(10_000);
+        let turns = looked(t0, Some(250));
         // 300 ms after a look due at 250: it may come at any moment.
         assert_eq!(
             first.plan_run(&turns, t0 + ms(300), ms(400), far),
-            Plan::Wait(t0 + ms(1000))
+            Plan::Wait(t0 + ms(1250))
         );
-        // Waited for until the run's deadline at most, never refused for
-        // a look that may yet come.
+        // At most until the run's deadline, never refused for a look that
+        // may yet come.
         assert_eq!(
             first.plan_run(&turns, t0 + ms(300), ms(400), t0 + ms(600)),
             Plan::Wait(t0 + ms(600))
@@ -365,34 +393,11 @@ mod tests {
             first.plan_run(&turns, t0 + ms(600), ms(400), t0 + ms(600)),
             Plan::Busy
         );
-    }
-
-    #[test]
-    fn the_cadence_is_the_shorter_of_the_last_two_gaps_and_a_long_pause_is_none() {
-        let first = LooksFirst::default();
-        let t0 = Instant::now();
-        assert_eq!(Turns::default().cadence(ms(250)), ms(250));
-        assert_eq!(looked(&first, &[t0]).cadence(ms(250)), ms(250));
+        // A second past the due: the eyes have stopped looking.
         assert_eq!(
-            looked(&first, &[t0, t0 + ms(600)]).cadence(ms(250)),
-            ms(600)
+            first.plan_run(&turns, t0 + ms(1250), ms(400), far),
+            Plan::Go
         );
-        // From 250 to 500: one more look at 250 before 500 is believed.
-        let turns = looked(&first, &[t0, t0 + ms(250), t0 + ms(750)]);
-        assert_eq!(turns.cadence(ms(250)), ms(250));
-        let turns = looked(&first, &[t0, t0 + ms(250), t0 + ms(750), t0 + ms(1250)]);
-        assert_eq!(turns.cadence(ms(250)), ms(500));
-        // A gap of a second or more (the camera closed): none.
-        let turns = looked(&first, &[t0, t0 + ms(2000)]);
-        assert_eq!(turns.gaps, [None, None]);
-        let turns = looked(&first, &[t0, t0 + ms(2000), t0 + ms(2500)]);
-        assert_eq!(turns.gaps, [Some(ms(500)), None]);
-        assert_eq!(turns.cadence(ms(250)), ms(500));
-        // mesh and print never time the cadence.
-        let mut turns = looked(&first, &[t0]);
-        turns.look_arrived(t0 + ms(10), false, first.stopped);
-        assert_eq!(turns.faces_at, Some(t0));
-        assert_eq!(turns.gaps, [None, None]);
     }
 
     #[test]
@@ -402,20 +407,21 @@ mod tests {
         // 1.2 s for the ask, 0.4 s of run, 0.15 s margin: by 650 ms.
         let deadline = first.run_deadline(t0, ms(400));
         assert_eq!(deadline, t0 + ms(650));
-        let turns = looked(&first, &[t0 - ms(250), t0]);
+        let turns = looked(t0 - ms(5), Some(255));
         assert_eq!(
-            first.plan_run(&turns, t0 + ms(45), ms(400), deadline),
+            first.plan_run(&turns, t0 + ms(120), ms(400), deadline),
             Plan::Wait(t0 + ms(250))
         );
-        // A look under way at 640 ms: waiting for it passes 650 ms.
-        let mut later = looked(&first, &[t0 + ms(385)]);
-        later.look_arrived(t0 + ms(635), true, first.stopped);
+        // A look under way at 625 ms: waiting past its burst passes 650 ms.
+        let mut turns = looked(t0 + ms(375), Some(250));
+        turns.look_arrived(t0 + ms(620));
+        turns.faces_asked(t0 + ms(620), Some(250));
         assert_eq!(
-            first.plan_run(&later, t0 + ms(640), ms(400), deadline),
+            first.plan_run(&turns, t0 + ms(625), ms(400), deadline),
             Plan::Busy
         );
         assert_eq!(
-            first.plan_run(&Turns::default(), deadline, ms(400), deadline),
+            first.plan_run(&looked(t0, Some(250)), deadline, ms(400), deadline),
             Plan::Busy
         );
         // Never past the ask's own wait, however long the run.
@@ -428,6 +434,7 @@ mod tests {
         let t0 = Instant::now();
         let mut turns = Turns {
             run: Some((t0, ms(300))),
+            due: Some(t0 + ms(500)),
             ..Turns::default()
         };
         // Arrived 220 ms into a 300 ms run: it ends 80 ms on.
@@ -454,10 +461,22 @@ mod tests {
     }
 
     #[test]
-    fn the_expected_run_is_the_longest_kept_or_the_guess() {
-        let mut runs = std::collections::VecDeque::new();
-        assert_eq!(expected_run(&runs, VISUAL_RUN_GUESS), ms(400));
-        runs.extend([ms(299), ms(354), ms(301)]);
-        assert_eq!(expected_run(&runs, VISUAL_RUN_GUESS), ms(354));
+    fn the_expected_run_is_the_longest_of_the_last_30_s_or_the_guess() {
+        let first = LooksFirst::default();
+        let t0 = Instant::now();
+        let mut runs = VecDeque::new();
+        assert_eq!(first.expected_run(&runs, t0, VISUAL_RUN_GUESS), ms(400));
+        runs.extend([(t0, ms(299)), (t0, ms(354)), (t0, ms(301))]);
+        assert_eq!(first.expected_run(&runs, t0, VISUAL_RUN_GUESS), ms(354));
+        // One slow run (a first run, the board holding back) ages out.
+        runs.push_back((t0 + ms(1000), ms(560)));
+        assert_eq!(
+            first.expected_run(&runs, t0 + ms(29_000), VISUAL_RUN_GUESS),
+            ms(560)
+        );
+        assert_eq!(
+            first.expected_run(&runs, t0 + ms(31_000), VISUAL_RUN_GUESS),
+            ms(400)
+        );
     }
 }
