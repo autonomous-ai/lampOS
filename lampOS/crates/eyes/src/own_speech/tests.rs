@@ -631,10 +631,7 @@ fn the_tuned_settings_do_what_was_tuned() {
     assert_eq!(spans, vec![(0, 96)]);
 }
 
-/// The voice's marks as the detector's thread takes them: a restarted voice
-/// ends the part going on at its message; marks that stop end it at the
-/// last one once a second has passed with none; and meanwhile it covers no
-/// look past its last mark and the hold (review P3).
+/// A voice part holds a look 0.5 s past its end, and not a microsecond more.
 #[test]
 fn a_voice_part_holds_half_a_second() {
     let mut spans = Spans::default();
@@ -655,6 +652,10 @@ fn the_first_span_starts_no_earlier_than_the_stream() {
     assert_eq!(spans.open_from_us().unwrap(), t0);
 }
 
+/// The voice's marks as the detector's thread takes them: a restarted voice
+/// ends the part going on at its message; marks that stop end it at the
+/// last one once a second has passed with none; and meanwhile it covers no
+/// look past its last mark and the hold (review P3).
 #[test]
 fn the_voices_marks_restart_and_stop() {
     let mut spans = Spans::default();
