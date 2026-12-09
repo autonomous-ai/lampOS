@@ -996,7 +996,7 @@ the one above. Points an integrator should know:
 | `request_accepted_before_its_connection_was_announced_is_lost_exactly_once` | Third point above |
 | `replacements_that_die_on_arrival_end_as_unstable_with_the_first_answer_intact` | Three dials for three allowed recoveries, then `Unstable`; the first answer whole, settled once |
 | `adversarial_recoveries_account_for_every_request_through_both_interfaces` | 60 turns under the production `Require` policy, see below |
-| `prolonged_adversarial_recoveries_account_for_every_request` (ignored) | Four seeds of 400 turns |
+| `prolonged_adversarial_recoveries_account_for_every_request` (ignored in debug builds; release builds and CI's ARM64 archive run it) | Four seeds of 400 turns |
 
 The adversarial conversation uses the same ledger as the earlier one: every
 request's audio carries that request's own sample value, every accepted

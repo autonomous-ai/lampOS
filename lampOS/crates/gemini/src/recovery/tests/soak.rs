@@ -1063,16 +1063,25 @@ async fn adversarial_recoveries_account_for_every_request_through_both_interface
     );
 }
 
+// Paused virtual time, offline: a release build runs it (CI's ARM64 archive,
+// 14.6 s on 9 Dec); in debug, `--ignored`.
 #[tokio::test(start_paused = true)]
-#[ignore = "several hundred turns per seed and interface; run explicitly"]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "several hundred turns per seed and interface; run in release"
+)]
 async fn prolonged_adversarial_recoveries_account_for_every_request() {
     for seed in [2, 3, 5, 8] {
         adversarial_both("prolonged_adversarial_conversation", 400, seed).await;
     }
 }
 
+// As above: 5.3 s on 9 Dec's ARM64 release run.
 #[tokio::test(start_paused = true)]
-#[ignore = "several hundred turns per seed; run explicitly"]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "several hundred turns per seed; run in release"
+)]
 async fn prolonged_conversations_with_injected_failures_keep_every_request_accounted_for() {
     for seed in [2, 3, 5, 8] {
         let tally = converse(400, seed).await;

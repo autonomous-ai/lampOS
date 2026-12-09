@@ -1032,8 +1032,9 @@ fast and is not.
   2,000 ppm, which no crystal has, is not followed.
 - **Four virtual hours** at +98 ppm and at -66 ppm through the real render
   path: 1,440,000 blocks each, no fault, learned rate 98.0004 ppm and
-  -65.9994 ppm (`four_virtual_hours_capture_clocked`, ignored by default;
-  29 s in a release build).
+  -65.9994 ppm (`four_virtual_hours_capture_clocked`, ignored in a debug
+  build only: every release build runs it, CI's ARM64 archive included,
+  24 s there on 9 Dec).
 
 The ring keeps about 45 ms of reference in hand where the fixed margin
 kept 20 ms at the start. The canceller is told, through the same delay
@@ -1491,7 +1492,7 @@ Deterministic, no device, no recording:
 ```sh
 cargo test --locked -p lamp-audio --lib -- drift duplex evidence
 cargo test --locked -p lamp-voice --lib -- reference turn_taking admission options coordinator::tests::duplex
-cargo test --locked --release -p lamp-voice --lib -- four_virtual_hours --ignored
+cargo test --locked --release -p lamp-voice --lib -- four_virtual_hours
 ```
 
 What the production-path tests in `coordinator/tests/duplex.rs` hold,
