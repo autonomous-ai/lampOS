@@ -539,6 +539,30 @@ fallback line (#7814).
   channel and stable releases only, after a verified switch ("The channel
   release stays under GitHub's cap", in the same section).
 
+### Publication queue
+
+The `publish` job uses the shared `lampos-publish-lamp-voice` concurrency
+group with `cancel-in-progress: false` and `queue: max` (#9925). Only one
+publisher runs at a time. Up to 100 publishers can wait without a later
+arrival replacing an already waiting job. The default single pending slot
+previously let the later-arriving older build 18736 cancel the waiting tip
+18737 while 18735 was publishing.
+
+[GitHub processes this queue by arrival at the concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+not commit order. The publisher's existing signed-sequence check still
+refuses an older build that runs after a newer one; it cannot move the
+channel backward. That stale job remains a failure, not a successful publish.
+Signing, release verification and the shared writer remain unchanged.
+
+This is a bounded queue, not a guarantee against every missing release:
+GitHub cancels a new arrival when 100 jobs are already waiting. A tip that
+arrives at that limit, a failed build or a failed publish still needs
+operator investigation. Existing waiting jobs are not evicted on overflow.
+The offline publisher suite models the reported arrival order and all six
+orders of those three builds using the real publisher with simulated GitHub
+and signing commands. It also keeps the queue-capacity boundary explicit.
+It does not measure hosted queue delay or prove a hosted publication.
+
 ### Cadence, storage and retention
 
 Once enabled, each successful eligible `lamp-voice` push attempts a new

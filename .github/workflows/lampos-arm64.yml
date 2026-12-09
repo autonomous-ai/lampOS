@@ -828,6 +828,9 @@ jobs:
     concurrency:
       group: lampos-publish-lamp-voice
       cancel-in-progress: false
+      # Keep up to 100 waiting publishers; a late older build must not replace
+      # the waiting tip (#9925). The publisher still refuses stale sequences.
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with:
