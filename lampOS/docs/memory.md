@@ -2973,9 +2973,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
     yesterday, the day before yesterday (two days back, with or without
-    "the"), a week tomorrow, a week today (8 and 7 days on); "this", "next" or "on" before a weekday; this weekend; next
-    week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
-    clear time position: after sáng/trưa/chiều/tối/đêm, or before a
+    "the"); "a week" or N weeks (one to ten in words, 1 to 60 in
+    digits) followed by "tomorrow", "today", "from tomorrow", "from
+    today" or "on <weekday>", that many weeks after the day named ("a
+    week tomorrow" 8 days on, "a week on Friday" the coming Friday and 7
+    more), left as said after a past word (been, ago, since, last, was:
+    "it's been a week today"); "this", "next" or "on" before a weekday;
+    this weekend; next week. Hôm nay, tối nay, ngày mai; a bare
+    lower-case "mai" only in a clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
     after a name marker (chị, bạn, với, của, cho, ...), since speech-to-text
     writes the name Mai in lower case too; "mai mốt" (some day) and "mai
@@ -3028,9 +3033,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     as 7 to 13, so a kept fact's `on` (`LAMP_MEMORY_EVENTS`) is the day its
     text is dated with and "next Monday" said on a Monday fills one day.
     Off, every consumer is byte for byte as before, but for a keep's "the
-    day before yesterday", "a week tomorrow" and "a week today", dated
-    the same either way (they were dated as yesterday, tomorrow and
-    today).
+    day before yesterday" and its "a week tomorrow" and kin, dated the
+    same either way (they were dated as yesterday, tomorrow, today or
+    "on <weekday>" alone).
   - **Link words:** a recall line's words for linking (`found_words`,
     `LAMP_MEMORY_LINK_USED`) are the stored line's, the dates put in taken
     out (`dates::undated`).
@@ -3043,7 +3048,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `with_the_told_switch_off_a_keep_keeps_the_9377_rules` (off: "next
     Friday" said on a Friday 14 days on, "last Friday" as said, "the day
     before yesterday" two days back, "a week tomorrow" 8 days on),
-    `a_keep_dates_day_before_yesterday_and_a_week_tomorrow_by_either_rules`,
+    `a_keep_dates_day_before_yesterday_and_a_week_tomorrow_by_either_rules`
+    (both rules: a week/two weeks tomorrow, today, from tomorrow, from
+    today, on <weekday>), `a_week_today_after_a_past_word_is_left_as_said`,
     `undated_takes_out_only_the_dates_put_in`;
     `remember::on::tests::next_weekday_said_on_that_weekday_is_one_day_either_way`.
 - **A note for each new session.** Every session is told that it has a
