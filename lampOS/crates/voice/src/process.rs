@@ -3628,6 +3628,8 @@ fn second_route_worker_environment(
         crate::remember::sole_owner::ENVIRONMENT,
         // The told search by the words that name something (#9390 focus).
         crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
+        // And an overall ask ("how has my week been?") as its span's lines.
+        crate::remember::OVERALL_SPAN_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4246,6 +4248,7 @@ mod tests {
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
+            crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5772,6 +5775,7 @@ mod tests {
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
+                    || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6055,6 +6059,7 @@ mod tests {
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
+                    "LAMP_MEMORY_OVERALL_SPAN=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_STEM=on",
