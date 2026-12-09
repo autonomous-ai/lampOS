@@ -2055,7 +2055,11 @@ words).
   finds, and written by the next keep or exchange in its own transaction.
   In a recall fused search
   (`LAMP_MEMORY_RECALL_FUSED`) the meaning list then holds the person's
-  lines as well, filtered by the keyword search's own rules as before. Off:
+  lines as well, filtered by the keyword search's own rules as before. Only
+  there: `{"op":"semantic"}` (`Days::semantic_find`), which the voice's
+  recall asks without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things
+  only, still answers kept things only, so an exchange never takes a kept
+  thing's place; without a fused recall the switch changes no answer. Off:
   exchanges are never indexed, and a vector made while it was on is never
   compared.
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
