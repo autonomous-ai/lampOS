@@ -53,6 +53,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -357,6 +358,55 @@ pub fn ask_line() -> Value {
     json!({"op": "faces", "width": WIDTH, "height": HEIGHT, "layout": "bgr_planar", "bytes": 3 * WIDTH * HEIGHT})
 }
 
+/// The `faces` ask's field saying when the eyes' next look is due, in ms
+/// from the ask (`lamp_npu::faces::NEXT_MS`, read by lamp-npu with
+/// `LAMP_NPU_LOOKS_FIRST`; any other lamp-npu reads past it, as past any
+/// field its ask does not name).
+pub const NEXT_MS: &str = "next_ms";
+
+/// [`ask_line`], saying the next look is due `next_ms` after it, if said.
+pub fn ask_line_next(next_ms: Option<u64>) -> Value {
+    let mut line = ask_line();
+    if let Some(next_ms) = next_ms {
+        line[NEXT_MS] = json!(next_ms);
+    }
+    line
+}
+
+/// With `,asd` in the switch (#9157): when the eyes' next look is due,
+/// said to lamp-npu with each `faces` ask ([`NEXT_MS`]) so that with
+/// `LAMP_NPU_LOOKS_FIRST` it runs Light-ASD's encoders between the looks,
+/// never across one; and kept: the look loop never looks before it
+/// ([`NextLook::reached`]), so a quicker cadence decided after a look (a
+/// face that moved, a second face, a full look or remember asked) begins
+/// from the look after. Shared by the look loop and the `faces` asker.
+#[derive(Clone, Debug, Default)]
+pub struct NextLook(Arc<Mutex<Option<Instant>>>);
+
+impl NextLook {
+    /// A look begins at `looked_at`, the next due `every` on.
+    pub fn looking(&self, looked_at: Instant, every: Duration) {
+        *self.0.lock().expect("next look") = Some(looked_at + every);
+    }
+
+    /// Whether a look may begin at `now`: the due said is reached, or none
+    /// was said.
+    pub fn reached(&self, now: Instant) -> bool {
+        self.0
+            .lock()
+            .expect("next look")
+            .is_none_or(|due| now >= due)
+    }
+
+    /// The due in ms from `now`, for the ask's line; none before the first
+    /// look.
+    pub fn next_ms(&self, now: Instant) -> Option<u64> {
+        self.0.lock().expect("next look").map(|due| {
+            u64::try_from(due.saturating_duration_since(now).as_millis()).unwrap_or(u64::MAX)
+        })
+    }
+}
+
 /// One tensor's numbers from its raw little-endian bytes, through its
 /// quantisation (`q / 2^dfp`, `(q - zero) * scale`, or as they are).
 fn dequantise(described: &Value, raw: &[u8]) -> Result<Vec<f32>, String> {
@@ -562,9 +612,20 @@ fn exchange(
 
 /// Asks the socket at `socket` for one picture's faces, within `wait`.
 pub fn ask(socket: &Path, picture: &Picture, wait: Duration) -> Result<Answer, Failure> {
+    ask_next(socket, picture, wait, None)
+}
+
+/// [`ask`], saying the next look is due `next_ms` after it, if said
+/// ([`NextLook`]).
+pub fn ask_next(
+    socket: &Path,
+    picture: &Picture,
+    wait: Duration,
+    next_ms: Option<u64>,
+) -> Result<Answer, Failure> {
     let began = Instant::now();
     let failed = |why: String| Failure::Failed(why);
-    let (answer, bytes) = exchange(socket, &ask_line(), &frame_bytes(picture), wait)?;
+    let (answer, bytes) = exchange(socket, &ask_line_next(next_ms), &frame_bytes(picture), wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| failed("an answer without tensors".to_owned()))?;
@@ -949,6 +1010,9 @@ pub struct Npu {
     /// With `,mesh` and [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
     /// [`MESH_LEAST_EYES_PX`] are not meshed ([`Npu::skips_mesh`]).
     skips_small: bool,
+    /// With `,asd`: the next look's due, said with each `faces` ask and
+    /// kept by the look loop ([`NextLook`]).
+    pub next_look: Option<NextLook>,
 }
 
 /// What the eyes say once at start of [`MESH_SMALL_SKIP_ENVIRONMENT`], if
@@ -997,14 +1061,28 @@ impl Npu {
             }
         );
         let socket = PathBuf::from(SOCKET);
-        let npu = Self::new(
+        // With `,asd`, each `faces` ask says when the next look is due.
+        let next_look = switch.asd.then(NextLook::default);
+        if next_look.is_some() {
+            eprintln!(
+                "lamp-eyes: {ENVIRONMENT} ,asd: each look says lamp-npu when the next is due ({NEXT_MS}) and none comes before it"
+            );
+        }
+        let mut npu = Self::new(
             switch.mode,
             Box::new({
                 let socket = socket.clone();
-                move |picture| ask(&socket, picture, WAIT)
+                let next_look = next_look.clone();
+                move |picture| {
+                    let next_ms = next_look
+                        .as_ref()
+                        .and_then(|next| next.next_ms(Instant::now()));
+                    ask_next(&socket, picture, WAIT, next_ms)
+                }
             }),
             Instant::now(),
         );
+        npu.next_look = next_look;
         let npu = if switch.mesh {
             if skip_small {
                 eprintln!(
@@ -1052,6 +1130,7 @@ impl Npu {
             mesh_said_at: now,
             print: None,
             skips_small: false,
+            next_look: None,
         }
     }
 
