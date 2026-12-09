@@ -9061,11 +9061,6 @@ fn opened_note(
     } else {
         ""
     };
-    let recall_rule = if hits_told_on() {
-        DAYS_RECALL_TOLD
-    } else {
-        DAYS_RECALL
-    };
     // Their nightly summary (#9395): only theirs has one.
     let about_rule = if theirs.as_ref().is_some_and(|(theirs, _)| has_about(theirs)) {
         ABOUT_RULE
@@ -10844,7 +10839,6 @@ fn hits_meaning_fields(mut line: Value) -> Value {
     }
     line
 }
-
 
 /// [`hits_within`] as [`HITS_WITHIN_MS_ENVIRONMENT`] set to `value`, for the
 /// calling test's thread alone; `None`, as unset.
