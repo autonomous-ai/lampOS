@@ -645,6 +645,8 @@ Environment=LAMP_CONVERSATION_CARRIES_PAST_SILENT=on
 Environment=LAMP_CARRIED_LINES_KEEP_TALK=on
 # LAMP_CONVERSATION_ROOM_LINES_TOLD: its why and rules are its row in docs/switches.md (#4339).
 Environment=LAMP_CONVERSATION_ROOM_LINES_TOLD=on
+# LAMP_CONVERSATION_LAMP_LINES_TOLD: row in docs/switches.md (#9364).
+Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD=on
 # LAMP_SECOND_FACE_NAME: its why and rules are its row in docs/switches.md (#2539, #3371, #4090).
 Environment=LAMP_SECOND_FACE_NAME=on
 # The memory a friend has (#1693): at each conversation's end the second route's model proposes the few things
