@@ -80,8 +80,8 @@ pub struct WorldState {
     pub privacy: SlideState,
     /// The voice's own mute (`voice/mute`), apart from the slide.
     pub muted: bool,
-    /// The lamp's quiet hours (22:00 to 07:00 in its own zone,
-    /// `lamp_local_time::quiet_hours`).
+    /// The lamp's quiet hours (the owner's quiet hours from the app, off by
+    /// default, in its own zone, `lamp_local_time::quiet_hours`).
     pub quiet_hours: bool,
     pub room: Room,
     /// When the snapshot was made, in ms of the lamp's monotonic clock.

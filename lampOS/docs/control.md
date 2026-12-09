@@ -1521,8 +1521,8 @@ on the lamp that run on their own".
 - **A ceiling the skill can't raise:** `skill.toml`'s `[budget]` and
   `[quiet]` are written by the computer, so the lamp holds a pushed skill
   to the live door's rates at most (`say` 6 a minute and 60 an hour) and to
-  lamp-skills' own quiet hours (planned, 22:00 to 07:00 local), whatever the
-  skill declares. lamp-skills holds
+  the lamp's quiet hours (the owner's setting from the app, off by default;
+  planned), whatever the skill declares. lamp-skills holds
   it, for every skill it loaded as pushed (Eighth and Nine, #3504).
 - **The package** is the shape `lamp-skills pack` makes: ustar,
   `lamp-skill.json` first (format, name, version, and each file's path,
