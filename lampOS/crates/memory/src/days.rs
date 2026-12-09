@@ -594,7 +594,7 @@ impl Days {
     /// `search`, each derived item found (an observation: the observe pass's
     /// or a nightly item) has its best source exchange right after it
     /// ([`Self::pull_source_lines`]). Its short restatement ranks above the
-    /// person's own words, which then fall below what the voice tells.
+    /// person's own words, which then often fall past the lookup's top five.
     pub fn enable_source_line_first(&mut self) {
         self.source_line_first = true;
     }
@@ -1633,11 +1633,12 @@ impl Days {
 
     /// [`Self::enable_source_line_first`] over `result`, in rank order: after
     /// each observation, its best source exchange (the most of `query`'s
-    /// content words, then the oldest), only one this search could give
-    /// (`person`'s own exchange, active unless `history`, inside `span` when
-    /// asked, not in `not_ids`, a JSON list). One already above stays there;
-    /// one found below moves up; one not found is read.
-    /// Nothing is pulled once `limit` places are filled up to that item.
+    /// content words, then the earliest said), only one this search could
+    /// give (`person`'s own exchange, active unless `history`, inside `span`
+    /// when asked, not in `not_ids`, a JSON list). One already above stays
+    /// there; one found below moves up; one not found is read. An item at
+    /// the limit's last place pulls nothing, since its line would be cut at
+    /// once; a line over the bytes the entries above it leave is not pulled.
     /// Then `limit` and `room` cut from the tail. Whether the cut left any out.
     #[allow(clippy::too_many_arguments)]
     fn pull_source_lines(
@@ -1657,7 +1658,7 @@ impl Days {
         let started = std::time::Instant::now();
         // Both ends of the link are `person`'s: never another scope's line.
         let mut sources = self.db.prepare_cached(
-            "SELECT p.id,p.heard,p.said FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=?1 AND p.kind='exchange' AND (?3 OR p.active=1) AND (?4 IS NULL OR p.day BETWEEN ?4 AND ?5) AND p.id NOT IN (SELECT value FROM json_each(?6)) ORDER BY p.id",
+            "SELECT p.id,p.heard,p.said FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=?1 AND p.kind='exchange' AND (?3 OR p.active=1) AND (?4 IS NULL OR p.day BETWEEN ?4 AND ?5) AND p.id NOT IN (SELECT value FROM json_each(?6)) ORDER BY p.at_unix_ms,p.id",
         )?;
         let words = search::content_words(query);
         let at: BTreeMap<u64, usize> = result
@@ -1703,16 +1704,27 @@ impl Days {
                 continue;
             }
             let line = match at.get(&source) {
-                Some(&below) => {
-                    moved += 1;
-                    found[below].take()
-                }
-                None => {
-                    read += 1;
-                    self.record(person, source)?
-                }
+                Some(&below) => found[below].take(),
+                None => self.record(person, source)?,
             };
-            pulled.extend(line);
+            let Some(line) = line else {
+                continue;
+            };
+            // A line over the room the entries above it leave is not pulled,
+            // so it never cuts a found entry below that fit.
+            let used: usize = pulled.iter().map(Record::bytes).sum();
+            if used + line.bytes() > room {
+                if let Some(&below) = at.get(&source) {
+                    found[below] = Some(line);
+                }
+                continue;
+            }
+            if at.contains_key(&source) {
+                moved += 1;
+            } else {
+                read += 1;
+            }
+            pulled.push(line);
         }
         // Counts and time only, never a word.
         eprintln!(
@@ -5381,8 +5393,8 @@ mod tests {
     /// off a three-entry search gives the restatement and never the owner's
     /// words; on, the line right after it, the same three places, `more`
     /// said. A ten-entry search: the line moved up once, nothing added.
-    /// Off, and on with no derived item found, and the room's scope on, the
-    /// same answer byte for byte.
+    /// Off, and on with no derived item found, and the room's scope on (its
+    /// own restatement above its own line), the same answer byte for byte.
     #[test]
     fn a_found_derived_item_brings_its_source_line_right_after_it() {
         let (dir, mut store, owner, now) = scratch("source-line-first");
@@ -5409,10 +5421,29 @@ mod tests {
                 )
                 .unwrap();
         }
+        // The room's the same: its line under its restatement and newer lines.
         let everyone = Person::everyone();
-        store
-            .append(&everyone, now - 2 * DAY_MS, said, "Okay.", &[])
+        let room_line = store
+            .append(&everyone, now - 25 * DAY_MS, said, "Okay.", &[])
             .unwrap();
+        let room_noted = derived(
+            &store,
+            &everyone,
+            now - 25 * DAY_MS + 1,
+            "Hates crowded buses on the commute.",
+            &[room_line],
+        );
+        for days in 1..=4 {
+            store
+                .append(
+                    &everyone,
+                    now - days * DAY_MS,
+                    "crowded buses on the commute again",
+                    "Okay.",
+                    &[],
+                )
+                .unwrap();
+        }
         let search = |store: &mut Days, person: &Person, query: &str, limit| {
             let ask = Ask {
                 query: Some(query),
@@ -5431,7 +5462,11 @@ mod tests {
         assert!(off.contains(&noted) && !off.contains(&line), "{off:?}");
         let (wide_off, _, _) = search(&mut store, &owner, query, 10);
         let (_, _, no_derived_off) = search(&mut store, &owner, "walk hour", 10);
-        let (_, _, room_off) = search(&mut store, &everyone, query, 3);
+        let (room_ids, _, room_off) = search(&mut store, &everyone, query, 3);
+        assert!(
+            room_ids.contains(&room_noted) && !room_ids.contains(&room_line),
+            "{room_ids:?}"
+        );
         store.enable_source_line_first();
         let (on, more, _) = search(&mut store, &owner, query, 3);
         let at = on.iter().position(|id| *id == noted).unwrap();
@@ -5458,8 +5493,9 @@ mod tests {
     /// its item and the tail is cut to the limit (`more`); one already above
     /// stays; one below moves up; two items of one source give it once,
     /// after the first; of two sources, the one holding more asked words; an
-    /// item at the last place pulls nothing; a pulled line over the bytes
-    /// ends the answer there, as the search's own byte cut does.
+    /// item at the last place pulls nothing; a line over the bytes the
+    /// entries above it leave is not pulled, so no found entry is cut; on a
+    /// tie in asked words, the line said first.
     #[test]
     fn source_lines_keep_the_order_and_the_caps() {
         let (dir, mut store, owner, now) = scratch("source-line-order");
@@ -5517,7 +5553,38 @@ mod tests {
         let room = bytes(noted) + bytes(x);
         assert_eq!(
             pull(&store, &owner, &[noted, x], 10, room),
-            (vec![noted], true)
+            (vec![noted, x], false)
+        );
+        // A tie in asked words: the one said first, though kept later.
+        let said_later = store
+            .append(
+                &owner,
+                at + 20,
+                "crowded buses on the commute",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let said_first = store
+            .append(
+                &owner,
+                at - 10,
+                "crowded buses on the commute",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        assert!(said_first > said_later);
+        let tie = derived(
+            &store,
+            &owner,
+            at + 21,
+            "Rides buses.",
+            &[said_later, said_first],
+        );
+        assert_eq!(
+            pull(&store, &owner, &[tie], 10, big),
+            (vec![tie, said_first], false)
         );
         drop(store);
         fs::remove_dir_all(dir).unwrap();
@@ -5535,9 +5602,16 @@ mod tests {
         let day = Day::at(at, &LocalTime::Offset(0)).unwrap().to_string();
         let today = Day::at(now, &LocalTime::Offset(0)).unwrap().to_string();
         let guest = Person::new("p-fedcba9876543210").unwrap();
+        // Ids are per person: the owner's own line with the asked words has
+        // the id of the guest's linked line, so a join that let the guest's
+        // id through would pull the owner's line and this test would fail.
+        let decoy = store
+            .append(&owner, at, "my crowded commute decoy", "Okay.", &[])
+            .unwrap();
         let theirs = store
             .append(&guest, at, "my crowded commute", "Okay.", &[])
             .unwrap();
+        assert_eq!(theirs, decoy);
         let across = derived(&store, &owner, at + 1, "Crowded commute.", &[]);
         store
             .db

@@ -196,24 +196,30 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory
 Chỉ `on`; tắt nếu không đặt; bật trong sản phẩm (`lamp-memory.service`);
 lamp-memory tự đọc từ môi trường của nó khi khởi động (cần `--memory-days`,
 journal ghi `source_line_first=on`); giọng nói không truyền gì. Trong một lần
-`search` thuộc phạm vi riêng của một người đã biết (gợi ý của một lượt, lần
-tìm có từ của công cụ recall), ngay sau mỗi mục suy ra được tìm thấy (một
-observation: của lượt quan sát hoặc một mục hằng đêm) là lượt hội thoại nguồn
-tốt nhất của nó: trong các lượt mà liên kết `sources` chỉ tới, lượt chứa nhiều
-từ nội dung của câu hỏi nhất, cũ nhất nếu bằng nhau; chỉ lượt của cùng người,
-còn hiệu lực trừ khi hỏi lịch sử, trong khoảng ngày được hỏi, không thuộc
-`not_ids`. Nguồn đã nằm trên thì giữ nguyên; nguồn thấp hơn được đưa lên; nguồn
-không tìm thấy được đọc; mỗi dòng một lần; mục ở chỗ cuối của giới hạn không
-kéo gì. Sau đó cùng giới hạn (tối đa 50) và số byte cắt từ đuôi, `more` được
-đặt khi có cắt. Nguồn là điều đã giữ hay observation khác (của một chương
-tuần) không cho gì. Không bao giờ phạm vi của phòng; `recall` không tìm
-observation. Journal: `source line first read R moved M in T ms`, chỉ số đếm
-và thời gian. Tắt thì như trước, giống hệt từng byte. Số liệu
-(`score-v2/C-MISSES-1209.md`, R3): trong 12 trên 36 câu hỏi của chủ có dòng
-được tìm thấy ở hạng 6-10 (đêm 8/12, art 1208g), một mục suy ra cùng ngày
-nằm trên dòng đó
-(nhãn từ một bảng id dựng lại, chưa kiểm chứng). Chưa đo trên đèn: còn nợ một
-ROW trên bản art đêm tới có mã này.
+`search` không có khoảng ngày thuộc phạm vi riêng của một người đã biết (hiện
+nay là lần tìm có từ và không có ngày của công cụ recall; gợi ý của một lượt
+khi `LAMP_MEMORY_HITS_TOLD` chạy nó không có khoảng ngày, #9933), ngay sau mỗi
+mục suy ra được tìm thấy (một observation: của lượt quan sát hoặc một mục hằng
+đêm) là lượt hội thoại nguồn tốt nhất của nó: trong các lượt mà liên kết
+`sources` chỉ tới, lượt chứa nhiều từ nội dung của câu hỏi nhất, lượt nói
+trước nếu bằng nhau; chỉ lượt của cùng người, còn hiệu lực trừ khi hỏi lịch
+sử, trong khoảng ngày được hỏi, không thuộc `not_ids`. Nguồn đã nằm trên thì
+giữ nguyên; nguồn thấp hơn được đưa lên; nguồn không tìm thấy được đọc; mỗi
+dòng một lần. Mục ở chỗ cuối của giới hạn không kéo gì, vì dòng của nó sẽ bị
+cắt ngay; một dòng vượt số byte mà các mục phía trên chừa lại thì không được
+kéo. Sau đó cùng giới hạn (tối đa 50) và số byte cắt từ đuôi, `more` được đặt
+khi có cắt. Nguồn là điều đã giữ hay observation khác (của một chương tuần)
+không cho gì. Không bao giờ phạm vi của phòng; `recall` không tìm observation.
+Journal: `source line first read R moved M in T ms`, chỉ số đếm và thời gian.
+Tắt thì như trước, giống hệt từng byte. Số liệu là số đếm theo hạng, thước đo
+top-5 của mục tiêu (`score-v2/c-misses-1209/cm16b.jsonl`, tập B;
+`score-v2/C-MISSES-1209.md` R3): trong 14 trên 36 câu hỏi của chủ có dòng
+được tìm thấy ở hạng 6-10 (đêm 8/12, art 1208g), một mục suy ra cùng ngày với
+dòng đó nằm trên nó; trong 14 câu, 8 đạt, 4 trượt, 2 không có căn cứ, dòng
+vẫn được kể ở 9, nên chỉ 5 câu bị thiếu dòng (nhãn từ một bảng id dựng lại,
+chưa kiểm chứng). Chưa đo trên đèn: còn nợ một ROW trên bản art đêm tới có mã
+này, đọc thời gian của dòng journal so với giới hạn 400 ms của gợi ý
+(`LAMP_MEMORY_HITS_WITHIN_MS=400`, #9933; mặc định 60 ms).
 
 Người dùng nhận thấy: hỏi về điều bạn đã nói, khi đèn tìm thấy ghi chú của nó
 về điều đó, chính lời bạn nói đi kèm.
