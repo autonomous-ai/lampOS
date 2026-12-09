@@ -3453,3 +3453,159 @@ fn a_person_stops_a_running_codex_or_claude_task() {
         stop.store(true, Ordering::Release);
     }
 }
+
+/// Today's plain tap wrapper for Codex (`lamp_update::codex_install::WRAPPER_TEXT`
+/// at #9671's a3d4a70c31): no namespace, so never one that takes runs.
+const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
+# lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
+# the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
+# forwarder, given only the forwarder's local token, in its environment; its config names no key.
+T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
+  exit 1
+}
+export LAMP_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/lampos-codex/home PATH="/var/lib/lampos-openclaw/node/bin:$PATH"
+unset T OPENAI_API_KEY
+exec /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js "$@"
+"#;
+
+/// lamp-update's namespaced wrapper for `engine`, as [`fenced`] reads it.
+fn fenced_wrapper(engine: EngineKind) -> String {
+    let name = engine.argument();
+    format!(
+        "#!/bin/sh\n{}T=$(cat /var/lib/lampos-cloud/hermes-token)\n{FENCED_UNSET}{}",
+        FENCED_MARK.replace("@E@", name),
+        FENCED_EXEC.replace("@E@", name)
+    )
+}
+
+/// A namespace script showing the skill-start folder.
+const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n";
+
+/// Puts `wrapper` and `script` for `engine` under `root`, as on a lamp.
+fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script: &str) {
+    let name = engine.argument();
+    let bin = root.join("usr/local/bin");
+    let lib = root.join("usr/local/lib/lampos");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&lib).unwrap();
+    std::fs::write(bin.join(name), wrapper).unwrap();
+    std::fs::write(lib.join(format!("{name}-ns")), script).unwrap();
+}
+
+/// #9646, #9647: Codex and Claude Code take a skill's run or a make only
+/// with their direct session on AND their program lamp-update's namespaced
+/// one: today's plain tap wrapper, a wrapper with anything after its
+/// `exec`, one lacking a line, another engine's, or a namespace script
+/// that doesn't show the skill-start folder are each refused, so the
+/// switch never puts an agent outside a namespace on a skill's run.
+#[test]
+fn codex_and_claude_take_runs_only_through_the_namespaced_wrapper() {
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let root = tempfile::tempdir().unwrap();
+        set_test_root(Some(root.path().to_path_buf()));
+        let wrapper = fenced_wrapper(engine);
+        // No session: never, whatever the wrapper.
+        put_fenced(root.path(), engine, &wrapper, FENCED_SCRIPT);
+        assert!(!takes_runs(engine, false));
+        let (direct, _stop, _dir) = process_direct(engine, CODEX_STREAM, "");
+        set_test_lamp(Some(direct));
+        assert!(takes_runs(engine, false), "{engine:?}");
+        assert!(takes_runs(engine, true), "{engine:?}");
+        let refused = |wrapper: &str, script: &str| {
+            put_fenced(root.path(), engine, wrapper, script);
+            assert!(
+                !takes_runs(engine, false),
+                "{engine:?}: {wrapper}\n{script}"
+            );
+        };
+        refused(
+            &PLAIN_TAP_CODEX.replace("codex", engine.argument()),
+            FENCED_SCRIPT,
+        );
+        refused(&format!("{wrapper}echo after\n"), FENCED_SCRIPT);
+        refused(&wrapper.replace(FENCED_UNSET, ""), FENCED_SCRIPT);
+        refused(&wrapper.replacen("#!/bin/sh\n", "", 1), FENCED_SCRIPT);
+        let other = match engine {
+            EngineKind::Codex => EngineKind::Claude,
+            _ => EngineKind::Codex,
+        };
+        refused(&fenced_wrapper(other), FENCED_SCRIPT);
+        refused(&wrapper, "#!/bin/sh\nS=/tmp/.lampos-ns\n");
+        // Nothing there at all.
+        std::fs::remove_file(root.path().join("usr/local/bin").join(engine.argument())).unwrap();
+        assert!(!takes_runs(engine, false));
+        // Back in place: taken again.
+        put_fenced(root.path(), engine, &wrapper, FENCED_SCRIPT);
+        assert!(takes_runs(engine, false));
+        set_test_lamp(None);
+        set_test_root(None);
+    }
+    assert!(fenced(
+        EngineKind::Codex,
+        &fenced_wrapper(EngineKind::Codex),
+        FENCED_SCRIPT
+    ));
+    assert!(!fenced(EngineKind::Codex, PLAIN_TAP_CODEX, FENCED_SCRIPT));
+}
+
+/// #9646, #9647: a skill's run on Codex or Claude Code is handed to its CLI
+/// as a skill turn and fails closed as on the gateways: its answer kept
+/// only when the launcher claimed the start and the fence said the script
+/// started, else [`crate::gateway::NEVER_STARTED`]. Their words tell them
+/// to wait for the launcher in the foreground; the launcher the Claude
+/// Code allow-list names is lamp-tasks' own.
+#[test]
+fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
+    assert_eq!(
+        lamp_agent_gateway::claude::LAUNCHER,
+        crate::skill_start::LAUNCHER
+    );
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let stream = match engine {
+            EngineKind::Codex => CODEX_STREAM,
+            _ => CLAUDE_STREAM,
+        };
+        let run = skill_run("run-7", Duration::from_secs(120));
+        let prompt = crate::gateway::prompt(Path::new(crate::skill_start::LAUNCHER), &run);
+        let words = skill_words(engine, &prompt, run.deadline);
+        assert_eq!(words, format!("{prompt}\n{FOREGROUND_WORDS}"));
+        for claimed in [false, true] {
+            let (direct, _stop, _dir) = process_direct(engine, stream, "");
+            let starts = crate::skill_start::Starts::default();
+            let id = format!("run-{claimed}");
+            let run = skill_run(&id, Duration::from_secs(5));
+            let live = starts.open(&id, grant()).unwrap();
+            if claimed {
+                starts.claim(&id).unwrap();
+                starts.started_for_tests(&id);
+            }
+            let began = Instant::now();
+            let ended = skill_turn(
+                &direct,
+                &run,
+                Some(&live),
+                Path::new("/nonexistent"),
+                &words,
+                false,
+                began,
+                began + run.deadline,
+                &|| false,
+            );
+            if claimed {
+                assert_eq!(ended, Ok(0), "{engine:?}");
+                assert!(
+                    run.answer.get().is_some_and(|a| !a.is_empty()),
+                    "{engine:?}"
+                );
+            } else {
+                assert_eq!(
+                    ended,
+                    Err(crate::gateway::NEVER_STARTED.to_owned()),
+                    "{engine:?}"
+                );
+                assert!(run.answer.get().is_none());
+            }
+        }
+    }
+}

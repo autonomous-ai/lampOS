@@ -7308,9 +7308,9 @@ turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
 `codex exec --json --skip-git-repo-check <words>` or `claude -p
 --output-format stream-json --verbose <words>`, started through the program
 lamp-update installed on tap (`/usr/local/bin/codex`, `/usr/local/bin/claude`,
-the agent namespace's wrapper, so the run is in the same namespace and fence as
-the other agents') in the agent's home (`/var/lib/lampos-agents/<engine>`), as
-lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
+#9671's wrapper) in the agent's home, the one the tap install makes
+(`/var/lib/lampos-codex/home`, `/var/lib/lampos-claude/home`; the session is
+not ready without it), as lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
 Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
 a tool item or `tool_use` is a tool's start and end, the agent's message its
 words, `turn.completed` or `result` the end with the last message as the
@@ -7324,8 +7324,33 @@ while the agent's program is not there, and the lamp's default is never an
 engine not installed (`lamp_order`), so the switch changes nothing on a lamp
 without the agent. With the switch on, the agent is one of the lamp's engines
 (the app may make it the default) as soon as lamp-update's wrapper is there,
-whether or not Harness's last look reported it (#9646, #9647). Skill runs and makes never come here (`takes_runs`). The
-model route (part 1) and the install (part 2) are needed for a real run.
+whether or not Harness's last look reported it (#9646, #9647).
+
+A skill's `do.task`, a make (and so a live ask) on Codex or Claude Code, the
+lamp's default, takes the same path as on Hermes's direct session
+(`skill_turn`: the run's skill-start grant, its prompt naming the launcher
+`/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
+launcher claimed the start and the fence said the script started), but only
+while the agent's program is lamp-update's namespaced one
+(`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
+`#!/bin/sh`, then `# lampOS: <engine> in its own namespace for lamp-tasks'
+direct runs (#9646 #9647). Written by lamp-update.`, the line `unset
+LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, and as its last line
+`exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, whose
+script shows the skill-start folder (`Q=/run/lampos-skill-start`). Today's
+plain tap wrapper is none of that, so with it a skill's run or a make on
+Codex or Claude Code is refused as before and nothing is started: the switch
+never puts an agent outside a namespace on a skill's run. Each turn's
+arguments follow its kind: Claude Code's skill run may run the launcher
+alone (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, as
+OpenClaw's exec allow-list), its make edits and runs its shell
+(`--permission-mode acceptEdits --allowedTools Bash`); Codex's skill run and
+make run with its own sandbox off
+(`--dangerously-bypass-approvals-and-sandbox`), the launcher's fence and the
+make's check needing namespaces of their own, held in by the agent's own
+namespace. Both are told to run the launcher in the foreground and wait for
+its end. A spoken task's arguments are as above. The model route (part 1)
+and the install (part 2) are needed for a real run.
 
 #### A person's stop of a running task (`stop`)
 
