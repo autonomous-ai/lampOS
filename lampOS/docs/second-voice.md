@@ -563,7 +563,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   journal: `look round had not begun in … ms`) rather than nothing after
   "Let me look." (the first builder, 2026-10-16 21:25). With
   `LAMP_LOOK_WAITS_LONGER=on` (off unless set), a look's first round whose
-  still is in the chat (a look's turn; a carried still once it lands) and
+  still is in the chat (a look's turn only: a spoken line carrying a
+  still is no look and keeps its own bound; with #9756 a carried line that
+  times out puts its look back, and that look then goes on as its own look
+  turn, which gets this wait) and
   has not begun within those 5 s says "Still looking." (`STILL_LOOKING`,
   in the owner's language, from its clip rendered ahead when there is one)
   once a turn and waits up to 12 s from the same start
