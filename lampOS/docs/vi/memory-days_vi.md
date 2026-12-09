@@ -2443,14 +2443,20 @@ phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`
 token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
 username, code hay "mã"; một cụm card number, account number, sort, security,
 access, door, alarm hay safe code, pin number, pin code, "mật khẩu", "mã pin",
-"số pin", "số tài khoản" hay "số thẻ"; "pin" trong một dòng có chữ số ("pin"
-tiếng Việt là pin điện); bốn từ chỉ số liền nhau, tiếng Anh, hoặc tiếng Việt có
-một trong bốn, sáu, bảy, tám, chín ("ba năm không một lần" là lời thường); hoặc
-một con số, các nhóm chữ số nối bằng một dấu cách, gạch ngang, chấm hay phẩy, có
-từ sáu chữ số, có từ bốn nhóm một hai chữ số ("4 4 1 9"), hay các số như thế
-cộng lại tám chữ số; không bao giờ là số tiền ("1.500.000", "1,200", "12.50"),
-giờ ("10.30") hay ngày ("12-10-2026"), nên "1200", "130 80" hay "4419" đứng
-một mình không phải bí mật, `remember::secret_number`). Với
+"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng tiếng Anh thì luôn
+tính, trong dòng tiếng Việt chỉ khi có chữ số ("pin" là pin điện); bốn từ chỉ
+số liền nhau, tiếng Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín,
+hoặc bất kỳ bốn từ nào khi dòng có pin, thẻ, mã, tài khoản, ngân hàng hay mật
+khẩu ("ba năm không một lần" đứng riêng là lời thường); hoặc một con số
+(`remember::secret_number`): các nhóm chữ số nối bằng một dấu cách, gạch ngang,
+chấm, phẩy, hai chấm hay gạch chéo, có từ sáu chữ số ("12-34-56", "123456"), có
+từ bốn nhóm một hai chữ số ("4 4 1 9"), hay các số như thế cộng lại tám chữ số
+("1200 tháng Năm và 2400 tháng Sáu" vẫn tính, phía an toàn); không bao giờ là
+số tiền ("1.500.000", "1,200", "12.50"), giờ ("08:30"), chỉ số ("130/80") hay
+ngày (ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, nối bằng gạch
+ngang, chấm hay gạch chéo, không bao giờ bằng dấu cách: "12-10-2026"); nên bốn
+hay năm chữ số đứng một mình ("1200", "4419", "12345") hay "44 19" không phải
+bí mật, một giới hạn đã biết). Với
 `LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
 chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
 nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
@@ -2460,14 +2466,18 @@ từ thông dụng ("likes" thành "like", "needs" thành "need", "chó" thành 
 và hai từ có cùng từ đánh dấu thì khớp; mỗi từ còn được giữ như khi viết, chữ
 thường, chỉ khi toàn chữ ASCII trước mọi lần gập (không phải "trường", không
 phải "đan") và không viết hoa (tên người như dịch vụ nghe viết ra: "Rob",
-"Mark", "Hope", "Burns", cùng cách `known_faces` và `attention` đọc), và hai từ
-như thế khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
+"Mark", "Hope", "Burns", như `known_faces` đọc tên; khác `attention` vốn bỏ qua
+từ đầu câu, một từ viết hoa ở đầu câu cũng chỉ khớp với chính nó), và chỉ với
+từ có từ đánh dấu (từ nhỏ hay từ thông dụng không có dạng, chỉ có động từ của
+nó: "the" không phải "thing", "her" không phải "herring"), và hai từ như thế
+khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
 (`remember::inflected`, gốc từ ba chữ cái: số nhiều `s` trừ khi gốc tận cùng
 `s`, -es sau s, x, z, ch, sh, "glass"/"glasses", -ies sau phụ âm và `y`,
 "baby"/"babies"; phụ âm và `y` thì -ing hay -ied, "study"/"studied"; `ie` thì
--ying hay -d, "die"/"dying"; phụ âm và `e` thì bỏ `e` trước -ing hay -ed,
-"ride"/"riding", nhưng không sau nguyên âm hay `y`, nên "seed" không phải dạng
-của "see" và "dye" không phải "dying"; phụ âm, nguyên âm, phụ âm (không phải w,
+-ying hay -d, "die"/"dying"; phụ âm hay `u` rồi `e` thì bỏ `e` trước -ing hay
+-ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe`, `ye` thì -d hay -ing,
+"dye"/"dyed", nên "dye" không phải "dying"; `ee` chỉ -ing, nên "seed" không
+phải dạng của "see"; phụ âm, nguyên âm, phụ âm (không phải w,
 x, y) thì gấp đôi chữ cuối, "run"/"running", và thêm thẳng chỉ khi nhiều hơn
 một âm tiết, "garden"/"gardening", "focus"/"focused", nên "rat" không phải
 "rating", "hat" không phải "hated"; còn lại thêm thẳng -ing hay -ed,
@@ -2482,7 +2492,8 @@ không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), 
 một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
 "even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
 "long"/"longing", "kid"/"kidding", "bar"/"barring" vẫn khớp, và dạng bất quy
-tắc ("buy"/"bought") không bao giờ khớp. Bên nào khớp thì kể bên đó ("you said"
+tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
+("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
 cho câu của đèn). Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
