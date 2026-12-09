@@ -1902,8 +1902,9 @@ span (#9933). A spanned word search finds no observation, so it pulls
 nothing. A derived item is an observation: the observe pass's, or a nightly
 item (its nightly kind is its category). Its best source is, of the exchanges
 its `sources` links name, the one holding the most of the question's distinct
-content words (`search::content_words`), the one said first on a tie. Only a
-line the same search could give is pulled: an exchange of the same person
+content words (`search::content_words`), the one said first on a tie; it need
+not hold any of them. Only a line the search's filters allow is pulled: an
+exchange of the same person
 (both ends of the link in their scope; a link into another scope is never
 followed), active unless history is asked, inside the asked day span, and not
 one of `not_ids` (the conversation going on). A source that is a kept thing

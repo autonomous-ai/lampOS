@@ -202,7 +202,8 @@ khi `LAMP_MEMORY_HITS_TOLD` chạy nó không có khoảng ngày, #9933), ngay s
 mục suy ra được tìm thấy (một observation: của lượt quan sát hoặc một mục hằng
 đêm) là lượt hội thoại nguồn tốt nhất của nó: trong các lượt mà liên kết
 `sources` chỉ tới, lượt chứa nhiều từ nội dung của câu hỏi nhất, lượt nói
-trước nếu bằng nhau; chỉ lượt của cùng người, còn hiệu lực trừ khi hỏi lịch
+trước nếu bằng nhau (không cần chứa từ nào được hỏi); chỉ những gì bộ lọc
+của lần tìm cho phép: lượt của cùng người, còn hiệu lực trừ khi hỏi lịch
 sử, trong khoảng ngày được hỏi, không thuộc `not_ids`. Nguồn đã nằm trên thì
 giữ nguyên; nguồn thấp hơn được đưa lên; nguồn không tìm thấy được đọc; mỗi
 dòng một lần. Mục ở chỗ cuối của giới hạn không kéo gì, vì dòng của nó sẽ bị

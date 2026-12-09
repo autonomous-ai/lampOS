@@ -393,7 +393,8 @@ không kéo gì. Mục suy ra là một observation: của lượt quan sát, ho
 hằng đêm (loại hằng đêm là category của nó). Nguồn tốt nhất là, trong các
 lượt hội thoại mà liên kết `sources` của mục chỉ tới, lượt chứa nhiều nhất
 các từ nội dung khác nhau của câu hỏi (`search::content_words`), lượt nói
-trước nếu bằng nhau. Chỉ kéo một dòng mà chính lần tìm đó có thể trả: lượt
+trước nếu bằng nhau. Dòng đó không cần chứa từ nào được hỏi. Chỉ kéo một dòng mà bộ lọc của lần
+tìm cho phép: lượt
 hội thoại của cùng người (cả hai đầu liên kết trong phạm vi của họ; liên kết
 sang phạm vi khác không bao giờ được đi theo), còn hiệu lực trừ khi hỏi lịch
 sử, trong khoảng ngày được hỏi, và không thuộc `not_ids` (cuộc trò chuyện

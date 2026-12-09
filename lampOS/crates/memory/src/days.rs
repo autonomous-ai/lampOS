@@ -1633,9 +1633,10 @@ impl Days {
 
     /// [`Self::enable_source_line_first`] over `result`, in rank order: after
     /// each observation, its best source exchange (the most of `query`'s
-    /// content words, then the earliest said), only one this search could
-    /// give (`person`'s own exchange, active unless `history`, inside `span`
-    /// when asked, not in `not_ids`, a JSON list). One already above stays
+    /// content words, then the earliest said; it need not hold any of them),
+    /// only one the search's filters allow (`person`'s own exchange, active
+    /// unless `history`, inside `span` when asked, not in `not_ids`, a JSON
+    /// list), and only after an observation. One already above stays
     /// there; one found below moves up; one not found is read. An item at
     /// the limit's last place pulls nothing, since its line would be cut at
     /// once; a line over the bytes the entries above it leave is not pulled.
@@ -5333,6 +5334,15 @@ mod tests {
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
     }
 
+    /// The product unit sets the switch lamp-memory reads, by its constant:
+    /// a typo on either side leaves the product off.
+    #[test]
+    fn the_product_unit_sets_the_source_line_first_switch_read() {
+        let unit = include_str!("../../../deploy/product/lamp-memory.service");
+        let line = format!("Environment={SOURCE_LINE_FIRST_SWITCH}=on");
+        assert_eq!(unit.lines().filter(|set| *set == line).count(), 1);
+    }
+
     /// A derived item of `person`'s (an observation, as the observe pass or
     /// the nightly pass keeps one) made from `sources`, its id.
     fn derived(store: &Days, person: &Person, at: u64, text: &str, sources: &[u64]) -> u64 {
@@ -5495,7 +5505,10 @@ mod tests {
     /// after the first; of two sources, the one holding more asked words; an
     /// item at the last place pulls nothing; a line over the bytes the
     /// entries above it leave is not pulled, so no found entry is cut; on a
-    /// tie in asked words, the line said first.
+    /// tie in asked words, the line said first; a line that fits exactly
+    /// cuts the found tail by bytes (`more`); a found line too big to move
+    /// up stays and is cut at its place (`more`); a sole source holding none
+    /// of the asked words is still pulled.
     #[test]
     fn source_lines_keep_the_order_and_the_caps() {
         let (dir, mut store, owner, now) = scratch("source-line-order");
@@ -5555,6 +5568,22 @@ mod tests {
             pull(&store, &owner, &[noted, x], 10, room),
             (vec![noted, x], false)
         );
+        // A line that fits exactly, then the found tail cut by bytes.
+        assert_eq!(
+            pull(&store, &owner, &[noted, x], 10, bytes(noted) + bytes(line)),
+            (vec![noted, line], true)
+        );
+        // A found line too big to move up stays at its place, and is cut there.
+        assert_eq!(
+            pull(&store, &owner, &[noted, line], 10, bytes(noted)),
+            (vec![noted], true)
+        );
+        // A sole source holding none of the asked words is still pulled.
+        let walked = derived(&store, &owner, at + 7, "Walks.", &[other]);
+        assert_eq!(
+            pull(&store, &owner, &[walked], 10, big),
+            (vec![walked, other], false)
+        );
         // A tie in asked words: the one said first, though kept later.
         let said_later = store
             .append(
@@ -5590,13 +5619,15 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A pulled line is only one the same search could give: never another
-    /// person's line (a hand-made link across scopes), a kept thing, a
-    /// derived item (a chapter's source), a line no longer active unless
-    /// history is asked, one of the conversation going on, or one outside an
-    /// asked span; an item with no source pulls nothing.
+    /// A pulled line is only one the search's filters allow, after a derived
+    /// item only: never another person's line (a hand-made link across
+    /// scopes, at either end), a kept thing, a derived item (a chapter's
+    /// source), a line no longer active unless history is asked, one of the
+    /// conversation going on, or one outside an asked span; an item with no
+    /// source pulls nothing, and a found kept thing or exchange with a
+    /// source pulls nothing either.
     #[test]
-    fn a_source_line_is_only_one_the_search_could_give() {
+    fn a_source_line_is_only_one_the_search_filters_allow() {
         let (dir, mut store, owner, now) = scratch("source-line-scope");
         let at = now - 3 * DAY_MS;
         let day = Day::at(at, &LocalTime::Offset(0)).unwrap().to_string();
@@ -5630,8 +5661,36 @@ mod tests {
         let noted = derived(&store, &owner, at + 5, "Hates the commute.", &[line]);
         let chapter = derived(&store, &owner, at + 6, "A week of commutes.", &[noted]);
         let lone = derived(&store, &owner, at + 7, "Commutes by bus.", &[]);
+        let follow_up = store
+            .append(&owner, at + 8, "the commute again", "Okay.", &[line])
+            .unwrap();
+        // A guest's derived item with `lone`'s id, linked to the owner's
+        // line: a join that let the child's person through would pull it.
+        let mut last = theirs;
+        while last + 1 < lone {
+            last = store
+                .append(&guest, at, "guest filler", "Okay.", &[])
+                .unwrap();
+        }
+        let ghost = derived(&store, &guest, at + 9, "Crowded commute.", &[]);
+        assert_eq!(ghost, lone);
+        store
+            .db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?3 AND p.id=?4",
+                params![guest.as_str(), ghost, owner.as_str(), line],
+            )
+            .unwrap();
         for item in [across, from_kept, chapter, lone] {
             assert_eq!(pull(&store, &owner, &[item], 10, 4096), (vec![item], false));
+        }
+        // A found kept thing or exchange with a source, beside an observation
+        // so the pull runs: only a derived item pulls.
+        for item in [kept, follow_up] {
+            assert_eq!(
+                pull(&store, &owner, &[item, lone], 10, 4096),
+                (vec![item, lone], false)
+            );
         }
         let with = |history: bool, span: (Option<&str>, Option<&str>), not_ids: &str| {
             let mut result = vec![store.record(&owner, noted).unwrap().unwrap()];
