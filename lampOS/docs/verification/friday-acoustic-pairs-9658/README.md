@@ -115,6 +115,8 @@ The run stops before any change if the drop-in is already present. It stops afte
 
 The holder's config names the Mac-side commands: `record_start`, `record_stop`, `record_stopped` (which must print `stopped`) and `play`. They take `{attempt}`, `{segment}`, `{wav}` and `{level}`. The inputs file maps each clip to its verified WAV, SHA-256 and recorded level.
 
+**The voice binary.** All three arms run one build: `b727b0c957` (lamp-voice `1b615a6ae6` plus the HTTP-tail drain), from artifact 16265706176. Its lamp-voice SHA-256 is `07b968df9d7c1c04493162f39b1eb98b673967a081a44847e96ee9544caa6f87`, with Reviewer 1's READ-OK at [#9658 c7547014591](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7547014591). Pass exactly that hash as `VOICE_SHA256`. Every settings read checks the running binary against it. In the pause arm, a drain still in flight can delay the next chat request on that client by up to 40 ms; the `chat HTTP tail:` journal lines show whether that happened.
+
 ```sh
 python3.12 -I friday_run.py friday-three-order.json INPUTS.json CONFIG.json VOICE_SHA256 OUT_DIR
 python3.12 -I test_friday_run.py   # host dry runs against fake_lamp.py
