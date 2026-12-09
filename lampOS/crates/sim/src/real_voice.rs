@@ -469,6 +469,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
     ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("LAMP_MEMORY_TIERS", "shadow"),
+    ("LAMP_MEMORY_SEMANTIC", "on"),
     ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
 ];

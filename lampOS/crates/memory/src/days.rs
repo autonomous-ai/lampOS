@@ -252,6 +252,35 @@ pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 /// raise it if a store's word searches fill it.
 const RANK_POOL: usize = 200;
 
+/// The switch lamp-memory reads from its own environment: with
+/// [`RANK_MATCH_FIRST_SWITCH`], a fused search keeps a share of its answer
+/// for the lines meaning search found best ([`meaning_in`]).
+pub const FUSED_INTERLEAVE_SWITCH: &str = "LAMP_MEMORY_FUSED_INTERLEAVE";
+
+/// `ranked` (a fused search's pool, by match count) with the last 3 of each
+/// 10 of `limit` given to the best of `meant` (closest first) not already
+/// ahead of them, in `meant`'s order; the rest after, in `ranked`'s order.
+/// A line only meaning found counts no match, so by match count alone it
+/// goes behind every line sharing a word: ten of those filled the answer.
+/// ponytail: a fixed share, no score floor; on the RETRBENCH-1208 corpora
+/// (corpus4 and corpus5) 19 refs came into the top 10 and 5 went out, the
+/// top 5 as before but one gained. A floor if far-off lines take the share.
+fn meaning_in(mut ranked: Vec<Record>, meant: &[u64], limit: usize) -> Vec<Record> {
+    let reserve = (limit * 3).div_ceil(10).min(limit);
+    let head = (limit - reserve).min(ranked.len());
+    let mut rest = ranked.split_off(head);
+    for id in meant {
+        if ranked.len() == head + reserve {
+            break;
+        }
+        if let Some(at) = rest.iter().position(|record| record.id == *id) {
+            ranked.push(rest.remove(at));
+        }
+    }
+    ranked.extend(rest);
+    ranked
+}
+
 /// `pool` (in the index's order: score, then newest) ordered by how many of
 /// `query`'s distinct content words ([`search::content_words`]) each holds,
 /// most first; ties keep the index's order, and among an equal count one
@@ -313,6 +342,9 @@ pub struct Days {
     rank_match_first: bool,
     /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
+    /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
+    /// [`Self::enable_fused_interleave`].
+    fused_interleave: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -444,6 +476,7 @@ impl Days {
             unsent_asked: false,
             unsent: None,
             rank_match_first: false,
+            fused_interleave: false,
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
@@ -600,6 +633,13 @@ impl Days {
     /// the names and places it names together ([`search::fused`], #9681).
     pub fn enable_recall_fused(&mut self) {
         self.recall_fused = true;
+    }
+
+    /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
+    /// match count keeps the last 30% of places (rounded up) for its meaning hits
+    /// ([`meaning_in`]).
+    pub fn enable_fused_interleave(&mut self) {
+        self.fused_interleave = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1243,8 +1283,10 @@ impl Days {
         if self.taste_rules && text.is_empty() {
             crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
         }
-        // A known person's kept thing, findable by meaning (#9388).
-        crate::semantic::index(&mut self.semantic, &tx, person, id, text);
+        // A known person's kept thing, findable by meaning (#9388); an
+        // exchange's own words too, when the backend takes exchanges.
+        let meaning = if text.is_empty() { heard } else { text };
+        crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
         tx.commit()?;
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
@@ -1403,7 +1445,7 @@ impl Days {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
             let query = ask.query.unwrap_or_default();
-            self.semantic_find(person, query, crate::semantic::MOST_FOUND)
+            self.semantic_find_in(person, query, crate::semantic::MOST_FOUND, true)
                 .map(|found| {
                     found
                         .into_iter()
@@ -1681,8 +1723,29 @@ impl Days {
                 .collect();
             let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             ids = search::fused(&[&ids, &meant, &named]);
-            // Fusion's order replaces the keyword one.
-            ranked = None;
+            // Fusion's order replaces the keyword one; with
+            // [`FUSED_INTERLEAVE_SWITCH`] and #9762 the fused list is ranked
+            // by match count and its meaning hits keep the last 30% of places.
+            ranked = if self.fused_interleave && by_match {
+                let pool = ids
+                    .iter()
+                    .map(|&id| {
+                        let record = self
+                            .record(person, id)?
+                            .ok_or_else(|| bad("a search record is missing"))?;
+                        let day: String = self.db.query_row(
+                            "SELECT day FROM entries WHERE person=?1 AND id=?2",
+                            params![person.as_str(), id],
+                            |r| r.get(0),
+                        )?;
+                        Ok((record, day))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let ranked = rank_match_first(query.unwrap_or_default(), pool);
+                Some(meaning_in(ranked, &meant, limit))
+            } else {
+                None
+            };
         }
         if fused.is_some() {
             ids.truncate(limit + 1);
