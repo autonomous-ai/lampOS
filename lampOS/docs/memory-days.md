@@ -1898,7 +1898,7 @@ records, so "what is my drink order" no longer finds an exchange that
 shares only "my" with it.
 
 With `LAMP_MEMORY_RANK_MATCH_FIRST=on` in lamp-memory's environment (#9762,
-off unless set), a search or recall with words reads up to 200 of the
+off unless set; the product unit sets it, the Lead's call of 9 Dec), a search or recall with words reads up to 200 of the
 index's matches (`days::RANK_POOL`) and orders them by how many of the
 question's distinct content words each entry holds (`search::content_words`),
 most first. Entries with an equal count keep the index's order (score, then
@@ -1912,6 +1912,30 @@ words. Off, the same query, limit and order as before, byte for byte. Vietnamese
 questions: `content_words` drops words under 3 characters, so most Vietnamese
 words count 0 and the order falls back to the old score then newest; a
 Vietnamese-aware word count is a follow-up before switch-on.
+
+With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set, on in the
+product's lamp-memory unit; read at start, `fused_interleave=on` in the journal), a known person's fused search
+(`LAMP_MEMORY_RECALL_FUSED`, with meaning search on) whose fused list holds a
+line only meaning search found (not in the keyword list) is ranked by match
+count over the whole fused list, and its 2 best such lines (by fused rank) are
+moved up to the 2nd and 4th places, never down (`days::meaning_in`): the 1st
+is the line holding most of the asked words (with none, fusion's order) and
+the rest keep the match-count order. The product's units set
+`LAMP_MEMORY_RECALL_FUSED` and `LAMP_MEMORY_RANK_MATCH_FIRST` (#9771), so this
+is live with this switch's unit line. A line only meaning
+search found holds none of the question's words, so by match count alone it
+went behind every line sharing one, and ten of those filled the answer
+(BOUNDS-AUDIT-1208 item 3); the switch's first rule, the last 3 of each 10
+places, brought such lines into the top 10 but never into the 5 told
+(C-MISSES-1209 R2, 9 Dec). Only a `search` that asks
+`"fused":true` is fused: the voice's recall with words (#9771), and a turn's
+hits only with `LAMP_MEMORY_HITS_MEANING` (bounded, `meaning_within_ms`),
+which this switch never re-ranks (the re-rank reads each fused line again,
+outside that bound). A fused list with no line only meaning found (meaning
+search off, failing, finding none above 0, or only lines the keyword search
+found too) keeps fusion's order, a fusion on a name alone included
+(`a_names_only_fusion_keeps_its_order_with_the_interleave_on`). The switch
+off gives the same order as before, byte for byte.
 
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
 `source_ids` and `invalidated`. Its note is a JSON string with `scope`,
@@ -1959,13 +1983,15 @@ for model input can therefore be skipped successfully. This receipt means
 no work was submitted; it is not a retained completion receipt. Normal
 absent/false preparation remains unchanged.
 
-## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, off)
+## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 
 Chunk 1 of #9388: a known person's kept things found by meaning, not only by
 their words ("which dessert do I like?" finds "I love apple crumble"); chunk
 2: the voice's `recall` asks it (below). Off unless lamp-memory's
-environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; in no
-product unit.
+environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; on in the
+product's lamp-memory and lamp-voice units, with the model's path and
+SHA-256s in lamp-memory's (a lamp without the model says so and searches by
+words).
 
 - **The seam.** `crates/memory/src/semantic.rs`: one trait, `Semantic`
   (`index`, `forget`, `find`), taking a person, ids and words, never vectors.
@@ -2042,8 +2068,68 @@ product unit.
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
-- **Still to come.** The model packaged onto the lamp with its SHA-256s in
-  the unit, and the cloud backend. Done when, per #9388: a corpus row with
+- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771; on in the
+  product's lamp-voice unit, #9388).** With
+  it in the voice's environment, a known person's own `search` of a turn's
+  hits also sends `"fused":true` and `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250). With
+  `LAMP_MEMORY_RECALL_FUSED` on here too, the search ranks keyword, meaning
+  and names together (memory.md, "Recall fused"), but waits on the
+  question's embedding at most N ms (`Semantic::find_within`; the local
+  backend embeds it on its own thread). Later, the keyword hits alone, as
+  without `fused`, and the journal says `lamp-memory: hits meaning cut at N
+  ms, keywords told`. A cut embedding runs on to its end holding the model;
+  the next find waits for it. One such embedding at a time: while a cut one
+  still runs, the next bounded search starts none and answers its keyword
+  hits at once, journalling `lamp-memory: hits meaning embed busy, none
+  started` before the cut line. Without `meaning_within_ms` (a recall), the
+  meaning search is waited on whole, as before.
+- **Lines only meaning found, marked (`meant`, the voice's
+  `LAMP_MEMORY_TOLD_MEANING`, #9388).** A fused `search` that also asks
+  `"meant":true` gives each entry its fused list holds by meaning and not by
+  its keyword hits `"meant":true` (`Days::search_wider_more`'s third value,
+  in the fused list's order). Unfused (the room's, or without `fused`) none
+  is marked; without `meant`, the answer as before, byte for byte. A memory
+  older than this refuses `meant` (`bad_request`, `deny_unknown_fields`); the
+  voice then sends the search once more without it. The voice tells up to 2
+  such lines in free told places (memory.md, "Recall fused").
+- **A panic's line.** Memory's panic hook journals only `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
+  carry a person's words (an embed's tokenizer or model included).
+- **On a lamp.** sentence-transformers' all-MiniLM-L6-v2 at revision
+  1110a243: its fp32 `model.onnx` (`6fd5d72f…`, 90,405,214 bytes; the
+  qint8 arm64 export does not load in tract) and `tokenizer.json`
+  (`be50c362…`, 466,247 bytes), Apache-2.0, from the `models-2026-12-08`
+  release. `deploy/product/models.json` places both in
+  `/opt/lampOS/memory/models/semantic` ([install.md](install.md)), and the
+  product's `lamp-memory.service` names that folder and both SHA-256s, and
+  sets the switch on (#9920): a lamp that has not fetched them yet says so
+  and searches by words. Every lamp fetches the 90 MB once and keeps it.
+- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, on in the product).** With
+  `on` (only `on`; anything else but empty or `off` is said and meaning
+  search stays off), and `LAMP_MEMORY_SEMANTIC=on` with the local backend, a
+  known person's exchanges are indexed and found too, by their `heard` (the
+  person's own words, never the lamp's `said`; an empty `heard` is never
+  indexed): "what do I eat for breakfast" finds "I have porridge every
+  morning at seven", which no kept thing holds (RETRBENCH-1208: the corpus
+  and most lamps keep what is told as exchanges only). The same queue, the
+  same `FILL_PER_FIND` for exchanges written before the switch, the same
+  scope (the person's own, active only; never the room's or another
+  person's) and the same cascade on forget. With it on, a find never
+  writes: a line is made every turn, and writing its vector at the next find would
+  put a `synchronous=EXTRA`/`fullfsync` commit (`days.rs` `open`) on the
+  turn's first search; a made vector is held in memory, read by
+  finds, and written by the next keep or exchange in its own transaction.
+  In a recall fused search
+  (`LAMP_MEMORY_RECALL_FUSED`) the meaning list then holds the person's
+  lines as well, filtered by the keyword search's own rules as before. Only
+  there: `{"op":"semantic"}` (`Days::semantic_find`), which the voice's
+  recall asks without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things
+  only, still answers kept things only, so an exchange never takes a kept
+  thing's place; without a fused recall the switch changes no answer. Off:
+  exchanges are never indexed, and a vector made while it was on is never
+  compared.
+- **Still to come.** The cloud backend. Done when, per #9388: a corpus row with
   it on.
 
 ## Tastes kept by rule (`--taste-rules`, plan C step A)

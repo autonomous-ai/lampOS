@@ -96,6 +96,22 @@ enum Extra {
         /// brother Soren", `Wider::alias`). Absent, as before.
         #[serde(default)]
         alias: bool,
+        /// #9681: a recall's search, ranked by keyword, meaning and names
+        /// together when `LAMP_MEMORY_RECALL_FUSED` is on (`Wider::fused`).
+        /// A turn's hits send it only with the voice's
+        /// `LAMP_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
+        /// Absent, as before.
+        #[serde(default)]
+        fused: bool,
+        /// With `fused`, a turn's hits: the most ms its meaning search is
+        /// waited on (`Wider::meaning_within`). Absent, waited on whole.
+        #[serde(default)]
+        meaning_within_ms: Option<u64>,
+        /// With `fused`, the voice's `LAMP_MEMORY_TOLD_MEANING` (#9388): an
+        /// entry the fused search found only by meaning, not by its
+        /// keywords, says `"meant":true`. Absent, as before.
+        #[serde(default)]
+        meant: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -1033,6 +1049,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             alias,
+            fused,
+            meaning_within_ms,
+            meant,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1051,8 +1070,10 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 alias,
+                fused,
+                meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
             };
-            let (records, more) = store.search_wider_more(
+            let (records, more, meant_only) = store.search_wider_more(
                 &person,
                 &ask(Some(&query), day.as_deref(), limit, max_bytes)?,
                 history,
@@ -1066,6 +1087,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             if let Some(entries) = entries.as_array_mut() {
                 for (entry, record) in entries.iter_mut().zip(&records) {
                     said_by_guest(entry, &guests, record.id);
+                    if meant && meant_only.contains(&record.id) {
+                        entry["meant"] = json!(true);
+                    }
                     if let Some(day) = store.event_day(&person, record.id)? {
                         entry["on"] = json!(day);
                     }
@@ -1162,6 +1186,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 alias,
+                fused: false,
+                meaning_within: None,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,

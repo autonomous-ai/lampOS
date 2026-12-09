@@ -178,7 +178,8 @@ không nói với nó; mọi thứ khác như trước.
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
+Lead ngày 9/12, cùng `LAMP_MEMORY_RECALL_FUSED`); lamp-memory tự đọc từ môi
 trường của nó khi khởi động (cần `--memory-days`). Khi bật, một lần tìm theo
 từ (`search`, tức gợi ý của một lượt, và `recall` có từ) đọc tối đa 200 kết
 quả của chỉ mục, rồi xếp theo số từ nội dung khác nhau của câu hỏi mà mỗi mục
@@ -188,6 +189,115 @@ giữ nguyên; bộ lọc người, phạm vi, ngày và loại không đổi. T
 giống hệt trước. Số liệu (bộ kiểm 30 ngày): mục đã lưu có trong kết quả tra
 cứu ở 59% câu hỏi dưới 15 ngày và 41% trên 15 ngày; các lần trượt dài hạn là
 do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ ngày.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Truy xuất gộp (#9681, `LAMP_MEMORY_RECALL_FUSED`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(quyết định của Lead ngày 9/12: chỉ riêng tìm theo nghĩa làm truy xuất kém đi
+khi tắt gộp). Khi bật, một lần `search` của chính người đã biết có
+`"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
+cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
+theo nghĩa (`LAMP_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
+câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
+diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
+`LAMP_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
+thêm gì và lần tìm không bao giờ lỗi.
+
+`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt cùng `LAMP_MEMORY_TOLD_MEANING` (#9388), chỉ có tác dụng
+khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`) và
+`LAMP_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
+`"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
+ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
+keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
+từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
+khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
+bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và p90
+~390 ms (cùng file, :158). Tắt thì lần
+tìm như trước, từng byte. Cái giá là thời gian trước tiếng đầu tiên của mô
+hình: ở 1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính người đó
+mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
+không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
+ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
+`score-v2/R6-1208j.md`:25-27). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): 1208h corpus4 +358 ms, quá ngưỡng +300 ms, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5 khớp thời gian +237 ms, hoặc +385 ms với các cặp n≥5 (cùng file, :74-75).
+
+`LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
+`LAMP_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
+`"meant":true`, và lamp-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
+gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` kể một
+dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
+tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
+câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
+hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
+chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
+`LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ; các
+dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
+bao giờ bị bỏ vì thiếu chỗ (#9996 cùng #9972 và #9921). Cửa sổ ngày, cuộc
+trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
+áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
+không bao giờ được đánh dấu. Nó có tác dụng với `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, và lưới "không biết" (`remember::dont_know_note`)
+cũng nhận các dòng này. Cần lamp-memory cùng bản build: bản cũ hơn từ chối
+`meant` (`bad_request`), và giọng nói gửi lại lần tìm một lần nữa không có nó
+(`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
+R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
+không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
+kể. Phát lại trên các journal đó ở giới hạn 3 kể được dòng được hỏi ở 3 trên 7
+lần trượt như vậy, không đẩy ra dòng chung từ nào ở phạm vi nào; trong 4 lần
+còn lại, 2 lần đã đầy chỗ và 2 lần có 2 chỗ đánh dấu bị các dòng chỉ tìm theo
+nghĩa đứng trước lấy mất. Tắt thì yêu cầu và các dòng
+được kể như trước, từng byte.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
+## Tìm theo nghĩa (#9388, `LAMP_MEMORY_SEMANTIC`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(PR bật của #9388). Khi bật, lamp-memory (cần `--memory-days`) tìm các điều
+một người đã biết nhờ giữ theo nghĩa, không chỉ theo chữ ("tôi thích món tráng
+miệng nào?" tìm ra "I love apple crumble"), bằng mô hình all-MiniLM-L6-v2 chạy
+trên đèn. Unit lamp-memory ghi thư mục mô hình mà `models.json` đặt và hai
+SHA-256 (#9776); đèn chưa tải mô hình, hoặc tệp không khớp, thì nói ra và tìm
+theo chữ như trước. Chỉ của chính người đó, không bao giờ của căn phòng hay của
+người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi `LAMP_MEMORY_RECALL_FUSED`
+tắt, `recall` có từ của người đã biết hỏi thêm `semantic`; khi bật (như trong
+sản phẩm), kết quả theo nghĩa vào danh sách gộp ở trên và `semantic` không
+được hỏi. Gợi ý của một lượt
+không hỏi nó (một câu hỏi mất p90 179 ms trên đèn, 30 câu hỏi, lamp-b028, 7/12,
+`run-semprobe-b028.log` của kit-semprobe). Tắt thì không có
+bảng, không có mô hình, mọi yêu cầu như trước.
+
+`LAMP_MEMORY_SEMANTIC_EXCHANGES` (tắt trừ khi đặt đúng `on`; unit lamp-memory
+của sản phẩm có đặt; cần `LAMP_MEMORY_SEMANTIC=on` với backend local): các lượt
+trao đổi của người đã biết cũng được lập chỉ mục theo `heard` của chúng (lời của
+chính người đó, không bao giờ `said` của đèn), nên "what do I eat for
+breakfast" tìm thấy "I have porridge every morning at seven" mà họ chỉ nói ra,
+không nhờ giữ. Chỉ vào danh sách theo nghĩa của một recall gộp; `{"op":"semantic"}`
+vẫn chỉ trả các điều đã giữ. Vì sản phẩm bật recall gộp (#9771), công tắc này
+chạy thật trong sản phẩm. Một lần tìm không bao giờ ghi: vector làm ra được giữ
+trong bộ nhớ và ghi cùng lần giữ hay lượt trao đổi kế tiếp. Tắt thì lượt trao
+đổi không bao giờ được lập chỉ mục.
+
+`LAMP_MEMORY_FUSED_INTERLEAVE` (tắt trừ khi đặt đúng `on`; unit lamp-memory của
+sản phẩm có đặt; cần `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`,
+cả hai đều bật trong sản phẩm, nên công tắc này chạy thật): khi danh sách gộp
+của một recall có dòng chỉ tìm theo nghĩa mới thấy, danh sách được xếp theo số
+từ khớp và 2 dòng tốt nhất như vậy lên chỗ thứ 2 và thứ 4; chỗ thứ 1 là dòng
+chứa nhiều từ được hỏi nhất. Không có dòng như vậy (tìm theo nghĩa tắt, lỗi,
+không thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ
+tự gộp, kể cả khi chỉ gộp theo một cái tên. Gợi ý có giới hạn của một lượt
+không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trong tệp nào
+được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
+không.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 

@@ -471,10 +471,14 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
     ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("LAMP_MEMORY_TIERS", "shadow"),
+    ("LAMP_MEMORY_SEMANTIC", "on"),
     ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
     ("LAMP_MEMORY_OVERALL_SPAN", "on"),
+    ("LAMP_MEMORY_RECALL_FUSED", "on"),
+    ("LAMP_MEMORY_HITS_MEANING", "on"),
+    ("LAMP_MEMORY_TOLD_MEANING", "on"),
 ];
 
 /// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.
