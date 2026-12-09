@@ -16,6 +16,13 @@ và phần âm thanh trả lời đầu tiên. Giữ cả lượt đi theo tuy�
 số liệu của chế độ đã chọn. Báo cáo thời gian nghe thấy tiếng trả lời, số lượt
 đo được và chất lượng câu trả lời cho từng chế độ.
 
+Khi hủy lượt, đường one-hop ngừng ghi độc lập với hàng đợi 400 khung. Nếu có
+thể ghi ngay, đèn gửi lệnh hủy trong tối đa 50 ms. Nếu đang kẹt khi ghi, đèn
+đóng kết nối. Đèn bỏ PCM đang chờ và đến muộn của lượt bị hủy hoặc đoạn đã bỏ.
+Mỗi lượt giữ tối đa 1 MiB và 1.024 khối PCM cho mọi đoạn đang chờ. Khi vượt
+giới hạn, đèn bỏ đoạn liên quan. Nếu chưa phát âm thanh, đoạn có thể dùng
+đường giọng nói thông thường. Đèn ngắt kết nối nếu một số đoạn được dùng lại trước khi đoạn trước kết thúc.
+
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
