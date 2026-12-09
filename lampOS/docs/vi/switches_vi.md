@@ -361,3 +361,16 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
 `LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
+
+## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
+
+Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng `LAMP_SECOND_NAME_CARRIES=on`
+trên route thứ hai. Khi bật, ban ngày cũng như ban đêm
+(`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
+trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
+đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
+được trả lời; tên không bao giờ được trả lời thay cho một câu bị giữ lại. Mỗi
+tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
+name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), 10
+trong 44 lần nói đè của nhánh B-9820 là câu trả lời cho tên ở giây 2,5 rơi
+đúng lúc người hỏi tiếp sau một quãng ngừng.

@@ -2899,6 +2899,9 @@ struct Shared {
     /// (`LAMP_REST_THROUGH_SOUNDS=on`, [`Engine::resting_through_sounds`]):
     /// its answer to its name alone is then held back.
     night_rest: Option<NightRest>,
+    /// By day too, the lamp's name alone is held back: the lamp looks and
+    /// says nothing ([`Engine::looking_at_its_name`]).
+    name_alone_looks: bool,
     /// That line, while its answer waits ([`NameWait`]).
     name_waits: Mutex<Option<NameWait>>,
     /// The name whose words wait as words cut short because the line after
@@ -5768,6 +5771,22 @@ fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_els
 /// sleep ([`Engine::resting_through_sounds`]).
 const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (LAMP_REST_THROUGH_SOUNDS)";
 
+/// Why the answer to the lamp's name alone is held back by day with
+/// [`Engine::looking_at_its_name`]: the lamp looks and says nothing.
+const NAME_LOOKS_HELD: &str = "only the lamp's name: the lamp looks and says nothing, and a line within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)";
+
+/// Whether the lamp's name alone is held back and only stirs or turns the
+/// lamp, its window the stir's hold ([`NIGHT_NAME_CARRIES_FOR`]): asleep
+/// for the night ([`Engine::resting_through_sounds`]), or by day with
+/// [`Engine::looking_at_its_name`]. Which of the two, for the journal.
+fn name_alone_held(shared: &Shared) -> Option<&'static str> {
+    if shared.night_rest.as_ref().is_some_and(|night| night()) {
+        Some(NIGHT_REST_HELD)
+    } else {
+        shared.name_alone_looks.then_some(NAME_LOOKS_HELD)
+    }
+}
+
 /// Whether Expression's state says the night's sleep rests through sounds:
 /// from Expression, not expired, valid, and naming
 /// [`RESTING_THROUGH_SOUNDS`]. Anything else, as with no state at all, is
@@ -6265,6 +6284,7 @@ impl Engine {
                 name_carries: false,
                 call_words_over_wait: false,
                 night_rest: None,
+                name_alone_looks: false,
                 name_waits: Mutex::new(None),
                 name_refused: Mutex::new(None),
                 one_speaker: None,
@@ -7546,6 +7566,20 @@ impl Engine {
     pub fn resting_through_sounds(mut self, night: NightRest) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.night_rest = Some(night);
+        }
+        self
+    }
+
+    /// With `LAMP_NAME_ALONE_LOOKS=on` (#9784): by day as at night, a line
+    /// that is only the lamp's name is held back, not answered ("Yes?"):
+    /// the lamp only looks, as lamp-body turns to the name. A line begun
+    /// within the stir's hold ([`NIGHT_NAME_CARRIES_FOR`]) is said by it
+    /// and answered. Answered at 2.5 s, the name's reply landed on the
+    /// question said after a pause (Finn, 9 Dec: 10 of B's 44 talk-overs).
+    /// Needs [`Engine::carrying_the_name`]. Before any turn only.
+    pub fn looking_at_its_name(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_alone_looks = on;
         }
         self
     }
@@ -12989,8 +13023,10 @@ async fn spoken(
         // (#4285): held back, the lamp only stirs, so the wait is the
         // stir's hold, and a person who sees the head lift and asks within
         // it is answered (the reviewer's P2 on #4285).
-        let night = (called || name_alone(&text))
-            && shared.night_rest.as_ref().is_some_and(|night| night());
+        let held = (called || name_alone(&text))
+            .then(|| name_alone_held(&shared))
+            .flatten();
+        let night = held.is_some();
         let carries_for = if night {
             NIGHT_NAME_CARRIES_FOR
         } else {
@@ -13001,10 +13037,12 @@ async fn spoken(
             eprintln!(
                 "lamp-voice second: request {request}: only the lamp's name: its answer waits {} ms for the line after it (LAMP_SECOND_NAME_CARRIES{})",
                 left.as_millis(),
-                if night {
-                    ", the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS"
-                } else {
-                    ""
+                match held {
+                    Some(NIGHT_REST_HELD) => {
+                        ", the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS"
+                    }
+                    Some(_) => ", the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS",
+                    None => "",
                 }
             );
         } else {
@@ -13643,9 +13681,9 @@ async fn spoken(
         && !held
         && !empty
         && (called || name_alone(&text))
-        && shared.night_rest.as_ref().is_some_and(|night| night())
+        && let Some(why) = name_alone_held(&shared)
     {
-        heeded = Some(NIGHT_REST_HELD);
+        heeded = Some(why);
     }
     // `LAMP_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
     // let out only as the conversation going on, by someone other than the
@@ -16014,11 +16052,16 @@ async fn said_by_the_name(
             // name alone is not: that answer would wake the lamp for a line
             // not shown to be its caller's.
             if (called || name_alone(&words))
-                && shared.night_rest.as_ref().is_some_and(|night| night())
+                && let Some(why) = name_alone_held(&shared)
             {
                 eprintln!(
-                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)",
-                    name.request
+                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: {}",
+                    name.request,
+                    if why == NIGHT_REST_HELD {
+                        "the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)"
+                    } else {
+                        "the lamp only looked at its name (LAMP_NAME_ALONE_LOOKS)"
+                    }
                 );
                 return None;
             }
@@ -16359,6 +16402,10 @@ pub const OPEN_NAME_ENVIRONMENT: &str = "LAMP_SECOND_OPEN_NAME";
 /// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
 /// else.
 pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
+
+/// Where the worker reads [`Engine::looking_at_its_name`]: `on`, and
+/// nothing else.
+pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
 
 /// Where the worker reads [`Engine::judging_call_words`]: `on`, and nothing
 /// else.

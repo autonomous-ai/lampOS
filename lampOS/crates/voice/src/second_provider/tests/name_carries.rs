@@ -825,6 +825,64 @@ async fn asleep_for_the_night_a_held_name_carries_for_the_stirs_hold() {
     );
 }
 
+/// `LAMP_NAME_ALONE_LOOKS=on` (#9784): by day, the lamp's name alone is
+/// held back as at night, so its reply never lands on the question said
+/// after a pause (Finn, 9 Dec: 10 of B-9820's 44 talk-overs). The lamp
+/// only looks. "What time is it?" 3.5 s after the name, past
+/// [`NAME_CARRIES_FOR`], is said by it and asked; the name alone, or with a
+/// wordless sound after it, is never answered; with the switch off it is
+/// answered as a call after 2.5 s, as before.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after_it_answered() {
+    // The name alone, by day: held back, not asked, through the stir's hold.
+    for (name, coordinator_called) in [("Lamp.", false), ("Hey Lamp", false), ("Lamp", true)] {
+        let alone = script(&[name]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&alone, true, &judged);
+        let mut engine = engine.looking_at_its_name(true);
+        say_the_name(&mut engine, coordinator_called, true);
+        tokio::time::sleep(Duration::from_millis(4_900)).await;
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete", "{name:?}");
+        assert!(asked(&alone).is_empty(), "{name:?}: answered");
+    }
+    // The question 3.5 s after the name: said by it and asked once.
+    let played = script(&["Lamp.", "What time is it?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = engine.looking_at_its_name(true);
+    say_the_name(&mut engine, false, true);
+    say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let asked_once = asked(&played);
+    assert_eq!(asked_once.len(), 1, "the line after the held name is asked");
+    assert_eq!(
+        last_words(&asked_once[0]),
+        Some(&Message::user("Lamp. What time is it?"))
+    );
+    // A sound with no words after the name: nothing is asked.
+    let wordless = script(&["Lamp.", ""]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&wordless, true, &judged);
+    let mut engine = engine.looking_at_its_name(true);
+    say_the_name(&mut engine, false, true);
+    say_after(&mut engine, &now, Duration::from_millis(1_500)).await;
+    turn(&mut engine).await;
+    tokio::time::sleep(Duration::from_millis(5_000)).await;
+    assert!(asked(&wordless).is_empty(), "{:?}", asked(&wordless));
+    // Off: the name alone is answered as a call after the 2.5 s wait.
+    let called = Message::system(crate::provider_worker::CALLED_NOTE);
+    let alone = script(&["Lamp."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&alone, true, &judged);
+    let mut engine = engine.looking_at_its_name(false);
+    say_the_name(&mut engine, false, true);
+    tokio::time::sleep(Duration::from_millis(2_400)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let asked = asked(&alone);
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains(&called), "{:?}", asked[0]);
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]

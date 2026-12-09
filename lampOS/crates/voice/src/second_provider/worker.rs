@@ -5174,6 +5174,18 @@ pub fn serve(
             "lamp-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (LAMP_SECOND_NAME_CARRIES)"
         );
         engine = engine.carrying_the_name(true);
+        // The name alone is held back by day too: the lamp only looks, and
+        // a line within the stir's hold is said by it (#9784).
+        if std::env::var(crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+        {
+            eprintln!(
+                "lamp-voice second: a line that is only the lamp's name is not answered: the lamp only looks, and a line begun within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
+            );
+            engine = engine.looking_at_its_name(true);
+        }
     }
     // A line the coordinator ended as only the lamp's name is a call only
     // while its heard words are none or only the name (#8073).
