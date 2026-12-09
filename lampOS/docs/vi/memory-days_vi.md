@@ -2651,7 +2651,11 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   đã làm được giữ trong bộ nhớ, các lần tìm đọc nó, và lần giữ hay lượt trao
   đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused (`LAMP_MEMORY_RECALL_FUSED`), danh sách
   theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của
-  tìm kiếm theo chữ như trước. Tắt: lượt trao đổi không bao giờ được lập chỉ
+  tìm kiếm theo chữ như trước. Chỉ ở đó: `{"op":"semantic"}`
+  (`Days::semantic_find`), mà recall của voice hỏi khi không có
+  `LAMP_MEMORY_RECALL_FUSED` và chỉ đọc các mục đã giữ, vẫn chỉ trả về mục đã
+  giữ, nên một lượt trao đổi không bao giờ chiếm chỗ của một mục đã giữ; không
+  có recall fused thì công tắc này không đổi câu trả lời nào. Tắt: lượt trao đổi không bao giờ được lập chỉ
   mục, và một vector làm ra lúc bật không bao giờ được so.
 - **Còn lại.** Backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 

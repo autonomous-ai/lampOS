@@ -642,7 +642,7 @@ impl Days {
     }
 
     /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
-    /// match count keeps 3 of 10 places for its meaning hits
+    /// match count keeps the last 30% of places (rounded up) for its meaning hits
     /// ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
@@ -1456,6 +1456,7 @@ impl Days {
                 person,
                 query,
                 crate::semantic::MOST_FOUND,
+                true,
                 wider.meaning_within,
             ) {
                 Ok(Some(found)) => Some(
@@ -1745,7 +1746,7 @@ impl Days {
             ids = search::fused(&[&ids, &meant, &named]);
             // Fusion's order replaces the keyword one; with
             // [`FUSED_INTERLEAVE_SWITCH`] and #9762 the fused list is ranked
-            // by match count and its meaning hits keep 3 of 10 places.
+            // by match count and its meaning hits keep the last 30% of places.
             ranked = if self.fused_interleave && by_match {
                 let pool = ids
                     .iter()
