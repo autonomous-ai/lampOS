@@ -10856,6 +10856,16 @@ pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody
 /// line said to the lamp.
 pub(crate) const CUT_IN_GOING_ON_NOTE: &str = "(For you to know, not to answer: nobody said your name. This began while you were still speaking, so you stopped, and people near you may be talking to each other. If it is plainly said to someone else, or a remark to the room, call not_for_me and say nothing; what you were told about being cut in on holds only for a line said to you. A line asking you to stop, wait or say something again, or a reply to or a question about what you were just saying, is for you.)";
 
+/// Whether `note` tells the model a line may be people's talk, not said to
+/// the lamp: [`CONVERSATION_ALONE`], or [`CUT_IN_GOING_ON_NOTE`] for such a
+/// line begun over its answer. Every gate that treats a line told
+/// [`CONVERSATION_ALONE`] as maybe not the lamp's (its decline held silent or
+/// in words, the app and local fast paths, the day's shed) treats both alike
+/// (Reviewer 1's HOLD on #9957).
+pub(crate) fn may_be_peoples_talk(note: &str) -> bool {
+    note == CONVERSATION_ALONE || note == CUT_IN_GOING_ON_NOTE
+}
+
 /// Told beside the first line said after the lamp's own news
 /// (`attention::AFTER_NEWS`, [`Heeding::after_news_note_for`]): the news's
 /// words, still in the model's context, made a new request right after them
