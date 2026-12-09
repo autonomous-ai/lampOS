@@ -57,13 +57,15 @@ pub trait Semantic: Send {
     /// `person`'s kept things `ids` are gone from Days: let them go too.
     fn forget(&mut self, db: &Connection, person: &Person, ids: &[u64]) -> Result<()>;
     /// At most `k` of `person`'s kept things by meaning, closest first,
-    /// each with its score.
+    /// each with its score; with `exchanges`, their exchanges too when the
+    /// backend indexes them ([`EXCHANGES`]).
     fn find(
         &mut self,
         db: &Connection,
         person: &Person,
         query: &str,
         k: usize,
+        exchanges: bool,
     ) -> Result<Vec<(u64, f32)>>;
 }
 
@@ -141,15 +143,30 @@ impl Days {
         self.semantic.is_some()
     }
 
-    /// `person`'s own active kept things (and exchanges, with [`EXCHANGES`])
-    /// closest in meaning to `query`, at most `limit`. Whatever a backend
-    /// gives, only ids that are still this person's own active kept things
-    /// or exchanges are answered.
+    /// `person`'s own active kept things closest in meaning to `query`, at
+    /// most `limit`: what `{"op":"semantic"}` answers, whose reader (the
+    /// voice's recall, #9388 chunk 2) tells kept things only, so an exchange
+    /// found by [`EXCHANGES`] never takes a kept thing's place. Whatever a
+    /// backend gives, only ids that are still this person's own active kept
+    /// things are answered.
     pub fn semantic_find(
         &mut self,
         person: &Person,
         query: &str,
         limit: usize,
+    ) -> Result<Vec<(u64, f32)>> {
+        self.semantic_find_in(person, query, limit, false)
+    }
+
+    /// [`Self::semantic_find`], with `exchanges` their own active exchanges
+    /// too (with [`EXCHANGES`]): a fused search's meaning list, which ranks
+    /// lines of every kind.
+    pub(crate) fn semantic_find_in(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
         if !known(person) {
             return Err(Error::new(
@@ -164,14 +181,14 @@ impl Days {
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
-        let found = backend.find(&self.db, person, query, limit)?;
+        let found = backend.find(&self.db, person, query, limit, exchanges)?;
         let mut own = self.db.prepare(
-            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind IN ('kept','exchange') AND active=1)",
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange')) AND active=1)",
         )?;
         let mut answer = Vec::new();
         for (id, score) in found {
             if answer.len() < limit
-                && own.query_row(rusqlite::params![person.as_str(), id], |r| {
+                && own.query_row(rusqlite::params![person.as_str(), id, exchanges], |r| {
                     r.get::<_, bool>(0)
                 })?
             {
@@ -449,7 +466,9 @@ mod tests {
             let car = store.remember(&olivia(), NOW, "My car is blue").unwrap();
             let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
             let found = loop {
-                let found = ids(store.semantic_find(&olivia(), breakfast, 5).unwrap());
+                let found = ids(store
+                    .semantic_find_in(&olivia(), breakfast, 5, true)
+                    .unwrap());
                 if found.len() == if exchanges { 2 } else { 1 } {
                     break found;
                 }
@@ -460,11 +479,15 @@ mod tests {
                 assert_eq!(found, [said, car], "never the lamp's own words");
                 assert!(!found.contains(&lamp_only));
                 let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                while ids(store.semantic_find(&minh(), breakfast, 5).unwrap()) != [minh_said] {
+                while ids(store.semantic_find_in(&minh(), breakfast, 5, true).unwrap())
+                    != [minh_said]
+                {
                     assert!(std::time::Instant::now() < until, "Minh's never made");
                 }
                 let written = vectors(&store);
-                store.semantic_find(&olivia(), breakfast, 5).unwrap();
+                store
+                    .semantic_find_in(&olivia(), breakfast, 5, true)
+                    .unwrap();
                 assert_eq!(vectors(&store), written, "a find never writes");
                 store.remember(&olivia(), NOW, "My bike is red").unwrap();
                 assert!(vectors(&store) >= 3, "the next write writes what was held");
@@ -475,6 +498,57 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// `{"op":"semantic"}` (`semantic_find`), what the voice's recall asks
+    /// without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things only,
+    /// answers kept things only with `LAMP_MEMORY_SEMANTIC_EXCHANGES` on:
+    /// closer exchanges never push a kept thing out of its places.
+    #[test]
+    fn exchanges_never_crowd_kept_things_out_of_the_semantic_op() {
+        let (mut store, dir) = open("exchanges-crowd");
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", Box::new(fake)).with_exchanges(true),
+            ))
+            .unwrap();
+        let mut said = vec![];
+        for n in 0..6 {
+            let heard = format!("porridge for breakfast, I eat porridge {n}");
+            said.push(store.append(&olivia(), NOW, &heard, "Okay.", &[]).unwrap());
+        }
+        let kept = store
+            .remember(&olivia(), NOW, "Breakfast is toast")
+            .unwrap();
+        let question = "what do I eat for breakfast";
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        // The fused search's list holds the exchanges, closer than the kept thing.
+        let fused = loop {
+            let found = ids(store
+                .semantic_find_in(&olivia(), question, 3, true)
+                .unwrap());
+            if found.len() == 3 && found.iter().all(|id| said.contains(id)) {
+                break found;
+            }
+            assert!(std::time::Instant::now() < until, "never made: {found:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!(!fused.contains(&kept));
+        // The op the voice's recall asks: the kept thing, never an exchange.
+        loop {
+            let found = ids(store.semantic_find(&olivia(), question, 3).unwrap());
+            assert!(found.iter().all(|id| !said.contains(id)), "{found:?}");
+            if found == [kept] {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "kept never made: {found:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A backend that records what it is told to forget, the seam a cloud
@@ -502,6 +576,7 @@ mod tests {
             _: &Person,
             _: &str,
             _: usize,
+            _: bool,
         ) -> Result<Vec<(u64, f32)>> {
             Ok(vec![])
         }
@@ -630,7 +705,7 @@ mod tests {
         // The dropped are queued again by later finds, and made off them.
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while local
-            .find(&store.db, &person, "kept thing", 20)
+            .find(&store.db, &person, "kept thing", 20, false)
             .unwrap()
             .len()
             < 9
@@ -835,8 +910,12 @@ mod tests {
             limit,
             max_bytes: 2400,
         };
+        let recall = crate::days::Wider {
+            fused: true,
+            ..Default::default()
+        };
         store
-            .search(person, &ask, false)
+            .search_wider(person, &ask, false, recall)
             .unwrap()
             .into_iter()
             .map(|record| record.text)
@@ -951,62 +1030,68 @@ mod tests {
             _: &Person,
             _: &str,
             _: usize,
+            _: bool,
         ) -> Result<Vec<(u64, f32)>> {
             Err(Error::new("broken", "no model"))
         }
     }
 
-    /// A meaning search that counts its finds and finds nothing.
-    struct Counted(Arc<Mutex<usize>>);
-
-    impl Semantic for Counted {
-        fn name(&self) -> &'static str {
-            "counted"
-        }
-        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
-            Ok(())
-        }
-        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
-            Ok(())
-        }
-        fn find(
-            &mut self,
-            _: &Connection,
-            _: &Person,
-            _: &str,
-            _: usize,
-        ) -> Result<Vec<(u64, f32)>> {
-            *self.0.lock().unwrap() += 1;
-            Ok(Vec::new())
-        }
-    }
-
-    /// `LAMP_MEMORY_HITS_KEYWORDS_ONLY`: a fused search saying
+    /// `LAMP_MEMORY_HITS_KEYWORDS_ONLY`: a fused search (#9771's recall) saying
     /// `"meaning":false` never asks by meaning and still finds by words;
     /// absent or `true`, it does, as before.
     #[test]
     fn a_search_without_meaning_never_asks_the_meaning_search() {
         let (mut store, dir) = open("no-meaning");
-        let finds = Arc::new(Mutex::new(0));
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         store
-            .enable_semantic(Box::new(Counted(finds.clone())))
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
             .unwrap();
         store.enable_recall_fused();
-        store.remember(&olivia(), NOW, CRAB).unwrap();
         for (meaning, asked) in [(",\"meaning\":false", 0), ("", 1), (",\"meaning\":true", 1)] {
-            *finds.lock().unwrap() = 0;
+            finds.store(0, std::sync::atomic::Ordering::SeqCst);
             let request = format!(
-                r#"{{"op":"search","person":"{}","query":"crab","limit":3{meaning}}}"#,
+                r#"{{"op":"search","person":"{}","query":"crab","limit":3,"fused":true{meaning}}}"#,
                 olivia().as_str()
             );
-            let answer: serde_json::Value = serde_json::from_str(
-                &crate::days_protocol::answer(&mut store, request.as_bytes(), NOW).line,
-            )
-            .unwrap();
-            assert_eq!(answer["ok"], true, "{meaning}: {answer}");
-            assert_eq!(answer["entries"][0]["text"], CRAB, "{meaning}: {answer}");
-            assert_eq!(*finds.lock().unwrap(), asked, "{meaning}");
+            let (found, _) = answered(&mut store, &request);
+            assert_eq!(found, [crab], "{meaning}");
+            assert_eq!(
+                finds.load(std::sync::atomic::Ordering::SeqCst),
+                asked,
+                "{meaning}"
+            );
         }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9773 on #9681's fused recall: the recall's `also` words are
+    /// keyword-searched too before the fusion, so a line only an alternate
+    /// names is found; without `also` it is not.
+    #[test]
+    fn a_fused_recall_finds_a_line_only_its_also_words_name() {
+        let (mut store, dir) = open("fused-also");
+        let porridge = store
+            .remember(&olivia(), NOW, "porridge with honey every morning")
+            .unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), car)))
+            .unwrap();
+        store.enable_recall_fused();
+        let ask = |also: &str| {
+            format!(
+                r#"{{"op":"search","person":"{}","query":"breakfast","limit":6,"fused":true{also}}}"#,
+                olivia().as_str()
+            )
+        };
+        let (found, _) = answered(&mut store, &ask(""));
+        assert!(!found.contains(&porridge), "{found:?}");
+        let (found, _) = answered(&mut store, &ask(r#","also":["porridge"]"#));
+        assert!(found.contains(&porridge) && found.contains(&car), "{found:?}");
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 2);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -1028,5 +1113,120 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// A meaning search that counts its finds and always finds `id`.
+    struct Counted(Arc<std::sync::atomic::AtomicUsize>, u64);
+
+    impl Semantic for Counted {
+        fn name(&self) -> &'static str {
+            "counted"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(vec![(self.1, 1.0)])
+        }
+    }
+
+    /// The ids a protocol line's answer gives, and its `more`.
+    fn answered(store: &mut Days, request: &str) -> (Vec<u64>, serde_json::Value) {
+        let line = crate::days_protocol::answer(store, request.as_bytes(), NOW).line;
+        let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let ids = answer["entries"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{answer}"))
+            .iter()
+            .map(|entry| entry["id"].as_u64().unwrap())
+            .collect();
+        (ids, answer["more"].clone())
+    }
+
+    /// #9681, Reviewer 1's P2-1: a turn's hits (`search` without `fused`)
+    /// never ask meaning search nor rank by fusion, the switch on; only a
+    /// recall's `"fused":true` does.
+    #[test]
+    fn a_turn_s_search_never_asks_meaning_search_or_fuses() {
+        let (mut store, dir) = open("fused-turn");
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
+            .unwrap();
+        store.enable_recall_fused();
+        let turn = r#"{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6}"#;
+        assert_eq!(answered(&mut store, turn).0, [car]);
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let recall = r#"{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6,"fused":true}"#;
+        let (found, _) = answered(&mut store, recall);
+        assert!(found.contains(&car) && found.contains(&crab), "{found:?}");
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681 with #9390 F2: the conversation going on (`not_ids`) is never
+    /// given by meaning or names either, as the keyword search never gives it.
+    #[test]
+    fn a_fused_recall_never_gives_the_conversation_going_on() {
+        let (mut store, dir) = open("fused-not-ids");
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
+            .unwrap();
+        store.enable_recall_fused();
+        for query in ["blue", "Lantern"] {
+            let recall = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{query}","limit":6,"fused":true,"stem":true,"not_ids":[{crab}]}}"#
+            );
+            assert!(answered(&mut store, &recall).0.is_empty(), "{query}");
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 2);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681, Reviewer 1's P2-2: fused at the most a search gives (50), with
+    /// nothing found by meaning or names, 51 matches of a span still say
+    /// `more`, as unfused.
+    #[test]
+    fn a_fused_search_at_the_most_still_says_more() {
+        let (mut store, dir) = open("fused-more");
+        store.enable_recall_fused();
+        for i in 0..51 {
+            store
+                .append(
+                    &olivia(),
+                    NOW - i * 1000,
+                    &format!("an otter {i}"),
+                    "ok",
+                    &[],
+                )
+                .unwrap();
+        }
+        for fused in ["", r#","fused":true"#] {
+            let request = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"otter","day_from":"2026-10-13","day_to":"2026-10-13","limit":50,"max_bytes":16384{fused}}}"#
+            );
+            let (found, more) = answered(&mut store, &request);
+            assert_eq!(found.len(), 50, "{fused}");
+            assert_eq!(more, true, "{fused}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

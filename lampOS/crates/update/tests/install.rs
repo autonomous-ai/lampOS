@@ -1555,7 +1555,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 33, "{gated:?}");
+    assert_eq!(gated.len(), 34, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -1788,6 +1788,47 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
     }
 }
 
+/// Meaning search is on in the product (#9388): `LAMP_MEMORY_SEMANTIC=on` set
+/// once in lamp-memory's unit, which embeds and finds, and once in
+/// lamp-voice's, whose recall asks it; `LAMP_MEMORY_SEMANTIC_EXCHANGES=on` and
+/// `LAMP_MEMORY_FUSED_INTERLEAVE=on` once in lamp-memory's only. No other unit
+/// sets any of them, and lamp-memory reads them only with `--memory-days`.
+#[test]
+fn the_product_finds_memory_by_meaning() {
+    let both = ["lamp-memory.service", "lamp-voice.service"];
+    for (switch, units) in [
+        ("LAMP_MEMORY_SEMANTIC", both.as_slice()),
+        ("LAMP_MEMORY_SEMANTIC_EXCHANGES", &both[..1]),
+        ("LAMP_MEMORY_FUSED_INTERLEAVE", &both[..1]),
+    ] {
+        let line = format!("Environment={switch}=on");
+        let key = format!("Environment={switch}=");
+        for (unit, text) in install::PRODUCT {
+            let set: Vec<&str> = section(text, "Service")
+                .into_iter()
+                .filter(|set| set.starts_with(&key))
+                .collect();
+            let want = if units.contains(unit) {
+                vec![line.as_str()]
+            } else {
+                vec![]
+            };
+            assert_eq!(set, want, "{unit}: {switch}");
+        }
+    }
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    assert!(
+        section(memory, "Service")
+            .iter()
+            .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
+        "meaning search needs --memory-days"
+    );
+}
+
 /// The nightly pass is on in the product, with patterns and feelings (the
 /// memory owner's call on 5 Nov): it needs the memory's socket, Days and
 /// the second route's relay, which the unit sets too, and lamp-memory's
@@ -1821,6 +1862,51 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     );
 }
 
+/// Nightly keep details is on in the product (#9814): set `=on` exactly once
+/// in the voice's unit, beside the nightly pass, and named by no other
+/// product unit.
+#[test]
+fn the_product_keeps_said_details_overnight() {
+    let line = "Environment=LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on";
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let on = service.iter().filter(|set| *set == &line).count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains("LAMP_MEMORY_NIGHTLY_KEEP_DETAILS"))
+            .count();
+        let want = usize::from(*unit == "lamp-voice.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}");
+        if want == 1 {
+            assert!(service.contains(&"Environment=LAMP_MEMORY_NIGHTLY=on"));
+        }
+    }
+}
+
+/// The told lines' two switches are on in the product: each set `=on`
+/// exactly once in the voice's unit and named by no other product unit.
+/// Each acts only beside `LAMP_MEMORY_HITS_TOLD`.
+#[test]
+fn the_product_voice_unit_turns_the_told_switches_on() {
+    for switch in ["LAMP_MEMORY_TOLD_RANKED", "LAMP_MEMORY_TOLD_OWN_PRIVATE"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
 /// C109): the owner's yes on 16 Nov. A chapter is written only in the
 /// nightly pass's thread, from its kept items, so the unit sets the nightly
@@ -1852,6 +1938,38 @@ fn the_product_writes_a_weekly_chapter() {
             .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
         "the memory runs without --memory-days"
     );
+}
+
+/// #9774's about-me note, narrowed to an ask about the asker as a whole and
+/// told beside the search, and the don't-know recall's 400 ms bound
+/// (BOUNDS-AUDIT 8 Dec, items 4 and 6) are on in the product: each line set
+/// exactly once in the voice's unit, and named by no other product unit.
+#[test]
+fn the_product_voice_unit_tells_a_whole_about_me_ask_and_bounds_the_dont_know_recall() {
+    for line in [
+        "Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on",
+        "Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on",
+        "Environment=LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
+    ] {
+        let switch = line
+            .strip_prefix("Environment=")
+            .and_then(|set| set.split_once('='))
+            .unwrap()
+            .0;
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
 }
 
 /// What a caller said before their face was known becomes theirs once it is
@@ -2056,6 +2174,51 @@ fn the_product_recalls_before_a_dont_know() {
     );
 }
 
+/// A found line's later change joins the answer (`LAMP_MEMORY_CORRECTION_PULL`,
+/// #9813): set `=on` exactly once in lamp-memory's unit, which reads it from
+/// its own environment, and named by no other product unit (the voice passes
+/// nothing).
+#[test]
+fn the_product_memory_unit_turns_the_correction_pull_on() {
+    const SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-memory.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
+}
+
+/// Recall's other words (`LAMP_MEMORY_RECALL_ALSO`, #9773) are on in the
+/// product: set `=on` exactly once in the voice's unit, and named by no other
+/// product unit (lamp-memory needs no switch for `also`).
+#[test]
+fn the_product_voice_unit_turns_recall_also_on() {
+    const SWITCH: &str = "LAMP_MEMORY_RECALL_ALSO";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-voice.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
+}
+
 /// After ten quiet minutes the next turn asks the memory's note again
 /// (`LAMP_MEMORY_REOPEN_QUIET`, #1693 (1), C20): the owner's yes on 16 Nov,
 /// so the same person back the next morning can be asked after an open
@@ -2141,6 +2304,27 @@ fn the_product_forgets_what_was_just_kept() {
         service.contains(&"Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on"),
         "the voice lacks LAMP_MEMORY_FORGET_JUST_KEPT"
     );
+}
+
+/// A recall turn's exchange is kept in the product (#9797): a finished
+/// exchange waits briefly for a busy context (`LAMP_MEMORY_EXCHANGE_WAIT`)
+/// and the next session opens fresh before the 64-source bound
+/// (`LAMP_MEMORY_RENEW_BEFORE_BOUND`, with `LAMP_MEMORY_JOURNAL_RESUMES`).
+#[test]
+fn the_product_keeps_a_recall_turns_exchange() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        "Environment=LAMP_MEMORY_EXCHANGE_WAIT=on",
+        "Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
+        "Environment=LAMP_MEMORY_JOURNAL_RESUMES=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
 }
 
 /// An app's live context line (#8228, beside LAMP_APP_REMEMBER in

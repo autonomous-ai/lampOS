@@ -298,10 +298,14 @@ fn found_bus(counts: &lamp_sim::servo::Counts) -> std::io::Result<Bus> {
     Ok(Bus::new(counts.found, ranges))
 }
 
-/// The body's counts: lamp-fc4b's unless `LAMP_SIM_ARM=75c9` (README).
+/// The body's counts: `LAMP_SIM_ARM`'s, else lamp-fc4b's, or lamp-75c9's with `--mujoco` (README).
 fn body_counts() -> std::io::Result<lamp_sim::servo::Counts> {
-    lamp_sim::servo::counts_from(std::env::var("LAMP_SIM_ARM").ok().as_deref())
-        .map_err(std::io::Error::other)
+    let args: Vec<String> = std::env::args().collect();
+    lamp_sim::servo::counts_for(
+        std::env::var("LAMP_SIM_ARM").ok().as_deref(),
+        lamp_sim::mujoco::wanted(&args).is_some(),
+    )
+    .map_err(std::io::Error::other)
 }
 
 /// `1,2,3` for `--home` and the like.

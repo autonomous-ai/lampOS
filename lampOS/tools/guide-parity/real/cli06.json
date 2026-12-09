@@ -1,0 +1,31 @@
+{
+ "program": "cli06",
+ "source": "3dda862664e66430",
+ "exit": [
+  0
+ ],
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "think/fast",
+   "payload": {
+    "prompt": "Give me one short desk-break tip."
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.041,
+   "shoulder": 0.905,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.408
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

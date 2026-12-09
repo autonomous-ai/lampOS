@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,8 +17,8 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
-from relay import Relay  # noqa: E402
-from run import hide_words, own_light, put_back, source  # noqa: E402
+from relay import Relay, _Link  # noqa: E402
+from run import failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -76,6 +79,106 @@ def test_the_lamps_whole_light_is_put_back(bridge, before):
     assert {k: own_light(address)[k] for k in before} == before
 
 
+def test_a_light_that_cannot_be_set_is_said_and_does_not_end_the_run(bridge, monkeypatch):
+    def fails(*_, **__):
+        raise lamp.ServiceError("actions/call failed: no such socket")
+    monkeypatch.setattr(lamp.Lamp, "services", lambda *_, **__: ["actions/call"])
+    monkeypatch.setattr(lamp.Lamp, "call", fails)
+    assert "no such socket" in light(f"127.0.0.1:{bridge.port}", True, "warm")
+
+
+@pytest.mark.parametrize("moving_for, read_at", [(0.0, 2.0), (5.0, 7.0), (100.0, 30.0)])
+def test_the_end_pose_is_read_once_the_joints_are_still_for_two_seconds_or_at_the_cap(moving_for, read_at):
+    now = [0.0]
+
+    def poses():  # one every 0.5 s, the head moving until `moving_for`
+        while True:
+            yield {"head_pitch": min(now[0], moving_for) * 0.05, "elbow": 0.001 * (now[0] % 1)}
+            now[0] += 0.5
+
+    pose = still(poses(), clock=lambda: now[0])
+    assert (now[0], pose["head_pitch"]) == (read_at, min(read_at, moving_for) * 0.05)
+
+
+def test_every_row_starts_with_the_lamp_stood_up(bridge):
+    assert stand(f"127.0.0.1:{bridge.port}") is None
+    (service, request), = bridge.calls
+    assert service == "body/mood" and request["move"]["name"] == "parity-stand"
+    assert {count for frame in request["move"]["frames"] for count in frame} == {0}
+
+
+def test_an_agents_answer_is_known_as_a_models_words(bridge):
+    relay = Relay(f"127.0.0.1:{bridge.port}")
+    try:
+        link = object.__new__(_Link)
+        link.relay, link.services = relay, {}
+        event = json.dumps({"task_id": "7", "state": "finished", "answer": " Dim the lights, then read.\n"})
+        link._note_words(struct.pack("<BIQ", 1, 1, 0) + event.encode())
+    finally:
+        relay.close()
+    assert "Dim the lights, then read." in relay.model_texts
+
+
+def test_a_models_words_cut_or_joined_onto_one_line_are_still_its_words():
+    answer = {"Dim the lights\nand settle in with a warm drink.\nFinish with a slow stretch."}
+    said = "Dim the lights and settle in with a warm drink."
+    assert hide_words(said, answer, set()) == shape(said)
+    assert hide_words("warm", answer, set()) == "warm"  # a program's own short word stays
+
+
+def test_a_virtual_room_gets_a_person_or_says_why_not(monkeypatch):
+    asked = []
+
+    def ran(command, **_):
+        asked.append(command[2:])
+        return subprocess.CompletedProcess(command, len(asked) - 1, "", "no virtual lamp is running")
+
+    monkeypatch.setattr(subprocess, "run", ran)
+    assert fill_room() is None and fill_room() == "no virtual lamp is running"
+    assert asked == [["sim", "people", "1"]] * 2
+
+
+@pytest.mark.parametrize("virtual, real, same", [(301, 302, True), (300, 320, True), (300, 321, False),
+                                                 (2000, 2040, True), (2000, 2050, False)])
+def test_a_beat_may_differ_by_2_percent_or_20_ms(virtual, real, same):
+    def danced(step_ms):
+        return recording(actions=[{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"step_ms": step_ms}}])
+    assert (compare(danced(virtual), danced(real)) == []) is same
+
+
+def test_a_program_that_looks_once_a_second_may_be_a_look_apart():
+    def run(second):
+        return recording(actions=[{"t": 0.0, "kind": "publish", "name": "a", "payload": {}},
+                                  {"t": second, "kind": "publish", "name": "b", "payload": {}}])
+    assert compare(run(5.002), run(4.0))
+    assert compare(run(5.002), run(4.0), tick=1.0) == []
+    assert compare(run(6.1), run(4.0), tick=1.0)
+    assert next(p for p in PROGRAMS if p.id == "p4-focus-buddy").tick == 1.0
+
+
+@pytest.mark.parametrize("difference, code, strict, fails", [
+    ([], 0, False, False),
+    (["joint elbow"], 0, False, False),   # said, and the run goes on: the number is not yet 28
+    (["joint elbow"], 0, True, True),
+    (["exit"], 1, False, True),           # the program itself broke on the virtual lamp
+])
+def test_a_difference_fails_a_run_only_when_strict_and_a_broken_program_always(difference, code, strict, fails):
+    assert failure(difference, {"exit": code}, {"exit": 0}, None, strict) is fails
+
+
+def test_a_known_row_never_fails_and_an_exit_the_real_lamp_had_too_is_not_broken():
+    assert failure(["exit"], {"exit": 1}, {"exit": 0}, "no camera", True) is False
+    assert failure([], {"exit": [0, 1]}, {"exit": [0, 1]}, None, False) is False
+
+
+def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    report(["py01: match", "py08: DIFFERS: exit"], 1, 2, "lm sim")
+    assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (lm sim against the recordings)\n")
+    assert (tmp_path / "summary.md").read_text() == (
+        "**1 of 2 match** (lm sim against the recordings)\n\n- py08: DIFFERS: exit\n")
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
@@ -110,6 +213,23 @@ def test_a_runs_own_ids_are_dropped():
     assert normal({"id": 7, "topic": "a/run_e72e1239", "claim": {"until_us": 5, "source": "x"}}) == {
         "topic": "a/run_#", "claim": {"source": "x"}}
     assert normal(["skill:hello-nod#0a1b2c-3", "It is 19:25."]) == ["skill:hello-nod##", "It is HH:MM."]
+
+
+def test_a_lamps_boot_id_is_not_a_difference():
+    def claim(boot):
+        return recording(actions=[{"t": 0.0, "kind": "publish", "name": "light/request",
+                                   "payload": {"claim": {"source": "x", "clock_id": boot}}}])
+    assert compare(claim("one-boot"), claim("another-boot")) == []
+
+
+def test_a_programs_own_words_stay_when_the_models_answer_is_in_them():
+    asked = {"t": 0.0, "kind": "call", "name": "think/fast", "payload": {"prompt": "Reply with the word Hello."},
+             "answered": frozenset()}  # sent before the model had said anything
+    said = {"t": 1.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"},
+            "answered": frozenset({"Hello"})}
+    assert kept([asked, said], set()) == [
+        {"t": 0.0, "kind": "call", "name": "think/fast", "payload": {"prompt": "Reply with the word Hello."}},
+        {"t": 1.0, "kind": "call", "name": "voice/say", "payload": {"text": shape("Hello")}}]
 
 
 def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():

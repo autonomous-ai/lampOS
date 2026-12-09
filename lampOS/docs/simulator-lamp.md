@@ -217,7 +217,19 @@ Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the 
 App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
 it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd
 unit under its own user, and the container has no systemd and runs as one user, so lamp-control is started without the helper's socket.
-Skills push and run as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
+Skills push as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
+
+A pushed skill runs in the container only on a lamp with NO relay key: the entrypoint then starts `lamp-skills` and `lamp-tasks`, and a
+`run` step's script runs with no fence (Docker refuses the namespace fence a lamp gives it; the container is the boundary, so push only
+code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; agent tasks
+(`do.task`) from a skill don't run here ([tasks.md](tasks.md), "No fence in the virtual lamp").
+
+Think fast (`lm fast`, `lamp.think_fast`) on a lamp with no key is a stand-in, said at start: no model is asked, and every prompt gets
+the one line `Time for a short walk.` (`lm sim`'s), on the socket a real lamp serves it on.
+
+Think slow (`lm slow`, `lamp.think_slow`) is a stand-in there too: no agent runs and nothing is said. The stand-in answers the task sockets
+the kit's bridge asks, so the bridge's own `think/slow/events` go queued, starting, working and, after 3 s, finished with
+`Sunny tomorrow, 24 C.`; `tasks/call` `targets` names the engine `stand-in`.
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's

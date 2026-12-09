@@ -1,0 +1,38 @@
+{
+ "program": "py03",
+ "source": "15f9f28c68863885",
+ "exit": 0,
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "voice/say",
+   "payload": {
+    "text": "Hello",
+    "expires_in_ms": 5000
+   }
+  },
+  {
+   "t": 1.492,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "gesture": "nod"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.942,
+   "elbow": 0.891,
+   "head_roll": 0.02,
+   "head_pitch": -0.611
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

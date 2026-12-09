@@ -1,0 +1,41 @@
+{
+ "program": "p4-clap-light",
+ "source": "74df1c587c4316d9",
+ "exit": "running",
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": false,
+    "colour": "warm",
+    "level": 1
+   }
+  },
+  {
+   "t": 5.019,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 1
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.413
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

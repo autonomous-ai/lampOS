@@ -301,6 +301,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         if arguments.taste_rules {
             store.enable_taste_rules().map_err(io::Error::other)?;
         }
+        // #9762: word searches rank by match count, off unless exactly `on`.
+        if std::env::var(lamp_memory::days::RANK_MATCH_FIRST_SWITCH).as_deref() == Ok("on") {
+            store.enable_rank_match_first();
+            log("rank_match_first=on");
+        }
         // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
         match lamp_memory::semantic::from_env(|key| std::env::var(key).ok()) {
@@ -320,12 +325,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_recall_fused();
             log("recall fused=on");
         }
-        // #9762: word searches rank by match count, off unless exactly `on`.
-        if std::env::var(lamp_memory::days::RANK_MATCH_FIRST_SWITCH).as_deref() == Ok("on") {
-            store.enable_rank_match_first();
-            log("rank_match_first=on");
-        }
-        // 3 of 10 places for meaning hits in a fused search, off unless exactly `on`.
+        // The last 30% of places for meaning hits in a fused search, off unless exactly `on`.
         if std::env::var(lamp_memory::days::FUSED_INTERLEAVE_SWITCH).as_deref() == Ok("on") {
             store.enable_fused_interleave();
             log("fused_interleave=on");

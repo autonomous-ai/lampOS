@@ -306,7 +306,7 @@ def replaced_while_its_receipt_is_in_flight(bridge, conn, monkeypatch, *, old_so
     sent = threading.Event()
     bridge.on_publish.append(lambda topic, payload: sent.set() if topic == "light/request" else None)
     earlier = conn.light(*old, seconds=5, source=old_source, wait=False)
-    assert sent.wait(2)
+    assert sent.wait(2 + STALL)
     ring.says = None  # nothing for the new light: only the earlier one's receipt is coming
     clock = conn._lamp_now
 
@@ -490,7 +490,7 @@ def test_a_late_give_back_takes_only_its_own_light(bridge, conn, monkeypatch):
         monkeypatch.setattr(conn._ws, "send", slow)
         releasing = threading.Thread(target=red.release)
         releasing.start()
-        assert held_up.wait(2)
+        assert held_up.wait(2 + STALL)
         releasing.join(3)
         assert not releasing.is_alive()
         blue = other.light("blue", 2, seconds=10, source="skill:handed", wait=False)
@@ -571,14 +571,24 @@ def test_one_light_source_per_program(bridge, conn):
         with pytest.raises(ValueError, match=re.escape("another connection of this program holds a light of source 'skill:shared': one source per program")):
             other.light("red", 5, source="skill:shared", wait=False)
         warm.release()
+        # Both of warm's requests at the bridge before red is asked: two connections' messages
+        # arrive in no set order (a macOS runner had red's in between).
+        until(lambda: [p["claim"]["source"] for p in asked(bridge)].count(warm._claim["source"]) == 2)
         red = other.light("red", 5, source="skill:shared", wait=False)  # let go: its own now
         assert red.held
         red.release()
         claims = (warm._claim["source"], red._claim["source"])
-        shared = lambda: [(p["claim"]["source"], p["light"]["colour"]) for t, p in bridge.published if t == "light/request" and p["claim"]["source"] in claims]  # noqa: E731
+        def shared():
+            return [p for t, p in bridge.published if t == "light/request" and p["claim"]["source"] in claims]
+
         until(lambda: len(shared()) == 4)
         # Each asked, then given back, each under its own claim: red never under warm.
-        assert claims[0] != claims[1] and shared() == [(claims[0], "warm"), (claims[0], "warm"), (claims[1], "red"), (claims[1], "red")]
+        # The two sockets may interleave; only each claim's own acquire/release order is fixed.
+        assert claims[0] != claims[1]
+        for source, colour in zip(claims, ("warm", "red")):
+            acquired, released = [p for p in shared() if p["claim"]["source"] == source]
+            assert (acquired["light"]["colour"], released["light"]["colour"]) == (colour, colour)
+            assert acquired["claim"]["until_us"] > released["claim"]["until_us"]
         lingering = other.light("blue", 2, source="skill:closing", wait=False)
         other.close()  # a closed connection holds nothing
         assert lingering.held and conn.light("blue", 2, source="skill:closing", wait=False).held

@@ -3669,6 +3669,18 @@ fn second_route_worker_environment(
         crate::remember::sole_owner::ENVIRONMENT,
         // And a told line's times counted from its own day (8 Dec).
         crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+        // And a line the search ranked told without a shared word (8 Dec).
+        crate::remember::TOLD_RANKED_ENVIRONMENT,
+        // And the asker's own private line told back to them (8 Dec).
+        crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
+        // The bound of the turn's memory searches, a number of ms the
+        // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
+        crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+        // Stemmed recall and told lines, the conversation going on left out
+        // (#9390, F2).
+        crate::remember::RECALL_STEM_ENVIRONMENT,
+        // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
+        crate::remember::sole_owner::ENVIRONMENT,
         // A finished exchange waits briefly for a busy context (#9674).
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
         // And a fresh session before the sources bound (#9797).
@@ -3677,10 +3689,6 @@ fn second_route_worker_environment(
         crate::remember::RECALL_ALSO_ENVIRONMENT,
         // And an ask about the asker told their own summary (#9774).
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-        // And a line the search ranked told without a shared word (8 Dec).
-        crate::remember::TOLD_RANKED_ENVIRONMENT,
-        // And the asker's own private line told back to them (8 Dec).
-        crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
         // Only for an ask about them as a whole, beside the search.
         crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
@@ -4300,12 +4308,15 @@ mod tests {
             crate::remember::HITS_KEYWORDS_ONLY_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+            crate::remember::TOLD_RANKED_ENVIRONMENT,
+            crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
+            crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+            crate::remember::RECALL_STEM_ENVIRONMENT,
+            crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-            crate::remember::TOLD_RANKED_ENVIRONMENT,
-            crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5850,13 +5861,15 @@ mod tests {
                     || name == crate::remember::HITS_KEYWORDS_ONLY_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
+                    || name == crate::remember::RECALL_STEM_ENVIRONMENT
+                    || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::RECALL_ALSO_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
+                    || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
-                    || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT

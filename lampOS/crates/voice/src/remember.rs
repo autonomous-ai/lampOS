@@ -9340,6 +9340,8 @@ fn take_opened(
         // P2 on #2226).
         let settled = lost.min(context.lost_writes);
         context.lost_writes -= settled;
+        // Read before the sources are cleared.
+        let near = context.near_bound();
         context.sources.clear();
         context.rules.clear();
         // Hits told by id before are not this snapshot's (#2510).
@@ -9350,13 +9352,11 @@ fn take_opened(
         context.carried.clear();
         context.texts.clear();
         context.uncertain_writes = context.uncertain_writes.saturating_sub(settled);
-        let why = match context.stopped_by.take() {
-            Some(why) => why.as_str(),
-            None if context.journal_inhibited || settled > 0 => "unknown",
-            // Nothing stopped: renewed before the bound
-            // ([`RENEW_BEFORE_BOUND_ENVIRONMENT`]).
-            None => "sources_near_bound",
-        };
+        let why = resume_why(
+            context.stopped_by.take(),
+            context.journal_inhibited || settled > 0,
+            near,
+        );
         context.journal_inhibited = false;
         context.held_back = 0;
         resumed = Some(format!(
@@ -9760,6 +9760,18 @@ pub fn clear_forgotten_thread(thread: &mut crate::thread::Thread) {
 }
 
 const SOURCE_IDS: usize = 64;
+/// Why a fresh session resumed journalling: what stopped it; else, with
+/// nothing stopped or settled and the context near the bound
+/// ([`DaysContext::near_bound`], only with [`RENEW_BEFORE_BOUND_ENVIRONMENT`]),
+/// `sources_near_bound`; else `unknown` (RL's P3 on #9919: never the
+/// renewal's label with the switch off).
+fn resume_why(stopped: Option<Stopped>, held: bool, near: bool) -> &'static str {
+    match stopped {
+        Some(why) => why.as_str(),
+        None if near && !held => "sources_near_bound",
+        None => "unknown",
+    }
+}
 /// Where the voice reads whether the next session opens fresh before the
 /// provider's context reaches [`SOURCE_IDS`] ([`DaysContext::wants_fresh`]):
 /// `on`. Off unless set: the bound is reached in a turn, most often by a
@@ -9895,6 +9907,8 @@ pub struct DaysClient {
     current: Arc<Mutex<Current>>,
     /// Held and queued answers, shared with the writer (#2145).
     hand_ons: Arc<HandOns>,
+    /// [`EXCHANGE_WAIT_ENVIRONMENT`]'s waiting thread (#9797).
+    waiter: ExchangeWaiter,
     /// [`crate::early_words::on`] or [`crate::follows_face::on`], read when
     /// the client is made (#2176): the room's things kept go to the writer.
     early: bool,
@@ -11115,6 +11129,7 @@ fn kept_hits(
         eprintln!("{UNPLACED_SELF_LINE}");
         return None;
     }
+
     // Never asks by meaning (#9388, `semantic_ids`): a query took p90 ~179
     // ms on a lamp (7 Dec), over HITS_WITHIN.
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
@@ -11257,43 +11272,6 @@ pub(crate) fn set_hits_told_for_test(on: bool) {
     HITS_TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Only the exact value `on`, with the Days client (#9390, F2): a recall,
-/// and the told lines' search of [`HITS_JOURNAL_ENVIRONMENT`] or
-/// [`HITS_TOLD_ENVIRONMENT`], ask the memory with `"stem":true` (each word
-/// also by its stem as a prefix, and by its first four characters when that
-/// finds nothing), for [`RECALL_STEM_ENTRIES`] in place of 6 or 8, and with
-/// `not_ids`, the conversation going on in that scope, which then takes no
-/// place of an older line. The told lines share a word with what was heard
-/// by the same root ([`same_root`]). Off, byte for byte as before. An older
-/// memory refuses the fields, so upgrade the voice and the memory together.
-/// Read once.
-pub const RECALL_STEM_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_STEM";
-static RECALL_STEM_SWITCH: OnceLock<bool> = OnceLock::new();
-/// What a recall or the told lines' search asks for with
-/// [`RECALL_STEM_ENVIRONMENT`].
-pub const RECALL_STEM_ENTRIES: u64 = 10;
-#[cfg(test)]
-thread_local! {
-    /// [`RECALL_STEM_ENVIRONMENT`] for one test's own thread.
-    static RECALL_STEM_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether [`RECALL_STEM_ENVIRONMENT`] is on in this process.
-pub fn recall_stem_on() -> bool {
-    #[cfg(test)]
-    if RECALL_STEM_FOR_TEST.with(std::cell::Cell::get) {
-        return true;
-    }
-    *RECALL_STEM_SWITCH
-        .get_or_init(|| std::env::var(RECALL_STEM_ENVIRONMENT).ok().as_deref() == Some("on"))
-}
-
-/// [`recall_stem_on`] on or off for the calling test's thread alone.
-#[cfg(test)]
-pub(crate) fn set_recall_stem_for_test(on: bool) {
-    RECALL_STEM_FOR_TEST.with(|cell| cell.set(on));
-}
-
 /// Only the exact value `on` (#9390 lookup focus, from the offline replay
 /// of 5 Dec's corpus misses and 2am's pre-search): with
 /// [`HITS_TOLD_ENVIRONMENT`], a spoken turn's told search asks with the
@@ -11426,85 +11404,6 @@ fn focus_span(heard: &str, today: i64) -> Option<(i64, i64)> {
     }
 }
 
-/// With [`recall_stem_on`]: `line` (a `search` or `recall`) asks for
-/// stemmed words and at least [`RECALL_STEM_ENTRIES`], never fewer than it
-/// asked. Off, `line` as it is.
-fn stem_fields(line: &mut Value) {
-    if recall_stem_on() {
-        line["stem"] = json!(true);
-        let asked = line["limit"].as_u64().unwrap_or(0);
-        line["limit"] = json!(asked.max(RECALL_STEM_ENTRIES));
-    }
-}
-
-/// The most entries a recall's answer may hold and still be told, and what
-/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`],
-/// [`RECALL_ENTRIES`] off.
-fn recall_entries() -> usize {
-    if recall_stem_on() {
-        RECALL_STEM_ENTRIES as usize
-    } else {
-        RECALL_ENTRIES as usize
-    }
-}
-
-/// `line` sent ([`without_current`]); an older memory's `bad_request` to
-/// its `stem` or `not_ids` sends it once more without them, as before the
-/// switch ([`send_with_selective`]'s way).
-fn send_with_stem(
-    line: &Value,
-    current: &Current,
-    send: impl Fn(&Value) -> Option<Value>,
-) -> Option<Value> {
-    let mut line = without_current(line, current);
-    let answer = send(&line);
-    let refused = answer
-        .as_ref()
-        .is_some_and(|answer| answer["ok"] == false && answer["error"] == "bad_request");
-    let Some(fields) = line.as_object_mut().filter(|_| refused) else {
-        return answer;
-    };
-    let stem = fields.remove("stem").is_some();
-    let not_ids = fields.remove("not_ids").is_some();
-    // `LAMP_MEMORY_LOOKUP_FOCUS`'s `alias`, which an older memory refuses too.
-    let alias = fields.remove("alias").is_some();
-    // `LAMP_MEMORY_HITS_KEYWORDS_ONLY`'s `meaning`, likewise.
-    let meaning = fields.remove("meaning").is_some();
-    if !(stem || not_ids || alias || meaning) {
-        return answer;
-    }
-    eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
-    send(&line)
-}
-
-/// `line` with the conversation going on left out (`not_ids`) when it asks
-/// in that conversation's scope (`current`: whose, and its exchanges), and
-/// asks with `stem` ([`stem_fields`]). Otherwise `line` as it is.
-fn without_current(line: &Value, current: &Current) -> Value {
-    let mut line = line.clone();
-    if line["stem"] == true
-        && line["person"].as_str() == current.0.as_deref()
-        && !current.1.is_empty()
-    {
-        line["not_ids"] = json!(current.1);
-    }
-    line
-}
-
-/// Whether two of [`hit_words`]' words are one by their root, as the
-/// memory's stemmed search finds them: one starts the other, or they
-/// share their first four characters ("run" and "running", "studied" and
-/// "study"). ponytail: a prefix rule; a short word starting a longer
-/// unrelated one ("kid", "kidney") counts too.
-fn same_root(one: &str, other: &str) -> bool {
-    let shared = one
-        .chars()
-        .zip(other.chars())
-        .take_while(|(a, b)| a == b)
-        .count();
-    shared >= 4 || shared == one.chars().count().min(other.chars().count())
-}
-
 /// Only the exact value `on` (#9773): `recall` takes an optional `also`,
 /// up to [`RECALL_ALSO_MOST`] other words or short phrasings for the same
 /// thing, which the model fills in the same call when the person may have
@@ -11596,7 +11495,8 @@ pub(crate) fn set_told_said_day_for_test(on: bool) {
 /// memory's search ranked in the turn's lookup is told even when neither
 /// side shares a word with what was heard ([`journal_told`]): the search
 /// matched it (a stem, an alias, a fused rank) where the told filter's
-/// word check did not. Every other rule stays: the conversation going on,
+/// word check did not, as long as a side holds the root of a content word
+/// asked ([`shares_a_root`]), never on small words alone. Every other rule stays: the conversation going on,
 /// the window, [`private_line`], a told kept thing's words, the asker's
 /// and the room's scope, and the cap. On 8 Dec (eamon, cor16) "what am I
 /// getting Roisin now?" ranked "...I'll get her a wetsuit." 10th and told
@@ -11631,7 +11531,8 @@ pub(crate) fn set_told_ranked_for_test(on: bool) {
 /// them) that [`private_line`] leaves out is told back to them all the same
 /// ([`journal_told`]): the lamp is a private room with its owner (Leo 9 Nov,
 /// `LAMP_PRIVATE_ROOM`). Never the room's lines nor anyone else's, and never
-/// a line holding a secret ([`secret_line`]). On 8 Dec the cor16 owners asked
+/// a line holding a secret ([`secret_line`]); one told is marked
+/// [`TOLD_OWN_PRIVATE_MARK`]. On 8 Dec the cor16 owners asked
 /// "who wants my chapter draft?" and the lookup ranked "my advisor Doctor
 /// Brandt wants a full chapter draft..." first, and it was not told:
 /// "doctor" is a health word. Off, byte for byte as before. Read once.
@@ -11668,6 +11569,124 @@ fn told_lines_note(told_on: bool) -> &'static str {
         (false, false) => HITS_JOURNAL_NOTE,
         (false, true) => HITS_JOURNAL_SAID_DAY_NOTE,
     }
+}
+
+/// Only the exact value `on`, with the Days client (#9390, F2): a recall,
+/// and the told lines' search of [`HITS_JOURNAL_ENVIRONMENT`] or
+/// [`HITS_TOLD_ENVIRONMENT`], ask the memory with `"stem":true` (each word
+/// also by its stem as a prefix, and by its first four characters when that
+/// finds nothing), for [`RECALL_STEM_ENTRIES`] in place of 6 or 8, and with
+/// `not_ids`, the conversation going on in that scope, which then takes no
+/// place of an older line. The told lines share a word with what was heard
+/// by the same root ([`same_root`]). Off, byte for byte as before. An older
+/// memory refuses the fields, so upgrade the voice and the memory together.
+/// Read once.
+pub const RECALL_STEM_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_STEM";
+static RECALL_STEM_SWITCH: OnceLock<bool> = OnceLock::new();
+/// What a recall or the told lines' search asks for with
+/// [`RECALL_STEM_ENVIRONMENT`].
+pub const RECALL_STEM_ENTRIES: u64 = 10;
+#[cfg(test)]
+thread_local! {
+    /// [`RECALL_STEM_ENVIRONMENT`] for one test's own thread.
+    static RECALL_STEM_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`RECALL_STEM_ENVIRONMENT`] is on in this process.
+pub fn recall_stem_on() -> bool {
+    #[cfg(test)]
+    if RECALL_STEM_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *RECALL_STEM_SWITCH
+        .get_or_init(|| std::env::var(RECALL_STEM_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`recall_stem_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_recall_stem_for_test(on: bool) {
+    RECALL_STEM_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// With [`recall_stem_on`]: `line` (a `search` or `recall`) asks for
+/// stemmed words and at least [`RECALL_STEM_ENTRIES`], never fewer than it
+/// asked. Off, `line` as it is.
+fn stem_fields(line: &mut Value) {
+    if recall_stem_on() {
+        line["stem"] = json!(true);
+        let asked = line["limit"].as_u64().unwrap_or(0);
+        line["limit"] = json!(asked.max(RECALL_STEM_ENTRIES));
+    }
+}
+
+/// The most entries a recall's answer may hold and still be told, and what
+/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`],
+/// [`RECALL_ENTRIES`] off.
+fn recall_entries() -> usize {
+    if recall_stem_on() {
+        RECALL_STEM_ENTRIES as usize
+    } else {
+        RECALL_ENTRIES as usize
+    }
+}
+
+/// `line` sent ([`without_current`]); an older memory's `bad_request` to
+/// its `stem` or `not_ids` sends it once more without them, as before the
+/// switch ([`send_with_selective`]'s way).
+fn send_with_stem(
+    line: &Value,
+    current: &Current,
+    send: impl Fn(&Value) -> Option<Value>,
+) -> Option<Value> {
+    let mut line = without_current(line, current);
+    let answer = send(&line);
+    let refused = answer
+        .as_ref()
+        .is_some_and(|answer| answer["ok"] == false && answer["error"] == "bad_request");
+    let Some(fields) = line.as_object_mut().filter(|_| refused) else {
+        return answer;
+    };
+    let stem = fields.remove("stem").is_some();
+    let not_ids = fields.remove("not_ids").is_some();
+    // #9773: an older memory refuses `also` too (RL's P3 on #9923).
+    let also = fields.remove("also").is_some();
+    // `LAMP_MEMORY_LOOKUP_FOCUS`'s `alias`, which an older memory refuses too.
+    let alias = fields.remove("alias").is_some();
+    // `LAMP_MEMORY_HITS_KEYWORDS_ONLY`'s `meaning`, likewise.
+    let meaning = fields.remove("meaning").is_some();
+    if !(stem || not_ids || also || alias || meaning) {
+        return answer;
+    }
+    eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
+    send(&line)
+}
+
+/// `line` with the conversation going on left out (`not_ids`) when it asks
+/// in that conversation's scope (`current`: whose, and its exchanges), and
+/// asks with `stem` ([`stem_fields`]). Otherwise `line` as it is.
+fn without_current(line: &Value, current: &Current) -> Value {
+    let mut line = line.clone();
+    if line["stem"] == true
+        && line["person"].as_str() == current.0.as_deref()
+        && !current.1.is_empty()
+    {
+        line["not_ids"] = json!(current.1);
+    }
+    line
+}
+
+/// Whether two of [`hit_words`]' words are one by their root, as the
+/// memory's stemmed search finds them: one starts the other, or they
+/// share their first four characters ("run" and "running", "studied" and
+/// "study"). ponytail: a prefix rule; a short word starting a longer
+/// unrelated one ("kid", "kidney") counts too.
+fn same_root(one: &str, other: &str) -> bool {
+    let shared = one
+        .chars()
+        .zip(other.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    shared >= 4 || shared == one.chars().count().min(other.chars().count())
 }
 
 /// What a spoken turn's hits tell, counted (#2176 row 5c), and with
@@ -12319,7 +12338,7 @@ fn journal_told(
                     "noticed here"
                 };
                 return (shared && !private_line(text))
-                    .then(|| (true, id, text.chars().take(HIT_CHARS).collect(), who, day));
+                    .then(|| (true, id, text.chars().take(HIT_CHARS).collect(), who, day, false));
             }
             if entry["kind"] != "exchange" || thread.contains(&id) || today - day >= window {
                 return None;
@@ -12328,8 +12347,8 @@ fn journal_told(
             // Only with the switch: off, the week's lines as before. With
             // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], the asker's own line is
             // told back to them, never one holding a secret.
-            if told_on
-                && sides.iter().any(|side| private_line(side))
+            let private = told_on && sides.iter().any(|side| private_line(side));
+            if private
                 && !(person.is_some()
                     && told_own_private_on()
                     && !sides.iter().any(|side| secret_line(side)))
@@ -12366,9 +12385,12 @@ fn journal_told(
                 (false, Some(_)) => "they said",
                 (false, None) => "someone here said",
             };
-            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands.
-            (shared[usize::from(lamp)] > 0 || (told_on && told_ranked_on()))
-                .then_some((false, id, text, who, day))
+            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
+            // when a side holds a root of a content word asked ("get" for
+            // "getting"), never on small words alone (RL P3 on #9921).
+            (shared[usize::from(lamp)] > 0
+                || (told_on && told_ranked_on() && shares_a_root(&sides, &wanted)))
+            .then_some((false, id, text, who, day, private))
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order).
@@ -12376,18 +12398,37 @@ fn journal_told(
     let lines: Vec<String> = found
         .into_iter()
         .take(most)
-        .map(|(_, id, text, who, day)| {
+        .map(|(_, id, text, who, day, private)| {
             ids.push(id);
             count.told += 1;
             count.bytes += text.len();
             if told_on {
-                format!("- {text} ({who} earlier on {})", said_on(today, day))
+                // Only an own private line told back is private here.
+                let mark = if private { TOLD_OWN_PRIVATE_MARK } else { "" };
+                format!("- {text} ({who} earlier on {}){mark}", said_on(today, day))
             } else {
                 format!("- {text} ({who} {})", when_said(today, day))
             }
         })
         .collect();
     (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
+}
+
+/// Marks a line told back through [`TOLD_OWN_PRIVATE_ENVIRONMENT`]: theirs
+/// and private, to be used discreetly (RL P3 on #9921).
+const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
+
+/// Whether a word of either side, of three letters or more and small words
+/// included, has the root of a content word asked ([`same_root`]):
+/// [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only small words
+/// with the ask is never told.
+fn shares_a_root(sides: &[&str; 2], wanted: &[String]) -> bool {
+    sides.iter().any(|side| {
+        side.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| word.chars().count() >= 3)
+            .any(|word| wanted.iter().any(|asked| same_root(asked, word)))
+    })
 }
 
 /// The day a told line was said, as [`when_said`] names it without how
@@ -12531,6 +12572,12 @@ const SECRET_WORDS: &[&str] = &[
     "iban",
     "login",
     "username",
+    "code",
+    "codes",
+];
+/// Digits said as words, for a PIN or code said aloud ("four four one nine").
+const DIGIT_WORDS: &[&str] = &[
+    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
 /// Two-word secrets ("card number"), whole words.
 const SECRET_PHRASES: &[&str] = &[
@@ -12550,11 +12597,14 @@ const SECRET_PHRASES: &[&str] = &[
 
 /// Whether `text` holds a secret, wherever it was said: a key or a token
 /// ([`crate::upload_agent::carries_secret`]), a word or phrase of
-/// [`SECRET_WORDS`] or [`SECRET_PHRASES`], or eight digits or more (a
-/// card's, an account's or a phone's number). A told line never holds one
-/// through [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
-// ponytail: a word and digit check, not an understanding; a secret said in
-// words ("my code is one two three four") passes. Widen the lists if seen.
+/// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too), eight digits
+/// or more (a card's, an account's or a phone's number), or a run of four
+/// digits or more, spaced or dashed or said as words (a PIN or a door
+/// code: "4 4 1 9", "four four one nine"; a year counts too, which only
+/// keeps a private line out). A told line never holds one through
+/// [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
+// ponytail: a word and digit check, not an understanding; a secret said
+// any other way passes. Widen the lists if seen.
 fn secret_line(text: &str) -> bool {
     use unicode_normalization::UnicodeNormalization;
     if crate::upload_agent::carries_secret(text)
@@ -12562,12 +12612,33 @@ fn secret_line(text: &str) -> bool {
     {
         return true;
     }
+    // Four digits or more in one run, a space, dash or dot between allowed.
+    let mut run = 0;
+    let mut gap = false;
+    for c in text.chars() {
+        if c.is_ascii_digit() {
+            run += 1;
+            gap = false;
+            if run >= 4 {
+                return true;
+            }
+        } else if matches!(c, ' ' | '-' | '.') && run > 0 && !gap {
+            gap = true;
+        } else {
+            run = 0;
+            gap = false;
+        }
+    }
     let folded: String = text.nfc().collect::<String>().to_lowercase();
     let words: Vec<&str> = folded
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    if words.iter().any(|word| SECRET_WORDS.contains(word)) {
+    if words.iter().any(|word| SECRET_WORDS.contains(word))
+        || words
+            .windows(4)
+            .any(|four| four.iter().all(|word| DIGIT_WORDS.contains(word)))
+    {
         return true;
     }
     let joined = format!(" {} ", words.join(" "));
@@ -13753,6 +13824,12 @@ impl DaysClient {
             link_used: AtomicBool::new(link_used_on()),
             current,
             hand_ons,
+            waiter: ExchangeWaiter {
+                on: AtomicBool::new(
+                    std::env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"),
+                ),
+                ..ExchangeWaiter::default()
+            },
             early,
         })
     }
@@ -14699,6 +14776,11 @@ impl DaysClient {
             && (request["day"].is_string() || request["day_from"].is_string())
         {
             request["day_lines"] = json!(true);
+        }
+        // #9681: only a recall's search asks the memory to rank by keyword,
+        // meaning and names together; a turn's hits never do.
+        if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
+            request["fused"] = json!(true);
         }
         // #9773: the model's other words for it, to a search only.
         if call.name == RECALL
@@ -16783,6 +16865,9 @@ impl DaysClient {
         }
     }
 
+    /// Never waits: a busy context loses the exchange, or with
+    /// [`EXCHANGE_WAIT_ENVIRONMENT`] hands it to [`Self::wait_off_the_caller`]
+    /// (#9797, RL's P2: the caller is the second worker's turn end).
     fn queue_exchange(
         &self,
         at_unix_ms: u64,
@@ -16791,14 +16876,127 @@ impl DaysClient {
         person: Option<&str>,
         (held, request): (Option<Held>, Option<u64>),
     ) -> bool {
-        let wait = (std::env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"))
-            .then_some(EXCHANGE_WAIT);
-        let Some(mut context) = context_for_exchange(&self.context, wait) else {
-            self.exchange_lost(request, "the context was busy");
+        let waits = self.waiter.on.load(Ordering::Acquire);
+        // With the switch, behind any exchange still waiting, in order.
+        let free = (!waits || self.waiter.waiting.load(Ordering::Acquire) == 0)
+            .then(|| self.context.try_lock().ok())
+            .flatten();
+        let parts = self.exchange_parts();
+        if let Some(context) = free {
+            return parts.queue(context, at_unix_ms, heard, said, person, (held, request));
+        }
+        if !waits {
+            parts.lost(request, "the context was busy");
             return false;
-        };
+        }
+        self.wait_off_the_caller(
+            parts,
+            WaitingExchange {
+                at_unix_ms,
+                heard: heard.to_owned(),
+                said: said.to_owned(),
+                person: person.map(str::to_owned),
+                held,
+                request,
+            },
+        )
+    }
+
+    fn exchange_parts(&self) -> ExchangeParts {
+        ExchangeParts {
+            context: Arc::clone(&self.context),
+            jobs: self.jobs.clone(),
+            lost: Arc::clone(&self.lost),
+            hand_ons: Arc::clone(&self.hand_ons),
+            link_used: self.link_used.load(Ordering::Acquire),
+        }
+    }
+
+    /// With [`EXCHANGE_WAIT_ENVIRONMENT`]: an exchange whose context is busy,
+    /// or behind one that is, goes to the client's one waiting thread, which
+    /// waits up to [`EXCHANGE_WAIT`] for the context ([`context_for_exchange`])
+    /// and hands it on there, in the order they came. Whether it was taken.
+    fn wait_off_the_caller(&self, parts: ExchangeParts, exchange: WaitingExchange) -> bool {
+        let request = exchange.request;
+        let send = self.waiter.send.get_or_init(|| {
+            let (send, receive) = sync_channel::<WaitingExchange>(QUEUE);
+            let waiting = Arc::clone(&self.waiter.waiting);
+            let parts = parts.clone();
+            // A failed spawn drops `receive`: every send below is then lost.
+            let _ = std::thread::Builder::new()
+                .name("lamp-voice-exchange-wait".to_owned())
+                .spawn(move || {
+                    for exchange in receive {
+                        match context_for_exchange(&parts.context, Some(EXCHANGE_WAIT)) {
+                            Some(context) => {
+                                parts.queue(
+                                    context,
+                                    exchange.at_unix_ms,
+                                    &exchange.heard,
+                                    &exchange.said,
+                                    exchange.person.as_deref(),
+                                    (exchange.held, exchange.request),
+                                );
+                            }
+                            None => parts.lost(exchange.request, "the context was busy"),
+                        }
+                        waiting.fetch_sub(1, Ordering::AcqRel);
+                    }
+                });
+            send
+        });
+        self.waiter.waiting.fetch_add(1, Ordering::AcqRel);
+        if send.try_send(exchange).is_ok() {
+            return true;
+        }
+        self.waiter.waiting.fetch_sub(1, Ordering::AcqRel);
+        parts.lost(request, "the context was busy");
+        false
+    }
+}
+
+/// [`EXCHANGE_WAIT_ENVIRONMENT`] in a client: on, its waiting thread (made at
+/// the first busy context) and how many exchanges are with it.
+#[derive(Default)]
+struct ExchangeWaiter {
+    on: AtomicBool,
+    send: OnceLock<SyncSender<WaitingExchange>>,
+    waiting: Arc<AtomicU64>,
+}
+
+/// A finished exchange on its way to [`ExchangeWaiter`]'s thread.
+struct WaitingExchange {
+    at_unix_ms: u64,
+    heard: String,
+    said: String,
+    person: Option<String>,
+    held: Option<Held>,
+    request: Option<u64>,
+}
+
+/// What handing a finished exchange on needs of its client, on the caller's
+/// thread or on [`ExchangeWaiter`]'s.
+#[derive(Clone)]
+struct ExchangeParts {
+    context: Arc<Mutex<DaysContext>>,
+    jobs: SyncSender<DaysJob>,
+    lost: Arc<AtomicU64>,
+    hand_ons: Arc<HandOns>,
+    link_used: bool,
+}
+
+impl ExchangeParts {
+    fn queue(
+        &self,
+        mut context: std::sync::MutexGuard<'_, DaysContext>,
+        at_unix_ms: u64,
+        heard: &str,
+        said: &str,
+        person: Option<&str>,
+        (held, request): (Option<Held>, Option<u64>),
+    ) -> bool {
         if context.journal_inhibited || context.uncertain_writes != 0 {
-            self.exchange_lost(request, "journalling held back");
+            self.lost(request, "journalling held back");
             context.held_back = context.held_back.saturating_add(1);
             let said = context.held_back_line();
             drop(context);
@@ -16806,7 +17004,7 @@ impl DaysClient {
             return false;
         }
         if heard.len().saturating_add(said.len()) > 60_000 {
-            self.exchange_lost(request, "too long");
+            self.lost(request, "too long");
             return false;
         }
         let mine = |all: &[(Option<String>, u64)]| -> Vec<u64> {
@@ -16846,7 +17044,7 @@ impl DaysClient {
         // heard or said in it, and what an earlier exchange of the session
         // was linked to (the reviewer's P2 on #2511). Off, every source, as
         // before.
-        if self.link_used.load(Ordering::Acquire) {
+        if self.link_used {
             let fetched = match held {
                 Some(held) => mine(&held.fetched),
                 None => {
@@ -16886,7 +17084,7 @@ impl DaysClient {
         if sent {
             self.hand_ons.queued.fetch_add(1, Ordering::AcqRel);
         } else {
-            self.exchange_lost(request, "the write queue was full");
+            self.lost(request, "the write queue was full");
         }
         sent
     }
@@ -16895,13 +17093,15 @@ impl DaysClient {
     /// [`LOOKUP_DEBUG_ENVIRONMENT`] on journalled with why (the request and
     /// the reason only, never what was said), so a missing answer row can be
     /// told from a kit's window (#9674's no-answer rows, ~5% of recall turns).
-    fn exchange_lost(&self, request: Option<u64>, why: &str) {
+    fn lost(&self, request: Option<u64>, why: &str) {
         self.lost.fetch_add(1, Ordering::Relaxed);
         if let Some(line) = exchange_lost_line(request, why) {
             eprintln!("lamp-voice provider: {line}");
         }
     }
+}
 
+impl DaysClient {
     /// Optional explicit boundary for a caller that knows the conversation
     /// ended. The current Voice uses the worker's 45-second idle boundary.
     /// This only queues a submission; it never waits for storage or inference.
@@ -19698,8 +19898,9 @@ const EXCHANGE_WAIT: Duration = Duration::from_millis(250);
 /// tried again for up to `wait` (with [`EXCHANGE_WAIT_ENVIRONMENT`] on,
 /// [`EXCHANGE_WAIT`]: a turn's lookup holds it briefly); else `None`, and the
 /// exchange is lost.
-// ponytail: a polling wait on a std Mutex, at most 250 ms on the caller's
-// thread; a queued write if this ever shows in first-audio p90.
+// ponytail: a polling wait on a std Mutex, at most 250 ms, only on
+// ExchangeWaiter's thread, never the turn's; a wake on unlock if the poll ever
+// shows in CPU.
 fn context_for_exchange(
     context: &Mutex<DaysContext>,
     wait: Option<Duration>,
@@ -29633,6 +29834,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         };
         (client, work)
@@ -33007,6 +33209,75 @@ mod tests {
         );
     }
 
+    /// RL's P2 on #9919: with `LAMP_MEMORY_EXCHANGE_WAIT` on, a finished
+    /// exchange whose context is busy returns at once (the caller is the
+    /// second worker's turn end), and is still handed on, in order, once the
+    /// context frees within `EXCHANGE_WAIT`; off, it is lost at once.
+    #[test]
+    fn a_busy_context_never_holds_the_turns_end_and_its_exchange_is_still_kept() {
+        let (jobs, work) = sync_channel(4);
+        let client = held_test_client(jobs);
+        let held = client.context.lock().unwrap();
+        assert!(!client.finished_exchange_of(40, NOW, "asked", "said", None));
+        drop(held);
+        assert!(work.try_recv().is_err(), "off: lost, as before");
+
+        client.waiter.on.store(true, Ordering::Release);
+        let held = client.context.lock().unwrap();
+        let started = Instant::now();
+        assert!(client.finished_exchange_of(41, NOW, "asked", "said", None));
+        // One after it goes behind it, though the context is the same.
+        assert!(client.finished_exchange_of(42, NOW, "asked again", "said", None));
+        assert!(
+            started.elapsed() < Duration::from_millis(50),
+            "the caller never waits"
+        );
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(
+            work.try_recv().is_err(),
+            "nothing while the context is held"
+        );
+        drop(held);
+        let first = work.recv_timeout(EXCHANGE_WAIT).unwrap();
+        let second = work.recv_timeout(EXCHANGE_WAIT).unwrap();
+        assert!(matches!(first, DaysJob::Exchange { request: 41, .. }));
+        assert!(matches!(second, DaysJob::Exchange { request: 42, .. }));
+
+        // Held past the wait: lost on the waiting thread, never the caller's.
+        let lost = client.lost.load(Ordering::Acquire);
+        let held = client.context.lock().unwrap();
+        let started = Instant::now();
+        assert!(client.finished_exchange_of(43, NOW, "asked", "said", None));
+        assert!(started.elapsed() < Duration::from_millis(50));
+        std::thread::sleep(EXCHANGE_WAIT + Duration::from_millis(100));
+        drop(held);
+        assert!(work.recv_timeout(Duration::from_millis(100)).is_err());
+        assert_eq!(client.lost.load(Ordering::Acquire), lost + 1);
+    }
+
+    /// RL's P3 on #9919: a resume says `sources_near_bound` only with
+    /// `LAMP_MEMORY_RENEW_BEFORE_BOUND` on and the context near the bound.
+    #[test]
+    fn the_near_bound_resume_label_needs_the_switch() {
+        let mut context = DaysContext {
+            sources: (0..61).map(|id| (None, id)).collect(),
+            ..DaysContext::default()
+        };
+        assert!(!context.near_bound(), "off: never near");
+        assert_eq!(resume_why(None, false, context.near_bound()), "unknown");
+        context.renew_before_bound = true;
+        assert!(context.near_bound());
+        assert_eq!(
+            resume_why(None, false, context.near_bound()),
+            "sources_near_bound"
+        );
+        assert_eq!(resume_why(None, true, true), "unknown");
+        assert_eq!(
+            resume_why(Some(Stopped::SourcesLimit), false, true),
+            "sources_limit"
+        );
+    }
+
     #[test]
     fn a_turns_hits_tell_the_weeks_journal_after_the_kept_things() {
         const NOW: u64 = 1_792_000_000_000;
@@ -34232,6 +34503,24 @@ mod tests {
         assert_eq!(count.get(), 1);
         let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
         assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
+        // #9773: `also` is left out of the second ask too.
+        let sent = std::cell::RefCell::new(vec![]);
+        let older = |line: &Value| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("also").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        };
+        let also = json!({"op":"search","query":"breakfast","limit":6,"also":["porridge"]});
+        assert_eq!(send_with_stem(&also, &current, older).unwrap()["ok"], true);
+        let sent = sent.take();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(
+            sent[1],
+            json!({"op":"search","query":"breakfast","limit":6})
+        );
     }
 
     /// #9390 F2, the lamp corpus's on arm: a stemmed search asks for 10,
@@ -34400,7 +34689,8 @@ mod tests {
             {"id":58,"kind":"exchange","at_unix_ms":NOW,"heard":"I'm thinking of getting her a telescope.","said":"Okay."},
             {"id":208,"kind":"exchange","at_unix_ms":NOW,"heard":"my advisor Doctor Brandt wants a full chapter draft by the twentieth.","said":"Okay."},
             {"id":114,"kind":"exchange","at_unix_ms":NOW,"heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."},
-            {"id":7,"kind":"exchange","at_unix_ms":NOW,"heard":"my wetsuit is in the van.","said":"Okay."}
+            {"id":7,"kind":"exchange","at_unix_ms":NOW,"heard":"my wetsuit is in the van.","said":"Okay."},
+            {"id":50,"kind":"exchange","at_unix_ms":NOW,"heard":"what now, and then what?","said":"Okay."}
         ]});
         let told = |told_on: bool, ranked: bool| {
             set_hits_told_for_test(told_on);
@@ -34421,7 +34711,13 @@ mod tests {
         };
         assert_eq!(told(true, false), Some(vec![58]));
         // The thread's line (7) and the private one (208) stay out.
+        // A line sharing only small words with the ask (50) stays out:
+        // no root of "getting" or "roisin" in it (RL P3 on #9921).
         assert_eq!(told(true, true), Some(vec![58, 114]));
+        assert!(!shares_a_root(
+            &["what now, and then what?", "Okay."],
+            &hit_words("what am I getting Roisin now?")
+        ));
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
     }
@@ -34439,7 +34735,7 @@ mod tests {
             {"id":31,"kind":"exchange","at_unix_ms":NOW,"heard":"my bank password for the draft site is kelp42.","said":"Okay."},
             {"id":209,"kind":"exchange","at_unix_ms":NOW,"heard":"it's the methods chapter, the one I keep putting off.","said":"Okay."}
         ]});
-        let told = |person: Option<&str>, own: bool| {
+        let lines = |person: Option<&str>, own: bool| {
             set_hits_told_for_test(true);
             set_told_own_private_for_test(own);
             let told = journal_told(
@@ -34454,8 +34750,21 @@ mod tests {
             );
             set_hits_told_for_test(false);
             set_told_own_private_for_test(false);
-            told.map(|(_, _, ids)| ids)
+            told
         };
+        let told = |person, own| lines(person, own).map(|(_, _, ids)| ids);
+        // The line told back is marked to be used discreetly; the plain
+        // one is not (RL P3 on #9921).
+        let (text, _, _) = lines(Some("p-1"), true).unwrap();
+        let mut said = text.lines();
+        assert!(
+            said.next().unwrap().ends_with(TOLD_OWN_PRIVATE_MARK),
+            "{text}"
+        );
+        assert!(
+            !said.next().unwrap().contains(TOLD_OWN_PRIVATE_MARK),
+            "{text}"
+        );
         assert_eq!(told(Some("p-1"), false), Some(vec![209]));
         assert_eq!(told(Some("p-1"), true), Some(vec![208, 209]));
         // The room's search (someone else's line): still left out.
@@ -34464,6 +34773,28 @@ mod tests {
         assert!(!secret_line(
             "Doctor Brandt signed off on my methods chapter"
         ));
+    }
+
+    /// `secret_line` (RL P3 on #9921): "code" alone, a PIN said as spaced
+    /// or dashed digits or as words; a time or a lone number is no secret.
+    #[test]
+    fn a_code_or_a_pin_said_as_digits_is_a_secret() {
+        for secret in [
+            "the gate code is 4419",
+            "my mum's code for the shed",
+            "it's 4 4 1 9, the door",
+            "pin 12-34",
+            "four four one nine, the doctor said",
+        ] {
+            assert!(secret_line(secret), "{secret}");
+        }
+        for plain in [
+            "my doctor visit is at 7 on Friday",
+            "Doctor Brandt wants 3 chapters by the 20th",
+            "I take one pill at nine",
+        ] {
+            assert!(!secret_line(plain), "{plain}");
+        }
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
@@ -37717,6 +38048,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         };
         hand_on_days(batch(), NOW, &client);
@@ -38122,6 +38454,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         }
     }
@@ -38608,6 +38941,7 @@ mod tests {
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
             hand_ons: Arc::new(HandOns::default()),
+            waiter: ExchangeWaiter::default(),
             early: false,
         }
     }

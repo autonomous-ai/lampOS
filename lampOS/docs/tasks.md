@@ -4521,11 +4521,28 @@ runs its script itself: no agent, no Harness, no prompt
   (`[lamp-tasks] each run gets its own cgroup under …` or
   `[lamp-tasks] runs have no own cgroup: …`). Off Linux (a developer's Mac,
   its tests) a run goes on with the per-process caps alone, and so on Linux
-  with `LAMP_TASKS_RUN_CGROUP=off` exactly, which only the virtual lamp's
-  container sets (its `/sys/fs/cgroup` is read-only, so it cannot make one):
+  with `LAMP_TASKS_RUN_CGROUP=off` exactly, set by the virtual lamp's
+  container (its `/sys/fs/cgroup` is read-only, so it cannot make one):
   the fence's caps, its time limit and its output cap hold and there is no
   total, said at start (`[lamp-tasks] runs have no own cgroup:
   LAMP_TASKS_RUN_CGROUP=off …`); the product never sets it.
+- **No fence in the virtual lamp**: Docker's default rules refuse the
+  fence's `unshare` (and an Ubuntu 24.04 host's AppArmor refuses it with
+  those rules off), so the virtual lamp's container starts lamp-tasks with
+  `LAMP_TASKS_RUN_FENCE=off` (`skill_run::Unfenced`, honoured only with
+  `LAMPOS_CONTAINER=1`) and lamp-skills beside it, and the container is the
+  boundary. **Only on a virtual lamp with no relay key**: with one, the
+  entrypoint starts neither and says why, and lamp-tasks refuses each run
+  (`skill_run::KEY_HELD`) if a key is added while it runs (the keys file
+  `LAMP_TASKS_RUN_KEY_FILE` not empty, or a `LAMPOS_VOICE_*` or
+  `LAMP_RELAY_KEY` variable). The script runs as the container's one user and
+  reaches what that user does there: the lamp's folder and its sockets, a
+  mounted memory folder, the network (every script has it there, with or
+  without the `net` grant). It keeps its token, clean environment,
+  memory, CPU time and niceness caps, 30 s and output cap; there is no
+  process cap and no PID namespace, so a child that leaves its process group
+  outlives the run. Agent tasks (`do.task`) and a make's tried run are not
+  part of this. Check: `tools/virtual-lamp/run-step-check.sh IMAGE`.
 - **Its answer**: when the script ends, the token is ended with an admin
   `end`, whose answer now carries `said` ([control.md](control.md), "The run
   socket"): how many of the run's `say`s the voice said whole
@@ -5384,6 +5401,9 @@ one runner (a fresh home per run, the token as a file) with no new rules:
     resolver, usually the router. A single-label name (`printer`, `nas`) and any name under
     `in-addr.arpa`/`ip6.arpa` that isn't a whole public address are
     answered `REFUSED` and never leave.
+  - **Host DNS fixtures** reserve UDP and TCP together on one loopback port.
+    A TCP collision releases the temporary UDP socket and tries another port,
+    at most 20 times; this changes no product resolver or egress rule.
   - **Bounds and words**: at most 16 pipes at once each side, 10 s to
     connect, 60 s with no byte, nothing past the run's deadline. Bytes are
     never logged; a line is fixed text and an address's class, never the
@@ -9231,18 +9251,37 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 `agent_tasks::tests::tasks_now_with_no_task_or_no_record_says_so_lightly`,
 `agent_tasks::tests::every_description_fits_the_service_whatever_the_switches`.
 
-### Stop that task (`stop_agent_task`, with `LAMP_TASKS_NOW=on`)
+### Stop that task (`stop_agent_task`, with `LAMP_TASKS_STOP=on` or `LAMP_TASKS_NOW=on`)
 
 The person can ask the lamp to stop work handed over that is still going
 ("stop that task", "cancel the poem one"). This is the voice's half
 (`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
-voice declares `stop_agent_task` beside `tasks_now`, because it finds the
-work going in the same record. Without the switch it is not declared and
-never run. Its description tells the model to call it for a stop ask even
-when it is not sure any work is going, since the answer says "Nothing is
-running right now." then: without that, with nothing handed over, the
-model skipped the tool and asked back about an app's workout instead
-(#8995 B1, lamp-b028, 4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
+voice declares `stop_agent_task` with `LAMP_TASKS_STOP=on` (#8995), alone:
+`tasks_now` is not declared with it. The stop sees only the speaker's
+own work (`task_stop::handed_by`): work this voice started on the yes of
+the lamp's owner, heard (`agent_tasks::Asker::person`, from
+`services::owner_of`; in the private room, whoever speaks), when the
+speaker is that owner. Another person's going work is never read, named,
+asked about or stopped, by no words, "that one", its words or its id
+("Nothing you asked for is running right now." when only theirs is
+going). A speaker not known as the owner hears "I can only stop work for
+the person who asked for it, and I can't tell who's asking." and nothing is
+read. Who started what is kept in memory, the last 64: work started before
+a restart, or from elsewhere, is nobody's to stop by voice. With
+`LAMP_PRIVATE_ROOM=on`, as in the product, every speaker counts as the
+owner, so anyone in the room hears of and can stop the work the voice
+started; the owner-only rule holds only with `LAMP_PRIVATE_ROOM` off. Test:
+`task_stop::tests::stop_only_the_speakers_own_work`. `LAMP_TASKS_NOW=on` declares it too, beside `tasks_now`; both
+find the work going in the same record. The product unit sets
+`LAMP_TASKS_STOP=on` and leaves `LAMP_TASKS_NOW` off. Without either switch
+it is not declared and never run, and a spoken stop is never handed to the
+model (`Place::stops`, the second route's `task_stops`). Test:
+`agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Its
+description tells the model to call it for a stop ask even when it is not
+sure any work is going, since the answer says "Nothing is running right
+now." then: without that, with nothing handed over, the model skipped the
+tool and asked back about an app's workout instead (#8995 B1, lamp-b028,
+4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
 unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
@@ -9264,8 +9303,8 @@ unchanged: it drops that task, and the model is not called.
   "telling" between them means the phrase is not the stop's object.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" are stops of the lamp's talk. With
-  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
-  unchanged. With the switch off, or no work going, the stop gets the fixed line,
+  `LAMP_TASKS_STOP` and `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
+  unchanged. With both switches off, or no work going, the stop gets the fixed line,
   the conversation is closed and an ask with the agent is forgotten (the
   Reviewer-lead's P2 on #8996).
 
@@ -9410,8 +9449,8 @@ unchanged: it drops that task, and the model is not called.
   Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
   without it) as that one line, through the usual news gates, never as a
   stopped report. Past 30 s it stays quiet. An end of any other kind (done,
-  failed) is news as before. Only with `LAMP_TASKS_NOW` on, where
-  `stop_agent_task` is offered. Tests:
+  failed) is news as before. Only with `LAMP_TASKS_STOP` or
+  `LAMP_TASKS_NOW` on, where `stop_agent_task` is offered. Tests:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
   `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,

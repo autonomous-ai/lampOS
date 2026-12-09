@@ -91,6 +91,11 @@ enum Extra {
         /// before.
         #[serde(default)]
         guest: bool,
+        /// #9681: a recall's search, ranked by keyword, meaning and names
+        /// together when `LAMP_MEMORY_RECALL_FUSED` is on (`Wider::fused`).
+        /// A turn's hits never send it. Absent, as before.
+        #[serde(default)]
+        fused: bool,
         /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
         /// share no word gives them (`Wider::day_lines`). Absent, as before.
         #[serde(default)]
@@ -1073,6 +1078,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             guest,
             day_lines,
             alias,
+            fused,
             also,
             meaning,
         } => {
@@ -1094,6 +1100,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 alias,
+                fused,
                 no_meaning: !meaning,
             };
             let (records, more) = store.search_wider_more(
@@ -1209,6 +1216,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 alias,
+                fused: false,
                 no_meaning: false,
             };
             let (entries, more) = store.recall_wider_more(
@@ -2804,6 +2812,15 @@ mod tests {
         let mut sorted = found.clone();
         sorted.sort_unstable();
         assert_eq!(sorted, [late, porridge, oats], "{found:?}");
+        // A tie at the top goes to the query's own hit, never to a newer
+        // line only an alternate found (RL's P3 on #9923).
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                search(json!(["porridge", "oats"]), 1, 2400)
+            )),
+            [late]
+        );
         // The limit and the bytes held.
         assert_eq!(
             ids(&send(

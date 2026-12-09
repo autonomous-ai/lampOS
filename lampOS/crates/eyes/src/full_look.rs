@@ -405,7 +405,7 @@ fn fit_within(
 /// shrunk to 320 across (`--sight-from-look`): only an encode, where
 /// [`working`] decodes the full frame a second time and shrinks it (5.9
 /// against 0.72 ms on an x86 laptop, about 41 ms a look on lamp-4ace, Ten on
-/// #2602, 22 Oct 05:4x).
+/// #2602, 22 Oct 05:4x). One encode a look ([`encode_best_first`]).
 pub fn working_from_picture(picture: &crate::picture::Picture) -> Result<Vec<u8>, String> {
     use crate::picture::{HEIGHT, WIDTH};
     let (across, down) = picture.filled;
@@ -425,7 +425,38 @@ pub fn working_from_picture(picture: &crate::picture::Picture) -> Result<Vec<u8>
             }));
         }
     }
-    encode_within(rgb, (across, down), crate::kept::MOST_BYTES).map(|(jpeg, _)| jpeg)
+    encode_best_first(rgb, (across, down), crate::kept::MOST_BYTES).map(|(jpeg, _)| jpeg)
+}
+
+/// As [`encode_within`], with the best quality tried first: a working
+/// frame, 320 across, fits `most_bytes` (64 KiB) at it, a camera's frame
+/// in about a third of that, so it is one encode a look where the lowest
+/// quality's probe made it two. One it does not fit goes on to
+/// [`encode_within`], so the bytes are the same either way.
+fn encode_best_first(
+    rgb: Vec<u8>,
+    size: (usize, usize),
+    most_bytes: usize,
+) -> Result<(Vec<u8>, (usize, usize)), String> {
+    let best = encode(&rgb, size, QUALITIES[0])?;
+    if best.len() <= most_bytes {
+        return Ok((best, size));
+    }
+    encode_within(rgb, size, most_bytes)
+}
+
+/// Red, green and blue bytes as a JPEG at `quality`.
+fn encode(rgb: &[u8], (across, down): (usize, usize), quality: u8) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, quality)
+        .encode(
+            rgb,
+            across as u16,
+            down as u16,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .map(|()| out)
+        .map_err(|error| format!("encoding: {error}"))
 }
 
 /// Red, green and blue bytes encoded at the best quality that fits in
@@ -435,18 +466,6 @@ fn encode_within(
     mut size: (usize, usize),
     most_bytes: usize,
 ) -> Result<(Vec<u8>, (usize, usize)), String> {
-    let encode = |rgb: &[u8], (across, down): (usize, usize), quality: u8| {
-        let mut out = Vec::new();
-        jpeg_encoder::Encoder::new(&mut out, quality)
-            .encode(
-                rgb,
-                across as u16,
-                down as u16,
-                jpeg_encoder::ColorType::Rgb,
-            )
-            .map(|()| out)
-            .map_err(|error| format!("encoding: {error}"))
-    };
     let lowest = QUALITIES[QUALITIES.len() - 1];
     loop {
         // The lowest quality first: a size it does not fit at is shrunk at
@@ -1080,6 +1099,43 @@ mod tests {
             filled: (0, 0),
         };
         assert!(working_from_picture(&empty).is_err());
+    }
+
+    #[test]
+    fn the_working_frame_is_one_encode_at_the_best_quality_with_the_bytes_of_before() {
+        let frame = camera_frame(1_280, 960, 90);
+        let mut decoder = JpegDecoder::new_with_options(
+            &frame,
+            DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB),
+        );
+        let rgb = decoder.decode().unwrap();
+        let (camera, size) = shrink(&rgb, decoder.dimensions().unwrap(), 320);
+        assert_eq!(size, (320, 240));
+        // A camera's frame fits at the best quality: its one encode is kept.
+        let best = encode(&camera, size, QUALITIES[0]).unwrap();
+        assert!(best.len() <= crate::kept::MOST_BYTES, "{}", best.len());
+        // Noise, the worst a picture can be for a JPEG, and one flat colour.
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let noise: Vec<u8> = (0..320 * 240 * 3)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 56) as u8
+            })
+            .collect();
+        let flat = vec![[90u8, 140, 200]; 320 * 240].concat();
+        for rgb in [camera, noise, flat] {
+            let now = encode_best_first(rgb.clone(), size, crate::kept::MOST_BYTES).unwrap();
+            // The same bytes as the lowest quality's probe first gave.
+            assert_eq!(
+                now,
+                encode_within(rgb, size, crate::kept::MOST_BYTES).unwrap()
+            );
+            // Within the sight file's bound at 320 by 240, whatever the picture.
+            assert!(now.0.len() <= crate::kept::MOST_BYTES, "{}", now.0.len());
+            assert!(crate::kept::whole_jpeg(&now.0));
+        }
     }
 
     #[test]

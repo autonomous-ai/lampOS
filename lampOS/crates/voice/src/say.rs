@@ -1328,6 +1328,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     if !(1..=LONGEST_EXPIRY_MS).contains(&expires_in_ms) {
         return Err(format!("expires_in_ms is 1 to {LONGEST_EXPIRY_MS}"));
     }
+    let answers = wire.answers || answers_by_caller(caller, &skill);
     Ok(Request {
         skill,
         words,
@@ -1347,8 +1348,19 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             app,
         },
         quiet: wire.quiet,
-        answers: wire.answers,
+        answers,
     })
+}
+
+/// Whether `skill` from `caller` answers what the person is doing now, so a
+/// talk never holds it ([`waits_out_talk`], #9766): the WiFi helper's line on
+/// the WiFi change the person asked for aloud (`lamp-setup`'s
+/// `say_as("wifi", ..)`) and lamp-cloud's setup note in the person's language
+/// (`onboarding_page::SAY_SKILL`). Told by the caller, as [`APP_SKILL`] is,
+/// since `answers` on the wire goes only with an exact line.
+fn answers_by_caller(caller: Caller, skill: &str) -> bool {
+    (caller == Caller::WifiHelper && skill == "wifi")
+        || (caller == Caller::Cloud && skill == "onboarding-app")
 }
 
 /// A `task_yes` ask's priority as said (#8414, the Reviewer-lead's P3 on
@@ -6363,6 +6375,59 @@ mod tests {
         assert_eq!(
             pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
             Some("sip-of-water")
+        );
+    }
+
+    /// #9766: a say that answers what the person is doing now is never held
+    /// by a talk: the WiFi helper's line on the voice-asked WiFi change
+    /// (`lamp-setup`'s `say_as("wifi", ..)`) and lamp-cloud's onboarding
+    /// note in the person's language (`onboarding_page::say_request`), each
+    /// as its own caller sends it. The same lines from any other caller, and
+    /// a normal skill's text from the WiFi helper, are held as ever.
+    #[test]
+    fn the_voice_asked_wifi_change_and_the_apps_setup_note_are_never_held() {
+        let wifi = r#"{"skill":"wifi","text":"Switching to Home now.","priority":7,"expires_in_ms":60000}"#;
+        let setup = r#"{"skill":"onboarding-app","note":"(Say only this, nothing before or after it: \"Open the app.\")","expires_in_ms":30000}"#;
+        let guard = r#"{"skill":"guard","text":"Hi.","expires_in_ms":60000}"#;
+        let (talk, last_turn) = talk_ended_at_100();
+        for (line, caller, held) in [
+            (wifi, Caller::WifiHelper, false),
+            (setup, Caller::Cloud, false),
+            (wifi, Caller::Other, true),
+            (setup, Caller::Other, true),
+            (guard, Caller::WifiHelper, true),
+            (guard, Caller::Other, true),
+        ] {
+            let request = parse_from(line, caller).unwrap();
+            let skill = request.skill.clone();
+            let (mut one, _answered) = asked(&skill, NORMAL_PRIORITY, 600 * S);
+            one.request = request;
+            let (mut says, ask) = Says::by_hand();
+            ask.send(one).unwrap();
+            let begun = pass(&mut says, &talk, true, last_turn, 115 * S);
+            assert_eq!(begun.is_none(), held, "{line} from {caller:?}");
+        }
+    }
+
+    /// #9766, the Lead's decision: the first stand's line (lamp-body's
+    /// priority-5 text, the owner's words swapped in as it is taken) is the
+    /// lamp's own, not an answer to the person, so a talk holds it by design:
+    /// not begun within the minute after the talk, begun once it is over.
+    #[test]
+    fn the_first_stands_line_is_held_by_a_talk_by_design_and_said_after() {
+        use lamp_body::first_stand::{GOING, SAY_EXPIRES_MS, SKILL};
+        let line = json!({"skill": SKILL, "text": GOING, "priority": 5,
+            "expires_in_ms": SAY_EXPIRES_MS});
+        let request = parse_from(&line.to_string(), Caller::Other).unwrap();
+        let (mut one, _answered) = asked(SKILL, NORMAL_PRIORITY, 600 * S);
+        one.request = request;
+        let (talk, last_turn) = talk_ended_at_100();
+        let (mut says, ask) = Says::by_hand();
+        ask.send(one).unwrap();
+        assert_eq!(pass(&mut says, &talk, true, last_turn, 115 * S), None);
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
+            Some(SKILL)
         );
     }
 

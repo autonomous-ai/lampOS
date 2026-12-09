@@ -420,6 +420,21 @@ mod tests {
             eyes.lines()
                 .any(|line| line == "Environment=LAMP_PRESENCE_VOICE=addressed")
         );
+        // On in the product (#8964): the eyes' faces, mesh and print on the
+        // NPU, the same value in lamp-npu's unit, which loads only the
+        // models that value names.
+        let (_, npu) = crate::install::PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "lamp-npu.service")
+            .unwrap();
+        assert_eq!(
+            environment(eyes).get("LAMP_EYES_NPU"),
+            Some("on,mesh,print")
+        );
+        assert_eq!(
+            environment(npu).get("LAMP_EYES_NPU"),
+            environment(eyes).get("LAMP_EYES_NPU")
+        );
         // On in the product: a made skill sent to the Store from the app.
         assert!(
             found.iter().any(|name| name == "LAMP_SKILLS_SHARE"),
@@ -435,6 +450,11 @@ mod tests {
         // On in the product's voice: only faces at the desk are people at
         // the lamp (the a0ae name-forget report, 2 Nov).
         assert!(voice.iter().any(|name| name == "LAMP_FACES_AT_DESK_ONLY"));
+        // On in the product's eyes (the owner's yes, 8 Dec): another face in
+        // a known person's place let go, and a name only on a closer match.
+        for switch in ["LAMP_FACE_MISMATCH_LETS_GO", "LAMP_FACE_STRICT_MATCH"] {
+            assert_eq!(environment(eyes).get(switch), Some("on"), "{switch}");
+        }
         // A commented example line is no switch.
         let (_, addons) = crate::install::PRODUCT
             .iter()
@@ -471,6 +491,16 @@ mod tests {
                 .filter(|line| line.starts_with("ExecStart="))
                 .all(|line| !line.contains("--enable")),
             "{services}"
+        );
+        // On in the product's eyes (#9750): with the NPU's mesh, a face
+        // under 12 px between the eyes is not meshed on the CPU.
+        let (_, eyes) = crate::install::PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "lamp-eyes.service")
+            .unwrap();
+        assert_eq!(
+            environment(eyes).get("LAMP_EYES_MESH_SMALL_SKIP"),
+            Some("on")
         );
     }
 

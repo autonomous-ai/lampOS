@@ -20,17 +20,10 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
-## Bộ nhớ hằng đêm
-
-| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
-|---|---|---|
-| LAMP_MEMORY_NIGHTLY_SETTLE | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Đối chiếu hằng đêm (#9682, đề xuất chờ First đồng ý; học từ add/update/delete/no-op của mem0): trong cùng lượt gọi hằng đêm, không thêm lượt gọi hay token nào vào giới hạn của đêm, Days `nightly_prepare` (gửi `settle:true`) đưa thêm `similar`: với mỗi bản ghi của ngày, theo từ ngữ của nó (luật truy vấn FTS của tìm kiếm), tối đa 8 fact, dòng hồ sơ và điều đã giữ còn hiệu lực của cùng người đó, chưa có trong `existing`, tổng cộng 32 và 16 KiB (phần còn lại của 64 KiB dành cho các bản ghi); prompt yêu cầu mỗi fact và dòng hồ sơ mới có `settle`: `add`, `update` (id cũ trong `supersedes`, có thể là một điều đã giữ), `retire` (id cũ trong `supersedes`, không ghi gì mới) hoặc `skip` (trùng lặp, bị bỏ). `nightly_apply` (gửi `settle:true`) thay thế như một chỉnh sửa hằng đêm: hàng cũ thành inactive và, với update, được nối bằng `replacements(newer, older)`; retire chỉ làm nó inactive. Update hay retire chỉ đổi một id mà `existing` hoặc `similar` của đêm đó đã đưa cho chính người đó; id khác thì quay về add. Một điều đã giữ (người đó yêu cầu giữ) không bao giờ bị retire, và chỉ được update khi mọi trích dẫn là bản ghi của chính người đó trong job này (không phải của phòng, không phải lời nghe lỏm như dòng của khách); ngược lại quyết định quay về add. Bị ẩn khỏi recall, tìm kiếm và note như mọi hàng bị thay thế; tìm kiếm `history` vẫn liệt kê. Chỉ hàng của chính người đó; không bao giờ của phòng, của scope luật hay của khách; hàng sức khỏe hay tiền bạc chỉ đổi từ lời người đó yêu cầu giữ. Quên nguồn của item mới sẽ xóa nó và không khôi phục gì. Journal đếm `skip` và `retire` trong các lý do. Tắt thì không dòng nào mang `settle` và đêm chạy như trước, từng byte. Cần lamp-memory cùng bản build (bản cũ từ chối trường này) | Qua đêm, khi bạn nói điều gì đã thay đổi, đèn thôi trả lời theo phiên bản cũ. |
-| LAMP_MEMORY_NIGHTLY_KEEP_DETAILS | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Giữ chi tiết hằng đêm (đề xuất; miss 2 của replay Finn ON 1208: "porridge at seven sharp" bị giữ thành "porridge"): prompt hằng đêm của ngày yêu cầu thêm mỗi fact và dòng hồ sơ giữ nguyên văn các chi tiết người đó nói (giờ, thứ, ngày, số lượng, con số, tên, nơi chốn), và một fact cập nhật hay sửa một fact cũ (id cũ trong `supersedes`, có hay không có LAMP_MEMORY_NIGHTLY_SETTLE) giữ mọi chi tiết cũ mà lời mới không đổi. Chỉ là chữ trong prompt: không thêm lượt gọi, giới hạn token hay trường nào; Days và lamp-memory không đổi. Tắt thì prompt như trước, từng byte | Qua đêm, đèn giữ giờ giấc, số lượng và tên bạn nói, kể cả khi bạn nói thêm về điều đó. |
-
 ## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
 
-Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`, không có trong unit nào.
-Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
+Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong unit sản phẩm
+`lamp-voice.service` (#9773). Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
 một điều (hỏi "breakfast" mà đã nói "porridge"), do mô hình điền trong cùng lời
 gọi. lamp-memory tìm từng từ với cùng người, phạm vi, ngày và loại, rồi gộp
 thành một danh sách trong cùng giới hạn số mục và số byte. lamp-memory không
@@ -120,6 +113,18 @@ hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào 
 đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
 400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
 
+`LAMP_NAME_QUIET_BARS` đặt ba ngưỡng của đường này, `sure,bright,bright_db`,
+chỉ được đọc khi `LAMP_NAME_QUIET=on`: mỗi ngưỡng là một số hoặc `off` (hai
+điểm từ 0.5 đến 1, độ sáng từ -20 đến 20 dB). Không đặt hoặc để trống là
+`0.999,0.9,-5.0`, đúng như đường này đã xây; giá trị không hợp lệ bị từ chối
+một lần trong nhật ký lúc khởi động và dùng ngưỡng mặc định; giá trị có ngưỡng
+`sure` thấp hơn điểm `bright` (ví dụ `0.8,0.9,-5`) cũng bị từ chối toàn bộ,
+vì nó sẽ mở mọi lần nghe từ ngưỡng `sure` mà không cần đo. `off` tắt tầng
+đó. Dòng lúc khởi động ghi các ngưỡng đang dùng. Mọi thứ khác giữ nguyên.
+Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bản phát lại ngoại
+tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,
+không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ cuộc họp).
+
 `LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
 chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
@@ -138,6 +143,17 @@ giữ nguyên; bộ lọc người, phạm vi, ngày và loại không đổi. T
 giống hệt trước. Số liệu (bộ kiểm 30 ngày): mục đã lưu có trong kết quả tra
 cứu ở 59% câu hỏi dưới 15 ngày và 41% trên 15 ngày; các lần trượt dài hạn là
 do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ ngày.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Kéo theo thay đổi về sau (#9813, `LAMP_MEMORY_CORRECTION_PULL`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm `lamp-memory.service`;
+lamp-memory tự đọc từ môi trường của nó khi khởi động (cần `--memory-days`),
+giọng nói không truyền gì. Khi bật, lần tìm và truy xuất của một người đã biết
+đưa thêm, ngay trước mỗi dòng tìm thấy, tối đa 2 lượt về sau của chính người đó
+trong 30 ngày có dấu hiệu sửa lại ("Saturday instead") và chung một từ riêng
+với dòng đó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
@@ -169,9 +185,16 @@ lamp-memory không cần công tắc; bản cũ hơn từ chối trường này 
 không có nó. Tắt thì như trước, từng byte. Bản đầy đủ:
 [switches.md](../switches.md).
 
+## Bộ nhớ hằng đêm
+
+| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
+|---|---|---|
+| LAMP_MEMORY_NIGHTLY_SETTLE | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Đối chiếu hằng đêm (#9682, đề xuất chờ First đồng ý; học từ add/update/delete/no-op của mem0): trong cùng lượt gọi hằng đêm, không thêm lượt gọi hay token nào vào giới hạn của đêm, Days `nightly_prepare` (gửi `settle:true`) đưa thêm `similar`: với mỗi bản ghi của ngày, theo từ ngữ của nó (luật truy vấn FTS của tìm kiếm), tối đa 8 fact, dòng hồ sơ và điều đã giữ còn hiệu lực của cùng người đó, chưa có trong `existing`, tổng cộng 32 và 16 KiB (phần còn lại của 64 KiB dành cho các bản ghi); prompt yêu cầu mỗi fact và dòng hồ sơ mới có `settle`: `add`, `update` (id cũ trong `supersedes`, có thể là một điều đã giữ), `retire` (id cũ trong `supersedes`, không ghi gì mới) hoặc `skip` (trùng lặp, bị bỏ). `nightly_apply` (gửi `settle:true`) thay thế như một chỉnh sửa hằng đêm: hàng cũ thành inactive và, với update, được nối bằng `replacements(newer, older)`; retire chỉ làm nó inactive. Update hay retire chỉ đổi một id mà `existing` hoặc `similar` của đêm đó đã đưa cho chính người đó; id khác thì quay về add. Một điều đã giữ (người đó yêu cầu giữ) không bao giờ bị retire, và chỉ được update khi mọi trích dẫn là bản ghi của chính người đó trong job này (không phải của phòng, không phải lời nghe lỏm như dòng của khách); ngược lại quyết định quay về add. Bị ẩn khỏi recall, tìm kiếm và note như mọi hàng bị thay thế; tìm kiếm `history` vẫn liệt kê. Chỉ hàng của chính người đó; không bao giờ của phòng, của scope luật hay của khách; hàng sức khỏe hay tiền bạc chỉ đổi từ lời người đó yêu cầu giữ. Quên nguồn của item mới sẽ xóa nó và không khôi phục gì. Journal đếm `skip` và `retire` trong các lý do. Tắt thì không dòng nào mang `settle` và đêm chạy như trước, từng byte. Cần lamp-memory cùng bản build (bản cũ từ chối trường này) | Qua đêm, khi bạn nói điều gì đã thay đổi, đèn thôi trả lời theo phiên bản cũ. |
+| LAMP_MEMORY_NIGHTLY_KEEP_DETAILS | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; bật trong sản phẩm (`lamp-voice.service`, #9814). Giữ chi tiết hằng đêm (đề xuất; miss 2 của replay Finn ON 1208: "porridge at seven sharp" bị giữ thành "porridge"): prompt hằng đêm của ngày yêu cầu thêm mỗi fact và dòng hồ sơ giữ nguyên văn các chi tiết người đó nói (giờ, thứ, ngày, số lượng, con số, tên, nơi chốn), và một fact cập nhật hay sửa một fact cũ (id cũ trong `supersedes`, có hay không có LAMP_MEMORY_NIGHTLY_SETTLE) giữ mọi chi tiết cũ mà lời mới không đổi. Chỉ là chữ trong prompt: không thêm lượt gọi, giới hạn token hay trường nào; Days và lamp-memory không đổi. Tắt thì prompt như trước, từng byte | Qua đêm, đèn giữ giờ giấc, số lượng và tên bạn nói, kể cả khi bạn nói thêm về điều đó. |
+
 ## Hỏi về chính mình (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
 cho worker của tuyến thứ hai. Khi bật (cùng `LAMP_SECOND_MEMORY_HITS`), một
 lượt nói của người đã được nhận ra mà hỏi về chính họ ("about me", "who am
 I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
@@ -180,11 +203,11 @@ họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện t
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhất trước, trong 4.096
 byte, từ một yêu cầu bộ nhớ (`about_me`). Không bao giờ của căn phòng hay của
 người khác; lượt không ai được nhận ra thì như trước. Tắt thì như trước, từng
-byte. Chờ First đồng ý và một lần chạy corpus.
+byte. Corpus ban ngày 1208h quyết định có giữ bật hay không.
 
 ### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
 cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`, ghi
 chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
 (`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
@@ -193,4 +216,5 @@ dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc t�
 không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó. Tắt thì như
-`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. Chờ một lần chạy corpus.
+`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. Corpus ban ngày 1208h quyết
+định có giữ bật hay không.

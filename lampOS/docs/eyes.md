@@ -273,7 +273,12 @@ sees" with what has and has not been shown of it.
   The product passes `--full-look 1280x960` with `--sight-from-look on`
   since #2791's product half: on lamp-75c9 a look went from about 125 ms
   at 320 by 240 to 137.5 ms (an empty desk, 4 minutes each), for a
-  "what do you see" still 1024 across instead of 320.
+  "what do you see" still 1024 across instead of 320. Since 8 Dec it is
+  one encode a look (`full_look::encode_best_first`): the best quality
+  (85) first, which a 320-across frame fits within 64 KiB, where the
+  lowest quality's probe (50) made it two. A frame that does not fit at
+  85 goes on as before, so the file's bytes are the same; on an M-series
+  Mac the two encodes took 1.1 ms of a look's 4.4 ms of picture work.
   It goes on to say why each
   glance was detected, or not because the lamp's own light changed
   (the picture changed, it was settling within two glances of
@@ -706,12 +711,14 @@ picture's or more is the one reported: somebody at the lamp, not somebody
 across the room. With several people near, that is whoever is nearest the
 camera, and it can change from look to look.
 
-### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set)
+### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set; on in the product)
 
 The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
-anything else is off and said once in the journal), `shadow` or `on`:
+anything else is off and said once in the journal), `shadow` or `on`.
+The product sets `on,mesh,print` in both `lamp-eyes.service` and
+`lamp-npu.service` (since 8 Dec):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
@@ -770,6 +777,33 @@ and everything after them take them unchanged.
   (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
   the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
   10 to 12 px faces stay on the CPU's mesh.
+- **`LAMP_EYES_MESH_SMALL_SKIP=on`** (off unless set; on in the product's eyes unit since #9750, where it acts with #9746's `LAMP_EYES_NPU=on,mesh,print`; only with `,mesh`):
+  a face under `MESH_LEAST_EYES_PX` is not meshed on the look at all,
+  instead of on the CPU, and the mesh's minute line ends with how many
+  (`N faces under MESH_LEAST_EYES_PX not meshed`). No reader of the look's
+  mesh takes such a face: the speaking read judges meshed faces from 16 px
+  in the mesh's pixels (with `LAMP_EYES_MOUTH_FULL_LOOK`, off in the
+  product, a face whose eyes reach 16 px in the full frame's pixels is
+  never skipped: `Npu::skips_mesh` takes the mesh's scale), and a
+  Blendshape V2 seems read due on one (10 to 12 px) meshes its crop
+  on the seems thread, at most every 2 s, as for any face the look did not
+  mesh, so its reads stay as they were. What changes is a speaking window
+  with such a look in it: it is no longer meshed on every look, so it is
+  judged on the corners' 24 px floor (`LEAST_EYES_PX`), not the mesh's
+  16 px. Why: on lamp-6baf's soak B (7 Dec, `on,mesh,print`) lamp-eyes
+  took 40% of a core at the median of 103 minutes with a face, and in the
+  13 minutes that logged the mesh it was 19.7% + 0.119% for each CPU mesh
+  a minute (r = 0.98): about 71 ms of a core each, about 170 a minute for
+  a face side-on at the desk. Measured: on lamp-6baf (8 Dec, #9750's ROW
+  at `5e2523063a`), the owner side-on, lamp-eyes 47.2% of a core at p50
+  without it and 17.3% with it, the same sitting; and the 2 to 4 Dec attention recordings replayed with the skip
+  simulated (the largest face under 12 px left unmeshed: 8,808 of 18,008
+  looks) read speaking the same as without it, 14 of 31 talking
+  stretches caught and 2 of 377 silent ones flagged either way, 20 of
+  19,884 looks changing state.
+  Set without the NPU's mesh it does nothing: with `LAMP_EYES_NPU` off
+  nothing is said, and with the NPU asked without `,mesh` the eyes say so
+  once at start (`npu::small_skip_note`).
 - **`shadow,mesh`:** the CPU's landmarks are used; the NPU's are compared,
   and every minute the journal says, in one line: the faces compared, the
   landmarks' mean and largest drift in the crop's pixels, `mouth_open`'s
@@ -870,8 +904,12 @@ said.
   - the likeness within 0.0006 of the CPU's at p99, and 0.0011 at most;
   - 6.2 ms a print on the NPU, against the CPU's 165 ms p50 on the look's
     thread.
-
-  `,print` has not yet run live.
+- **Live** on lamp-6baf with `on,mesh,print`:
+  - #9622's row (7 Dec 12:45 to 12:55, its person at the desk): 300
+    checks printed by the NPU, 19 by the CPU at a bar, 0 because the NPU
+    failed, 0 restarts;
+  - soak B (5 Dec 22:19 to 7 Dec 12:41): 39,993 looks on the NPU, 0 back
+    on the CPU.
 
 **When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
 back to the eyes' own CPU model for that look, face or check, whatever the
@@ -4591,7 +4629,7 @@ faces from photos and the recording's path. What the loop does to the hold
 on every look and before a check (`Held::looked`, `Held::saw_near_at`,
 `Held::follow`, `Held::follow_near`) is unchanged, in place.
 
-**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set; scholes-P1, switches.md):
+**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set, on in the product since 8 Dec; scholes-P1, switches.md):
 while a name is held, on any hold (sticky, their own unbroken id, carried,
 away), a *clear* print whose likeness to the held person is under
 `who::HOLD_LIKENESS` (0.30), with nobody else enrolled matching it, is a
@@ -4628,7 +4666,7 @@ side-on to the lamp at a monitor with fake faces on it, was let go 12 times
 in 20 minutes ([vision-eval.md](vision-eval.md), "The live row, 7
 December").
 
-**`LAMP_FACE_STRICT_MATCH=on`** (off unless set; switches.md): a check
+**`LAMP_FACE_STRICT_MATCH=on`** (off unless set, on in the product since 8 Dec; switches.md): a check
 names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
 `identity::Bars::STRICT`), not 0.363, and a miss still like the one held
 needs 0.36 (`identity::STRICT_HOLD`): the hold's bar without the sticky

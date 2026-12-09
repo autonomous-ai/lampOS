@@ -1,6 +1,6 @@
 {
   "name": "lampos-kit",
-  "version": "0.1.57",
+  "version": "0.1.58",
   "description": "Program a lampOS lamp from JavaScript through the kit's bridge (ws://<lamp>:8765), as the Python lamp library does",
   "type": "module",
   "license": "Apache-2.0",
