@@ -34195,8 +34195,10 @@ mod tests {
     /// in its sound stand, and the face was then the name's second sign.
     /// The face never read speaking is not seen speaking: no second sign,
     /// the line held as the busy room's. The name at the line's start, the
-    /// name in its words, a look read speaking, or no speaking read at all
-    /// (`LAMP_EYES_SPEAKING` off) let it out as before.
+    /// name in its words as the product's call ("Hey Lamp, …"; a bare
+    /// "Lamp, …" is none with `LAMP_NAME_HEY_ONLY`), a look read speaking,
+    /// or no speaking read at all (`LAMP_EYES_SPEAKING` off) let it out as
+    /// before.
     #[test]
     fn with_both_switches_a_turned_face_never_read_speaking_is_no_sign_for_a_heard_name() {
         use lamp_msgs::SpeakingState::{Unknown, Yes};
@@ -34225,10 +34227,18 @@ mod tests {
             Some(crate::attention::BUSY_UNCALLED),
             "request 65"
         );
+        // The product's call words (`LAMP_NAME_HEY_ONLY`, #9963): out of a
+        // conversation "Hey Lamp" at the line's start is the call, and a
+        // bare "Lamp," is no call, here as the busy room's.
         assert_eq!(
-            judged(&unread, mid_line, "Lamp, is it after all?"),
+            judged(&unread, mid_line, "Hey Lamp, is it after all?"),
             None,
             "the name in its words"
+        );
+        assert_eq!(
+            judged(&unread, mid_line, "Lamp, is it after all?"),
+            Some(crate::attention::BUSY_UNCALLED),
+            "a bare name in its words, with LAMP_NAME_HEY_ONLY"
         );
         assert_eq!(
             judged(&[Some(Unknown), Some(Yes)], mid_line, "Is it after all?"),
