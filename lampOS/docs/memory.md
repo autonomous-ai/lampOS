@@ -2915,30 +2915,23 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   (`LAMP_MEMORY_HITS_JOURNAL`, `LAMP_MEMORY_HITS_TOLD`;
   `remember::journal_told`) are dated the same way (#9759): the corpus's
   relative-day misses were all lines told there, not by recall
-  (desmond-a43, 8 Dec: told "Walter popped round yesterday" said on
+  (`~/lamp-rows/memory-builder/score-v2/A-MISSES-1209.md`; desmond-a43, 8 Dec: told "Walter popped round yesterday" said on
   Thursday 3 December, answered "Yesterday").
-  - **Rules, with the switch on only:** "in N days" and "N days ago",
-    N 1 to 60 in digits or one to ten in words. Weekdays ("next", "last",
-    "this" or "on" before one) are #9377's, the switch on or off: "next
-    Friday" said on a Friday is 14 days on, and "last Friday" stays as
-    said ("my last Friday at work is 18 December" is no Friday gone);
-    dating them for a told line is #9959. "next time", "last time" and "a
-    few days" stay as said. A line with a unit longer than a day (week,
+  - **Rules, with the switch on only:** "N days ago", N 1 to 60 in
+    digits or one to ten in words, English only, left as said after an
+    earlier day word in the line (yesterday, ago, last or a weekday:
+    "Yesterday Tess told me she flew in three days ago" is her day, not
+    the teller's). "in N days" and weekdays ("next", "last", "this" or
+    "on" before one) are #9377's, the switch on or off: "in N days" may be
+    a past duration or a negated perfect ("hasn't eaten in two days"), and
+    "last Friday" may be an ordinal ("my last Friday at work"); dating
+    them for a told line is #9959. "next time", "last time" and "a few
+    days" stay as said. A line with a unit longer than a day (week,
     fortnight, month, quarter, year, decade, either number, hyphened or
     not; "of the month" included) is read by #9377's rules alone, the
     switch on too (`dates::says_other_unit`): exactly as before this
     switch ("a week tomorrow" dates its tomorrow; "a month and two days
-    ago" stays as said); dating a phrase of weeks is #9959. "in N days"
-    is left as said in a line that says the thing took its days
-    (`dates::took_days`: a word of `on::PAST`, or of took, made, got, ran,
-    wrote, built, learnt, came, left, been, didn, wasn, or a word of four
-    letters or more ending in "ed" but need, feed, seed, speed, weed,
-    indeed, hundred: "I did the course in 3 days"), unless the line also
-    says a time ahead (will, 'll, shall, gonna, going to, be back, "days'
-    time": "the car will be fixed in 3 days" is dated). It is a word list,
-    not grammar: a past verb outside it ("I hurt my back in 3 days") is
-    dated forward, and a past-looking word with no future marker leaves
-    the line as said ("I'm booked in 3 days"), the safe side
+    ago" stays as said); dating a phrase of weeks is #9959
     (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`).
     On, a keep is dated by them too (`dates::rules`, with
     `LAMP_KEEP_DATES`); `on::names_the_day` (`LAMP_MEMORY_EVENTS`) is
