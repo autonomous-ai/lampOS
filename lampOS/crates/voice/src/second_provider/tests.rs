@@ -7349,6 +7349,7 @@ async fn look_turn_said(
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     });
     let begun = tokio::time::Instant::now();
     if let Some(at) = newer_at {
@@ -10189,6 +10190,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     };
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -27319,6 +27321,7 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
         text: "What is this?".into(),
         look: false,
         quoted: false,
+        look_of: None,
     });
     turn(&mut engine).await;
     assert_eq!(force(&asked), None, "a turn the lamp wrote");
