@@ -692,14 +692,13 @@ mod tests {
     }
 
     /// The embedding closure the cache tests count: [`fake`], and how often
-    /// it was asked `question`.
-    fn counting(question: &'static str) -> (Embed, Arc<Mutex<usize>>) {
+    /// it was called for any text, so a question embedded again under a
+    /// wrong cache key is counted too.
+    fn counting() -> (Embed, Arc<Mutex<usize>>) {
         let asked = Arc::new(Mutex::new(0));
         let count = asked.clone();
         let embed: Embed = Box::new(move |text: &str| {
-            if text == question {
-                *count.lock().unwrap() += 1;
-            }
+            *count.lock().unwrap() += 1;
             fake(text)
         });
         (embed, asked)
@@ -713,7 +712,7 @@ mod tests {
         const QUESTION: &str = "which dessert do I like?";
         for cached in [true, false] {
             let (mut store, dir) = open(&format!("cache-{cached}"));
-            let (embed, asked) = counting(QUESTION);
+            let (embed, asked) = counting();
             let ttl = cached.then_some(local::EMBED_CACHE_TTL);
             store
                 .enable_semantic(Box::new(Local::new("fake", embed).with_embed_cache(ttl)))
@@ -737,18 +736,54 @@ mod tests {
                     .unwrap()
                     .is_empty()
             );
-            assert_eq!(*asked.lock().unwrap(), if cached { 1 } else { 2 });
+            assert_eq!(*asked.lock().unwrap(), if cached { 1 } else { 3 });
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
     }
 
-    /// Past its time a question is embedded again.
+    /// The cache key is the words lower-cased with their spacing collapsed:
+    /// other case, leading, trailing and inner spaces, tabs and newlines hit
+    /// (one embed); other words, or the same words in another order, miss.
+    #[test]
+    fn the_cache_key_ignores_case_and_spacing_only() {
+        let (mut store, dir) = open("cache-key");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
+            ))
+            .unwrap();
+        let mut find = |question: &str| {
+            store.semantic_find(&olivia(), question, 1).unwrap();
+            *asked.lock().unwrap()
+        };
+        assert_eq!(find("which dessert do I like?"), 1);
+        for same in [
+            "Which Dessert Do I Like?",
+            "WHICH DESSERT DO I LIKE?",
+            "  which dessert do I like?  ",
+            "which   dessert do  I like?",
+            "\twhich dessert\ndo I like?",
+        ] {
+            assert_eq!(find(same), 1, "{same:?} was embedded again");
+        }
+        assert_eq!(find("which pudding do I like?"), 2, "another question");
+        assert_eq!(find("which dessert do I like"), 3, "no question mark");
+        assert_eq!(find("dessert which do I like?"), 4, "another order");
+        assert_eq!(find("WHICH PUDDING do i like?"), 4, "the second one again");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Past its time a question is embedded again; the product's time is
+    /// 120 s, as the docs say.
     #[test]
     fn an_expired_question_is_embedded_again() {
+        assert_eq!(local::EMBED_CACHE_TTL, std::time::Duration::from_secs(120));
         const QUESTION: &str = "what am I allergic to?";
         let (mut store, dir) = open("cache-expired");
-        let (embed, asked) = counting(QUESTION);
+        let (embed, asked) = counting();
         store
             .enable_semantic(Box::new(
                 Local::new("fake", embed).with_embed_cache(Some(std::time::Duration::ZERO)),
@@ -768,7 +803,7 @@ mod tests {
     fn a_forget_with_the_cache_keeps_the_other_lines_vectors() {
         const QUESTION: &str = "what am I allergic to?";
         let (mut store, dir) = open("cache-forget");
-        let (embed, asked) = counting(QUESTION);
+        let (embed, asked) = counting();
         store
             .enable_semantic(Box::new(
                 Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
@@ -784,6 +819,7 @@ mod tests {
             .remember(&olivia(), NOW + 2, "My car is blue")
             .unwrap();
         ready(&mut store);
+        *asked.lock().unwrap() = 0;
         let before = ids(store.semantic_find(&olivia(), QUESTION, 5).unwrap());
         assert!(
             before.contains(&peanuts) && before.contains(&nuts),
