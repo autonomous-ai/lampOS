@@ -37,6 +37,15 @@ EVENTS = {
                     r'after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
          lambda m: (f"lamp-voice second: request {int(m[1])}: {m[2]} {int(m[3])} ms after the line with nothing said; "
                     f"said the line (LAMP_RECALL_CHECKING_LINE)")),
+        # #9941 (ed7a2aa771 second_provider.rs name_waits + said-by): a bare name's wait, its suffix one of three fixed
+        # texts (plain, the look, the night's stir), and the line said by that name; the said-by why is never kept.
+        (re.compile(VOICE + r"request (\d+): only the lamp's name: its answer waits (\d+) ms for the line after it "
+                    r"\(LAMP_SECOND_NAME_CARRIES((?:, the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS"
+                    r"|, the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS)?)\)"),
+         lambda m: (f"lamp-voice second: request {int(m[1])}: only the lamp's name: its answer waits {int(m[2])} ms for "
+                    f"the line after it (LAMP_SECOND_NAME_CARRIES{m[3]})")),
+        (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_SECOND_NAME_CARRIES\)"),
+         lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_SECOND_NAME_CARRIES)"),
     ],
     'lamp-name': [
         (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '

@@ -24,7 +24,10 @@ RX = {
     "not_turned": re.compile(r"lamp-body: a name hearing with no line within \d+ ms: not turned"),
     # #9861: the line said over a slow recall (journal_counts keeps it count-only).
     "recall_line": re.compile(r'request (\d+): .* ms after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
-    "name_looked": re.compile(r"its answer is held back: only the lamp's name, looked at \(LAMP_NAME_ALONE_LOOKS\)"),
+    "name_looked": re.compile(r"request (\d+): (?:its answer is held back: only the lamp's name, looked at \(LAMP_NAME_ALONE_LOOKS\)"
+                              r"|only the lamp's name: its answer waits \d+ ms for the line after it \(LAMP_SECOND_NAME_CARRIES, "
+                              r"the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS\))"),
+    "name_carried": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_SECOND_NAME_CARRIES\)"),
     "stop": re.compile(r"stop words: a held stop phrase acts"),
     "privacy_closed": re.compile(r"AuthorityLost\(PrivacyClosed\)"),
     "volume_down": re.compile(r"lamp-actions: volume_(down|mute): done"),
@@ -80,7 +83,10 @@ def implicit(events, reqs, t0, t1):
         "turns": row(turns), "stray_turns": row(stray),
         "not_turned": row(len([e for e in ev if RX["not_turned"].search(e[2])])),
         "recall_lines": row(len([e for e in ev if RX["recall_line"].search(e[2])])),
-        "name_alone_looked": row(len([e for e in ev if RX["name_looked"].search(e[2])])),
+        # #9941: a look's wait and its held line (when no line follows) are one look: counted once per request.
+        # ponytail: keyed by request number only, so a restart reusing a number inside one window undercounts.
+        "name_alone_looked": row(len({m[1] for e in ev for m in [RX["name_looked"].search(e[2])] if m})),
+        "name_carried": row(len([e for e in ev if RX["name_carried"].search(e[2])])),
         "policy_decisions": row(sum(1 for e in ev if RX["decision"].search(e[2]))),
     }
 

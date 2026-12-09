@@ -49,6 +49,17 @@ PRODUCT = [
     ("lamp-voice", 'lamp-voice second: request 13: chat round 2 after a recall had not begun 1500 ms after the line with '
      'nothing said; said "Let me think." (LAMP_RECALL_CHECKING_LINE)', "lamp-voice second: request 13: chat round 2 after "
      "a recall had not begun 1500 ms after the line with nothing said; said the line (LAMP_RECALL_CHECKING_LINE)"),
+    # #9941 (ed7a2aa771 second_provider.rs): a bare name's wait (plain or the look) and the line said by it, the why dropped.
+    ("lamp-voice", "lamp-voice second: request 12: only the lamp's name: its answer waits 1956 ms for the line after it "
+     "(LAMP_SECOND_NAME_CARRIES, the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS)",
+     "lamp-voice second: request 12: only the lamp's name: its answer waits 1956 ms for the line after it "
+     "(LAMP_SECOND_NAME_CARRIES, the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS)"),
+    ("lamp-voice", "lamp-voice second: request 14: only the lamp's name: its answer waits 2500 ms for the line after it "
+     "(LAMP_SECOND_NAME_CARRIES)", "lamp-voice second: request 14: only the lamp's name: its answer waits 2500 ms for "
+     "the line after it (LAMP_SECOND_NAME_CARRIES)"),
+    ("lamp-voice", "lamp-voice second: request 13 is said by the name of request 12: no sign of a second person: "
+     "PRIVATE_WHY (LAMP_SECOND_NAME_CARRIES)",
+     "lamp-voice second: request 13 is said by the name of request 12 (LAMP_SECOND_NAME_CARRIES)"),
 ]
 
 

@@ -173,7 +173,7 @@ check ab-9861-stages-lamp-voice-only 'has "RESULT: DONE: AB scored, 2 pairs, rc 
   'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_BODY_CALL_NEEDS_LINE\|LAMP_REMINDER" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' \
   'grep -q "systemctl restart lamp-voice; echo ARM-OK" "$W/ab-arm-A.sh"' 'grep -q "^scenes F,A,B,C,D,E$" "$O/run.txt"' \
-  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0$" "$O/ab-report.txt"' \
+  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0, name_carried 0$" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 0): first sound p50 3.5 s, p90 3.5 s (n=2); real answer p50 3.5 s" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 2): first sound p50 1.6 s, p90 1.6 s (n=2); real answer p50 4.1 s, p90 4.1 s (n=2)" "$O/ab-report.txt"' \
   'grep -q " START lamp-b028: #9784 experience-eval A/B .* B = + #9861 0a3d0f91e7 (lamp-voice artifact binary LAMP_RECALL_CHECKING_LINE=on), scenes F,A,B,C,D,E" "$H/posts.txt"' \
@@ -191,6 +191,28 @@ world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
 check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861 or 9941"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001
 check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
+
+# #9941 capture: the look's NAME-WAIT line and the carry line survive journal_counts.sanitize as counts (1 and 1); words
+# after the name or after the line are never kept verbatim (no kit, no lamp: python only).
+R=$(cd "$K" && python3 - <<'PY' 2>&1
+import json, evaluation as ev, journal_counts as jc, score
+def raw(t, m): return json.dumps({"_SYSTEMD_UNIT": "lamp-voice.service", "_PID": "42", "_BOOT_ID": "a" * 32,
+                                  "__REALTIME_TIMESTAMP": str(int(t * 1e6)), "MESSAGE": "lamp-voice second: " + m}) + "\n"
+WAIT = ("request 12: only the lamp's name: its answer waits 1956 ms for the line after it (LAMP_SECOND_NAME_CARRIES, the "
+        "stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS)")
+CARRY = "request 13 is said by the name of request 12: no sign of a second person: PRIVATE_WHY (LAMP_SECOND_NAME_CARRIES)"
+kept = [jc.sanitize(raw(1796000000.0, WAIT)), jc.sanitize(raw(1796000001.0, CARRY))]
+events = ev.parse(kept)
+imp = score.implicit(events, ev.requests(events), 1796000000.0 - 1, 1796000002.0)
+print("counts looked", imp["name_alone_looked"]["count"], "carried", imp["name_carried"]["count"])
+print("private kept" if any("PRIVATE" in k for k in kept) else "no private text")
+for extra in (WAIT.replace("name:", "name PRIVATE_WORDS:", 1), WAIT + " PRIVATE_WORDS", CARRY + " PRIVATE_WORDS"):
+    k = jc.sanitize(raw(1796000003.0, extra))
+    print("extra kept verbatim" if "PRIVATE" in k or "only the lamp's name" in k or "said by" in k else "extra dropped")
+PY
+)
+check capture-9941-name-wait-and-carry 'has "counts looked 1 carried 1"' 'has "no private text"' '! has "extra kept verbatim"' \
+  '[[ $(grep -c "extra dropped" <<<"$R") == 3 ]]'
 
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]
