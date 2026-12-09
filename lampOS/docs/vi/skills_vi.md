@@ -5108,7 +5108,9 @@ run = "scripts/main.py"
   (`task::RUN_WORDS`, "run its own script", là điều mà lời đọc lại để chủ
   nhân đồng ý nêu ra), nên mọi cổng của `do.task` vẫn giữ: công tắc, chỉ
   loại đầu tiên, `grants` bên cạnh, lời đồng ý của chủ nhân cho các quyền
-  đó và SHA-256 của thư mục (được hỏi thành tiếng khi chưa có), kỹ năng
+  đó và SHA-256 của thư mục (được hỏi thành tiếng khi chưa có; với
+  `LAMP_TASK_NO_YES=on`, như trong sản phẩm, không hỏi, xem "Không cần cái
+  "có" cho thư mục", #8475), kỹ năng
   tắt, tạm dừng hay đã gỡ, một lần một lúc mỗi kỹ năng, 20 lần mỗi kỹ năng
   và 100 lần tổng trong 24 giờ.
 - **Bàn giao**: dòng của task với `"op": "skill_run"` (`task::HandOver::line`),
