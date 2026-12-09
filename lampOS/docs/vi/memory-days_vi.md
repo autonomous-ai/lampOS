@@ -2573,6 +2573,21 @@ trong unit sản phẩm.
   (`semantic_missing=N queued=M pending=P`). Nếu không, 200 mục tồn đọng với
   ~179 ms mỗi mục trên một đèn (7/12) sẽ giữ trí nhớ nửa phút; cho đến khi
   bù xong, một lần tìm trả lời từ một phần.
+- **Bộ nhớ đệm câu hỏi (`LAMP_MEMORY_EMBED_CACHE`, tắt).** Khi môi trường
+  của lamp-memory có thêm `on` (chỉ backend local), vector câu hỏi của một
+  lần tìm được giữ trong tiến trình, tối đa 32 (`EMBED_CACHE_ENTRIES`, cái
+  dùng lâu nhất bị bỏ trước) trong 120 giây (`EMBED_CACHE_TTL`), theo khoá là
+  chữ của câu hỏi viết thường và gộp khoảng trắng (tokenizer không phân biệt
+  hoa thường, nên vector như nhau). Cùng chữ đó được hỏi lại trong thời gian
+  ấy, bởi bất kỳ lần tìm nào, thì không nhúng lại (~180 ms trên một đèn). Nó
+  chỉ giữ câu hỏi, không bao giờ giữ chữ hay vector của một dòng đã lưu:
+  vector đã lưu và mọi lần quên như trên, và một lần tìm vẫn chỉ chấm điểm
+  những dòng đang giữ của chính người hỏi. Giá trị khác `on`, `off` hay rỗng
+  được báo và tìm theo nghĩa vẫn tắt. Đo trên nhật ký bộ kiểm ngày 9/12: chỉ
+  3 trong 161 lần tìm của công cụ recall có cùng chữ với lần tìm gợi ý của
+  lượt đó hay một lần tìm bất kỳ trong 120 giây trước (mô hình tự viết
+  `about` của recall bằng lời của nó), nên riêng nó tiết kiệm ít; nó là chỗ
+  nối cho một recall dùng lại câu hỏi của lượt.
 - **Phạm vi.** Chỉ của chính người quen (id `p-`). Của căn phòng, của khách
   hay phạm vi quy tắc không bao giờ được đánh chỉ mục và bị từ chối
   (`bad_person`). Chỉ những điều đang giữ của người đó được trả, dù backend
