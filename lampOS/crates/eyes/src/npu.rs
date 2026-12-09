@@ -136,6 +136,10 @@ pub struct Switch {
     pub mode: Mode,
     pub mesh: bool,
     pub print: Option<Mode>,
+    /// `,asd`: lamp-npu serves Light-ASD's two encoders (#9157). Read here
+    /// so the same line serves both units; the eyes' read that asks them
+    /// is its own switch (`LAMP_EYES_SPEAKING_ASD`).
+    pub asd: bool,
 }
 
 impl Switch {
@@ -143,17 +147,18 @@ impl Switch {
         mode: Mode::Off,
         mesh: false,
         print: None,
+        asd: false,
     };
 
-    /// `shadow` or `on`, then any of `,mesh` and `,print` or
-    /// `,print=shadow`, each once, in either order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`. Unset, empty or `off` is off;
+    /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
+    /// and `,asd`, each once, in any order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh and ,print or ,print=shadow: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
                 value.unwrap_or("")
             )
         };
@@ -163,6 +168,7 @@ impl Switch {
             mode,
             mesh: false,
             print: None,
+            asd: false,
         };
         for part in parts {
             match part {
@@ -170,6 +176,7 @@ impl Switch {
                 "mesh" if !switch.mesh => switch.mesh = true,
                 "print" if switch.print.is_none() => switch.print = Some(mode),
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
+                "asd" if !switch.asd => switch.asd = true,
                 _ => return Err(refused()),
             }
         }
