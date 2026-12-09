@@ -4770,7 +4770,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `tasks_running` | integer | — | Agent tasks working, starting or installing now. |
 | `privacy` | one of `open`, `closed`, `unknown` | — | — |
 | `muted` | boolean | — | The voice's own mute (`voice/mute`), apart from the slide. |
-| `quiet_hours` | boolean | — | The lamp's quiet hours (22:00 to 07:00 in its own zone, `lamp_local_time::quiet_hours`). |
+| `quiet_hours` | boolean | — | The lamp's quiet hours (the owner's quiet hours from the app, off by default, in its own zone, `lamp_local_time::quiet_hours`). |
 | `room` | one of `unknown`, `quiet`, `busy` | — | — |
 | `at_ms` | integer | ms | When the snapshot was made, in ms of the lamp's monotonic clock. |
 | `seq` | integer | — | The snapshot's number since lamp-world began, from 1. |
