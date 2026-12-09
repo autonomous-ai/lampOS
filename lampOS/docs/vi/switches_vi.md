@@ -323,8 +323,20 @@ cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết 
 theo nghĩa (`LAMP_MEMORY_SEMANTIC`, khi bật) và các dòng có một từ viết hoa của
 câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
 có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
-diễn ra (`not_ids`). Gợi ý của một lượt không bao giờ gửi `fused`. Tìm theo
-nghĩa tắt hay lỗi thì không thêm gì và lần tìm không bao giờ lỗi.
+diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
+`LAMP_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
+thêm gì và lần tìm không bao giờ lỗi.
+
+`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`, không unit sản
+phẩm nào đặt; của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
+`"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
+ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
+keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do: 1208g/h
+gộp gợi ý một lượt (84/82%); C-MISSES-1209: 33 lần trượt là dòng không chung
+từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu như vậy. Tắt thì lần
+tìm như trước, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 

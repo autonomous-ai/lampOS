@@ -97,9 +97,15 @@ enum Extra {
         day_lines: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
         /// together when `LAMP_MEMORY_RECALL_FUSED` is on (`Wider::fused`).
-        /// A turn's hits never send it. Absent, as before.
+        /// A turn's hits send it only with the voice's
+        /// `LAMP_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
+        /// Absent, as before.
         #[serde(default)]
         fused: bool,
+        /// With `fused`, a turn's hits: the most ms its meaning search is
+        /// waited on (`Wider::meaning_within`). Absent, waited on whole.
+        #[serde(default)]
+        meaning_within_ms: Option<u64>,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -1038,6 +1044,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             guest,
             day_lines,
             fused,
+            meaning_within_ms,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1057,6 +1064,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 fused,
+                meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
             };
             let (records, more) = store.search_wider_more(
                 &person,
@@ -1169,6 +1177,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 fused: false,
+                meaning_within: None,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
