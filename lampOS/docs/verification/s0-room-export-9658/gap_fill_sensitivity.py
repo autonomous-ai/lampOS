@@ -85,7 +85,7 @@ def trials(score, kit, play, group, origin, pcm, recognize, frozen):
         yield row
 
 
-def experiment(scorer):
+def experiment(scorer, run_trials=trials):
     for name, digest in PINS.items():
         if hashlib.sha256((scorer / name).read_bytes()).hexdigest() != digest:
             raise ValueError(f"unexpected scorer component {name}")
@@ -115,7 +115,7 @@ def experiment(scorer):
             if reason:
                 raise ValueError(f"unexpected fixture audio loss on play {play['n']}")
             rows.extend(
-                trials(
+                run_trials(
                     score, kit, play, group, origin, pcm, recognize, frozen[play["n"]]
                 )
             )
