@@ -165,7 +165,7 @@ available` (stock Ubuntu or Debian), use the one command above: it needs no syst
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.58/lampos_kit-0.1.58-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.87/lampos_kit-0.1.87-py3-none-any.whl
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
