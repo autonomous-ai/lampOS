@@ -4260,8 +4260,7 @@ fn recall_tool(second: bool) -> Tool {
         parameters["properties"]["days_ago_from"] = json!({"type": "integer", "description": "The span's oldest day, in days ago: 7 for a week ago."});
         parameters["properties"]["days_ago_to"] = json!({"type": "integer", "description": "The span's newest day, in days ago: 1 for yesterday, 0 for today."});
     }
-    // #9773: told on the parameter, not in the description, which is at its
-    // 1,024 bytes under every switch.
+    // #9773: told on the parameter, so the description stays as it was.
     if recall_also_on() {
         parameters["properties"]["also"] = json!({"type": "array", "items": {"type": "string"}, "description": "When they may have said it in other words: 2 or 3 other words or short phrasings for the same thing, such as 'porridge' and 'oats' for 'breakfast'. Leave out otherwise."});
     }
