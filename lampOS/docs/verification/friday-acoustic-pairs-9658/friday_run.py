@@ -152,6 +152,21 @@ class Lamp:
             raise Stop("the chat usage could not be read")
         return [dict(first_ms=int(a), prompt_tokens=int(b), cached_tokens=int(c)) for a, b, c in rows]
 
+    def chat_requests(self, since_s, timeout=10):
+        """Each chat request's bytes, messages, tools and answer-began ms since
+        this case's restart, from the voice's own `chat request …` line."""
+        out = self.run(
+            f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | "
+            "grep -o 'chat request [0-9]* bytes, [0-9]* messages, [0-9]* tools; its answer began in [0-9]* ms' | "
+            "sed -E 's/chat request ([0-9]+) bytes, ([0-9]+) messages, ([0-9]+) tools; its answer began in ([0-9]+) ms/\\1 \\2 \\3 \\4/' || true",
+            timeout=timeout,
+        )
+        rows = [line.split() for line in out.splitlines() if line.strip()]
+        if not all(len(r) == 4 and all(x.isdigit() for x in r) for r in rows):
+            raise Stop("the chat requests could not be read")
+        keys = ("bytes", "messages", "tools", "answer_began_ms")
+        return [dict(zip(keys, map(int, r))) for r in rows]
+
     def endpoint_waits(self, invocation, timeout=10):
         """This case's end-of-turn quiet waits, from its own session records."""
         out = json.loads(self.run(
@@ -297,6 +312,10 @@ def run(args):
             except (Stop, subprocess.SubprocessError):
                 chat_usage = None
             try:
+                chat_requests = lamp.chat_requests(restarted_s)
+            except (Stop, subprocess.SubprocessError):
+                chat_requests = None
+            try:
                 endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"])
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
                 endpoint_quiet_ms = None
@@ -320,6 +339,7 @@ def run(args):
                     routes=routes,
                     endpoint_quiet_ms=endpoint_quiet_ms,
                     chat_usage=chat_usage,
+                    chat_requests=chat_requests,
                 )
             )
             played.append((case["arm"], before, after))
