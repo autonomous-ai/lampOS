@@ -1,0 +1,4 @@
+{"voice":"Daniel","order":"ascending","trials":21,"timed":18,"saving_ms":[183,875],"reference_to_packet_ms":[2228,3161],"within_1500":0,"requests":[23,40]}
+{"voice":"Daniel","order":"descending","trials":21,"timed":18,"saving_ms":[184,870],"reference_to_packet_ms":[2217,3157],"within_1500":0,"requests":[23,40]}
+{"voice":"Samantha","order":"ascending","trials":21,"timed":18,"saving_ms":[3,245],"reference_to_packet_ms":[2278,4158],"within_1500":0,"requests":[22,44]}
+{"voice":"Samantha","order":"descending","trials":21,"timed":18,"saving_ms":[2,244],"reference_to_packet_ms":[2270,4165],"within_1500":0,"requests":[22,44]}

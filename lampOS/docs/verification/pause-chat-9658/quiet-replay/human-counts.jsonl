@@ -1,0 +1,4 @@
+{"cohort":"finished_last","n":70,"offers":133,"withdrawn":121,"held":12,"exact":12,"lead_all_ms":[0,240],"lead_exact_ms":[240,240]}
+{"cohort":"human_last","n":146,"offers":276,"withdrawn":250,"held":26,"exact":26,"lead_all_ms":[0,240],"lead_exact_ms":[240,1340]}
+{"cohort":"qualifiers","n":46,"offers":81,"withdrawn":68,"held":13,"exact":9,"lead_all_ms":[0,994],"lead_exact_ms":[994,1340]}
+{"cohort":"all","n":272,"offers":499,"withdrawn":415,"held":84,"exact":65,"lead_all_ms":[0,1043],"lead_exact_ms":[841,1340]}

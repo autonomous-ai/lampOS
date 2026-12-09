@@ -42,7 +42,8 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         events
     };
     let mut held = None;
-    if arm == "pause" {
+    let before_end = matches!(arm, "pause" | "quiet_end");
+    if before_end {
         for (_, _, offer) in &row.events {
             match offer {
                 Some(w) => {
@@ -80,7 +81,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     let first = row.events.first().map_or(row.end_ms as f64, |e| e.0);
     let origin =
         tokio::time::Instant::now() - Duration::from_millis((first as u64).saturating_sub(10));
-    if arm == "pause" {
+    if before_end {
         for (at, kind, offer) in &row.events {
             tokio::time::sleep_until(origin + Duration::from_micros((at * 1000.0).round() as u64))
                 .await;
@@ -99,7 +100,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     engine.submit(end(1));
     if arm != "ordinary" && !row.end_interim.is_empty() {
         let words = row.end_interim.clone();
-        let end = if arm == "end_fixed_note" {
+        let end = if matches!(arm, "end_fixed_note" | "quiet_end") {
             net::Early::EndWords(words)
         } else {
             net::Early::Words(words)
@@ -269,6 +270,41 @@ async fn paired_end_only_packets() {
                     "first_text_ms": [standard.after_words, candidate.after_words],
                     "requests": [standard.requests, candidate.requests],
                     "spoken": candidate.spoken
+                })
+            );
+        })
+        .await;
+}
+
+/// Both arms keep the same End, final words and final call scope.
+#[tokio::test]
+#[ignore = "requires the bounded quiet-preview replay fixture"]
+async fn paired_quiet_preview_packets() {
+    let data = std::fs::read_to_string(std::env::var("LAMP_QUIET_PREVIEW_CASES").unwrap()).unwrap();
+    let rows: Vec<Row> = data
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    futures_util::stream::iter(rows)
+        .for_each_concurrent(2, |row| async move {
+            let (control, candidate) = if row.order == "ascending" {
+                (
+                    run(&row, "end_fixed_note").await,
+                    run(&row, "quiet_end").await,
+                )
+            } else {
+                let candidate = run(&row, "quiet_end").await;
+                (run(&row, "end_fixed_note").await, candidate)
+            };
+            assert_eq!(control.selected, candidate.selected);
+            assert_eq!(control.spoken, candidate.spoken);
+            println!(
+                "QUIET_PACKETS {}",
+                json!({
+                    "play":row.play,"voice":row.voice,"order":row.order,
+                    "packet_ms":[control.audio_after_words,candidate.audio_after_words],
+                    "requests":[control.requests,candidate.requests],"spoken":candidate.spoken,
                 })
             );
         })
