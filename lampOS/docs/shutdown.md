@@ -68,8 +68,8 @@ The product sets it on in all four, those three and `lamp-cloud.service`
 (#4867); before that it was off in all four until the button's 5 to 15 s
 hold, beside the 2 to 5 s sleep on the same button, was checked on a
 product lamp (#3697). The app's Turn off was shown
-on lamp-0c89 (#3698) and was on with it in #4633; it comes back with the
-switch. Setup's
+on lamp-0c89 (#3698) and was on with it in #4633; it is on again with the
+switch (#4867). Setup's
 `the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_none`
 fails if the product sets it in some of those units and not the others, or
 if a part that reads it has no unit listed.
