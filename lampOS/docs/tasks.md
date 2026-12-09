@@ -2769,7 +2769,14 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     namespace, away from the lamp's services and the person's things. A
     program put there any other way (a `claude` installed by hand) is not
     offered and the app can't make it the default (`engine_not_installed`),
-    whatever Harness reports. Before a look has
+    whatever Harness reports. Once a look has reported, Codex and Claude
+    Code with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
+    `LAMP_TASKS_CLAUDE_DIRECT`, `LampSide::direct`, #9646, #9647) are
+    among them while their wrapper is there, even when Harness has not
+    reported them yet, after Harness's engines: lamp-tasks runs them
+    itself, so an agent the app's tap installed a moment ago can be made
+    the default at once, not at Harness's next look (about 5 minutes; Finn,
+    7 Dec: `engine_not_installed` 41 s after `installed`). Before a look has
     reported (or signed out, #6407), the lamp's engines are the ones
     switched on, as before. The default comes first, then every other in
     Harness's order (`lamp_order`): the owner's choice in the app when it is
@@ -7302,7 +7309,9 @@ at once; a third waits as for a gateway not ready. There is no kept
 conversation, so a rotation's reset does nothing. The session is not ready
 while the agent's program is not there, and the lamp's default is never an
 engine not installed (`lamp_order`), so the switch changes nothing on a lamp
-without the agent. Skill runs and makes never come here (`takes_runs`). The
+without the agent. With the switch on, the agent is one of the lamp's engines
+(the app may make it the default) as soon as lamp-update's wrapper is there,
+whether or not Harness's last look reported it (#9646, #9647). Skill runs and makes never come here (`takes_runs`). The
 model route (part 1) and the install (part 2) are needed for a real run.
 
 #### A person's stop of a running task (`stop`)
