@@ -548,7 +548,7 @@ mod tests {
         let value = data(WALK, &ended("who_you_are", "done", WALK + 1), &[]);
         let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["at", "outcome", "step", "walk_id"]);
+        assert_eq!(keys, ["at", "outcome", "state", "step", "walk_id"]);
         assert_eq!(
             value,
             json!({"step": "who_you_are", "outcome": "done", "state": "done", "at": WALK + 1, "walk_id": WALK})
@@ -578,8 +578,11 @@ mod tests {
             for tries in [None, Some(lamp_msgs::OnboardingTries { ok: 1, need: 1 })] {
                 let mut event = ended("how_you_sound", outcome, WALK + 1);
                 event.tries = tries;
+                // The old shape and `state` (Mobile, 9 Dec, additive):
+                // `started` for a step asked, `done` for any end.
+                let state = if outcome == ASKED { "started" } else { "done" };
                 let mut old = json!({"step": "how_you_sound", "outcome": outcome,
-                    "at": WALK + 1, "walk_id": WALK});
+                    "state": state, "at": WALK + 1, "walk_id": WALK});
                 if tries.is_some() {
                     old["tries_ok"] = json!(1);
                     old["tries_need"] = json!(1);

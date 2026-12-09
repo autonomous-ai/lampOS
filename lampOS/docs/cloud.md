@@ -246,6 +246,7 @@ lamp says so.
 | `skills.write` | with `LAMP_SKILL_WRITTEN=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit ("A skill written in the app" below; off), named in `can` on the switch alone, with `skills.made`: `{"name", "when", "instructions", "request_id"}`, a skill the person wrote in their own words, held to the voice's bounds and sent to `lamp-voice`'s app-make socket as `{"written": {...}}`, which keeps it as written, with no model; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` tells what became of it, with `"written": true`. Nothing from the app puts it on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
 | `faces.add_photo` (`{"name", "photo"}`, the photo a JPEG in base64, at most 8 MiB) | with `LAMP_PHOTO_FACES=on` (#1968, "A face from the app's photo" below): the photo is handed to the eyes, which keep its face **unconfirmed** until its person says yes at the lamp. `{"added": NAME, "unconfirmed": true}`, or `{"remembered": NAME}` for a face already theirs; else the eyes' reason in plain words. Without the switch, V1's "not on this lamp" |
 | `face.list` | with `LAMP_FACES_PAGE=on` (#2192, "The faces it knows" below): `{"faces": [{"name": NAME, "waiting": BOOL}, …]}`, the names the eyes keep and, `waiting`, a face from a photo still to be confirmed at the lamp. Names only. Without the switch, V1's "not on this lamp" |
+| `onboarding.start` (`{}` or `{"over": true}`), `onboarding.go` (`{"walk_id","step"}`), `onboarding.finish` (`{"walk_id"}`) | with `LAMP_ONBOARDING_APP_LEADS=on`: the walk led from the app ("The walk led from the app" below) |
 | `onboarding.get` (`{}`) | with `LAMP_APP_ONBOARDING_DONE=on` (`onboarding.step`'s switch): where the setup walk is now, the latest `onboarding.step` event (the step asked, else the last ended) and `ended`, every end this walk ("Each setup step, told to the app" below); "no setup walk is known now" when the voice says no walk |
 | `face.capture.get` (`{}` or `{"capture_id"}`), `face.capture.choose` (`{"capture_id", "choice": "keep" \| "retake"}`), `face.capture.reach` (`{"walk_id", "reachable", "why"?}`) | with `LAMP_FACE_ANGLES=on` ("Face photos chosen in the app" below): the capture awaiting the owner's choice, its `ready` fields with `local` (the URL, token and certificate pin to fetch the photo from the lamp over the local network), never the picture; the choice and whether the app can see the photos, each `{"taken": true}` and handed to the voice. Pushes `face.capture.start`, `ready`, `ended` and `done`. Without the switch, V1's "not on this lamp" |
 | `face.remove` (`{"name", "entirely"}`) | with `LAMP_FACES_PAGE=on`: the person off all of the lamp, the eyes' own forget and then everything memory keeps for them and their rules (`entirely` true or left out), or the face only (`"entirely": false`, `"memory": "not asked"`). `{"removed": NAME, "memory": "forgotten"}`, or `"memory": "kept"` with its `reason`; for a face already gone (a remove `entirely` after a face-only one, or a retry after `kept`), `"face": "already gone"` with `"memory": "by name only"` (memory was asked by the name's id only), or `kept`; with `"finishing": true` while set-aside records it waits for aren't searched yet. `the lamp doesn't know that face` for a name it doesn't keep. Without the switch, V1's "not on this lamp" |
@@ -3201,6 +3202,70 @@ Tests: `online::tests::each_walk_step_is_told_once_beside_the_walks_end`,
 `without_the_switch_no_walk_step_is_told`, `onboarding_step::tests`,
 `answer::tests::the_kinds_this_lamp_has_are_answered_by_its_parts`, and
 `app_contract.rs`'s `system.info` row.
+
+## The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`)
+
+The phone leads the setup walk step by step and the lamp only runs the step
+it is told, then waits (the owner, 9 Dec). Behind `LAMP_ONBOARDING_APP_LEADS=on`
+exactly, in lamp-cloud's unit (the kinds below, listed in `can`) and in the
+voice's (the walk itself); off, nothing changes. Walk v1 only. The app's
+asks go to the voice on its own socket beside the say service's
+(`/run/lampos-say/face.sock`, `face_capture::ask_voice`, taken from
+lamp-cloud's process alone), as `{"walk": {"start"|"go"|"finish": <data>}}`,
+and the voice answers from the walk's own state.
+
+- **`onboarding.start`** `{}` or `{"over": true}`: the app takes the lead.
+  A walk under way keeps its id; one not begun is given a new one; a walk
+  over, or `over: true`, is redone whole under a new id. The lamp says
+  nothing until a `go`. Answer: `{"walk_id": <ms>, "order":
+  ["where_you_sit", "who_you_are", "touch", "how_you_sound"]}`.
+- **`onboarding.go`** `{"walk_id", "step"}`: the lamp runs exactly that step
+  (its lines, its listening, the face phase inside `who_you_are`), then
+  stops and waits. The same step after its end is a redo of it. Answer
+  `{"taken": true, "walk_id", "step"}`, or, taken not, why:
+  `{"taken": false, "busy": true, "step": <the step running>}`,
+  `{"taken": false, "walk_id": <the current walk>}` for another walk's id,
+  `{"taken": false, "order": [...]}` for a step not in the order.
+- **`onboarding.finish`** `{"walk_id"}`: the steps not ended are left for
+  later (`later`, offered again after the walk), the lamp says its closing
+  line, and `onboarding.done` follows as today. Answer `{"taken": true,
+  "walk_id"}`. While the app leads, the closing is said only on `finish`.
+- **`onboarding.get`** `{}`: as above, with `order` and `controlled_by`
+  (`app` or `lamp`) while the switch is on.
+- **Pushes** (`fd_channel`): `onboarding.step` `{"walk_id","step",
+  "outcome":"asked","state":"started","at"}` as the lamp begins the step's
+  first line, and `{"walk_id","step","outcome":"done"|"skipped"|...,
+  "state":"done","at"}` at its end; `face.capture.*` between
+  `who_you_are`'s two; and **`onboarding.asked`** `{"walk_id", "redo":
+  "all" | <step>, "at"}` when the person asks the lamp by voice to redo
+  something while the app leads: the lamp redoes nothing, says in a few
+  words to choose it in the app, and the app decides (`start` with `over`,
+  or `go`).
+- **Never stranded.** The app leads only while it is there: a walk not yet
+  begun waits 30 s (`app_leads::WAIT_US`) for `start`, then the lamp leads
+  itself; while the app leads, no `go` within 30 s of a step's end (or of
+  `start`) and the lamp goes on by itself (`controlled_by` `lamp`), its
+  closing too once every step ended. A later `start` or `go` takes the lead
+  back from the next step's start; the step running goes on.
+
+A full walk led from the app:
+
+```
+app                               lamp
+onboarding.start {}          ->   {"walk_id":W,"order":[...]}       (silent)
+onboarding.go {W,where_you_sit} -> {"taken":true}
+                             <-   onboarding.step where_you_sit started
+                             <-   onboarding.step where_you_sit done
+                                  (waits)
+onboarding.go {W,who_you_are} ->  {"taken":true}
+                             <-   onboarding.step who_you_are started
+                             <-   face.capture.start / ready / ended ... / done
+                             <-   onboarding.step who_you_are done
+onboarding.go {W,touch}      ->   ... started, done
+onboarding.go {W,how_you_sound} -> ... started, done
+onboarding.finish {W}        ->   {"taken":true}
+                             <-   onboarding.done {"at"}             (closing said)
+```
 
 ## Face photos chosen in the app (`LAMP_FACE_ANGLES`)
 

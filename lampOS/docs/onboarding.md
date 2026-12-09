@@ -1260,6 +1260,32 @@ The first spoken prompt waits for the local durable asked mark and its existing
 1.5-second app lead; a storage failure cannot claim the step is ready. No face,
 name, embedding or individual recognition score is sent in these app events.
 
+## The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`)
+
+With the switch on (walk v1), the phone leads the walk and the lamp only
+runs the step it is told (`onboarding::app_leads`, [cloud.md](cloud.md)):
+
+- The app's `start`, `go` and `finish` reach the voice on its app socket
+  (lamp-cloud only), answered at once from the walk's last view
+  (`app_leads::View`, set on each heartbeat) and taken by the runner on its
+  next tick (`Onboarding::app_command`).
+- The runner's gate (`Onboarding::app_gate`): while the app leads, the walk
+  leads only the step running or the one the app's `go` let run, then
+  holds; a `go` for a step already ended redoes it (`redo_step`). The
+  closing (`preferences_done`) is said on `finish` alone; `finish` leaves
+  the steps not ended `later`.
+- A redo by voice while the app leads (`redo_setup`, or a mailbox redo) is
+  not done: it is kept as `app_walk.asked` on the heartbeat and pushed as
+  `onboarding.asked`; the model is told `onboarding::APP_REDO_NOTE`, so it
+  says in a few words to choose it in the app. The worker learns that the
+  app leads with each turn (`ProviderInput::WalkUnderWay`'s `app_leads`).
+- Never stranded: the app's `start` is waited for 30 s once the walk could
+  begin (`app_leads::WAIT_US`), and, while the app leads, its next `go`
+  30 s after a step's end; then the lamp leads itself as before. A later
+  ask from the app takes the lead back from the next step.
+- The heartbeat's `app_walk` (`lamp_msgs::AppWalk`): `{order,
+  controlled_by: "app"|"lamp", running?, asked?: {redo, at}}`.
+
 ## The walk's focus: no chat during setup (`LAMP_ONBOARDING_FOCUS`)
 
 While the setup walk is under way (walk v1), the lamp does not chat; it

@@ -17161,8 +17161,160 @@ mod tests {
             asking(&room).map(|(step, _)| step).as_deref(),
             Some("where_you_sit")
         );
-        let new_walk = room.walk.pending().walk_id.expect("dated");
+        let new_walk = room.walk.desired.walk_id.expect("dated");
         assert_ne!(new_walk, walk_id);
+    }
+
+    fn controlled_by(room: &Room) -> String {
+        room.walk
+            .pending()
+            .app_walk
+            .map(|walk| walk.controlled_by)
+            .unwrap_or_default()
+    }
+
+    /// The owner, 9 Dec (`LAMP_ONBOARDING_APP_LEADS`): the phone leads the
+    /// walk step by step and the lamp only runs the step it is told, then
+    /// waits. A step again after its end is a redo of it; a redo by voice is
+    /// asked of the app; no word from the app for 30 s and the lamp goes on
+    /// by itself; a later ask takes the lead back from the next step; the
+    /// closing waits for the app's finish.
+    #[test]
+    fn the_app_leads_the_walk_step_by_step_and_the_lamp_waits() {
+        use app_leads::Command;
+        let mut room = Room::new("app-leads");
+        room.walk.app.on = true;
+        // Not begun: the lamp waits for the app's start, saying nothing.
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE);
+        room.walk
+            .app_command(Command::Lead { walk_id: 42 }, room.at);
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "no go yet");
+        assert_eq!(controlled_by(&room), "app");
+        assert_eq!(room.walk.desired.walk_id, Some(42));
+        // The step it is told, and nothing after it.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        assert_eq!(room.wait(10 * S, Some(SIDE)), [WHERE_YOU_SIT_SKIPPED]);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        // Another step while one runs is not taken.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::Preferences,
+            },
+            room.at,
+        );
+        assert_eq!(room.walk.app.permitted, Some(Step::WhoYouAre));
+        // A redo by voice meanwhile: asked of the app, nothing redone.
+        post(&room.walk.file, &json!({"redo": true})).unwrap();
+        room.wait(S, Some(SIDE));
+        assert_eq!(
+            room.walk.app.asked.as_ref().map(|(what, _)| what.as_str()),
+            Some("all")
+        );
+        assert_eq!(
+            room.walk
+                .pending()
+                .app_walk
+                .and_then(|walk| walk.asked)
+                .map(|asked| asked.redo),
+            Some("all".to_owned())
+        );
+        assert_eq!(
+            room.outcome(Step::WhereYouSit),
+            Some(Outcome::Skipped),
+            "nothing redone"
+        );
+        report(&room.walk, "who_you_are", "skipped");
+        room.wait(10 * S, Some(SIDE));
+        assert_eq!(
+            room.outcome(Step::Preferences),
+            None,
+            "never moved on by itself"
+        );
+        // A step again after its end: redone.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        // No word from the app for 30 s: the lamp goes on by itself.
+        let notes = room.wait(app_leads::WAIT_US + 5 * S, Some(SIDE));
+        assert_eq!(
+            notes.last().map(String::as_str),
+            Some(PREFERENCES_NOTE),
+            "{notes:?}"
+        );
+        assert_eq!(controlled_by(&room), "lamp");
+        // The app back: it leads from the next step's start; the step
+        // running goes on, and the closing waits for its finish.
+        room.walk
+            .app_command(Command::Lead { walk_id: 42 }, room.at);
+        assert_eq!(controlled_by(&room), "app");
+        report(&room.walk, "preferences", "skipped");
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "the closing waits");
+        room.walk.app_command(Command::Finish, room.at);
+        assert_eq!(room.wait(4 * S, Some(SIDE)).len(), 1, "the closing");
+        assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// The app's start that never comes: after 30 s the lamp leads the walk
+    /// itself, as with the switch off; with it off, nothing waits.
+    #[test]
+    fn with_no_app_the_lamp_leads_after_its_wait_and_without_the_switch_at_once() {
+        let mut room = Room::new("app-never");
+        room.walk.app.on = true;
+        assert_eq!(room.wait(app_leads::WAIT_US - S, Some(SIDE)), NONE);
+        assert_eq!(room.wait(5 * S, Some(SIDE)), [SIT_NOTE]);
+        assert_eq!(controlled_by(&room), "lamp");
+        let mut off = Room::new("app-off");
+        assert_eq!(off.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        assert!(off.walk.pending().app_walk.is_none());
+    }
+
+    /// The app's start over: the whole walk again with the app's new id,
+    /// led by the app from its first go.
+    #[test]
+    fn the_apps_start_over_redoes_the_walk_under_its_id() {
+        use app_leads::Command;
+        let mut room = Room::new("app-over");
+        room.walk.app.on = true;
+        room.walk.app_command(Command::Lead { walk_id: 5 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        room.wait(4 * S, Some(SIDE));
+        room.walk
+            .app_command(Command::Over { walk_id: 77 }, room.at);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), NONE, "waits for a go");
+        assert_eq!(room.outcome(Step::WhereYouSit), None, "redone");
+        assert_eq!(room.walk.desired.walk_id, Some(77));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
     }
 
     /// A model turn asks a step: told when that turn plays with the step's

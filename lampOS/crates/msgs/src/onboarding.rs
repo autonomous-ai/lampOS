@@ -402,6 +402,7 @@ mod tests {
             walk_steps: Vec::new(),
             asking: None,
             face_capture: None,
+            app_walk: None,
         };
         assert_eq!(
             serde_json::to_string(&old).unwrap(),
