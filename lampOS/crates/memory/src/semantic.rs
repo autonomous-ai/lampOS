@@ -538,9 +538,11 @@ mod tests {
             indexing += started.elapsed();
             kept.push(id);
         }
-        // A keep that waited on the stuck model would never return; this
-        // generous bound only catches a bounded wait (a send with a
-        // timeout), never build load. The tight number is logged.
+        // `index` only tries the queue. A blocking send on the full queue
+        // would hang this test until the gate opens below, which is never.
+        // A send with a timeout of about half a second or more would trip
+        // this 5 s bound; build load would have to add 5 s to ten calls
+        // that take about 1.3 ms (logged).
         eprintln!("ten index calls took {indexing:?}");
         assert!(indexing < std::time::Duration::from_secs(5), "{indexing:?}");
         // Two queued and at most one taken by the stuck thread.
@@ -568,17 +570,20 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A backlog is never embedded by a find (#9388): with 40 kept before
-    /// the switch was on, every find embeds its question alone on the
-    /// caller's thread and answers from the vectors there are; the
-    /// embedding thread fills the rest, each line once, at most
-    /// FILL_PER_FIND queued a find, and a later find answers all. Counted
-    /// by which thread embedded what, never by a wall clock (a 400 ms
-    /// bound failed under build load).
+    /// A backlog is never embedded by a find (#9388): with BACKLOG kept
+    /// before the switch was on, every find embeds its question alone on
+    /// the caller's thread and answers from the vectors there are; the
+    /// embedding thread fills the rest, each line once, and a later find
+    /// answers all. Checked by which thread embedded what and by counts;
+    /// the only clock left is a hang guard (a 400 ms bound per find failed
+    /// under build load). That the question goes ahead of the fill is
+    /// also tested in local.rs, by order alone.
     #[test]
     fn a_find_never_embeds_the_backlog_and_answers_once_it_is_filled() {
+        const BACKLOG: u64 = 40;
+        const MOST_FOUND: usize = 20;
         let (mut store, dir) = open("backlog");
-        for n in 0..40u64 {
+        for n in 0..BACKLOG {
             store
                 .remember(&olivia(), NOW + n, &format!("kept thing {n}"))
                 .unwrap();
@@ -586,6 +591,7 @@ mod tests {
         type Calls = Arc<Mutex<Vec<(std::thread::ThreadId, String)>>>;
         let calls: Calls = Default::default();
         let told = calls.clone();
+        // A slow model, so the fill is still running while later finds ask.
         let slow = Box::new(move |text: &str| {
             told.lock()
                 .unwrap()
@@ -598,17 +604,21 @@ mod tests {
             .unwrap();
         let caller = std::thread::current().id();
         // What one find embedded on the caller's thread: its question only,
-        // and how many fill lines started between the find's start and it.
-        // The question goes first (`asking`, local.rs): before the find
-        // sets it, it only writes what was made and reads two queries,
-        // a few ms against a 50 ms line, so the line in progress ends and
-        // at most one more starts; after it, at most the one line that had
-        // already passed its check starts. That is two; four leaves room
-        // for a stalled thread under build load. Without the wait the
-        // question queues behind the up to FILL_PER_FIND (16) lines.
+        // and how many fill lines started between the find's start and it
+        // (logged for every find). The question goes first (`asking`,
+        // local.rs). Before the find sets it, the find commits what was
+        // made (`settle`, with fullfsync on a Mac) and runs one read. That
+        // is small against a 50 ms line, so the line in progress ends and
+        // at most one more starts. After it is set, at most the one line
+        // that had already passed its check starts. That makes two; four
+        // leaves room for a stalled thread or a slow disk. Without the
+        // wait, the question can queue behind every queued line: up to
+        // all BACKLOG, since each find queues more.
         let find = |store: &mut Days| {
             let before = calls.lock().unwrap().len();
-            let found = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
+            let found = store
+                .semantic_find(&olivia(), "kept thing", MOST_FOUND)
+                .unwrap();
             let calls = calls.lock().unwrap();
             let inline: Vec<String> = calls[before..]
                 .iter()
@@ -620,28 +630,34 @@ mod tests {
                 .iter()
                 .take_while(|(thread, _)| *thread != caller)
                 .count();
+            eprintln!("{ahead} fill lines started before the question");
             assert!(ahead <= 4, "{ahead} fill lines before the question");
             found
         };
+        let filling = std::time::Instant::now();
         let first = find(&mut store);
         // Nothing the embedding thread made is written before the next
         // find's settle: the first answers from no vectors at all.
         assert!(first.is_empty(), "{first:?}");
         assert_eq!(vectors(&store), 0, "nothing made inline");
-        // A hang bound only: the fill takes about 40 x 50 ms.
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        // A hang guard only: the fill takes about BACKLOG x 50 ms (2 s) of
+        // model time, logged below.
+        let until = filling + std::time::Duration::from_secs(60);
         loop {
             let found = find(&mut store);
             // A find settles before it searches: it answers from exactly
             // the vectors written by then.
             let made = vectors(&store);
-            assert_eq!(found.len() as u64, made.min(20), "{made}");
-            if made == 40 {
+            assert_eq!(found.len() as u64, made.min(MOST_FOUND as u64), "{made}");
+            if made == BACKLOG {
                 break;
             }
-            assert!(std::time::Instant::now() < until, "{}", vectors(&store));
+            assert!(std::time::Instant::now() < until, "{made}");
+            // A pause between finds so the loop does not spin; its length
+            // changes nothing checked.
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        eprintln!("the fill took {:?}", filling.elapsed());
         // Each backlog line embedded once, all off the caller's thread.
         let mut lines: Vec<String> = calls
             .lock()
@@ -651,7 +667,7 @@ mod tests {
             .map(|(_, text)| text.clone())
             .collect();
         lines.sort();
-        let mut kept: Vec<String> = (0..40).map(|n| format!("kept thing {n}")).collect();
+        let mut kept: Vec<String> = (0..BACKLOG).map(|n| format!("kept thing {n}")).collect();
         kept.sort();
         assert_eq!(lines, kept);
         drop(store);
