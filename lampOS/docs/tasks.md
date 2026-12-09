@@ -9833,7 +9833,7 @@ the model also has `harness_status`. It answers "is Harness signed in?",
   is word for word as before (a test holds it).
 - **Who hears it.** Whoever asks the lamp hears the person's computers by
   alias (`office`) and their agents, never a computer's own name. The switch
-  stays off in the product until its played check (TWO READS).
+  is on in the product's `lamp-voice.service`.
 - **Tests** (`agent_tasks`):
   - `harness_status_is_declared_and_run_only_with_its_switch`;
   - `harness_status_says_the_sign_in_the_computers_and_the_work_as_counts`

@@ -900,7 +900,7 @@ pub fn deepseek_key(
 /// (the first builder on #1693). Asked once per conversation, on the
 /// memory's observation thread with a runtime of its own, within
 /// [`crate::remember::OBSERVE_DEADLINE`]; never on a turn's path.
-fn memory_observer(
+pub(crate) fn memory_observer(
     config: &crate::second_config::SecondConfig,
     credentials: Option<&std::ffi::OsStr>,
 ) -> io::Result<crate::remember::Observer> {
@@ -3886,6 +3886,18 @@ pub fn serve(
             "lamp-voice second: a spoken turn's request begins with the character and the skills, and the memory, the time, the room and the thread go after the exchanges (LAMP_SECOND_STEADY_FIRST)"
         );
     }
+    // The session's memory note told with what stays (#9658), only beside
+    // steady first.
+    let memory_first = steady_first
+        && std::env::var(crate::second_provider::MEMORY_FIRST_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on");
+    if memory_first {
+        eprintln!(
+            "lamp-voice second: a spoken turn's memory note is told with the character and the skills, before the exchanges, so it is cached with them (LAMP_SECOND_MEMORY_FIRST)"
+        );
+    }
     // The known person's name, as the Live route tells it (#2539).
     let known_name = std::env::var(crate::second_provider::FACE_NAME_ENVIRONMENT)
         .ok()
@@ -4212,9 +4224,17 @@ pub fn serve(
                 )
             };
             if steady_first {
-                steady_first_message_withheld(
+                // The typed name follows the character, the role and the
+                // skills as before; the note, with the switch, after it.
+                let (steady, changing) = steady_parts(
                     told(format!("{character}{role}{skills}")),
-                    &format!("{memory}{}{facts}", time.as_deref().unwrap_or_default()),
+                    &memory,
+                    &format!("{}{facts}", time.as_deref().unwrap_or_default()),
+                    memory_first,
+                );
+                steady_first_message_withheld(
+                    steady,
+                    &changing,
                     file.as_deref(),
                     person.as_deref(),
                     withheld.as_deref(),
@@ -5439,7 +5459,7 @@ pub fn serve(
         }
     }
     // A line that is a whole trigger of a running app is taken by that app
-    // (#7415 piece 6, LAMP_APP_TRIGGERS, off).
+    // (#7415 piece 6, LAMP_APP_TRIGGERS, on in the product).
     if crate::app_triggers::on() {
         match app_taker
             .clone()
@@ -5531,6 +5551,14 @@ pub fn serve(
     if going_on_may_decline {
         eprintln!(
             "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is told it may be people's talk and may be declined; a decline says nothing, renews nothing and carries no conversation; every other line is said to the lamp, and its not_for_me is not taken (LAMP_GOING_ON_MAY_DECLINE)"
+        );
+    }
+    // `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697), only with the switch
+    // above: such a line begun over the lamp's answer may be declined too.
+    let cut_in_may_decline = crate::second_provider::going_on_cut_in_may_decline_on();
+    if cut_in_may_decline {
+        eprintln!(
+            "lamp-voice second: a line let out only as begun within 20 s of the lamp's words may be declined even when it began over the lamp's answer; one asking for the lamp's own work is still said to it (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
         );
     }
     engine = engine.declining_silently(declines_silent || going_on_may_decline);
@@ -6849,6 +6877,9 @@ pub fn serve(
         if going_on_may_decline {
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.letting_going_on_decline();
+                if cut_in_may_decline {
+                    heeding.letting_going_on_cut_ins_decline();
+                }
             }
             let heeding = heeding.clone();
             engine = engine.never_declining(Arc::new(move |request| {
@@ -9468,6 +9499,9 @@ pub(crate) struct Heeding {
     unasked: Option<u64>,
     /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`Self::letting_going_on_decline`]).
     going_on_may_decline: bool,
+    /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`
+    /// ([`Self::letting_going_on_cut_ins_decline`]).
+    cut_in_may_decline: bool,
     /// With it, the request last let out only as begun within 20 s of the
     /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
     /// ([`Self::conversation_note_for`]), and it may be declined.
@@ -10830,6 +10864,28 @@ pub(crate) const CONVERSATION_ALONE: &str = "(For you to know, not to answer: no
 /// the other note, the owner's follow-ups on lamp-74ff got `not_for_me`.
 pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody said your name this time, but this is the person you were just talking with, speaking again. Take it as a follow-up to your conversation and answer it. Only if it is plainly said to someone else, call not_for_me and say nothing.)";
 
+/// With `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697, the voice lane's 20 s
+/// window chain), told in the place of [`CONVERSATION_ALONE`] beside a line
+/// the one simple rule let out only as begun within 20 s of the lamp's words
+/// that began over its answer ([`Heeding::conversation_note_for`]). Without
+/// it such a line is said to the lamp and never declined: room talk going on
+/// over the lamp's answer cut it, was answered, and the answer renewed the
+/// window for the next (Seventh's census on #9784, B-9820 pairs 5-9: 30
+/// window-chain moments, 23 of them the lamp speaking over a person).
+/// [`crate::cut_in_told::NOTE`] may be told beside it; it holds only for a
+/// line said to the lamp.
+pub(crate) const CUT_IN_GOING_ON_NOTE: &str = "(For you to know, not to answer: nobody said your name. This began while you were still speaking, so you stopped, and people near you may be talking to each other. If it is plainly said to someone else, or a remark to the room, call not_for_me and say nothing; what you were told about being cut in on holds only for a line said to you. A line asking you to stop, wait or say something again, or a reply to or a question about what you were just saying, is for you.)";
+
+/// Whether `note` tells the model a line may be people's talk, not said to
+/// the lamp: [`CONVERSATION_ALONE`], or [`CUT_IN_GOING_ON_NOTE`] for such a
+/// line begun over its answer. Every gate that treats a line told
+/// [`CONVERSATION_ALONE`] as maybe not the lamp's (its decline held silent or
+/// in words, the app and local fast paths, the day's shed) treats both alike
+/// (Reviewer 1's HOLD on #9957).
+pub(crate) fn may_be_peoples_talk(note: &str) -> bool {
+    note == CONVERSATION_ALONE || note == CUT_IN_GOING_ON_NOTE
+}
+
 /// Told beside the first line said after the lamp's own news
 /// (`attention::AFTER_NEWS`, [`Heeding::after_news_note_for`]): the news's
 /// words, still in the model's context, made a new request right after them
@@ -11171,6 +11227,7 @@ impl Heeding {
             after_news: None,
             unasked: None,
             going_on_may_decline: false,
+            cut_in_may_decline: false,
             declinable: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
@@ -11307,6 +11364,15 @@ impl Heeding {
     /// [`SIMPLE_NOTE`] and is never declined ([`Self::never_declined`]).
     pub(crate) fn letting_going_on_decline(&mut self) {
         self.going_on_may_decline = true;
+    }
+
+    /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697), only with
+    /// [`Self::letting_going_on_decline`]: the line it may decline is told
+    /// [`CUT_IN_GOING_ON_NOTE`] and may be declined even when it began over
+    /// the lamp's answer ([`Self::conversation_note_for`]). A line asking
+    /// for the lamp's own work is still said to it.
+    pub(crate) fn letting_going_on_cut_ins_decline(&mut self) {
+        self.cut_in_may_decline = true;
     }
 
     /// With [`Self::letting_going_on_decline`], whether `request` was said
@@ -16007,12 +16073,23 @@ impl Heeding {
     ///
     /// With `LAMP_GOING_ON_MAY_DECLINE` ([`Self::letting_going_on_decline`]),
     /// the line the one simple rule let out only as begun within 20 s of the
-    /// lamp's words is told it as such a line is, with the same exemptions.
+    /// lamp's words is told it as such a line is, with the same exemptions;
+    /// with `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` too
+    /// ([`Self::letting_going_on_cut_ins_decline`]), not the one for a line
+    /// begun over the lamp's answer: that line is told [`CUT_IN_GOING_ON_NOTE`].
     pub(crate) fn conversation_note_for(&self, request: u64) -> Option<&'static str> {
+        // `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`: the declinable line begun over
+        // the lamp's answer loses the cut-in exemption, and is told so.
+        let cut_in = self.going_on_may_decline
+            && self.cut_in_may_decline
+            && self.declinable == Some(request)
+            && self.began_over == Some(request);
         ((self.alone == Some(request) || self.declinable == Some(request))
-            && (self.began_over != Some(request) || self.untied_line == Some(request))
+            && (self.began_over != Some(request) || self.untied_line == Some(request) || cut_in)
             && !self.asks_its_work(request))
-        .then_some(if self.follow_up_line == Some(request) {
+        .then_some(if cut_in {
+            CUT_IN_GOING_ON_NOTE
+        } else if self.follow_up_line == Some(request) {
             FOLLOW_UP_NOTE
         } else {
             CONVERSATION_ALONE
@@ -17347,6 +17424,24 @@ pub(crate) fn steady_first_message(
     whose: Option<&str>,
 ) -> Told {
     steady_first_message_withheld(steady, changing, file, whose, None)
+}
+
+/// A steady-first turn's two parts: what stays (the character, the role
+/// and the skills) and what changes (the memory note, the time and the
+/// room's facts). With `memory_first` (`LAMP_SECOND_MEMORY_FIRST`, #9658)
+/// the memory note, the session's own and frozen at its open, stays with
+/// the first part, so a prompt cache holds it from one turn to the next.
+pub(crate) fn steady_parts(
+    stays: String,
+    memory: &str,
+    changes: &str,
+    memory_first: bool,
+) -> (String, String) {
+    if memory_first {
+        (format!("{stays}{memory}"), changes.to_owned())
+    } else {
+        (stays, format!("{memory}{changes}"))
+    }
 }
 
 /// [`steady_first_message`] with the owner's name `withheld` from the
@@ -40029,3 +40124,52 @@ mod simple_call;
 #[cfg(test)]
 #[path = "worker/going_on_may_decline_tests.rs"]
 mod going_on_may_decline;
+
+#[cfg(test)]
+mod memory_first_tests {
+    use super::{steady_first_message_withheld, steady_parts};
+
+    const STAYS: &str = "You are a lamp.";
+    const NOTE: &str = "\n\nYour memory\n- coffee black\n";
+
+    #[test]
+    fn off_the_note_goes_after_the_exchanges_as_before() {
+        let (steady, changing) = steady_parts(STAYS.into(), NOTE, " It is noon.", false);
+        assert_eq!(steady, STAYS);
+        assert_eq!(changing, format!("{NOTE} It is noon."));
+    }
+
+    #[test]
+    fn on_the_frozen_note_stays_with_the_character_and_only_the_time_changes() {
+        let noon = steady_parts(STAYS.into(), NOTE, " It is noon.", true);
+        let one = steady_parts(STAYS.into(), NOTE, " It is one.", true);
+        assert_eq!(noon.0, format!("{STAYS}{NOTE}"));
+        assert_eq!(noon.1, " It is noon.");
+        // Two turns of one session: the first system message is the same,
+        // so a prefix cache holds the note with the character.
+        let a = steady_first_message_withheld(noon.0, &noon.1, None, None, None);
+        let b = steady_first_message_withheld(one.0, &one.1, None, None, None);
+        assert_eq!(a.text, b.text);
+        assert!(a.text.contains("coffee black"));
+        assert_ne!(a.after, b.after);
+        assert!(!a.after.unwrap_or_default().contains("coffee"));
+    }
+
+    #[test]
+    fn the_words_told_are_the_same_either_way() {
+        for (memory, changes) in [(NOTE, " It is noon."), ("", " It is noon."), (NOTE, "")] {
+            let off = steady_parts(STAYS.into(), memory, changes, false);
+            let on = steady_parts(STAYS.into(), memory, changes, true);
+            assert_eq!(off.0.len() + off.1.len(), on.0.len() + on.1.len());
+            assert_eq!(format!("{}{}", on.0, on.1), format!("{}{}", off.0, off.1));
+        }
+    }
+
+    #[test]
+    fn a_forget_takes_the_note_from_either_part() {
+        let (steady, changing) = steady_parts(STAYS.into(), NOTE, " It is noon.", true);
+        let told = steady_first_message_withheld(steady, &changing, None, None, None).without(NOTE);
+        assert_eq!(told.text, STAYS);
+        assert!(!told.after.unwrap_or_default().contains("coffee"));
+    }
+}

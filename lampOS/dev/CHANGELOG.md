@@ -14,9 +14,9 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 | You want | First published kit |
 |---|---|
-| `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | not released yet (0.1.60) |
-| `lm echo --count`; `lm login` with no one to type | not released yet (0.1.60) |
-| `lm ros2` (the lamp in ROS 2) | not released yet (0.1.59) |
+| `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | 0.1.87 |
+| `lm echo --count`; `lm login` with no one to type | 0.1.87 |
+| `lm ros2` (the lamp in ROS 2) | 0.1.87 |
 | `lm mcp` (the lamp as tools for an agent) | 0.1.58 |
 | `lm app`, `lm login`, `lm logout` | 0.1.56 |
 | `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
@@ -25,9 +25,9 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.87 · not released yet
+## 0.1.87 · 9 December 2026
 
-- Nothing new here: it is the kit of 0.1.80 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,
+- Nothing new here: it is the kit of 0.1.59 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,
   which need the lamp's ROS door, not being built now.
 
 ## 0.1.85 · not released yet
@@ -46,9 +46,6 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.82 · not released yet
 
 - `lm mirror` over SSH prints its `ssh -L` line before the address.
-
-## 0.1.81 · not released yet
-
 
 ## 0.1.80 · not released yet
 

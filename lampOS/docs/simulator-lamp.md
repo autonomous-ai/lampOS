@@ -167,6 +167,8 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 "Known gaps". Windows and a desktop shell (single installer) later.
 
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
+**Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and lamp-mcp. On a lite lamp with a key the start says the agent is not in it.
+
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the parts `lamp-sim`, `lamp-body`,
 `lamp-control`, `lamp-skills`, `lamp-actions`, `lamp-schedule`, `lamp-voice`, `lamp-controls`, `lamp-memory` and `lamp-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
@@ -198,6 +200,10 @@ What runs today, beside lamp-sim (the entrypoint starts each as the product's un
 The container also runs `lamp-expression` as its unit does (`LAMP_EXPRESSION=off` starts the lamp without it), with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and `LAMP_BODY_ENERGY`. Without the voice nothing draws its light cues (`expression/light`).
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
+
+**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `lamp-voice`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
+
+**The public image (8 Dec).** `ghcr.io/autonomous-ai/lampos-virtual-lamp`, `:stable` (lite) and `:stable-full`, is built at 22:00 GMT+7 only from the commit of the build on the stable feed, smoke-tested and checked for keys (`.github/workflows/lampos-virtual-image-public.yml`). The launcher pulls `:stable` unless you built your own image or name one in `LAMPOS_VIRTUAL_IMAGE`. Until a build with the two images is promoted, and until the package is public, the pull fails: use `--build`.
 
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row

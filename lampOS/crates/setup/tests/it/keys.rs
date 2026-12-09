@@ -430,7 +430,17 @@ fn the_helpers_units_are_as_the_helper_reads_them() {
     assert!(!unit.contains("ReadWritePaths=/etc"));
     // lamp-update's records, only for the lock held through the voice's
     // restart (`change::quiet_and_unlocked`).
-    assert!(unit.contains("ReadWritePaths=/run/lampos-bus -/var/lib/lampos-update\n"));
+    // and the socket's folder, only for the restart owed (`keys::OWED_FILE`).
+    assert!(unit.contains(
+        "ReadWritePaths=/run/lampos-bus -/var/lib/lampos-update -/run/lampos-setup-keys\n"
+    ));
+    assert!(keys::OWED_FILE.starts_with("/run/lampos-setup-keys/"));
+    assert!(!keys::OWED_FILE.starts_with(keys::FOLDER));
+    // Its lock beside it, in the same folder the unit may write.
+    assert_eq!(
+        keys::owed_lock(std::path::Path::new(keys::OWED_FILE)),
+        std::path::Path::new("/run/lampos-setup-keys/restart-owed.lock")
+    );
     let socket = include_str!("../../../../deploy/product/lamp-setup-keys.socket");
     assert!(socket.contains("ListenStream=/run/lampos-setup-keys/keys.sock\n"));
     assert!(socket.contains("SocketMode=0660\n"));

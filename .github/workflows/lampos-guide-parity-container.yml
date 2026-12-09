@@ -1,0 +1,85 @@
+name: lampOS guide parity (container)
+
+# The guide's programs on the project's virtual lamp (lampOS/tools/virtual-lamp, MuJoCo body), compared
+# with the real lamp's recordings in lampOS/tools/guide-parity/real/: goal 3's number, in the job's log
+# and summary. A pull request builds the image from its own tree, with no layer cache: the repository's
+# Actions cache is full of the ARM64 build's, and this image's compile layers would push it out. The
+# nightly run takes the image the nightly of `lampOS virtual lamp image` published (nightly-<10 of the sha>).
+# A row that differs is reported; a program that errors or changed fails the job (run.py).
+# lampos-guide-parity.yml runs the same programs on `lm sim`, in minutes.
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/**'
+      - 'lampOS/sdk/**'
+      - 'lampOS/tools/virtual-lamp/**'
+      - 'lampOS/tools/virtual-lamp-docker.sh'
+      - 'lampOS/tools/guide-parity/**'
+      - '.github/workflows/lampos-guide-parity-container.yml'
+  workflow_run:  # the nightly, for what the paths miss (the lamp's own crates)
+    workflows: ['lampOS virtual lamp image']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: lampos-guide-parity-container-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  container:
+    name: lampOS guide parity — the guide's programs on the container
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      LAMPOS_VIRTUAL_IMAGE: lampos-virtual:parity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}  # empty on the other events: the event's own commit
+          lfs: true
+      - name: take the nightly's image
+        if: github.event_name == 'workflow_run'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "ghcr.io/autonomous-ai/lampos-virtual:nightly-${SHA:0:10}"
+          docker tag "ghcr.io/autonomous-ai/lampos-virtual:nightly-${SHA:0:10}" "$LAMPOS_VIRTUAL_IMAGE"
+      - name: build the virtual lamp image
+        if: github.event_name != 'workflow_run'
+        run: docker build --build-arg JOBS=4 -f lampOS/tools/virtual-lamp/Dockerfile -t "$LAMPOS_VIRTUAL_IMAGE" .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: the kit, as a developer installs it
+        run: python -m pip install -e lampOS/dev/python
+      - name: start the virtual lamp
+        run: |
+          nohup bash lampOS/tools/virtual-lamp-docker.sh --body mujoco --camera=always > "$RUNNER_TEMP/virtual-lamp.log" 2>&1 &
+          python - <<'EOF'
+          import sys, time, lamp
+          for _ in range(120):
+              try:
+                  with lamp.connect("127.0.0.1:8765", timeout=3) as here:
+                      if {"body/joint_states", "light/state", "voice/state"} <= {t["topic"] for t in here.topics()}:
+                          sys.exit(0)
+              except lamp.LampError:
+                  pass
+              time.sleep(1)
+          sys.exit("the virtual lamp did not come up in two minutes")
+          EOF
+      - name: every program on the container, against the real lamp's recordings
+        run: python lampOS/tools/guide-parity/run.py --virtual 127.0.0.1:8765
+      - name: what the virtual lamp said, and stop it
+        if: always()
+        run: |
+          # The launcher prints a pairing code and pin; this log is public.
+          grep -v 'lamp pair ' "$RUNNER_TEMP/virtual-lamp.log" | tail -n 200 || true
+          docker rm -f lampos-virtual || true

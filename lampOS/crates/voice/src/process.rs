@@ -3559,6 +3559,9 @@ fn second_route_worker_environment(
         // A line let out only as the conversation going on may be declined
         // (#9697 goal 2; not in the product unit).
         crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
+        // And such a line begun over the lamp's answer too (#9697; not in
+        // the product unit).
+        crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
         // The words beside the hearing at a line's start, counted (#9697).
         crate::second_provider::name_rule::ENVIRONMENT,
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
@@ -3652,6 +3655,8 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::STEADY_FIRST_ENVIRONMENT,
+        crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
+        crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
         crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
@@ -4155,6 +4160,7 @@ mod tests {
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
+            crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::second_provider::name_rule::MORE_ENVIRONMENT,
@@ -4175,6 +4181,8 @@ mod tests {
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::STEADY_FIRST_ENVIRONMENT,
+            crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
+            crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
@@ -5670,6 +5678,7 @@ mod tests {
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
+                    || name == crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_rule::MORE_ENVIRONMENT
@@ -5700,6 +5709,8 @@ mod tests {
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::STEADY_FIRST_ENVIRONMENT
+                    || name == crate::second_provider::MEMORY_FIRST_ENVIRONMENT
+                    || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
@@ -5996,6 +6007,7 @@ mod tests {
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
+                    "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
                     "LAMP_GOING_ON_MAY_DECLINE=on",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
@@ -6154,6 +6166,7 @@ mod tests {
                     "LAMP_SAME_VOICE_CALLER_ONLY=on",
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
+                    "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
                     "LAMP_SECOND_CHAT_WARM=on",
@@ -6170,6 +6183,7 @@ mod tests {
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_LOOK_NOTE=on",
                     "LAMP_SECOND_LOOK_WALK=on",
+                    "LAMP_SECOND_MEMORY_FIRST=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
                     "LAMP_SECOND_NAME_ONE_FACE=on",

@@ -1,0 +1,146 @@
+topics:
+  account/state                lamp_msgs/AccountState
+  air/state                    lamp_msgs/AirState
+  apps/call                    lamp_msgs/AppCall
+  apps/called                  lamp_msgs/AppCalled
+  apps/context                 lamp_msgs/AppContext
+  apps/help                    lamp_msgs/AppHelps
+  apps/installed               lamp_msgs/InstalledApps
+  apps/remember                lamp_msgs/AppRemember
+  apps/remembered              lamp_msgs/AppRemembered
+  apps/took                    lamp_msgs/AppTook
+  apps/tools                   lamp_msgs/AppTools
+  apps/trigger                 lamp_msgs/AppTrigger
+  apps/triggers                lamp_msgs/AppTriggers
+  attention/addressed          json
+  board/heat                   lamp_msgs/BoardHeat
+  board/state                  lamp_msgs/BoardState
+  body/gesture                 lamp_msgs/BodyGesture
+  body/hand                    lamp_msgs/Hand
+  body/joint_states            lamp_msgs/JointState
+  body/limits                  lamp_msgs/BodyLimits
+  body/stand_asked             lamp_msgs/StandAsked
+  body/unplug_state            lamp_body/UnplugState
+  camera/jpeg                  foxglove.CompressedImage
+  character/energy             lamp_msgs/Energy
+  controls/gesture             lamp_msgs/ControlGesture
+  controls/pet                 lamp_msgs/HeadPet
+  controls/state               lamp_msgs/ControlsState
+  controls/touch               lamp_msgs/TouchEvent
+  controls/touch_state         lamp_msgs/TouchState
+  demo/replay/room/presence    json
+  demo/ros2_check              json
+  demo/team                    kit/Json
+  demo/team_event              json
+  diagnostics                  lamp_msgs/Diagnostic
+  ears/classes                 lamp_msgs/SoundClasses
+  ears/level                   lamp_msgs/RoomSound
+  ears/sudden                  lamp_msgs/SuddenSound
+  expression/body              lamp_msgs/ExpressionBody
+  expression/light             lamp_msgs/ExpressionLight
+  expression/rest_request      lamp_msgs/ExpressionRestRequest
+  expression/rest_state        lamp_msgs/ExpressionRestState
+  expression/sleep_claim       lamp_msgs/ExpressionSleepClaim
+  expression/state             lamp_msgs/ExpressionState
+  eyes/camera_closed           lamp_msgs/CameraClosed
+  focus/state                  json
+  humans/doing                 lamp_msgs/HumanDoing
+  humans/doing_more            json
+  humans/doing_seen            lamp_msgs/DoingSeen
+  humans/faces/tracked         lamp_msgs/Faces
+  humans/familiar              lamp_msgs/HumanFamiliar
+  humans/hands/tracked         json
+  humans/hands/wanted          lamp_msgs/HandsWanted
+  humans/posture               json
+  humans/seems                 lamp_msgs/HumanSeems
+  lamp/health                  lamp_msgs/Health
+  lamp/online                  lamp_msgs/Online
+  lamp/pause                   json
+  lamp/selftest                lamp_msgs/SelfTest
+  lamp/shutdown_request        lamp_msgs/ShutdownRequest
+  light/command                lamp_msgs/Light
+  light/drawn                  lamp_msgs/Light
+  light/mark                   lamp_msgs/RingMark
+  light/mark_drawn             lamp_msgs/RingMarkDrawn
+  light/outranked              lamp_msgs/LightOutranked
+  light/reached                lamp_msgs/LightReached
+  light/request                lamp_msgs/LightRequest
+  light/state                  lamp_msgs/Light
+  light/test                   json
+  memory/forgot                json
+  memory/rules                 lamp_msgs/Rules
+  messages/out                 json
+  mic2/audio                   lamp_msgs/Audio
+  mood/state                   json
+  name/heard                   lamp_msgs/NameHeard
+  name/near                    lamp_msgs/NameHeard
+  name/rising                  lamp_msgs/NameHeard
+  onboarding/pending           lamp_msgs/OnboardingPending
+  output/caps                  lamp_msgs/OutputCaps
+  policy/decisions             lamp_msgs/Decision
+  reports/request              lamp_msgs/ReportsRequest
+  reports/state                lamp_msgs/ReportsState
+  room/activity                lamp_msgs/RoomActivity
+  room/lamp_people             json
+  room/presence                lamp_msgs/RoomPresence
+  room/state                   lamp_msgs/RoomState
+  room/stood_up                lamp_msgs/StoodUp
+  schedule/due                 lamp_msgs/ScheduleDue
+  selftest/speaker             lamp_msgs/SpeakerCheck
+  selftest/speaker/request     json
+  skills/ask                   lamp_msgs/SkillAsk
+  skills/events                lamp_msgs/SkillEvent
+  skills/tasks                 lamp_msgs/SkillTask
+  speaker/audio                lamp_msgs/Audio
+  speaker/state                lamp_msgs/SpeakerState
+  speaker/volume               lamp_msgs/SpeakerVolume
+  tasks/status                 lamp_msgs/TaskStatus
+  tasks/step                   json
+  think/slow/events            json
+  tutorial/hello/run_31ee207a  json
+  tutorial/hello/run_62696c97  json
+  update/check                 json
+  update/engine_install        json
+  update/status                lamp_msgs/UpdateStatus
+  voice/activity               lamp_msgs/PersonActivity
+  voice/arrival                json
+  voice/decision               lamp_msgs/VoiceDecision
+  voice/exchange               lamp_msgs/VoiceExchange
+  voice/heard                  lamp_msgs/Speech
+  voice/line                   lamp_msgs/SaidLine
+  voice/link                   lamp_msgs/VoiceLink
+  voice/mute                   lamp_msgs/VoiceMute
+  voice/playout                lamp_msgs/VoicePlayout
+  voice/privacy                lamp_msgs/MicrophonePrivacy
+  voice/progress               lamp_msgs/VoiceProgress
+  voice/said                   lamp_msgs/Speech
+  voice/sound                  lamp_msgs/VoiceSound
+  voice/state                  lamp_msgs/VoiceState
+  voice/timing                 lamp_msgs/VoiceTiming
+  voice/turn                   lamp_msgs/VoiceTurn
+  voice/turn_record            json
+services:
+  actions/call
+  actions/tools
+  apps/deploy
+  apps/list
+  apps/logs
+  apps/remove
+  apps/start
+  apps/stop
+  body/gaze
+  body/mood
+  eyes/who
+  lamp/socket
+  memory/call
+  schedule/call
+  skills/call
+  skills/check
+  skills/list
+  skills/push
+  skills/remove
+  skills/tools
+  tasks/call
+  think/fast
+  think/slow
+  voice/say
