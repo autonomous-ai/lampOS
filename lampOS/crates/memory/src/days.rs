@@ -1823,14 +1823,9 @@ impl Days {
         // or span asked with words none of its lines share gives that
         // span's lines, by the no-word query of the same `person` (and the
         // same guest rule): never another person's.
+        // Those lines share no word, so they are not ranked by match count.
+        let mut words = any_expression;
         if found.is_empty() && wider.day_lines && query.is_some() && day.is_some() {
-            found = find(&None)?;
-        }
-        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
-        // or span asked with words none of its lines share gives that
-        // span's lines, by the no-word query of the same `person` (and the
-        // same guest rule): never another person's.
-        if found.is_empty() && wider.day_lines && words && day.is_some() {
             found = find(&None)?;
             words = false;
         }

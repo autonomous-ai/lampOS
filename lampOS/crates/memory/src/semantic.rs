@@ -224,12 +224,12 @@ impl Days {
         };
         let found = match within {
             None => backend.find(&self.db, person, query, limit, exchanges)?,
-            Some(within) => match backend.find_within(
-                &self.db, person, query, limit, exchanges, within,
-            )? {
-                Some(found) => found,
-                None => return Ok(None),
-            },
+            Some(within) => {
+                match backend.find_within(&self.db, person, query, limit, exchanges, within)? {
+                    Some(found) => found,
+                    None => return Ok(None),
+                }
+            }
         };
         let mut own = self.db.prepare(
             "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange')) AND active=1)",
