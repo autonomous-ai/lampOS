@@ -1,8 +1,44 @@
 # lamp-dbda s0 reply timeline
 
-**Target.** On lamp-dbda, the median time from the person's last sound to the first audible answer should be at most 1,500 ms by **Friday 11 December at 18:00 GMT+7**, with reply quality first. Report p90 alongside it. The per-reply s0 timeline is due Wednesday at 12:00. If the measurements put Friday's target out of reach, report an achievable p50 by Wednesday at 18:00. Build the largest supported cut and measure it on the host replay by Thursday at 18:00. [Owner’s revised schedule](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7521455867) · [Confirmed Friday lamp slot](https://github.com/autonomous-ai/lampOS/issues/8309#issuecomment-7521588908)
+## Wednesday noon checkpoint
 
-The holder booked lamp-dbda for Friday 06:30–08:00 GMT+7. The run requires the exact kit posted on #8309, a fresh Tests KIT READ-OK, the then-current build and a fresh room GO. The last new case starts by 07:40. Release the lamp by 08:00.
+The owner’s Friday goal is **2,200 ms median or less from the end of the
+question to the lamp’s first word, measured on at least 30 lamp-dbda
+replies by 11 December at 18:00 GMT+7**, with quality first. The earlier
+1,500 ms acoustic threshold remains a stretch target in the historical
+tables below. Friday’s booked run is **05:00–08:00 GMT+7**. The holder
+runs the original 74 attempts, then the 20 predeclared candidate-only
+reserve attempts if fewer than 30 qualify. No new case starts after
+07:45. The lamp returns to product state by 08:00.
+[Current owner goal](https://github.com/autonomous-ai/lampOS/issues/9927) · [Friday booking and reserve](https://github.com/autonomous-ai/lampOS/issues/8309#issuecomment-7537304160)
+
+**The booked End-only arm forecasts a miss.** The 17 matched, eligible,
+cue-free s0 questions in each host voice/order group project to **2,480–2,520
+ms p50 and 4,230–4,240 ms p90**, from the last voiced question frame to
+the speaker event. The projection is 280–320 ms above the owner target.
+The larger retained c baseline on lamp-dbda measured **3,233 ms p50 and
+4,751 ms p90** on the same event definition, with 107/119 answered and
+107/163 eligible questions timed. The s0 timeline retains all 31 answered
+rows, including the two sound-to-sound observations of 2,508.5 and
+5,716.5 ms. Only two c answers had acoustic intervals. These samples
+cannot establish a representative first-audible-word median.
+[Booked-arm forecast](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7539653321) · [Measured c baseline](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537206502) · [All s0 rows and interval shares](s0-components.md)
+
+| Change | Paired p50 evidence | Quality and next measurement |
+|---|---:|---|
+| Prepare chat at the existing turn end, then recheck final words and scope | 321–329 ms saved to the first chat event on native host replay | The selected request and spoken pieces matched the control. Friday tests this change alone. [End-only source and replay](https://github.com/autonomous-ai/lampOS/pull/9918) |
+| Reuse the HTTP chat connection | 112 ms saved to first content on 50 silent lamp pairs | On-arm first-content p90 was 1,123 ms versus 1,231 ms off. The p90 of the paired on-minus-off differences was +209 ms. The separate room comparison awaits its adapter and booking. [Holder’s 50 pairs](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7539150565) |
+| Route a turn through one relay connection | Whole-path saving unmeasured | Stage source and executable passed review. The holder booked Thursday 14:00–16:00 for a separate 40-pair comparison using local bank v2. [Runtime read](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540095430) · [Paired bank](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540184207) |
+| Prepare the speech transport before the first piece | No scored pairs in either silent trial | TLS finished in 136.8 ms in the second trial. The relay sent HTTP 101, but the client timed out awaiting the upgrade. The dialogue experiment is parked. [Matched client and relay records](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540218318) |
+
+The largest measured stage on s0 is the answered verdict to the coordinator’s
+first recorded output phrase, **1,235.9 ms p50 and 1,606.8 ms p90** on 26/31
+answered rows. Its median share is 66.0% of the decision-to-answer-packet
+interval on those same rows. The original trace does not expose the provider’s
+first token. Provider packet arrival, speaker output and the heard word have
+their own columns. In synthetic controls the first-word scorer sometimes
+assigned a tone 75–150 ms before the answer to the answer’s opening word.
+Its occurrence on real turns is unknown. [Per-reply clocks](s0-components.md#answered-verdict-within-the-decision-to-packet-interval) · [Acoustic controls](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540366295)
 
 ## Measured s0 results on build 18572
 
