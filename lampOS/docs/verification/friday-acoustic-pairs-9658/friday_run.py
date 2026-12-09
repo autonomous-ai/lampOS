@@ -138,6 +138,20 @@ class Lamp:
         keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped")
         return dict(zip(keys, map(int, out)))
 
+    def chat_usage(self, since_s, timeout=10):
+        """Each chat answer's first-content ms, prompt tokens and cached tokens
+        since this case's restart, from the voice's own `chat answer:` line."""
+        out = self.run(
+            f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | "
+            "grep -o 'chat answer: its first words or call [0-9]* ms.*; [0-9]* prompt tokens, [0-9]* from the cache' | "
+            "sed -E 's/.*call ([0-9]+) ms.*; ([0-9]+) prompt tokens, ([0-9]+) from the cache/\\1 \\2 \\3/' || true",
+            timeout=timeout,
+        )
+        rows = [line.split() for line in out.splitlines() if line.strip()]
+        if not all(len(r) == 3 and all(x.isdigit() for x in r) for r in rows):
+            raise Stop("the chat usage could not be read")
+        return [dict(first_ms=int(a), prompt_tokens=int(b), cached_tokens=int(c)) for a, b, c in rows]
+
     def endpoint_waits(self, invocation, timeout=10):
         """This case's end-of-turn quiet waits, from its own session records."""
         out = json.loads(self.run(
@@ -277,6 +291,10 @@ def run(args):
             except (Stop, subprocess.SubprocessError):
                 routes = None  # a missing count never stops the measurement
             try:
+                chat_usage = lamp.chat_usage(restarted_s)
+            except (Stop, subprocess.SubprocessError):
+                chat_usage = None
+            try:
                 endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"])
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
                 endpoint_quiet_ms = None
@@ -299,6 +317,7 @@ def run(args):
                     recorder_stopped=stopped,
                     routes=routes,
                     endpoint_quiet_ms=endpoint_quiet_ms,
+                    chat_usage=chat_usage,
                 )
             )
             played.append((case["arm"], before, after))
