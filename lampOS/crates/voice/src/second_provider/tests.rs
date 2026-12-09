@@ -9975,6 +9975,69 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
     assert!(tool.contains("never moves your head"), "{tool}");
 }
 
+/// `LAMP_LOOK_SAYS_CANT_TELL` in the engine (the reviewer's P3 on #9823):
+/// the note reaches a look call's turn after its head-still note, and a look
+/// the words began, which has no note of its own, too; off, both turns are as
+/// in [`the_routes_own_look_tells_the_model_its_head_did_not_move`].
+#[tokio::test]
+async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
+    const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Lamp, what am I holding?".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call("c1", LOOK_CALL, json!({}))])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("I can't make it out."), Ok(ChatEvent::Done)],
+                vec![text("A mug."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut engine =
+        skill_looking(script.clone(), r#"{"ok":true}"#).saying_cant_tell_on_looks(true);
+    let look = |request| ProviderInput::Written {
+        search: false,
+        request,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        look_of: None,
+        quoted: false,
+    };
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((1, 1, None)));
+    engine.submit(look(2));
+    look_and_words(&mut engine).await;
+    // No call before it: a look the words began.
+    engine.submit(look(3));
+    look_and_words(&mut engine).await;
+    let asked = script.asked.lock().unwrap();
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    let note = crate::look_told::CANT_TELL_NOTE;
+    assert_eq!(
+        asked[1].last(),
+        Some(&Message::user_seeing(
+            format!("{}{STILL}\n\n{note}", crate::speak_up::LOOK_FULL_NOTE),
+            &jpeg
+        ))
+    );
+    assert_eq!(
+        asked[2].last(),
+        Some(&Message::user_seeing(
+            format!("{}\n\n{note}", crate::speak_up::LOOK_FULL_NOTE),
+            &jpeg
+        )),
+        "a look the words began"
+    );
+}
+
 /// One look's hits asked: its request, the words and the scope's person.
 type LookHit = (u64, String, Option<String>);
 
@@ -24658,6 +24721,17 @@ async fn parked_by_a_wordless_line_holding(
     line: &str,
     hold: bool,
 ) -> (Engine, Arc<Script>) {
+    parked_by_a_wordless_line_with(answers, line, hold, false).await
+}
+
+/// As [`parked_by_a_wordless_line_holding`], the route's own looks ending
+/// with the can't-tell note while `cant_tell` (`LAMP_LOOK_SAYS_CANT_TELL`).
+async fn parked_by_a_wordless_line_with(
+    answers: Vec<Vec<Result<ChatEvent, net::Error>>>,
+    line: &str,
+    hold: bool,
+    cant_tell: bool,
+) -> (Engine, Arc<Script>) {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
@@ -24688,6 +24762,7 @@ async fn parked_by_a_wordless_line_holding(
         .telling_looks_what_was_said(true)
         .parking_looks_for_wordless_lines(true)
         .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .saying_cant_tell_on_looks(cant_tell)
         .announcing(false);
     engine.submit(start(9211));
     engine.submit(audio(9211, 1));
@@ -24702,6 +24777,64 @@ async fn parked_by_a_wordless_line_holding(
     engine.retire_through(9212);
     assert!(engine.shared.look_parked.lock().unwrap().is_some());
     (engine, script)
+}
+
+/// The local3e merge review of #9756 and #9823: with
+/// `LAMP_LOOK_SAYS_CANT_TELL`, a worded line that carries a parked look's
+/// still (`LAMP_LOOK_CARRIES_STILL`) carries the can't-tell note the look's
+/// own turn would end with, after the look's notes and before the carry
+/// note, so its answer names only what it can see well enough. Off, the
+/// carried still's words are as before, with no can't-tell note.
+#[tokio::test]
+async fn a_carried_still_says_what_it_cant_make_out_as_its_look_turn_would() {
+    const LINE: &str = "Three screen. One screen.";
+    const ASKED: &str = "what does this say?";
+    let args = crate::look_told::LookArgs::from_args(&json!({"question": ASKED}));
+    let with = carry_note(
+        LINE,
+        ASKED,
+        Some(&args),
+        Some(crate::look_told::CANT_TELL_NOTE),
+    );
+    assert!(
+        with.contains(&format!(
+            "{HEAD_STILL_NOTE}\n\n{}\n\n(While you looked",
+            crate::look_told::CANT_TELL_NOTE
+        )),
+        "{with}"
+    );
+    for cant_tell in [true, false] {
+        let (mut engine, script) = parked_by_a_wordless_line_with(
+            vec![vec![
+                text("It says \"Please knock before entering.\""),
+                Ok(ChatEvent::Done),
+            ]],
+            LINE,
+            false,
+            cant_tell,
+        )
+        .await;
+        engine.submit(start(9213));
+        engine.submit(held(9213, 9211, 77));
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let (carried, _, _) = carried_and_first_audio(&mut engine, 9213).await;
+        assert_eq!(carried, Some((9213, 1, 9211)), "{cant_tell}");
+        let note = if cant_tell {
+            with.clone()
+        } else {
+            carry_note(LINE, ASKED, Some(&args), None)
+        };
+        let asked = script.asked.lock().unwrap();
+        assert!(
+            asked.last().unwrap().contains(&Message::user_seeing(
+                format!("{LINE}{note}"),
+                &crate::sight::still_of(77)
+            )),
+            "{cant_tell}: {:?}",
+            asked.last()
+        );
+    }
 }
 
 /// The line `request`'s `LookCarried`, and where it came among its outputs
@@ -24779,7 +24912,7 @@ async fn a_worded_line_over_a_parked_look_carries_its_still_with_the_switch() {
         let seeing = Message::user_seeing(
             format!(
                 "{LINE}{}",
-                carry_note(LINE, "what does this say?", Some(&args))
+                carry_note(LINE, "what does this say?", Some(&args), None)
             ),
             &crate::sight::still_of(77),
         );
@@ -26267,7 +26400,12 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
     // The note: the look's own notes, what was asked with LAMP_LOOK_TOLD,
     // then the replay's wording with the line, trimmed, and the question.
-    let note = carry_note(" What time? ", carried_question(&taken), Some(&taken.args));
+    let note = carry_note(
+        " What time? ",
+        carried_question(&taken),
+        Some(&taken.args),
+        None,
+    );
     assert!(
         note.starts_with("\n\nThey asked: \"what is this?\"\n\n"),
         "{note}"
@@ -26278,12 +26416,12 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
         "\n\n(While you looked, this was also heard: \"What time?\". If it takes the look back (\"stop\", \"never mind\", \"forget that\", \"don't worry about it\"), do only what else it asks and say nothing about what you see. If it only asks you something else without taking the look back, answer both: what you were asked to look at, \"what is this?\", from what you see, and then that line. But a line said to someone else, such as one that begins with another person's name, is not for you: answer what you were asked from what you see, and leave that line alone, as you do when it is likely someone else in the room.)"
     ), "{note}");
     assert!(
-        carry_note("Stop.", "", None)
+        carry_note("Stop.", "", None, None)
             .starts_with(&format!("\n\n{}", crate::speak_up::LOOK_FULL_NOTE))
     );
     // A long question is named only up to its first 200 characters.
     let long = "é".repeat(CARRIED_QUESTION_MAX + 50);
-    let note = carry_note("What time?", &long, None);
+    let note = carry_note("What time?", &long, None, None);
     assert!(
         note.contains(&format!(
             ", \"{}\", from what you see",
@@ -26293,7 +26431,7 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     );
     // No question at all: the note names none.
     assert!(
-        carry_note("What time?", " ", None)
+        carry_note("What time?", " ", None, None)
             .contains("what you were asked to look at, from what you see"),
     );
 }
@@ -27090,4 +27228,41 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
     );
     engine.privacy((true, 1, false, 1));
     assert_eq!(engine.look_read, None, "a mute lets it go");
+}
+
+/// `LAMP_LOOK_SAYS_CANT_TELL` (#9823): the can't-tell note goes last, only
+/// on a look of the route's own that has its picture; off, or a skill's
+/// search, or no picture, the words are as before, byte for byte. Told what
+/// it is (`LAMP_LOOK_TOLD`'s `told`), the variant that keeps "it may be what
+/// they told you", never "Never name an object" (the reviewer's P2: #8019's
+/// toy motorcycle).
+#[test]
+fn the_cant_tell_note_goes_last_on_the_routes_own_look_with_a_picture() {
+    let words = || "LOOK".to_owned();
+    assert_eq!(
+        super::with_cant_tell(words(), true, true, false, true),
+        format!("LOOK\n\n{}", crate::look_told::CANT_TELL_NOTE)
+    );
+    let told = super::with_cant_tell(words(), true, true, true, true);
+    assert_eq!(
+        told,
+        format!("LOOK\n\n{}", crate::look_told::CANT_TELL_NOTE_TOLD)
+    );
+    assert!(told.contains("may be what they told you it is"), "{told}");
+    assert!(!told.contains("Never name an object"), "{told}");
+    // Lamp-6baf's 19:31 run (9 Dec): close-ups and moiré named with no
+    // hedge. The note asks for one when only part of a thing shows.
+    let note = crate::look_told::CANT_TELL_NOTE;
+    assert!(note.contains("only part of it shows"), "{note}");
+    assert!(note.contains("that you're not sure"), "{note}");
+    for (own, picture, on) in [
+        (true, true, false),
+        (false, true, true),
+        (true, false, true),
+    ] {
+        assert_eq!(
+            super::with_cant_tell(words(), own, picture, false, on),
+            "LOOK"
+        );
+    }
 }
