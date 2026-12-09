@@ -61,10 +61,14 @@ Sau khi sửa mới được dùng lại ENA_PWR làm output (service giữ `gpi
 - Nghi một hoặc cả hai nguyên nhân:
   - **Nguồn 5V của camera ở đầu đèn** sụt khi camera khởi động.
   - **Chất lượng tín hiệu 480 Mbps** (trở kháng cặp D+/D−, connector 24P, stub).
+- **Cập nhật 8/12/2026 (lamp-4b27):** lỗi chỉ xuất hiện khi vòng LED ở đầu đèn sáng trong lúc camera đang stream, và nặng dần theo tổng dòng LED. Nhiệt SoC, tải CPU, loa và servo không gây lỗi. Frame càng lớn thì hub rớt càng sớm. Xem [07_LAMP_4B27_REPORT_vi.md](07_LAMP_4B27_REPORT_vi.md).
 - **Test cần làm:**
   - Cấp 5V ngoài cho camera.
   - Đổi cáp USB‑C có cặp xoắn.
   - Đo 5V ở đầu đèn bằng oscilloscope lúc cắm camera.
+  - Đo dòng của vòng LED ở 5 %, 20 % và 70 % trắng.
+  - Đo 5V và GND của camera ở đầu đèn (so với GND của HAT) khi vòng LED tắt, 20 % và 70 %.
+  - Cấp nguồn riêng cho vòng LED (5V ngoài, GND riêng), chạy vòng LED 70 % với camera 3264x2448.
 - **Sửa ở PCB sau:**
   - Đi dây D+/D− 90 Ω vi sai, không để stub.
   - Thêm tụ bulk và LDO/load switch riêng cho camera ở đầu đèn.
@@ -84,4 +88,5 @@ Sau khi sửa mới được dùng lại ENA_PWR làm output (service giữ `gpi
 ### 3.6 Khác
 
 - Net TOUCH2 (PD4) và encoder (PD6/PD7/PL13) không dùng nữa. Có thể bỏ ở PCB sau, hoặc để làm chân dự phòng.
+- Để thả nổi, PD4 xuống mức thấp khoảng 9 lần mỗi giây (lamp-4b27, 8/12/2026), và lampOS 17946 đọc nó là nút reset. Ở PCB sau, thêm điện trở kéo lên cho PD4 hoặc bỏ net này.
 - Touch ở đầu đèn **active‑LOW**. Kiểm tra TTP223 cấp **3.3V**: nếu cấp 5V thì mức logic sẽ làm hỏng GPIO của OPi.

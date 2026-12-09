@@ -20,14 +20,14 @@ Code tham chiếu: [`code/drivers/hat_pins.py`](../code/drivers/hat_pins.py).
 | 2, 4 | — | — | 5V | nguồn **vào OPi** | | TPS5450 trên HAT cấp 5V cho OPi qua header (không cắm thêm nguồn USB‑C của OPi) |
 | 3 | PB3 | — (I2C0 SDA) | SDA | I2C | pull‑up 4.7k trên HAT | SEN63C @ 0x6B |
 | 5 | PB2 | — (I2C0 SCL) | SCL | I2C | pull‑up 4.7k | SEN63C |
-| 7 | PL4 | chip1 / **4** | BT_MUTE | in | LOW = công tắc ở **vị trí 2** | Công tắc gạt, đầu 2 |
+| 7 | PL4 | chip1 / **4** | BT_MUTE | in | LOW = công tắc ở **vị trí 2** | Công tắc gạt, đầu 2: **privacy BẬT** |
 | 8 | PL6 | — (UART7 TX) | TXD7 | UART | 3.3V | `/dev/ttyS7` ra connector |
 | 10 | PL7 | — (UART7 RX) | RXD7 | UART | 3.3V | `/dev/ttyS7` |
-| 11 | PL9 | chip1 / **9** | SW_MODE | in | LOW = công tắc ở **vị trí 1** | Công tắc gạt, đầu 1 |
+| 11 | PL9 | chip1 / **9** | SW_MODE | in | LOW = công tắc ở **vị trí 1** | Công tắc gạt, đầu 1: privacy tắt |
 | 12 | PL8 | — | PIN12 | — | | dự phòng, chưa dùng |
-| 13 | PL12 | chip1 / **12** | BT_2 | in | pull‑up 10k, LOW = nhấn | Nút 2 |
+| 13 | PL12 | chip1 / **12** | BT_2 | in | pull‑up 10k, LOW = nhấn | Nút 2: nút chính |
 | 15 | PK24 | chip0 / 344 | (BT_3 cũ) | **KHÔNG DÙNG** | chân **1.8V** | Đã hàn nối sang pin 16. **Không claim, không xuất mức** |
-| 16 | PL5 | chip1 / **5** | BT_3 (câu dây) | in | pull‑up R18 3.3V, LOW = nhấn | Nút 3 |
+| 16 | PL5 | chip1 / **5** | BT_3 (câu dây) | in | pull‑up R18 3.3V, LOW = nhấn | Nút 3: **reset** (giữ 5 s rồi thả: factory reset) |
 | 19 | PE2 | spidev3.0 MOSI | LED_W2812 | out | qua 74AHCT1G125 lên 5V | LED WS2812 |
 | 27 | PB5 | chip0 / **37** | MUTE_AMP | **out** | **1 = ampli mute**, 0 = chạy; R1 kéo lên nên mặc định mute | TPA3138 SD#/FAULT# qua Q1 |
 | 28 | PB4 | — | SCK | — | | dự phòng, chưa dùng |
@@ -40,6 +40,10 @@ Code tham chiếu: [`code/drivers/hat_pins.py`](../code/drivers/hat_pins.py).
 | 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | | Encoder EC11: **bỏ, không dùng** |
 | 40 | PL13 | chip1 / 13 | ENC SW | — | | **bỏ, không dùng** |
 | 6, 9, 14, 20, 25, 30, 34, 39 | — | — | GND | | | |
+
+**Privacy** (lead phần cứng chốt ngày 9/12/2026, đọc trên một lamp v2): **vị trí 2 = privacy BẬT** (tắt mic), vị trí 1 = privacy tắt (mic bật). Trong pins file của lampOS là `"privacy": {"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}`: PL9 HIGH = tắt mic, nên tiếp điểm hở hoặc công tắc đang ở giữa 2 vị trí cũng đọc là tắt mic. Cấu hình của v1 (`"active_low": true`, PL9 LOW = tắt mic) đọc công tắc này ngược: tắt mic ở vị trí 1.
+
+**Reset** (lead phần cứng chốt ngày 9/12/2026): BT_3 là nút reset. Giữ 5 s rồi thả trên lamp đã setup thì lamp factory reset, giống nút reset của v1 trong lampOS; nhấn ngắn hơn thì không làm gì. lampOS chưa đọc được nút trên `gpiochip1` ([#9865](https://github.com/autonomous-ai/lampOS/issues/9865)), nên trong lúc chờ, factory env cài `lamp-hatv2-reset` lên mọi lamp v2 (`robots/lamp/hardware/test/tools/hatv2/` trên `hw-first/kit-hat-v2`). Service này đọc BT_3 và chạy lệnh reset của chính lampOS (`lamp-setup reset-now`). Nếu nút đọc là đang nhấn suốt giây đầu thì không reset cho đến khi service khởi động lại. BT_2 là nút chính.
 
 ## Overlay (`/boot/orangepiEnv.txt`)
 

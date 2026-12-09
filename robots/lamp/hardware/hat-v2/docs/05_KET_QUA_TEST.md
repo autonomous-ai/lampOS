@@ -31,6 +31,7 @@ Công cụ test: web app `code/hat_test/hat_test.py`.
 ## Việc còn mở
 
 1. **Camera**: test với 5V ngoài và cáp USB‑C khác để biết lỗi do nguồn hay do tín hiệu.
+   - Ngày 8/12/2026, lamp-4b27 tìm ra điều kiện gây lỗi: **vòng LED ở đầu đèn sáng trong lúc camera đang stream** làm hỏng USB high‑speed của hub (ảnh bị hỏng, rồi host tắt port của hub: hub, camera và adapter servo cùng rớt). Mức hỏng theo tổng dòng LED, không theo màu hay số LED. Nhiệt SoC, tải CPU, loa, servo và đường data WS2812 không gây lỗi. Reset cả hai controller USB0 cùng lúc (không bao giờ chỉ EHCI) đưa hub về 480 Mb/s. Frame càng lớn thì hub rớt càng sớm (trong vòng một phút ở 3264x2448 khi phòng sáng). Xem [07_LAMP_4B27_REPORT_vi.md](07_LAMP_4B27_REPORT_vi.md).
 2. **Loa ù**: sửa vòng đất (LINN/RINN về sleeve).
 3. **Servo**: gắn đủ servo, quét và gán ID.
 4. **Bản basic**: chưa có board DAC để test `asound.conf.basic`.

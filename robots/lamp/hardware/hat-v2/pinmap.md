@@ -21,14 +21,14 @@ In the kernel's global numbering (`/sys/kernel/debug/gpio`) gpiochip1 starts at 
 | 2, 4 | — | — | 5V | power **into the OPi** | | The HAT's TPS5450 feeds the OPi 5 V through the header (don't also plug in the OPi's USB-C supply) |
 | 3 | PB3 | — (I2C0 SDA) | SDA | I2C | 4.7k pull-up on the HAT | SEN63C @ 0x6B |
 | 5 | PB2 | — (I2C0 SCL) | SCL | I2C | 4.7k pull-up | SEN63C |
-| 7 | PL4 | chip1 / **4** | BT_MUTE | in | LOW = switch in **position 2** | Slide switch, end 2 |
+| 7 | PL4 | chip1 / **4** | BT_MUTE | in | LOW = switch in **position 2** | Slide switch, end 2: **privacy ON** |
 | 8 | PL6 | — (UART7 TX) | TXD7 | UART | 3.3 V | `/dev/ttyS7` to a connector |
 | 10 | PL7 | — (UART7 RX) | RXD7 | UART | 3.3 V | `/dev/ttyS7` |
-| 11 | PL9 | chip1 / **9** | SW_MODE | in | LOW = switch in **position 1** | Slide switch, end 1 |
+| 11 | PL9 | chip1 / **9** | SW_MODE | in | LOW = switch in **position 1** | Slide switch, end 1: privacy off |
 | 12 | PL8 | — | PIN12 | — | | spare, unused |
-| 13 | PL12 | chip1 / **12** | BT_2 | in | 10k pull-up, LOW = pressed | Button 2 |
+| 13 | PL12 | chip1 / **12** | BT_2 | in | 10k pull-up, LOW = pressed | Button 2: the main button |
 | 15 | PK24 | chip0 / 344 | (old BT_3) | **DO NOT USE** | **1.8 V** pin | Bridged to pin 16 on the test board. **Never claim it or drive it** |
-| 16 | PL5 | chip1 / **5** | BT_3 (wire bridge) | in | R18 3.3 V pull-up, LOW = pressed | Button 3 |
+| 16 | PL5 | chip1 / **5** | BT_3 (wire bridge) | in | R18 3.3 V pull-up, LOW = pressed | Button 3: **reset** (held 5 s and let go: factory reset) |
 | 19 | PE2 | spidev3.0 MOSI | LED_W2812 | out | through a 74AHCT1G125 to 5 V | WS2812 LED ring |
 | 27 | PB5 | chip0 / **37** | MUTE_AMP | **out** | **1 = amp muted**, 0 = playing; R1 pulls it up, so the amp is muted by default | TPA3138 SD#/FAULT# through Q1 |
 | 28 | PB4 | — | SCK | — | | spare, unused |
@@ -46,10 +46,14 @@ Slide switch (PL9 + PL4, middle pin to GND, 10k pull-ups on the HAT):
 
 | PL9 | PL4 | Meaning |
 |---|---|---|
-| 0 | 1 | **position 1** |
-| 1 | 0 | **position 2** |
+| 0 | 1 | **position 1**: privacy off (microphones on) |
+| 1 | 0 | **position 2**: **privacy ON** (microphones off) |
 | 1 | 1 | between positions (keep the last one) |
 | 0 | 0 | fault (short) |
+
+**Privacy** (the hardware lead's decision, 9 Dec 2026, read on a v2 lamp): position 2 is privacy ON. In lampOS's pins file that is `"privacy": {"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}`, PL9 HIGH = muted, so a lost contact or a slide between positions reads muted too. v1's section (`"active_low": true`, PL9 LOW = muted) reads this switch backwards: muted at position 1.
+
+**Reset** (the hardware lead's decision, 9 Dec 2026): BT_3 is the reset button. Held 5 s and let go on a set-up lamp, it asks a factory reset, as v1's reset does under lampOS; shorter presses do nothing. lampOS can't read a button on `gpiochip1` yet ([#9865](https://github.com/autonomous-ai/lampOS/issues/9865)), so until it does, factory env installs `lamp-hatv2-reset` on every v2 lamp (`robots/lamp/hardware/test/tools/hatv2/` on `hw-first/kit-hat-v2`). It reads BT_3 and runs lampOS's own reset (`lamp-setup reset-now`), and a button read pressed through its first second resets nothing until it starts again. BT_2 is the main button.
 
 ## Overlays (`/boot/orangepiEnv.txt`)
 

@@ -274,8 +274,8 @@ Code: [`code/drivers/hat_inputs.py`](../code/drivers/hat_inputs.py) → sự ki�
 
 | PL9 | PL4 | Ý nghĩa |
 |---|---|---|
-| 0 | 1 | **vị trí 1** |
-| 1 | 0 | **vị trí 2** |
+| 0 | 1 | **vị trí 1**: privacy tắt (mic bật) |
+| 1 | 0 | **vị trí 2**: **privacy BẬT** (tắt mic) |
 | 1 | 1 | đang gạt giữa 2 vị trí (giữ vị trí cũ) |
 | 0 | 0 | lỗi (chập) |
 
@@ -284,7 +284,7 @@ Code: `hat_inputs.py` → `HatInputs.switch_position` (1/2), sự kiện `("swit
 **Khác bản cũ:**
 - `gpio_button.py` coi PL9 là nút nhấn: click, 3 click để reboot, giữ 5 s để shutdown.
 - Với công tắc gạt, PL9 **giữ LOW liên tục**, nên code cũ sẽ hiểu là "đang giữ nút" và có thể **tự shutdown**. **Bắt buộc sửa.**
-- Gợi ý dùng: vị trí 1 / 2 = chế độ (vd. bình thường / mute mic hoặc privacy). Product quyết định.
+- Đã chốt (lead phần cứng, 9/12/2026): **vị trí 2 = privacy BẬT** (tắt mic), vị trí 1 = privacy tắt. Pins file của lampOS: `"privacy": {"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}` (PL9 HIGH = tắt mic; xem [02_PINMAP.md](02_PINMAP.md)). Cấu hình v1 (`"active_low": true`) đọc ngược trên v2.
 
 ---
 
@@ -299,7 +299,7 @@ Code: `hat_inputs.py` → sự kiện `("BT_2", "down"|"up", held_s)`. Với `he
 
 **Gợi ý:**
 - BT_2 thay vai trò "nút chính" cũ: click = stop, 3 click = reboot, giữ 5 s = `release_servos()` rồi shutdown.
-- BT_3: chờ product quyết định.
+- Đã chốt (lead phần cứng, 9/12/2026): **BT_3 là nút reset**. Giữ 5 s rồi thả trên lamp đã setup = factory reset, giống v1; nhấn ngắn hơn thì không làm gì. Trong lúc lampOS chưa đọc được `gpiochip1`, factory env cài `lamp-hatv2-reset` để làm việc này (xem [02_PINMAP.md](02_PINMAP.md)).
 
 **⚠️ Cấm** claim hoặc xuất mức **PK24** (pin 15). Chân này 1.8V và đang dính net 3.3V.
 
