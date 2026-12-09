@@ -2874,12 +2874,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
     yesterday, the day before yesterday (two days back, with or without
-    "the"); "a week" or N weeks (one to ten in words, 1 to 60 in
-    digits) followed by "tomorrow", "today", "from tomorrow", "from
-    today" or "on <weekday>", that many weeks after the day named ("a
-    week tomorrow" 8 days on, "a week on Friday" the coming Friday and 7
-    more), left as said after a past word (been, ago, since, last, was:
-    "it's been a week today"); "this", "next" or "on" before a weekday;
+    "the"); "a week", "a fortnight" (two weeks) or N weeks (one to ten in
+    words, 1 to 60 in digits) followed by "tomorrow", "today", "from
+    tomorrow", "from today" or "on <weekday>", that many weeks after the
+    day named ("a week tomorrow" 8 days on, "a week on Friday" the coming
+    Friday and 7 more, "a fortnight today" 14 days on), left as said as a
+    time gone by: after been, last or was, with since or ago anywhere in
+    the line, or "ago" after the weeks ("it's been a week today", "it'll
+    be a week tomorrow since the op", "a week ago today"); "this", "next" or "on" before a weekday;
     this weekend; next week. Hôm nay, tối nay, ngày mai; a bare
     lower-case "mai" only in a clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
@@ -4442,7 +4444,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   tuần (weekend), chủ nhật and thứ hai to thứ bảy (or thứ 2 to 7) for
   `on`'s weekday within 7 days (14 with tuần sau/tới), and tháng N with a
   day number for `on`'s month and day. "Dentist on Friday" with `on` a
-  Thursday loses its `on`.
+  Thursday loses its `on`. "a week", "a fortnight" or N weeks followed by tomorrow,
+  today, from tomorrow, from today or on <weekday> names only the day
+  `LAMP_KEEP_DATES` dates it with (`remember::dates::weeks_on`, the one
+  reader for both), whatever `LAMP_TOLD_DATES` is: "a week on Friday" said
+  on Wednesday 2 December is Friday 11 December, never Friday 4; as a time
+  gone by (been, last or was before it, since or ago anywhere in the
+  line, "a week ago today") it names no day, and its words
+  name none alone (`remember::on::tests::a_week_on_friday_names_only_the_day_it_is_dated_with`).
   **A day the model left out** (#3987: on the tester's onboarding day,
   28 Oct, a dental appointment on Friday was later spoken of as today):
   the voice gives `on` itself only when the call's own text names exactly
