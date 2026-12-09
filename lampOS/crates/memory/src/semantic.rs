@@ -32,6 +32,10 @@ pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
 /// `on` also finds a known person's exchanges by meaning: what they said
 /// (`heard`, never the lamp's reply), local backend only. Needs [`SWITCH`].
 pub const EXCHANGES: &str = "LAMP_MEMORY_SEMANTIC_EXCHANGES";
+/// `on` keeps recent questions' vectors ([`local::EMBED_CACHE_ENTRIES`] for
+/// [`local::EMBED_CACHE_TTL`]): the same words asked again, as a turn's hits
+/// search and its recall may, are not embedded again. Local backend only.
+pub const EMBED_CACHE: &str = "LAMP_MEMORY_EMBED_CACHE";
 /// The local model's directory: [`local::MODEL_FILE`] and
 /// [`local::TOKENIZER_FILE`].
 pub const MODEL: &str = "LAMP_MEMORY_SEMANTIC_MODEL";
@@ -100,6 +104,11 @@ pub fn from_env(
                 Some("on") => true,
                 Some(_) => return Err(format!("{EXCHANGES} is not on or off")),
             };
+            let cache = match get(EMBED_CACHE).as_deref() {
+                None | Some("" | "off") => None,
+                Some("on") => Some(local::EMBED_CACHE_TTL),
+                Some(_) => return Err(format!("{EMBED_CACHE} is not on or off")),
+            };
             let (Some(dir), Some(model), Some(tokenizer)) =
                 (get(MODEL), get(MODEL_SHA256), get(TOKENIZER_SHA256))
             else {
@@ -108,7 +117,9 @@ pub fn from_env(
                 ));
             };
             Ok(Some(Box::new(
-                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_exchanges(exchanges),
+                local::Local::open(Path::new(&dir), &model, &tokenizer)?
+                    .with_exchanges(exchanges)
+                    .with_embed_cache(cache),
             )))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
@@ -183,25 +194,13 @@ impl Days {
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
         Ok(self
-            .semantic_find_in_within(person, query, limit, exchanges, None)?
+            .semantic_find_within(person, query, limit, exchanges, None)?
             .unwrap_or_default())
     }
 
-    /// [`Self::semantic_find`]; with `within`, none when the backend's
+    /// [`Self::semantic_find_in`]; with `within`, none when the backend's
     /// question is not ready by then ([`Semantic::find_within`]).
     pub fn semantic_find_within(
-        &mut self,
-        person: &Person,
-        query: &str,
-        limit: usize,
-        within: Option<std::time::Duration>,
-    ) -> Result<Option<Vec<(u64, f32)>>> {
-        self.semantic_find_in_within(person, query, limit, false, within)
-    }
-
-    /// [`Self::semantic_find_in`] and [`Self::semantic_find_within`] in one:
-    /// a fused search's meaning list, waited on at most `within`.
-    pub(crate) fn semantic_find_in_within(
         &mut self,
         person: &Person,
         query: &str,
@@ -285,7 +284,10 @@ impl Days {
 
 #[cfg(test)]
 mod tests {
-    use super::{local::Local, *};
+    use super::{
+        local::{Embed, Local},
+        *,
+    };
     use crate::store::{Kind, LocalTime, Options};
     use std::{
         fs,
@@ -819,6 +821,195 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The embedding closure the cache tests count: [`fake`], and how often
+    /// it was called for any text, so a question embedded again under a
+    /// wrong cache key is counted too.
+    fn counting() -> (Embed, Arc<Mutex<usize>>) {
+        let asked = Arc::new(Mutex::new(0));
+        let count = asked.clone();
+        let embed: Embed = Box::new(move |text: &str| {
+            *count.lock().unwrap() += 1;
+            fake(text)
+        });
+        (embed, asked)
+    }
+
+    /// `LAMP_MEMORY_EMBED_CACHE`: the same question again within the time,
+    /// in other case or spacing, is not embedded again and finds the same;
+    /// off, it is embedded every time.
+    #[test]
+    fn a_repeated_question_is_embedded_once_with_the_cache() {
+        const QUESTION: &str = "which dessert do I like?";
+        for cached in [true, false] {
+            let (mut store, dir) = open(&format!("cache-{cached}"));
+            let (embed, asked) = counting();
+            let ttl = cached.then_some(local::EMBED_CACHE_TTL);
+            store
+                .enable_semantic(Box::new(Local::new("fake", embed).with_embed_cache(ttl)))
+                .unwrap();
+            let crumble = store
+                .remember(&olivia(), NOW, "I love apple crumble")
+                .unwrap();
+            ready(&mut store);
+            *asked.lock().unwrap() = 0;
+            let first = store.semantic_find(&olivia(), QUESTION, 1).unwrap();
+            let again = store
+                .semantic_find(&olivia(), "  WHICH dessert   do I like?", 1)
+                .unwrap();
+            assert_eq!(ids(first.clone()), [crumble]);
+            assert_eq!(first, again);
+            // Another person's find by the same words: the vector is the
+            // question's, the lines are still only Minh's.
+            assert!(
+                store
+                    .semantic_find(&minh(), QUESTION, 1)
+                    .unwrap()
+                    .is_empty()
+            );
+            assert_eq!(*asked.lock().unwrap(), if cached { 1 } else { 3 });
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// The cache serves a turn's bounded find too (`Semantic::find_within`,
+    /// #9771's `vector_within`): a question a recall embedded is not embedded
+    /// again by a bounded find of the same words, and one a bounded find
+    /// embedded is not embedded again by the recall (#9926 with #9771, found
+    /// assembling art 1208k).
+    #[test]
+    fn a_bounded_find_shares_the_question_cache() {
+        let (mut store, dir) = open("cache-within");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
+            ))
+            .unwrap();
+        let crumble = store
+            .remember(&olivia(), NOW, "I love apple crumble")
+            .unwrap();
+        ready(&mut store);
+        *asked.lock().unwrap() = 0;
+        let within = Some(std::time::Duration::from_secs(5));
+        let bounded = |store: &mut Days, question: &str| {
+            let found = store
+                .semantic_find_within(&olivia(), question, 1, false, within)
+                .unwrap();
+            ids(found.expect("answered within its bound"))
+        };
+        // A recall's question, then a bounded find of the same words: 0 more.
+        store
+            .semantic_find(&olivia(), "which dessert do I like?", 1)
+            .unwrap();
+        assert_eq!(*asked.lock().unwrap(), 1);
+        assert_eq!(bounded(&mut store, "Which dessert do I like?"), [crumble]);
+        assert_eq!(*asked.lock().unwrap(), 1, "the bounded find embedded again");
+        // A bounded find's question, then a recall of the same words: 0 more.
+        bounded(&mut store, "what pudding do I love?");
+        assert_eq!(*asked.lock().unwrap(), 2);
+        store
+            .semantic_find(&olivia(), "what pudding do I love?", 1)
+            .unwrap();
+        assert_eq!(*asked.lock().unwrap(), 2, "the recall embedded again");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The cache key is the words lower-cased with their spacing collapsed:
+    /// other case, leading, trailing and inner spaces, tabs and newlines hit
+    /// (one embed); other words, or the same words in another order, miss.
+    #[test]
+    fn the_cache_key_ignores_case_and_spacing_only() {
+        let (mut store, dir) = open("cache-key");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
+            ))
+            .unwrap();
+        let mut find = |question: &str| {
+            store.semantic_find(&olivia(), question, 1).unwrap();
+            *asked.lock().unwrap()
+        };
+        assert_eq!(find("which dessert do I like?"), 1);
+        for same in [
+            "Which Dessert Do I Like?",
+            "WHICH DESSERT DO I LIKE?",
+            "  which dessert do I like?  ",
+            "which   dessert do  I like?",
+            "\twhich dessert\ndo I like?",
+        ] {
+            assert_eq!(find(same), 1, "{same:?} was embedded again");
+        }
+        assert_eq!(find("which pudding do I like?"), 2, "another question");
+        assert_eq!(find("which dessert do I like"), 3, "no question mark");
+        assert_eq!(find("dessert which do I like?"), 4, "another order");
+        assert_eq!(find("WHICH PUDDING do i like?"), 4, "the second one again");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Past its time a question is embedded again; the product's time is
+    /// 120 s, as the docs say.
+    #[test]
+    fn an_expired_question_is_embedded_again() {
+        assert_eq!(local::EMBED_CACHE_TTL, std::time::Duration::from_secs(120));
+        const QUESTION: &str = "what am I allergic to?";
+        let (mut store, dir) = open("cache-expired");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(std::time::Duration::ZERO)),
+            ))
+            .unwrap();
+        store.semantic_find(&olivia(), QUESTION, 1).unwrap();
+        store.semantic_find(&olivia(), QUESTION, 1).unwrap();
+        assert_eq!(*asked.lock().unwrap(), 2);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A forget with the cache on: the forgotten line's vector goes, every
+    /// other kept line's stays, and a cached question never finds the
+    /// forgotten line (the cache holds questions, never lines).
+    #[test]
+    fn a_forget_with_the_cache_keeps_the_other_lines_vectors() {
+        const QUESTION: &str = "what am I allergic to?";
+        let (mut store, dir) = open("cache-forget");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
+            ))
+            .unwrap();
+        let peanuts = store
+            .remember(&olivia(), NOW, "Allergic to peanuts")
+            .unwrap();
+        let nuts = store
+            .remember(&olivia(), NOW + 1, "allergic to nuts in cake too")
+            .unwrap();
+        store
+            .remember(&olivia(), NOW + 2, "My car is blue")
+            .unwrap();
+        ready(&mut store);
+        *asked.lock().unwrap() = 0;
+        let before = ids(store.semantic_find(&olivia(), QUESTION, 5).unwrap());
+        assert!(
+            before.contains(&peanuts) && before.contains(&nuts),
+            "{before:?}"
+        );
+        store.forget(&olivia(), peanuts).unwrap();
+        store.semantic_forgotten();
+        assert_eq!(vectors(&store), 2, "only the forgotten line's vector went");
+        let after = ids(store.semantic_find(&olivia(), QUESTION, 5).unwrap());
+        assert!(!after.contains(&peanuts), "{after:?}");
+        assert!(after.contains(&nuts), "{after:?}");
+        assert_eq!(*asked.lock().unwrap(), 1, "the question's vector was kept");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Off: no table, no temporary table, no vector; `semantic` is the
     /// unknown op it always was, byte for byte.
     #[test]
@@ -878,6 +1069,7 @@ mod tests {
             "local needs its model"
         );
         assert!(from_env(env(&[(SWITCH, "on"), (BACKEND, "mem0")])).is_err());
+        assert!(from_env(env(&[(SWITCH, "on"), (EMBED_CACHE, "yes")])).is_err());
         let cloud = from_env(env(&[(SWITCH, "on"), (BACKEND, "cloud")]))
             .unwrap()
             .unwrap();
@@ -1066,6 +1258,64 @@ mod tests {
             }
             drop(store);
             fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
+    /// meaning search finding nothing above 0, keeps fusion's order with
+    /// `LAMP_MEMORY_FUSED_INTERLEAVE` on as off. By match count alone the
+    /// boat line (two asked words) would go first; fusion puts the line the
+    /// name and a word both found first.
+    #[test]
+    fn a_names_only_fusion_keeps_its_order_with_the_interleave_on() {
+        const BOAT: &str = "a long boat trip on the lake, the boat trip of the year";
+        const ODILE: &str = "Odile came along with us";
+        let mut orders = vec![];
+        for interleave in [false, true] {
+            let (mut store, dir) = open(&format!("names-only-{interleave}"));
+            let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
+            store.remember(&olivia(), NOW, ODILE).unwrap();
+            store.enable_semantic(Box::new(Unlike(boat))).unwrap();
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            if interleave {
+                store.enable_fused_interleave();
+            }
+            orders.push(searched(
+                &mut store,
+                &olivia(),
+                "Did Odile enjoy the boat trip",
+                5,
+            ));
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+        assert_eq!(orders[0], [ODILE, BOAT]);
+        assert_eq!(orders[1], orders[0]);
+    }
+
+    /// A meaning search whose one line is no closer than unrelated (0).
+    struct Unlike(u64);
+
+    impl Semantic for Unlike {
+        fn name(&self) -> &'static str {
+            "unlike"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            Ok(vec![(self.0, 0.0)])
         }
     }
 
@@ -1394,13 +1644,23 @@ mod tests {
         store
             .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
             .unwrap();
-        let first =
-            store.semantic_find_within(&olivia(), "slow one", 5, Some(Duration::from_millis(20)));
+        let first = store.semantic_find_within(
+            &olivia(),
+            "slow one",
+            5,
+            false,
+            Some(Duration::from_millis(20)),
+        );
         assert!(first.unwrap().is_none());
         // Without the guard this one would spawn and wait its whole 5 s.
         let started = Instant::now();
-        let second =
-            store.semantic_find_within(&olivia(), "slow two", 5, Some(Duration::from_secs(5)));
+        let second = store.semantic_find_within(
+            &olivia(),
+            "slow two",
+            5,
+            false,
+            Some(Duration::from_secs(5)),
+        );
         assert!(second.unwrap().is_none());
         assert!(
             started.elapsed() < Duration::from_secs(1),
@@ -1410,7 +1670,7 @@ mod tests {
         release.send(()).unwrap();
         let until = Instant::now() + Duration::from_secs(10);
         while store
-            .semantic_find_within(&olivia(), "quick", 5, Some(Duration::from_secs(5)))
+            .semantic_find_within(&olivia(), "quick", 5, false, Some(Duration::from_secs(5)))
             .unwrap()
             .is_none()
         {
@@ -1443,6 +1703,7 @@ mod tests {
             &olivia(),
             "this one breaks",
             5,
+            false,
             Some(Duration::from_secs(5)),
         );
         assert!(broken.is_err(), "{broken:?}");
@@ -1452,7 +1713,13 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(10);
         loop {
             let found = store
-                .semantic_find_within(&olivia(), "my allergies", 5, Some(Duration::from_secs(5)))
+                .semantic_find_within(
+                    &olivia(),
+                    "my allergies",
+                    5,
+                    false,
+                    Some(Duration::from_secs(5)),
+                )
                 .unwrap();
             if found.is_some_and(|found| ids(found).contains(&kept)) {
                 break;

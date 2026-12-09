@@ -250,7 +250,7 @@ Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản 
 khi tắt gộp). Khi bật, một lần `search` của chính người đã biết có
 `"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
 cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
-theo nghĩa (`LAMP_MEMORY_SEMANTIC`, khi bật) và các dòng có một từ viết hoa của
+theo nghĩa (`LAMP_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
 câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
 có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
 diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
@@ -272,6 +272,61 @@ bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và
 tìm như trước, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
+## Tìm theo nghĩa (#9388, `LAMP_MEMORY_SEMANTIC`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(PR bật của #9388). Khi bật, lamp-memory (cần `--memory-days`) tìm các điều
+một người đã biết nhờ giữ theo nghĩa, không chỉ theo chữ ("tôi thích món tráng
+miệng nào?" tìm ra "I love apple crumble"), bằng mô hình all-MiniLM-L6-v2 chạy
+trên đèn. Unit lamp-memory ghi thư mục mô hình mà `models.json` đặt và hai
+SHA-256 (#9776); đèn chưa tải mô hình, hoặc tệp không khớp, thì nói ra và tìm
+theo chữ như trước. Chỉ của chính người đó, không bao giờ của căn phòng hay của
+người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi `LAMP_MEMORY_RECALL_FUSED`
+tắt, `recall` có từ của người đã biết hỏi thêm `semantic`; khi bật (như trong
+sản phẩm), kết quả theo nghĩa vào danh sách gộp ở trên và `semantic` không
+được hỏi. Gợi ý của một lượt
+không hỏi nó (một câu hỏi mất p90 179 ms trên đèn, 30 câu hỏi, lamp-b028, 7/12,
+`run-semprobe-b028.log` của kit-semprobe). Tắt thì không có
+bảng, không có mô hình, mọi yêu cầu như trước.
+
+`LAMP_MEMORY_SEMANTIC_EXCHANGES` (tắt trừ khi đặt đúng `on`; unit lamp-memory
+của sản phẩm có đặt; cần `LAMP_MEMORY_SEMANTIC=on` với backend local): các lượt
+trao đổi của người đã biết cũng được lập chỉ mục theo `heard` của chúng (lời của
+chính người đó, không bao giờ `said` của đèn), nên "what do I eat for
+breakfast" tìm thấy "I have porridge every morning at seven" mà họ chỉ nói ra,
+không nhờ giữ. Chỉ vào danh sách theo nghĩa của một recall gộp; `{"op":"semantic"}`
+vẫn chỉ trả các điều đã giữ. Vì sản phẩm bật recall gộp (#9771), công tắc này
+chạy thật trong sản phẩm. Một lần tìm không bao giờ ghi: vector làm ra được giữ
+trong bộ nhớ và ghi cùng lần giữ hay lượt trao đổi kế tiếp. Tắt thì lượt trao
+đổi không bao giờ được lập chỉ mục.
+
+`LAMP_MEMORY_FUSED_INTERLEAVE` (tắt trừ khi đặt đúng `on`; unit lamp-memory của
+sản phẩm có đặt; cần `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`,
+cả hai đều bật trong sản phẩm, nên công tắc này chạy thật): khi danh sách gộp
+của một recall có dòng chỉ tìm theo nghĩa mới thấy, danh sách được xếp theo số
+từ khớp và 2 dòng tốt nhất như vậy lên chỗ thứ 2 và thứ 4; chỗ thứ 1 là dòng
+chứa nhiều từ được hỏi nhất. Không có dòng như vậy (tìm theo nghĩa tắt, lỗi,
+không thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ
+tự gộp, kể cả khi chỉ gộp theo một cái tên. Gợi ý có giới hạn của một lượt
+không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trong tệp nào
+được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
+không.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Bộ nhớ đệm câu hỏi (#9388, `LAMP_MEMORY_EMBED_CACHE`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động, cùng `LAMP_MEMORY_SEMANTIC=on` (chỉ backend
+local). Khi bật, vector câu hỏi của một lần tìm theo nghĩa được giữ tối đa 32
+cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì không nhúng lại
+(~180 ms trên một đèn). Chỉ giữ câu hỏi, không giữ dòng đã lưu; mọi lần quên
+như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
+được trả lời sớm hơn một chút. Số liệu (nhật ký bộ kiểm 9/12): 3 trong 161
+lần tìm của công cụ recall trùng chữ (1,9%), nên riêng nó tiết kiệm ít.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
 ## Bộ nhớ hằng đêm
 

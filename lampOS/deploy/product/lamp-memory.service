@@ -30,15 +30,6 @@ SupplementaryGroups=lampos
 # tiers' recall beside Days', waited up to 50 ms) stays unset until that wait is measured on a lamp's eMMC. The night's
 # model call is the voice's, with the same switch in lamp-voice.service.
 Environment=LAMP_MEMORY_TIERS=shadow
-# Meaning search (#9388; docs/memory-days.md "Meaning search", each switch's row in docs/switches.md): a known person's
-# own kept things found by meaning too, by the on-lamp MiniLM model that LAMP_MEMORY_SEMANTIC_MODEL and its two SHA-256s
-# name (#9776); without them, or with a file that doesn't match, it is said and memory serves on by words. _EXCHANGES
-# adds their own said lines, to a fused recall's meaning list only (the `semantic` op stays kept things only).
-# _FUSED_INTERLEAVE gives the 2nd and 4th places of a fused, match-ranked recall to its 2 best lines only meaning
-# found. Both change nothing until LAMP_MEMORY_RECALL_FUSED (#9771) and LAMP_MEMORY_RANK_MATCH_FIRST are on as well.
-Environment=LAMP_MEMORY_SEMANTIC=on
-Environment=LAMP_MEMORY_SEMANTIC_EXCHANGES=on
-Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
 # LAMP_MEMORY_CORRECTION_PULL: a found line's later change ("Saturday instead") joins a known person's search and
 # recall, just before it (#9813). Its why and rules are its row in docs/switches.md; the voice passes nothing.
 Environment=LAMP_MEMORY_CORRECTION_PULL=on
@@ -48,6 +39,23 @@ Environment=LAMP_MEMORY_CORRECTION_PULL=on
 # asks it, which lamp-voice.service's same switch sends. Both read with --memory-days; their rows in docs/switches.md.
 Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on
 Environment=LAMP_MEMORY_RECALL_FUSED=on
+# Meaning search's local model (#9388, docs/memory-days.md "Meaning search"): all-MiniLM-L6-v2 at revision 1110a243,
+# placed here by deploy/product/models.json (models-2026-12-08) and refused unless both files match these SHA-256s.
+# Read with LAMP_MEMORY_SEMANTIC=on (below); a lamp that has not fetched the files yet says so and serves by words.
+Environment=LAMP_MEMORY_SEMANTIC_MODEL=/opt/lampOS/memory/models/semantic
+Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256=6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452
+Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037
+# Meaning search (#9388; docs/memory-days.md "Meaning search", each switch's row in docs/switches.md): a known person's
+# own kept things found by meaning too, by the on-lamp MiniLM model that LAMP_MEMORY_SEMANTIC_MODEL and its two SHA-256s
+# name (#9776); without them, or with a file that doesn't match, it is said and memory serves on by words. _EXCHANGES
+# adds their own said lines, to a fused recall's meaning list only (the `semantic` op stays kept things only).
+# _FUSED_INTERLEAVE gives the 2nd and 4th places of a fused, match-ranked recall to its 2 best lines only meaning
+# found, when its fused list holds one (else fusion's order stands). Both act only in a fused recall, which the
+# RECALL_FUSED and RANK_MATCH_FIRST lines above and lamp-voice.service's RECALL_FUSED already turn on (#9771), so both
+# are live with this unit. On until a memory corpus row on this code says whether they stay.
+Environment=LAMP_MEMORY_SEMANTIC=on
+Environment=LAMP_MEMORY_SEMANTIC_EXCHANGES=on
+Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s

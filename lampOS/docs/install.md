@@ -3815,9 +3815,16 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   (`26771b49…`, 14,917,924 bytes), our own conversion of Google's
   `yamnet.h5` (#6232, Apache-2.0, [sound-events.md](sound-events.md)), is in
   `models-2026-11-11`, placed in `/opt/lampOS/ears/models`, where the
-  product's `lamp-ears.service` names it. Those three earlier
+  product's `lamp-ears.service` names it. Memory's meaning search model,
+  all-MiniLM-L6-v2 at revision 1110a243 (#9388, Apache-2.0,
+  [memory-days.md](memory-days.md)), its fp32 `model.onnx` (`6fd5d72f…`,
+  90,405,214 bytes) and `tokenizer.json` (`be50c362…`, 466,247 bytes), is in
+  `models-2026-12-08`, placed in `/opt/lampOS/memory/models/semantic`, which
+  the product's `lamp-memory.service` names with both SHA-256s; it is read
+  with `LAMP_MEMORY_SEMANTIC=on`, which the same unit sets (#9388's
+  switch-on), and every lamp fetches it once. Those three earlier
   releases are published (`models-2026-10-16` since 26 Oct); `models-2026-11-11`
-  must be before a build listing it is promoted (lampos-promote refuses a
+  and `models-2026-12-08` must be before a build listing them is promoted (lampos-promote refuses a
   model whose release or asset is absent). A model that cannot be
   had is said and the install goes on. What
   install placed is recorded by SHA-256 as the settings are, so when
