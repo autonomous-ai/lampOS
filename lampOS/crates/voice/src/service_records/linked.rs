@@ -368,6 +368,13 @@ pub fn dropped() -> u64 {
     kept::dropped()
 }
 
+/// How many more linked changes fit before [`put`] would push the oldest
+/// out: a writer of many rows at once ([`super::sdk_counts`]) puts no more
+/// than this, and the rest on its next turn.
+pub fn room() -> usize {
+    kept::outbox(|outbox| LINKED_MOST.saturating_sub(outbox.waiting.len()))
+}
+
 /// The linked changes waiting, oldest first.
 pub fn waiting() -> Vec<Linked> {
     kept::outbox(|outbox| outbox.waiting.iter().cloned().collect())

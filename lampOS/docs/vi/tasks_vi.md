@@ -4585,8 +4585,7 @@ cho mô hình thêm hàm `harness_status`. Hàm này trả lời "Harness đăng
 - **Tắt** thì hàm không được khai báo, các hàm khác giữ nguyên từng chữ.
 - **Ai nghe.** Bất kỳ ai hỏi đèn đều nghe máy tính theo bí danh (`office`) và
   trợ lý của người dùng, không bao giờ nghe tên riêng của máy (thường chứa tên
-  người). Công tắc tắt trong bản product cho đến khi first builder xét
-  (TWO READS).
+  người). Công tắc bật trong `lamp-voice.service` của sản phẩm.
 - **Test** (`agent_tasks`): `harness_status_is_declared_and_run_only_with_its_switch`,
   `harness_status_says_the_sign_in_the_computers_and_the_work_as_counts`,
   `harness_status_refused_says_it_lightly`,

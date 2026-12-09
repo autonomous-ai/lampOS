@@ -1200,6 +1200,33 @@ pub(crate) fn going_on_may_decline_with(simple: bool, value: Option<&str>) -> bo
     simple && value == Some("on")
 }
 
+/// `on` exactly, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697, the voice lane's 20 s
+/// window chain, the Team Lead's Queue 12:50): the line that switch lets the
+/// model decline may be declined even when it began over the lamp's answer.
+/// It is told `worker::CUT_IN_GOING_ON_NOTE` in the place of the
+/// conversation's note (`worker::Heeding::conversation_note_for`); a line
+/// asking for the lamp's own work is still said to it, and every other line
+/// is as with that switch alone. Not in the product unit.
+pub const GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CUT_IN_MAY_DECLINE";
+
+/// Whether [`GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT`] is on in this process,
+/// with [`going_on_may_decline_on`]: without it, it is nothing.
+pub fn going_on_cut_in_may_decline_on() -> bool {
+    going_on_cut_in_may_decline_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_cut_in_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
+/// state and the switch's value: `on` exactly, and only with it.
+pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
+    may_decline && value == Some("on")
+}
+
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -5672,7 +5699,7 @@ const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached
 /// P2 on #7738) and a line with any other sign it was said to the lamp (no
 /// note) are never held.
 fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
+    level.sheds() && someone_elses && note.is_some_and(worker::may_be_peoples_talk)
 }
 
 /// Why the answer to the lamp's name alone is held back in the night's
@@ -14218,11 +14245,11 @@ async fn spoken(
         && began_clear
         && carried.is_none()
         && !lamp_awaits_an_answer(&shared, request)
-        && shared
+        && !shared
             .conversation_alone
             .as_ref()
             .and_then(|note| note(request))
-            != Some(worker::CONVERSATION_ALONE)
+            .is_some_and(worker::may_be_peoples_talk)
     {
         let (take, words) = (take.clone(), text.clone());
         let taken = tokio::task::spawn_blocking(move || take(request, &words))
@@ -14614,7 +14641,7 @@ async fn spoken(
                 .conversation_alone
                 .as_ref()
                 .and_then(|note| note(request))
-                == Some(worker::CONVERSATION_ALONE)
+                .is_some_and(worker::may_be_peoples_talk)
                 || shared
                     .unasked_follow_up
                     .as_ref()
@@ -21736,7 +21763,7 @@ async fn answer(
     let limit_addressed = named
         || !notes
             .iter()
-            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE);
+            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE);
     // Each round's prompt journaled for a cut-in (`LAMP_CUT_IN_PROMPT_LOG`).
     let logs_prompt = heard && shared.logs_prompt_of(request);
     let looking = matches!(asked, Asker::Written { looking: true, .. });
@@ -22234,7 +22261,7 @@ async fn answer(
     let mut opening = (shared.declines_in_words
         && notes
             .iter()
-            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE))
+            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE))
     .then(String::new);
     // `LAMP_DECLINE_SILENT`: on a spoken line told it may not be for the
     // lamp, round 1's words are held to its end, when its calls say whether
@@ -22247,7 +22274,7 @@ async fn answer(
         && heard
         && notes.iter().any(|note| {
             note == worker::DECLINE_NOTE
-                || note == worker::CONVERSATION_ALONE
+                || worker::may_be_peoples_talk(note)
                 || note == worker::FOLLOW_UP_NOTE
         });
     let round_one_held = may_be_declined
@@ -26327,7 +26354,7 @@ async fn answer(
                         .conversation_alone
                         .as_ref()
                         .and_then(|note| note(request))
-                        == Some(worker::CONVERSATION_ALONE)
+                        .is_some_and(worker::may_be_peoples_talk)
                         || lamp_awaits_an_answer(shared, request)
                         // A care turn (#7689 part 2): no app takes it.
                         || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));

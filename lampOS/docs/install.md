@@ -1701,7 +1701,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    being on (the product owner's decision, 10 Nov, under the lead's
    schedule below, V2 15:44 on #5978: it installs in the first round
    reached but for the setup walk, gives way while someone speaks and
-   stops if the privacy reading is lost), and off on any other lamp; no product unit sets it). Hermes (NousResearch
+   stops if the privacy reading is lost), and off on any other lamp; `lamp-update.service` does not set it, the product's `lamp-cloud.service` and `lamp-tasks.service` set it `on`). Hermes (NousResearch
    hermes-agent) is a coding agent Harness already knows as an engine.
    Harness finds an engine only by `command -v` in its user's login shell,
    so a `hermes` on `lampos`'s login `PATH` is all it needs: the wrapper
@@ -2698,7 +2698,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    **OpenClaw on the lamp** (#6226; `LAMP_OPENCLAW_ON_LAMP` in
    `lamp-update.service`'s environment, read as `LAMP_HERMES_ON_LAMP` is:
    set, on only when `on` exactly; unset, on on a lamp installed as the
-   product, off on any other lamp; no product unit sets it). OpenClaw is
+   product, off on any other lamp; `lamp-update.service` does not set it,
+   the product's `lamp-cloud.service` and `lamp-tasks.service` set it `on`). OpenClaw is
    the lamp's second engine under Harness (no memory floor: the owner,
    #6226, every lamp has 6 GB; Harness's engine id `openclaw`; #6226 made
    it the default, #6498, the lead's decision, made Hermes the default

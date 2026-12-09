@@ -645,7 +645,7 @@ and room-sounds files above and seen activity's (seen.md) are all read by
 one rule, `lamp_msgs::consent::allowed`: exactly `"yes"` is on, exactly
 `"no"` is off, a file that can't be read, over 4096 bytes or not JSON is
 off, and a missing file is off unless `LAMP_NOTICING_BY_DEFAULT=on`
-(switches.md, off unless set, in no unit). Health and crash reports'
+(switches.md, off unless set, on in the product units). Health and crash reports'
 `share` (cloud.md) keeps the same rule with its own default: no record is
 on (the product owner, 25 Nov 2026). With the switch on, a missing
 face-expressions or room-sounds file reads as a yes, so faces are read and room sounds

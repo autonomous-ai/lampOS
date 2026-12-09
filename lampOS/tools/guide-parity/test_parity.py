@@ -6,6 +6,7 @@ import json
 import struct
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -17,8 +18,9 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
+import run  # noqa: E402
 from relay import Relay, _Link  # noqa: E402
-from run import failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
+from run import asked_to_sit, failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -179,11 +181,55 @@ def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatc
         "**1 of 2 match** (lm sim against the recordings)\n\n- py08: DIFFERS: exit\n")
 
 
+@pytest.mark.parametrize("kept_value, refused", [({"share": 30}, True), ({"share": 100}, False), (None, False)])
+def test_a_lamp_asked_to_sit_is_not_recorded_and_says_why(bridge, monkeypatch, kept_value, refused):
+    def latest(_, topic, **__):
+        assert topic == "body/stand_asked"
+        if kept_value is None:
+            raise lamp.Timeout("nothing kept")
+        return kept_value
+    monkeypatch.setattr(lamp.Lamp, "latest", latest)
+    why = asked_to_sit(f"127.0.0.1:{bridge.port}")
+    assert ("30%" in why and "back to normal" in why) if refused else why is None
+
+
+def test_a_real_run_stops_before_a_row_while_the_lamp_is_asked_to_sit(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(run, "asked_to_sit", lambda _: "asked to stand at 30%")
+    monkeypatch.setattr(run, "own_light", lambda _: None)
+    monkeypatch.setattr(run, "record", lambda *_: pytest.fail("a row was recorded"))
+    monkeypatch.setattr(sys, "argv", ["run.py", "py05", "--lamp", "lamp:8765", "--real", str(tmp_path)])
+    assert run.main() == 1
+    assert "py05: NOT RECORDED: asked to stand at 30%" in capsys.readouterr().out and not list(tmp_path.iterdir())
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
             "end": {"joints": {"base_yaw": 0.0}, "light": {"colour": "warm"}}}
     return {**base, **change}
+
+
+@pytest.mark.parametrize("yaws,away", [([0.19, -0.04], None), ([0.19, 0.19], 0.19), ([-0.034], None)])
+def test_a_base_turned_to_someone_is_waited_for(yaws, away):
+    assert run.turned_away({"base_yaw": yaw} for yaw in yaws) == away
+
+
+def test_a_base_that_stays_turned_ends_the_wait_after_a_minute():
+    ticks = iter([0.0, 30.0, 61.0])
+    poses = iter([{"base_yaw": 0.19}] * 9)
+    assert run.turned_away(poses, lambda: next(ticks)) == 0.19
+    assert len(list(poses)) == 7
+
+
+@pytest.mark.parametrize("argv,failed", [([], 0), (["--virtual", "127.0.0.1:1"], 1)])
+def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_path, capsys, argv, failed):
+    kept = json.loads((run.HERE / "real" / "py07.json").read_text())
+    monkeypatch.setattr(run, "record", lambda *_: {**kept, "exit": 1})
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(sys, "argv", ["run.py", *argv, "py07"])
+    assert run.main() == failed
+    assert ("(known:" in capsys.readouterr().out) == (not failed)
 
 
 def test_the_same_run_matches():

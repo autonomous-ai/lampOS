@@ -66,7 +66,7 @@ Read for this task: `docs/bootstrap-ota.md` (sections 1, 2, 4 and 5) and
 | GO-3.6 | A journal written and flushed before the live tree is replaced; recovery before any new update | `rebuild from the idea` | Taken: the journal and the units as they were are written before any unit changes; at the next round an unfinished switch is put back before any build is looked at (only a wait on lamp-update's own unconfirmed switch and the settings writer's refresh come first) | `lamp-update` | built |
 | GO-3.6 | Core binaries: a `--version` probe within 15 s, then a health URL and "the service remains active" | `rebuild from the idea` | The second half is taken: a part must stay up with one process for a minute and not say it is worse in `lamp/health`. No `--version` probe: the folder is named by the binary's SHA-256, which says more, and a probe would start a second copy of a part beside the one running | `lamp-update`, `judge.rs` | built |
 | GO-3.7 | Ten progress phases; `/security` posture with the key's fingerprint and the last fetch | `later` | The log says each outcome, and the key's fingerprint is printed at start; a page and progress belong with the surround's pages | The surround | partly |
-| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `LAMP_RING_UPDATE`, off until its row): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, off |
+| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `LAMP_RING_UPDATE`, on in the product with Auto update, #8769): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, on |
 
 The safeguard the old updater lacked, by its own record: two runs 30 s
 apart lost the live tree, staging and backup. Here a second
@@ -549,9 +549,14 @@ previously let the later-arriving older build 18736 cancel the waiting tip
 18737 while 18735 was publishing.
 
 [GitHub processes this queue by arrival at the concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
-not commit order. The publisher's existing signed-sequence check still
-refuses an older build that runs after a newer one; it cannot move the
-channel backward. That stale job remains a failure, not a successful publish.
+not commit order. After validating the candidate and verifying the signed
+channel head, the publisher finishes a strictly older candidate with a
+successful no-op (#9946). Its JSON says `"skipped": "superseded"`, names the
+candidate and channel sequences, and has no `published` field. No remote
+release, asset or channel is changed; the job succeeds without claiming a
+publication. This does not erase failures from earlier runs. A repeated
+sequence still needs the existing exact-build resume proof; conflicting
+sequences, invalid artifacts or signatures, and API errors still fail.
 Signing, release verification and the shared writer remain unchanged.
 
 This is a bounded queue, not a guarantee against every missing release:
@@ -756,8 +761,15 @@ that build could never be promoted. Now:
 
 - **A read is asked again.** A `gh api` GET or an asset download that
   GitHub answers 500, 502, 503 or 504 is asked again after 5, 15 and 30 s,
-  then refused. A 4xx, or any other failure, is never asked again.
-  `lampos-promote` reads GitHub the same way (`github.rs`, `retried`).
+  then refused. In the publisher, a read whose connection ended before the
+  whole answer came is asked again the same way (`TransportError`: an HTTP/2
+  stream reset with CANCEL, INTERNAL_ERROR or REFUSED_STREAM, a GOAWAY, or a
+  connection reset by peer). On 9 Dec, 18797's publish was refused when its
+  release was read back after being made. A change cut off that way is not
+  repeated, and the run does not read past it. It is refused, and a re-run
+  goes on from what GitHub made. A 4xx, or any other failure, is never asked
+  again. `lampos-promote` reads GitHub the same way, 5xx and cut-off reads
+  both (`github.rs`, `retried`, `cut_off`).
 - **A shifted release list is read from the beginning (#9710).** A release
   created while GitHub's list is paged can repeat a tag with the same release
   ID across pages. The publisher discards that inventory and reads all pages
@@ -785,7 +797,9 @@ that build could never be promoted. Now:
   tool reads the run's success from that attempt. A stage left by a failed
   switch is used again only if it holds these bytes. If the channel's head
   is already this build's envelope, the job finishes without touching it.
-  A newer head refuses as stale, as before.
+  A verified newer head finishes as superseded without writing remotely or
+  updating the old release's attempt notes; it does not make an earlier failed
+  release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
 `manifest::UPDATER` is 14 (2 reads models, 3 settings, 4 image, 5 reset plans,
@@ -3562,8 +3576,8 @@ own unit, and the first stand's record, read so a lamp that stood never asks
 again. Not kept, and why: setup's reset plan is a build's own setting, and
 install keeps every SHA-256 it has had (`install::RESET_PLAN`);
 lamp-policy's `--log-dir` is written and never read back; the output caps
-are off in the product (`LAMP_OUTPUT_CAPS`), so no lamp holds them yet,
-and their fixture is owed before that switch goes on. The other parts follow,
+are on in the product (`LAMP_OUTPUT_CAPS` in the `lamp-actions`,
+`lamp-skills` and `lamp-voice` units), and their fixture is still owed. The other parts follow,
 by harm.
 
 **Published Controls single-implementation replay check** (#2809): the

@@ -153,6 +153,21 @@ def light(address: str, on: bool, colour: str | None) -> str | None:
     return None
 
 
+def asked_to_sit(address: str) -> str | None:
+    """Why this real lamp can't be recorded now: someone asked it by voice to stand lower than made, so
+    every move plays low. That is its person's choice: nothing here changes it."""
+    with lamp.connect(address, timeout=5) as here:
+        try:
+            asked = here.latest("body/stand_asked", timeout=2)
+        except lamp.LampError:  # nothing kept: nobody asked
+            return None
+    share = asked.get("share") if isinstance(asked, dict) else None
+    if isinstance(share, int) and 0 < share < 100:
+        return (f"the lamp was asked to stand at {share}% of its height (body/stand_asked); "
+                "its person can say \"back to normal\" to it")
+    return None
+
+
 STANDING_S = 4.0  # the move, and the lamp settling
 
 
@@ -218,7 +233,38 @@ def launch(command: list[str], folder: str, env: dict[str, str], timeout: float)
         return "running"
 
 
-def record(program: Program, address: str) -> dict[str, Any]:
+REST_YAW = -0.044  # where the recorded lamp's base rests (radians)
+YAW_WITHIN = 0.052  # 3 degrees, what compare allows a joint
+REST_WAIT_S = 60.0
+
+
+def turned_away(poses: Any, clock: Any = time.monotonic) -> float | None:
+    """None once the base is at rest in one of `poses`; else where it still was after REST_WAIT_S."""
+    start, yaw = clock(), None
+    for pose in poses:
+        yaw = pose["base_yaw"]
+        if abs(yaw - REST_YAW) <= YAW_WITHIN:
+            return None
+        if clock() - start >= REST_WAIT_S:
+            break
+    return yaw
+
+
+def not_at_rest(address: str) -> str | None:
+    """Why this real lamp can't be recorded now: its base stays turned, as when it looks at a person."""
+    with lamp.connect(address, timeout=5) as here:
+        with here.listen("body/joint_states", timeout=3, queue_size=1) as messages:
+            yaw = turned_away(dict(zip(m["name"], m["position"])) for m in messages)
+    if yaw is None:
+        return None
+    return f"its base stayed at {yaw:.3f} rad, not at rest ({REST_YAW}): it may be looking at someone"
+
+
+class NotRecorded(Exception):
+    """The real lamp can't be recorded now; the message says why."""
+
+
+def record(program: Program, address: str, real: bool = False) -> dict[str, Any]:
     scenario = SCENARIOS[program.scenario] if program.scenario else None
     unset = light(address, True, "warm")  # every row starts from the same light, on both lamps
     if unset:
@@ -226,6 +272,8 @@ def record(program: Program, address: str) -> dict[str, Any]:
     unmoved = stand(address)  # and from the same pose
     if unmoved:
         print(f"{program.id}: its starting pose was not set: {unmoved}", file=sys.stderr)
+    if real and (why := not_at_rest(address)):
+        raise NotRecorded(why)
     relay = Relay(address, scenario)
     try:
         with tempfile.TemporaryDirectory() as folder:
@@ -283,11 +331,21 @@ def main() -> int:
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
     side = f"the virtual lamp at {args.virtual}" if args.virtual else "lm sim"
+    expected = {} if args.virtual else KNOWN  # lm sim's gaps; the container is held to every row
     before = own_light(args.lamp) if args.lamp else None
     try:
         for program in chosen:
             if args.lamp:
-                got = record(program, args.lamp)
+                if low := asked_to_sit(args.lamp):
+                    rows.append(f"{program.id}: NOT RECORDED: {low}")
+                    failed += 1
+                    continue
+                try:
+                    got = record(program, args.lamp, real=True)
+                except NotRecorded as why:
+                    rows.append(f"{program.id}: NOT RECORDED: {why}")
+                    failed += 1
+                    continue
                 args.real.mkdir(exist_ok=True)
                 (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
                 rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
@@ -302,7 +360,7 @@ def main() -> int:
             codes = got["exit"] if isinstance(got["exit"], list) else [got["exit"]]
             reference = args.real / f"{program.id}.json"
             if not reference.is_file():
-                broke = any(code not in (0, "running") for code in codes) and program.id not in KNOWN
+                broke = any(code not in (0, "running") for code in codes) and program.id not in expected
                 failed += broke
                 said = f"FAILS on {side}, " if broke else ""
                 rows.append(f"{program.id}: {said}NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
@@ -314,7 +372,7 @@ def main() -> int:
                 continue
             found = compare(got, real, program.tick)
             matched += not found
-            known = KNOWN.get(program.id)
+            known = expected.get(program.id)
             failed += failure(found, got, real, known, args.strict)
             said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
             rows.append(f"{program.id}: {said}")
@@ -325,7 +383,7 @@ def main() -> int:
         print("\n".join(rows))
     else:
         report(rows, matched, len(chosen), side)
-        print(f"left out (lm sim runs no Physical Skills): {', '.join(SKILLS_LEFT_OUT)}")
+        print(f"left out (Physical Skills, which lm sim does not run): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
     return 1 if failed else 0
 
