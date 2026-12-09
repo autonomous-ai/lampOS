@@ -1292,7 +1292,10 @@ active level is muted: LOW when `active_low` is true, HIGH when it is false,
 and the line is requested with the section's pull. HAT v2's slide is
 `{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}`: ON
 (slide position 2) reads HIGH, and a lost contact is pulled HIGH, so it reads
-muted, failing closed. The start line says which level is muted. The declared
+muted, failing closed. The start line says which level is muted. The line
+must rest at its muted level with nothing driving it: a section with
+`"pull": "none"`, or with `active_low` false and `"pull": "down"`, is refused.
+v1's true/up, v2's false/up and true/down are taken. The declared
 privacy line cannot also be a button or head-pad line on the same chip. Header number 11 is not a GPIO line offset. The implementation
 reuses the current `gpiocdev` request API and pull-up input convention, through
 a separate request and injectable `Lines` reader. It adds no GPIO probing or
