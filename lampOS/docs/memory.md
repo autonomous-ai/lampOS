@@ -2878,11 +2878,17 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     words, 1 to 60 in digits) followed by "tomorrow", "today", "from
     tomorrow", "from today" or "on <weekday>", that many weeks after the
     day named ("a week tomorrow" 8 days on, "a week on Friday" the coming
-    Friday and 7 more, "a fortnight today" 14 days on), left as said as a
-    time gone by: after been, last or was, with since or ago anywhere in
-    the line, or "ago" after the weeks ("it's been a week today", "it'll
-    be a week tomorrow since the op", "a week ago today"); "this", "next" or "on" before a weekday;
-    this weekend; next week. Hôm nay, tối nay, ngày mai; a bare
+    Friday and 7 more, "a fortnight today" 14 days on), only those:
+    any other word after the weeks ("a week yesterday", "a week tonight",
+    "a week last/this/next Friday", "a week Monday", "a week later", "a
+    week from now", "a week before Saturday"), a count that is no number
+    ("a few", "a couple of", "several" weeks), or a past anywhere in the
+    line (a past word: last, ago, since, been, was, had, did, went, ...;
+    a common irregular past verb; a word ending in "ed" but need, speed
+    and the like: "Mum had her op a week today", "a week today I started
+    the job") leaves the phrase as said, with the day word said against
+    it within five words, never dated alone (`dates::weeks_on`); "this",
+    "next" or "on" before a weekday; this weekend; next week. Hôm nay, tối nay, ngày mai; a bare
     lower-case "mai" only in a clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
     after a name marker (chị, bạn, với, của, cho, ...), since speech-to-text
@@ -2953,7 +2959,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before yesterday" two days back, "a week tomorrow" 8 days on),
     `a_keep_dates_day_before_yesterday_and_a_week_tomorrow_by_either_rules`
     (both rules: a week/two weeks tomorrow, today, from tomorrow, from
-    today, on <weekday>), `a_week_today_after_a_past_word_is_left_as_said`,
+    today, on <weekday>), `a_week_phrase_it_cannot_date_is_left_as_said` (`WEEKS_AS_SAID`, both rules and read back),
     `undated_takes_out_only_the_dates_put_in`;
     `remember::on::tests::next_weekday_said_on_that_weekday_is_one_day_either_way`.
 - **A note for each new session.** Every session is told that it has a
@@ -4448,10 +4454,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   today, from tomorrow, from today or on <weekday> names only the day
   `LAMP_KEEP_DATES` dates it with (`remember::dates::weeks_on`, the one
   reader for both), whatever `LAMP_TOLD_DATES` is: "a week on Friday" said
-  on Wednesday 2 December is Friday 11 December, never Friday 4; as a time
-  gone by (been, last or was before it, since or ago anywhere in the
-  line, "a week ago today") it names no day, and its words
-  name none alone (`remember::on::tests::a_week_on_friday_names_only_the_day_it_is_dated_with`).
+  on Wednesday 2 December is Friday 11 December, never Friday 4; a week
+  phrase `dates` leaves as said (any other word after the weeks, a count
+  that is no number, a past anywhere in the line) names no day, and its
+  words name none alone (`remember::on::tests::a_week_on_friday_names_only_the_day_it_is_dated_with`).
   **A day the model left out** (#3987: on the tester's onboarding day,
   28 Oct, a dental appointment on Friday was later spoken of as today):
   the voice gives `on` itself only when the call's own text names exactly
