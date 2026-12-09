@@ -107,3 +107,32 @@ sánh các cặp cùng phiên bản và cấu hình. Nếu phiên bản hoặc c
 hay chưa xác minh được, phép so sánh chính chưa đủ căn cứ. Chạy
 `block_settings.py` với tám bản ghi theo thứ tự thời gian để kiểm tra
 cùng lần khởi động và cùng cấu hình trong suốt phép đo.
+
+## Observe the ordinary speech path
+
+Run `python3 -I ordinary_speech.py BOOT INVOCATION` on the same native
+voice journal JSON as `route_marks.py`. The two arguments are the native
+journal's 32-digit hexadecimal IDs. Each output row identifies a worker
+and request. For the configured ElevenLabs route it checks every ordinary
+piece's ordinal and reconciles its byte-event timing, character count and
+connection use against the worker's terminal tally. Pieces can become ready
+in a different order from their text. The output reports the byte event for
+ordinary piece **1**, whether it used HTTP or a separate speech socket,
+and the elapsed times from heard words to its send and from send to byte.
+The journal timestamp is when the worker logged its first body read. It
+does not establish that the speaker played a full sample or that a person
+heard an answer. [Native producer](https://github.com/autonomous-ai/lampOS/blob/d1cccd38244a33ee98c9e239ba974d77db35c1cb/lampOS/crates/voice/src/second_provider/net/tts.rs#L1330-L1404)
+
+Read this alongside the running switch, play attribution, one-hop projection
+and serving-release evidence. It can corroborate ordinary speech on a
+switch-off request. By itself, an ordinary first piece cannot distinguish
+an all-ordinary answer from a mixed one-hop reply, determine which chat
+route was used, or supply a missing answer. If the terminal tally is absent
+or inconsistent, the row retains its unresolved status. An empty table
+establishes no positive route. Run the synthetic controls with
+`python3 -I test_ordinary_speech.py`.
+
+Dùng `ordinary_speech.py` với nhật ký gốc để xác định yêu cầu và đường
+truyền của phần phát âm thông thường đầu tiên. Thời điểm đọc dữ liệu đầu
+tiên ở tiến trình khác với thời điểm nghe thấy câu trả lời. Giữ riêng các
+lượt thiếu bằng chứng, lẫn hai tuyến hoặc thiếu bản ghi đối chiếu.
