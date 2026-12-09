@@ -1,0 +1,520 @@
+use super::*;
+use crate::mesh::Heard;
+use crate::speaking::Mouths;
+use lamp_msgs::SpeakingState;
+
+/// A model for tests: a window more than half of whose samples are loud is
+/// sure speech, any other sure silence.
+struct Loud {
+    resets: u32,
+}
+
+impl Probability for Loud {
+    fn probability(&mut self, window: &[f32]) -> Result<f32> {
+        let loud = window.iter().filter(|sample| sample.abs() > 0.5).count();
+        Ok(if 2 * loud > window.len() { 1.0 } else { 0.0 })
+    }
+
+    fn reset(&mut self) {
+        self.resets += 1;
+    }
+}
+
+fn feed() -> Feed<Loud> {
+    Feed::new(Loud { resets: 0 })
+}
+
+/// A 20 ms block, loud (speech to [`Loud`]) or silent.
+fn block(loud: bool) -> Vec<i16> {
+    vec![if loud { 30_000 } else { 0 }; 320]
+}
+
+/// Blocks 20 ms apart from sequence `first`, published exactly at their
+/// ends from `t0_us`, loud where `loud` says.
+fn give(feed: &mut Feed<Loud>, spans: &mut Spans, t0_us: u64, first: u64, loud: &[bool]) {
+    for (k, &loud) in loud.iter().enumerate() {
+        let sequence = first + k as u64;
+        let at_us = t0_us + (sequence + 1) * 20_000;
+        feed.block(&block(loud), sequence, at_us, false, spans);
+    }
+}
+
+/// Probabilities, one a window from 0: the spans as (from, end) in ms.
+fn spans_of(probabilities: &[f32]) -> (Vec<(u64, u64)>, Spans) {
+    let mut smoother = Smoother::default();
+    let mut spans = Spans::default();
+    for (k, &probability) in probabilities.iter().enumerate() {
+        smoother.push(probability, k as u64 * WINDOW_US, &mut spans);
+    }
+    let mut out: Vec<(u64, u64)> = spans
+        .closed
+        .iter()
+        .map(|(from, end)| (from / 1_000, end / 1_000))
+        .collect();
+    if let Some(from) = spans.open_from_us {
+        out.push((from / 1_000, u64::MAX));
+    }
+    (out, spans)
+}
+
+#[test]
+fn the_switch_is_on_only_as_on() {
+    assert!(on(Some("on")));
+    for value in [
+        None,
+        Some(""),
+        Some("ON"),
+        Some("1"),
+        Some("true"),
+        Some("on "),
+    ] {
+        assert!(!on(value), "{value:?}");
+    }
+}
+
+#[test]
+fn the_model_path_is_the_product_one_unless_set() {
+    assert_eq!(model_path_from(None), PathBuf::from(MODEL_FILE));
+    assert_eq!(model_path_from(Some("".into())), PathBuf::from(MODEL_FILE));
+    assert_eq!(
+        model_path_from(Some("/tmp/model.onnx".into())),
+        PathBuf::from("/tmp/model.onnx")
+    );
+}
+
+/// The switch off: the gate is given `voice/heard`'s line at every look,
+/// whatever the eyes' own spans would have said (they are not even asked).
+#[test]
+fn off_the_gate_reads_voice_heard_exactly_as_before() {
+    let mut heard = Heard::default();
+    // A line still coming at 1 s, finished at 4 s; another piece at 9 s.
+    heard.words(false, Some(7), 1_000_000);
+    heard.words(true, Some(7), 4_000_000);
+    heard.words(false, Some(8), 9_000_000);
+    for now_us in (0..15_000_000u64).step_by(50_000) {
+        for look_us in [now_us.saturating_sub(300_000), now_us] {
+            assert_eq!(
+                line_heard(None, &heard, look_us, now_us),
+                heard.speech(now_us),
+                "{now_us}"
+            );
+        }
+    }
+    // A voice that restarted: no line, as before.
+    heard.clear();
+    assert!(!line_heard(None, &heard, 9_100_000, 9_100_000));
+}
+
+/// On, the eyes' own spans decide, at the look's frame, whatever
+/// `voice/heard` says.
+#[test]
+fn on_the_gate_reads_the_eyes_own_spans_at_the_frame() {
+    let shared = Shared::default();
+    shared.with(|spans| {
+        spans.open(1_000_000, 1_100_000);
+        spans.close(1_000_000, 2_000_000, 2_000_000);
+        spans.open(5_000_000, 8_000_000);
+    });
+    let mut heard = Heard::default();
+    heard.words(false, Some(1), 3_000_000);
+    let own = Some(&shared);
+    assert!(!line_heard(own, &heard, 900_000, 3_100_000));
+    assert!(line_heard(own, &heard, 1_500_000, 3_100_000));
+    // voice/heard has a line here; the eyes heard none.
+    assert!(!line_heard(own, &heard, 3_100_000, 3_100_000));
+    assert!(!line_heard(own, &heard, 4_999_999, 9_000_000));
+    // The open span covers the looks from its start as far as it has come.
+    assert!(line_heard(own, &heard, 5_000_000, 5_000_000));
+    assert!(line_heard(own, &heard, 7_000_000, 7_000_000));
+    assert!(!line_heard(own, &heard, 8_000_000, 8_100_000));
+}
+
+#[test]
+fn fewer_windows_in_a_row_than_the_onset_open_nothing() {
+    let short = ONSET_WINDOWS as usize - 1;
+    let mut probabilities = Vec::new();
+    for _ in 0..5 {
+        probabilities.extend(vec![0.99; short]);
+        probabilities.extend([0.0, 0.0]);
+    }
+    let (spans, _) = spans_of(&probabilities);
+    assert!(spans.is_empty(), "{spans:?}");
+}
+
+#[test]
+fn the_onset_opens_a_span_from_its_first_window_less_pre() {
+    let mut probabilities = vec![0.0; 10];
+    probabilities.extend(vec![0.99; ONSET_WINDOWS as usize]);
+    let (spans, state) = spans_of(&probabilities);
+    // The first speech window starts at 320 ms.
+    let from_us = 10 * WINDOW_US - PRE_US;
+    assert_eq!(spans, vec![(from_us / 1_000, u64::MAX)]);
+    assert!(state.is_open());
+    assert!(state.speech_at(from_us));
+    assert!(!state.speech_at(from_us - 1));
+}
+
+#[test]
+fn a_window_between_the_bars_keeps_a_span_but_opens_none() {
+    let between = (ON_BAR + OFF_BAR) / 2.0;
+    let (spans, _) = spans_of(&[between; 20]);
+    assert!(spans.is_empty());
+    let mut probabilities = vec![0.99; ONSET_WINDOWS as usize];
+    probabilities.extend([between; 20]);
+    let (spans, state) = spans_of(&probabilities);
+    assert_eq!(spans.len(), 1);
+    assert!(state.is_open());
+}
+
+#[test]
+fn a_pause_shorter_than_the_hangover_is_inside_the_span() {
+    let pause = (HANGOVER_US / WINDOW_US) as usize - 1;
+    let mut probabilities = vec![0.99; 5];
+    probabilities.extend(vec![0.0; pause]);
+    probabilities.extend(vec![0.99; 5]);
+    probabilities.extend(vec![0.0; 30]);
+    let (spans, _) = spans_of(&probabilities);
+    assert_eq!(spans.len(), 1, "{spans:?}");
+    // It ends TAIL_US after the last speech window's end (window 5 + pause + 5).
+    let last_end_ms = ((5 + pause + 5) as u64 * WINDOW_US) / 1_000;
+    assert_eq!(spans[0], (0, last_end_ms + TAIL_US / 1_000));
+}
+
+#[test]
+fn a_pause_as_long_as_the_hangover_ends_the_span() {
+    let pause = (HANGOVER_US / WINDOW_US) as usize + 4;
+    let mut probabilities = vec![0.0; 8];
+    probabilities.extend(vec![0.99; 5]);
+    probabilities.extend(vec![0.0; pause]);
+    probabilities.extend(vec![0.99; 5]);
+    let (spans, _) = spans_of(&probabilities);
+    assert_eq!(spans.len(), 2, "{spans:?}");
+    let first_end_ms = (13 * WINDOW_US + TAIL_US) / 1_000;
+    assert_eq!(spans[0], ((8 * WINDOW_US - PRE_US) / 1_000, first_end_ms));
+    // The second starts at its first window less PRE_US, never before the
+    // first one's end.
+    let second_from_ms = ((13 + pause) as u64 * WINDOW_US - PRE_US) / 1_000;
+    assert_eq!(spans[1].0, second_from_ms.max(first_end_ms));
+}
+
+/// A look in a pause asked before the talk comes back reads no speech; the
+/// same look asked after it does, as the span then covers the pause.
+#[test]
+fn a_look_in_a_pause_reads_speech_once_the_talk_comes_back() {
+    let mut smoother = Smoother::default();
+    let mut spans = Spans::default();
+    let mut k = 0u64;
+    let mut push = |probability: f32, spans: &mut Spans| {
+        smoother.push(probability, k * WINDOW_US, spans);
+        k += 1;
+    };
+    for _ in 0..10 {
+        push(0.99, &mut spans);
+    }
+    // A 0.32 s pause: the look at 0.5 s into it is past the tail.
+    let pause_look_us = 10 * WINDOW_US + 200_000;
+    for _ in 0..10 {
+        push(0.0, &mut spans);
+    }
+    assert!(spans.is_open());
+    assert!(!spans.speech_at(pause_look_us));
+    for _ in 0..5 {
+        push(0.99, &mut spans);
+    }
+    assert!(spans.speech_at(pause_look_us));
+}
+
+#[test]
+fn spans_older_than_kept_are_let_go() {
+    let mut spans = Spans::default();
+    spans.close(0, 1_000_000, 2_000_000);
+    spans.close(3_000_000, 4_000_000, 4_000_000);
+    assert!(spans.speech_at(500_000));
+    // At 12.5 s the first (ended at 1 s) is past KEPT_US; the second isn't.
+    spans.close(11_000_000, 12_000_000, 1_000_000 + KEPT_US + 1_500_000);
+    assert!(!spans.speech_at(500_000), "{:?}", spans.closed);
+    assert!(spans.speech_at(3_500_000));
+}
+
+/// Blocks in, spans out: a second of talk after half a second of silence
+/// opens 96 ms in, put back to its first window less PRE_US, and ends
+/// TAIL_US after the last loud window, once HANGOVER_US has passed.
+#[test]
+fn the_feed_times_windows_by_the_blocks_and_makes_spans() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    let mut loud = vec![false; 25];
+    loud.extend([true; 50]);
+    loud.extend([false; 50]);
+    give(&mut feed, &mut spans, t0, 0, &loud);
+    assert_eq!(spans.opened, 1);
+    assert!(!spans.is_open());
+    // The talk is from 500 ms to 1500 ms after t0. The windows are 32 ms
+    // from t0: the first one wholly loud starts at 512 ms.
+    let (from, end) = spans.closed[0];
+    assert_eq!(from, t0 + 512_000 - PRE_US);
+    // The last window with any of the talk: [1472, 1504) ms, half loud.
+    assert_eq!(end, t0 + 1_504_000 + TAIL_US);
+    assert!(spans.speech_at(t0 + 1_000_000));
+    assert!(!spans.speech_at(t0 + 512_000 - PRE_US - 1));
+    assert!(!spans.speech_at(t0 + 1_504_000 + TAIL_US));
+    assert_eq!(feed.windows, 125 * 20 / 32);
+}
+
+#[test]
+fn the_feed_takes_out_the_publishing_jitter() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    // Each block published 3 to 17 ms late, never early: the windows are
+    // timed from the smallest delay.
+    for k in 0..100u64 {
+        let late = [3_000, 17_000, 9_000, 3_000, 12_000][(k % 5) as usize];
+        feed.block(
+            &block(k >= 50),
+            k,
+            t0 + (k + 1) * 20_000 + late,
+            false,
+            &mut spans,
+        );
+    }
+    assert!(spans.is_open());
+    let from = spans.open_from_us.unwrap();
+    // The talk starts at 1000 ms; the window [992, 1024) is mostly talk.
+    assert_eq!(from, t0 + 3_000 + 992_000 - PRE_US);
+}
+
+#[test]
+fn a_lost_block_ends_the_open_span_and_starts_the_model_afresh() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    give(&mut feed, &mut spans, t0, 0, &[true; 30]);
+    assert!(spans.is_open());
+    // Block 30 never came.
+    feed.block(&block(false), 31, t0 + 32 * 20_000, false, &mut spans);
+    assert!(!spans.is_open());
+    assert_eq!(feed.model.resets, 1);
+    // It ended where the sound was last heard, its hangover cut.
+    let (_, end) = spans.closed[0];
+    assert!(end <= t0 + 30 * 20_000, "{end}");
+    // The bus's own count of a gap does the same.
+    give(&mut feed, &mut spans, t0, 32, &[true; 30]);
+    assert!(spans.is_open());
+    feed.block(&block(true), 62, t0 + 63 * 20_000, true, &mut spans);
+    assert!(!spans.is_open());
+}
+
+#[test]
+fn no_sound_for_the_gap_ends_the_span() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    give(&mut feed, &mut spans, t0, 0, &[true; 30]);
+    assert!(spans.is_open());
+    let last = t0 + 30 * 20_000;
+    feed.quiet_since(last, last + GAP_US - 1, &mut spans);
+    assert!(spans.is_open());
+    feed.quiet_since(last, last + GAP_US, &mut spans);
+    assert!(!spans.is_open());
+    // Muted, nothing opens.
+    feed.quiet_since(last, last + 10 * GAP_US, &mut spans);
+    assert_eq!(spans.opened, 1);
+}
+
+/// After a mute the voice's count may go on from where it stopped, though a
+/// minute has passed: the blocks are timed from when they come again.
+#[test]
+fn after_a_mute_the_blocks_are_timed_afresh() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    give(&mut feed, &mut spans, t0, 0, &[true; 30]);
+    let last = t0 + 30 * 20_000;
+    feed.quiet_since(last, last + GAP_US, &mut spans);
+    assert!(!spans.is_open());
+    // Blocks 30 on, published a minute later.
+    let t1 = t0 + 60_000_000;
+    for k in 0..10u64 {
+        feed.block(
+            &block(true),
+            30 + k,
+            t1 + (k + 1) * 20_000,
+            false,
+            &mut spans,
+        );
+    }
+    assert!(spans.is_open());
+    assert_eq!(spans.open_from_us().unwrap(), t1 - PRE_US);
+}
+
+#[test]
+fn a_restarted_voice_starts_the_timing_over() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    give(&mut feed, &mut spans, t0, 0, &[true; 30]);
+    feed.restarted(&mut spans);
+    assert!(!spans.is_open());
+    // Its count begins at 0 again, 10 s on.
+    let t1 = t0 + 10_000_000;
+    give(
+        &mut feed,
+        &mut spans,
+        t1,
+        0,
+        &[false, false, true, true, true, true, true],
+    );
+    assert!(spans.is_open());
+    // The talk starts at 40 ms; the window [32, 64) is mostly talk.
+    assert_eq!(
+        spans.open_from_us.unwrap(),
+        (t1 + 32_000).saturating_sub(PRE_US)
+    );
+}
+
+/// The speaking read with HEARD (and ONE_FACE) given the eyes' own spans:
+/// a talking face is speaking inside a span and not outside it.
+#[test]
+fn the_spans_reach_the_speaking_read() {
+    let shared = Shared::default();
+    shared.with(|spans| {
+        spans.open(0, 100_000);
+        spans.close(0, 2_500_000, 2_500_000);
+    });
+    let heard = Heard::default();
+    let mut mouths = Mouths::heard_for_tests(false);
+    let marks = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (10.0, 10.0),
+        (0.0, 20.0),
+        (20.0, 20.0),
+    ];
+    let said: Vec<SpeakingState> = (0..24u64)
+        .map(|look| {
+            let at_us = look * 250_000;
+            mouths.set_head_moved(Some(false), 0);
+            mouths.set_line_heard(line_heard(Some(&shared), &heard, at_us, at_us));
+            let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
+            mouths
+                .judge_with_diagnostics(1, &marks, Some(5.0), Some(open), at_us)
+                .0
+                .state
+        })
+        .collect();
+    assert!(
+        said[4..10].iter().all(|state| *state == SpeakingState::Yes),
+        "{said:?}"
+    );
+    assert!(
+        said[10..].iter().all(|state| *state != SpeakingState::Yes),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_model_of_another_size_or_digest_is_refused() {
+    let dir = std::env::temp_dir().join(format!("own-speech-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let small = dir.join("small.onnx");
+    std::fs::write(&small, b"not a model").unwrap();
+    let error = Vad::load(&small).err().unwrap().to_string();
+    assert!(error.contains("unexpected size"), "{error}");
+    let same_size = dir.join("same.onnx");
+    std::fs::write(&same_size, vec![0u8; MODEL_BYTES as usize]).unwrap();
+    let error = Vad::load(&same_size).err().unwrap().to_string();
+    assert!(error.contains("pinned SHA256"), "{error}");
+    assert!(Vad::load(&dir.join("none.onnx")).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `make_reference.py`'s signal, number for number.
+fn made_up() -> Vec<i16> {
+    const R: [(f64, f64); 3] = [
+        (1.876397, -0.950231),
+        (1.706480, -0.924465),
+        (0.994942, -0.906491),
+    ];
+    let (mut st, mut ys, mut next_pulse) = (12345u64, [[0.0f64; 2]; 3], 0usize);
+    (0..48_000usize)
+        .map(|n| {
+            st = (st * 1_103_515_245 + 12_345) % (1 << 31);
+            let noise = ((st >> 16) % 401) as i64 - 200;
+            let tenth = n / 1600;
+            let voiced = (5..15).contains(&tenth) || (20..26).contains(&tenth);
+            let mut x = 0.0;
+            if n == next_pulse {
+                next_pulse = n + 100 + (n / 800) % 7 * 5;
+                if voiced {
+                    x = 300.0 * (1 + (n / 1200) % 3) as f64;
+                }
+            }
+            for (i, (a1, a2)) in R.iter().enumerate() {
+                let y = a1 * ys[i][0] + a2 * ys[i][1] + x;
+                ys[i][1] = ys[i][0];
+                ys[i][0] = y;
+                x = y * 0.5;
+            }
+            ((x + 0.5).floor() as i64 + noise).clamp(-32_768, 32_767) as i16
+        })
+        .collect()
+}
+
+fn reference() -> serde_json::Value {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/own_speech/reference.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_made_up_signal_is_the_references() {
+    let reference = reference();
+    let first: Vec<i64> = reference["first_samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_i64().unwrap())
+        .collect();
+    let made: Vec<i64> = made_up()[7990..8010]
+        .iter()
+        .map(|sample| i64::from(*sample))
+        .collect();
+    assert_eq!(made, first);
+}
+
+/// With the pinned model in `lampOS/.cache/speech/` (models/speech/SOURCE.md):
+/// tract gives ONNX Runtime's probabilities on the made-up signal, window
+/// by window with the state carried, to 1e-4.
+#[test]
+#[ignore = "needs silero_vad_16k_op15.onnx in lampOS/.cache/speech"]
+fn tract_reads_the_made_up_signal_as_onnx_runtime_does() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/speech/silero_vad_16k_op15.onnx");
+    let mut vad = Vad::load(&path).unwrap();
+    let samples: Vec<f32> = made_up()
+        .iter()
+        .map(|sample| f32::from(*sample) / 32_768.0)
+        .collect();
+    let expected: Vec<f64> = reference()["probabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_f64().unwrap())
+        .collect();
+    assert_eq!(expected.len(), samples.len() / WINDOW);
+    for (k, want) in expected.iter().enumerate() {
+        let got = vad
+            .probability(&samples[k * WINDOW..(k + 1) * WINDOW])
+            .unwrap();
+        assert!(
+            (f64::from(got) - want).abs() < 1e-4,
+            "window {k}: tract {got}, onnx runtime {want}"
+        );
+    }
+    // Started afresh, the first window reads as the first did.
+    vad.reset();
+    let again = vad.probability(&samples[..WINDOW]).unwrap();
+    assert!((f64::from(again) - expected[0]).abs() < 1e-4);
+}
