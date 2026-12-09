@@ -9492,13 +9492,18 @@ model proposed per kind. `LAMP_MEMORY_NIGHTLY_PATTERNS` and
 `LAMP_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
 only: never the character, a key, a URL or what the model said.
 
-**A past day, on the lamp's own memory.** `lamp-voice probe-tools
+**A past day, on a scratch copy of a memory.** `lamp-voice probe-tools
 PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day
 YYYY-MM-DD] [--chapters --week MONDAY]` (at least `--day` or the week)
 runs the voice's own night (`nightly::Night`: its prepare, prompt, relay
 call, apply and bounds) against the lamp-memory already listening on
-`--socket` (the lamp's, `LAMP_MEMORY_SOCKET`), for a known person's past
-day: their day is noted and the night's clock set to the next day's 03:30
+`--socket`, for a known person's past day. Its `nightly_apply` and
+`weekly_apply` write into the memory at `--socket`, so that must be a
+scratch lamp-memory started on a staged copy of a store, never the lamp's
+live memory (`LAMP_MEMORY_SOCKET`): it applies nights that have already
+passed, so on the live memory what it keeps would land in a real person's
+memory, dated as now, beside what the lamp's own nights kept. For that
+day, their day is noted and the night's clock set to the next day's 03:30
 local (the lamp's zone), quiet with the slide open, so the pass runs as it
 would have that night, past the voice's three days back. With `--chapters
 --week MONDAY` it then makes that week's chapter as on the first night
@@ -9508,7 +9513,8 @@ dropped counts per kind and reasons, or the chapter kept or not, with the
 job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
 the day. Days keeps its own clock, so it still refuses a day after today
 or a week not yet over, and what it keeps is dated as now. Without these
-options the probe runs the made-up day as above. A kit on the lamp:
+options the probe runs the made-up day as above. A kit on the lamp,
+against a scratch memory:
 
 ```
 lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
