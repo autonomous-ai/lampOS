@@ -214,6 +214,11 @@ pub const LINE_MOST_US: u64 = 15_000_000;
 pub const SPEECH_AFTER_PIECE_US: u64 = 3_000_000;
 /// The finished requests kept to tell a late piece from a new line.
 const FINISHED_KEPT: usize = 16;
+/// `on` exactly (development, the live attention check; #9157): the voice's
+/// own detector, `voice/activity`, opens the line too. The product voice says
+/// a line on `voice/heard` only once it is finished, so without it the
+/// speaking read's gate opens after the words, not while they come.
+pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "LAMP_EYES_HEARD_ACTIVITY";
 
 impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
@@ -235,6 +240,17 @@ impl Heard {
         };
         self.until_us = Some(now_us + mesh);
         self.speech_until_us = Some(now_us + speech);
+    }
+
+    /// The voice's own detector (`voice/activity`, [`HEARD_ACTIVITY_ENVIRONMENT`]):
+    /// a `speaking` mark of a request is a piece of its line, so the line is
+    /// heard from its first speech until [`SPEECH_AFTER_PIECE_US`] past its
+    /// last, or [`AFTER_LINE_US`] past its finish on `voice/heard`. A pause
+    /// mark changes nothing, nor does any mark of a line already finished.
+    pub fn activity(&mut self, speaking: bool, request: u64, now_us: u64) {
+        if speaking {
+            self.words(false, Some(request), now_us);
+        }
     }
 
     /// The voice restarted or its topic has no source: no line is heard.
@@ -655,6 +671,30 @@ mod tests {
         // A new request is a new line.
         heard.words(false, Some(8), 6_000_000);
         assert!(heard.speech(6_000_000));
+    }
+
+    #[test]
+    fn the_voices_own_detector_opens_the_line_while_the_words_come() {
+        let mut heard = Heard::default();
+        // A pause mark before any speech opens nothing.
+        heard.activity(false, 3, 1_000_000);
+        assert!(!heard.speech(1_000_000));
+        // Speech opens it at once, and each speech mark renews it.
+        heard.activity(true, 3, 2_000_000);
+        assert!(heard.speech(2_000_000));
+        heard.activity(true, 3, 4_000_000);
+        heard.activity(false, 3, 4_500_000);
+        assert!(heard.speech(4_000_000 + SPEECH_AFTER_PIECE_US));
+        assert!(!heard.speech(4_000_001 + SPEECH_AFTER_PIECE_US));
+        // The line's finish on voice/heard gives the window's tail, and a
+        // late speech mark of it opens nothing again.
+        heard.words(true, Some(3), 5_000_000);
+        assert!(heard.speech(5_000_000 + AFTER_LINE_US));
+        heard.activity(true, 3, 8_000_000);
+        assert!(!heard.speech(8_000_000));
+        // The next request is a new line.
+        heard.activity(true, 4, 9_000_000);
+        assert!(heard.speech(9_000_000));
     }
 
     #[test]
