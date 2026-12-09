@@ -1461,10 +1461,9 @@ impl TtsStream {
     }
 }
 
-/// A speech socket opened with `socket`'s key, its voice's settings sent,
-/// within `within` for the connect and the upgrade. `wss` only, but `ws`
-/// in tests.
-async fn open_socket(socket: &SocketRequest, within: Duration) -> Result<Socket> {
+fn upgrade_request(
+    socket: &SocketRequest,
+) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request> {
     let mut request = socket
         .url
         .as_str()
@@ -1473,6 +1472,14 @@ async fn open_socket(socket: &SocketRequest, within: Duration) -> Result<Socket>
     let mut key = HeaderValue::from_str(&socket.value).map_err(|_| Error::Protocol("key"))?;
     key.set_sensitive(true);
     request.headers_mut().insert(socket.header, key);
+    Ok(request)
+}
+
+/// A speech socket opened with `socket`'s key, its voice's settings sent,
+/// within `within` for the connect and the upgrade. `wss` only, but `ws`
+/// in tests.
+async fn open_socket(socket: &SocketRequest, within: Duration) -> Result<Socket> {
+    let request = upgrade_request(socket)?;
     let connector = if socket.url.starts_with("wss://") {
         Some(Connector::Rustls(Arc::new(super::tls()?)))
     } else if cfg!(test) {

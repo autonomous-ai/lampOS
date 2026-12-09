@@ -3194,6 +3194,7 @@ dependencies = [
  "sonora-simd",
  "thread-priority",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "toml",
  "tower-layer",

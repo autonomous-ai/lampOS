@@ -1,7 +1,7 @@
 //! Holder-operated silent comparison for #9658. No audio sink, retry or fallback.
 use super::{
-    DIALOGUE_MODEL, DIALOGUE_OPEN_WITHIN, Frame, SocketRequest, TtsProvider, open_socket, request,
-    socket_answer, socket_request,
+    DIALOGUE_MODEL, DIALOGUE_OPEN_WITHIN, Frame, SocketRequest, TtsProvider, request,
+    socket_answer, socket_request, upgrade_request,
 };
 use crate::second_config::{self, SecondConfig};
 use crate::second_provider::{net, probe};
@@ -37,6 +37,7 @@ const PIECES: [&str; 21] = [
     "The clock will chime at seven.",
 ];
 
+const CHAT_LEAD: Duration = Duration::from_millis(400);
 const MOST_PCM: usize = 1 << 20;
 type Outcome<T> = Result<T, u16>;
 
@@ -132,14 +133,81 @@ async fn http(
     audio.finish(start)
 }
 
-async fn dialogue(s: &SocketRequest, text: &str, start: Instant) -> Outcome<(u64, u64, usize)> {
-    let mut ws = open_socket(s, DIALOGUE_OPEN_WITHIN)
+#[derive(Default)]
+struct Opening {
+    lead_us: u64,
+    transport_us: u64,
+    upgrade_us: u64,
+    after_ready_us: u64,
+}
+
+type Transport = tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>;
+
+/// DNS, TCP and certificate-verified TLS only. The authenticated upgrade
+/// and every application frame wait for the piece-ready milestone.
+async fn transport(s: &SocketRequest) -> Outcome<Transport> {
+    let url = reqwest::Url::parse(&s.url).map_err(|_| 1u16)?;
+    if !(url.scheme() == "wss" || cfg!(test) && url.scheme() == "ws") {
+        return Err(1);
+    }
+    let name = url.host_str().ok_or(1u16)?;
+    let port = url.port_or_known_default().ok_or(1u16)?;
+    let tcp = tokio::net::TcpStream::connect((name, port))
         .await
-        .map_err(|e| match e {
-            net::Error::Status(code) => code,
-            net::Error::Timeout(_) => 6,
-            _ => 2,
-        })?;
+        .map_err(|_| 2u16)?;
+    tcp.set_nodelay(true).map_err(|_| 2u16)?;
+    if cfg!(test) && url.scheme() == "ws" {
+        return Ok(Transport::Plain(tcp));
+    }
+    let server = rustls::pki_types::ServerName::try_from(name.to_owned()).map_err(|_| 1u16)?;
+    let tls = tokio_rustls::TlsConnector::from(std::sync::Arc::new(net::tls().map_err(|_| 2u16)?));
+    Ok(Transport::Rustls(
+        tls.connect(server, tcp).await.map_err(|_| 2u16)?,
+    ))
+}
+
+async fn dialogue(
+    s: &SocketRequest,
+    text: &str,
+    lead: Duration,
+    clocks: &mut Opening,
+) -> Outcome<(u64, u64, usize)> {
+    let began = Instant::now();
+    let ready_at = tokio::time::Instant::from_std(began + lead);
+    let connect = async {
+        let stream = transport(s).await;
+        (stream, began.elapsed().as_micros() as u64)
+    };
+    tokio::pin!(connect);
+    let early = tokio::select! {
+        ready = &mut connect => Some(ready),
+        () = tokio::time::sleep_until(ready_at) => None,
+    };
+    tokio::time::sleep_until(ready_at).await;
+    let start = Instant::now();
+    clocks.lead_us = start.duration_since(began).as_micros() as u64;
+    let deadline = tokio::time::Instant::from_std(start + DIALOGUE_OPEN_WITHIN);
+    let connected = match early {
+        Some(result) => Ok(result),
+        None => tokio::time::timeout_at(deadline, connect).await,
+    };
+    clocks.after_ready_us = start.elapsed().as_micros() as u64;
+    let (stream, elapsed) = connected.map_err(|_| 7u16)?;
+    clocks.transport_us = elapsed;
+    let stream = stream?;
+    let request = upgrade_request(s).map_err(|_| 1u16)?;
+    let upgrade = Instant::now();
+    let response =
+        tokio::time::timeout_at(deadline, tokio_tungstenite::client_async(request, stream)).await;
+    clocks.upgrade_us = upgrade.elapsed().as_micros() as u64;
+    clocks.after_ready_us = start.elapsed().as_micros() as u64;
+    let (mut ws, _) = response.map_err(|_| 6u16)?.map_err(|e| match e {
+        tokio_tungstenite::tungstenite::Error::Http(response) => response.status().as_u16(),
+        _ => 2,
+    })?;
+    ws.send(Frame::Text(s.opening().to_string().into()))
+        .await
+        .map_err(|_| 2u16)?;
     for m in s.messages(text).ok_or(4u16)? {
         ws.send(Frame::Text(m.to_string().into()))
             .await
@@ -193,9 +261,9 @@ async fn pairs(config_path: &Path) -> Outcome<()> {
     let creds = env(second_config::CREDENTIALS_ENV);
     let own = env(second_config::OWN_KEYS_ENV).is_some_and(|v| v == "on");
     if own
-        && !creds
+        && creds
             .as_deref()
-            .is_some_and(|c| Path::new(c).read_dir().is_ok())
+            .is_none_or(|c| Path::new(c).read_dir().is_err())
     {
         return Err(1);
     }
@@ -235,30 +303,38 @@ async fn pairs(config_path: &Path) -> Outcome<()> {
         .ok_or(1u16)?;
         for position in 0..2 {
             let ws = (pair + position) % 2 == 1;
-            let start = Instant::now();
+            let mut clocks = Opening::default();
             let trial = async {
                 if ws {
-                    dialogue(&socket, text, start).await
+                    dialogue(&socket, text, CHAT_LEAD, &mut clocks).await
                 } else {
-                    let measured = http(&client, &r, start, &mut kept).await?;
+                    let began = Instant::now();
+                    tokio::time::sleep(CHAT_LEAD).await;
+                    clocks.lead_us = began.elapsed().as_micros() as u64;
+                    let measured = http(&client, &r, Instant::now(), &mut kept).await?;
                     if opens.began() != 1 {
                         return Err(3);
                     }
                     Ok(measured)
                 }
             };
-            let result = tokio::time::timeout(Duration::from_secs(12), trial)
+            let result = tokio::time::timeout(CHAT_LEAD + Duration::from_secs(12), trial)
                 .await
                 .unwrap_or(Err(5));
-            match result {
-                Ok((first, done, bytes)) => println!(
-                    "{pair} {position} {} 0 {first} {done} {bytes}",
-                    u8::from(ws)
-                ),
-                Err(code) => {
-                    println!("{pair} {position} {} {code} 0 0 0", u8::from(ws));
-                    return Err(code);
-                }
+            let (status, first, done, bytes) = match result {
+                Ok((first, done, bytes)) => (0, first, done, bytes),
+                Err(code) => (code, 0, 0, 0),
+            };
+            println!(
+                "{pair} {position} {} {status} {first} {done} {bytes} {} {} {} {}",
+                u8::from(ws),
+                clocks.lead_us,
+                clocks.transport_us,
+                clocks.upgrade_us,
+                clocks.after_ready_us
+            );
+            if status != 0 {
+                return Err(status);
             }
         }
     }
@@ -376,12 +452,60 @@ mod transport_tests {
     }
 
     #[tokio::test]
+    async fn prepared_transport_shares_the_deadline_and_requires_tls() {
+        for secure in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut first = [0; 1];
+                stream.read_exact(&mut first).await.unwrap();
+                if secure {
+                    assert_eq!(first, [22]); // TLS handshake
+                    let _ = stream.write_all(b"invalid TLS").await;
+                } else {
+                    assert_eq!(first, [b'G']);
+                    tokio::time::sleep(DIALOGUE_OPEN_WITHIN + Duration::from_millis(100)).await;
+                }
+            });
+            let scheme = if secure { "wss" } else { "ws" };
+            let request = SocketRequest {
+                url: format!("{scheme}://{addr}/"),
+                header: "authorization",
+                value: "Bearer synthetic".into(),
+                shape: super::super::SocketShape::Dialogue,
+                voice: "v".into(),
+            };
+            let mut clocks = Opening::default();
+            let outcome =
+                dialogue(&request, PIECES[1], Duration::from_millis(20), &mut clocks).await;
+            assert_eq!(outcome, Err(if secure { 2 } else { 6 }));
+            if secure {
+                assert_eq!(clocks.upgrade_us, 0);
+            } else {
+                assert!(clocks.after_ready_us >= 400_000);
+            }
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn dialogue_includes_upgrade_and_requires_final_even_after_audio() {
         for final_marker in [true, false] {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let server = tokio::spawn(async move {
                 let (stream, _) = listener.accept().await.unwrap();
+                // TCP is established during the lead. No HTTP request (including
+                // its credentials) may arrive until the piece is available.
+                let mut first_byte = [0u8];
+                assert!(
+                    tokio::time::timeout(Duration::from_millis(20), stream.peek(&mut first_byte))
+                        .await
+                        .is_err()
+                );
+                stream.peek(&mut first_byte).await.unwrap();
+                assert_eq!(first_byte, [b'G']);
                 tokio::time::sleep(Duration::from_millis(20)).await;
                 let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
                 for expected in [
@@ -411,7 +535,10 @@ mod transport_tests {
                 shape: super::super::SocketShape::Dialogue,
                 voice: "v".into(),
             };
-            let result = dialogue(&s, PIECES[1], Instant::now()).await;
+            let mut clocks = Opening::default();
+            let result = dialogue(&s, PIECES[1], Duration::from_millis(100), &mut clocks).await;
+            assert!(clocks.lead_us >= 100_000 && clocks.transport_us < clocks.lead_us);
+            assert!(clocks.after_ready_us >= clocks.upgrade_us && clocks.upgrade_us >= 19_000);
             if final_marker {
                 let (first, done, bytes) = result.unwrap();
                 assert!(first >= 19_000 && done >= first);

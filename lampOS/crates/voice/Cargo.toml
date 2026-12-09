@@ -40,6 +40,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 # The second voice route's clients: the same pins and TLS setup (ring,
 # webpki roots) as `lamp-gemini` and `lamp-surround`, so no new package.
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
 # Only to read which local socket a response came on (`HttpInfo`), so the

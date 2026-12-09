@@ -73,20 +73,40 @@ def report(raw):
         raise ValueError("incomplete run")
     arms = [[], []]
     sizes = [[], []]
+    leads = [[], []]
+    totals = [[], []]
+    stages = {name: [] for name in ('transport', 'upgrade', 'after_ready')}
     for i, line in enumerate(lines):
         fields = line.split()
-        if len(fields) != 7 or any(not f.isascii() or not f.isdigit() or len(f) > 12 for f in fields):
+        if len(fields) != 11 or any(not f.isascii() or not f.isdigit() or len(f) > 12 for f in fields):
             raise ValueError("invalid numeric row")
-        pair, pos, arm, status, first, done, count = map(int, fields)
+        pair, pos, arm, status, first, done, count, lead, transport, upgrade, after_ready = map(int, fields)
         if ((pair, pos) != divmod(i, 2) or arm != (pair + pos) % 2 or status != 0
                 or not 0 < first <= done <= 12_000_000 or not 0 < count <= 1048576 or count % 2):
             raise ValueError("unqualified row")
+        if not 400_000 <= lead <= 500_000:
+            raise ValueError("preparation interval outside the declared window")
+        if arm:
+            if not (0 < upgrade <= after_ready <= first and 0 < transport <= lead + after_ready):
+                raise ValueError("inconsistent dialogue opening clocks")
+            if after_ready > 400_000:
+                raise ValueError("dialogue exceeded its post-ready opening budget")
+        elif (transport, upgrade, after_ready) != (0, 0, 0):
+            raise ValueError("unexpected HTTP preparation clocks")
         if pair:
+            leads[arm].append(lead)
+            totals[arm].append(lead + first)
+            if arm:
+                for name, value in zip(stages, (transport, upgrade, after_ready)):
+                    stages[name].append(value)
             arms[arm].append(first)
             sizes[arm].append(count)
     saving = [h - w for h, w in zip(*arms)]
     return {"pairs": len(saving), "excluded_warmup_pairs": 1, "http": stats(arms[0]),
-            "dialogue": stats(arms[1]), "paired_saving": stats(saving),
+            "dialogue": stats(arms[1]), "http_lead": stats(leads[0]),
+            "dialogue_lead": stats(leads[1]), "http_start_to_pcm": stats(totals[0]),
+            "dialogue_start_to_pcm": stats(totals[1]),
+            "dialogue_opening": {k: stats(v) for k, v in stages.items()}, "paired_saving": stats(saving),
             "http_first_saving": stats(saving[1::2]), "dialogue_first_saving": stats(saving[::2]),
             "http_pcm_bytes": [min(sizes[0]), max(sizes[0])],
             "dialogue_pcm_bytes": [min(sizes[1]), max(sizes[1])]}
