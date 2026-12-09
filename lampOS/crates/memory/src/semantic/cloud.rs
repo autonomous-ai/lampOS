@@ -29,7 +29,14 @@ impl Semantic for Cloud {
         Err(unavailable())
     }
 
-    fn find(&mut self, _: &Connection, _: &Person, _: &str, _: usize) -> Result<Vec<(u64, f32)>> {
+    fn find(
+        &mut self,
+        _: &Connection,
+        _: &Person,
+        _: &str,
+        _: usize,
+        _: bool,
+    ) -> Result<Vec<(u64, f32)>> {
         Err(unavailable())
     }
 }
