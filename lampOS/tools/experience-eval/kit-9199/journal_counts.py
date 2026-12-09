@@ -33,7 +33,7 @@ EVENTS = {
                     r"\((?:ASKED_MORE|NOTE)\))?"), lambda m: f"lamp-voice second: request {int(m[1])}: it began over the lamp's answer"),
         # #9861 (LAMP_RECALL_CHECKING_LINE, second_provider.rs said_while_recalls + the round-after branch): the line
         # said over a slow recall; its words (a fixed product phrase, in the owner's language) are not kept.
-        (re.compile(VOICE + r'request (\d+): (a recall is unanswered|chat round \d+ after a recall had not begun) (\d+) ms '
+        (re.compile(VOICE + r'request (\d+): (a (?:recall|desk_time|list_reminders) is unanswered|chat round \d+ after a (?:recall|read) had not begun) (\d+) ms '
                     r'after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
          lambda m: (f"lamp-voice second: request {int(m[1])}: {m[2]} {int(m[3])} ms after the line with nothing said; "
                     f"said the line (LAMP_RECALL_CHECKING_LINE)")),
