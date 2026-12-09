@@ -1,9 +1,7 @@
-# One-off loop of three privacy_worker tests that failed on ARM64 as
-# non-change failures (#9674: 9 Dec, "worker survived the expiry deadline";
-# 7 Dec, the 900 ms lapse and the no-slide grant), on train 8's merged ARM64
-# archive (#10002's run 48400000393, tree 5a6754f1ad = lamp-voice b202fbac8c, with #9997's held-up retry and report). No
-# push/PR trigger, publication, signing or write permission; dispatched by hand
-# on this branch only.
+# One-off loop of session_reader's every_grant_failure test (#9674: "session
+# object changed during ACL inspection", 8 and 10 Dec), on the ARM64 archive
+# named by run-id below. No push/PR trigger, publication, signing or write
+# permission; dispatched by hand on this branch only.
 name: lampOS on ARM64
 on:
   workflow_dispatch:
@@ -30,7 +28,7 @@ jobs:
           github-token: ${{ github.token }}
           name: lampos-arm64-tests
           path: ${{ runner.temp }}
-      - name: loop the three privacy_worker tests beside a loaded host
+      - name: loop the grant-failure test beside a loaded host
         working-directory: lampOS
         run: |
           python3 - <<'PYCODE'
@@ -47,22 +45,20 @@ jobs:
                     '--binaries-metadata', str(ROOT / 'target/nextest/binaries-metadata.json'),
                     '--workspace-remap', str(ROOT), '--target-dir-remap', str(ROOT / 'target'),
                     '--profile', 'pr', '--color', 'never']
-          TWO = ('test(=privacy_worker::an_isolated_fresh_high_does_not_extend_the_real_workers_gap_ride)'
-                 ' | test(=privacy_worker::the_real_worker_rides_a_900_ms_lapse_of_a_denied_lease)'
-                 ' | test(=privacy_worker::the_real_worker_with_no_slide_grants_from_its_controller_alone)')
-          RIDES = f'binary_id(=lamp-voice::it) & ({TWO})'
+          TWO = 'test(=session_reader::tests::linux::every_grant_failure_restores_private_modes_and_original_groups)'
+          RIDES = f'binary_id(=lamp-voice) & ({TWO})'
           # The CI failures came inside a full run: lamp-voice's other tests load the host meanwhile.
-          LOAD = 'binary_id(=lamp-voice)'
+          LOAD = f'binary_id(=lamp-voice) & not ({TWO})'
           listed = subprocess.check_output(['cargo-nextest', 'nextest', 'list', *common, '-E', RIDES], text=True)
           print(listed, flush=True)
-          assert listed.count('privacy_worker::') == 3, listed
+          assert listed.count('every_grant_failure') == 1, listed
           threads = max(1, (os.cpu_count() or 2) - 1)
           load = subprocess.Popen(['bash', '-c', 'while :; do "$@" >/dev/null 2>&1; done', 'load',
                                    'cargo-nextest', 'nextest', 'run', *common, '--no-fail-fast',
                                    '-j', str(threads), '-E', LOAD])
           passes, failures, began = 0, [], time.monotonic()
           try:
-              while time.monotonic() - began < 55 * 60 and len(failures) < 5:
+              while time.monotonic() - began < 40 * 60 and len(failures) < 5:
                   run = subprocess.run(['cargo-nextest', 'nextest', 'run', *common, '--retries', '0',
                                         '--no-fail-fast', '-j', '2', '--failure-output', 'immediate',
                                         '-E', RIDES], capture_output=True, text=True)
@@ -73,7 +69,7 @@ jobs:
                   text = run.stdout + run.stderr
                   (OUT / f'failure-{n}.txt').write_text(text)
                   said = [l.strip()[:3000] for l in text.splitlines()
-                          if 'panicked at' in l or 'survived' in l or 'last word' in l]
+                          if 'panicked at' in l or 'ACL inspection' in l]
                   failures.append({'after_passes': passes, 'said': said})
                   print(f'failure {n} after {passes} passing rounds', flush=True)
                   for line in said:
@@ -88,6 +84,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: privacy-worker-loop
+          name: grant-failure-loop
           path: lampOS/loop
           if-no-files-found: ignore
