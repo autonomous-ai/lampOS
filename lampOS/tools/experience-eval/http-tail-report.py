@@ -64,19 +64,20 @@ def read_block(path, enabled, start):
 
 
 def run_pairs(binary, config, folder):
-    # The two child processes own separate connection pools. stderr goes
-    # directly to each arm's file while stdout acknowledges each finished row.
+    # Each arm has its own connection pool. Keep the native diagnostics and
+    # Python's acknowledged rows in separate files while either writer is live.
     for offset, half in ((0, "first"), (25, "second")):
         with ExitStack() as stack:
             clients = []
             for arm, setting in enumerate(("off", "on")):
                 number = 1 + 2 * (offset // 25) + arm
-                log = stack.enter_context((folder / f"{number}.log").open("a", buffering=1))
+                diagnostics = stack.enter_context((folder / f"{number}.stderr").open("x"))
+                log = stack.enter_context((folder / f"{number}.rows").open("x", buffering=1))
                 env = dict(os.environ, LAMP_RELAY_ROUTES="off", LAMP_HTTP_TAIL_PROBE_PAIRED="on",
                            LAMP_SECOND_CHAT_HTTP_TAIL=setting)
                 child = stack.enter_context(subprocess.Popen(
                     [binary, "probe-cascade", "--http-tail", config, half], env=env,
-                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True))
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=diagnostics, text=True))
                 stack.callback(child.kill)
                 clients.append((child, log))
             for index in [50, *range(offset, offset + 25)]:
@@ -99,6 +100,16 @@ def run_pairs(binary, config, folder):
                     log.write(line)
                 if child.wait() != 0:
                     raise ValueError("probe failed after its last reported row")
+        # Both clients have exited and their files are closed. Rebuild the old
+        # four-block format for the original strict reader and archived tools.
+        for number in (1 + 2 * (offset // 25), 2 + 2 * (offset // 25)):
+            diagnostic = (folder / f"{number}.stderr").read_bytes()
+            rows = (folder / f"{number}.rows").read_bytes()
+            if not rows.endswith(b"\n") or (diagnostic and not diagnostic.endswith(b"\n")):
+                raise ValueError("incomplete block output")
+            with (folder / f"{number}.log").open("xb") as output:
+                output.write(diagnostic)
+                output.write(rows)
 
 
 def report(folder):
@@ -120,6 +131,19 @@ def report(folder):
         print(f"  connector_attempts={sum(row['opens'] for row in arm.values())} without_open={sum(row['opens']==0 for row in arm.values())}")
         for key in ("head", "after_head", "event", "content", "end", "bytes", "tokens", "cached"):
             print(f"  {key}_p50_p90={percentiles(r[key] for r in arm.values())}")
+    for start in (0, 25):
+        pairs = [(arms[0][i], arms[1][i]) for i in range(start, start + 25)]
+        equal = [(off, on) for off, on in pairs if off["cached"] == on["cached"]]
+        for arm in (0, 1):
+            print(f"half_start={start} enabled={arm} cached_tokens_p50_p90="
+                  f"{percentiles(p[arm]['cached'] for p in pairs)}")
+        print(f"half_start={start} equal_cache_pairs={len(equal)} "
+              f"more_cached_on={sum(on['cached'] > off['cached'] for off, on in pairs)} "
+              f"more_cached_off={sum(on['cached'] < off['cached'] for off, on in pairs)}")
+        for group, sample in (("all", pairs), ("equal_cache", equal)):
+            for key in ("event", "content"):
+                delta = percentiles(on[key] - off[key] for off, on in sample) if sample else "n/a"
+                print(f"half_start={start} group={group} on_minus_off_{key}_ms_p50_p90={delta}")
     for key in ("head", "event", "content", "end"):
         print(f"paired_on_minus_off_{key}_ms_p50_p90={percentiles(arms[1][i][key]-arms[0][i][key] for i in range(50))}")
 
