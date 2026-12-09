@@ -1007,6 +1007,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_DONE_YES_AGAIN` | Say yes twice after the lamp kept or forgot something, and it confirms again instead of asking what you meant. |
 | `LAMP_MEMORY_DONE_IN_PLACE` | Cut the lamp off just as it keeps something, then say yes, and it confirms instead of asking what to keep. |
 | `LAMP_MEMORY_NUMBERS_RECALL_FIT` | Say a number in words and the lamp keeps the number; a long recall is told, not lost. |
+| `LAMP_MEMORY_HITS_MEANING` | Ask in other words about something you kept, and the lamp can bring it up mid-talk without a search. |
 | `LAMP_END_KEEPS_REACH_BACK` | Right after you say "Hey Lamp," on its own, the first word of what you say next is no longer cut off. |
 | `LAMP_APP_HELP` | Ask how an installed app works and the lamp explains it from the app's own help, without starting it. |
 | `LAMP_APP_KNOWN` | Say an installed app's name, like Gym Coach, and the lamp hears it right and knows what the app does. |
