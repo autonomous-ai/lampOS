@@ -2589,8 +2589,10 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   dùng lâu nhất bị bỏ trước) trong 120 giây (`EMBED_CACHE_TTL`), theo khoá là
   chữ của câu hỏi viết thường và gộp khoảng trắng (tokenizer không phân biệt
   hoa thường, nên vector như nhau). Cùng chữ đó được hỏi lại trong thời gian
-  ấy, bởi bất kỳ lần tìm nào, thì không nhúng lại (~180 ms trên một đèn). Nó
-  chỉ giữ câu hỏi, không bao giờ giữ chữ hay vector của một dòng đã lưu:
+  ấy, bởi bất kỳ lần tìm nào, thì không nhúng lại (~180 ms trên một đèn).
+  Lần nhúng có giới hạn của một lượt (`vector_within`, #9771) cũng đọc và ghi
+  vào đó; một lần bị cắt ở giới hạn thì không giữ gì, nên recall sau đó nhúng
+  lại chữ ấy. Nó chỉ giữ câu hỏi, không bao giờ giữ chữ hay vector của một dòng đã lưu:
   vector đã lưu và mọi lần quên như trên, và một lần tìm vẫn chỉ chấm điểm
   những dòng đang giữ của chính người hỏi. Giá trị khác `on`, `off` hay rỗng
   được báo và tìm theo nghĩa vẫn tắt. Mô hình tự viết `about` của recall

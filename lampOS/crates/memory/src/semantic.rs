@@ -916,6 +916,57 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// Cached words are answered by a bounded find even while a cut embed
+    /// still runs (the cache is read before the one-at-a-time check), and
+    /// the cut question keeps nothing: once its embed ends, it is embedded
+    /// again.
+    #[test]
+    fn cached_words_are_answered_while_a_cut_embed_runs() {
+        let (mut store, dir) = open("cache-cut");
+        let asked = Arc::new(Mutex::new(0));
+        let count = asked.clone();
+        let embed: Embed = Box::new(move |text: &str| {
+            *count.lock().unwrap() += 1;
+            if text.contains("slow") {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            fake(text)
+        });
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", embed).with_embed_cache(Some(local::EMBED_CACHE_TTL)),
+            ))
+            .unwrap();
+        let crumble = store
+            .remember(&olivia(), NOW, "I love apple crumble")
+            .unwrap();
+        ready(&mut store);
+        store
+            .semantic_find(&olivia(), "which dessert do I like?", 1)
+            .unwrap();
+        *asked.lock().unwrap() = 0;
+        let short = Some(std::time::Duration::from_millis(20));
+        let cut = store
+            .semantic_find_within(&olivia(), "a slow question", 1, false, short)
+            .unwrap();
+        assert!(cut.is_none(), "{cut:?}");
+        let cached = store
+            .semantic_find_within(&olivia(), "which dessert do I like?", 1, false, short)
+            .unwrap();
+        assert_eq!(
+            ids(cached.expect("cached words answered while the cut embed runs")),
+            [crumble]
+        );
+        assert_eq!(*asked.lock().unwrap(), 1, "only the cut question embedded");
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        store
+            .semantic_find(&olivia(), "a slow question", 1)
+            .unwrap();
+        assert_eq!(*asked.lock().unwrap(), 2, "the cut question was kept");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// The cache key is the words lower-cased with their spacing collapsed:
     /// other case, leading, trailing and inner spaces, tabs and newlines hit
     /// (one embed); other words, or the same words in another order, miss.

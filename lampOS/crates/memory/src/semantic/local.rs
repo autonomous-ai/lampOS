@@ -286,7 +286,9 @@ impl Local {
     /// is started and the answer is none at once, as a cut.
     /// ponytail: a cut one runs on to its end holding the model, so the
     /// next full find waits for it; a way to stop tract mid-run if that
-    /// wait shows on a lamp.
+    /// wait shows on a lamp. ponytail: a cut one's late vector is thrown
+    /// away, never cached, so the recall after it embeds the same words
+    /// again; keep it from the thread if that shows on a lamp.
     fn vector_within(
         &mut self,
         text: &str,

@@ -2018,7 +2018,9 @@ words).
   (`EMBED_CACHE_TTL`), keyed by its words lower-cased with their spacing
   collapsed (the tokenizer is uncased, so the vector is the same). The same
   words asked again within that time, by any find, are not embedded again
-  (~180 ms on a lamp). It holds questions only, never a kept line's words or
+  (~180 ms on a lamp). A turn's bounded embed (`vector_within`, #9771) reads
+  and fills it too; one cut at its bound keeps nothing, so the recall after
+  it embeds those words again. It holds questions only, never a kept line's words or
   vector: stored vectors and forgets are as above, and a find still scores
   only the asker's own active lines. Any value but `on`, `off` or empty is
   said and meaning search stays off. The model writes recall's `about` in
