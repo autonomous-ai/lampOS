@@ -157,6 +157,8 @@ struct Script {
     drops_after: Mutex<VecDeque<Option<usize>>>,
     /// The requests a speech socket was asked for ([`Services::open_speech_ahead`]).
     sockets_asked: Mutex<Vec<u64>>,
+    first_socket_ask: std::sync::OnceLock<tokio::time::Instant>,
+    first_speech_ask: std::sync::OnceLock<tokio::time::Instant>,
     /// How many times a listener was asked for its words so far, at a pause
     /// ([`Listener::flush`], `LAMP_SECOND_EARLY_FINALIZE`).
     flushed: Arc<AtomicUsize>,
@@ -371,6 +373,7 @@ impl Services for Script {
     }
 
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
+        self.first_speech_ask.get_or_init(tokio::time::Instant::now);
         self.spoken.lock().unwrap().push(text.clone());
         if self.skipped == Some(text.as_str()) {
             return stream::empty().boxed();
@@ -461,6 +464,7 @@ impl Services for Script {
     }
 
     fn open_speech_ahead(&self, request: u64) {
+        self.first_socket_ask.get_or_init(tokio::time::Instant::now);
         self.sockets_asked.lock().unwrap().push(request);
     }
 }

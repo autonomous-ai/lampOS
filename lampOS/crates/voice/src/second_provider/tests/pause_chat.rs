@@ -24,6 +24,7 @@ struct Row {
 struct ResultRow {
     after_words: u64,
     audio_after_words: u64,
+    speech_lead_us: Option<u64>,
     spoken: Vec<String>,
     requests: usize,
     selected: Vec<Message>,
@@ -134,7 +135,16 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     }
     assert!(calls.lock().unwrap().is_empty());
     let asked = script.asked.lock().unwrap();
+    // Both marks belong to this scripted engine and use the same monotonic clock.
+    // An earlier or missing speech call cannot establish a preparation interval.
+    let speech_lead_us = script
+        .first_socket_ask
+        .get()
+        .zip(script.first_speech_ask.get())
+        .and_then(|(socket, speech)| speech.checked_duration_since(*socket))
+        .map(|elapsed| elapsed.as_micros() as u64);
     ResultRow {
+        speech_lead_us,
         audio_after_words: audio_after_words.expect("audio stage"),
         after_words: elapsed.expect("words and first chat event"),
         spoken: script.spoken.lock().unwrap().clone(),
@@ -268,6 +278,7 @@ async fn paired_end_only_packets() {
                     "play": row.play, "voice": row.voice, "order": row.order,
                     "packet_ms": [standard.audio_after_words, candidate.audio_after_words],
                     "first_text_ms": [standard.after_words, candidate.after_words],
+                    "speech_lead_us": [standard.speech_lead_us, candidate.speech_lead_us],
                     "requests": [standard.requests, candidate.requests],
                     "spoken": candidate.spoken
                 })

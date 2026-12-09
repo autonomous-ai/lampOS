@@ -251,3 +251,44 @@ replay projects 2,480–2,520 ms p50 and 4,232–4,238 ms p90. Neither
 experimental transport has established a saving on spoken room replies.
 Generate this sensitivity input with the same three pinned files using
 `--emit-http-tail112-synthesis150`.
+
+### How long the engine gives speech preparation
+
+Two test-only monotonic marks bracket the real engine's call to
+`open_speech_ahead` and its first synthesis call on the same request.
+Each replay engine handles one turn with announcements disabled. One
+profile uses the frozen field cadence and the other shortens only chat's
+first-event wait by 112 ms, the separate silent connection-reuse result.
+All 84 paired cases per profile kept the frozen selected behavior,
+request counts and speech pieces. Four runs of the same question set use
+two synthetic voices and two execution orders. Each run has 21 plays,
+including 17 eligible complete, cue-free questions.
+
+| Host profile and arm | At least 400 ms, per 17 | Median available ms across the four runs | p90 available ms across runs |
+|---|---:|---:|---:|
+| Field, existing End preparation | 17 | 1,022–1,026 | 1,444–1,450 |
+| Field, End-only | 16 | 694–743 | 1,135–1,147 |
+| Chat 112 ms earlier, existing End preparation | 17 | 910–912 | 1,332–1,337 |
+| Chat 112 ms earlier, End-only | 13 | 584–630 | 1,022–1,035 |
+
+Play 41 had only 205–215 ms with End-only at field cadence. Advancing
+the chat clock also put plays 2, 6 and 57 below 400 ms. These intervals
+show where a transport dial could fit in the host schedule. On lamp-dbda,
+TLS completed in 136.8 ms within a 401.5 ms lead. The authenticated
+WebSocket upgrade then timed out after 401.0 ms without a successful
+upgrade or any PCM. The synthetic lead supplies no saving on that failed
+call and no acoustic measurement. [Holder's correction](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540006614)
+
+Use the ignored `paired_end_only_packets` test with the previously pinned
+cadence (`a5b6a30b…`) as `LAMP_END_PACKET_CASES`. Repeat with the
+`--emit-http-tail112` fixture (`59502ca9…`). For each complete test log run
+`python3 speech_lead.py LOG end-packet-rows.jsonl EVENT_DIRECTORY S0_PREFIX_JSON`.
+The reducer checks all 84 frozen identities, speech pieces, request counts,
+and the evidence defining the 17-question subset. It emits one pair of
+microsecond leads per identity followed by group summaries.
+[Field rows](clock-replay/lead-field.jsonl) · [Chat sensitivity rows](clock-replay/lead-chat112.jsonl)
+
+Trên 17 câu đủ điều kiện, chế độ End-only cho ít nhất 400 ms để chuẩn bị
+âm thanh ở 16 câu. Khi giả lập chat nhanh hơn 112 ms, còn 13 câu đạt mức
+đó. Trên đèn, kết nối TLS đã sẵn sàng nhưng bước nâng cấp WebSocket hết
+giờ trước khi nhận được âm thanh.
