@@ -165,6 +165,12 @@ pub struct FaceCapture {
     /// of time. Absent before, and from an older voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<bool>,
+    /// Taken in "where you sit" before any name, waiting for the one "who
+    /// you are" confirms (`saved` false meanwhile): then false, with
+    /// `saved` saying whether they were kept under it or let go. Absent for
+    /// photos saved at once, and from an older voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<Offered>,
     /// At most [`MOST_ENDED`], the newest kept.

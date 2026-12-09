@@ -1260,31 +1260,36 @@ The first spoken prompt waits for the local durable asked mark and its existing
 1.5-second app lead; a storage failure cannot claim the step is ready. No face,
 name, embedding or individual recognition score is sent in these app events.
 
-## The face photos as a step (`face_photos`, `LAMP_FACE_ANGLES`)
+## The face photos in "where you sit" (`LAMP_FACE_ANGLES`)
 
-With the photos on (walk v1) the walk's order is `where_you_sit`,
-`who_you_are`, `face_photos`, `touch`, `how_you_sound`
-(`onboarding::with_face_photos`; the owner, 9 Dec). The step is the walk's
-own: never in the skill file, and not among lamp-update's ids
-(`Step::IDS`).
+With the photos on (walk v1, the owner, 9 Dec) the walk stays four steps
+and setup asks nothing about a face:
 
-- **`who_you_are` keeps the name only.** No face question anywhere (the
-  walk's own and the note's are gone, `PHOTOS_ON_THE_NAMES_YES`), no held
-  face save, and `remember_my_face`/`forget_my_face` are not offered while
-  the walk is under way. It ends on the person's plain yes to their name
-  said back: the second route posts it with the name
-  (`onboarding::name_confirmed`), or the model's `setup_step` `done` with
-  `name`. The name is kept as the walk's owner.
-- **`face_photos`** begins on its own once the room is quiet
-  (`Onboarding::face_photos_tick`): the four angles run in the voice's own
-  process (`face_angles::begin` with `step`), so their heartbeat and the
-  app's choices reach them, and save the face under the owner's name with
-  `fresh` (the eyes forget whoever was kept under that name or with that
-  face first, `People::forget_for_fresh`: re-onboarding replaces them, no
-  rename question). Its end comes back through the mailbox
-  (`face_angles::BY_PHOTOS`): `done` with the face kept, `failed`
-  otherwise; no name from `who_you_are` fails it at once. The app's
-  `go face_photos` runs it again.
+- **`where_you_sit`** seen done (the person sat facing the lamp) begins the
+  four angles there (`Onboarding::begin_sit_photos`, `face_angles::begin`
+  with `pending`), in the voice's own process, so their heartbeat and the
+  app's choices reach them. The step ends once they end
+  (`onboarding::photos_ended`, `face_angles::BY_PHOTOS`). Nothing is saved
+  then: the captures wait in the eyes' memory (`HELD_FOR_US`, 10 minutes)
+  under no name.
+- **`who_you_are` is the name only.** No face question (the walk's own and
+  the note's, `PHOTOS_ON_THE_NAMES_YES`), no held save; a
+  `remember_my_face` or `forget_my_face` called during the walk does nothing
+  (`known_faces::PHOTOS_NOT_BY_A_CALL`, refused at execution). It ends only
+  on the name confirmed: the read-back's plain yes (the second route posts
+  `onboarding::name_confirmed`) or `setup_step` `done` with `name`; a `done`
+  with no name is refused and not taken. The walk's own reading and its
+  face waits never end it.
+- When it ends, the photos are settled (`settle_sit_photos`): done with a
+  name, kept under it with `fresh` (the eyes forget whoever was kept under
+  that name or with that face first, `People::forget_for_fresh`: re-onboarding
+  replaces them, no rename question); any other end lets them go
+  (`face_angles::discard_pending`). The heartbeat's `face_capture.pending`
+  and `saved` say which; lamp-cloud tells the app `face.capture.saved`.
+- **A walk keeps its order** (`Progress::order`, written as it begins): a
+  step of today's order it never had is kept skipped, silently
+  (`order_as_begun`), so a restart on another build never adds a step to a
+  walk under way or over.
 
 ## The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`)
 

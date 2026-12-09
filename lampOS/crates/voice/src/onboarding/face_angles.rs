@@ -180,6 +180,7 @@ impl Flow {
             walk_id: self.walk_id,
             started_at: self.started_at,
             saved: self.saved.filter(|_| over),
+            pending: None,
             offered: self.offered.clone(),
             ended: self.ended[start..].to_vec(),
             done: over.then(|| self.outcomes.clone()),
@@ -681,14 +682,107 @@ pub struct Save {
     pub one_face: bool,
     pub apart: bool,
     pub known_only: bool,
-    /// Run as the walk's own "face photos" step (`onboarding::FACE_PHOTOS`):
-    /// its end is that step's ([`BY_PHOTOS`]), "who you are" is never held
-    /// or ended by it, and the face replaces any kept for the name or face.
-    pub step: bool,
+    /// Taken in "where you sit" before any name is known (the owner, 9
+    /// Dec): nothing is saved at the end; the captures stay pending in the
+    /// eyes (their memory alone, `lamp_eyes::angles::HELD_FOR_US`) until
+    /// "who you are" confirms a name ([`attach_pending`]), or are let go
+    /// ([`discard_pending`]). Its end is "where you sit"'s ([`BY_PHOTOS`]);
+    /// "who you are" is never held or ended by it.
+    pub pending: bool,
 }
 
-/// The `by` of the "face photos" step's end in the walk's mailbox.
+/// The `by` of the face photos' end in the walk's mailbox.
 pub const BY_PHOTOS: &str = "face_photos";
+
+/// The captures taken in "where you sit" waiting for a name, with the eyes'
+/// socket they are held at.
+static PENDING: std::sync::Mutex<Option<(std::path::PathBuf, Vec<(Angle, String)>)>> =
+    std::sync::Mutex::new(None);
+
+/// The pending photos ([`Save::pending`]) kept under `name`, replacing any
+/// face kept for that name or face (`fresh`), on a thread of its own. The
+/// heartbeat then says `saved` true (or false, the eyes refusing) and no
+/// longer `pending`, and lamp-cloud tells the app (`face.capture.saved`).
+pub fn attach_pending(eyes: &std::path::Path, name: &str, one_face: bool) {
+    let Some((held_at, captures)) = PENDING.lock().ok().and_then(|mut pending| pending.take())
+    else {
+        return;
+    };
+    let socket = if held_at.as_os_str().is_empty() {
+        eyes.to_path_buf()
+    } else {
+        held_at
+    };
+    let name = name.to_owned();
+    let _ = std::thread::Builder::new()
+        .name("face-photos-save".into())
+        .spawn(move || {
+            let answer = crate::tools::exchange(
+                &socket,
+                &remember_line_fresh(&name, &captures, one_face, false, false, false, true),
+                std::time::Duration::from_secs(10),
+            );
+            let kept = answer
+                .as_ref()
+                .and_then(|answer| answer.get("remembered"))
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            if let Some(kept) = &kept {
+                crate::remember::keep_name_with_face(kept);
+            }
+            eprintln!(
+                "lamp-voice: face photos: kept pending for a name: {}",
+                if kept.is_some() {
+                    "saved under it"
+                } else {
+                    "the eyes kept nothing"
+                }
+            );
+            settle_heartbeat(kept.is_some());
+        });
+}
+
+/// The pending photos let go: no name came, so nothing unnamed is kept.
+pub fn discard_pending(eyes: &std::path::Path) {
+    let Some((held_at, captures)) = PENDING.lock().ok().and_then(|mut pending| pending.take())
+    else {
+        return;
+    };
+    let socket = if held_at.as_os_str().is_empty() {
+        eyes.to_path_buf()
+    } else {
+        held_at
+    };
+    let _ = std::thread::Builder::new()
+        .name("face-photos-drop".into())
+        .spawn(move || {
+            for (_, id) in &captures {
+                let _ = crate::tools::exchange(
+                    &socket,
+                    &drop_line(id),
+                    std::time::Duration::from_secs(2),
+                );
+            }
+            eprintln!(
+                "lamp-voice: face photos: no name came: {} pending photos let go",
+                captures.len()
+            );
+            settle_heartbeat(false);
+        });
+}
+
+/// The heartbeat's pending phase settled: `saved` as kept, no longer
+/// pending, and its minute after the end begun.
+fn settle_heartbeat(saved: bool) {
+    if let Ok(mut kept) = HEARTBEAT.lock()
+        && let Some((beat, ended)) = kept.as_mut()
+        && beat.pending == Some(true)
+    {
+        beat.saved = Some(saved);
+        beat.pending = Some(false);
+        *ended = Some(std::time::Instant::now());
+    }
+}
 
 /// Starts the face phase for the setup walk's save on a thread of its own,
 /// with the eyes at `eyes` and the walk's file at `walk`; false when one
@@ -701,6 +795,10 @@ pub fn begin(eyes: &std::path::Path, walk: &std::path::Path, save: Save) -> bool
         .is_err()
     {
         return false;
+    }
+    // Photos taken again in "where you sit": any still pending are let go.
+    if save.pending {
+        discard_pending(eyes);
     }
     let (eyes, walk) = (eyes.to_path_buf(), walk.to_path_buf());
     let spawned = std::thread::Builder::new()
@@ -754,7 +852,7 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     let mut kept = false;
     loop {
         set_heartbeat(flow.heartbeat(), false);
-        if !save.step && held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
+        if !save.pending && held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
             crate::onboarding::face_save_held(walk);
             held = Some(std::time::Instant::now());
         }
@@ -781,17 +879,25 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                         std::time::Duration::from_secs(2),
                     );
                 }
+                // Taken before any name (`Save::pending`): kept pending in
+                // the eyes for "who you are"'s name, nothing saved now.
+                Action::Remember(captures) if save.pending => {
+                    if let Ok(mut pending) = PENDING.lock() {
+                        *pending = Some((eyes.to_path_buf(), captures));
+                    }
+                    kept = true;
+                    events.push(Event::Remembered(true));
+                }
                 Action::Remember(captures) => {
                     let answer = crate::tools::exchange(
                         eyes,
-                        &remember_line_fresh(
+                        &remember_line(
                             &save.name,
                             &captures,
                             save.one_face,
                             false,
                             save.apart,
                             save.known_only,
-                            save.step,
                         ),
                         std::time::Duration::from_secs(10),
                     );
@@ -805,9 +911,7 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                         // ends with the face (as its own step, "face
                         // photos" does), and their name is kept in their
                         // own memory.
-                        if !save.step {
-                            crate::onboarding::face_saved(walk, Some(name));
-                        }
+                        crate::onboarding::face_saved(walk, Some(name));
                         crate::remember::keep_name_with_face(name);
                         kept = true;
                     } else {
@@ -850,8 +954,8 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     // Out of time: over, the face not kept, so the app is told the end
     // (`face.capture.done` with `saved` false), never left waiting.
     flow.give_up();
-    if save.step {
-        // The "face photos" step's own end.
+    if save.pending {
+        // "Where you sit"'s end, the photos pending a name.
         crate::onboarding::photos_ended(walk, kept);
     } else if !kept {
         // No face kept: "who you are" is no longer held for it, and the walk
@@ -862,7 +966,16 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
         "lamp-voice: face photos: the four angles are over, the face {}",
         if kept { "kept" } else { "not kept" }
     );
-    set_heartbeat(flow.heartbeat(), true);
+    let mut beat = flow.heartbeat();
+    if save.pending && kept {
+        // Taken, not yet saved: pending a name, kept on the heartbeat until
+        // it comes or they are let go ([`settle_heartbeat`]).
+        beat.saved = Some(false);
+        beat.pending = Some(true);
+        set_heartbeat(beat, false);
+    } else {
+        set_heartbeat(beat, true);
+    }
 }
 
 /// Says one of the phase's fixed lines as the lamp's own, through the say

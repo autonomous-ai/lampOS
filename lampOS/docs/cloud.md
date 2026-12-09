@@ -3216,14 +3216,22 @@ and the voice answers from the walk's own state, from the voice's start
 on (read from the walk's file before its runner first ticks: it waits while
 the privacy slide is closed).
 
-**The order** with `LAMP_FACE_ANGLES` on (walk v1) is five steps, these ids
-exactly: `where_you_sit`, `who_you_are` (the name only: asked, read back,
-one yes), `face_photos` (the four angles, `face.capture.*` inside it, kept
-under the name `who_you_are` confirmed, in place of any face kept before
-for that name or face), `touch`, `how_you_sound`. The app shows
-`face_photos` as a step of its own with its own check mark; `go
-face_photos` runs (or runs again) just the photos. Without the photos
-switch, the four steps as before. There is no face question anywhere.
+**The order** stays four steps, these ids exactly: `where_you_sit`,
+`who_you_are`, `touch`, `how_you_sound`. With `LAMP_FACE_ANGLES` on (walk
+v1) the four-angle photos are taken **inside `where_you_sit`**, once the
+lamp sees the person sat facing it: `face.capture.start`, `ready`,
+`ended` and `done` come between `where_you_sit`'s `started` and its `done`,
+and `go where_you_sit` runs the sitting and the photos again. There is no
+`face_photos` step id, and no face question anywhere: `who_you_are` is the
+name only (asked, read back, one yes). The photos wait in the eyes' memory,
+under no name, for that yes: `face.capture.done` then says `"saved":
+false, "pending": true`, and once the name is confirmed the photos are kept
+under it (replacing any face kept before for that name or face) and the app
+is told **`face.capture.saved`** `{"walk_id", "saved": true}`; if
+`who_you_are` ends with no name (skipped, failed, later, a redo, or more
+than the eyes' 10 minutes), they are let go and it is `{"walk_id",
+"saved": false}`. Nothing unnamed is kept. A walk keeps the order it began
+with (in its own file): a restart never adds or removes a step.
 
 - **`onboarding.start`** `{}` or `{"over": true}`: the app takes the lead.
   A walk under way keeps its id; one not begun is given a new one; a walk
@@ -3334,7 +3342,9 @@ the photo from the lamp itself over HTTPS.
     `outcome` one of `kept`, `kept_no_answer`, `kept_no_app`, `retake` or
     `not_seen`.
   - `face.capture.done`: `{"walk_id", "angles": {"front": "kept", "left":
-    "kept", "right": "kept_no_answer", "down": "not_seen"}, "saved": true}`,
+    "kept", "right": "kept_no_answer", "down": "not_seen"}, "saved": true}`
+    (at setup, `"saved": false, "pending": true` until the name, then
+    `face.capture.saved` `{"walk_id", "saved"}`),
     once the phase is over and the eyes have answered. `saved` is whether
     the face was kept: false when the front was not seen (`angles` then
     holds only `"front": "not_seen"`), when the eyes refused the captures,

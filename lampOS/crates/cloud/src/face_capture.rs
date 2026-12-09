@@ -44,6 +44,9 @@ pub const START_KIND: &str = "face.capture.start";
 pub const READY_KIND: &str = "face.capture.ready";
 pub const ENDED_KIND: &str = "face.capture.ended";
 pub const DONE_KIND: &str = "face.capture.done";
+/// The photos taken before a name (`pending` on `done`), now kept under the
+/// name "who you are" confirmed, or let go with none.
+pub const SAVED_KIND: &str = "face.capture.saved";
 
 /// The local HTTPS port the photos are served on, while the face phase runs.
 pub const PORT: u16 = 8443;
@@ -95,6 +98,8 @@ pub struct State {
     start: Option<Value>,
     ended: Vec<Value>,
     done: Option<Value>,
+    /// `done` told with `pending`: its `saved` is told once it settles.
+    pending_told: bool,
     probe_token: Option<String>,
     offer: Option<Offer>,
     ready_told: Vec<String>,
@@ -241,6 +246,20 @@ impl Photos {
             }
         }
         if state.done_told {
+            // The photos pending a name settled: told once, and `get`'s
+            // catch-up says it.
+            if state.pending_told && capture.pending == Some(false) {
+                state.pending_told = false;
+                let saved = capture.saved.unwrap_or(false);
+                if let Some(done) = state.done.as_mut() {
+                    done["saved"] = json!(saved);
+                    done["pending"] = json!(false);
+                }
+                pushes.push((
+                    SAVED_KIND,
+                    json!({"walk_id": capture.walk_id, "saved": saved}),
+                ));
+            }
             return pushes;
         }
         if !state.started_told {
@@ -320,6 +339,10 @@ impl Photos {
             let mut told = json!({"walk_id": capture.walk_id, "angles": done});
             if let Some(saved) = capture.saved {
                 told["saved"] = json!(saved);
+            }
+            if capture.pending == Some(true) {
+                told["pending"] = json!(true);
+                state.pending_told = true;
             }
             state.done = Some(told.clone());
             pushes.push((DONE_KIND, told));
@@ -884,6 +907,7 @@ mod tests {
             walk_id: WALK,
             started_at: WALK,
             saved: None,
+            pending: None,
             offered: None,
             ended: Vec::new(),
             done: None,
@@ -1090,6 +1114,42 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(*fake.0.lock().unwrap(), (2, 1));
+    }
+
+    /// The owner, 9 Dec: the photos are taken in "where you sit" before any
+    /// name, so `done` says `saved` false and `pending` true; once "who you
+    /// are" confirms the name they are kept under it and the app is told
+    /// `face.capture.saved` with `saved` true, once; with no name, false.
+    #[test]
+    fn photos_pending_a_name_are_told_saved_once_it_comes() {
+        for kept in [true, false] {
+            let (photos, _) = photos();
+            let mut beat = heartbeat();
+            photos.look(Some(&beat), WALK, |_| None);
+            beat.done = Some(BTreeMap::from([(Angle::Front, Outcome::Kept)]));
+            beat.saved = Some(false);
+            beat.pending = Some(true);
+            assert_eq!(
+                photos.look(Some(&beat), WALK + 1, |_| None),
+                vec![(
+                    DONE_KIND,
+                    json!({"walk_id": WALK, "angles": {"front": "kept"}, "saved": false,
+                        "pending": true})
+                )]
+            );
+            assert!(photos.look(Some(&beat), WALK + 2, |_| None).is_empty());
+            beat.saved = Some(kept);
+            beat.pending = Some(false);
+            assert_eq!(
+                photos.look(Some(&beat), WALK + 3, |_| None),
+                vec![(SAVED_KIND, json!({"walk_id": WALK, "saved": kept}))]
+            );
+            assert!(
+                photos.look(Some(&beat), WALK + 4, |_| None).is_empty(),
+                "once"
+            );
+            assert_eq!(photos.get(&json!({}), WALK + 5).unwrap()["saved"], kept);
+        }
     }
 
     #[test]

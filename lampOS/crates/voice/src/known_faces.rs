@@ -2314,6 +2314,9 @@ const NAME_UNCHANGED: &str = "I cannot safely replace a saved name from this req
 pub(crate) const FACE_KEPT_OUT: &str = "They asked to keep their face out: it was not kept. Don't ask them about their face, don't tell them to try again, and never say you'll know them; just say that's fine and carry on.";
 /// A face save during setup's walk before it asks for the face, with the
 /// four-angle photos on: nothing kept now.
+/// A face save or forget called during setup's walk with the face photos
+/// as a step: nothing done.
+pub(crate) const PHOTOS_NOT_BY_A_CALL: &str = "Nothing was kept or forgotten: during setup the lamp takes their face photos itself, as a step of its own. Never call this during setup. When they have said yes to their name said back, call setup_step with step \"who_you_are\", outcome \"done\" and name, their name.";
 pub(crate) const PHOTOS_AT_WHO_YOU_ARE: &str = "Nothing was kept now: the lamp takes their face photos itself when setup comes to their name. Keep to the current setup step and say nothing about their face.";
 pub(crate) const ASK_FACE_FIRST: &str = "I have not kept their face: a name is not a yes to keeping a face. Ask them only this, with their name: \"Shall I remember your face as <their name>?\" Call this again only after their yes; if they say no, keep nothing and say that's fine.";
 /// With `LAMP_FACE_NO_ASK`: a face the eyes could not see alone (more than
@@ -2726,6 +2729,20 @@ pub(crate) fn run_scoped_effects(
     request: u64,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> ScopedFaceAnswer {
+    // The face photos as a setup step (`LAMP_FACE_ANGLES`): while the walk
+    // is under way no face is kept or forgotten by a call, whatever the
+    // model calls (lamp-0c89, 9 Dec 15:52: remember_my_face called though
+    // not offered, held for the read-back, a face question, a loop).
+    if (call.name == REMEMBER || call.name == FORGET)
+        && crate::onboarding::face_photos_on()
+        && crate::onboarding::under_way_now()
+    {
+        return ScopedFaceAnswer {
+            told: (json!({"error": PHOTOS_NOT_BY_A_CALL}), true),
+            replaced: None,
+            forgotten: None,
+        };
+    }
     let mut replaced = None;
     let mut forgotten = None;
     let told = run_scoped_into(
@@ -3682,7 +3699,7 @@ fn run_switched(
             one_face: checked,
             apart,
             known_only,
-            step: false,
+            pending: false,
         };
         return if crate::onboarding::face_angles::begin(socket, &walk, save) {
             (
