@@ -12213,53 +12213,85 @@ fn journal_told(
 /// and private, to be used discreetly (RL P3 on #9921).
 const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
 
-/// Whether a word of either side, of three letters or more, is a content
-/// word asked or shares its root: [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a
-/// line sharing only small words with the ask is never told (RL P2 on
-/// #9921). [`same_root`]'s prefix and four-letter rule counts only when
-/// the shorter word has four letters or more (its own root length) and is
-/// not a small or common word ([`hit_stop_words`]): "garden" for
-/// "gardening", "study" for "studied". A shorter or small word counts only
-/// as the root of the other's ending, -s, -es, -ed, -ing or -er, its last
-/// letter doubled or not ("get" for "getting", the 8 Dec eamon line), never
-/// as a bare prefix ("the" is not "theatre", "for" not "forest", "yes" not
-/// "yesterday", "kid" not "kidney").
+/// Whether a side holds a content word asked or its root:
+/// [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only small words
+/// with the ask is never told (RL P2s on #9921). Both are read as
+/// [`hit_words`] reads them (folded, a plural's `s` off, small and common
+/// words left out), and an asked word that folds to one of those ("likes"
+/// as "like", "cans" as "can", "chó" as "cho") is left out too. Then:
+/// - the same word, or for a shorter word of four letters or more
+///   [`same_root`]'s prefix or four-letter rule ("garden" for "gardening",
+///   "study" for "studied");
+/// - for a shorter word of three letters, only -s or -ing, or -ing or -ed
+///   after its last letter doubled ("run" for "running"), never -er or a
+///   bare prefix ("kid" is not "kidney", "met" not "meter", "hat" not
+///   "hated");
+/// - a small word only when it is one of [`ROOT_VERBS`] and the word asked
+///   is its -ing or -ed form ("get" for "getting", the 8 Dec eamon line),
+///   so "the" is not "theatre", "yes" not "yesterday", "let" not "letter",
+///   "off" not "offer", "but" not "butter".
 fn shares_a_root(sides: &[&str; 2], wanted: &[String]) -> bool {
     let (accented, bare) = hit_stop_words();
-    let small =
-        |word: &str| word.chars().count() < 4 || accented.contains(word) || bare.contains(word);
-    let ending = |rest: &str| ["s", "es", "ed", "ing", "er"].contains(&rest);
-    let ends = |root: &str, word: &str| {
+    let wanted: Vec<&str> = wanted
+        .iter()
+        .map(String::as_str)
+        .filter(|asked| !accented.contains(*asked) && !bare.contains(*asked))
+        .collect();
+    let three = |root: &str, word: &str| {
         word.strip_prefix(root).is_some_and(|rest| {
-            ending(rest)
+            ["s", "ing"].contains(&rest)
                 || root
                     .chars()
                     .last()
                     .and_then(|last| rest.strip_prefix(last))
-                    .is_some_and(ending)
+                    .is_some_and(|rest| ["ing", "ed"].contains(&rest))
+        })
+    };
+    let verb_form = |verb: &str, asked: &str| {
+        let ending = |rest: &str| ["ing", "ed"].contains(&rest);
+        let last = verb.chars().last();
+        // "make" as "mak" for "making"; "see" stays whole ("seed" is not one).
+        let stem = verb.strip_suffix('e').filter(|stem| !stem.ends_with('e'));
+        [verb, stem.unwrap_or(verb)].iter().any(|root| {
+            asked.strip_prefix(*root).is_some_and(|rest| {
+                ending(rest)
+                    || last
+                        .and_then(|last| rest.strip_prefix(last))
+                        .is_some_and(ending)
+            })
         })
     };
     sides.iter().any(|side| {
-        side.to_lowercase()
+        let words = hit_words(side);
+        let text = search_text(side);
+        let verbs: Vec<&str> = text
             .split(|c: char| !c.is_alphanumeric())
-            .filter(|word| word.chars().count() >= 3)
-            .any(|word| {
-                wanted.iter().any(|asked| {
-                    let (short, long) = if asked.chars().count() <= word.chars().count() {
-                        (asked.as_str(), word)
+            .filter(|word| ROOT_VERBS.contains(word))
+            .collect();
+        wanted.iter().any(|&asked| {
+            words.iter().any(|word| {
+                let (short, long) = if asked.chars().count() <= word.chars().count() {
+                    (asked, word.as_str())
+                } else {
+                    (word.as_str(), asked)
+                };
+                short == long
+                    || if short.chars().count() >= 4 {
+                        same_root(short, long)
                     } else {
-                        (word, asked.as_str())
-                    };
-                    asked == word
-                        || if small(short) {
-                            ends(short, long)
-                        } else {
-                            !small(long) && same_root(short, long)
-                        }
-                })
-            })
+                        three(short, long)
+                    }
+            }) || verbs.iter().any(|&verb| verb_form(verb, asked))
+        })
     })
 }
+
+/// Small words that count in [`shares_a_root`] as the root of a word
+/// asked, by its -ing or -ed form only ("get" for "getting"): verbs, so
+/// their forms are theirs ("not" is no root of "noted").
+const ROOT_VERBS: &[&str] = &[
+    "get", "give", "go", "make", "say", "see", "tell", "know", "think", "want", "need", "like",
+];
 
 /// The day a told line was said, as [`when_said`] names it without how
 /// long ago: "Tuesday 13 October", with its year when not this one.
@@ -34518,7 +34550,28 @@ mod tests {
             &["what a day, the kids were wild", "Okay."],
             &hit_words("what did I say about the theatre?")
         ));
+        // RL's second P2 on #9921: an asked word that folds to a small one,
+        // and a small or short word's -er, -es or -ed, are no root either.
+        for (ask, line) in [
+            ("who likes jazz?", "I'd like a coffee"),
+            ("what were the cans for?", "Can you turn the light on?"),
+            ("con chó tên gì?", "cho tôi cái này với"),
+            ("what did the letter say?", "Let me see what the day brings"),
+            ("what was the job offer?", "Turn it off"),
+            ("what did she say about the butter?", "Okay, but what a day"),
+            ("how is the kid?", "my kidney is sore"),
+            ("what did the meter read?", "we met at noon"),
+        ] {
+            assert!(
+                !shares_a_root(&[line, "Okay."], &hit_words(ask)),
+                "{ask} / {line}"
+            );
+        }
         // ...while a real root still is, and a small word's own ending.
+        assert!(shares_a_root(
+            &["I was running late.", "Okay."],
+            &hit_words("how did the run go?")
+        ));
         assert!(shares_a_root(
             &["I spent the morning gardening.", "Lovely."],
             &hit_words("how is my garden?")
