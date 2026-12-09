@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -129,7 +130,15 @@ def strict_json(raw):
             raise ValueError("duplicate JSON key in source evidence")
         return obj
 
-    return json.loads(raw, object_pairs_hook=unique)
+    def finite(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("nonfinite number in source evidence")
+        return value
+
+    return json.loads(
+        raw, object_pairs_hook=unique, parse_constant=finite, parse_float=finite
+    )
 
 
 def number(value):
