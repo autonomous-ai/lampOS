@@ -2689,8 +2689,8 @@ fn may_hear(allowed: bool, slide: Option<crate::privacy::PrivacyState>) -> bool 
 }
 
 /// Whether a hand's hold falls in the lamp's quiet hours now
-/// (`lamp_local_time::quiet_hours`, 22:00 to 07:00 local, the one definition
-/// skills keep too), where it plays the breath, not the sleep line (#6028).
+/// (`lamp_local_time::quiet_hours`, the owner's quiet hours from the app, off
+/// by default, the one definition skills keep too), where it plays the breath, not the sleep line (#6028).
 /// A local time it cannot read is not quiet: the line is said.
 fn sleep_line_quiet_hours() -> bool {
     #[cfg(test)]
