@@ -1925,8 +1925,8 @@ drop-in.
 With `--look-at-name on` the body reads `name/heard` on the bus
 ([name.md](name.md)): the lamp's name, heard, subscribed to as `body`
 whether or not `LAMP_BUS` is on; a bus it cannot use is said once in its
-log and no call is taken. Off unless given, and without
-it a call changes nothing the body writes (test
+log and no call is taken. On unless given `off` (the product passes
+`--look-at-name on`); off, a call changes nothing the body writes (test
 `without_the_switch_a_called_lamp_writes_exactly_as_one_never_called`).
 
 - A hearing whose name began more than 1.5 s before it arrived is not a call.

@@ -112,3 +112,6 @@ The seven that differ in the second row:
 - `py07`: the program exits 1 on the virtual side.
 - `p4-hello-nod`, `p4-plan-evening`, `p4-focus-buddy`: the real lamp's `light/request` is not sent
   (the image has no `lamp-expression`).
+
+Since then `lamp-actions` and `lamp-expression` are on `lamp-voice` and both run in the container
+([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.

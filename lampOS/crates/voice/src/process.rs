@@ -3656,6 +3656,7 @@ fn second_route_worker_environment(
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::STEADY_FIRST_ENVIRONMENT,
         crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
+        crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
         crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
@@ -4181,6 +4182,7 @@ mod tests {
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::STEADY_FIRST_ENVIRONMENT,
             crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
+            crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
@@ -5708,6 +5710,7 @@ mod tests {
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::STEADY_FIRST_ENVIRONMENT
                     || name == crate::second_provider::MEMORY_FIRST_ENVIRONMENT
+                    || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
@@ -6163,6 +6166,7 @@ mod tests {
                     "LAMP_SAME_VOICE_CALLER_ONLY=on",
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
+                    "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
                     "LAMP_SECOND_CHAT_WARM=on",
