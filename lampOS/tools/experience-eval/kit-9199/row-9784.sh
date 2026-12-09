@@ -147,6 +147,7 @@ guard() { log "GUARD $1: $2 -> $3"; [[ $3 == pass || $3 == NOTE ]] || FAILS=$((F
 CM="-o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-ee9784-%C -o ControlPersist=10m"
 q() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CM "$LAMP_SSH_TARGET" "$@"; }
 state() { q 'bash -s' <"$HERE/lamp/state.sh" 2>&1; }
+spk() { state | grep '^speaker ' | tr '\n' ' '; }
 hour() { echo $((10#${DRY_HOUR:-$(date +%H)})); }
 post() { echo "$(date '+%Y-%m-%d %H:%M') seventh $NAME $1 $LAMP: $2" >>"$POSTS"; log "POST $1: $2"; }
 
@@ -326,7 +327,8 @@ finish() { local pb= x
   grep -q '^TEST-MADE-LEFT 0' <<<"$x" || pb="$pb; test-made reminders left: $(grep TEST-MADE-LEFT <<<"$x" || echo unread)"
   state >"$OUT/state-after.txt"
   [[ $(tail -n 1 "$OUT/state-after.txt") == STATE-READ ]] || pb="$pb; state after unread"
-  diff "$OUT/state-before.txt" "$OUT/state-after.txt" >"$OUT/state-diff.txt" || pb="$pb; not as found: $(grep '^[<>]' "$OUT/state-diff.txt" | head -n 4 | tr '\n' ' ')"
+  if [[ -e $OUT/speaker-moved ]]; then sp='^speaker '; log "put-back: speaker left as moved in $(cat "$OUT/speaker-moved")"; else sp='^$'; fi
+  diff <(grep -v "$sp" "$OUT/state-before.txt") <(grep -v "$sp" "$OUT/state-after.txt") >"$OUT/state-diff.txt" || pb="$pb; not as found: $(grep '^[<>]' "$OUT/state-diff.txt" | head -n 4 | tr '\n' ' ')"
   [[ -e $OUT/lock-lost ]] && RES="STOPPED: the lock was lost mid-run ($(cat "$OUT/lock-lost")); ${RES:-}"
   if [[ -n $pb ]]; then RES="STOPPED: put-back not OK, look at the lamp before any other row, lock KEPT:${pb#;}; ${RES:-no verdict}"
     # lamp-lock-keep.sh's convention (Sixth 17:53): a reason in $LAMP_LOCK_KEEP when run under its run mode; the lease
@@ -355,11 +357,15 @@ if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.
     [[ -e $OUT/lock-lost ]] && { RES="VOID: stopped before block $a$p ($(cat "$OUT/lock-lost"))"; exit 1; }
     ab_arm "$a" || exit 1
     sw="as installed"; [[ $a == B ]] && sw=$B_SW
-    log "block $a$p: run.py --label ab-$a$p"
+    vb=$(spk); log "block $a$p: run.py --label ab-$a$p"
     EVAL_RESULTS=$OUT/blocks nice -n 5 python3 -B -I "$RUNPY" --label "ab-$a$p" --switches "$sw" --no-day-zone ${SCENES:+--scenes "$SCENES"} >>"$OUT/run.txt" 2>&1 &
     PY=$!; echo "$PY" >"$OUT/py.pid"; wait "$PY"; RC=$?
     while [[ -n $STOPREQ ]] && kill -0 "$PY" 2>/dev/null; do wait "$PY"; done
-    [[ $RC == 0 ]] || { RES="$(rc_res $RC) in block $a$p"; exit 1; }; done; done
+    [[ $RC == 0 ]] || { RES="$(rc_res $RC) in block $a$p"; exit 1; }
+    # V2 9 Dec: the bedtime cap (skills/bedtime-morning, raw 35 from 21:00 to 06:00) moves the speaker with no log line;
+    # a block it moved is not comparable, so the pair is VOID and the put-back leaves the speaker as the cap set it
+    va=$(spk); [[ $va == "$vb" ]] || { echo "block $a$p: $vb-> $va" >"$OUT/speaker-moved"
+      RES="VOID: the speaker moved in block $a$p ($vb-> $va): the bedtime cap or a person, this pair does not count"; exit 1; }; done; done
   python3 -B -I "$HERE/ab_report.py" "$OUT/blocks" >"$OUT/ab-report.txt" 2>&1; RC=$?
   RES="$([[ $RC == 0 ]] && echo DONE || echo VOID): AB scored, $PAIRS pairs, rc $RC ($OUT/ab-report.txt: $(grep '^compare' "$OUT/ab-report.txt" | cut -c1-200))"
   log "ab_report rc $RC"; exit 0

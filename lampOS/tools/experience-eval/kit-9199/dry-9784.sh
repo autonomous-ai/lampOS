@@ -148,6 +148,10 @@ check ab-putback-miss-stopped-lock-kept 'has "RESULT: STOPPED: put-back not OK, 
 world abss lamp-0001; abart abss; touch "$W/no-schedule-speak"; kab lamp-0001
 # B = #9820 alone (8 Dec 23:27): no reminder policy, so the schedule-speak guard is not asked and a lamp without it runs.
 check ab-no-schedule-speak-not-asked '! has "GUARD ab-schedule-speak"' 'has "RESULT: DONE: AB scored"'
+world abspk lamp-0001; abart abspk; kab lamp-0001 DRY_SPK_MOVE=ab-B1; O=$(outd)
+check ab-speaker-moved-void-putback-ok 'has "RESULT: VOID: the speaker moved in block B1 (speaker card0 \[80%\] \[on\] speaker card2  -> speaker card0 \[35%\]"' \
+  'has "put-back OK (AB drop-ins"' 'grep -q "put-back: speaker left as moved in block B1" "$O/log.txt"' '[[ ! -s $O/state-diff.txt ]]' \
+  '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 2 ]]'
 
 world abfinn lamp-b028; abart abfinn; DRY_HOUR=23 kab lamp-b028; O=$(outd)
 check ab-finn-night-remote-speaker 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "GUARD night: hour 23 .* -> pass"' 'has "GUARD mac-volume: finn.s Mac (macbookpro@finn-dry) at 45"' \

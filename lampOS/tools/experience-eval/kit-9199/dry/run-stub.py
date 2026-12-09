@@ -89,5 +89,12 @@ with open(base + ".journal", "w") as f:
         for k, at in enumerate((0.0, 2.5) if arm == "B" else (0.0,)):
             f.write(kept("lamp-voice", t + 121 + at, f"lamp-voice second: request 9 piece {k} handed to the speaker: "
                                                     f"900 ms of audio"))
+# DRY_SPK_MOVE=<label>: the bedtime cap lands inside that block (the speaker on card0 goes to 35%).
+if os.environ.get("DRY_SPK_MOVE") == args.label:
+    st = os.path.join(os.environ["DRY_WORLD_DIR"], "state.txt")
+    with open(st) as f:
+        state = f.read()
+    with open(st, "w") as f:
+        f.write(state.replace("speaker card0 [80%] [on]", "speaker card0 [35%] [on]"))
 print(f"scenes {args.scenes}")
 print(f"written {base}.json")
