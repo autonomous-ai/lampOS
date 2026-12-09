@@ -6267,7 +6267,7 @@ pub fn serve(
                 .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars, more))
             {
                 Some(Ok(rule)) => {
-                    let late = crate::second_provider::name_rule::on(
+                    let late = crate::second_provider::name_rule::LateRule::from(
                         std::env::var(LATE_ENVIRONMENT).ok().as_deref(),
                     );
                     rule.ruling_late(late);
@@ -6295,10 +6295,14 @@ pub fn serve(
                             }
                         );
                     }
-                    if late {
-                        eprintln!(
+                    match late {
+                        crate::second_provider::name_rule::LateRule::On => eprintln!(
                             "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled too, as a line of its own begun there: its own window's score and its own segment's second read, never the line's own words; a call there opens the line, and each is said as path=late. No word is kept ({LATE_ENVIRONMENT})"
-                        );
+                        ),
+                        crate::second_provider::name_rule::LateRule::Shadow => eprintln!(
+                            "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled with what is in hand when its line is ruled and only said, as path=late shadow: the line waits for nothing more and its ruling stands; a read still out is said as segment=late. No word is kept ({LATE_ENVIRONMENT}=shadow)"
+                        ),
+                        crate::second_provider::name_rule::LateRule::Off => {}
                     }
                     if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
                         let taken = heeding
