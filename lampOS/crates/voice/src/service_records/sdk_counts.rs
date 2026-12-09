@@ -47,6 +47,9 @@ const NAME_BYTES: usize = 64;
 /// The most computers' counts read from one answer: lamp-control keeps 128
 /// paired computers (`CLIENTS_MAX`).
 const COMPUTERS_MOST: usize = 128;
+/// Places of the linked outbox left to others: a burst of task or reminder
+/// news must not push out a notes row (or the other way round).
+const PLACES_LEFT: usize = 4;
 /// The most bytes of lamp-control's answer that are read.
 const ANSWER_MOST: u64 = 64 * 1024;
 
@@ -63,10 +66,11 @@ mod kept {
 
     /// When the voice started, and the latest forget that counts.
     pub static SINCE: LazyLock<Mutex<u64>> = LazyLock::new(|| Mutex::new(super::super::unix_ms()));
-    /// The count last put for each row key.
-    pub static PUT: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Mutex::default);
+    /// The count last put for each row key, and the turn it was put on (1, 2, ...),
+    /// so the computer put longest ago goes first when there is not room for all.
+    pub static PUT: LazyLock<Mutex<HashMap<String, (u64, u64)>>> = LazyLock::new(Mutex::default);
 
-    pub fn with<R>(f: impl FnOnce(&mut u64, &mut HashMap<String, u64>) -> R) -> R {
+    pub fn with<R>(f: impl FnOnce(&mut u64, &mut HashMap<String, (u64, u64)>) -> R) -> R {
         let mut since = SINCE.lock().unwrap_or_else(|p| p.into_inner());
         let mut put = PUT.lock().unwrap_or_else(|p| p.into_inner());
         f(&mut since, &mut put)
@@ -82,14 +86,14 @@ mod kept {
     thread_local! {
         pub static ON: Cell<bool> = const { Cell::new(false) };
         static SINCE: Cell<u64> = const { Cell::new(0) };
-        static PUT: RefCell<HashMap<String, u64>> = RefCell::default();
+        static PUT: RefCell<HashMap<String, (u64, u64)>> = RefCell::default();
     }
 
     pub fn on() -> bool {
         ON.with(Cell::get)
     }
 
-    pub fn with<R>(f: impl FnOnce(&mut u64, &mut HashMap<String, u64>) -> R) -> R {
+    pub fn with<R>(f: impl FnOnce(&mut u64, &mut HashMap<String, (u64, u64)>) -> R) -> R {
         SINCE.with(|since| {
             PUT.with(|put| {
                 let mut at = since.get();
@@ -151,7 +155,7 @@ fn due(
     let Some(computers) = answer["computers"].as_array() else {
         return Vec::new();
     };
-    computers
+    let mut due: Vec<(u64, Linked, u64)> = computers
         .iter()
         .take(COMPUTERS_MOST)
         .filter_map(|computer| {
@@ -160,10 +164,11 @@ fn due(
             let last = computer["last_unix_ms"].as_u64()?;
             let name = name_of(computer["name"].as_str().unwrap_or(""), client);
             let key = format!("s-{client}-{day}");
-            let before = kept::with(|_, put| put.get(&key).copied().unwrap_or(0));
+            let (before, turn) = kept::with(|_, put| put.get(&key).copied().unwrap_or((0, 0)));
             (changes > before).then_some(())?;
             let times = if changes == 1 { "time" } else { "times" };
             Some((
+                turn,
                 Linked {
                     person: owner.to_owned(),
                     key,
@@ -183,7 +188,14 @@ fn due(
                 changes,
             ))
         })
+        .collect();
+    // Never put today first, then the one put longest ago, so with more computers
+    // changing than there is room for, each gets its row within a few asks.
+    // `sort_by_key` is stable: the same turn keeps lamp-control's order.
+    due.sort_by_key(|(turn, ..)| *turn);
+    due.into_iter()
         .take(room)
+        .map(|(_, row, changes)| (row, changes))
         .collect()
 }
 
@@ -195,14 +207,16 @@ fn due(
 pub fn put_rows(answer: &Value, owner: Option<&str>, day: &str, day_said: &str) -> Vec<Linked> {
     use super::linked::Put;
     let mut queued = Vec::new();
-    for (row, changes) in due(answer, owner, day, day_said, super::linked::room()) {
+    let room = super::linked::room().saturating_sub(PLACES_LEFT);
+    for (row, changes) in due(answer, owner, day, day_said, room) {
         let key = row.key.clone();
         if matches!(
             super::linked::put(row.clone()),
             Put::Waiting | Put::DroppedOldest
         ) {
             kept::with(|_, put| {
-                put.insert(key, changes);
+                let turn = put.values().map(|(_, turn)| *turn).max().unwrap_or(0) + 1;
+                put.insert(key, (changes, turn));
             });
             queued.push(row);
         }
@@ -368,14 +382,18 @@ mod tests {
         assert_eq!(next_day[0].key, "s-c_0123456789abcdef-20261118");
     }
 
-    fn many(n: usize) -> Value {
+    fn many_changed(n: usize, changes: u64) -> Value {
         let computers: Vec<Value> = (0..n)
             .map(|i| {
                 json!({"client": format!("c_{i:016x}"), "name": format!("Laptop {i}"),
-                       "changes": 1, "last_unix_ms": 1_000})
+                       "changes": changes, "last_unix_ms": 1_000})
             })
             .collect();
         json!({ "computers": computers })
+    }
+
+    fn many(n: usize) -> Value {
+        many_changed(n, 1)
     }
 
     fn switch_on() {
@@ -395,7 +413,7 @@ mod tests {
     }
 
     /// The outbox holds 16 and drops its oldest when full: 40 computers are
-    /// put 16 at a time as the writer frees room, the rest on later asks, and
+    /// put 12 at a time (4 places stay free) as the writer frees room, the rest on later asks, and
     /// each gets its row with nothing dropped and no count remembered for a
     /// row that was not queued.
     #[test]
@@ -406,7 +424,7 @@ mod tests {
         let dropped = linked::dropped();
         let mut keys = std::collections::HashSet::new();
         let first = put_rows(&answer, Some(OWNER), "20261120", "2026-11-20");
-        assert_eq!(first.len(), linked::LINKED_MOST);
+        assert_eq!(first.len(), linked::LINKED_MOST - PLACES_LEFT);
         assert!(put_rows(&answer, Some(OWNER), "20261120", "2026-11-20").is_empty());
         keys.extend(first.into_iter().map(|row| row.key));
         for _ in 0..3 {
@@ -419,6 +437,31 @@ mod tests {
         }
         assert_eq!(keys.len(), 40);
         assert_eq!(linked::dropped(), dropped);
+    }
+
+    /// With more computers changing their notes before every ask than the
+    /// outbox has room for, they take turns: the ones not put yet go first,
+    /// then the one put longest ago, so none waits more than a few asks.
+    #[test]
+    fn computers_changing_every_ask_take_turns_none_starves() {
+        use super::super::{Saved, linked};
+        switch_on();
+        let mut first_ask = vec![None; 20];
+        for ask in 1..=4u64 {
+            let answer = many_changed(20, ask); // every count raised before every ask
+            for row in put_rows(&answer, Some(OWNER), "20261120", "2026-11-20") {
+                let index = usize::from_str_radix(&row.key[4..20], 16).expect("hex id");
+                first_ask[index].get_or_insert(ask);
+            }
+            while matches!(
+                linked::save_next(|_| Some(json!({"ok": true}))),
+                Saved::Done
+            ) {}
+        }
+        assert!(
+            first_ask.iter().all(|ask| matches!(ask, Some(1 | 2))),
+            "{first_ask:?}"
+        );
     }
 
     /// The most lamp-control can answer with (128 computers, the longest names,
