@@ -4864,10 +4864,11 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
 /// not again, said as the lamp's own line, the offline ring's words
 /// ([`crate::ring_clips::words`]: "You have a reminder." in the owner's
 /// language, and its text), streamed from the voice with no chat asked.
-/// The chat's phrasing took about 2 s before its first sound, and in room
-/// talk, with gaps of about 4 s, the next person's line began over the
-/// reminder (22 of 23 unasked lines over a person in 20 scene-hours, 8-9
-/// Dec). Kept in the thread as the lamp's words, as any fixed line, so a
+/// Phrased by a chat, it came too late for a gap in room talk (gaps p50
+/// 4.1 s, n=3888): the next person's line began 0.0-1.3 s after its audio
+/// began (n=22), and it was 22 of the 23 unasked lines over a person in
+/// 20.53 scene-hours on one lamp, 8-9 Dec (#9784,
+/// ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Kept in the thread as the lamp's words, as any fixed line, so a
 /// question about what it just said is answered from them.
 async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     eprintln!(
