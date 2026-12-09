@@ -5653,7 +5653,7 @@ Kiểm thử: `made_skill::tests::a_written_skill_*`,
 của lamp-skills, và `make_skill::tests::a_written_skill_is_handed_to_the_voice_as_written`
 cùng `written_fields_are_held_as_lamp_voice_holds_them` của `lamp-cloud`.
 
-## Bắt đầu khi được nói với đèn (`LAMP_MADE_SKILL_SAID=on`, tắt)
+## Bắt đầu khi được nói với đèn (`LAMP_MADE_SKILL_SAID=on`, bật trong sản phẩm)
 
 Tắt nếu không đặt `LAMP_MADE_SKILL_SAID=on`; bật trong sản phẩm, trong
 lamp-voice và trình quản lý của lamp-skills (#6526, thiết kế của người xây
@@ -5798,7 +5798,7 @@ Kiểm thử: `made_skill::tests::with_its_switch_off_a_said_start_is_refused_as
 và `made::a_said_start_passes_the_real_checker_and_loads_as_a_function_with_its_when_line`
 của lamp-skills.
 
-## Bắt đầu bằng chính lời của người dùng (`LAMP_MADE_SKILL_ASKS=on`, tắt)
+## Bắt đầu bằng chính lời của người dùng (`LAMP_MADE_SKILL_ASKS=on`, bật trong sản phẩm)
 
 Tắt nếu không đặt `LAMP_MADE_SKILL_ASKS=on`, bật trong sản phẩm, ở lamp-voice,
 lamp-skills, helper quản lý của nó, lamp-cloud, lamp-control và lamp-tasks (#7233; lamp-tasks cho bước kiểm tra pack của agent, #7245;
@@ -6174,7 +6174,7 @@ ngôn ngữ khác bước kiểm tra được bỏ qua và ghi nhật ký. `lamp
 đúng `on` cho worker `provider` và `second`. Khi tắt, mọi lần tạo giống hệt
 từng byte như trước.
 
-## Không hỏi gì (`LAMP_MAKE_NO_ASKS=on`, tắt)
+## Không hỏi gì (`LAMP_MAKE_NO_ASKS=on`, bật trong sản phẩm)
 
 Tắt nếu không đặt `LAMP_MAKE_NO_ASKS=on`; bật trong `lamp-voice` của sản
 phẩm từ lần bật #7783 (phán quyết của người xây dựng đầu tiên trên #7819,
@@ -6383,7 +6383,7 @@ và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_as
 `lamp-voice` truyền đúng `on` cho worker `provider` và `second`. Khi tắt,
 mọi lần tạo và xóa giống hệt từng byte như trước.
 
-#### Việc một kỹ năng trên đèn đã làm thì nó được bật lên (`LAMP_MAKE_CORE_OFFER=on`, tắt)
+#### Việc một kỹ năng trên đèn đã làm thì nó được bật lên (`LAMP_MAKE_CORE_OFFER=on`, bật trong sản phẩm)
 
 Tắt nếu không đặt `LAMP_MAKE_CORE_OFFER=on`; bật trong `lamp-voice` của
 sản phẩm (lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814; #7747: trên lamp-9adf ba lời nhắc uống nước tạo bằng giọng nói nằm cạnh
@@ -6835,7 +6835,7 @@ Kiểm thử (`crates/skills/tests/it/group_day.rs`): `a_groups_day_caps_its_run
 
 Bảng đầy đủ các khóa `do.say` ở [skills.md](../skills.md).
 
-## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`LAMP_SKILL_SAY_WAITS=on`, #8773, tắt)
+## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`LAMP_SKILL_SAY_WAITS=on`, #8773, bật trong sản phẩm)
 
 Theo quyết định của chủ sản phẩm trên #9053 (30/11/2026: "want 1min after I
 finish only"). Khi bật công tắc, một câu nói dưới độ ưu tiên 8 mà không ai hỏi
