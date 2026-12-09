@@ -814,7 +814,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut controls: Option<Child> = if lamp_sim::controls::wanted(args) || real_voice.is_some() {
         let launch =
             lamp_sim::controls::launch(&bin, &bus_root, &boot_id).map_err(std::io::Error::other)?;
-        let mut command = watched(launch.program);
+        let mut command = watched_group(launch.program);
         command.args(&launch.args);
         for (name, value) in &launch.env {
             command.env(name, value);
@@ -824,7 +824,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         None
     };
     children.push(
-        watched(bin.join("lamp-control"))
+        watched_group(bin.join("lamp-control"))
             .env("LAMP_CONTROL", "on")
             // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
             // switches, the file the body was given, and the body's unit with this user's file (`LAMP_BODY_REACH_MAP_VIRTUAL`,
@@ -1214,6 +1214,15 @@ fn watched(program: PathBuf) -> Command {
     command
 }
 
+/// `watched`, in a process group of its own, as the lamp's end-of-run cleanup expects: it sends TERM to the group named by
+/// the child's pid, and a shell that leads no group of its own is not found by that, so it would stay until lamp-sim was
+/// gone, while lamp-sim waits for it.
+fn watched_group(program: PathBuf) -> Command {
+    let mut command = watched(program);
+    command.process_group(0);
+    command
+}
+
 /// A pairing code, from the running lamp-control's admin socket.
 fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let bin = option(args, "--bin-dir")
@@ -1245,6 +1254,37 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// The end-of-run cleanup ends a watched part by TERM to the group of the child's pid: a part that leads its own group
+    /// is gone within seconds, where one that does not stayed (and held lamp-sim's `wait`, and so a CI job, open).
+    #[test]
+    fn a_watched_part_ends_when_its_own_group_is_ended() {
+        let mut child = watched_group(PathBuf::from("/bin/sleep"))
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let group = rustix::process::Pid::from_raw(child.id() as i32).unwrap();
+        assert_eq!(rustix::process::getpgid(Some(group)).unwrap(), group);
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        let ended = loop {
+            if child.try_wait().unwrap().is_some() {
+                break true;
+            }
+            if std::time::Instant::now() > until {
+                break false;
+            }
+            thread::sleep(Duration::from_millis(50));
+        };
+        if !ended {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+            let _ = child.wait();
+        }
+        assert!(
+            ended,
+            "a watched part did not end within 5 s of its group's TERM"
+        );
+    }
+
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
