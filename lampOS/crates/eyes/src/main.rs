@@ -1363,9 +1363,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // once and the switch is dropped (`speaking_heard_lost`): the eyes start
     // and read speaking as without it. --mouth-on-heard needs it, as before.
     let mut speaking_heard_lost = false;
-    let mut heard_lines = if arguments.mouth_on_heard {
+    // With LAMP_EYES_SPEECH_OWN in force the eyes' own spans are the line
+    // (`own_speech::feed_heard`), for --mouth-on-heard too: voice/heard is
+    // not read.
+    let mut heard_lines = if own_speech.is_some() {
+        None
+    } else if arguments.mouth_on_heard {
         Some(subscribe_heard()?)
-    } else if speaking_heard && own_speech.is_none() {
+    } else if speaking_heard {
         match subscribe_heard() {
             Ok(lines) => Some(lines),
             Err(error) => {
@@ -3334,6 +3339,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 heard.clear();
                             }
                         }
+                        // With LAMP_EYES_SPEECH_OWN, the eyes' own spans at the
+                        // look's frame are the line; off, nothing changes.
+                        lamp_eyes::own_speech::feed_heard(
+                            own_speech.as_ref(),
+                            &mut heard,
+                            if frame_us > 0 { frame_us } else { now_us },
+                            now_us,
+                        );
                         let mut opens = vec![None; faces.len()];
                         let mouth_wanted = !arguments.mouth_on_heard || heard.hears(now_us);
                         // The largest face, and with LAMP_EYES_SPEAKING_ALL_FACES=on
@@ -3467,15 +3480,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         if let Some(bus) = bus_out.as_mut() {
                             let now = lamp_ipc::monotonic_us();
                             bus.set_mesh_scale(mesh_scale);
-                            // With LAMP_EYES_SPEECH_OWN, whether the eyes' own
-                            // spans cover the look's frame; off, voice/heard's line.
-                            let look_us = if frame_us > 0 { frame_us } else { now_us };
-                            bus.set_line_heard(lamp_eyes::own_speech::line_heard(
-                                own_speech.as_ref(),
-                                &heard,
-                                look_us,
-                                now_us,
-                            ));
+                            bus.set_line_heard(heard.speech(now_us));
                             if let Some((moved, age_ms)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                             }

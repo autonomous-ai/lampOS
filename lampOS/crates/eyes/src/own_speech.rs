@@ -18,24 +18,31 @@
 //!   start put back to the first of them less [`PRE_US`]; a pause in which
 //!   no window is at or over [`OFF_BAR`] for less than [`HANGOVER_US`] is
 //!   inside it, as the attention truth's own words merged under 0.5 s are;
-//!   it ends [`TAIL_US`] after its last window at or over [`OFF_BAR`], so it
-//!   holds on only that long after the talk. The bars and times were tuned
-//!   offline on AMI (lamp-vision-evals `data/attention-own-vad-20261209/`):
-//!   on the tuning meetings' own headsets played as the monitor's alone
-//!   steps are, 95.2% of talk seconds caught and 2.0% of silent seconds read
-//!   speech, per second as the attention scorer counts.
+//!   it ends [`TAIL_BACK_US`] before the end of its last window at or over
+//!   [`OFF_BAR`], since Silero's probability falls some 100 ms after the
+//!   talk does. The bars and times were tuned offline on AMI (lamp-vision-evals
+//!   `data/attention-own-vad-20261209/`, `edges.txt`): on the tuning
+//!   meetings' own headsets cut into 72 s steps as the monitor's alone steps
+//!   are, the point nearest 95% of talk seconds caught and 2% of silent
+//!   seconds read speech, per second as the attention scorer counts: 93.9%
+//!   and 2.2% (3.1% through a simulated room).
 //! - **From:** `mic2/audio` on the bus, the voice's echo-cancelled 16 kHz
 //!   blocks (`LAMP_BUS_AUDIO`, on in the product): what lamp-name hears.
 //!   Each block is timed by its sequence from the smallest publish delay of
 //!   the last 5 s, as `lamp-eyes-mfcc-standin` times them. A block lost, a
-//!   voice that restarted, or no sound for [`GAP_US`] (a mute, sleep, the
-//!   voice gone) ends an open span at once and starts the model afresh.
+//!   voice that restarted, a hole its count does not show ([`HOLE_US`]), or
+//!   no sound for [`GAP_US`] (a mute, sleep, the voice gone) ends an open
+//!   span at once and starts the model and the timing afresh. Nothing is
+//!   read while no look has been made for [`LOOKS_GONE_US`] (the camera
+//!   closed) or while the lamp itself speaks (`voice/state`) and
+//!   [`OWN_VOICE_TAIL_US`] after.
 //! - **Used:** at each look, whether a span covers the look's frame
-//!   ([`Spans::speech_at`]) is the line gate's answer in place of
-//!   `voice/heard` ([`line_heard`]). A span still open covers its start to
-//!   [`TAIL_US`] past its last speech window: a look in a pause the talk has
-//!   not come back from yet reads no speech, and the same look asked once
-//!   the talk is back reads it, as the span finally covers it.
+//!   ([`Spans::speech_at`]) is the line, in place of `voice/heard`
+//!   ([`feed_heard`] into [`crate::mesh::Heard`]). A span still open covers
+//!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
+//!   while its newest window is speech, any later time: a look asked while
+//!   the talk goes on is in it, and a look in a pause is not until the talk
+//!   comes back.
 //! - **Privacy:** the sound is in memory only, a window at a time (576
 //!   samples and the model's 256 numbers of state), and never written,
 //!   logged, sent or said on the bus. What is kept is the spans' times of
@@ -82,20 +89,34 @@ pub const CONTEXT: usize = 64;
 /// A window's length.
 pub const WINDOW_US: u64 = WINDOW as u64 * 1_000_000 / RATE as u64;
 /// A window at or over this probability is speech, toward a span's start.
-pub const ON_BAR: f32 = 0.4;
+pub const ON_BAR: f32 = 0.3;
 /// Once a span is open, a window at or over this is speech in it.
-pub const OFF_BAR: f32 = 0.15;
-/// The windows in a row at or over [`ON_BAR`] that open a span: 96 ms.
-pub const ONSET_WINDOWS: u32 = 3;
+pub const OFF_BAR: f32 = 0.05;
+/// The windows in a row at or over [`ON_BAR`] that open a span: 128 ms.
+pub const ONSET_WINDOWS: u32 = 4;
 /// How far before its first speech window a span is put to start.
-pub const PRE_US: u64 = 128_000;
+pub const PRE_US: u64 = 32_000;
 /// A pause with no window at or over [`OFF_BAR`] this long ends a span;
 /// a shorter one is inside it.
 pub const HANGOVER_US: u64 = 480_000;
-/// How long a span lasts past its last window at or over [`OFF_BAR`].
-pub const TAIL_US: u64 = 64_000;
+/// How long before the end of its last window at or over [`OFF_BAR`] a span
+/// ends: Silero's probability falls after the talk does.
+pub const TAIL_BACK_US: u64 = 96_000;
 /// No sound for this long ends an open span and starts the model afresh.
 pub const GAP_US: u64 = 200_000;
+/// Blocks whose smallest publish delay of the last [`RECENT_BLOCKS`] is this
+/// much over the timing's base came after a hole the voice's count does not
+/// show (it drops frames without counting them): the timing starts afresh.
+pub const HOLE_US: u64 = 60_000;
+/// The blocks the hole check looks back over: 0.5 s.
+pub const RECENT_BLOCKS: usize = 25;
+/// While the lamp itself speaks (`voice/state` speaking) and this long after,
+/// no span opens and an open one ends: what is left of its own voice after
+/// the echo canceller is not someone at the desk.
+pub const OWN_VOICE_TAIL_US: u64 = 300_000;
+/// With no look made for this long (the camera closed), the sound is not
+/// read at all.
+pub const LOOKS_GONE_US: u64 = 5_000_000;
 /// How long a span is kept after its end, for the looks to ask about.
 pub const KEPT_US: u64 = 10_000_000;
 /// The block publish delays kept for the timing: 5 s of 20 ms blocks.
@@ -118,19 +139,16 @@ pub fn model_path_from(value: Option<std::ffi::OsString>) -> PathBuf {
         .map_or_else(|| PathBuf::from(MODEL_FILE), PathBuf::from)
 }
 
-/// What the speaking read's line gate is given at a look: with the switch
-/// on, whether the eyes' own spans cover the look's frame (`look_us`); off
-/// (`own` is `None`), exactly what it was given before, `voice/heard`'s line
-/// at the look (`now_us`).
-pub fn line_heard(
-    own: Option<&Shared>,
-    heard: &crate::mesh::Heard,
-    look_us: u64,
-    now_us: u64,
-) -> bool {
-    match own {
-        Some(spans) => spans.speech_at(look_us),
-        None => heard.speech(now_us),
+/// At each look, before anything reads `heard`: with the switch on, the
+/// line is the eyes' own spans at the look's frame (`look_us`), so the
+/// speaking read's gate, `--mouth-on-heard` and anything else that reads
+/// [`crate::mesh::Heard`] follow them; the detector is told a look was made
+/// (it reads the sound only while looks are made). Off (`own` is `None`),
+/// nothing is touched: `heard` stays `voice/heard`'s.
+pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us: u64, now_us: u64) {
+    if let Some(spans) = own {
+        spans.looked(now_us);
+        heard.own_line(spans.speech_at(look_us), now_us);
     }
 }
 
@@ -217,7 +235,7 @@ impl Probability for Vad {
 }
 
 /// The spans' rules, one window at a time ([`ON_BAR`], [`OFF_BAR`],
-/// [`ONSET_WINDOWS`], [`PRE_US`], [`HANGOVER_US`], [`TAIL_US`]). The tuning's Python
+/// [`ONSET_WINDOWS`], [`PRE_US`], [`HANGOVER_US`], [`TAIL_BACK_US`]). The tuning's Python
 /// mirror is `smooth()` in lamp-vision-evals
 /// `data/attention-own-vad-20261209/scripts/vad_common.py`.
 #[derive(Debug, Default)]
@@ -250,17 +268,22 @@ impl Smoother {
                         .max(spans.last_end_us());
                     self.open_from_us = Some(from);
                     self.voiced_until_us = end_us;
-                    spans.open(from, end_us + TAIL_US);
+                    spans.open(from, end_us.saturating_sub(TAIL_BACK_US));
                 }
             }
             None => self.run = 0,
             Some(_) if probability >= OFF_BAR => {
                 self.voiced_until_us = end_us;
-                spans.voiced(end_us + TAIL_US);
+                spans.voiced(end_us.saturating_sub(TAIL_BACK_US));
             }
             Some(from) => {
+                spans.paused();
                 if end_us.saturating_sub(self.voiced_until_us) >= HANGOVER_US {
-                    spans.close(from, self.voiced_until_us + TAIL_US, end_us);
+                    spans.close(
+                        from,
+                        self.voiced_until_us.saturating_sub(TAIL_BACK_US),
+                        end_us,
+                    );
                     self.open_from_us = None;
                     self.run = 0;
                 }
@@ -273,7 +296,10 @@ impl Smoother {
     /// starts afresh.
     pub fn broke(&mut self, last_us: u64, spans: &mut Spans) {
         if let Some(from) = self.open_from_us.take() {
-            let end = (self.voiced_until_us + TAIL_US).min(last_us.max(from));
+            let end = self
+                .voiced_until_us
+                .saturating_sub(TAIL_BACK_US)
+                .min(last_us.max(from));
             spans.close(from, end, last_us);
         }
         self.run = 0;
@@ -285,8 +311,10 @@ impl Smoother {
 pub struct Spans {
     closed: VecDeque<(u64, u64)>,
     open_from_us: Option<u64>,
-    /// The open span's end so far: its last speech window's end and the tail.
+    /// The open span's end so far: its last speech window's end less the tail.
     open_until_us: u64,
+    /// Whether the open span's newest window was speech: the talk goes on.
+    ongoing: bool,
     /// Spans opened since start, for the journal.
     pub opened: u64,
 }
@@ -305,16 +333,27 @@ impl Spans {
     fn open(&mut self, from_us: u64, until_us: u64) {
         self.open_from_us = Some(from_us);
         self.open_until_us = until_us;
+        self.ongoing = true;
         self.opened += 1;
     }
 
     fn voiced(&mut self, until_us: u64) {
         self.open_until_us = self.open_until_us.max(until_us);
+        self.ongoing = true;
     }
 
+    fn paused(&mut self) {
+        self.ongoing = false;
+    }
+
+    /// The open span ends at `end_us`; one that would end at or before its
+    /// start is dropped.
     fn close(&mut self, from_us: u64, end_us: u64, now_us: u64) {
         self.open_from_us = None;
-        self.closed.push_back((from_us, end_us));
+        self.ongoing = false;
+        if end_us > from_us {
+            self.closed.push_back((from_us, end_us));
+        }
         while self
             .closed
             .front()
@@ -325,11 +364,13 @@ impl Spans {
     }
 
     /// Whether speech was heard at `at_us`: a kept span covers it, or the
-    /// open one does as far as it has come (its start to its last speech
-    /// window's end and the tail).
+    /// open one does: its start to its last speech window's end less the
+    /// tail, and while its newest window is speech, any later time too (the
+    /// talk goes on as the look asks; a look in a pause reads no line until
+    /// the talk comes back).
     pub fn speech_at(&self, at_us: u64) -> bool {
         self.open_from_us
-            .is_some_and(|from| from <= at_us && at_us < self.open_until_us)
+            .is_some_and(|from| from <= at_us && (at_us < self.open_until_us || self.ongoing))
             || self
                 .closed
                 .iter()
@@ -342,11 +383,24 @@ impl Spans {
     }
 }
 
-/// The spans as the detector's thread keeps them, for the looks.
+/// The spans as the detector's thread keeps them, for the looks, and when
+/// the last look was made.
 #[derive(Clone, Debug, Default)]
-pub struct Shared(Arc<Mutex<Spans>>);
+pub struct Shared(Arc<Mutex<Spans>>, Arc<std::sync::atomic::AtomicU64>);
 
 impl Shared {
+    /// A look was made at `now_us`.
+    pub fn looked(&self, now_us: u64) {
+        self.1.store(now_us, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether a look was made within [`LOOKS_GONE_US`] of `now_us` (none
+    /// yet: no).
+    pub fn looking(&self, now_us: u64) -> bool {
+        let last = self.1.load(std::sync::atomic::Ordering::Relaxed);
+        last > 0 && now_us.saturating_sub(last) < LOOKS_GONE_US
+    }
+
     /// [`Spans::speech_at`] now.
     pub fn speech_at(&self, at_us: u64) -> bool {
         self.0
@@ -372,6 +426,8 @@ pub struct Feed<P: Probability> {
     /// The first block of this run of the voice's sequence, and its time.
     first_block: Option<u64>,
     delays: VecDeque<i64>,
+    /// The last [`RECENT_BLOCKS`] delays, for a hole the count does not show.
+    recent: VecDeque<i64>,
     /// The end of the last window read.
     last_window_end_us: Option<u64>,
     /// For the journal: windows read, and the time they took.
@@ -379,6 +435,7 @@ pub struct Feed<P: Probability> {
     pub spent: Duration,
     pub breaks: u64,
     pub failed: u64,
+    pub holes: u64,
 }
 
 impl<P: Probability> Feed<P> {
@@ -391,11 +448,13 @@ impl<P: Probability> Feed<P> {
             last_sequence: None,
             first_block: None,
             delays: VecDeque::with_capacity(DELAYS_KEPT),
+            recent: VecDeque::with_capacity(RECENT_BLOCKS),
             last_window_end_us: None,
             windows: 0,
             spent: Duration::ZERO,
             breaks: 0,
             failed: 0,
+            holes: 0,
         }
     }
 
@@ -413,6 +472,7 @@ impl<P: Probability> Feed<P> {
         self.last_sequence = None;
         self.first_block = None;
         self.delays.clear();
+        self.recent.clear();
     }
 
     /// The voice began again: as a break.
@@ -437,10 +497,26 @@ impl<P: Probability> Feed<P> {
         let first = *self.first_block.get_or_insert(sequence);
         let count = sequence.saturating_sub(first);
         let nominal_end = (count + 1) * block_us;
+        let delay = at_us as i64 - nominal_end as i64;
+        if self.recent.len() == RECENT_BLOCKS {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(delay);
+        // Every block of the last 0.5 s came late by HOLE_US or more against
+        // the base: sound was dropped without a count, and what follows is
+        // not where the count puts it. Start afresh from this block.
+        if self.recent.len() == RECENT_BLOCKS
+            && let Some(base) = self.delays.iter().copied().min()
+            && self.recent.iter().copied().min().unwrap_or(0) > base + HOLE_US as i64
+        {
+            self.broke(spans);
+            self.holes += 1;
+            return self.block(pcm, sequence, at_us, false, spans);
+        }
         if self.delays.len() == DELAYS_KEPT {
             self.delays.pop_front();
         }
-        self.delays.push_back(at_us as i64 - nominal_end as i64);
+        self.delays.push_back(delay);
         let base = self.delays.iter().copied().min().unwrap_or(0);
         let start_us = (base + (count * block_us) as i64).max(0) as u64;
         if self.samples.is_empty() {
@@ -469,21 +545,67 @@ impl<P: Probability> Feed<P> {
         }
     }
 
-    /// No sound has come since `now_us - GAP_US` or longer: the sound broke.
+    /// No sound has come since `now_us - GAP_US` or longer: the sound broke,
+    /// once for any block since the last break, a window read or not.
     pub fn quiet_since(&mut self, last_block_us: u64, now_us: u64, spans: &mut Spans) {
-        if now_us.saturating_sub(last_block_us) >= GAP_US && self.last_window_end_us.is_some() {
+        if now_us.saturating_sub(last_block_us) >= GAP_US
+            && (self.first_block.is_some() || self.last_window_end_us.is_some())
+        {
             self.broke(spans);
+        }
+    }
+}
+
+/// Whether the lamp itself is speaking, or stopped less than
+/// [`OWN_VOICE_TAIL_US`] ago, by `voice/state` (fresh within
+/// `answered::VOICE_FRESH_US`), read at most every 100 ms.
+struct OwnVoice {
+    bus: Option<lamp_bus::Bus>,
+    read_at_us: u64,
+    speaking_until_us: u64,
+}
+
+impl OwnVoice {
+    fn held(&mut self, now_us: u64) -> bool {
+        if now_us.saturating_sub(self.read_at_us) >= 100_000 {
+            self.read_at_us = now_us;
+            let speaking = self
+                .bus
+                .as_ref()
+                .and_then(|bus| bus.latest(lamp_msgs::VoiceState::TOPIC).ok().flatten())
+                .filter(|message| {
+                    now_us.saturating_sub(message.header.at_us) < crate::answered::VOICE_FRESH_US
+                })
+                .and_then(|message| message.parse::<lamp_msgs::VoiceState>().ok())
+                .is_some_and(|state| state.state == lamp_msgs::Voice::Speaking);
+            self.heard(speaking, now_us);
+        }
+        now_us < self.speaking_until_us
+    }
+
+    /// `voice/state` read at `now_us`: speaking holds the sound unread until
+    /// [`OWN_VOICE_TAIL_US`] after.
+    fn heard(&mut self, speaking: bool, now_us: u64) {
+        if speaking {
+            self.speaking_until_us = now_us + OWN_VOICE_TAIL_US;
         }
     }
 }
 
 /// Starts the detector: loads the model at `model` and subscribes to
 /// [`TOPIC`] before it returns, so a missing model or bus is said at start,
-/// then reads the sound on a thread of its own.
+/// then reads the sound on a thread of its own: only while looks are made
+/// ([`Shared::looked`]) and the lamp is not speaking itself; otherwise each
+/// block is dropped unread and an open span ends.
 pub fn start(model: &Path) -> Result<Shared> {
     let vad = Vad::load(model)?;
     let bus = lamp_bus::Bus::from_environment()?;
     let mut audio = bus.subscribe_typed(TOPIC, "eyes_speech", lamp_msgs::Audio::TYPE)?;
+    let mut own_voice = OwnVoice {
+        bus: Some(bus),
+        read_at_us: 0,
+        speaking_until_us: 0,
+    };
     let shared = Shared::default();
     let spans = shared.clone();
     std::thread::Builder::new()
@@ -492,10 +614,12 @@ pub fn start(model: &Path) -> Result<Shared> {
             let mut feed = Feed::new(vad);
             let mut last_block_us = 0u64;
             let mut said = Instant::now();
-            let (mut blocks, mut refused, mut unread) = (0u64, 0u64, 0u64);
+            let (mut blocks, mut refused, mut unread, mut held) = (0u64, 0u64, 0u64, 0u64);
             loop {
+                let received = audio.recv(Duration::from_millis(50));
+                // Taken after the wait, so a block is never stamped early.
                 let now_us = lamp_ipc::monotonic_us();
-                match audio.recv(Duration::from_millis(50)) {
+                match received {
                     Ok(Some(message)) => {
                         let restarted = message.publisher_restarted;
                         let gap = message.gap > 0;
@@ -509,6 +633,12 @@ pub fn start(model: &Path) -> Result<Shared> {
                             || head.sample_format != lamp_msgs::Audio::S16LE
                         {
                             refused += 1;
+                            continue;
+                        }
+                        // The camera closed, or the lamp speaking: unread.
+                        if !spans.looking(now_us) || own_voice.held(now_us) {
+                            spans.with(|spans| feed.broke(spans));
+                            held += 1;
                             continue;
                         }
                         let pcm: Vec<i16> = bytes
@@ -544,13 +674,14 @@ pub fn start(model: &Path) -> Result<Shared> {
                         feed.spent.as_secs_f64() * 1_000.0 / feed.windows as f64
                     };
                     eprintln!(
-                        "lamp-eyes: {ENVIRONMENT}, last minute: {blocks} blocks, {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} failed, {refused} refused, {unread} reads failed since start",
-                        feed.windows, feed.breaks, feed.failed
+                        "lamp-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start",
+                        feed.windows, feed.breaks, feed.holes, feed.failed
                     );
-                    (blocks, refused) = (0, 0);
+                    (blocks, refused, held) = (0, 0, 0);
                     feed.windows = 0;
                     feed.spent = Duration::ZERO;
                     feed.breaks = 0;
+                    feed.holes = 0;
                     feed.failed = 0;
                     said = Instant::now();
                 }

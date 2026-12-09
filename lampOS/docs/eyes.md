@@ -4258,33 +4258,47 @@ with the known face's id the eyes keep beside the known file
   and SHA-256, at `/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx` or
   `LAMP_EYES_SPEECH_OWN_MODEL`) runs under tract on a thread of its own on
   `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
-  probability per 32 ms window with its state carried. A span opens after 3
-  windows in a row at 0.4 or over (96 ms), its start put back 128 ms before
-  the first; a pause with no window at 0.15 or over is inside it while it
+  probability per 32 ms window with its state carried. A span opens after 4
+  windows in a row at 0.3 or over (128 ms), its start put back 32 ms before
+  the first; a pause with no window at 0.05 or over is inside it while it
   is under 0.48 s (the attention truth merges words under 0.5 s apart); it
-  ends 64 ms after its last such window. Each block is timed by the voice's
+  ends 96 ms before the end of its last such window, since Silero's
+  probability falls after the talk does. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
   voice restart or 0.2 s with no sound (a mute, sleep) ends a span at once
-  and starts the model afresh. A look is in a line when a span covers its
-  frame's time; an open span covers only as far as it has come, so a look
-  in a pause reads no line until the talk comes back. A model or bus that
+  and starts the model afresh, as does a hole the voice's count does not
+  show (every block of the last 0.5 s 60 ms or more later than the timing
+  has them). No sound is read while no look has been made for 5 s (the
+  camera closed) or while the lamp itself speaks (`voice/state`) and
+  0.3 s after: what is left of its voice after the echo canceller opens
+  nothing. At each look the spans at its frame's time are the line
+  (`own_speech::feed_heard` into `mesh::Heard`): an open span covers its
+  start to its end so far and, while its newest window is speech, every
+  later time, so a look asked while the talk goes on is in the line and
+  one in a pause is not until the talk comes back. `--mouth-on-heard`
+  follows the same line, and voice/heard is not read. A model or bus that
   cannot be had is said once and the gate reads `voice/heard`, as without
-  the switch; `--mouth-on-heard` still follows `voice/heard`. The sound
-  is in memory only, a window at a time, never written, logged or said on
+  the switch. The sound is in memory only, a window at a time, never
+  written, logged or said on
   the bus; the journal says counts once a minute. Why: the voice's line
   detector is made for conversation turns; on the 9 Dec monitor runs its
   lines covered 73-86% of the played talk, opened late and missed short or
   quiet bursts, while the rule with the talk itself as its lines caught
   95%. Development numbers only, offline, with the PLAYED wav standing in
   for the microphone (lamp-vision-evals `data/attention-own-vad-20261209/`):
-  the spans cover 96.4% of the played talk; with the Light-ASD running-mean
-  veto at -1.75, alone talk seconds caught 93.4% and 93.0% (the voice's
-  lines: 85.1% and 72.4%), alone silent seconds read speaking 3.3% and 3.0%
-  (4.8% and 1.8%), TV 13.3% and 5.1% (12.2% and 5.1%). With office babble
-  mixed in 10 dB under the talk the gate stays open and the running-mean
-  veto lets 74-77% of alone silent seconds through. Host tests
-  (`own_speech::tests`, with the model: tract against ONNX Runtime to 1e-4);
-  not played on a lamp.
+  each look scored with the spans as they stood when it asked (lead 0),
+  with the Light-ASD running-mean veto at -1.75, alone talk seconds caught
+  88.2% and 86.0% (the voice's lines, scored afterwards: 85.1% and
+  72.4%), alone silent seconds read speaking 1.8% and 1.5% (4.8% and
+  1.8%), TV 11.7% and 2.6% (12.2% and 5.1%). On the lamp's own microphone
+  (the 13:34 run, a noisy office by day, the veto's sound the lamp's too):
+  73.0% caught (the lines: 61.3%), 3.6% of alone silent seconds read
+  speaking (0.6%), TV 6.4% (3.7%); there the spans end a median 0.44 s
+  after the talk. With office babble mixed in 10 dB under the talk the
+  gate stays open and the running-mean
+  veto lets about 90% of alone silent seconds through. Host tests
+  (`own_speech::tests`; with the model, which is not in git, tract
+  against ONNX Runtime to 1e-4); not played on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a

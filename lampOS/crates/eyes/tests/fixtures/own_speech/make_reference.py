@@ -1,5 +1,6 @@
 """The reference for own_speech's model test (#9157): Silero VAD's probabilities under ONNX Runtime, as the silero-vad
-package runs it, on a made-up signal (never a voice), and the spans the smoother makes of them.
+package runs it, window by window with its state carried, on a made-up signal (never a voice), and twenty of the
+signal's samples, so the test can check it makes the same signal.
 
     python3 make_reference.py MODEL.onnx > reference.json     # needs numpy and onnxruntime
 
