@@ -53,7 +53,15 @@ def look(node, namespace: str, seconds: float) -> dict:
         kind = JointState if name == "body/joint_states" else String
         node.create_subscription(kind, f"/{namespace}/{name}", lambda _, name=name: spoke.add(name), qos)
     spin_for(node, seconds)
+    groups: dict[str, dict[str, int]] = {}
+    for name, topic in topics.items():
+        row = groups.setdefault(topic["group"], {"topics": 0, "listed": 0, "spoke": 0, "publishable": 0})
+        row["topics"] += 1
+        row["listed"] += name in listed
+        row["spoke"] += name in spoke
+        row["publishable"] += name in publishable
     return {
+        "groups": groups,
         "topics": len(topics),
         "listed": len(listed),
         "publishable": len(publishable),
@@ -101,11 +109,54 @@ def call(node, namespace: str) -> str:
     return f"ok in {time.monotonic() - sent:.2f} s" if answer.ok else f"refused: {answer.error}"
 
 
+def call_all(node, namespace: str) -> list[tuple[str, str]]:
+    """Every service of the catalog called once with its documented example request, as a plain ROS 2 client.
+
+    These act on the lamp (a sound, a move, an app deployed or removed): only on `lm sim` or a virtual lamp.
+    Per service: whether it answered, in how many seconds, and the lamp's own words if it refused.
+    """
+    try:
+        from lamp_ros_msgs.srv import Json
+    except ImportError:
+        return [("lamp_ros_msgs", "isn't built")]
+    services = json.loads(CATALOG.read_text(encoding="utf-8"))["services"]
+    rows = []
+    for name, service in sorted(services.items()):
+        client = node.create_client(Json, f"/{namespace}/{name}")
+        if not client.wait_for_service(5.0):
+            rows.append((name, "no service"))
+            continue
+        request = (service.get("example") or {}).get("request", {})
+        sent = time.monotonic()
+        future = client.call_async(Json.Request(request=json.dumps(request)))
+        spin_for(node, 20.0, future.done)
+        if not future.done():
+            rows.append((name, "no answer in 20 s"))
+            continue
+        answer, took = future.result(), time.monotonic() - sent
+        rows.append((name, f"ok in {took:.2f} s" if answer.ok else f"refused in {took:.2f} s: {answer.error[:90]}"))
+    return rows
+
+
+def group_lines(found: dict) -> list[str]:
+    said = [f"{'group':<22}{'topics':>7}{'in ROS 2':>10}{'spoke':>7}{'to publish':>12}"]
+    total = {"topics": 0, "listed": 0, "spoke": 0, "publishable": 0}
+    for group, row in sorted(found["groups"].items()):
+        said.append(f"{group:<22}{row['topics']:>7}{row['listed']:>10}{row['spoke']:>7}{row['publishable']:>12}")
+        for key in total:
+            total[key] += row[key]
+    said.append(f"{'all':<22}{total['topics']:>7}{total['listed']:>10}{total['spoke']:>7}{total['publishable']:>12}")
+    return said
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--namespace", default="lamp")
     parser.add_argument("--seconds", type=float, default=8.0, help="how long to listen")
     parser.add_argument("--list-only", action="store_true", help="no publish and no call")
+    parser.add_argument("--groups", action="store_true", help="the table by group, as coverage.py says it")
+    parser.add_argument("--call-all", action="store_true",
+                        help="call every service once with its example (acts on the lamp: lm sim or a virtual lamp only)")
     arguments = parser.parse_args(argv)
     rclpy.init()
     node = rclpy.create_node("lamp_coverage")
@@ -114,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"topics listed in ROS 2: {found['listed']} of {found['topics']} (to publish: {found['publishable']})")
         print(f"services in ROS 2: {found['served']} of {found['services']}")
         print(f"topics that spoke in {arguments.seconds:g} s: {len(found['spoke'])}")
+        if arguments.groups:
+            print("\n".join(group_lines(found)))
         for title in ("missing_topics", "missing_services"):
             if found[title]:
                 print(f"{title}: {', '.join(found[title])}")
@@ -121,6 +174,11 @@ def main(argv: list[str] | None = None) -> int:
             took = round_trip(node, arguments.namespace)
             print(f"publish round trip: {'not heard' if took is None else f'heard in {took:.2f} s'}")
             print(f"service call apps/list: {call(node, arguments.namespace)}")
+        if arguments.call_all:
+            rows = call_all(node, arguments.namespace)
+            for name, said in rows:
+                print(f"  {name:<16} {said}")
+            print(f"services that answered: {sum(said.startswith(('ok', 'refused')) for _, said in rows)} of {len(rows)}")
         return 0 if found["listed"] == found["topics"] and found["served"] == found["services"] else 1
     finally:
         node.destroy_node()
