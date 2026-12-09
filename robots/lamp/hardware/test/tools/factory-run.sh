@@ -171,10 +171,17 @@ voice_on=no; input_pid=""
 quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl stop lamp-voice; }; }
 quiet_voice
 amp_pid=""                                  # HAT v2: the amp's holder
+V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of v2's lines
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
+  # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
+  # holders of v2's lines back, the amp's after the run's holder let line 37 go.
+  if [[ ${#V2_OWN[@]} -gt 0 && $v2_setup_done != yes ]]; then
+    for u in "${V2_OWN[@]}"; do rm -f "/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf"; done
+    systemctl daemon-reload; systemctl start "${V2_OWN[@]}" 2>/dev/null
+  fi
   # HAT v2: lamp-controls stays held off (CTL_HOLD below) and is NOT started
   # again. It reads v2's floating line 100 as v1's reset button (phantom reset
   # presses: a wipe once setup is done, #9865); it comes back with a reboot,
@@ -214,6 +221,24 @@ r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u
 # (a ReSpeaker Lite, or a USB DAC on the HAT) and lampOS has no v2 audio yet:
 # the speaker step below plays this run's prompts on the ReSpeaker Lite (the
 # one before it, factory_run_start, is silent on v2).
+# A lamp set up by hatv2-setup.sh before (a rerun): its own holders of v2's
+# lines (37: lamp-amp-auto; PL9 and PL4: lamp-dev-privacy; PL5: lamp-hatv2-reset)
+# are held off for the run, before the board is read (--detect reads PL4 and
+# PL5), as lamp-controls is below; hatv2-setup.sh lets them go on a pass,
+# cleanup on a fail. Only such a lamp has these units.
+V2_OWN=()
+for u in lamp-amp-auto lamp-dev-privacy lamp-hatv2-reset; do
+  systemctl cat "$u.service" >/dev/null 2>&1 || continue
+  hold=/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf
+  mkdir -p "${hold%/*}"
+  printf '%s\n' "# factory-run.sh (HAT v2): held off for the run" "[Unit]" "ConditionPathExists=/run/lamp-test/hat-v2-controls-never" >"$hold"
+  V2_OWN+=("$u")
+done
+if (( ${#V2_OWN[@]} )); then
+  systemctl daemon-reload
+  systemctl stop "${V2_OWN[@]}" || fail "HAT v2: ${V2_OWN[*]} did not stop: they hold v2's lines"
+  rec "V2_OWN_HELD=${V2_OWN[*]} (a lamp set up for v2 before: held off for the run)"
+fi
 out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); rc=$?; echo "$out"
 HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
 [[ $rc == 0 && -n $HAT ]] || fail "the main board is neither v1 nor v2: $(tail -1 <<<"$out") (HAT=v1|v2 sets it)"
@@ -542,6 +567,7 @@ if [[ $HAT == v2 ]]; then
   out=$(LAMP_VOLUME=$LAMP_VOLUME bash "$HOME_DIR/hatv2/hatv2-setup.sh" 2>&1); rc=$?; echo "$out"
   mapfile -t hs < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${hs[@]}"
   [[ $rc == 0 ]] || fail "HAT v2 lampOS setup: $(sed -n 's/^RECORD HATV2_SETUP=FAIL: //p' <<<"$out")"
+  v2_setup_done=yes
 fi
 
 rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$(date '+%F %T %z')"

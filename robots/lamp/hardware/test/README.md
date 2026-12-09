@@ -225,6 +225,9 @@ The main board decides which lines are read. `factory-run.sh` reads it first (`i
     - **`/etc/asound.conf` on the ReSpeaker Lite under lampOS's names.** It keeps v1's shape, a softvol over a plug; lampOS's own `pro-respeaker-lite` dmix makes lamp-voice exit;
     - **lamp-controls on v2's lines:** Touch 2 on line 98, no buttons, and no reset line, so there are no phantom presses;
     - **the privacy slide with privacy ON at position 2,** through `lamp-dev-privacy` and lamp-controls' `--privacy-from`.
+    - **the reset button, BT_3 (PL5),** through `lamp-hatv2-reset`: held 5 s and let go on a set-up lamp, a factory reset, as v1's reset under lampOS. It stops the lamp and runs `lamp-setup reset-now` as `RESET=yes` does. A button read pressed through its first second resets nothing until the service starts again, and a lamp not set up has nothing to reset.
+
+    A rerun on a lamp set up this way holds `lamp-amp-auto`, `lamp-dev-privacy` and `lamp-hatv2-reset` off before the board is read (`V2_OWN_HELD`), so the run gets v2's lines; the setup at the end lets them go, and a failed run starts them again.
 
     It stops before changing anything if this lampOS's lamp-controls has no `--privacy-from`. Once installed, the setup fails if the speaker or the voice's microphone does not open in the formats lamp-voice asks for.
 

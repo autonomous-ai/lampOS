@@ -1,0 +1,9 @@
+[Unit]
+Description=HAT v2 reset button (BT_3, PL5): held 5 s and let go, a factory reset, until lampOS reads it (#9865)
+After=lamp-controls.service
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/libexec/lamp-hatv2-reset.py
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target
