@@ -1486,9 +1486,7 @@ impl Peers {
                             .position(|&r| r == request)
                             .and_then(|p| self.script.live.get(p).copied())
                             .and_then(|answer| match answer {
-                                Live::Carried(look) if self.script.only => {
-                                    Some((request, look, 0))
-                                }
+                                Live::Carried(look) if self.script.only => Some((request, look, 0)),
                                 Live::CarriedOther(look) if self.script.only => {
                                     Some((request + 1000, look, 0))
                                 }
@@ -9349,7 +9347,10 @@ fn a_look_answer_cut_by_a_wordless_line_goes_on_after_it() {
 #[test]
 fn a_line_that_cuts_a_look_s_answer_carries_its_still_once() {
     let _one = super::pilot_faults::one_session();
-    for (line, answers) in [(Live::CarriedAnswer(1, 12), true), (Live::Carried(1), false)] {
+    for (line, answers) in [
+        (Live::CarriedAnswer(1, 12), true),
+        (Live::Carried(1), false),
+    ] {
         TEST_LOOK_CARRIES.set(true);
         let run = cut_look_answer(true, line);
         TEST_LOOK_CARRIES.set(false);
