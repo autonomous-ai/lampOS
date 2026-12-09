@@ -682,14 +682,15 @@ the past few days?", "how did my weekend go?", "catch me up on my own news",
 "give me a rundown of my fortnight") is not searched by "week" or "weekend":
 the turn asks the memory one `recall` of that person's lines of those days
 with no words, the conversation going on left out (the seven days before
-today and today; a named weekday's latest day; the 14 days to today for
-"fortnight", "couple of weeks", "two weeks"; "yesterday", "last night" and
-"last week" as the told search reads them; to today with "since"), and tells
-up to 6 of them newest first, at most 2 of one day, never the person's
-questions or orders, with no room's search after it. An ask naming a topic,
-the news, a plan, the lamp, someone else or the household ("we"), a month or
-no time asks as before (memory.md, "An overall ask is its days' lines";
-`remember::overall_span`). Off, as before.
+today and today; a named weekday's latest day up to today; the 14 days to
+today for "fortnight", "couple of weeks", "two weeks"; "yesterday", "last
+night" and "last week" as the told search reads them; to today with
+"since"), and tells up to 6 of them newest first, at most 2 of one day,
+never the person's questions (a line ending in "?"), with no room's search
+after it. An ask naming a topic, the news, a plan, the lamp, someone else or
+the household ("we"), another month or year, or no time asks as before
+(memory.md, "An overall ask is its days' lines"; `remember::overall_span`).
+Off, as before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
