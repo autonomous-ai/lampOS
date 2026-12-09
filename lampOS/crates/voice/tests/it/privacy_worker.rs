@@ -928,10 +928,16 @@ impl Rig {
                     );
                 }
             }
-            assert!(
-                monotonic_us() < deadline_us,
-                "worker survived the expiry deadline"
-            );
+            // Its last word tells a worker the host held up from one whose
+            // ride a reading restarted (#9674: ARM64 job 148267279857, 9 Dec).
+            let now_us = monotonic_us();
+            if now_us >= deadline_us {
+                panic!(
+                    "worker survived the expiry deadline by {} us; the worker's last word: {}",
+                    now_us - deadline_us,
+                    self.last_word()
+                );
+            }
             thread::sleep(Duration::from_millis(1));
         };
         assert!(
