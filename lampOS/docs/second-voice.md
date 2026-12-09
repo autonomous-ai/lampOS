@@ -10299,6 +10299,20 @@ played meeting's 0.99 h. On the line's own read, or at lower bars, it opens
 plays of another name after a greeting, up to 39 more, so neither is
 offered.
 
+**A late hearing** (`LAMP_NAME_WORDS_LATE=on`, off unless set; only with
+`LAMP_NAME_WORDS=on`). The rule reads a line's first 2.5 s, and the quiet
+path counts a hearing as in a line for the line's whole length, so a call
+said a few seconds into a line already going is ruled by neither (lamp-dbda,
+9 Dec, play 128: a line begun 1.6 s before the call, the call at 0.914 3.5 s
+into it, held with no rule line). With the switch, a wake segment begun past
+the line's first 2.5 s and within its own sound is ruled as a line of its own
+begun there: its own window's best, its own segment's second read, never the
+line's own words, by the same paths and bars. Only a line its start makes no
+call has its late hearings ruled; the first late call opens the line as a
+call at its start would. The journal says each:
+
+`lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3510 by=segment (LAMP_NAME_WORDS_LATE)`
+
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
 hearing in no line still opens no call at any score. For each such hearing
