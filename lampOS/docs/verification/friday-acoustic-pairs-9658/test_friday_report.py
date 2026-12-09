@@ -26,7 +26,8 @@ def inputs(pause_requests):
             ledger.append(dict(attempt=n, arm=arm, played=True,
                                chat_requests=[{"bytes": 23000}] * reqs,
                                routes={"chat_near": 1, "fallback": 0, "early_begun": 2, "early_kept": 1},
-                               chat_usage=[{"first_ms": 700, "prompt_tokens": 6000, "cached_tokens": 5600}]))
+                               chat_usage=[{"first_ms": 700, "prompt_tokens": 6000, "cached_tokens": 5600}],
+                               speech_first=[{"connection": "reused", "first_audio_ms": 690}]))
             rows.append(dict(attempt=n, arm=arm, eligible=True, answered=1,
                              basis="multiple_verdicts" if (arm == "pause" and i == 0) else "cue_free"))
     stats = lambda p50: dict(timed=35, median_ms=p50, nearest_rank_p50_ms=p50, p90_ms=p50 + 1500, within_2200=20)
@@ -50,6 +51,8 @@ class Report(unittest.TestCase):
         text = fr.render(*inputs(pause_requests=2), None)
         self.assertIn("REACHED — the pause arm's first word median is 2,180 ms on 33", text)
         self.assertIn("the product reached the near chat in every read case", text)
+        self.assertIn("Speech's first piece, by connection", text)
+        self.assertIn("off reused 40", text)
         self.assertIn("| pause | 2,180 / 3,580 (33) | 2,300 / 3,800 (35) | 17 | 2.00 | 50% | 1 | 40/40 |", text)
         self.assertIn("goal row's arm is **pause**", text)
 

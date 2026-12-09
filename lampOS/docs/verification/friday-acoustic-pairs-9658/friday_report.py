@@ -45,6 +45,7 @@ def ledger_counts(ledger, cases):
             1 for r in cases["rows"]
             if r["arm"] == arm and r.get("eligible") and r.get("basis") == "multiple_verdicts"
         )
+        speech = [p for r in rows for p in (r.get("speech_first") or [])]
         usage = [u for r in rows for u in (r.get("chat_usage") or [])]
         cached = sorted(u["cached_tokens"] for u in usage)
         out[arm] = dict(
@@ -55,6 +56,7 @@ def ledger_counts(ledger, cases):
             keep_rate=(kept / begun) if begun else None,
             splits=splits,
             cached_p50=cached[len(cached) // 2] if cached else None,
+            speech_first=dict(Counter(p["connection"] for p in speech)),
         )
     return out
 
@@ -169,6 +171,14 @@ def render(summary, ledger, cases, words, quality):
     lines += ["", f"**Rule** (c7546142006): the goal row's arm is **{chosen}**."]
     if chosen == "end" and reasons:
         lines.append("Pause stays out because: " + "; ".join(reasons) + ".")
+    lines.append(
+        "Speech's first piece, by connection (#9658, `LAMP_SECOND_SPEECH_WARM_SOON`): "
+        + "; ".join(
+            f"{a} " + (", ".join(f"{k} {v}" for k, v in sorted(counts[a]["speech_first"].items())) or "unread")
+            for a in ARMS
+        )
+        + "."
+    )
     tiers = {a: cases["arms"][a].get("endpoint_tiers_timed", {}) for a in ARMS}
     lines.append(
         "End-of-turn holds among timed cases: "

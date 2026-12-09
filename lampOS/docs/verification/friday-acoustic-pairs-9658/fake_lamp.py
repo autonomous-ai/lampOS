@@ -58,6 +58,8 @@ def main(state, command, stdin):
             dropin.unlink(missing_ok=True)
         s["restarts"] += 1
         s["active"] = True
+    elif command.startswith("journalctl -u lamp-voice.service --since @") and "piece 1:" in command:
+        print("reused|690")
     elif command.startswith("journalctl -u lamp-voice.service --since @") and "chat request" in command:
         print("23040 4 17 812")
     elif command.startswith("journalctl -u lamp-voice.service --since @") and "chat answer" in command:

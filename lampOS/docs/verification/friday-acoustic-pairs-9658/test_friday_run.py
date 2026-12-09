@@ -73,6 +73,7 @@ class DryRun(unittest.TestCase):
         self.assertTrue(all(r["endpoint_quiet_ms"] == [400] for r in ledger))
         self.assertTrue(all(r["chat_requests"] == [{"bytes": 23040, "messages": 4, "tools": 17, "answer_began_ms": 812}]
                             for r in ledger))
+        self.assertTrue(all(r["speech_first"] == [{"connection": "reused", "first_audio_ms": 690}] for r in ledger))
         self.assertTrue(all(r["chat_usage"] == [{"first_ms": 900, "prompt_tokens": 2400, "cached_tokens": 2176}]
                             for r in ledger))
         self.assertTrue(all(r["routes"] == {"chat_near": 1, "fallback": 0, "early_begun": 1, "early_kept": 1, "early_dropped": 0} for r in ledger))

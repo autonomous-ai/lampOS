@@ -167,6 +167,22 @@ class Lamp:
         keys = ("bytes", "messages", "tools", "answer_began_ms")
         return [dict(zip(keys, map(int, r))) for r in rows]
 
+    def speech_first_pieces(self, since_s, timeout=10):
+        """Each answer's first speech piece since this case's restart: its
+        connection (`reused`, `new` or `socket`) and its first audio byte's ms
+        after it went, from the voice's own `ElevenLabs piece 1: …` line
+        (tts.rs `told`, #9658: whether `LAMP_SECOND_SPEECH_WARM_SOON` is owed)."""
+        out = self.run(
+            f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | "
+            "grep -oE 'piece 1: [0-9]+ chars, sent [0-9]+ ms after the words were heard on (a reused connection|a new connection|the speech socket opened [0-9]+ ms before); its first audio byte [0-9]+ ms' | "
+            "sed -E 's/.* on (a reused connection|a new connection|the speech socket[^;]*); its first audio byte ([0-9]+) ms/\\1|\\2/; s/^a reused connection/reused/; s/^a new connection/new/; s/^the speech socket[^|]*/socket/' || true",
+            timeout=timeout,
+        )
+        rows = [line.split("|") for line in out.splitlines() if line.strip()]
+        if not all(len(r) == 2 and r[0] in ("reused", "new", "socket") and r[1].isdigit() for r in rows):
+            raise Stop("the speech pieces could not be read")
+        return [dict(connection=r[0], first_audio_ms=int(r[1])) for r in rows]
+
     def endpoint_waits(self, invocation, timeout=10):
         """This case's end-of-turn quiet waits, from its own session records."""
         out = json.loads(self.run(
@@ -316,6 +332,10 @@ def run(args):
             except (Stop, subprocess.SubprocessError):
                 chat_requests = None
             try:
+                speech_first = lamp.speech_first_pieces(restarted_s)
+            except (Stop, subprocess.SubprocessError):
+                speech_first = None
+            try:
                 endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"])
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
                 endpoint_quiet_ms = None
@@ -340,6 +360,7 @@ def run(args):
                     endpoint_quiet_ms=endpoint_quiet_ms,
                     chat_usage=chat_usage,
                     chat_requests=chat_requests,
+                    speech_first=speech_first,
                 )
             )
             played.append((case["arm"], before, after))
