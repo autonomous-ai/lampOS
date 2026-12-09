@@ -59,6 +59,24 @@ With the 150 ms schedule, the stage saving with reuse was 269.4–273.9 ms p50 f
 python3 bounded_forecast.py S0_EVENTS HOLDER clock-replay/reuse112-pause150.txt
 ```
 
+### If first audio came sooner: the synthesis lever
+
+`LAMP_SYNTHESIS_CUT_US` shortens the candidate's synthesis wait in the same paired test. The control keeps its field wait, and reuse is off (`LAMP_FIRST_GAIN_MS=0`) because it is expected to give about 0 ms at Friday's pacing. Projected to the speaker event, with 17 eligible per group:
+
+| Arm | Synthesis cut | p50 | p90 | Within 2.2 s | Chat requests per 17 |
+|---|---:|---:|---:|---:|---:|
+| End-only | 150 ms | 2,328.2–2,370.4 | 4,082.9–4,091.9 | 5–6 | 18–19 |
+| End-only | 300 ms | 2,189.3–2,241.7 | 3,930.9–3,940.9 | 8–9 | 18–19 |
+| 150 ms pause offers | 150 ms | 2,181.2–2,189.2 | 3,068.6–4,088.9 | 9 | 33–36 |
+| 150 ms pause offers | 300 ms | 2,031.2–2,035.2 | 2,916.6–3,936.9 | 10 | 33–36 |
+
+A first-audio gain passes through almost one-for-one. The source of such a gain is open:
+- The 21 Oct lamp-4ace A/B found `eleven_flash_v2_5` no faster than `eleven_v4_turbo` (both about 300 ms to the first byte, [#1712 c6309431099](https://github.com/autonomous-ai/lampOS/issues/1712#issuecomment-6309431099)).
+- The start horizon is already 100 ms in the product (`LAMP_SECOND_PLAYOUT_START_MS=100`).
+- The speech socket opened ahead is parked after its upgrade timeouts.
+
+[End-only 150](clock-replay/synthesis150.txt) · [End-only 300](clock-replay/synthesis300.txt) · [Pause 150](clock-replay/pause150-synthesis150.txt) · [Pause 300](clock-replay/pause150-synthesis300.txt)
+
 Trên máy thử, giai đoạn này gần như chỉ là thời gian chờ nội dung đầu tiên từ nhà cung cấp (660 ms p50); ghép cụm từ đầu chỉ mất 16 ms. Kết hợp dùng lại kết nối (112 ms đo trên lamp) với yêu cầu sớm chỉ khi người nói đã ngừng 100 ms giảm 204–220 ms ở p50, thiếu 80–96 ms so với mục tiêu 300 ms. Số yêu cầu chat tăng từ 18–19 lên 35 trên 17 lượt. Lời đáp và điểm chấm giữ nguyên trên cả 336 cặp.
 
 ## Reproduce

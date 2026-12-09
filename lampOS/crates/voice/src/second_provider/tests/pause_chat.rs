@@ -551,7 +551,12 @@ async fn first_gain_with_bounded_offers() {
         .collect();
     assert_eq!(rows.len(), 84);
     futures_util::stream::iter(rows).for_each_concurrent(2, |row| async move {
-        let mut faster = Row { first_ms: row.first_ms.saturating_sub(gain), ..row.clone() };
+        let synthesis_cut: u64 = std::env::var("LAMP_SYNTHESIS_CUT_US").map_or(0, |v| v.parse().unwrap());
+        let mut faster = Row {
+            first_ms: row.first_ms.saturating_sub(gain),
+            synthesis_us: row.synthesis_us.saturating_sub(synthesis_cut),
+            ..row.clone()
+        };
         let arm = if faster.events.is_empty() { "end_stage" } else { "interim_edits" };
         if arm == "end_stage" {
             faster.events.clear();
