@@ -35,6 +35,11 @@ type wsClient struct {
 func (c *wsClient) send(data []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.sendLocked(data)
+}
+
+// sendLocked writes data with c.mu already held by the caller.
+func (c *wsClient) sendLocked(data []byte) error {
 	if c.gone {
 		return errClientGone
 	}
@@ -89,16 +94,25 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(streamLimit)
 
+	// bridge.status is this client's first frame. Its write lock is taken
+	// before the client is published, so a child line sent meanwhile waits
+	// for the status instead of overtaking it (an init line came first once
+	// on CI, failing TestHappyPath; #9674).
+	client.mu.Lock()
 	s.mu.Lock()
 	old := s.client
 	s.client = client
+	status := s.statusFrameLocked(nil)
 	s.mu.Unlock()
+	if status != nil {
+		_ = client.sendLocked(status)
+	}
+	client.mu.Unlock()
 	if old != nil {
 		log.Printf("%s new client replaces previous connection", logPrefix)
 		old.close(websocket.CloseNormalClosure, "replaced by new connection")
 	}
 	log.Printf("%s client connected", logPrefix)
-	s.sendStatus(nil)
 
 	for {
 		_, data, err := conn.ReadMessage()
@@ -173,20 +187,32 @@ func (s *Server) sendJSON(v any) {
 // sendStatus emits a bridge.status frame with claude_running, session_id and extra fields.
 func (s *Server) sendStatus(extra map[string]any) {
 	s.mu.Lock()
-	running := s.child != nil
-	sid := s.sessionID
+	status := s.statusFrameLocked(extra)
 	s.mu.Unlock()
+	if status != nil {
+		s.send(status)
+	}
+}
+
+// statusFrameLocked encodes a bridge.status frame from the current state; s.mu must be held.
+// It returns nil if the frame cannot be encoded.
+func (s *Server) statusFrameLocked(extra map[string]any) []byte {
 	payload := map[string]any{
-		"claude_running": running,
+		"claude_running": s.child != nil,
 		"session_id":     nil,
 	}
-	if sid != "" {
-		payload["session_id"] = sid
+	if s.sessionID != "" {
+		payload["session_id"] = s.sessionID
 	}
 	for k, v := range extra {
 		payload[k] = v
 	}
-	s.sendJSON(map[string]any{"type": "bridge.status", "payload": payload})
+	data, err := json.Marshal(map[string]any{"type": "bridge.status", "payload": payload})
+	if err != nil {
+		log.Printf("%s marshal outbound frame failed: %v", logPrefix, err)
+		return nil
+	}
+	return data
 }
 
 // sendBridgeError emits a bridge.error frame, which ends the client-side turn.
