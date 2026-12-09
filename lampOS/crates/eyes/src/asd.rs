@@ -1107,6 +1107,33 @@ pub struct Verdicts {
 /// their count.
 type Reads = VecDeque<(u64, f32, u32)>;
 
+/// How old a face's last read may be for `LAMP_EYES_ASD_LONG_SPAN`'s veto
+/// ([`Verdicts::last_read`]), counted from the end of its second: a read is
+/// due each second and lands 0.5 to 1.5 s after its second ends (the crop's
+/// 0.2 s lookahead, the NPU and its queue), so a last read older than this
+/// means the reads stopped (lamp-npu down, no sound, too few frames), and it
+/// is no evidence of this second. [`FRESH_US`] (1.5 s) would leave a read
+/// landing 1 s late fresh for half a second and one landing 1.5 s late not
+/// at all: offline with that delay the veto stopped working (babble false
+/// 56-74%, against 17-23% with this; lamp-vision-evals
+/// `attention-own-vad-20261209/causal/live-delay*.txt`).
+pub const LAST_READ_FRESH_US: u64 = 2_500_000;
+
+/// The mean of the read that ended last after `since_us` and by `until_us`,
+/// if it is fresh then: at most [`LAST_READ_FRESH_US`] old.
+fn latest<'a>(
+    reads: impl Iterator<Item = &'a (u64, f32, u32)>,
+    since_us: u64,
+    until_us: u64,
+) -> Option<f32> {
+    reads
+        .filter(|(at, _, n)| {
+            *at > since_us && *at <= until_us && until_us - *at <= LAST_READ_FRESH_US && *n > 0
+        })
+        .max_by_key(|(at, _, _)| *at)
+        .map(|(_, sum, n)| sum / *n as f32)
+}
+
 /// How long a face's reads are kept for [`Verdicts::running_mean`]: a line
 /// longer than this is judged on its last minute.
 pub const HISTORY_US: u64 = 60_000_000;
@@ -1162,6 +1189,21 @@ impl Verdicts {
             .filter(|(at, _, _)| *at > since_us && *at <= until_us)
             .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
         (n > 0).then(|| sum / n as f32)
+    }
+
+    /// The mean frame score of face `id`'s latest read whose second ended
+    /// after `since_us` and by `until_us`, at most [`LAST_READ_FRESH_US`] before it
+    /// (`LAMP_EYES_ASD_LONG_SPAN`'s veto); none without one.
+    pub fn last_read(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        latest(history.get(&id)?.iter(), since_us, until_us)
+    }
+
+    /// The same over every face's reads ([`Verdicts::last_read`]), for the
+    /// one near face whatever its passing ids.
+    pub fn last_read_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        latest(history.values().flatten(), since_us, until_us)
     }
 
     /// Face `id`'s verdict, if it is fresh at `now_us` ([`FRESH_US`]).
