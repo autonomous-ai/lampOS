@@ -503,6 +503,14 @@ dependency had to be found by hand. Decided: yes, but as follows.
   or `HOLD <sha>`; a change wanted is a `HOLD` with the file, line and fix,
   and the builder pushes to the same branch and asks the same reader
   again. One that will not be taken is closed with the reason.
+- **New code means a whole re-read** (Leo, 9 Dec). When a pull request gets
+  commits that change code after a `READ-OK` (a HOLD fix, a new piece, a
+  bug fix), the reader reads the **whole** pull request again at the new
+  head, not only the new commits, and says `(full re-read)`. Only a plain
+  rebase whose patch is unchanged (each commit's own `+`/`-` lines
+  identical) may be restated. Why: a fix added after the first read
+  changed how the earlier code behaved, a read of the new commits alone
+  missed it, and it reached stable (#9948).
 - **The builder watches its own pull requests** and answers their comments
   itself; a person is asked only for hands at a lamp or for permissions.
 - **A merge does not close the issue.** Since 10 Nov `lamp-voice` is the
