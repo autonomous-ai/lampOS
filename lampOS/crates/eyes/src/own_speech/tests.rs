@@ -143,6 +143,49 @@ fn on_the_line_is_the_eyes_own_spans_at_the_frame() {
     assert!(heard.hears(8_300_000 + crate::mesh::AFTER_LINE_US));
 }
 
+/// The voice's own speech parts join the line: a part from its first
+/// `speaking` mark to the first mark that is not, held VOICE_HOLD_US past;
+/// one going on covers every later time until its marks stop.
+#[test]
+fn the_voices_own_parts_join_the_line() {
+    let mut spans = Spans::default();
+    spans.voice_mark(false, 500_000);
+    spans.voice_mark(true, 1_000_000);
+    spans.voice_mark(true, 1_080_000);
+    spans.voice_mark(false, 2_000_000);
+    assert!(!spans.speech_at(999_999));
+    assert!(spans.speech_at(1_500_000));
+    assert!(spans.speech_at(2_000_000 + VOICE_HOLD_US));
+    assert!(!spans.speech_at(2_000_001 + VOICE_HOLD_US));
+    // A part going on.
+    spans.voice_mark(true, 5_000_000);
+    assert!(spans.speech_at(7_000_000));
+    // Its marks stop: it ends where they did.
+    spans.voice_gone(5_100_000);
+    assert!(spans.speech_at(5_100_000 + VOICE_HOLD_US));
+    assert!(!spans.speech_at(5_100_001 + VOICE_HOLD_US));
+    // And the eyes' own spans beside them.
+    spans.open(9_000_000, 9_500_000);
+    spans.paused();
+    assert!(spans.speech_at(9_200_000));
+    assert!(!spans.voice_at(9_200_000));
+}
+
+/// A look the voice heard and the eyes did not is in the line too.
+#[test]
+fn a_look_the_voice_heard_is_in_the_line() {
+    let shared = Shared::default();
+    shared.with(|spans| {
+        spans.voice_mark(true, 1_000_000);
+        spans.voice_mark(false, 1_400_000);
+    });
+    let mut heard = Heard::default();
+    feed_heard(Some(&shared), &mut heard, 1_200_000, 1_300_000);
+    assert!(heard.speech(1_300_000));
+    feed_heard(Some(&shared), &mut heard, 3_000_000, 3_100_000);
+    assert!(!heard.speech(3_100_000));
+}
+
 #[test]
 fn fewer_windows_in_a_row_than_the_onset_open_nothing() {
     let short = ONSET_WINDOWS as usize - 1;
