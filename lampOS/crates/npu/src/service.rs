@@ -623,11 +623,17 @@ impl Service {
             *self.running.lock().expect("running") =
                 Some((Instant::now(), self.config.load_deadline));
             // An app's frame is bytes (`image::crop`): a model of half
-            // floats is `faces`' `print` alone (#8964), refused here.
+            // floats is `faces`' `print` alone (#8964), and one of a raw
+            // int16 tensor `faces`' Light-ASD alone (#9157); both refused here.
             let loaded = self.backend.load(&checked.path).and_then(|net| {
                 if net.input().half {
                     Err(LoadError::Failed(
                         "the model's input is F16: a frame of unsigned bytes is taken".to_owned(),
+                    ))
+                } else if net.input().raw.is_some() {
+                    Err(LoadError::Failed(
+                        "the model's input is an int16 tensor: a frame of unsigned bytes is taken"
+                            .to_owned(),
                     ))
                 } else {
                     Ok(net)
