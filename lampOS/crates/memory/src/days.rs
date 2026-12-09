@@ -288,31 +288,31 @@ pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 const RANK_POOL: usize = 200;
 
 /// The switch lamp-memory reads from its own environment: with
-/// [`RANK_MATCH_FIRST_SWITCH`], a fused search keeps a share of its answer
-/// for the lines meaning search found best ([`meaning_in`]).
+/// [`RANK_MATCH_FIRST_SWITCH`], a fused search's 2 best lines only meaning
+/// found take its 2nd and 4th places ([`meaning_in`]).
 pub const FUSED_INTERLEAVE_SWITCH: &str = "LAMP_MEMORY_FUSED_INTERLEAVE";
 
-/// `ranked` (a fused search's pool, by match count) with the last 3 of each
-/// 10 of `limit` given to the best of `meant` (closest first) not already
-/// ahead of them, in `meant`'s order; the rest after, in `ranked`'s order.
-/// A line only meaning found counts no match, so by match count alone it
-/// goes behind every line sharing a word: ten of those filled the answer.
-/// ponytail: a fixed share, no score floor; on the RETRBENCH-1208 corpora
-/// (corpus4 and corpus5) 19 refs came into the top 10 and 5 went out, the
-/// top 5 as before but one gained. A floor if far-off lines take the share.
-fn meaning_in(mut ranked: Vec<Record>, meant: &[u64], limit: usize) -> Vec<Record> {
-    let reserve = (limit * 3).div_ceil(10).min(limit);
-    let head = (limit - reserve).min(ranked.len());
-    let mut rest = ranked.split_off(head);
-    for id in meant {
-        if ranked.len() == head + reserve {
-            break;
-        }
-        if let Some(at) = rest.iter().position(|record| record.id == *id) {
-            ranked.push(rest.remove(at));
+/// The places, from 0, a fused search's best lines only meaning found take
+/// with [`FUSED_INTERLEAVE_SWITCH`] ([`meaning_in`]): the 2nd and 4th.
+const MEANING_SLOTS: [usize; 2] = [1, 3];
+
+/// `ranked` (a fused search's pool, by match count) with `lifted` (its best
+/// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
+/// never down, so the first place stays the best keyword line's. A line only
+/// meaning found holds none of the question's words, so by match count alone
+/// it goes behind every line sharing one: ten of those filled the answer, and
+/// the last 3 of 10 places (this switch before) never reached the 5 told
+/// (C-MISSES-1209 R2: 11 of 87 misses). ponytail: two fixed places, no score
+/// floor; a floor if far-off lines take them.
+fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
+    for (&slot, id) in MEANING_SLOTS.iter().zip(lifted) {
+        if let Some(at) = ranked.iter().position(|record| record.id == *id)
+            && at > slot
+        {
+            let record = ranked.remove(at);
+            ranked.insert(slot, record);
         }
     }
-    ranked.extend(rest);
     ranked
 }
 
@@ -675,8 +675,8 @@ impl Days {
     }
 
     /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
-    /// match count keeps the last 30% of places (rounded up) for its meaning hits
-    /// ([`meaning_in`]).
+    /// match count gives its 2nd and 4th places to its 2 best lines only
+    /// meaning found ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
     }
@@ -1882,10 +1882,12 @@ impl Days {
                 .filter(|id| eligible.contains(id))
                 .collect();
             let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
-            ids = search::fused(&[&ids, &meant, &named]);
+            let fused_ids = search::fused(&[&ids, &meant, &named]);
+            let keyword = std::mem::replace(&mut ids, fused_ids);
             // Fusion's order replaces the keyword one; with
             // [`FUSED_INTERLEAVE_SWITCH`] and #9762 the fused list is ranked
-            // by match count and its meaning hits keep the last 30% of places.
+            // by match count and its 2 best lines only meaning found take the
+            // 2nd and 4th places.
             ranked = if self.fused_interleave && by_match {
                 let pool = ids
                     .iter()
@@ -1902,7 +1904,13 @@ impl Days {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 let ranked = rank_match_first(&counted, pool);
-                Some(meaning_in(ranked, &meant, limit))
+                let lifted: Vec<u64> = ids
+                    .iter()
+                    .copied()
+                    .filter(|id| meant.contains(id) && !keyword.contains(id))
+                    .take(MEANING_SLOTS.len())
+                    .collect();
+                Some(meaning_in(ranked, &lifted))
             } else {
                 None
             };

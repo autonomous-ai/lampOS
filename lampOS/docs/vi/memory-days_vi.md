@@ -396,10 +396,12 @@ tiếng Việt là việc tiếp theo trước khi bật công tắc.
 Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
 unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
 biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa), vốn giữ thứ tự của phép gộp,
-được xếp theo số từ khớp trên cả danh sách gộp và giữ 3 chỗ cuối trong mỗi 10
-chỗ của giới hạn (`limit * 3 / 10`, làm tròn lên) cho các kết quả tìm theo nghĩa
-tốt nhất, gần nhất trước, chưa đứng ở phía trên (`days::meaning_in`); 7 chỗ đầu
-trong 10 giữ thứ tự theo số từ khớp, phần còn lại theo sau. Một dòng chỉ tìm
+được xếp theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất chỉ tìm theo
+nghĩa mới thấy (không có trong danh sách từ khóa; theo thứ hạng gộp) được đưa lên
+chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống (`days::meaning_in`): chỗ thứ 1
+vẫn là dòng từ khóa tốt nhất, phần còn lại giữ thứ tự theo số từ khớp. Quy tắc
+đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
+nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
 theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
 khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
 trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có

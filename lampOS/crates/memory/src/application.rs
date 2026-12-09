@@ -326,7 +326,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_recall_fused();
             log("recall fused=on");
         }
-        // The last 30% of places for meaning hits in a fused search, off unless exactly `on`.
+        // The 2nd and 4th places of a fused search for lines only meaning found, off unless exactly `on`.
         if std::env::var(lamp_memory::days::FUSED_INTERLEAVE_SWITCH).as_deref() == Ok("on") {
             store.enable_fused_interleave();
             log("fused_interleave=on");
