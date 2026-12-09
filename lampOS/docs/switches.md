@@ -1098,6 +1098,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_NAME_START_USUAL` | Nothing you'd notice: makes sure the lamp's name said first in a line is still caught as a call. |
 | `LAMP_NAME_REPEAT_NOT_A_CALL` | A desk remark about the lamp that the transcript repeats is no longer taken as calling it. |
 | `LAMP_SECOND_FEW_TOOLS` | Nothing you'd notice: answers start with fewer abilities loaded; remembering takes one extra step. |
+| `LAMP_SECOND_MEMORY_FIRST` | Nothing you'd notice: what the lamp remembers of you is sent where it can be reused. |
 | `LAMP_SECOND_WHILE_THEY_APPLY` | Nothing you'd notice: after setup, the lamp is no longer told about setup's steps with every answer. |
 | `LAMP_BUSY_FOLLOW_UP_RENEWS` | In a busy room, the lamp keeps answering you mid-chat, even after a line it let pass. |
 | `LAMP_BUSY_NO_FACE_RENEWS` | In a busy room, the lamp keeps answering you mid-chat even when the camera can't see you speak. |

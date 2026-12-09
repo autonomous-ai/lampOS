@@ -4224,14 +4224,16 @@ pub fn serve(
                 )
             };
             if steady_first {
+                // The typed name follows the character, the role and the
+                // skills as before; the note, with the switch, after it.
                 let (steady, changing) = steady_parts(
-                    format!("{character}{role}{skills}"),
+                    told(format!("{character}{role}{skills}")),
                     &memory,
                     &format!("{}{facts}", time.as_deref().unwrap_or_default()),
                     memory_first,
                 );
                 steady_first_message_withheld(
-                    told(steady),
+                    steady,
                     &changing,
                     file.as_deref(),
                     person.as_deref(),
