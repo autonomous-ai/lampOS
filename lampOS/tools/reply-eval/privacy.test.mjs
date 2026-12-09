@@ -56,12 +56,12 @@ test('all withheld yields no exposed item and zero wins against all 200 requests
  for(let r=1;r<=7;r++)assert.equal(session(bundle,r,receipt).items.length,0);
  const report=summarizeHuman(bundle,[],receipt);assert.equal(report.withheld_pairs,200);assert.equal(report.missing,200);assert.equal(report.rate,0);assert.equal(report.target_met,false);
 });
-test('withholding does not bypass unrun collection admission',()=>{
+test('a packet whose collected pairs are all withheld never opens for rating',()=>{
  const {manifest,collection}=fixture();collection.records.pop();const b=pack(manifest,collection);
  const receipt=prepared().receipt,template=privacyTemplate(b);
  Object.assign(receipt,{source_bundle_sha256:b.sha256,packet_sha256:b.data.packet.sha256});
  receipt.pairs=template.pairs.map((r,i)=>({...receipt.pairs[i],...r,disposition:'withhold',reason_code:'ambiguous',reviewer:'operator',confirmer:'holder',confirmer_non_author:true,reviewed_at:'2026-12-08T00:00:00Z',confirmed_at:'2026-12-08T00:01:00Z',approval_ref:'fixture'}));
- assert.throws(()=>ratingServer(b,'unused',receipt),/collect every pair/);
+ assert.throws(()=>ratingServer(b,'unused',receipt),/no collected, unwithheld pair to rate/);
 });
 test('HTTP never serves either side or privacy reason of a withheld pair and rejects its vote',async()=>{
  const {bundle,receipt}=prepared();const withheld=receipt.pairs[0];Object.assign(withheld,{disposition:'withhold',reason_code:'personal'});
