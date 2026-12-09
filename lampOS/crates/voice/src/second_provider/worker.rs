@@ -33768,11 +33768,14 @@ mod tests {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            let mut heeding = product_heeding_with(eyes, OLDER_RULE);
-            heeding.attention.tie_the_second_sign(true);
-            if follow_ups {
-                heeding.taking_follow_ups();
-            }
+            // The older rule with `LAMP_FOLLOW_UPS` as the unit sets it
+            // (`on`) or off by name; the unit ties the second sign.
+            let mut changed = OLDER_RULE.to_vec();
+            changed.push((
+                crate::said_to_me::FOLLOW_UPS,
+                if follow_ups { "on" } else { "off" },
+            ));
+            let mut heeding = product_heeding_with(eyes, &changed);
             heeding.checking_the_voice_for_the_join(Box::new(Voice::default()));
             // The conversation's call, answered: its voice is the
             // conversation's.
