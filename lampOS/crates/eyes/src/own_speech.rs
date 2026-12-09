@@ -156,9 +156,10 @@ pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us:
     if let Some(spans) = own {
         spans.looked(now_us);
         heard.own_line(spans.speech_at(look_us), now_us);
-        // `LAMP_EYES_SPEAKING_SPAN`'s line, and where its veto's mean begins:
+        // `LAMP_EYES_SPEAKING_SPAN`'s line, with the voice's own line
+        // (`mesh::Heard::span`, the union), and where its veto's mean begins:
         // the span that covers the look's frame.
-        heard.own_span(spans.span_at(look_us), now_us);
+        heard.own_span(spans.span_at(look_us));
     }
 }
 

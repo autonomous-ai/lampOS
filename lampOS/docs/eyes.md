@@ -4247,6 +4247,16 @@ with the known face's id the eyes keep beside the known file
     (a read without the voice's sound asks lamp-npu nothing), so a line's
     first second can be read at once. Without a readable `voice/activity` it
     is dropped, said once, and `LAMP_EYES_SPEAKING_HEARD`'s reading stands.
+    With `LAMP_EYES_SPEECH_OWN` too, the line is the union of the voice's
+    line and the eyes' own span at each look (`Heard::own_span`), neither
+    overwriting the other, and it began at the earlier of the two starts
+    that hold the look: the own-VAD re-score's union (`joint_veto.py`'s
+    `union_looks`), 87.3 / 8.0 / 6.6 on 9 Dec's quiet run with the
+    long-span veto and 90.0 / 8.0 / 6.6 without, as lamp-vision-evals
+    `attention-live-20261209/scripts/mirror_union.py` scores it. Host tests:
+    `a_look_only_the_voices_line_holds_is_in_the_span`,
+    `the_spans_start_is_the_earlier_of_the_two_sources`,
+    `both_sources_on_do_not_clobber_each_other`.
   - **A long line's last read (`LAMP_EYES_ASD_LONG_SPAN=on`, with
     `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Office babble
     holds SPAN's line open for minutes, and the mean of the reads since it
