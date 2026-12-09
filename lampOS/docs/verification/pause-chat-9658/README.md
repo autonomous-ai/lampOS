@@ -172,3 +172,18 @@ On the 18 complete cue-free plays, the extra packet saving at paired p50 was 183
 Only 12/70 finished human recordings and 26/146 human recordings held the exact final words before End on their last turn. Including misses, the median usable head start was zero in both cohorts. Across all 272 turns, the policy made 499 offers, withdrew 415 and held 65 exact final texts. Ordinary End remains the Friday candidate. [Human coverage](quiet-replay/human-counts.jsonl) · [Host pairs](quiet-replay/packets.txt) · [Per-group results](quiet-replay/summary.jsonl)
 
 Generate `LAMP_QUIET_PREVIEW_CASES` with `quiet_preview.py FIXTURE_DIR WAV_DIR MODEL_DIR CASES` and run the ignored `paired_quiet_preview_packets` Rust test. The human check takes the directory containing the pinned [corpus verifier](https://github.com/autonomous-ai/lampOS/blob/d61a425fe/lampOS/docs/verification/pause-chat-9658/corpus_previews.py), index, duplex input, frozen pairs and model directory as arguments to `human_quiet.py`. `quiet_report.py HOLDER` recomputes the packet table.
+
+### The 2.2 s Friday goal on the observed speaker clock
+
+The retained s0 event export supplies an actual played last-voiced-frame to first-positive-answer interval for each of the 18 comparable complete questions. Applying each play’s own host packet difference to that interval assumes the saving reaches the speaker. Each profile uses both readings and run orders. The four comparisons preserve selected requests and spoken pieces on 84 host pairs. The intervals below are projected speaker estimates. Friday’s observed first word is still to be measured.
+
+| End preparation and additional change | Projected median, ms | Projected p90, ms | Within 2,200 ms |
+|---|---:|---:|---:|
+| End preparation only | 2,510–2,531 | 4,232–4,238 | 4/18 |
+| With a 119 ms reduction in chat wait | 2,388–2,409 | 4,111–4,118 | 4–5/18 |
+| With half the phrase-to-packet wait | 2,328–2,339 | 4,075–4,083 | 5–6/18 |
+| With both reductions in the same engine run | 2,209–2,220 | 3,954–3,960 | 7–8/18 |
+
+Only 3–4/18 in the last profile also passed both full-answer judges. The 119 ms reduction is a favorable loopback scenario. The 09:40 relay probe tests whether the live connection behaves that way. Halving synthesis is also conditional. The eligible event baseline for retained c, a separate configuration and larger sample, was 3,233 ms median on 107 questions. [Retained baseline](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537206502) · [Paired engine output](clock-replay/half-synthesis-http119.txt) · [Four-profile table](clock-replay/event-forecast.jsonl)
+
+To reproduce the combined engine input, run `python3 event_forecast.py S0_EVENTS HOLDER --emit-combined PINNED_CADENCE` and set `LAMP_END_PACKET_CASES` to its output in the existing `paired_end_only_packets` test. Keep the `END_PACKETS` and passing test-result rows. Run `python3 event_forecast.py S0_EVENTS HOLDER` to regenerate the table.
