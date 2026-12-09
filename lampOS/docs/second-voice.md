@@ -4034,6 +4034,17 @@ record is written.
   (`ReminderDeferral::Disabled`), for Gemini to say once it is back. The
   journal: `lamp-voice second: due reminders are said on this route, the
   lamp's only voice`.
+  With `LAMP_REMINDER_SAID_FIXED=on` (#9784, off unless set), one due on
+  time (its lateness known and under 3 minutes), alone and not said again
+  after a cut (`provider_worker::reminder_plain`) is said with no chat
+  asked (`say_reminder_fixed`): the offline ring's words
+  (`ring_clips::words`, "You have a reminder." in the owner's language and
+  its text), streamed from the voice as a fixed line, kept in the thread
+  as the lamp's words, the turn ended answered. In room talk the chat's
+  phrasing took about 2 s before its first sound against gaps of about
+  4 s, and the next person's line began over it. A timer, a late one,
+  joined ones and a repeat still go to the chat. Test:
+  `a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch`.
 - **The voice's own sayings are said**, as on Live (the first builder's
   20:15 on #1722): task news told unasked and progress news (each a
   written turn of the news's note, at the same quiet moment), a skill's say

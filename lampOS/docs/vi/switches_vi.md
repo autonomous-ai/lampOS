@@ -120,6 +120,61 @@ thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồ
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
+
+
+## Câu tiếp lời có thể bị từ chối (#9697, `LAMP_GOING_ON_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_SIMPLE_CALL=on`, trên
+tuyến thứ hai; không nằm trong unit sản phẩm. Một câu được cho qua chỉ vì
+bắt đầu trong 20 s sau lời cuối của đèn (`SIMPLE_GOING_ON`) được báo ghi chú
+hội thoại (`conversation_note_for`) thay cho `SIMPLE_NOTE`, và mô hình được
+phép từ chối nó (`not_for_me`). Ngoại lệ giữ nguyên: câu nhờ đèn làm việc của
+nó, hoặc bắt đầu khi đèn đang trả lời, vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
+thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
+(`said_until_us` như trước) và không mở hội thoại, như `LAMP_DECLINE_SILENT`.
+Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
+chính đèn) giữ `SIMPLE_NOTE` và không bao giờ bị từ chối: `not_for_me` của
+chúng không được nhận và mô hình được hỏi lại một lần (`SAID_TO_IT_ANSWER`),
+như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Mỗi câu
+có thể bị từ chối chỉ nhận một kết quả `voice/turn`. Chỉ lời từ chối của mô
+hình thay đổi kết quả: câu bị từ chối thì đèn im lặng và chỉ báo `held_back`
+(hoặc `answered` nếu một công cụ đã chạy, như hiện nay). Mọi trường hợp khác,
+kể cả vòng đầu lỗi (lỗi trước khi có chữ, vòng rỗng, bị cắt), vẫn như hiện
+nay: một `answered`, báo khi chữ đầu tiên được nói, hoặc lúc kết thúc nếu
+không có chữ nào; lượt bị bỏ trước đó (bị cắt, bị dừng, bị lượt mới thay, bị
+lỗi) được báo một `answered` ngay khi bị bỏ. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho
+qua như cũ.
+Tắt thì ghi chú, công cụ và việc từ chối như trước.
+
+Người dùng nhận thấy: ngay sau một câu trả lời, đèn có thể im lặng bỏ qua lời
+không nói với nó; mọi thứ khác như trước.
+
+## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của
+tuyến thứ hai, và chỉ có tác dụng khi tuyến đó nói nhắc việc
+(`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc đến hạn đúng
+giờ (biết độ trễ và trễ dưới 3 phút), một mình (không ghép cái nào) và không
+phải nói lại sau khi bị cắt (`provider_worker::reminder_plain`) được nói như
+câu của chính đèn, không hỏi chat (`second_provider::say_reminder_fixed`):
+đúng lời của chuông ngoại tuyến (`ring_clips::words`: "You have a reminder."
+theo ngôn ngữ của chủ, rồi nội dung của nó), phát dần từ giọng như một câu cố
+định, giữ trong luồng hội thoại là lời của đèn, và kết thúc như một lượt đã trả
+lời, nên coordinator hoàn tất mục đó như với câu của chat. Hẹn giờ, nhắc việc
+trễ, nhắc việc ghép và lần nói lại vẫn do chat diễn đạt như trước. Journal ghi
+`request N: a due reminder is said as the lamp's own line, no chat asked
+(LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
+
+Lý do: trong cảnh nói chuyện trong phòng, chat mất khoảng 2 s mới có âm đầu,
+khoảng lặng giữa hai câu trung vị 4.1 s, nên câu tiếp theo của người bắt đầu đè
+lên lời nhắc (22 trên 23 câu đèn tự nói đè lên người, 8-9/12). Hiệu quả chỉ là
+ước tính, chưa đo trên đèn.
+
+Người dùng nhận thấy: nhắc việc đến hạn được nói ngay bằng câu cố định "You have
+a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói chuyện.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi

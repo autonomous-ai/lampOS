@@ -1036,6 +1036,11 @@ pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 /// audio against 1.91 s with no tool (#9784).
 pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
 
+/// Where the worker reads whether a due reminder said on time, alone and
+/// not again is said as the lamp's own line, with no chat asked
+/// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
+pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
+
 /// Where the worker reads whether the chat is told a few emotion tags its
 /// voice may read ([`speech_tags`], [`Engine::speaking_tags`]): `on`, and
 /// nothing else (#2901; the lead's proposal on #1711, 22 Oct 12:4x).
@@ -4871,6 +4876,35 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
     }
 }
 
+/// `LAMP_REMINDER_SAID_FIXED` (#9784): a due reminder on time, alone and
+/// not again, said as the lamp's own line, the offline ring's words
+/// ([`crate::ring_clips::words`]: "You have a reminder." in the owner's
+/// language, and its text), streamed from the voice with no chat asked.
+/// The chat's phrasing took about 2 s before its first sound, and in room
+/// talk, with gaps of about 4 s, the next person's line began over the
+/// reminder (22 of 23 unasked lines over a person in 20 scene-hours, 8-9
+/// Dec). Kept in the thread as the lamp's words, as any fixed line, so a
+/// question about what it just said is answered from them.
+async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
+    eprintln!(
+        "lamp-voice second: request {request}: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+    );
+    let most = crate::say::tts_cache::MOST_FRAMES as usize;
+    let why = "LAMP_REMINDER_SAID_FIXED";
+    if play_words(
+        shared,
+        (request, Instant::now()),
+        (&line, None, most),
+        why,
+        true,
+    )
+    .await
+    .is_some()
+    {
+        complete_fixed(shared, request).await;
+    }
+}
+
 /// A fixed answer's last events: its words are over, and its turn.
 async fn complete_fixed(shared: &Shared, request: u64) {
     if shared
@@ -5842,6 +5876,8 @@ pub struct Engine {
     kept: Option<KeptSound>,
     /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
     reminders: bool,
+    /// A plain one as a fixed line ([`Engine::saying_reminders_fixed`]).
+    reminders_fixed: bool,
     /// The room kept on this route when it is the lamp's only voice
     /// ([`Engine::keeping_room`]): told on the bus and kept in its file.
     room_tick: Option<Box<dyn FnMut(u64) + Send>>,
@@ -6153,6 +6189,7 @@ impl Engine {
             look: None,
             kept: None,
             reminders: false,
+            reminders_fixed: false,
             room_tick: None,
             memory: None,
             memory_camera_allowed: false,
@@ -10098,6 +10135,12 @@ impl Engine {
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
+                // `LAMP_REMINDER_SAID_FIXED` (#9784): a reminder on time,
+                // alone and not again, said as the lamp's own line.
+                let fixed = (self.reminders_fixed
+                    && !timer
+                    && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
+                .then(|| crate::ring_clips::words(self.shared.language, &text));
                 // Deferred unless this route is the lamp's only voice and the
                 // lamp says its reminders: standing by, Gemini says them once
                 // it is back.
@@ -10135,6 +10178,9 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let task = tokio::spawn(async move {
+                    if let Some(line) = fixed {
+                        return say_reminder_fixed(&shared, request, line).await;
+                    }
                     answer(
                         &shared,
                         (request, lease),
@@ -10169,6 +10215,15 @@ impl Engine {
     /// (`LAMP_SCHEDULE_SPEAK`). Before any turn only.
     pub fn saying_reminders(mut self, on: bool) -> Self {
         self.reminders = on;
+        self
+    }
+
+    /// `LAMP_REMINDER_SAID_FIXED=on` ([`REMINDER_SAID_FIXED_ENVIRONMENT`],
+    /// #9784): a due reminder said on time, alone and not again
+    /// (`provider_worker::reminder_plain`) is said as the lamp's own line,
+    /// with no chat asked ([`say_reminder_fixed`]). Before any turn only.
+    pub fn saying_reminders_fixed(mut self, on: bool) -> Self {
+        self.reminders_fixed = on;
         self
     }
 
