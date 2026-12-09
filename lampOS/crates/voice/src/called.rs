@@ -66,7 +66,7 @@ pub fn arguments_from_environment() -> Vec<String> {
     flags
 }
 
-fn arguments(note: Option<&str>, busy: Option<&str>) -> Vec<String> {
+pub(crate) fn arguments(note: Option<&str>, busy: Option<&str>) -> Vec<String> {
     match (note, busy) {
         (Some("on"), Some("face")) => vec![FLAG.to_owned(), BUSY_FLAG.to_owned()],
         (Some("on"), _) => vec![FLAG.to_owned()],
@@ -75,7 +75,7 @@ fn arguments(note: Option<&str>, busy: Option<&str>) -> Vec<String> {
 }
 
 /// [`HEARD_AS_FLAG`] after the note's own flags, only when the note is sent.
-fn heard_as_arguments(note_flags: &[String], heard_as: Option<&str>) -> Vec<String> {
+pub(crate) fn heard_as_arguments(note_flags: &[String], heard_as: Option<&str>) -> Vec<String> {
     if !note_flags.is_empty() && heard_as == Some("on") {
         vec![HEARD_AS_FLAG.to_owned()]
     } else {
