@@ -642,6 +642,8 @@ fn run_with_notice_policy(
                                     | ProviderInput::LongMakeHeard { .. }
                                     | ProviderInput::WalkUnderWay { .. }
                                     | ProviderInput::TurnOpened { .. }
+                                    | ProviderInput::LookHeld { .. }
+                                    | ProviderInput::LookLetGo { .. }
                                     | ProviderInput::WokenByName { .. },
                                 ) => {}
                                 None => break,
