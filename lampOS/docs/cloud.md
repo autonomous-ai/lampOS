@@ -3195,8 +3195,13 @@ the photo from the lamp itself over HTTPS.
   heartbeat (`face_capture`, [msgs.md](msgs.md)) on the tick, best effort,
   tried once, only while connected:
   - `face.capture.start` once a walk's face phase begins: `{"walk_id",
-    "angles_total": 4, "local": {"probe_url":
+    "started_at", "angles_total": 4, "local": {"probe_url":
     "https://<Wi-Fi IPv4>:8443/face/probe", "token", "cert_sha256"}}`.
+    `started_at` is the phase's start in the lamp's Unix ms. A redo of
+    "who you are" (one step, the same `walk_id`) begins a new phase with a
+    new `started_at`: it is told again from its `start`, with a new probe
+    token, and the app drops what it showed of the phase before. A redo of
+    the whole walk has a new `walk_id`.
   - `face.capture.ready` for each capture awaiting the owner's choice:
     `{"walk_id", "capture_id", "angle", "attempt", "angles_total",
     "angle_index", "decide_in_ms", "decide_by", "local": {"url":
@@ -3216,15 +3221,32 @@ the photo from the lamp itself over HTTPS.
     `outcome` one of `kept`, `kept_no_answer`, `kept_no_app`, `retake` or
     `not_seen`.
   - `face.capture.done`: `{"walk_id", "angles": {"front": "kept", "left":
-    "kept", "right": "kept_no_answer", "down": "not_seen"}}`.
+    "kept", "right": "kept_no_answer", "down": "not_seen"}, "saved": true}`,
+    once the phase is over and the eyes have answered. `saved` is whether
+    the face was kept: false when the front was not seen (`angles` then
+    holds only `"front": "not_seen"`), when the eyes refused the captures,
+    or when the phase ran out of time (6 minutes; `angles` then holds only
+    the angles that ended). With `saved` false the walk asks for the face
+    again later, as after a refused save. Absent from an older lamp.
+  - **No face phase at all.** The phase begins only when the walk's first
+    face save is called, after a clear yes to the name said back. When no
+    save comes (the yes never heard, the step skipped or failed), no
+    `face.capture.*` is pushed for that walk: the app learns the step's end
+    from `onboarding.step` `who_you_are` alone, with no `face.capture.start`
+    before it.
 - **The kinds** on `fa_channel`, listed in `system.info`'s `can` only with
   the switch:
   - `face.capture.get`, `{}` or `{"capture_id"}`: the awaiting capture's
     `ready` fields, `local` among them, never the picture. `{}` is the
     catch-up the app asks as the walk's screen opens and after each
-    reconnect. With none awaiting, "no photo is offered now"; for a capture
-    no longer awaiting (another, ended, or past its time), "this photo is
-    no longer offered".
+    reconnect. With none awaiting while a face phase is known, what the app
+    missed, told apart by its keys: mid-phase, the `start` fields (with the
+    probe's `local` while the listener is open, so a late app can still
+    probe and answer `reach`) and `"ended": [<each ended push's data>]`,
+    with no `capture_id`; once over, the `done` fields (`angles`, `saved`).
+    With no phase at all, "no photo is offered now"; for a capture no
+    longer awaiting (another, ended, or past its time), "this photo is no
+    longer offered".
   - `face.capture.choose`, `{"capture_id", "choice": "keep" | "retake"}`:
     `{"taken": true}`, once the voice took it (handed over on its own
     socket, below); at or after `decide_by`, or once the lamp has

@@ -157,8 +157,14 @@ pub struct Ended {
 pub struct FaceCapture {
     pub walk_id: u64,
     /// When the face phase began, in the lamp's Unix ms: lamp-cloud pushes
-    /// `face.capture.start` once for it.
+    /// `face.capture.start` once for it. A redo of "who you are" keeps the
+    /// walk's id and begins a new phase, with a new `started_at`.
     pub started_at: u64,
+    /// Whether the face was kept, once the phase is over (`done` there):
+    /// false when no front was seen, the eyes refused, or the phase ran out
+    /// of time. Absent before, and from an older voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<Offered>,
     /// At most [`MOST_ENDED`], the newest kept.

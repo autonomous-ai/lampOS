@@ -86,7 +86,15 @@ pub struct Local {
 #[derive(Debug, Default)]
 pub struct State {
     walk_id: Option<u64>,
+    /// The phase's `started_at`: a redo of "who you are" keeps the walk's
+    /// id and begins a new phase, told again from its start.
+    started_at: Option<u64>,
     started_told: bool,
+    /// What `face.capture.start` said, the ends told and `done`'s, for the
+    /// catch-up `face.capture.get {}` of an app that opens mid-phase.
+    start: Option<Value>,
+    ended: Vec<Value>,
+    done: Option<Value>,
     probe_token: Option<String>,
     offer: Option<Offer>,
     ready_told: Vec<String>,
@@ -219,10 +227,11 @@ impl Photos {
             }
             return pushes;
         };
-        if state.walk_id != Some(capture.walk_id) {
+        if state.walk_id != Some(capture.walk_id) || state.started_at != Some(capture.started_at) {
             let open_before = state.local.is_some();
             *state = State {
                 walk_id: Some(capture.walk_id),
+                started_at: Some(capture.started_at),
                 ..State::default()
             };
             if open_before {
@@ -243,8 +252,8 @@ impl Photos {
                 let local = self.door().open(self.shared.clone());
                 state = self.state();
                 state.local = local.clone();
-                let mut start =
-                    json!({"walk_id": capture.walk_id, "angles_total": Angle::ALL.len()});
+                let mut start = json!({"walk_id": capture.walk_id,
+                    "started_at": capture.started_at, "angles_total": Angle::ALL.len()});
                 if let (Some(local), Some(probe)) = (&local, &state.probe_token) {
                     start["local"] = json!({
                         "probe_url": format!("https://{}:{}{PROBE_PATH}", local.address, local.port),
@@ -252,6 +261,7 @@ impl Photos {
                         "cert_sha256": local.pin,
                     });
                 }
+                state.start = Some(start.clone());
                 pushes.push((START_KIND, start));
             }
         }
@@ -259,15 +269,14 @@ impl Photos {
             let key = (ended.capture_id.clone(), ended.outcome.name().to_owned());
             if !state.ended_told.contains(&key) {
                 state.ended_told.push(key);
-                pushes.push((
-                    ENDED_KIND,
-                    json!({
-                        "walk_id": capture.walk_id,
-                        "capture_id": ended.capture_id,
-                        "angle": ended.angle,
-                        "outcome": ended.outcome,
-                    }),
-                ));
+                let told = json!({
+                    "walk_id": capture.walk_id,
+                    "capture_id": ended.capture_id,
+                    "angle": ended.angle,
+                    "outcome": ended.outcome,
+                });
+                state.ended.push(told.clone());
+                pushes.push((ENDED_KIND, told));
             }
         }
         match &capture.offered {
@@ -308,10 +317,12 @@ impl Photos {
             state.offer = None;
             state.probe_token = None;
             state.local = None;
-            pushes.push((
-                DONE_KIND,
-                json!({"walk_id": capture.walk_id, "angles": done}),
-            ));
+            let mut told = json!({"walk_id": capture.walk_id, "angles": done});
+            if let Some(saved) = capture.saved {
+                told["saved"] = json!(saved);
+            }
+            state.done = Some(told.clone());
+            pushes.push((DONE_KIND, told));
             drop(state);
             self.close();
         }
@@ -334,7 +345,11 @@ impl Photos {
     }
 
     /// `face.capture.get`: `{}` or `{"capture_id"}`, the awaiting capture's
-    /// `ready` fields, `local` among them, never the picture.
+    /// `ready` fields, `local` among them, never the picture. `{}` with
+    /// none awaiting, while a phase is known: what the app missed, so one
+    /// that opens mid-phase can still probe and answer `reach` — the start's
+    /// fields (the probe's `local` while the listener is open) with the
+    /// ends so far as `ended`, or once it is over `done`'s fields.
     pub fn get(&self, data: &Value, now_ms: u64) -> Result<Value, String> {
         let asked = match data.get("capture_id") {
             None | Some(Value::Null) => None,
@@ -347,7 +362,20 @@ impl Photos {
             .as_ref()
             .filter(|offer| now_ms < offer.offered.decide_by);
         match (asked, current) {
-            (None, None) => Err(NO_PHOTO.into()),
+            (None, None) => match (&state.done, &state.start) {
+                (Some(done), _) => Ok(done.clone()),
+                (None, Some(start)) => {
+                    let mut phase = start.clone();
+                    if state.local.is_none()
+                        && let Some(fields) = phase.as_object_mut()
+                    {
+                        fields.remove("local");
+                    }
+                    phase["ended"] = json!(state.ended);
+                    Ok(phase)
+                }
+                (None, None) => Err(NO_PHOTO.into()),
+            },
             (Some(_), None) => Err(NO_LONGER.into()),
             (Some(id), Some(offer)) if offer.offered.capture_id != id => Err(NO_LONGER.into()),
             _ => fields(&state, now_ms).ok_or_else(|| NO_PHOTO.into()),
@@ -833,6 +861,7 @@ mod tests {
         FaceCapture {
             walk_id: WALK,
             started_at: WALK,
+            saved: None,
             offered: None,
             ended: Vec::new(),
             done: None,
@@ -862,6 +891,7 @@ mod tests {
         assert_eq!(start[0].0, "face.capture.start");
         let local = &start[0].1["local"];
         assert_eq!(start[0].1["walk_id"], WALK);
+        assert_eq!(start[0].1["started_at"], WALK);
         assert_eq!(start[0].1["angles_total"], 4);
         assert_eq!(local["probe_url"], "https://192.168.1.23:8443/face/probe");
         assert_eq!(local["token"].as_str().unwrap().len(), 32);
@@ -903,13 +933,14 @@ mod tests {
             (Angle::Right, Outcome::KeptNoApp),
             (Angle::Down, Outcome::NotSeen),
         ]));
+        beat.saved = Some(true);
         let done = photos.look(Some(&beat), WALK + 12_000, |_| None);
         assert_eq!(
             done,
             vec![(
                 "face.capture.done",
                 json!({"walk_id": WALK, "angles": {"front": "kept", "left": "kept_no_answer",
-                    "right": "kept_no_app", "down": "not_seen"}})
+                    "right": "kept_no_app", "down": "not_seen"}, "saved": true})
             )]
         );
         // The listener was opened once and is closed at done.
@@ -946,8 +977,97 @@ mod tests {
             photos.get(&json!({"capture_id": ID}), WALK + 10_000),
             Err(NO_LONGER.into())
         );
-        assert_eq!(photos.get(&json!({}), WALK + 10_000), Err(NO_PHOTO.into()));
+        // None awaiting now: the phase's catch-up, with no capture in it.
+        let phase = photos.get(&json!({}), WALK + 10_000).unwrap();
+        assert!(phase.get("capture_id").is_none(), "{phase}");
+        assert_eq!(phase["walk_id"], WALK);
         assert!(photos.get(&json!({"capture_id": 7}), WALK).is_err());
+    }
+
+    /// An app that opens mid-phase, with no photo awaiting, still gets the
+    /// probe and the ends so far from `get {}`, and once the phase is over
+    /// its end; with no phase at all, as before.
+    #[test]
+    fn get_catches_up_mid_phase_between_photos_and_after_the_end() {
+        let (photos, _) = photos();
+        let mut beat = heartbeat();
+        let start = photos.look(Some(&beat), WALK, |_| None).remove(0).1;
+        let caught = photos.get(&json!({}), WALK + 1).unwrap();
+        assert_eq!(caught["local"], start["local"]);
+        assert_eq!(caught["walk_id"], WALK);
+        assert_eq!(caught["angles_total"], 4);
+        assert_eq!(caught["ended"], json!([]));
+        assert!(caught.get("capture_id").is_none());
+        beat.ended = vec![Ended {
+            capture_id: ID.into(),
+            angle: Angle::Front,
+            outcome: Outcome::KeptNoApp,
+        }];
+        photos.look(Some(&beat), WALK + 2, |_| None);
+        let caught = photos.get(&json!({}), WALK + 3).unwrap();
+        assert_eq!(
+            caught["ended"],
+            json!([{"walk_id": WALK, "capture_id": ID, "angle": "front", "outcome": "kept_no_app"}])
+        );
+        // A photo awaiting: its `ready` fields, as before.
+        beat.offered = Some(offered("0000000000000002", WALK + 10_000));
+        photos.look(Some(&beat), WALK + 4, |_| jpeg());
+        assert_eq!(
+            photos.get(&json!({}), WALK + 5).unwrap()["capture_id"],
+            "0000000000000002"
+        );
+        // Over: the end, the face not kept.
+        beat.offered = None;
+        beat.done = Some(BTreeMap::from([(Angle::Front, Outcome::NotSeen)]));
+        beat.saved = Some(false);
+        photos.look(Some(&beat), WALK + 6, |_| None);
+        assert_eq!(
+            photos.get(&json!({}), WALK + 7).unwrap(),
+            json!({"walk_id": WALK, "angles": {"front": "not_seen"}, "saved": false})
+        );
+        for text in [
+            photos.get(&json!({}), WALK + 7).unwrap().to_string(),
+            start.to_string(),
+        ] {
+            assert!(!text.contains("image") && !text.contains("jpeg"), "{text}");
+        }
+        // The phase gone from the heartbeat: nothing to catch up.
+        photos.look(None, WALK + 8, |_| None);
+        assert_eq!(photos.get(&json!({}), WALK + 9), Err(NO_PHOTO.into()));
+    }
+
+    /// A redo of "who you are" keeps the walk's id and begins a new phase:
+    /// it is told again from its start, its listener open again, and the
+    /// app's reach and choice taken for it.
+    #[test]
+    fn a_redo_of_who_you_are_is_a_new_phase_told_from_its_start() {
+        let (photos, fake) = photos();
+        let mut beat = heartbeat();
+        photos.look(Some(&beat), WALK, |_| None);
+        beat.done = Some(BTreeMap::from([(Angle::Front, Outcome::NotSeen)]));
+        beat.saved = Some(false);
+        assert_eq!(photos.look(Some(&beat), WALK + 1, |_| None)[0].0, DONE_KIND);
+        assert!(!photos.serving());
+        assert_eq!(
+            photos.reach(&json!({"walk_id": WALK, "reachable": true})),
+            Err(NO_WALK.into())
+        );
+        let again = FaceCapture {
+            started_at: WALK + 60_000,
+            ..heartbeat()
+        };
+        let pushes = photos.look(Some(&again), WALK + 60_000, |_| None);
+        assert_eq!(pushes.len(), 1);
+        assert_eq!(pushes[0].0, START_KIND);
+        assert_eq!(pushes[0].1["walk_id"], WALK);
+        assert_eq!(pushes[0].1["started_at"], WALK + 60_000);
+        assert!(photos.serving());
+        assert!(
+            photos
+                .reach(&json!({"walk_id": WALK, "reachable": true}))
+                .is_ok()
+        );
+        assert_eq!(*fake.0.lock().unwrap(), (2, 1));
     }
 
     #[test]

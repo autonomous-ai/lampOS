@@ -1301,7 +1301,12 @@ a thread of its own, off the interaction loop (`face_angles::run`):
   `authority`. No bus topic carries them.
 - **The heartbeat:** `onboarding/pending`'s `face_capture` is the phase's
   state (`face_angles::heartbeat_now`), while it runs and a minute after,
-  so lamp-cloud pushes `start`, `ready`, `ended` and `done`.
+  so lamp-cloud pushes `start`, `ready`, `ended` and `done`. `done` is there
+  only once the phase is over, with `saved` (whether the face was kept); a
+  phase that runs past its 6 minutes is given up (`Flow::give_up`) and is
+  over too, `saved` false, so the app is never left waiting. A redo of "who
+  you are" begins a new phase with the walk's id and a new `started_at`,
+  which lamp-cloud tells from its start again.
 - **"Who you are" is held open** while it runs, as a held save is
   (`face_save_held`, renewed every 15 s), so neither the face wait nor the
   give-up ends the step meanwhile. A face kept ends it as any save at setup

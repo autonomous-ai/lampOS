@@ -127,6 +127,8 @@ pub struct Flow {
     outcomes: BTreeMap<Angle, Outcome>,
     ended: Vec<Ended>,
     offered: Option<Offered>,
+    /// Whether the face was kept, once the phase is over.
+    saved: Option<bool>,
     mint: Box<dyn FnMut() -> String + Send>,
 }
 
@@ -151,6 +153,7 @@ impl Flow {
                 outcomes: BTreeMap::new(),
                 ended: Vec::new(),
                 offered: None,
+                saved: None,
                 mint,
             },
             vec![Action::Say(INTRO)],
@@ -166,16 +169,31 @@ impl Flow {
         self.phase == Phase::Over
     }
 
-    /// What the heartbeat carries now (`face_capture`).
+    /// What the heartbeat carries now (`face_capture`). `done` only once
+    /// the phase is over, with whether the face was kept (`saved`), so the
+    /// app is told the end once, as it is: the four photos taken but the
+    /// eyes refusing them is `saved` false.
     pub fn heartbeat(&self) -> FaceCapture {
         let start = self.ended.len().saturating_sub(MOST_ENDED);
+        let over = self.phase == Phase::Over;
         FaceCapture {
             walk_id: self.walk_id,
             started_at: self.started_at,
+            saved: self.saved.filter(|_| over),
             offered: self.offered.clone(),
             ended: self.ended[start..].to_vec(),
-            done: matches!(self.phase, Phase::Remembering | Phase::Over)
-                .then(|| self.outcomes.clone()),
+            done: over.then(|| self.outcomes.clone()),
+        }
+    }
+
+    /// The phase given up before its end (it ran out of time): over, the
+    /// face not kept, each angle reached so far with its outcome. A phase
+    /// already over is left as it is.
+    pub fn give_up(&mut self) {
+        if self.phase != Phase::Over {
+            self.offered = None;
+            self.phase = Phase::Over;
+            self.saved = Some(false);
         }
     }
 
@@ -211,6 +229,7 @@ impl Flow {
                 self.record(&id, Outcome::NotSeen);
                 if self.angle() == Angle::Front {
                     self.phase = Phase::Over;
+                    self.saved = Some(false);
                     return vec![Action::Failed];
                 }
                 self.next()
@@ -252,6 +271,7 @@ impl Flow {
             }
             (Phase::Remembering, Event::Remembered(kept)) => {
                 self.phase = Phase::Over;
+                self.saved = Some(kept);
                 if kept {
                     vec![Action::Finished(self.outcomes.clone())]
                 } else {
@@ -782,6 +802,9 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
             todo.extend(flow.step(event, now_ms()));
         }
     }
+    // Out of time: over, the face not kept, so the app is told the end
+    // (`face.capture.done` with `saved` false), never left waiting.
+    flow.give_up();
     if !kept {
         // No face kept: "who you are" is no longer held for it, and the walk
         // asks for the face again later, as after a refused save.
@@ -903,12 +926,15 @@ mod tests {
         };
         assert_eq!(kept.len(), 4);
         assert!(!next.contains(&Action::Say(CHOOSE)));
-        let done = flow.heartbeat().done.unwrap();
+        // Not over while the eyes remember: no `done` for the app yet.
+        assert_eq!(flow.heartbeat().done, None);
+        assert_eq!(flow.heartbeat().saved, None);
+        let Some(Action::Finished(done)) = flow.step(Event::Remembered(true), 9_000).pop() else {
+            panic!("not finished");
+        };
         assert!(done.values().all(|outcome| *outcome == Outcome::KeptNoApp));
-        assert_eq!(
-            flow.step(Event::Remembered(true), 9_000),
-            vec![Action::Finished(done)]
-        );
+        assert_eq!(flow.heartbeat().done, Some(done));
+        assert_eq!(flow.heartbeat().saved, Some(true));
         assert!(flow.over());
     }
 
@@ -1015,6 +1041,13 @@ mod tests {
         let (_, next) = capture(&mut flow, 1_000, false, false);
         assert_eq!(next, vec![Action::Failed]);
         assert!(flow.over());
+        // The app is told the end: the front not seen, nothing kept.
+        let beat = flow.heartbeat();
+        assert_eq!(
+            beat.done,
+            Some(BTreeMap::from([(Angle::Front, Outcome::NotSeen)]))
+        );
+        assert_eq!(beat.saved, Some(false));
         let (mut flow, _) = self::flow(0);
         flow.step(Event::Reach(false), 0);
         flow.step(Event::Said, 0);
@@ -1030,13 +1063,39 @@ mod tests {
         let angles: Vec<Angle> = kept.iter().map(|(angle, _)| *angle).collect();
         assert_eq!(angles, [Angle::Front, Angle::Right, Angle::Down]);
         assert_eq!(
-            flow.heartbeat().done.unwrap()[&Angle::Left],
-            Outcome::NotSeen
-        );
-        assert_eq!(
             flow.step(Event::Remembered(false), 5_000),
             vec![Action::Failed]
         );
+        // The eyes refused: over, each angle's outcome, the face not kept.
+        assert_eq!(
+            flow.heartbeat().done.unwrap()[&Angle::Left],
+            Outcome::NotSeen
+        );
+        assert_eq!(flow.heartbeat().saved, Some(false));
+    }
+
+    /// A phase that runs out of time is over for the app too: `done` with
+    /// the angles reached so far and the face not kept, never left waiting.
+    #[test]
+    fn a_phase_given_up_tells_its_end_with_nothing_kept() {
+        let (mut flow, _) = flow(0);
+        flow.step(Event::Reach(true), 0);
+        flow.step(Event::Said, 0);
+        let (id, _) = capture(&mut flow, 1_000, false, true);
+        assert!(flow.heartbeat().offered.is_some());
+        flow.give_up();
+        let beat = flow.heartbeat();
+        assert!(flow.over());
+        assert_eq!(beat.offered, None);
+        assert_eq!(beat.done, Some(BTreeMap::new()));
+        assert_eq!(beat.saved, Some(false));
+        assert!(beat.ended.iter().all(|ended| ended.capture_id != id));
+        // Given up after its end: as it was.
+        let (mut kept, _) = self::flow(0);
+        kept.step(Event::Said, 0);
+        capture(&mut kept, 1_000, false, false);
+        kept.give_up();
+        assert_eq!(kept.heartbeat().done.unwrap().len(), 1);
     }
 
     #[test]
