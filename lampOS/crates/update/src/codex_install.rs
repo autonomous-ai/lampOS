@@ -10,8 +10,10 @@
 //! config ([`CONFIG_TEXT`], in its own `CODEX_HOME`) has one provider,
 //! the lamp's forwarder on the Responses API (Codex no longer takes
 //! `wire_api = "chat"`; the forwarder's `/v1/deepseek/responses` is
-//! #9646 part 1), its key named by `env_key` and given only by the
-//! wrapper's environment; Codex's analytics and its update check off.
+//! #9646 part 1), its key named by `env_key` and given only in the
+//! environment of its namespace ([`NS`]); Codex's analytics and its update
+//! check off. [`WRAPPER`] runs Codex only inside [`NS`], built as Hermes's
+//! gateway's namespace ([`crate::tap_install::ns_text`]).
 use crate::{
     hermes_install::Turn,
     tap_install::{self, Engine, Pin},
@@ -46,7 +48,7 @@ pub const LOCKFILE_SHA256: &str =
 
 /// [`CONFIG`]: the lamp's forwarder as Codex's one provider, with no key.
 pub const CONFIG_TEXT: &str = r#"# lampOS: Codex on the lamp's model route (#9646). Written by lamp-update. No key is in it: the forwarder's local
-# token is given by /usr/local/bin/codex in LAMP_HERMES_TOKEN, named by env_key.
+# token is given by /usr/local/lib/lampos/codex-ns in LAMP_HERMES_TOKEN, named by env_key.
 model = "deepseek-flash"
 model_provider = "lampos"
 check_for_update_on_startup = false
@@ -61,9 +63,29 @@ env_key = "LAMP_HERMES_TOKEN"
 enabled = false
 "#;
 
-/// [`WRAPPER`]: reads the forwarder's token, fails closed without it, and
-/// runs Codex by OpenClaw's Node with its own `CODEX_HOME`.
+/// [`NS`], the namespace script [`WRAPPER`] runs
+/// ([`crate::tap_install::ns_text`]), root's, 0755.
+pub const NS: &str = "/usr/local/lib/lampos/codex-ns";
+/// [`WRAPPER`]: [`NS`] in its own user, mount and PID namespace, as
+/// Hermes's wrapper runs Hermes's, with no skill run's token or socket.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
+# lampOS: codex in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.
+# Installed on the app's tap only (lampOS/docs/install.md, "Codex and Claude Code on the lamp"). Codex runs as its
+# caller (lampos) only inside /usr/local/lib/lampos/codex-ns, its own user, mount and PID namespace, as Hermes's: it sees
+# its own folder, lamp-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets
+# Hermes's gateway shows, and is given only lamp-cloud's forwarder token. It is never run any other way.
+unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/codex-ns "$@"
+"#;
+/// What [`NS`] runs Codex with, after the forwarder's token is given as
+/// [`crate::hermes_install::TOKEN_ENV`] (its config's `env_key`): its own
+/// `CODEX_HOME` and OpenClaw's Node first on `PATH`.
+pub const RUN_LINES: &str = "export CODEX_HOME=/var/lib/lampos-codex/home PATH=/var/lib/lampos-openclaw/node/bin:$PATH\nunset OPENAI_API_KEY\n";
+/// Codex's program, run by [`NS`].
+pub const PROGRAM: &str = "/var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js";
+/// The wrapper before #9646 gave Codex a namespace: still this installer's,
+/// so a round has the one-shot write [`WRAPPER_TEXT`] over it.
+pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
@@ -108,6 +130,12 @@ pub const ENGINE: Engine = Engine {
     lockfile_sha256: LOCKFILE_SHA256,
     wrapper: WRAPPER,
     wrapper_text: WRAPPER_TEXT,
+    old_wrappers: &[OLD_WRAPPER_TEXT],
+    ns: NS,
+    token_env: "LAMP_HERMES_TOKEN",
+    reads: crate::openclaw_install::NODE_DIR,
+    run_lines: RUN_LINES,
+    program: PROGRAM,
     config: &[(CONFIG, CONFIG_TEXT)],
     seeds: &[],
     // The linux-arm64 build unpacks to 410 MB; npm's cache holds its
