@@ -1136,6 +1136,18 @@ impl Verdicts {
         reads.push_back((end_us, scores.iter().sum(), scores.len() as u32));
     }
 
+    /// The same over every face's reads ([`Verdicts::running_mean`]), for the
+    /// one near face whatever its passing ids since `since_us`.
+    pub fn running_mean_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        let (sum, n) = history
+            .values()
+            .flatten()
+            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
+            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
+        (n > 0).then(|| sum / n as f32)
+    }
+
     /// The mean score of every frame of face `id`'s reads whose second ended
     /// after `since_us` and by `until_us`; none without one.
     pub fn running_mean(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
