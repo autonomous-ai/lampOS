@@ -197,6 +197,13 @@ class DryRun(unittest.TestCase):
         self.assertEqual((ledger[0]["reason"], ledger[0]["recorder_stopped"]), ("interrupted", True))
         self.assertEqual(summary["product"], "PRODUCT RESTORED")
 
+    def test_an_empty_endpoint_read_is_unread_not_none(self):
+        order, pin = self.small(2)
+        with pin:
+            code, _, ledger, *_ = self.run_kit("no-endpoints", fault="no_endpoint_records", order=order)
+        self.assertEqual(code, 0)
+        self.assertTrue(all(r["played"] and r["endpoint_quiet_ms"] is None for r in ledger))
+
     def test_dropins_carry_exactly_each_arms_switches(self):
         self.assertEqual(friday_run.dropin("off"), "[Service]\nEnvironment=LAMP_SECOND_PREPARED=on\nEnvironment=LAMP_SECOND_STAGE_CLOCKS=on\n")
         self.assertIn("LAMP_SECOND_CHAT_HTTP_TAIL=on", friday_run.dropin("end"))

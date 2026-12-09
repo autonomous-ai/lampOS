@@ -1,6 +1,7 @@
 """Print one voice invocation's end-of-turn quiet waits, numbers only.
 
-Reads the session records under /var/lib/lampOS/voice/sessions/INVOCATION and
+Reads the session records under /var/lib/lampOS/voice/sessions/INVOCATION/metadata/
+(the voice's `events-N.jsonl`) and
 returns each `local_endpoint` record's `includes_silence_wait_ms`: about 400
 after a complete verdict, 1,200 for an uncertain one, about 2,000 when held
 for incomplete or unfinished words. No words, kinds or other fields leave.
@@ -28,7 +29,7 @@ def waits(record, out):
 
 def read(folder):
     out = []
-    for path in sorted(folder.glob("*.jsonl")):
+    for path in sorted((folder / "metadata").glob("events-*.jsonl")):
         with path.open("rb") as stream:
             for line in stream:
                 try:

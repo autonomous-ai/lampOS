@@ -39,7 +39,7 @@ def main(state, command, stdin):
         (state / f"{m.group(2)}.py").write_bytes(stdin)
         print(hashlib.sha256(stdin).hexdigest(), f"{m.group(2)}.py")
     elif re.fullmatch(r"cd (\S+) && python3 -I endpoint_tiers.py [a-f0-9]{32}", command):
-        print(json.dumps({"quiet_ms": [400]}))
+        print(json.dumps({"quiet_ms": [] if fault == "no_endpoint_records" else [400]}))
     elif command.startswith(f"mkdir -p {os.path.dirname(DROPIN)} && cat > {DROPIN} && "):
         dropin.write_bytes(stdin)
         if fault == "restart_fails" and s["restarts"] >= 3:

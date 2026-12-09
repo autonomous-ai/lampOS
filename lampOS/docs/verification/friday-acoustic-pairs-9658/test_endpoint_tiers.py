@@ -18,8 +18,15 @@ class Waits(unittest.TestCase):
                 {"kind": "transcript", "includes_silence_wait_ms": 999, "text": "private"},
                 {"kind": "local_endpoint", "includes_silence_wait_ms": "1200"},
             ]
-            (folder / "events-1.jsonl").write_text("\n".join(map(json.dumps, lines)) + "\nnot json\n")
+            (folder / "metadata").mkdir()
+            (folder / "metadata" / "events-1.jsonl").write_text("\n".join(map(json.dumps, lines)) + "\nnot json\n")
+            # A file outside metadata/ or not named events-N is not the voice's record.
+            (folder / "other.jsonl").write_text(json.dumps(lines[0]) + "\n")
             self.assertEqual(t.read(folder), [400, 2000])
+
+    def test_a_folder_without_metadata_reads_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(t.read(Path(d)), [])
 
 
 if __name__ == "__main__":

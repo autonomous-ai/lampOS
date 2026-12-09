@@ -158,7 +158,9 @@ class Lamp:
             f"cd {self.stage} && python3 -I endpoint_tiers.py {invocation}", timeout=timeout
         ))
         waits = out["quiet_ms"]
-        if not all(type(w) is int and w >= 0 for w in waits):
+        # A played case always has at least one end of turn: an empty read means
+        # the records were not found, so it counts as unread, never as none.
+        if not waits or not all(type(w) is int and w >= 0 for w in waits):
             raise Stop("the endpoint waits could not be read")
         return waits
 
