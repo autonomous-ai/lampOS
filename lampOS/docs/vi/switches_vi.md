@@ -165,9 +165,10 @@ trễ, nhắc việc ghép và lần nói lại vẫn do chat diễn đạt như
 `request N: a due reminder is said as the lamp's own line, no chat asked
 (LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
 
-Lý do: trong cảnh nói chuyện trong phòng, chat mất khoảng 2 s mới có âm đầu,
-khoảng lặng giữa hai câu trung vị 4.1 s, nên câu tiếp theo của người bắt đầu đè
-lên lời nhắc (22 trên 23 câu đèn tự nói đè lên người, 8-9/12). Hiệu quả chỉ là
+Lý do: do chat diễn đạt, lời nhắc đến quá muộn so với khoảng lặng khi mọi người
+nói chuyện trong phòng (trung vị 4.1 s, n=3888): câu tiếp theo của người bắt đầu
+0.0-1.3 s sau khi lời nhắc bắt đầu phát (n=22; 22 trên 23 câu đèn tự nói đè lên
+người, 20.53 giờ cảnh, 8-9/12, một đèn; ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Hiệu quả chỉ là
 ước tính, chưa đo trên đèn.
 
 Người dùng nhận thấy: nhắc việc đến hạn được nói ngay bằng câu cố định "You have
