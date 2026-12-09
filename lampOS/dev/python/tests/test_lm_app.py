@@ -32,6 +32,12 @@ def test_pack_with_json_says_its_tar(tmp_path, capsys):
     assert (said["name"], said["version"], said["bytes"]) == ("gym-coach", "1.0.0", out.stat().st_size)
 
 
+@pytest.mark.parametrize("where", ["no/such/folder.tar", "."])
+def test_a_pack_that_cannot_be_written_says_so(tmp_path, capsys, where):
+    assert main(["app", "pack", str(make_app(tmp_path)), "-o", str(tmp_path / where)]) == 1
+    assert capsys.readouterr().err.startswith("lm: can't write ")
+
+
 def test_a_pack_the_check_refuses_fails_in_the_sdks_words(tmp_path, capsys):
     assert main(["app", "pack", str(make_app(tmp_path, min_build=0))]) == 1
     err = capsys.readouterr().err

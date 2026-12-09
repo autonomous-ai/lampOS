@@ -7,6 +7,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -40,13 +41,17 @@ def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
         again = lm(tmp_path, "--json", "sim", "--background")
         assert json.loads(again.stdout)["lamp"] == f"127.0.0.1:{port}"
         pid = json.loads(again.stdout)["pid"]
+        assert lm(tmp_path, "sim", "status").stdout == f"the simulated lamp at 127.0.0.1:{port}, in the background\n"
+        said = json.loads(lm(tmp_path, "--json", "sim", "status").stdout)
+        assert said == {"running": [{"lamp": f"127.0.0.1:{port}", "where": "background"}]}
         assert os.getsid(pid) == pid  # a session of its own: no hang-up reaches it
     finally:
         stopped = lm(tmp_path, "sim", "stop")
     assert (stopped.returncode, stopped.stdout) == (0, f"stopped the simulated lamp at 127.0.0.1:{port}\n")
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", port), timeout=1)
-    assert lm(tmp_path, "sim", "stop").stdout == "no background lm sim is running\n"
+    assert lm(tmp_path, "sim", "stop").stdout == "no lm sim is running\n"
+    assert lm(tmp_path, "sim", "status").stdout == "no lm sim is running\n"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="--background is for macOS and Linux")
@@ -56,7 +61,7 @@ def test_a_background_sim_that_cannot_start_says_why(tmp_path):
         held.listen()
         refused = lm(tmp_path, "sim", "--background", "--port", str(held.getsockname()[1]))
     assert refused.returncode == 1 and "no simulated lamp on port" in refused.stderr
-    assert lm(tmp_path, "sim", "stop").stdout == "no background lm sim is running\n"
+    assert lm(tmp_path, "sim", "stop").stdout == "no lm sim is running\n"
 
 
 def test_light_command_sets_the_lamps_own_light():
@@ -84,3 +89,51 @@ def test_the_simulated_lamp_is_at_rest_for_lm_doctor():
         assert bridge.kept["body/stand_asked"]["share"] == 100
     finally:
         bridge.close()
+
+
+def test_a_taken_port_says_what_happened_and_which_line_to_use(tmp_path):
+    with socket.socket() as holder:
+        try:
+            holder.bind(("127.0.0.1", 8765))
+            holder.listen()
+        except OSError:
+            pass  # someone else holds it: taken all the same
+        started = lm(tmp_path, "sim", "--background", "--fast")
+        try:
+            port = started.stdout.strip().rsplit(":", 1)[1]
+            assert port != "8765", started.stderr
+            assert f"port 8765 is in use (another lm sim, or another program), so this simulated lamp is on port {port}: use the export LAMP line above" in started.stderr
+        finally:
+            lm(tmp_path, "sim", "stop")
+
+
+def foreground(tmp_path, port: int) -> subprocess.Popen:
+    env = {**os.environ, "PYTHONPATH": str(SRC), "XDG_STATE_HOME": str(tmp_path)}
+    run = subprocess.Popen([sys.executable, "-m", "lamp", "sim", "--fast", "--port", str(port)], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    assert run.stdout.readline() == f"export LAMP=127.0.0.1:{port}\n"
+    note = tmp_path / "lampos-kit" / "foreground" / f"{run.pid}.json"
+    until = time.monotonic() + 10
+    while not (note.is_file() and note.stat().st_size) and time.monotonic() < until:
+        time.sleep(0.02)
+    return run
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="stop is for macOS and Linux")
+def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_path):
+    first, second = free_port(), free_port()
+    runs = [foreground(tmp_path, first), foreground(tmp_path, second)]
+    try:
+        seen = lm(tmp_path, "sim", "status").stdout
+        assert all(f"the simulated lamp at 127.0.0.1:{each}, in a terminal" in seen for each in (first, second))
+        both = lm(tmp_path, "sim", "stop")
+        assert both.returncode == 1 and "2 simulated lamps run in terminals" in both.stderr
+        assert lm(tmp_path, "sim", "stop", "--port", str(second)).stdout == f"stopped the simulated lamp at 127.0.0.1:{second}\n"
+        assert runs[1].wait(10) == 0 and runs[0].poll() is None
+        assert lm(tmp_path, "sim", "stop").stdout == f"stopped the simulated lamp at 127.0.0.1:{first}\n"
+        assert runs[0].wait(10) == 0
+        assert lm(tmp_path, "sim", "stop").stdout == "no lm sim is running\n"
+    finally:
+        for run in runs:
+            if run.poll() is None:
+                run.kill()

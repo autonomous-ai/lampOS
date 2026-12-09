@@ -8,11 +8,47 @@ and make it move, light up, talk and think.
 - **No code:** type `lm` commands ([Part 1](#part-1-cli)), or write a Physical Skill, two small text
   files that run on the lamp ([Part 2](#part-2-physical-skills)).
 - **Code:** Python ([Part 3](#part-3-code-your-lamp)), then whole programs ([Part 4](#part-4-build-full-programs)).
-- **ROS 2:** its topics and services in ROS, with `lm ros2` ([ROS 2](lampOS/dev/ros2/README.md)).
+- **ROS 2:** its topics and services in ROS, with `lm ros2`, from a clone for now ([ROS 2](lampOS/dev/ros2/README.md)).
 
 <a id="1-set-up"></a>
 
 ## Set up (5 minutes)
+
+**Cloning this repository?** Use these two lines, not a plain `git clone`: about 60 MB, not 760.
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
+```
+
+These pages' `lampOS/…` paths start in the folder you are then in (from above it they read
+`lampOS/lampOS/…`). This page is the guide; `lampOS/README.md` is about what runs on the lamp.
+
+> **No lamp?** Three steps:
+> 1. Run the one command below without the lamp's name (end it at `| sh`). It installs the kit, says
+>    no lamp answered, and prints an `export PATH=…` line: paste it.
+> 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`. (This is the one way
+>    these pages use; it works with every kit.)
+> 3. Paste the `export LAMP=…` line it prints into the first terminal.
+>
+> To watch it, run `lm mirror` in the first terminal: its page opens in your browser. Is `lm sim` on
+> another computer you reach over `ssh`? From yours, run
+> `ssh -L 8765:127.0.0.1:8765 you@that-computer` and open <http://127.0.0.1:8765/>. The last number
+> is the port `lm sim` printed (not always 8765); the first is any free port on your computer, and
+> the one you open. (With `ControlMaster`, the forward stays in the shared connection:
+> `ssh -O cancel -L 8765:127.0.0.1:8765 you@that-computer` closes it.)
+>
+> **All over `ssh`, or no second terminal?** In a [clone](#cloning-this-repository):
+>
+> ```sh
+> sh lampOS/dev/start.sh                                      # no lamp name needed
+> export PATH="$HOME/.local/bin:$PATH"; lm sim --background  # prints an export LAMP=… line
+> export LAMP=127.0.0.1:8765                                  # that line
+> ```
+>
+> The simulated lamp stays up after you log out; `lm sim stop` ends it.
+>
+> Parts 1 and 3 work on it (not Part 3's step 7); Part 2 needs a lamp.
 
 In the app, open your lamp → `</>` → **Connect SDK**. Then run this (Mac or Linux), with the name on
 your lamp's label in place of `lamp-1a2b`:
@@ -21,36 +57,52 @@ your lamp's label in place of `lamp-1a2b`:
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
-Or from a clone, which installs the clone's kit, not the last release (these pages' `lampOS/…`
-paths start in the folder `git clone` made):
+**JavaScript or TypeScript?** After it, [set up the JS library](lampOS/dev/js/README.md#set-up): Node 22
+and one `npm install`.
+
+**Which kit you get:** that command, and the `pip` line further down, install the last published
+kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
+[Versions](lampOS/dev/CHANGELOG.md).
+
+Or from a clone (the two lines above), which installs the clone's kit, not the last release:
 
 ```sh
-git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
 sh lampOS/dev/start.sh lamp-1a2b
 ```
 
-Your lamp nods once (asleep, it won't: tap its head first). It ends with one line like this.
+Your lamp nods once (asleep, it won't: tap its head first). It prints a line like this.
 **Paste it**, so `lm` works in this terminal:
 
 ```text
   export PATH="/home/you/.local/bin:$PATH" LAMP=lamp-1a2b.local
 ```
 
-In a new terminal, run `export LAMP=lamp-1a2b.local` again. For Python (Parts 3 and 4), also run
-this, and `python` has `import lamp`:
+For Python (Parts 3 and 4), also run this, and `python` has `import lamp`:
 
 ```sh
 . "$(uv tool dir)/lampos-kit/bin/activate"
 ```
 
+**Every new terminal** starts without these (`lm` or `uv`: "command not found"), the one for `lm sim`
+and a script's or `ssh computer 'command'`'s shell too. Run, with your lamp's name, or `lm sim`'s
+address:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH" LAMP=lamp-1a2b.local
+. "$(uv tool dir)/lampos-kit/bin/activate"   # Python only
+```
+
 Then `uv pip install pandas` adds a package; for notebooks, `uv pip install jupyterlab` and run
-`jupyter lab`. (Running the one command again clears what you added.)
+`jupyter lab`. (Running the one command again clears what you added.) These stay on your computer: a
+program you `lm deploy` can't use them ([packages and models](lampOS/dev/models.md#packages-in-a-deployed-program)).
+Running a model of your own? [Your model drives the lamp](lampOS/dev/models.md).
 
 <details>
 <summary>What the lamp senses, in a pandas table</summary>
 
-Ten seconds of who is there. Any topic works the same way; `lm info <topic>` names its fields.
+Ten seconds of who is there. Any topic works the same way; `lm info <topic>` names its fields. The
+lamp says it about once a second even when nothing changes, so rows alike are expected (on `lm sim`,
+all of them, until you publish something else).
 
 ```python
 import lamp
@@ -67,22 +119,20 @@ print(pd.DataFrame(rows))
 ```
 </details>
 
-JavaScript? Node 22 or newer: [set up the JS library](lampOS/dev/js/README.md).
-
 **An AI agent?** In Claude Code (or any MCP client), then ask it to make your lamp say hello and nod:
 
 ```sh
 claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
 ```
 
+Its tools are named after the services: `voice_say`, `body_mood`, `body_gaze`, `think_fast`,
+`think_slow`, `lamp_read` (one topic), `lamp_publish`, `apps_deploy`, `skills_push` and more.
+In the terminal the same one is `lm call body/mood` (there is no `lm body_mood`). A gesture is
+`body_mood` too (`{"gesture": "nod"}`): there is no gesture tool. No agent here? Call a tool yourself:
+`lm mcp --try body_mood '{"gesture": "nod"}' --allow-actions`.
 `--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
-`lm sim` too, and needs kit 0.1.58 or later (for now, from a clone).
-[What else it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
-
-> **No lamp?** Run the one command anyway (it installs the kit, says it found no lamp, and ends with
-> the line to paste). Then run `lm sim` in a second terminal and paste its `export LAMP=…` line into
-> the first. Parts 1 and 3
-> work on it (not Part 3's step 7); Part 2 needs a lamp.
+`lm sim` too.
+[Claude Desktop, Cursor and the rest of what it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
 
 <details>
 <summary>Fake the senses on <code>lm sim</code></summary>
@@ -142,7 +192,8 @@ then reopen it.
 ## Part 1: CLI
 
 No code. A **topic** is something the lamp reports (is someone there?), a
-**service** is something it does when asked (say a line).
+**service** is something it does when asked (say a line). `lm ls` lists both (there is no
+`lm services`).
 
 | Step | You type | You see |
 |---|---|---|
@@ -154,6 +205,27 @@ No code. A **topic** is something the lamp reports (is someone there?), a
 | 6. [Think fast](lampOS/dev/tutorials/cli/06-think-fast.md) | `lm fast '…'` | one quick line from its chat model |
 | 7. [Think slow](lampOS/dev/tutorials/cli/07-think-slow.md) | `lm slow "…"` | its agent works, then answers |
 | 8. [Mirror](lampOS/dev/tutorials/cli/08-mirror.md) | `lm mirror` | the lamp live in your browser |
+
+`body/mood` takes a `gesture`, done once (`nod`, `headshake`, `greeting`, `laugh`, `shy`,
+`stretching`), or a `mood`, how it holds itself (`resting`, `listening`, `thinking`, `speaking`,
+`reading`): `{"mood": "happy"}` is neither. Your
+own moves are small (the base turns about 22° each way, the head looks up about 13°, and does not
+roll), on `lm sim` too: [Move and light](lampOS/dev/tutorials/cli/05-move-and-light.md).
+
+**Make it dance** (no lamp needed, from a clone, all in one terminal):
+
+```sh
+eval "$(lm sim --background)"                # starts it and sets LAMP to where it is
+. "$(uv tool dir)/lampos-kit/bin/activate"   # Python on
+python lampOS/dev/examples/clap_dance.py &   # listens for a clap
+sleep 2
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'   # a clap
+```
+
+The simulator writes the dance into its log (`tail ~/.local/state/lampos-kit/sim.log`), and
+`lm mirror` shows it in 3D.
+`kill %1` ends the program, `lm sim stop` the simulator. On your lamp: set `LAMP` to its name, run
+the program, and clap.
 
 ## Part 2: Physical Skills
 
@@ -270,12 +342,15 @@ with the permissions the owner gives, pushes apps and skills, and has its own fa
 
 ## Cloning this repository
 
-Take only the developer folders (about 40 MB, no Git LFS needed):
+Take only the developer folders and the pages they link to (about 60 MB, no Git LFS needed; a plain
+`git clone` is about 760 MB):
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
 ```
+
+(`lampOS/docs/vi` brings the OS's own pages in `lampOS/docs/` with it, without their large records.)
 
 A full clone fails to check out where git's settings require Git LFS and `git-lfs` is not installed:
 `git status` then shows every file as deleted. Install `git-lfs`, or clone as above.

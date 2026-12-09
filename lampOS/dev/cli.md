@@ -182,6 +182,8 @@ A group's name, such as `lm call skills`, lists the services in it and how to ca
 
 ## `say` · Have the lamp say a sentence
 
+From a clone for now: the released kit has no `lm say` yet.
+
 ```sh
 lm say 'Time for a short walk.'
 ```
@@ -202,7 +204,7 @@ lm fast 'Give me one short desk-break tip.'
 It prints:
 
 ```text
-Time for a short walk.
+This is a stand-in answer: no model runs on the simulated lamp.
 ```
 
 ## `slow` · Follow an agent task
@@ -347,16 +349,25 @@ log):
 
 ```text
 sim: says: Welcome back
-sim: nods
+sim: nods (3.1 s)
+sim: plays the move "kit-sway" (2.0 s): looks up 8°, turns right 18° and turns left 18°
 sim: light red, level 2
 sim: does not play "moonwalk": not a gesture this body has
 ```
 
-`body/joint_states` follows a gesture or a move while it plays. A lamp answers `body/mood` and
+`body/joint_states` follows a gesture or a move while it plays, and (kit 0.1.69) a mood for
+1.5 s after it is said: `listening` lifts and tilts the head, `thinking` looks away and up,
+`reading` looks down. As on a lamp, it follows a face (`body/gaze`) only while `listening` or
+`speaking`, so say the mood first and keep saying it. `camera/jpeg` is a still test picture twice
+a second: the simulated lamp has no camera. `ears/level` is a quiet room ten times a
+second (kit 0.1.73), until you publish your own, which then stays; `light/state` is said once a
+second. A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
 To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
+
+From a clone for now: the released kit has no `lm sim --background` yet.
 
 ```sh
 lm sim --background
@@ -364,8 +375,11 @@ lm sim stop
 ```
 
 The first prints the same `export LAMP=` line and returns; the lamp stays up after the terminal
-or SSH session ends. One runs at a time: a second `--background` says where it is. `lm sim stop`
-ends it and the programs deployed on it.
+or SSH session ends. One runs in the background at a time: a second `--background` says where it
+is. `lm sim stop` ends it and the programs deployed on it. With none in the background it ends one
+running in a terminal (kit 0.1.69); with several, `lm sim stop --port N` says which.
+`lm sim status` names yours that run, and where (kit 0.1.85). In a script,
+`eval "$(lm sim --background)"` sets `LAMP` to it, whatever its port.
 
 ## `mcp` · Your lamp as tools for an agent (0.1.58)
 
@@ -374,6 +388,26 @@ lamp. It needs kit 0.1.58 or later (`lm --version`). In Claude Code:
 
 ```sh
 claude mcp add lamp -- lm mcp --lamp lamp-1a2b.local
+```
+
+Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and other clients take the
+same as JSON. Give `lm`'s whole path (`command -v lm` says it): an app does not see your terminal's
+PATH. Add `"--allow-actions"` to `args` for what the table below says it adds.
+
+```json
+{
+  "mcpServers": {
+    "lamp": { "command": "/home/you/.local/bin/lm", "args": ["mcp", "--lamp", "lamp-1a2b.local"] }
+  }
+}
+```
+
+No agent to try it with? Call a tool yourself, on a lamp or `lm sim`, with `LAMP` set (kit
+0.1.80). With no tool named it lists them:
+
+```sh
+lm mcp --try --allow-actions
+lm mcp --try voice_say '{"text": "Hello"}' --allow-actions    # "outcome": "spoken"
 ```
 
 With no flag the agent can only look: `lamp_topics`, `lamp_describe`, `lamp_read`,
@@ -400,7 +434,8 @@ lock: the lamp's door asks no password, and a program you let the agent deploy c
 Every topic and service under `/lamp/` on this computer's ROS 2, until Ctrl-C.
 Only this computer can reach them; `--lan` opens them to every ROS node on your
 network ([what that allows](ros2/README.md#who-can-reach-it)).
-It needs ROS (Jazzy), which pip does not bring:
+It needs ROS (Jazzy), which pip does not bring, and a clone for now: the released kit
+has no `lm ros2` yet.
 
 ```sh
 source /opt/ros/jazzy/setup.bash
