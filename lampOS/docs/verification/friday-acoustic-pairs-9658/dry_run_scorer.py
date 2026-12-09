@@ -31,6 +31,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import friday_cases  # noqa: E402
 import friday_report  # noqa: E402
+import whole_answer  # noqa: E402
 
 ORDER = BASE / "friday-three-order.json"
 
@@ -48,6 +49,40 @@ def plays_of(endpoints):
         if r["flag"] == "match" and r["includes_silence_wait_ms"].isdigit():
             got["waits"].append(int(r["includes_silence_wait_ms"]))
     return out
+
+
+def batched(plays):
+    """`whole_answer.native_groups`, unchanged, called once per bus folder and
+    topic set with every play of the recording, and each case served its own
+    play from that one pass. A pulled recording holds hours of records; read
+    whole for each of the order's 159 attempts it outruns any time limit. A
+    play's records end at the next play's start, as a case's segment does on
+    Friday."""
+    real = whole_answer.native_groups
+    cache = {}
+
+    def native_groups(folder, asked, topics=whole_answer.TOPICS):
+        key = (str((folder / "bus").resolve()), tuple(topics))
+        if key not in cache:
+            every = sorted(plays, key=lambda p: (p["start"], p["end"]))
+            groups, totals = real(folder, every, topics)
+            cache[key] = ({(p["start"], p["end"]): g for p, g in zip(every, groups)}, totals)
+        by_play, totals = cache[key]
+        return [by_play[(p["start"], p["end"])] for p in asked], totals
+
+    return native_groups
+
+
+def plays_for(ledger):
+    """The play windows the readers make of the ledger's played attempts
+    (`lamp_minus_mac_ns` 0), one per play."""
+    seen = {}
+    for r in ledger:
+        if r.get("played"):
+            start, end = r["play_start_ns"], r["play_end_ns"]
+            seen[(start, end)] = dict(n=r["attempt"], clip=r["clip"], mac_start=start, mac_end=end,
+                                      offset=0, start=start // 1000, end=end // 1000, whole=True)
+    return list(seen.values())
 
 
 def build(pulled, endpoints, run):
@@ -78,21 +113,40 @@ def build(pulled, endpoints, run):
     return summary, ledger
 
 
-def dry_run(pulled, endpoints_path, model=None):
+def dry_run(pulled, endpoints_path, model=None, words_clips=5):
     with tempfile.TemporaryDirectory() as tmp:
         run = Path(tmp) / "run"
         run.mkdir()
         with endpoints_path.open() as e:
             summary, ledger = build(pulled, e, run)
+        friday_cases.native_groups = batched(plays_for(ledger))
         cases = friday_cases.report(run, BASE)
         words = None
         if model is not None:
+            # The first-word reader reads the mic's sound for each case: on a
+            # recording of hours that is the whole file each time, so this
+            # checks it on `words_clips` clips, one case each.
             import friday_words
             from independent_word import Reader
-            words = friday_words.report(run, BASE, Reader(model))
+            words_run = Path(tmp) / "words"
+            words_run.mkdir()
+            with endpoints_path.open() as e:
+                _, words_ledger = build(pulled, e, words_run)
+            kept, taken = set(), []
+            for r in words_ledger:
+                if r.get("played") and r["clip"] not in kept and len(kept) < words_clips:
+                    kept.add(r["clip"])
+                    taken.append(r["attempt"])
+            for r in words_ledger:
+                if r.get("played") and r["attempt"] not in taken:
+                    r.update(played=False, reason="not_reached")
+            (words_run / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in words_ledger))
+            friday_words.native_groups = batched(plays_for(words_ledger))
+            words = friday_words.report(words_run, BASE, Reader(model))
         post = friday_report.render(summary, ledger, cases, words, None)
     arms = {a: {k: v for k, v in cases["arms"][a].items()} for a in friday_report.ARMS}
     return dict(scheduled=len(ledger), played=summary["played"], arms=arms,
+                words=None if words is None else {a: words["arms"][a] for a in friday_report.ARMS},
                 bases=dict(Counter(r.get("basis") for r in cases["rows"])),
                 post_first_line=post.splitlines()[0])
 
@@ -102,5 +156,6 @@ if __name__ == "__main__":
     p.add_argument("pulled", type=Path, help="pulled folder with bus/ and audio1/")
     p.add_argument("endpoints", type=Path, help="the merge's endpoints TSV for that folder")
     p.add_argument("--model", type=Path, help="local Vosk model, to run friday_words too")
+    p.add_argument("--words-clips", type=int, default=5, help="clips the first-word reader is run on (default 5)")
     a = p.parse_args()
-    print(json.dumps(dry_run(a.pulled, a.endpoints, a.model), separators=(",", ":"), allow_nan=False))
+    print(json.dumps(dry_run(a.pulled, a.endpoints, a.model, a.words_clips), separators=(",", ":"), allow_nan=False))
