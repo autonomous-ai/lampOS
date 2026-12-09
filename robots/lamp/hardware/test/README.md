@@ -219,6 +219,14 @@ The main board decides which lines are read. `factory-run.sh` reads it first (`i
     - Only the run's `aplay` sees it: an `aplay` first on `PATH` gives it its own `.asoundrc` in `/var/lib/lamp-test/hat-v2-audio`. lampOS's `/etc/asound.conf` is not touched, and nothing is kept after the run.
     - lamp-controls holds line 37 as a v1 pad, so it stays stopped for the run and is started again at the end.
     - The first prompt (`factory_run_start`) plays before the board is read, so it is silent. So is `factory_failed` when a run fails in its checks (the camera, the build): read the run's status instead.
+  - **A passed run ends with the lamp's lampOS setup** (`tools/hatv2/hatv2-setup.sh`, recorded as `HATV2_*`; [#9865](https://github.com/autonomous-ai/lampOS/issues/9865)). lampOS has no v2 support yet, so the kit sets up each v2 lamp itself. It runs after the last prompt, and the run's amp holder hands line 37 over first. A failed setup fails the run. The reset and lampOS updates keep it all. By hand: `sudo bash hatv2/hatv2-setup.sh`, safe to run again. It installs:
+    - **the HAT's overlays** (`uart7`, `pwm5`), from the lists in the hardware team's `setup_hat_test.sh` but without its `apt-get`: the image has the packages, and a lamp on its hotspot has no internet;
+    - **the hardware team's `lamp-amp-auto` and `lamp-fan`** (`hatv2/code/`, from the 8 Dec handoff, unchanged). The fan follows temperature from the next boot;
+    - **`/etc/asound.conf` on the ReSpeaker Lite under lampOS's names.** It keeps v1's shape, a softvol over a plug; lampOS's own `pro-respeaker-lite` dmix makes lamp-voice exit;
+    - **lamp-controls on v2's lines:** Touch 2 on line 98, no buttons, and no reset line, so there are no phantom presses;
+    - **the privacy slide with privacy ON at position 2,** through `lamp-dev-privacy` and lamp-controls' `--privacy-from`.
+
+    It stops before changing anything if this lampOS's lamp-controls has no `--privacy-from`. Once installed, the setup fails if the speaker or the voice's microphone does not open in the formats lamp-voice asks for.
 
 `input-check-test.py` checks both boards and the v2 filter on stand-in lines: `python3 input-check-test.py`.
 

@@ -1,0 +1,12 @@
+# HAT v2 internal dev lamp (9 Dec 2026): lamp-controls on a v2 map until lampOS ships its own (#9865).
+# Pins: Touch 2 (line 98, active low, pull-up) as head-4; no buttons; no reset (line 100 floats on v2 and
+# gives phantom reset presses); lines 37/96/97 left free (MUTE_AMP for lamp-amp-auto, fan tacho, ENA_PWR).
+# Both files are put back before each start, in case an update rewrote them; the lamp's own are kept as
+# *.before-hatv2-dev.json. Privacy: read from /run/lamp-dev/privacy (lamp-dev-privacy.service), so privacy
+# ON is slide position 2. Remove this drop-in and lamp-dev-privacy once lampOS has its own HAT v2 map.
+[Unit]
+Wants=lamp-dev-privacy.service
+After=lamp-dev-privacy.service
+[Service]
+ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-hatv2.json /etc/lampOS/controls/controls.json
+ExecStartPre=+/bin/cp /etc/lampOS/controls/controls-pins-hatv2.json /etc/lampOS/controls/controls-pins.json

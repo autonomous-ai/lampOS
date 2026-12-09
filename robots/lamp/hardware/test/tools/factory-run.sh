@@ -38,10 +38,12 @@
 # for this run only, the inputs are v2's lines, and the pins file is left as
 # it is (lampOS reads v1's), but for its privacy section: v2's is recorded
 # (PRIVACY_MAP) and written from V2_PRIVACY_FROM_BUILD on (PRIVACY_PINS).
+# A passed v2 unset run ends with hatv2/hatv2-setup.sh (HATV2_*): what the
+# lamp needs to run lampOS until lampOS has v2 support (#9865).
 #
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
-# device-tests.sh; the prompts in /var/lib/lamp-test/prompts.
+# device-tests.sh, hatv2/; the prompts in /var/lib/lamp-test/prompts.
 # Each unset and selftest run, pass or fail, ends by sending the record to the
 # Device Tests API (device-tests.sh; the key in /run/lamp-test, never kept).
 # As root.
@@ -175,8 +177,8 @@ cleanup() {
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
   # HAT v2: lamp-controls stays held off (CTL_HOLD below) and is NOT started
   # again. It reads v2's floating line 100 as v1's reset button (phantom reset
-  # presses: a wipe once setup is done, #9865); it comes back only with a
-  # reboot, and the v2 lamps stay unset and unshipped until #9865's fix is on stable.
+  # presses: a wipe once setup is done, #9865); it comes back with a reboot,
+  # or on v2's lines when a passed run ends with hatv2-setup.sh (below).
   [[ $voice_on == yes ]] && systemctl start lamp-voice
   report                                     # this trap replaces report's own
 }
@@ -525,6 +527,23 @@ systemctl reset-failed lamp-body 2>/dev/null; systemctl restart lamp-body
 for _ in $(seq 20); do systemctl is-active -q lamp-body && break; sleep 0.5; done
 systemctl is-active -q lamp-body || fail "lamp-body did not start on the new lamp.env"
 
+# HAT v2: lampOS has no v2 support yet (#9865), so a passed v2 lamp is left
+# what it needs to run lampOS (hatv2/hatv2-setup.sh: the overlays, the amp,
+# the fan, the sound on the ReSpeaker Lite, the inputs on v2's lines and the
+# privacy slide the lead's way), which the reset and lampOS updates keep. It
+# runs after the last prompt, since the voice holds the Lite once it runs, and
+# the run's amp holder lets line 37 go to lamp-amp-auto first.
+spoke_done=no
+if [[ $HAT == v2 ]]; then
+  speak factory_all_done; spoke_done=yes
+  status "RUNNING v2 lampOS setup"
+  [[ -f $HOME_DIR/hatv2/hatv2-setup.sh ]] || fail "no $HOME_DIR/hatv2/hatv2-setup.sh: copy the kit again"
+  [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; amp_pid=""; }
+  out=$(LAMP_VOLUME=$LAMP_VOLUME bash "$HOME_DIR/hatv2/hatv2-setup.sh" 2>&1); rc=$?; echo "$out"
+  mapfile -t hs < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${hs[@]}"
+  [[ $rc == 0 ]] || fail "HAT v2 lampOS setup: $(sed -n 's/^RECORD HATV2_SETUP=FAIL: //p' <<<"$out")"
+fi
+
 rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$(date '+%F %T %z')"
 status "PASS unset"
-speak factory_all_done
+[[ $spoke_done == yes ]] || speak factory_all_done

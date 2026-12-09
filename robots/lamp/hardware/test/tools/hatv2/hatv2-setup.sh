@@ -1,0 +1,101 @@
+#!/bin/bash
+# hatv2-setup.sh — what a HAT v2 lamp needs to run lampOS until lampOS has its own HAT v2 support
+# (#9865). As root on the lamp: factory-run.sh runs it at the end of a v2 unset run; by hand,
+# sudo bash hatv2-setup.sh. Prints RECORD lines; exits 1 when the lamp is not left working.
+#   - the HAT's overlays (uart7, pwm5 for the fan; read at the next boot), the lists of the lead's
+#     hat_test/setup_hat_test.sh without its apt-get: the image has the packages, and a lamp on its
+#     own hotspot has no internet
+#   - the lead's code in code/ (HAT_v2_dev_handoff_dec08), by its own install scripts: the servo
+#     adapter's udev link, lamp-amp-auto (the amp on while the ReSpeaker Lite plays) and lamp-fan
+#     (the fan by SoC temperature, from the next boot)
+#   - sound: asound.conf, lampOS's ALSA names on the ReSpeaker Lite
+#   - lamp-controls on v2's lines (Touch 2 on line 98; no buttons and no reset: line 100 floats on
+#     v2 and reads as phantom reset presses) and the privacy slide the lead's way, privacy ON at
+#     position 2, through lamp-dev-privacy and lamp-controls' --privacy-from
+# The reset and lampOS updates keep all of it: reset-plan.json lists none of these files, and an
+# update writes the image's files only with LAMP_UPDATE_IMAGE=on, keeping a lamp's own. The lamp's
+# own files are kept as *.before-hatv2-dev*. Run again any time: it ends in the same state.
+# LAMP_VOLUME (default 70): the lamp volume, the softvol over -30..0 dB as on v1.
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+C=/etc/lampOS/controls; SD=/etc/systemd/system; BOOT_ENV=/boot/orangepiEnv.txt
+CTL_HOLD=/run/systemd/system/lamp-controls.service.d/zz-factory-hat-v2.conf   # factory-run.sh's
+LAMP_VOLUME=${LAMP_VOLUME:-70}
+fail() { echo "RECORD HATV2_SETUP=FAIL: $*"; exit 1; }
+[ "$(id -u)" = 0 ] || fail "not root"
+[ -e /var/lib/lampos-update/journal.json ] && fail "a lampOS update is mid-round: run it again after"
+[ -d /proc/asound/Lite ] || fail "no ReSpeaker Lite (card Lite)"
+python3 -c 'import gpiod' 2>/dev/null || fail "python3-libgpiod is missing (lamp-amp-auto needs it)"
+start_line=$(systemctl cat lamp-controls 2>/dev/null | grep '^ExecStart=/' | grep -v -- --privacy-from | tail -1)
+[[ $start_line == *"lamp-controls serve"* ]] || fail "lamp-controls' ExecStart not found"
+bin=${start_line#ExecStart=}; bin=${bin%% *}
+grep -qa -- '--privacy-from' "$bin" || fail "this lampOS's lamp-controls has no --privacy-from"
+
+# 1. overlays
+WANT="spi3-cs0-cs1-spidev i2c0 uart7 pwm5"
+BAD="i2c1 uart8 uart2 spwm2 pwm0 pwm2 pwm3 pwm4 pwm6 pwm7 i2c2 i2c3"
+had=$(sed -n 's/^overlays=//p' "$BOOT_ENV")
+new=""
+for o in $had; do case " $BAD " in *" $o "*) ;; *) new="$new $o" ;; esac; done
+for o in $WANT; do case " $new " in *" $o "*) ;; *) new="$new $o" ;; esac; done
+new=$(echo $new)
+if [ "$new" != "$had" ]; then
+  cp -p "$BOOT_ENV" "$BOOT_ENV.before-hatv2-dev-$(date +%s)" || fail "$BOOT_ENV could not be kept"
+  if grep -q '^overlays=' "$BOOT_ENV"; then sed -i "s/^overlays=.*/overlays=$new/" "$BOOT_ENV"
+  else echo "overlays=$new" >> "$BOOT_ENV"; fi
+fi
+grep -qx "overlays=$new" "$BOOT_ENV" || fail "the overlays could not be written in $BOOT_ENV"
+echo "RECORD HATV2_OVERLAYS=$new"
+
+# 2. files (nothing restarted yet)
+install -m 644 "$HERE/code/config/udev-90-lamp-hat.rules" /etc/udev/rules.d/90-lamp-hat.rules || fail "udev rule"
+[ -f $C/controls.before-hatv2-dev.json ] || cp -p $C/controls.json $C/controls.before-hatv2-dev.json
+[ -f $C/controls-pins.before-hatv2-dev.json ] || cp -p $C/controls-pins.json $C/controls-pins.before-hatv2-dev.json
+install -m 644 "$HERE/controls-hatv2.json" "$HERE/controls-pins-hatv2.json" $C/ || fail "the v2 controls files"
+install -m 755 -D "$HERE/lamp-dev-privacy.py" /usr/local/libexec/lamp-dev-privacy.py || fail "lamp-dev-privacy.py"
+install -m 644 "$HERE/lamp-dev-privacy.service" $SD/lamp-dev-privacy.service || fail "lamp-dev-privacy.service"
+mkdir -p $SD/lamp-controls.service.d
+{ cat "$HERE/lamp-controls-hatv2.conf.head"; echo "ExecStart="; echo "$start_line --privacy-from /run/lamp-dev/privacy"; } \
+  > $SD/lamp-controls.service.d/zz-hatv2-dev.conf || fail "lamp-controls' drop-in"
+[ -f /etc/asound.conf.before-hatv2-dev ] || cp -p /etc/asound.conf /etc/asound.conf.before-hatv2-dev
+install -m 644 "$HERE/asound.conf" /etc/asound.conf || fail "asound.conf"
+rm -f "$CTL_HOLD"
+systemctl daemon-reload; udevadm control --reload-rules
+
+# 3. the parts on the new files; the voice back only if it was running
+voice_was=no; systemctl is-active -q lamp-voice && voice_was=yes
+systemctl stop lamp-voice lamp-controls
+systemctl enable -q lamp-dev-privacy.service && systemctl restart lamp-dev-privacy.service || fail "lamp-dev-privacy did not start"
+systemctl reset-failed lamp-controls 2>/dev/null; systemctl start lamp-controls || fail "lamp-controls did not start"
+bash "$HERE/code/services/install_amp_auto.sh" >/dev/null 2>&1 || fail "lamp-amp-auto: install_amp_auto.sh failed"
+fan=active
+bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fan="from the next boot (pwm5 overlay)"
+# The speaker and the voice's microphone open in the formats lamp-voice asks for (24 kHz with
+# 480/960-frame period and buffer: lampOS's pro-respeaker-lite dmix refused it on lamp-9e5f).
+head -c 3840 /dev/zero | aplay -q -D device_speaker -t raw -f S16_LE -c 2 -r 24000 --period-size=480 --buffer-size=960 - 2>/tmp/hatv2-aplay.err \
+  || fail "the speaker does not open as lamp-voice asks: $(tail -1 /tmp/hatv2-aplay.err)"
+arecord -q -D device_micro2 -f S16_LE -c 1 -r 16000 -d 1 /dev/null 2>/tmp/hatv2-arecord.err \
+  || fail "the voice's microphone does not open: $(tail -1 /tmp/hatv2-arecord.err)"
+amixer -q -c allwinnerhdmi cset name='Speaker Playback Volume' "$LAMP_VOLUME,$LAMP_VOLUME" && alsactl store allwinnerhdmi \
+  || fail "the lamp volume cannot be set to $LAMP_VOLUME"
+systemctl is-active -q lamp-ears && systemctl restart lamp-ears
+since=$(date '+%F %T')
+[ $voice_was = yes ] && { systemctl reset-failed lamp-voice 2>/dev/null; systemctl start lamp-voice; }
+sleep 30
+
+# 4. checks
+bad=""
+for u in lamp-dev-privacy lamp-controls lamp-amp-auto; do systemctl is-active -q $u || bad="$bad $u"; done
+[ -z "$bad" ] || fail "not running:$bad"
+grep -q 'lamp-amp-auto' <(grep -E 'gpio-37 ' /sys/kernel/debug/gpio) || fail "line 37 (the amp's mute) is not lamp-amp-auto's"
+journalctl -u lamp-controls --since "$since" --no-pager -o cat | grep -qi 'reset pressed' && fail "lamp-controls reads reset presses"
+if [ $voice_was = yes ]; then
+  systemctl is-active -q lamp-voice || fail "lamp-voice is not running"
+  [ "$(systemctl show -p NRestarts --value lamp-voice)" = 0 ] || fail "lamp-voice restarted: $(journalctl -u lamp-voice --since "$since" --no-pager -o cat | grep -iE 'ALSA|exited' | tail -1)"
+fi
+privacy=$(cat /run/lamp-dev/privacy 2>/dev/null)
+[[ $privacy == open || $privacy == closed ]] || fail "the privacy slide reads '${privacy:-nothing}'"
+echo "RECORD HATV2_PRIVACY_NOW=$privacy (closed = privacy ON, slide position 2)"
+echo "RECORD HATV2_FAN=$fan"
+echo "RECORD HATV2_VOLUME=$(amixer -c allwinnerhdmi cget name='Speaker Playback Volume' | sed -n 's/.*: values=\([0-9]*\).*/\1/p')"
+echo "RECORD HATV2_SETUP=PASS (lampOS $(jq -r .installed.sequence /var/lib/lampos-update/state.json 2>/dev/null))"

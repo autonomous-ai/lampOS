@@ -1,0 +1,9 @@
+{
+  "chip": "/dev/gpiochip0",
+  "buttons": [],
+  "head_pads": [
+    {"name": "head-4", "line": 98, "active_low": true, "pull": "up"}
+  ],
+  "every_ms": 5,
+  "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": true, "pull": "up"}
+}

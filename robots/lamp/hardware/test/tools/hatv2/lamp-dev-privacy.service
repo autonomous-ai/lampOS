@@ -1,0 +1,12 @@
+[Unit]
+Description=HAT v2 dev: the privacy slide for lamp-controls (position 2 = privacy ON), until lampOS has its v2 map (#9865)
+Before=lamp-controls.service
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/libexec/lamp-dev-privacy.py
+RuntimeDirectory=lamp-dev
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=1
+[Install]
+WantedBy=multi-user.target
