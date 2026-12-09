@@ -1343,8 +1343,6 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_EYES_SPEAKING_LIPS` | The lamp sees you talking from your lips opening and shutting, so it notices you speak far more often. |
 | `LAMP_EYES_SPEAKING_HEARD` | The lamp counts you as talking only while it hears speech, so chewing or a smile isn't talking. |
 | `LAMP_EYES_SPEAKING_ONE_FACE` | Alone at the desk, you count as talking when the lamp hears speech; a TV may count as you. |
-
-| `LAMP_EYES_SPEAKING_ASD` | The lamp tells who is talking by whether their lips move in time with the sound, so a nod or a TV doesn't count as you talking. |
 | `LAMP_EYES_ASD_LONG_SPAN` | In a long noisy stretch the lamp checks each second that your lips move before taking you for the talker. |
 | `LAMP_EYES_SPEECH_OWN` | The lamp hears for itself when you are talking, short words too, to tell that you are; nothing is kept. |
 | `LAMP_EYES_SPEECH_OWN_MODEL` | Nothing you'd notice: where the lamp's own speech detector's model is kept. |
