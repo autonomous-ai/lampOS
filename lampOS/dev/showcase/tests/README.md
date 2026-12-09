@@ -38,8 +38,9 @@ return; it does not isolate timer coalescing from kernel/VM scheduling.
 The timer flag values and meaning come from Apple's
 [sys/event.h](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/event.h)
 and [kqueue manual](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/kqueue.2).
-Minimal coalescing is a fixture candidate, not a demonstrated hosted repair.
-Qualification still requires the unchanged hosted matrix: at least 60 fresh
+Minimal coalescing addresses the fixture's wait behavior; passing a later run
+does not by itself establish the cause of an earlier failure.
+Qualification requires the unchanged hosted matrix: at least 60 fresh
 level samples and 14 classifications in eight seconds for dance admission,
 with all existing behavioral assertions. Local timing comparisons measure
 monotonic time immediately before the wait call through return, minus the
@@ -56,14 +57,26 @@ wait overshoot 581.7 / 5.1 ms. Close returned after 100.9 / 92.5 ms. The local
 machine did not reproduce the hosted 150 ms overshoot; these numbers measure
 the local timer choice and do not qualify hosted ARM macOS 15.
 
-Local validation: `python -m pytest -q -p no:cacheprovider
-lampOS/dev/showcase/tests` passed 78 cases in 411.98 s before the final
-expiration-count correction. After that correction, the focused
-`test_fake_lamp.py test_tick_wait.py` invocation passed all 30 cases, including
-one wake for a positive accumulated expiration count and unchanged deadline
-discard controls. An independent native probe verified a delayed one-shot with
-count 20 is accepted once and closes its descriptor. The full suite was not
-rerun after that narrow correction; hosted qualification remains pending.
+Local validation on 9 December at code revision `1a0b888e72`, rebased onto
+`88c7fc01f8`, used a fresh source export and installed kit wheel on Intel
+macOS 26.6.2 with Python 3.12.10. The full showcase suite passed 79 cases,
+including all timer/cadence controls; the example suite passed 114 cases plus
+20 subtests. The exact workflow report gate verified every required module
+and no skips in those two suites, and 16 positive/negative report controls
+passed. The library suite passed 1,131 cases with one optional MCP-client test
+skipped because the `mcp` package was absent. Local examples used Node 25.3.0;
+this does not replace the workflow's Node 22 or hosted ARM macOS qualification.
+An earlier independent native probe verified that a delayed one-shot with
+expiration count 20 is accepted once and closes its descriptor.
+
+Hosted qualification of the earlier head `0d2aa2c9f6` completed in developer-kit
+[run 48079370817](https://github.com/autonomous-ai/lampOS/actions/runs/48079370817):
+the Mac reports retained 79 showcase cases across eight required modules and
+114 example cases across six required modules, without failures, errors or
+skips. The matching ARM64 run 48079370960 also passed. These receipts qualify
+that head, not a later rebase, and do not reclassify the earlier first-attempt
+failures or establish physical sensor/callback latency. Every updated head
+still needs its own hosted gates.
 
 The kit job installs its pinned bridge Rust toolchain in a fresh job-local
 `RUSTUP_HOME`, which later bridge checks inherit. It does not update or reuse
