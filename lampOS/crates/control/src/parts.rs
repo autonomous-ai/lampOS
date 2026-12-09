@@ -344,6 +344,9 @@ struct Begun {
 struct Mute {
     seq: u64,
     held: Option<UnixStream>,
+    /// Asked of the voice again after it let the connection go
+    /// ([`MUTE_REHOLD_ENVIRONMENT`], #9998): `held` is `None` meanwhile.
+    retaking: bool,
 }
 
 impl Lamp {
@@ -358,7 +361,8 @@ impl Lamp {
             body,
             light,
             say,
-            rehold: None,
+            rehold: (std::env::var(MUTE_REHOLD_ENVIRONMENT).as_deref() == Ok("on"))
+                .then_some(REHOLD_WITHIN),
             clock_id,
             events,
             lights: HashMap::new(),
@@ -1189,6 +1193,16 @@ impl Lamp {
     fn listen(&self, client: &str, re: u64, on: bool) -> Result<Reply, Error> {
         let mut voice = self.voice.lock().expect("voice");
         match voice.mutes.get(client) {
+            // Asked again after the voice let it go (#9998): still held for
+            // the computer, so `false` is said held and `true` lifts it; a
+            // connection the voice gives meanwhile is let go at once.
+            Some(Mute { retaking: true, .. }) if !on => {
+                return Ok(Reply::Now(json!({"mute": "held"})));
+            }
+            Some(Mute { retaking: true, .. }) => {
+                voice.mutes.remove(client);
+                return Ok(Reply::Now(json!({"mute": "lifted"})));
+            }
             Some(Mute { held: None, .. }) => {
                 return Err(Error::new(ErrorCode::Busy, MUTE_BEING_TAKEN));
             }
@@ -1211,11 +1225,17 @@ impl Lamp {
             return Err(not_here("the voice"));
         };
         let seq = voice.next();
-        voice
-            .mutes
-            .insert(client.to_owned(), Mute { seq, held: None });
+        voice.mutes.insert(
+            client.to_owned(),
+            Mute {
+                seq,
+                held: None,
+                retaking: false,
+            },
+        );
         drop(voice);
         let (voice, events, client) = (self.voice.clone(), self.events.clone(), client.to_owned());
+        let rehold = self.rehold;
         Ok(Reply::Later(Box::new(move || {
             let asked = ask_voice(&path, &json!({"skill": "control", "listen": false}));
             let reader = match asked {
@@ -1252,7 +1272,20 @@ impl Lamp {
                     }
                 }
             }
-            std::thread::spawn(move || watch_mute(reader, &voice, &client, seq, re, &events));
+            std::thread::spawn(move || {
+                watch_mute(
+                    reader,
+                    &voice,
+                    &client,
+                    seq,
+                    re,
+                    &events,
+                    Rehold {
+                        path,
+                        within: rehold,
+                    },
+                )
+            });
             Ok(json!({"mute": "held"}))
         })))
     }
@@ -1502,37 +1535,138 @@ fn lift(held: &UnixStream) {
     let _ = held.shutdown(Shutdown::Both);
 }
 
+/// Where and how long a mute the voice lets go is asked again
+/// ([`MUTE_REHOLD_ENVIRONMENT`], #9998): `within` is `None` with the switch
+/// off.
+struct Rehold {
+    path: PathBuf,
+    within: Option<Duration>,
+}
+
 /// Reads a held mute's connection until it ends. Ended by the voice (a
 /// hand on the head lifted it, or the voice let the connection go) while
 /// still this computer's, it is forgotten and the computer told, a `done`
 /// naming the `listen.set` that asked for it, `cut_short` with the voice's
 /// why. Ended by the door (`listen.set true`, the computer gone), nothing
-/// is told.
+/// is told. With [`MUTE_REHOLD_ENVIRONMENT`], a connection the voice let go
+/// with no lift said on it (the voice ending or restarting) is asked again
+/// on a new connection every [`REHOLD_EVERY`] for up to `rehold.within`,
+/// the computer told nothing while it is: taken, it is held on that one;
+/// refused, not taken in time, lifted by the computer or the computer gone
+/// meanwhile, it ends as said.
 fn watch_mute(
-    reader: BufReader<UnixStream>,
+    mut reader: BufReader<UnixStream>,
     voice: &Mutex<Voice>,
     client: &str,
     seq: u64,
     re: u64,
     events: &Events,
+    rehold: Rehold,
 ) {
-    let _ = reader.get_ref().set_read_timeout(None);
-    let mut why = "the voice let it go".to_owned();
-    for line in reader.lines() {
-        let Ok(line) = line else { break };
-        if let Ok(said) = serde_json::from_str::<Value>(&line)
-            && said["outcome"] == "lifted"
-        {
-            why = said["why"].as_str().unwrap_or("lifted").to_owned();
-            break;
+    loop {
+        let _ = reader.get_ref().set_read_timeout(None);
+        let mut why = "the voice let it go".to_owned();
+        let mut lifted = false;
+        for line in (&mut reader).lines() {
+            let Ok(line) = line else { break };
+            if let Ok(said) = serde_json::from_str::<Value>(&line)
+                && said["outcome"] == "lifted"
+            {
+                why = said["why"].as_str().unwrap_or("lifted").to_owned();
+                lifted = true;
+                break;
+            }
         }
+        if !lifted && let Some(within) = rehold.within {
+            {
+                let mut held = voice.lock().expect("voice");
+                match held.mutes.get_mut(client) {
+                    Some(mute) if mute.seq == seq && mute.held.is_some() => {
+                        mute.held = None;
+                        mute.retaking = true;
+                    }
+                    // Forgotten by the door meanwhile: nothing to tell.
+                    _ => return,
+                }
+            }
+            eprintln!("lamp-control: the voice let {client}'s mute go: asked again");
+            match ask_again(&rehold.path, within, voice, client, seq) {
+                Ok(Some(again)) => {
+                    eprintln!("lamp-control: {client}'s mute is held again");
+                    reader = again;
+                    continue;
+                }
+                // Lifted by the computer or gone meanwhile: nothing to tell.
+                Ok(None) => return,
+                Err(refused) => why = refused,
+            }
+        }
+        if voice.lock().expect("voice").forget_mute(client, seq) {
+            eprintln!("lamp-control: {client}'s mute was lifted by the voice: {why}");
+            events(
+                client,
+                json!({"ev": "done", "re": re, "how": "cut_short", "why": why}),
+            );
+        }
+        return;
     }
-    if voice.lock().expect("voice").forget_mute(client, seq) {
-        eprintln!("lamp-control: {client}'s mute was lifted by the voice: {why}");
-        events(
-            client,
-            json!({"ev": "done", "re": re, "how": "cut_short", "why": why}),
-        );
+}
+
+/// Asks the voice again for `client`'s mute numbered `seq`, while it is
+/// still the one being asked again: the new connection once taken and kept
+/// for it; `None` once the computer lifted it or went (a connection taken
+/// then is lifted at once); the why when refused or not taken `within`.
+fn ask_again(
+    path: &std::path::Path,
+    within: Duration,
+    voice: &Mutex<Voice>,
+    client: &str,
+    seq: u64,
+) -> Result<Option<BufReader<UnixStream>>, String> {
+    let until = std::time::Instant::now() + within;
+    let still_asked = || {
+        voice
+            .lock()
+            .expect("voice")
+            .mutes
+            .get(client)
+            .is_some_and(|mute| mute.seq == seq && mute.retaking)
+    };
+    loop {
+        if !still_asked() {
+            return Ok(None);
+        }
+        match ask_voice(path, &json!({"skill": "control", "listen": false})) {
+            Ok((reader, said)) if said["outcome"] == "muted" => {
+                let mut held = voice.lock().expect("voice");
+                let kept = reader.get_ref().try_clone();
+                return match (held.mutes.get_mut(client), kept) {
+                    (Some(mute), Ok(kept)) if mute.seq == seq && mute.retaking => {
+                        mute.held = Some(kept);
+                        mute.retaking = false;
+                        Ok(Some(reader))
+                    }
+                    (Some(mute), Err(error)) if mute.seq == seq => {
+                        drop(held);
+                        lift(reader.get_ref());
+                        Err(format!("the mute's connection can't be kept: {error}"))
+                    }
+                    _ => {
+                        drop(held);
+                        lift(reader.get_ref());
+                        Ok(None)
+                    }
+                };
+            }
+            Ok((_, said)) => return Err(refusal_of(&said, NO_MUTE).why),
+            Err(_) if std::time::Instant::now() < until => std::thread::sleep(REHOLD_EVERY),
+            Err(_) => {
+                return Err(format!(
+                    "the voice did not take it again within {} s",
+                    within.as_secs()
+                ));
+            }
+        }
     }
 }
 
