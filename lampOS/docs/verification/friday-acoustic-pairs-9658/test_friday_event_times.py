@@ -16,11 +16,14 @@ BOOT["voice/exchange"] = "cd" * 8
 
 class Friday(unittest.TestCase):
     def setUp(self):
+        order = json.loads(Path(__file__).with_name("friday-order.json").read_bytes())
+        self.make_blocks(order)
+
+    def make_blocks(self, order, chronological=False):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         base = Path(self.temp.name)
         self.blocks = []
-        order = json.loads(Path(__file__).with_name("friday-order.json").read_bytes())
         for i, ((block, arm), group) in enumerate(
             groupby(order, key=lambda x: (x["block"], x["arm"])), 1
         ):
@@ -34,13 +37,14 @@ class Friday(unittest.TestCase):
             answered = []
             receipts = []
             for j, s in enumerate(group, 1):
-                origin = (WALL + j * 40000) * 1000000
-                start = MONO + j * 40000000
+                slot = s["attempt"] if chronological else j
+                origin = (WALL + slot * 40000) * 1000000
+                start = MONO + slot * 40000000
                 rows.append(
                     f"{j}\t{s['clip']}\t{origin}\t{origin + 3000000000}\t0\twhole"
                 )
                 turns.append((start + 3400000, dict(request=j, verdict="answered")))
-                chunks.append(play(1, j, j * 40000000 + 4500000, 0.4))
+                chunks.append(play(1, j, slot * 40000000 + 4500000, 0.4))
                 exchanges.append(
                     (
                         start + 5500000,

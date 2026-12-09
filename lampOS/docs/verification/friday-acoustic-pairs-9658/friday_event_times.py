@@ -76,12 +76,16 @@ def load_block(kit, receipt_path):
     return plays, execution, groups, totals, room, native, outside
 
 
-def run(blocks):
+def primary_order():
     base = Path(__file__).resolve().parent
     raw = (base / "friday-order.json").read_bytes()
     if hashlib.sha256(raw).hexdigest() != ORDER:
         raise ValueError("wrong Friday schedule")
-    plan = json.loads(raw)
+    return json.loads(raw)
+
+
+def measure_blocks(blocks, plan):
+    base = Path(__file__).resolve().parent
     ref = {
         int(r["n"]): (r["id"], int(r["last_word_ms"]))
         for r in pinned_table(base / "c-last-word-ms-400.tsv", REFERENCE_SHA)
@@ -161,10 +165,24 @@ def run(blocks):
                     out["event_minus_room_ms"] = round(
                         out["last_voiced_to_answer_start_ms"] - out["room_ms"], 6
                     )
+    unattributed = [
+        dict(boot=boot, verdict_seq=seq, request=requests[boot, seq])
+        for boot, seq in sorted(requests.keys() - attributed)
+    ]
+    return dict(
+        arms=arm_summary(list(results.values())), attempts=list(results.values()),
+        all_answered_verdicts=len(requests),
+        attributed_verdicts=len(attributed),
+        outside_answered_verdicts=len(unattributed),
+        unattributed=unattributed,
+    )
+
+
+def arm_summary(rows):
     arms = {}
     for arm in ("off", "on"):
         eligible = [
-            r for r in results.values() if r["eligible"] and r["planned_arm"] == arm
+            r for r in rows if r["eligible"] and r["planned_arm"] == arm
         ]
         verified = [r for r in eligible if r.get("observed_arm") == arm]
         measured = [
@@ -178,17 +196,11 @@ def run(blocks):
             room_crosschecks=sum("room_ms" in r for r in measured),
             reaches_sample_minimum=len(measured) >= 30,
         )
-    unattributed = [
-        dict(boot=boot, verdict_seq=seq, request=requests[boot, seq])
-        for boot, seq in sorted(requests.keys() - attributed)
-    ]
-    return dict(
-        arms=arms, attempts=list(results.values()),
-        all_answered_verdicts=len(requests),
-        attributed_verdicts=len(attributed),
-        outside_answered_verdicts=len(unattributed),
-        unattributed=unattributed,
-    )
+    return arms
+
+
+def run(blocks):
+    return measure_blocks(blocks, primary_order())
 
 
 if __name__ == "__main__":
