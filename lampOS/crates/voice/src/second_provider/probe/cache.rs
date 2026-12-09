@@ -375,3 +375,42 @@ mod tests {
         assert!(verdict(&[]).last().unwrap().contains("missing"));
     }
 }
+
+#[cfg(test)]
+mod request_parts {
+    use super::super::super::net::{Chat, Message};
+    use std::sync::Arc;
+
+    /// Sizes of a spoken turn's request parts, in bytes of the JSON body.
+    #[test]
+    #[ignore = "prints sizes only"]
+    fn request_parts_sizes() {
+        let character = include_str!("../../../../../deploy/character/lamp.txt").trim();
+        let mut settings = super::settings();
+        settings.use_skill = true;
+        settings.make_skill = true;
+        settings.schedule_tools = true;
+        let own = crate::tools::declared(&settings);
+        let mut tools = own.clone();
+        tools.push(super::super::super::net::weather::declaration());
+        let search = super::super::super::net::search::Search::deepseek("k")
+            .map(|s| s.declarations())
+            .unwrap_or_default();
+        println!("GROUPS own={} search={}", own.len(), search.len());
+        tools.extend(search);
+        let declare: super::super::super::net::Declare = Arc::new(move || tools.clone());
+        let chat = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
+        let body = chat.body(&[Message::system(character), Message::user("What's the weather like?")]);
+        let all = body.to_string().len();
+        let tools = body["tools"].to_string().len();
+        let first = body["messages"][0].to_string().len();
+        println!("PARTS body={all} tools={tools} character_message={first} tool_count={}", body["tools"].as_array().map_or(0, Vec::len));
+        let mut each: Vec<(usize, String)> = body["tools"].as_array().unwrap().iter()
+            .map(|t| (t.to_string().len(), t["function"]["name"].as_str().unwrap_or("?").to_owned()))
+            .collect();
+        each.sort_by(|a, b| b.cmp(a));
+        for (bytes, name) in each {
+            println!("TOOL {bytes} {name}");
+        }
+    }
+}
