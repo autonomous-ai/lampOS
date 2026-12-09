@@ -77,6 +77,10 @@ enum Live {
     Carried(u64),
     /// As `Carried`, but said of a request not in hand (this one's + 1000).
     CarriedOther(u64),
+    /// Alone: the line carried the still of the look asked in turn `look`
+    /// (`LookCarried`, before its audio, as the route tells it), then
+    /// answers with `packets` of audio: a worded line answered from it.
+    CarriedAnswer(u64, usize),
     /// Alone: the line carried the look asked in turn `look` and is cut by
     /// the next line before its answer: its `LookCarried` reaches the
     /// coordinator only once that next line has begun (the race in the
@@ -1517,13 +1521,16 @@ impl Peers {
                             .position(|&r| r == request)
                             .and_then(|p| self.script.live.get(p).copied())
                             .and_then(|answer| match answer {
-                                Live::Carried(look) if self.script.only => Some((request, look)),
+                                Live::Carried(look) if self.script.only => Some((request, look, 0)),
                                 Live::CarriedOther(look) if self.script.only => {
-                                    Some((request + 1000, look))
+                                    Some((request + 1000, look, 0))
+                                }
+                                Live::CarriedAnswer(look, packets) if self.script.only => {
+                                    Some((request, look, packets))
                                 }
                                 _ => None,
                             });
-                        if let Some((said_of, look)) = carried {
+                        if let Some((said_of, look, packets)) = carried {
                             self.peers[index]
                                 .queued
                                 .push_back(ProviderOutput::LookCarried {
@@ -1531,6 +1538,7 @@ impl Peers {
                                     session: self.second_session,
                                     look,
                                 });
+                            self.audio(index, request, packets, SECOND);
                             self.finish(index, request);
                             continue;
                         }
@@ -1668,6 +1676,7 @@ impl Peers {
                         Live::Carried(_)
                         | Live::CarriedOther(_)
                         | Live::CarriedLate(_)
+                        | Live::CarriedAnswer(..)
                         | Live::PlayedThenPutBack(..) => self.finish(index, request),
                         Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
                             let queued = &mut self.peers[index].queued;
@@ -9520,6 +9529,55 @@ fn a_look_answer_cut_by_a_wordless_line_goes_on_after_it() {
     assert!(off.events("look_answer_parked").is_empty());
     assert!(off.events("look_resumed").is_empty());
     assert_eq!(look_turns(&off).len(), 1, "{}", off.summary());
+}
+
+/// `LAMP_LOOK_CARRIES_STILL` with `LAMP_LOOK_ANSWER_OUTLASTS`, through the
+/// coordinator's loop (the integration of #9756 and #9896). A line that cuts
+/// a look's answer turn before any of it played parks that look
+/// (`park_cut_answer`) before the line is told the look held
+/// (`held_look`), so the line is told it and may carry its still. A worded
+/// line that carries it gives the one answer: the look is said carried,
+/// never resumed or sent again, and its still is asked once. A stop line
+/// carries it with no answer, and no look turn or still follows it.
+#[test]
+fn a_line_that_cuts_a_look_s_answer_carries_its_still_once() {
+    let _one = super::pilot_faults::one_session();
+    for (line, answers) in [
+        (Live::CarriedAnswer(1, 12), true),
+        (Live::Carried(1), false),
+    ] {
+        TEST_LOOK_CARRIES.set(true);
+        let run = cut_look_answer(true, line);
+        TEST_LOOK_CARRIES.set(false);
+        let label = format!("{line:?}\n{}", run.summary());
+        run.assert_clean();
+        // Parked as its answer was cut, then told held with that line.
+        let parked = run.events("look_answer_parked");
+        assert_eq!(parked.len(), 1, "{label}");
+        assert_eq!(parked[0]["turn"], 1, "{label}");
+        let told = run.events("look_held_told");
+        assert_eq!(told.len(), 1, "{label}");
+        assert_eq!(told[0]["turn"], 1, "{label}");
+        assert_eq!(told[0]["by_turn"], parked[0]["by_turn"], "{label}");
+        // Carried by that line, once.
+        let carried = run.events("look_carried");
+        assert_eq!(carried.len(), 1, "{label}");
+        assert_eq!(carried[0]["turn"], 1, "{label}");
+        assert_eq!(carried[0]["by_turn"], told[0]["by_turn"], "{label}");
+        assert!(run.events("look_carry_unheld").is_empty(), "{label}");
+        // No double look: never resumed or dropped, its still asked and sent
+        // once, with the cut look turn only, which played nothing.
+        assert!(run.events("look_resumed").is_empty(), "{label}");
+        assert!(looks_dropped(&run).is_empty(), "{label}");
+        assert_eq!(run.events("look_full_asked").len(), 1, "{label}");
+        assert_eq!(run.events("look_full_still").len(), 1, "{label}");
+        let turns = look_turns(&run);
+        assert_eq!(turns.len(), 1, "{label}");
+        assert!(run.played(turns[0]).is_empty(), "{label}");
+        // One answer, the line's own; a stop plays none.
+        let line_turn = carried[0]["by_turn"].as_u64().unwrap();
+        assert_eq!(run.played(line_turn).contains(&SECOND), answers, "{label}");
+    }
 }
 
 /// The Reviewer-lead's P2 on #9896 through the coordinator's loop: a
