@@ -642,6 +642,8 @@ Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on
 # Recall's second version (#2176), with lamp-memory from the same build: on lamp-06c1 on 4 Nov (build 10012) "my"
 # alone found nothing (5 before), the drink order was found, and "last week" got a span answer (span=true).
 Environment=LAMP_MEMORY_RECALL_V2=on
+# LAMP_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
+Environment=LAMP_MEMORY_DAY_LINES_NO_WORD=on
 # A keep the next round doubts is taken back (C37, docs/memory.md); needs LAMP_MEMORY_FORGET_ALL.
 Environment=LAMP_MEMORY_DOUBT_UNDOES=on
 # An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
