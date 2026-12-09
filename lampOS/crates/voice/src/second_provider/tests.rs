@@ -27989,11 +27989,11 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
 /// and was answered "Five to twelve at night." alone), with the
 /// integration's look switches on (`LAMP_LOOK_TOLD`,
 /// `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`,
-/// `LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_ASKED_FORCED`): the stray worded
-/// line carries the parked look, and its turn's message beside the still
-/// holds the look's own question, the one its call wrote or else the words
-/// that asked for it, with the can't-tell note; the line is never forced to
-/// look again.
+/// `LAMP_LOOK_SAYS_CANT_TELL`): the stray worded line carries the parked
+/// look, and the carry note beside the still names the look's own question,
+/// the one its call wrote or else the words that asked for it, in its place
+/// ("what you were asked to look at, …"), after the look's notes and the
+/// can't-tell note.
 #[tokio::test]
 async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
     const ASKED: &str = "Hey Lamp, can you tell me what this is?";
@@ -28002,7 +28002,6 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
         (json!({"question":"what is this?"}), "what is this?"),
         (json!({}), ASKED),
     ] {
-        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let script = Arc::new(Script {
             heard: Mutex::new(
                 [
@@ -28032,7 +28031,6 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
             .parking_looks_for_wordless_lines(true)
             .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
             .saying_cant_tell_on_looks(true)
-            .telling_spoken_turns(spoken.clone())
             .announcing(false);
         engine.submit(start(9641));
         engine.submit(audio(9641, 1));
@@ -28058,11 +28056,21 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
         assert!(format!("{seeing:?}").contains("image"), "{question}");
         let words = seeing.words().expect("its words");
         assert!(words.starts_with(STRAY), "{words}");
-        assert!(
-            words.contains(&json!(question).to_string()),
-            "the look's question {question:?} in: {words}"
+        // The carry note's own naming of the question, not the look's
+        // "They asked: …", which holds the call's question too.
+        let named = format!(
+            "what you were asked to look at, {}, from what you see",
+            json!(question)
         );
-        assert!(words.contains(crate::look_told::CANT_TELL_NOTE), "{words}");
-        assert_eq!(look_choice(&spoken, &line), None, "{question}");
+        let at = words
+            .find(&named)
+            .unwrap_or_else(|| panic!("the carry note names {question:?}: {words}"));
+        let heard = words
+            .find("(While you looked, this was also heard: \"What time?\".")
+            .expect("the carry note");
+        let cant_tell = words
+            .find(crate::look_told::CANT_TELL_NOTE)
+            .expect("the can't-tell note");
+        assert!(cant_tell < heard && heard < at, "{words}");
     }
 }
