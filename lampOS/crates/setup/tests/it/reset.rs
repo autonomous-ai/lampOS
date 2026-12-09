@@ -3785,6 +3785,9 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         ("var/lib/lampos-claude/home/.claude.json", true),
         ("var/lib/lampos-claude/home/projects/p/s.jsonl", false),
         ("var/lib/lampos-claude/home/.credentials.json", false),
+        // A turn's folder in the work root (#9671): gone, the root kept.
+        ("var/lib/lampos-codex/work/turn-1/notes.md", false),
+        ("var/lib/lampos-claude/work/turn-1/CLAUDE.md", false),
     ];
     for (file, _) in files {
         let path = root.path(file);
@@ -3803,6 +3806,14 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         fs::read_to_string(root.path("var/lib/lampos-claude/home/.claude.json")).unwrap(),
         lamp_update::claude_install::SEED_TEXT
     );
+    for work in [
+        lamp_update::codex_install::WORK,
+        lamp_update::claude_install::WORK,
+    ] {
+        let work = root.path(work.trim_start_matches('/'));
+        assert!(work.is_dir(), "{}", work.display());
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
+    }
 }
 
 #[test]
