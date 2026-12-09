@@ -231,6 +231,9 @@ pub(super) struct LookNote {
     step: Option<Step>,
     /// The walk's line for its look turn, by the turn it was asked for.
     walk_line: Option<(u64, String)>,
+    /// That line kept once taken, for the look's turn sent again for its
+    /// cut answer ([`Self::walk_line_for`]).
+    walk_kept: Option<(u64, String)>,
     /// The skills' notes and walks, read as a search begins.
     walks: Option<SearchWalks>,
 }
@@ -427,6 +430,7 @@ impl LookNote {
         self.pending = None;
         self.step = None;
         self.walk_line = None;
+        self.walk_kept = None;
     }
 
     /// A push on the body (`body/hand`, #2904) ends the search as a stop by
@@ -682,6 +686,20 @@ impl LookNote {
         self.walk_line
             .take_if(|(of, _)| *of == turn)
             .map(|(_, line)| line)
+    }
+
+    /// As [`Self::walk_line`], and with `keep` (`LAMP_LOOK_ANSWER_OUTLASTS`)
+    /// the line is kept for that look's turn sent again for its cut answer,
+    /// so it names its place too (the re-review's P3 on #9896), until
+    /// another look's line is taken or the search ends.
+    pub fn walk_line_for(&mut self, turn: u64, keep: bool) -> Option<String> {
+        let line = self.walk_line(turn).or_else(|| {
+            self.walk_kept
+                .take_if(|(of, _)| *of == turn)
+                .map(|(_, line)| line)
+        });
+        self.walk_kept = line.clone().filter(|_| keep).map(|line| (turn, line));
+        line
     }
 }
 
@@ -1184,5 +1202,35 @@ mod tests {
             state.answered(4, 7, worker()),
             Err("not a skill's search's look")
         );
+    }
+
+    /// The re-review's P3 on #9896: a walk step's look whose turn is sent
+    /// again for its cut answer names its place again; without the switch,
+    /// once, as before, and a newer look's line, or the search's end, lets
+    /// the kept one go.
+    #[test]
+    fn a_walk_s_line_is_kept_for_its_look_sent_again() {
+        let line = "(You looked to the left; the picture is that look.)";
+        let mut state = note_on();
+        state.walk_line = Some((2, line.to_owned()));
+        assert_eq!(state.walk_line_for(2, true).as_deref(), Some(line));
+        assert_eq!(
+            state.walk_line_for(2, true).as_deref(),
+            Some(line),
+            "sent again"
+        );
+        assert_eq!(state.walk_line_for(3, true), None, "another look's turn");
+        assert_eq!(state.walk_line_for(2, true), None, "let go by it");
+        // Off: once.
+        let mut state = note_on();
+        state.walk_line = Some((2, line.to_owned()));
+        assert_eq!(state.walk_line_for(2, false).as_deref(), Some(line));
+        assert_eq!(state.walk_line_for(2, false), None);
+        // The search's end lets it go.
+        let mut state = note_on();
+        state.walk_line = Some((2, line.to_owned()));
+        state.walk_line_for(2, true);
+        state.clear();
+        assert_eq!(state.walk_line_for(2, true), None);
     }
 }

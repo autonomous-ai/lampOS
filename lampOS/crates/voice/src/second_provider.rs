@@ -2111,6 +2111,10 @@ pub type Asked = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// is none (`worker::serve` reads the eyes' look file with the Live route's
 /// bounds).
 pub type Look = Arc<dyn Fn() -> Result<Vec<u8>, &'static str> + Send + Sync>;
+
+/// The eye read with the window given: no picture written longer ago than
+/// it ([`Engine::looking_again`]).
+pub type LookWithin = Arc<dyn Fn(Duration) -> Result<Vec<u8>, &'static str> + Send + Sync>;
 /// The engine's clock, for the announcement's spell.
 pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 /// The skills the person made, as `made.json` keeps them, each with
@@ -5224,8 +5228,9 @@ impl Shared {
     /// alone (`LAMP_LOOK_OUTLASTS_WORDLESS`) is as before. Let go as the
     /// route asks the look, before the coordinator has taken it: one it
     /// refuses (its turn no longer in hand, or a reminder's) leaves the cut
-    /// look's turn, if it is sent on, with its picture and note alone,
-    /// without the ask, never with another look's.
+    /// look's turn, if it is sent on, with its picture alone, read as old as
+    /// it may be ([`Engine::look_read`]), without the ask or the note, never
+    /// with another look's.
     fn let_go_parked_for_newer_look(&self, request: u64) {
         if !(self.look_answer_outlasts && self.look_outlasts) {
             return;
@@ -6059,7 +6064,14 @@ pub struct Engine {
     look: Option<Look>,
     /// The same eye read for a look's turn sent on for its cut answer
     /// (`LAMP_LOOK_ANSWER_OUTLASTS`, [`Engine::looking_again`]).
-    look_again: Option<Look>,
+    look_again: Option<LookWithin>,
+    /// The look whose turn read the eye last (`Written`'s `look_of`) and
+    /// when it first did, one slot for the last look only: that look's turn
+    /// sent again for its cut answer reads its still within
+    /// [`crate::sight::FULL_FRESH`] and the time since, whatever the route
+    /// parked for it or let go (the re-review's P3 on #9896: a look asked by
+    /// the words alone parks nothing). Cleared by a privacy close or a mute.
+    look_read: Option<(u64, Instant)>,
     /// The last spoken line's sound, for a line that goes on from it
     /// ([`KeptSound`], #1712).
     kept: Option<KeptSound>,
@@ -6386,6 +6398,7 @@ impl Engine {
             holds_hand_on: false,
             look: None,
             look_again: None,
+            look_read: None,
             kept: None,
             reminders: false,
             room_tick: None,
@@ -6437,6 +6450,11 @@ impl Engine {
         // P2 on #8019).
         if !(now.0 && now.2) {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
+            // Nor does a look's still outlast it: a look sent on after it
+            // reads as any look does (`LAMP_LOOK_ANSWER_OUTLASTS`; the
+            // re-review's P3 on #9896). Not at a stop, which also comes as
+            // the wordless line that cut the look's answer ends.
+            self.look_read = None;
         }
         // `LAMP_NAME_WORDS`: a privacy close, a mute, or any change of the
         // permission or its generation ends every second read at once, and
@@ -9660,12 +9678,16 @@ impl Engine {
     }
 
     /// `LAMP_LOOK_ANSWER_OUTLASTS`: how a look's turn sent on for its cut
-    /// answer reads the eye: the still that look took, which may be older
-    /// than a fresh look's by as long as the look may be owed
-    /// ([`crate::sight::RESUMED_STILL_FRESH`]). The coordinator sends it with
-    /// a picture only once the eye's file holds that look's own still, by
-    /// its id. Before any turn only.
-    pub fn looking_again(mut self, look: Look) -> Self {
+    /// answer reads the eye: the still that look took, which is older than a
+    /// fresh look's may be by as long as it has been since that look's turn
+    /// first read it. It is read within [`crate::sight::FULL_FRESH`] and
+    /// that time, so exactly as old as it may have been then, never older
+    /// (the re-review's P3 on #9896: a fixed 45 s from the first cut was
+    /// short by the time from the still to that cut and from the coordinator
+    /// sending the look on to its turn). The coordinator sends it with a
+    /// picture only while the eye's file holds that look's own still, by its
+    /// id. Before any turn only.
+    pub fn looking_again(mut self, look: LookWithin) -> Self {
         self.look_again = Some(look);
         self
     }
@@ -10543,6 +10565,20 @@ impl Engine {
                 let first_cut = look
                     .then(|| self.take_parked_answer(request, look_of))
                     .flatten();
+                // When this look's turn first read the eye, for its turn
+                // sent again (the same `look_of`), whatever the route
+                // parked for it or let go; a look's first turn is kept as
+                // that.
+                let first_read = match (look_of, self.look_read) {
+                    (Some(of), Some((read, at))) if look && of == read => Some(at),
+                    _ => None,
+                };
+                if look
+                    && first_read.is_none()
+                    && let Some(of) = look_of
+                {
+                    self.look_read = Some((of, Instant::now()));
+                }
                 // The note for the picture of the look asked (a skill's, by
                 // [`picture_note`], or [`HEAD_STILL_NOTE`]), kept for this
                 // session's look turn: taken
@@ -10597,18 +10633,19 @@ impl Engine {
                     );
                 }
                 // A look's turn sent on for its cut answer goes with the
-                // still that look took, read with a window as long as the
-                // look may be owed (`LAMP_LOOK_ANSWER_OUTLASTS`,
-                // [`Engine::looking_again`]): by then it is older than a
-                // fresh look's still may be (the re-review's P2 on #9896:
-                // after cc-11's 13.6 s line it would have gone as "I
-                // couldn't see it").
-                let reader = match &self.look_again {
-                    Some(again) if first_cut.is_some() => Some(again),
-                    _ => self.look.as_ref(),
+                // still that look took, read within `FULL_FRESH` plus the
+                // time since the look's turn first read it
+                // (`LAMP_LOOK_ANSWER_OUTLASTS`, [`Engine::looking_again`]):
+                // by then it is older than a fresh look's still may be (the
+                // re-review's P2 on #9896: after cc-11's 13.6 s line it
+                // would have gone as "I couldn't see it"), whether or not
+                // the route parked anything for it.
+                let read = || match (&self.look_again, first_read) {
+                    (Some(again), Some(at)) => Some(again(crate::sight::FULL_FRESH + at.elapsed())),
+                    _ => self.look.as_ref().map(|look| look()),
                 };
                 let picture = (look && sees)
-                    .then(|| match reader.map(|look| look()) {
+                    .then(|| match read() {
                         Some(Ok(jpeg)) => Some(jpeg),
                         Some(Err(why)) => {
                             eprintln!(

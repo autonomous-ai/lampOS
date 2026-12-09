@@ -208,13 +208,6 @@ pub fn look_answer_outlasts_on() -> bool {
 /// so lines of room sound one after another never keep it owed for long.
 pub const LOOK_ANSWER_OUTLASTS_FOR: Duration = Duration::from_secs(30);
 
-/// How old a full look's still may be when its look's turn goes again for
-/// a cut answer (`LAMP_LOOK_ANSWER_OUTLASTS`): the look is sent on no later
-/// than [`LOOK_ANSWER_OUTLASTS_FOR`] after its answer was first cut, and
-/// its turn begins within [`FULL_FRESH`] of that.
-pub const RESUMED_STILL_FRESH: Duration =
-    Duration::from_secs(LOOK_ANSWER_OUTLASTS_FOR.as_secs() + FULL_FRESH.as_secs());
-
 /// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
 pub fn look_full_on() -> bool {
     std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")

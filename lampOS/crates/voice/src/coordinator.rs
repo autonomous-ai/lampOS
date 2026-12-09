@@ -6633,6 +6633,9 @@ thread_local! {
     static TEST_LOOK_CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_LOOK_ANSWER_OUTLASTS=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_ANSWER_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's eyes keep a frame (`TEST_FULL_LOOK`) but the look is no
+    /// full look: no still is asked, and a look's turn takes the newest frame.
+    static TEST_LOOK_NOT_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SECOND_LOOK_WALK=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's skills, in place of lamp-skills' socket, for the
@@ -7920,6 +7923,8 @@ fn conversation_with_gate_inner(
     // still as the lamp says it will look, the look waits for it at most
     // `STILL_WAIT`, and the model is told to say what it cannot make out.
     let mut look = match test_look {
+        #[cfg(test)]
+        Some(_) if TEST_LOOK_NOT_FULL.with(std::cell::Cell::get) => crate::sight::Look::new(None),
         Some(still) => crate::sight::Look::new(Some(still)),
         None if looks => crate::sight::Look::from_environment(),
         None => crate::sight::Look::new(None),
@@ -7948,9 +7953,6 @@ fn conversation_with_gate_inner(
     // The look's own answer turn in hand, and the look it answers
     // (`LAMP_LOOK_ANSWER_OUTLASTS`, [`LookAnswer`]).
     let mut look_answer: Option<LookAnswer> = None;
-    // A search's walk line for its look, kept while that look's answer may
-    // be cut and sent again (`LAMP_LOOK_ANSWER_OUTLASTS`).
-    let mut look_walk_kept: Option<(u64, String)> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -9464,7 +9466,6 @@ fn conversation_with_gate_inner(
                 // mute itself (`stop_through`, `privacy`): nothing to tell.
                 look_held_told = None;
                 look_answer = None;
-                look_walk_kept = None;
                 answer_opening = None;
                 second_look = crate::second_look::SecondLook::default()
                     .with_the_note(crate::called::on())
@@ -14280,16 +14281,7 @@ fn conversation_with_gate_inner(
                         // place too: the walk's line is kept with the look
                         // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P3
                         // on #9896).
-                        let walk_line = look_note.walk_line(turn).or_else(|| {
-                            look_walk_kept
-                                .take()
-                                .filter(|(of, _)| *of == turn)
-                                .map(|(_, line)| line)
-                        });
-                        if look_answer_outlasts {
-                            look_walk_kept = walk_line.clone().map(|line| (turn, line));
-                        }
-                        let note = match walk_line {
+                        let note = match look_note.walk_line_for(turn, look_answer_outlasts) {
                             Some(line) if with_picture => format!("{note}{line}"),
                             _ => note.to_owned(),
                         };

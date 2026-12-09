@@ -8453,14 +8453,20 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   dropped never takes the old question or note. The look goes on as a
   parked look does, from the still it already took (no new still, no head
   move): the coordinator sends the picture only while the eyes' file holds
-  that look's own still, by its id, and the route reads it within 45 s, as
-  long as the look may be owed (`sight::RESUMED_STILL_FRESH`,
-  `Engine::looking_again`), not a fresh look's 15 s, which a line like
-  cc-11's 13.6 s would have outrun. A search's look sent on is that
+  that look's own still, by its id, and the route reads it within a fresh
+  look's 15 s (`sight::FULL_FRESH`) plus the time since that look's turn
+  first read it (`Engine::looking_again`), so as old as it may have been
+  then and never older. That time is kept for the last look read (`Engine::look_read`, cleared by a privacy close or a mute),
+  apart from the ask and note, so a look's turn sent on gets its still
+  whatever the route parked for it or let go, such as a look asked by the
+  words alone, which parks nothing. A fixed 15 s would have refused it after a line
+  like cc-11's 13.6 s, and a fixed 45 s from the first cut misses the time
+  from the still to that cut and from the coordinator sending the look on
+  to its turn. A search's look sent on is that
   search's turn in the cut one's place (`look_note::LookNote::looked_again`,
   `Written`'s `search`), counted as the same look and naming the walk's
-  place again, so its next look is taken there and its note or walk
-  follows. A line that plays an answer drops it. A look whose answer was
+  place again (`LookNote::walk_line_for`), so its next look is taken there
+  and its note or walk follows. A line that plays an answer drops it. A look whose answer was
   first cut more than 30 s before (`sight::LOOK_ANSWER_OUTLASTS_FOR`) is
   dropped, checked at each cut and again as it would go on
   (`coordinator::parked_goes_on`), so lines that run on never send an old
@@ -8477,7 +8483,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   not: no look's turn but its own takes it. A newer look asked of the route
   lets it go before the coordinator has taken that look; one the
   coordinator refuses leaves the cut look's turn, if sent on, with its
-  picture and note alone. Without a full look a look turn takes the eyes'
+  picture alone, without the ask or the note. Without a full look a look turn takes the eyes'
   newest frame, which may no longer show what was asked about, so nothing
   is parked there. Whatever the switches, a look turn ended before any of
   its answer was said is now said in the journal ("the look's answer ended

@@ -5537,21 +5537,16 @@ pub fn serve(
             }
         }
         // A look's turn sent on for its cut answer takes the still that
-        // look took, older by as long as the look may be owed
-        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 on #9896).
+        // look took, older by as long as since its turn first read it
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
         if files.look_full
             && crate::sight::look_outlasts_wordless_on()
             && crate::sight::look_answer_outlasts_on()
         {
             let path = path.clone();
-            engine = engine.looking_again(Arc::new(move || {
-                crate::sight::fresh_up_to(
-                    &path,
-                    SystemTime::now(),
-                    crate::sight::RESUMED_STILL_FRESH,
-                    most,
-                )
-                .map(|(jpeg, _)| jpeg)
+            engine = engine.looking_again(Arc::new(move |within| {
+                crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                    .map(|(jpeg, _)| jpeg)
             }));
         }
         engine = engine.looking(Arc::new(move || {

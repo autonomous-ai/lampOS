@@ -9457,3 +9457,54 @@ fn a_push_ends_a_cut_search_look_s_park() {
     assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
     assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
 }
+
+/// The re-review's P3 on #9896: `LAMP_LOOK_ANSWER_OUTLASTS` parks nothing
+/// without a full look, whose look's turn would take the eyes' newest frame,
+/// which may no longer show what was asked about. The lamp's "Let me take a
+/// look." asks a look that is no full one; its turn, cut by a line before
+/// any of its answer played, is lost as before, with both switches on.
+#[test]
+fn a_look_answer_cut_without_a_full_look_is_not_parked() {
+    let _one = super::pilot_faults::one_session();
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-loop-look-answer-not-full-{}.jpg",
+        std::process::id()
+    ));
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+    TEST_LOOK_NOT_FULL.set(true);
+    TEST_LOOK_OUTLASTS.set(true);
+    TEST_LOOK_ANSWER_OUTLASTS.set(true);
+    let run = run(Script {
+        only: true,
+        second: false,
+        second_says: Some("Let me take a look."),
+        first_look_waits: true,
+        second_packets: 60,
+        speak_again: Some(When::LookTurns(1)),
+        live: vec![Live::Answer(60), Live::Unclear],
+        turns: 3,
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(1_100),
+        written: Written::Said(6),
+        ..Script::question(Live::Answer(60))
+    });
+    TEST_LOOK_ANSWER_OUTLASTS.set(false);
+    TEST_LOOK_OUTLASTS.set(false);
+    TEST_LOOK_NOT_FULL.set(false);
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    let _ = std::fs::remove_file(&still);
+    run.assert_clean();
+    // The look went, with no still asked: its turn was cut.
+    assert!(!look_turns(&run).is_empty(), "{}", run.summary());
+    assert!(
+        run.events("look_full_asked").is_empty(),
+        "{}",
+        run.summary()
+    );
+    assert!(
+        run.events("look_answer_parked").is_empty(),
+        "{}",
+        run.summary()
+    );
+    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
+}
