@@ -2543,13 +2543,15 @@ chính một người đã biết («how has my week been?», «how's my week go
 được tìm bằng chữ «week» hay «weekend»: lượt ấy hỏi ký ức một lần `recall` các
 dòng của người đó trong những ngày ấy, không kèm chữ nào, bỏ ra cuộc trò chuyện
 đang diễn ra (bảy ngày trước hôm nay và hôm nay; ngày gần nhất tính đến hôm nay
-của thứ được nêu; 14 ngày đến hôm nay với «fortnight», «couple of weeks», «two
+của thứ được nêu, lùi một tuần nếu đó là hôm nay mà câu hỏi nói «last» hay
+«since» trước nó; 14 ngày đến hôm nay với «fortnight», «couple of weeks», «two
 weeks»; «yesterday», «last night» và «last week» như lần tìm điều đã kể vẫn
 đọc; có «since» thì kéo đến hôm nay), rồi kể tối đa 6 dòng, mới nhất trước, mỗi
-ngày tối đa 2 dòng, không kể câu hỏi của người ấy (dòng kết thúc bằng «?»), và
+ngày tối đa 2 dòng, không kể câu hỏi của người ấy (dòng kết thúc bằng «?», theo
+dấu câu mà phần nhận dạng giọng nói ghi), và
 không tìm thêm của căn phòng. Câu hỏi nêu một chủ đề, tin tức, một kế hoạch, hỏi
-về đèn, về người khác hay về cả nhà («we»), một tháng hay năm khác, hoặc không
-nêu thời gian thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md,
+về đèn, về người khác hay về cả nhà («we»), một tháng, năm hay ngày khác (có
+bất kỳ chữ số nào), hoặc không nêu thời gian thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md,
 «An overall ask is its days' lines»; `remember::overall_span`). Tắt thì như
 trước.
 

@@ -11692,23 +11692,35 @@ const OVERALL_HOWS: &[&[&str]] = &[&["how", "s"], &["how", "is"], &["hows"]];
 /// "anyone") are topic words already ([`OVERALL_WORDS`]).
 const OVERALL_OTHERS: &[&str] = &[
     "he", "she", "him", "her", "his", "hers", "they", "them", "their", "it", "we", "us", "our",
-    "your", "yours", "who", "here", "those", "ya", "u",
+    "your", "yours", "who", "here", "those", "ya", "u", "ur",
 ];
 /// Words "lamp" is called after ([`overall_subject`]): "okay lamp, how was
 /// my week?", "thank you lamp".
 const LAMP_CALLED_AFTER: &[&str] = &["hey", "hi", "hello", "ok", "okay", "thanks", "you"];
+/// Words that make a last "lamp" a thing, not called ([`overall_subject`]):
+/// "how was the week for the lamp?".
+/// ("our" and "your" are [`OVERALL_OTHERS`] already).
+const LAMP_THING_AFTER: &[&str] = &["the", "my", "this", "a", "that"];
 /// Words before "you" that ask the lamp for the asker's own days: "can
 /// you catch me up on my week?", "thank you, how's my week been?".
 const OVERALL_ASK_YOU: &[&str] = &["can", "could", "would", "thank", "do"];
 /// Words that make an ask a plan, not how a time went: "what's going to
 /// happen this week?", "what will happen this weekend?" ("I'll" is not
 /// one: "I'll ask: how was my week?"; "gonna" and "what'll" are topic
-/// words).
-const OVERALL_PLAN: &[&[&str]] = &[&["going", "to"], &["will"]];
+/// words), or with a plan beside it ("how was my week and what's on
+/// tomorrow?").
+const OVERALL_PLAN: &[&[&str]] = &[
+    &["going", "to"],
+    &["will"],
+    &["tomorrow"],
+    &["tonight"],
+    &["next"],
+];
 /// Words of another year or month: "how was my week last year?", "how was
 /// my week last month?", "how was my week in May?" ("may" alone is also the
 /// modal: "may I ask how my week has been?"; a "May" in capitals is a
-/// subject, and "may" before a number a date, [`overall_subject`]).
+/// subject, [`overall_subject`]). Any digit is another date or year too
+/// ([`overall_span`]: speech to text writes "twenty nineteen" as 2019).
 const OVERALL_ELSEWHEN: &[&[&str]] = &[
     &["year"],
     &["month"],
@@ -11829,12 +11841,12 @@ fn overall_frame(heard: &str) -> bool {
 /// [`OVERALL_OTHERS`]; "one" but after "quick" ("how's the little one been
 /// this week?"); "you" but after [`OVERALL_ASK_YOU`]; "that" after "did",
 /// "was" or "has" ("how did that go last week?"); "lamp" as a thing ("how
-/// has my lamp been?"), not called ([`LAMP_CALLED_AFTER`], or the first or
-/// last word); "may" before a number ("the week of May 5th"); or a name, a
-/// word in capitals that does not start a sentence and is not "I", "Lamp" or
-/// a time word other than "May" ("how has Jo been this week?": a name of
-/// two letters is no hit word). A name heard in lower case of three letters
-/// or more is a topic word ([`OVERALL_WORDS`]).
+/// has my lamp been?"), not called ([`LAMP_CALLED_AFTER`], the first word,
+/// or the last but after [`LAMP_THING_AFTER`]); or a name, a word in
+/// capitals that does not start a sentence and is not "I", "Lamp" or a time
+/// word other than "May" ("how has Jo been this week?": a name of two
+/// letters is no hit word). A name heard in lower case of three letters or
+/// more is a topic word ([`OVERALL_WORDS`]).
 fn overall_subject(heard: &str) -> bool {
     let mut words: Vec<(&str, bool)> = Vec::new();
     for sentence in heard.split(['.', '?', '!', ':']) {
@@ -11851,7 +11863,6 @@ fn overall_subject(heard: &str) -> bool {
     (0..words.len()).any(|at| {
         let word = lower[at].as_str();
         let before = at.checked_sub(1).map(|before| lower[before].as_str());
-        let after = lower.get(at + 1);
         OVERALL_OTHERS.contains(&word)
             || word == "one" && before != Some("quick")
             || word == "you" && !before.is_some_and(|before| OVERALL_ASK_YOU.contains(&before))
@@ -11859,8 +11870,8 @@ fn overall_subject(heard: &str) -> bool {
                 && before.is_some_and(|before| matches!(before, "did" | "was" | "has"))
             || word == "lamp"
                 && !(before.is_none_or(|before| LAMP_CALLED_AFTER.contains(&before))
-                    || at + 1 == words.len())
-            || word == "may" && after.is_some_and(|after| after.chars().any(|c| c.is_ascii_digit()))
+                    || at + 1 == words.len()
+                        && !before.is_some_and(|before| LAMP_THING_AFTER.contains(&before)))
             || words[at].0.starts_with(char::is_uppercase)
                 && !words[at].1
                 && !matches!(word, "i" | "lamp")
@@ -11882,7 +11893,9 @@ fn overall_subject(heard: &str) -> bool {
 /// and "update" only as the frame lets them).
 /// Its days: a phrase [`focus_span`] reads keeps its days ("what did I do
 /// last week?"), to today with "since"; a weekday is its latest day up to
-/// today, to today with "since" ("what happened on Tuesday this week?");
+/// today, a week back when that is today after "last" or "since" ("what did
+/// I do last Friday?" on a Friday), to today with "since" ("what happened on
+/// Tuesday this week?");
 /// "fortnight", "couple of weeks" and "two weeks" are the 14 days to today;
 /// every other phrase is [`OVERALL_WEEK`] days and today, so "last weekend"
 /// asked on a Sunday reads that weekend and this one. ponytail: no month and
@@ -11904,11 +11917,15 @@ fn overall_span(heard: &str, today: i64) -> Option<(i64, i64)> {
         && !overall_subject(heard)
         && !has_phrase(heard, OVERALL_PLAN)
         && !has_phrase(heard, OVERALL_ELSEWHEN)
+        && !heard.chars().any(|c| c.is_ascii_digit())
         && focus_words(heard, true).iter().all(|word| allowed(word));
-    // The latest day up to today whose weekday the ask names.
-    let weekday = (today - 6..=today).rev().find(|day| {
-        let name = crate::local_time::weekday(*day).to_lowercase();
-        has_phrase(heard, &[&[name.as_str()]])
+    // The latest day up to today whose weekday the ask names; a week back
+    // when that is today and the ask says "last" or "since" before it.
+    let weekday = (today - 6..=today).rev().find_map(|day| {
+        let name = crate::local_time::weekday(day).to_lowercase();
+        let name = name.as_str();
+        let back = day == today && has_phrase(heard, &[&["last", name], &["since", name]]);
+        has_phrase(heard, &[&[name]]).then_some(if back { day - 7 } else { day })
     });
     let to_today = |from: i64, to: i64| {
         if has_phrase(heard, &[&["since"]]) {
@@ -34792,8 +34809,10 @@ mod tests {
     /// Reviewer-lead's and the pre-review's P2s on #9972): each phrasing and
     /// the days it asks; asks that stay as they were; look-alikes about the
     /// news, the world, a plan, the lamp, someone else or a topic, which ask
-    /// none; and a row for each guard word, plan word and other-time word
-    /// that no other row needs. Made-up asks. Day 20,000 is a Friday.
+    /// none; and, for each entry of the guard lists and each guard branch
+    /// (a word's condition, a sentence split, a digit, "last" or "since" the
+    /// same weekday), a row that fails without it. Made-up asks. Day 20,000
+    /// is a Friday.
     #[test]
     fn an_overall_ask_is_its_spans_days() {
         let today = 20_000;
@@ -35032,7 +35051,7 @@ mod tests {
             ("how did the week go?", week),
             ("how did my week go?", week),
             ("what did I get up to over the weekend?", week),
-            ("what have I done since Friday?", Some((today, today))),
+            ("what have I done since Friday?", Some((today - 7, today))),
             ("what have I been up to the past few days?", week),
             ("recap my week", week),
             ("how was my week, lamp?", week),
@@ -35084,13 +35103,13 @@ mod tests {
             ),
             ("what's happened since yesterday?", Some((today - 1, today))),
             ("what's happened since last week?", Some((today - 7, today))),
-            ("what did I do last Friday?", Some((today, today))),
+            ("what did I do last Friday?", Some((today - 7, today - 7))),
             ("what happened on Friday this week?", Some((today, today))),
             ("how'd my week go?", week),
             ("what've I done this week?", week),
             ("what have we been up to lately?", None),
             // Round 4: someone else with no pronoun or name, other months, the
-            // lamp called, more frames, and a killing row for each guard.
+            // lamp called, more frames, and a row for each list entry.
             ("how's the little one been this week?", None),
             ("how did the little one do this week?", None),
             ("what happened to the little one this week?", None),
@@ -35147,6 +35166,35 @@ mod tests {
             ("how has my week been since may?", None),
             ("tell me how my weekend went", week),
             ("how was the week for u?", None),
+            // Round 5: "lamp" last after a determiner, digits, "last"/"since" the
+            // same weekday, a plan beside it, and a row for each guard branch.
+            ("how was the week for the lamp?", None),
+            ("how was the week for my lamp?", None),
+            ("how was my week in 2019?", None),
+            ("how was my week of the 5th?", None),
+            (
+                "how was my week since last Friday?",
+                Some((today - 7, today)),
+            ),
+            ("how did my week go and what's on tomorrow?", None),
+            ("how was my week and what's happening tonight?", None),
+            ("how was my week and what's next week like?", None),
+            ("how have the two been this week?", None),
+            ("what's been new this week?", None),
+            ("has there been an update this week?", None),
+            ("any update on my week?", week),
+            ("how was that this week?", None),
+            ("how has that been this week?", None),
+            ("lamp, how has my week been?", week),
+            ("Thank you, Lamp. How was my week?", week),
+            ("Lamp? How was my week?", week),
+            ("Lamp! How was my week?", week),
+            ("Thanks: How was my week?", week),
+            ("how was my week and ur week?", None),
+            ("how was the week, lamp?", week),
+            ("how was the week for this lamp?", None),
+            ("how was the week for a lamp?", None),
+            ("how was the week for that lamp?", None),
         ] {
             assert_eq!(overall_span(heard, today), span, "{heard}");
         }
