@@ -125,3 +125,7 @@ for profile in local-final local-first local-both; do
   python3 "$reader" "$CASES" "$HOLDER" "$profile" --log "$profile.log"
 done
 ```
+
+### The two measured s0 room replies
+
+Both s0 room-timed plays appear in the 84 field-clock pairs. On play 15, the measured interval was 2,508.5 ms and the same-play packet saving on the host was 361–367 ms. Holding its two acoustic edges and all other waits fixed would put it at 2,141.5–2,147.5 ms. On play 43, the measured interval was 5,716.5 ms. Daniel's reading saved 415–416 ms and Samantha's saved 2 ms in both orders, giving a 5,300.5–5,714.5 ms sensitivity range. The original play 43 had a verified direct opening. Both judges failed the full synthetic answer on both readings for each play. **Zero of the two acoustic anchors also have a full-answer pass from both judges on this replay.** These individual calculations cannot support a quality-qualified Friday acoustic p50 or p90. [Original acoustic measurements](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7526258393)
