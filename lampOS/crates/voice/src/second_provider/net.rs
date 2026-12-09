@@ -34,6 +34,7 @@ pub use stt::{
     Early, QUIET_HELD_ENVIRONMENT, Replies, SttStream, check as stt_check, sent_floor_arguments,
     take_sent_floor,
 };
+pub use tts::pair_probe;
 #[cfg(test)]
 pub(crate) use tts::{
     OWN_VOICE_LOST_LINE, SocketShape, own_voice_lost_line, socket_end, socket_opening,

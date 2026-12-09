@@ -1,5 +1,7 @@
 //! Streamed speech as 24 kHz mono 16-bit PCM from OpenAI or ElevenLabs, as
 //! V1's `hal/drivers/voice/tts/{openai,elevenlabs}.py` ask for it.
+pub mod pair_probe;
+
 use super::{
     CONNECT, Error, Result, STALL, chunk, keeps_its_connection, local_socket, openai_base, post,
     warm_get,

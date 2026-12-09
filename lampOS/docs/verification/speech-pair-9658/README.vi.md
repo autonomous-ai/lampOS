@@ -1,0 +1,5 @@
+# So sánh thời gian nhận âm thanh đầu tiên cho #9658
+
+Người giữ lamp-dbda kiểm tra SHA-256 của gói đã được duyệt rồi chạy `python3 -I holder.py --run THU_MUC_KET_QUA_MOI` trong khung giờ thử im lặng. Chương trình chỉ chạy riêng, không cài vào dịch vụ. Hai lượt làm nóng (một cặp) đi trước 20 cặp câu tổng hợp. Mỗi cặp dùng cùng văn bản, giọng, mô hình ElevenLabs v4 Turbo và trạm chuyển tiếp. HTTP dùng lại kết nối đã làm nóng. Nhánh hội thoại chỉ mở khi câu sẵn sàng, với giới hạn bắt tay 400 ms. Thứ tự hai nhánh đổi sau mỗi cặp. HTTP đặt tốc độ 1,0; giao thức hội thoại chỉ nhận mã giọng. Cả hai yêu cầu PCM mono 24 kHz.
+
+Mỗi dòng gồm số cặp (0 là làm nóng), vị trí, nhánh (0 HTTP, 1 hội thoại), trạng thái (0 thành công), thời gian đến âm thanh đầu tiên và đến khi kết thúc (micro giây), rồi số byte PCM. Phép thử dừng ở lỗi đầu tiên, không gọi lại. Loa và mic không được mở, âm thanh không được lưu. Báo cáo của đủ 20 cặp gồm trung vị, p90 và chênh lệch theo từng cặp. Các số đo này xác định khi nào dữ liệu âm thanh đến. Chất lượng giọng và thời điểm người trong phòng nghe thấy câu trả lời được đánh giá riêng.

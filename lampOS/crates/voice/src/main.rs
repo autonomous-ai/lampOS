@@ -900,6 +900,11 @@ fn run() -> Result<()> {
                 lamp_voice::second_provider::probe::reminders::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
+        [command, config] if command == "probe-speech-pair" => {
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                lamp_voice::second_provider::net::pair_probe::run(Path::new(config))
+            )?;
+        }
         // probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire [--kept] [--speech] | --wire --socket | --wire --sizes]
         [command, provider_config, second_config, rest @ ..] if command == "probe-cascade" => {
             let (runs, look, wire) = probe_options(rest)?;
