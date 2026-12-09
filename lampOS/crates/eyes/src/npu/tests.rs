@@ -432,7 +432,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::Shadow,
             mesh: false,
-            print: None
+            print: None,
+            asd: false
         })
     );
     assert_eq!(
@@ -440,7 +441,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::Shadow,
             mesh: true,
-            print: None
+            print: None,
+            asd: false
         })
     );
     assert_eq!(
@@ -448,7 +450,8 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         Ok(Switch {
             mode: Mode::On,
             mesh: true,
-            print: None
+            print: None,
+            asd: false
         })
     );
     for refused in [
@@ -458,9 +461,22 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
         "on,MESH",
         "on,",
         "shadow,faces",
+        "asd",
+        "off,asd",
+        "on,asd,asd",
     ] {
         assert!(parse(Some(refused)).is_err(), "{refused}");
     }
+}
+
+#[test]
+fn the_switch_takes_asd_once_in_any_place_after_shadow_or_on() {
+    let on = Switch::parse(Some("on,mesh,print,asd")).unwrap();
+    assert!(on.asd && on.mesh && on.print == Some(Mode::On));
+    let first = Switch::parse(Some("on,asd,mesh")).unwrap();
+    assert!(first.asd && first.mesh && first.print.is_none());
+    assert!(!Switch::parse(Some("on,mesh,print")).unwrap().asd);
+    assert!(Switch::parse(Some("shadow,asd")).unwrap().asd);
 }
 
 /// 478 points' x, y and z, the lips 13 and 14 `gap` apart, the face from
@@ -790,7 +806,12 @@ fn landmarks_of_another_shape_are_refused() {
 #[test]
 fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode() {
     let parse = |value: &str| Switch::parse(Some(value));
-    let switch = |mode, mesh, print| Switch { mode, mesh, print };
+    let switch = |mode, mesh, print| Switch {
+        mode,
+        mesh,
+        print,
+        asd: false,
+    };
     assert_eq!(
         parse("on,print"),
         Ok(switch(Mode::On, false, Some(Mode::On)))
@@ -1469,6 +1490,38 @@ fn the_breaker_says_when_it_opens_and_closes() {
     breaker.answered(Some(&Failure::Refused("busy".to_owned())), start);
     assert_eq!(breaker.answered(Some(&failed), start), None);
     assert_eq!((BREAK_AFTER, COOL_OFF), (3, Duration::from_secs(30)));
+}
+
+#[test]
+fn an_ask_withdrawn_before_it_was_sent_leaves_the_breaker_as_it_was() {
+    let start = Instant::now();
+    let mut breaker = Breaker::new("asd_visual");
+    let failed = Failure::Failed("late".to_owned());
+    // It neither ends a run of failures nor adds to one.
+    breaker.answered(Some(&failed), start);
+    breaker.answered(Some(&failed), start);
+    for _ in 0..5 {
+        assert_eq!(breaker.answered(Some(&Failure::Withdrawn), start), None);
+    }
+    assert!(!breaker.is_open(start));
+    assert!(
+        breaker.answered(Some(&failed), start).is_some(),
+        "the third failure opens it"
+    );
+    // A probe withdrawn after the cool-off neither closes it nor opens it again.
+    assert!(breaker.allows(start + COOL_OFF));
+    assert_eq!(
+        breaker.answered(Some(&Failure::Withdrawn), start + COOL_OFF),
+        None
+    );
+    assert_eq!((breaker.opened, breaker.closed), (1, 0));
+    assert!(breaker.allows(start + COOL_OFF));
+    assert!(
+        breaker.answered(None, start + COOL_OFF).is_some(),
+        "the next probe's answer closes it"
+    );
+    assert_eq!(Failure::Withdrawn.word(), "withdrawn");
+    assert!(!Failure::Withdrawn.counts());
 }
 
 #[test]

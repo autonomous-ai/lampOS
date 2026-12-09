@@ -288,6 +288,21 @@ pub struct MouthObservation {
     pub decision: speaking::MouthDiagnostic,
 }
 
+/// The id of the one face near enough to be someone at the lamp
+/// (`who::NEAR_ENOUGH` of the picture's `height` tall), or `None` when there
+/// is none or more than one (`LAMP_EYES_SPEAKING_ONE_FACE`).
+fn alone_near(found: &[faces::Face], ids: &[u32], height: f32) -> Option<u32> {
+    let mut near = found
+        .iter()
+        .zip(ids)
+        .filter(|(face, _)| face.height / height >= crate::who::NEAR_ENOUGH)
+        .map(|(_, id)| *id);
+    match (near.next(), near.next()) {
+        (Some(id), None) => Some(id),
+        _ => None,
+    }
+}
+
 fn message_observed(
     found: &[faces::Face],
     opens: &[Option<f32>],
@@ -306,6 +321,11 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
+    // LAMP_EYES_SPEAKING_ONE_FACE: the one face near enough to be someone at
+    // the lamp, if exactly one is.
+    if let Some(mouths) = ids.mouths.as_mut() {
+        mouths.set_alone(alone_near(found, &numbers, height));
+    }
     ids.talking.clear();
     let faces = found
         .iter()
@@ -340,7 +360,14 @@ fn message_observed(
                     mouths.judge(id, &face.marks, turn, open, now_us)
                 }
             });
-            if speaking.is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes) {
+            // A face seen talking. ONE_FACE's guess from the voice
+            // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
+            // counts as seen talking: it would let `LAMP_REMEMBER_SPEAKER`
+            // anchor a silent face while a TV says "remember me".
+            if speaking.is_some_and(|speaking| {
+                speaking.state == lamp_msgs::SpeakingState::Yes
+                    && speaking.from != Some(lamp_msgs::SpeakingFrom::Heard)
+            }) {
                 ids.talking.push(id);
             }
             let pitch = (ids.pitch_gaze && measured)
@@ -742,6 +769,44 @@ impl BusOut {
         }
     }
 
+    /// `LAMP_EYES_SPEAKING_HEARD` (and `ONE_FACE` with it) dropped: the
+    /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
+    pub fn drop_speaking_heard(&mut self) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.drop_heard();
+        }
+    }
+
+    /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
+    /// (`speaking::Mouths::set_asd`).
+    pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_asd(verdicts);
+        }
+    }
+
+    /// The last look's faces near enough to be someone at the lamp
+    /// ([`crate::who::NEAR_ENOUGH`] tall), each with its passing id and its
+    /// box as shares of the frame (xmin, ymin, xmax, ymax): the faces
+    /// Light-ASD crops (`crate::asd`).
+    pub fn near_faces(&self) -> Vec<(u32, [f32; 4])> {
+        self.ids
+            .last
+            .iter()
+            .filter_map(|id| self.ids.seen.iter().find(|(seen, _, _)| seen == id))
+            .filter(|(_, edges, _)| edges[3] - edges[1] >= crate::who::NEAR_ENOUGH)
+            .map(|(id, edges, _)| (*id, *edges))
+            .collect()
+    }
+
+    /// Whether the voice hears a line at this look
+    /// (`speaking::Mouths::set_line_heard`, `LAMP_EYES_SPEAKING_HEARD`).
+    pub fn set_line_heard(&mut self, heard: bool) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_line_heard(heard);
+        }
+    }
+
     /// One look: what the detector found in it.
     pub fn saw(
         &mut self,
@@ -986,6 +1051,20 @@ mod tests {
         }
     }
     const PICTURE: (usize, usize) = (640, 480);
+
+    #[test]
+    fn one_face_is_alone_only_when_no_other_face_is_near() {
+        let height = PICTURE.1 as f32;
+        let near = face(240.0, 120.0, 160.0, 200.0, 0.0);
+        let other_near = face(40.0, 100.0, 120.0, 150.0, 0.0);
+        // 0.10 of 480 is 48 px tall: one under it is not someone at the lamp.
+        let far = face(500.0, 40.0, 30.0, 40.0, 0.0);
+        assert_eq!(alone_near(&[near], &[7], height), Some(7));
+        assert_eq!(alone_near(&[near, far], &[7, 8], height), Some(7));
+        assert_eq!(alone_near(&[near, other_near], &[7, 8], height), None);
+        assert_eq!(alone_near(&[far], &[8], height), None);
+        assert_eq!(alone_near(&[], &[], height), None);
+    }
 
     #[test]
     fn a_face_becomes_a_box_in_fractions_with_an_angle_and_whether_it_faces_the_lamp() {
@@ -1881,6 +1960,83 @@ mod tests {
                 began.elapsed().as_secs_f64() * 1e6 / n as f64
             );
         }
+    }
+
+    /// #9157: `set_alone` reaches ONE_FACE through `message`, and its guess
+    /// is said as `heard` but never counted as a face seen talking, so
+    /// `LAMP_REMEMBER_SPEAKER` cannot anchor it.
+    #[test]
+    fn one_faces_guess_is_said_from_heard_and_never_seen_talking() {
+        let mut ids = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(true)),
+            ..Ids::default()
+        };
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let mut last = None;
+        for look in 0..16u64 {
+            ids.mouths.as_mut().unwrap().set_line_heard(true);
+            let open = if look % 2 == 0 { 0.003 } else { 0.006 };
+            last = Some(message(
+                &looks,
+                &[Some(open)],
+                PICTURE,
+                &mut ids,
+                look * 250_000,
+            ));
+            assert!(ids.talking.is_empty(), "{look}: {:?}", ids.talking);
+        }
+        let said = last.unwrap().faces[0].speaking.unwrap();
+        assert_eq!(said.state, lamp_msgs::SpeakingState::Yes);
+        assert_eq!(said.from, Some(lamp_msgs::SpeakingFrom::Heard));
+        // Two near faces: nobody is alone, so nothing is guessed.
+        let mut two = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(true)),
+            ..Ids::default()
+        };
+        let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
+        for look in 0..16u64 {
+            two.mouths.as_mut().unwrap().set_line_heard(true);
+            let open = if look % 2 == 0 { 0.003 } else { 0.006 };
+            let seen = message(
+                &both,
+                &[Some(open), Some(open)],
+                PICTURE,
+                &mut two,
+                look * 250_000,
+            );
+            assert!(seen.faces.iter().all(|face| {
+                face.speaking
+                    .is_none_or(|said| said.from != Some(lamp_msgs::SpeakingFrom::Heard))
+            }));
+        }
+    }
+
+    /// #9157: `BusOut::set_line_heard` reaches the speaking read: with HEARD,
+    /// a talking face is seen talking only while a line is heard.
+    #[test]
+    fn a_line_heard_reaches_the_speaking_read() {
+        let root = std::path::PathBuf::from(format!("/tmp/lelh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let talking = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035];
+        for heard in [true, false] {
+            let mut output = BusOut::on(&bus).unwrap();
+            output.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
+            let mut seen_talking = false;
+            for look in 0..16u64 {
+                output.set_line_heard(heard);
+                output.saw(
+                    &looks,
+                    &[Some(talking[look as usize % talking.len()])],
+                    PICTURE,
+                    look * 250_000,
+                );
+                seen_talking |= !output.talking().is_empty();
+            }
+            assert_eq!(seen_talking, heard, "a line heard: {heard}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

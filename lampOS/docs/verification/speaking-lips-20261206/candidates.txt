@@ -1,0 +1,20 @@
+silent rows 377, covered rows 70; audit labels Counter({'S': 28, 'X': 21, 'M': 17, '?': 8})
+current                      talk 15/31 (48%)  | silent rows flagged: real  3 unsure 5 still  2 unclear  4 -> false  6/377 = 1.6% | covered false 2/70, real 3
+skip_jump (existing switch)  talk 18/31 (58%)  | silent rows flagged: real  4 unsure 4 still  2 unclear  4 -> false  6/377 = 1.6% | covered false 3/70, real 3
+eye jump 10%                 talk 17/31 (55%)  | silent rows flagged: real  4 unsure 3 still  2 unclear  5 -> false  7/377 = 1.9% | covered false 2/70, real 3
+all pairs 0.015              talk 21/31 (68%)  | silent rows flagged: real  6 unsure 3 still  9 unclear  9 -> false 18/377 = 4.8% | covered false 6/70, real 3
+all pairs 0.012              talk 23/31 (74%)  | silent rows flagged: real  9 unsure 6 still 16 unclear 13 -> false 29/377 = 7.7% | covered false 7/70, real 4
+open+shut 2x0.015            talk 26/31 (84%)  | silent rows flagged: real 11 unsure 4 still 21 unclear 12 -> false 33/377 = 8.8% | covered false 7/70, real 4
+open+shut 2x0.020            talk 25/31 (81%)  | silent rows flagged: real 11 unsure 3 still 12 unclear 10 -> false 22/377 = 5.8% | covered false 4/70, real 3
+open+shut 3x0.015            talk 22/31 (71%)  | silent rows flagged: real  8 unsure 1 still  7 unclear  8 -> false 15/377 = 4.0% | covered false 3/70, real 3
+held or open+shut            talk 20/31 (65%)  | silent rows flagged: real  5 unsure 6 still  9 unclear  7 -> false 16/377 = 4.2% | covered false 4/70, real 3
+valid + current              talk 15/31 (48%)  | silent rows flagged: real  3 unsure 5 still  2 unclear  3 -> false  5/377 = 1.3% | covered false 1/70, real 3
+valid + all pairs 0.015      talk 20/31 (65%)  | silent rows flagged: real  6 unsure 3 still  6 unclear  5 -> false 11/377 = 2.9% | covered false 2/70, real 3
+valid + all pairs 0.012      talk 22/31 (71%)  | silent rows flagged: real  7 unsure 6 still  8 unclear  7 -> false 15/377 = 4.0% | covered false 2/70, real 3
+lips 2x.015 cross1           talk 26/31 (84%)  | silent rows flagged: real  7 unsure 3 still  9 unclear  4 -> false 13/377 = 3.4% | covered false 2/70, real 3
+lips 2x.015 cross2           talk 22/31 (71%)  | silent rows flagged: real  3 unsure 2 still  7 unclear  4 -> false 11/377 = 2.9% | covered false 2/70, real 1
+lips 2x.020 cross2           talk 20/31 (65%)  | silent rows flagged: real  3 unsure 1 still  4 unclear  4 -> false  8/377 = 2.1% | covered false 1/70, real 0
+lips 2x.015 cross2 s.8       talk 21/31 (68%)  | silent rows flagged: real  3 unsure 2 still  5 unclear  4 -> false  9/377 = 2.4% | covered false 2/70, real 1
+lips 2x.015 cross2 t30       talk 22/31 (71%)  | silent rows flagged: real  3 unsure 2 still  6 unclear  2 -> false  8/377 = 2.1% | covered false 1/70, real 0
+lips 3x.015 cross2           talk 18/31 (58%)  | silent rows flagged: real  1 unsure 0 still  1 unclear  3 -> false  4/377 = 1.1% | covered false 0/70, real 0
+lips (chosen)                talk 26/31 (84%)  | silent rows flagged: real  6 unsure 3 still  5 unclear  2 -> false  7/377 = 1.9% | covered false 1/70, real 0

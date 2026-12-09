@@ -4001,7 +4001,7 @@ nothing goes to the journal for each look.
 Off unless `LAMP_EYES_SPEAKING=on` is in the eyes' unit beside `LAMP_BUS=on`.
 Off, nothing is computed and `humans/faces/tracked` is byte for byte as
 before. On, each face also has `speaking`:
-`{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"}`
+`{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"|"heard"}`
 ([`speaking.rs`](../crates/eyes/src/speaking.rs)). It is read from the five
 landmarks YuNet already gives: a few additions a face a look, no new model,
 and no picture is kept or leaves the lamp. `from` says what judged it, and
@@ -4158,6 +4158,242 @@ with the known face's id the eyes keep beside the known file
   #4585 still face whose box flips for one look, the flipping box, and a
   still face with the desk window's eye jumps never `yes`. Not played on a
   lamp.
+- **The lips opening and shutting (`LAMP_EYES_SPEAKING_LIPS=on`; off unless
+  set, off in the product, scholes-P3, part of #9157).** A window the mesh read on
+  every look is judged by whether its lips opened and shut, not by the
+  look-to-look score: `yes` when at least two (`LIPS_LEAST_OPEN`) fit looks
+  read `mouth_open` at 0.015 or more (`LIPS_OPEN_AT`, its own bar, the same value as `MESH_SPEAKING_AT` today) and the readings
+  cross at least once between that and 0.008 (`LIPS_SHUT_AT`; a reading
+  between the two leaves the side as it was); `no` otherwise; fewer than
+  five fit looks (`LEAST_LOOKS`) `unknown` (`few_fit_looks`). A look is fit
+  when the face is turned no further than 30 degrees (`MOST_TURN_DEG`), its
+  eyes are at least 80% of the window's widest (`LIPS_EYES_SHARE`; a face
+  turning or leaning away shrinks them and the mesh misreads the lips), and,
+  with `LAMP_EYES_SPEAKING_STEADY=on`, the head was still at it. The eye
+  distance's steps are not read. `score` is the window's widest fit
+  `mouth_open` less its narrowest. Why: in the identity recordings of 2 to
+  4 Dec (four sessions, two people, replayed with mouths cut from the full
+  frame) the eye distance stepped past 5% on 30% of a talking face's steps
+  and 41% of a silent one's, and leaving those pairs out lost the lips'
+  moves. Against blind by-eye labels of 2 s mouth strips (Claude's,
+  [the verification](verification/speaking-lips-20261206/README.md)), the replay with the
+  switch caught 26 of 31 stretches of visible talking (15 without it) and 10
+  of 13 starts of talking (5), a median 1.7 s from the stretch's start; it
+  flagged none of 25 still stretches inside the talk steps, and 7 of 377
+  silent ones (6 without it), counting covered, turned or blurred ones as
+  wrong; covered steps (drinking, rubbing, a hand) read `yes` in 2 of 139
+  seconds (8). A still face shut or resting open, and #4585's box flipping
+  between two open readings, never cross; one opening that stays open (a
+  smile, a yawn) reads `yes` until the shut looks leave the window, and
+  laughing reads `yes`. Host tests and an offline replay only, the head's
+  motion not in those recordings; not played on a lamp. A recording made
+  for it, with the lines the voice heard as the truth of when someone
+  spoke, is to judge it.
+- **Only while a line is heard (`LAMP_EYES_SPEAKING_HEARD=on`; off unless
+  set, off in the product, #9157).** With `LAMP_BUS=on` the eyes subscribe to
+  the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
+  read a line is heard from its first words until 2 s after it is finished,
+  and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
+  a line whose end was lost stops counting at once, not after the mesh
+  gate's 15 s); a late piece of a line already finished changes nothing, and
+  the voice restarting or its topic going silent clears it. It needs
+  `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` (without either it is said once
+  at start and nothing changes), and a `voice/heard` the eyes cannot read is
+  said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
+  reads `no` (`not_heard`), whichever read gave it. While one is heard, a
+  meshed window is `yes` when the look-to-look score says so or the lips
+  opened and shut as `LAMP_EYES_SPEAKING_LIPS` reads them, whether or not
+  that switch is on; with it on and no line heard, the lips alone decide,
+  as above. `--mouth-on-heard` keeps its own meaning: the mesh runs only
+  while a line is heard only with that flag. Why: a face at the desk that
+  moves its mouth in a quiet room (chewing, a smile, reading under its
+  breath) is not speaking, and either read alone misses words the other
+  catches. Development numbers only, offline, with the gate simulated 0.7 s
+  late as the first words come (lamp-vision-evals
+  `data/attention-climb-20261208/RESULTS.md`): on the 2 to 4 Dec desk
+  recordings, talk caught 28 of 31 two-second stretches (16 today), silent
+  stretches read speaking 0 of 377 (3 today); on AMI's held-out meetings
+  86.7% caught and 16.1% of silent stretches read speaking (82.2% and 9.1%
+  today), because a listener nodding and smiling while someone else talks
+  is not told apart at the eyes' 4 looks a second (the mouth against the
+  room's loudness at that pace: AUC 0.52). Host tests
+  (`speaking::heard_tests`); not played on a lamp.
+- **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
+  only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
+  exactly one face is near enough to be someone at the lamp (0.10 of the
+  picture tall, `who::NEAR_ENOUGH`; `bus_out` tells the judge which, each
+  look), that face is read speaking (`one_face`, `from: heard`) when its
+  window passed every refusal the mesh read makes (turned, small, jitter, too
+  few looks, and with `LAMP_EYES_SPEAKING_STEADY` the head moving: the window
+  was judged on the mesh), its turn was measured and is at most 40 degrees,
+  and its mouth moved at least 0.002 (the root mean square of its
+  `mouth_open` steps, pairs whose eye distance jumped past 5% left out). That
+  floor is **not a test of a still mouth**: the mesh's own jitter at the desk
+  moves a silent face's mouth by 0.0023 at the median and 0.0138 at the 95th
+  percentile, while a talking face's moves by only 0.0038 at the median, so
+  0.002 leaves out about half of silent windows (the NPU mesh adds up to
+  0.0036 of drift, not measured here). With two or more near faces, or none,
+  `LAMP_EYES_SPEAKING_HEARD`'s reading stands. Its `yes` is a guess from the
+  voice, never counted as a face seen talking: it never anchors
+  `LAMP_REMEMBER_SPEAKER`. Why: in a person's own quiet room, a line heard is
+  most often the one person at the lamp, and a soft-spoken one moves the
+  mouth too little for either read. Development numbers only, offline, the
+  replays as recorded (lamp-vision-evals
+  `data/attention-climb-20261208/oneface-v2.txt`): on the 2 to 4 Dec desk
+  recordings, talk caught 30 of 31 two-second stretches (28 with
+  `LAMP_EYES_SPEAKING_HEARD` alone), and silent ones read speaking 0 of 377.
+  **Its risk is speech heard that is not that face's:** a TV, a call on
+  speaker, someone off camera. On AMI's held-out meetings, the stand-in for
+  that (a seated face silent while others speak), 47.7% of its silent
+  stretches read speaking, against 16.1% with `LAMP_EYES_SPEAKING_HEARD`
+  alone. An audio-visual speaker model (Light-ASD, #9827) is the route for
+  that case. Host tests (`speaking::one_face_tests`,
+  `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
+  not played on a lamp.
+- **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
+  set, only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** An audio-visual speaker
+  model: whether a face's lips move in time with the sound heard. With it on,
+  the camera opens at 25 frames a second with 4 buffers (`tap::FAST_FPS`,
+  `FAST_BUFFERS`; about 21 a second arrive, sdk/GUIDE.md); a frame that comes
+  while no line is heard is only taken from the camera, never decoded for
+  this. While the voice hears a line and one or two faces are near, every
+  frame gives each a 112 x 112 grey crop, cut as Light-ASD's own
+  Columbia_test cuts it (`asd::crop`: padded with 110, a square of 2.8 half
+  sizes, OpenCV's bilinear to 224, the middle 112), kept in memory and never
+  written (`asd::Ring`).
+  - **The frame:** libjpeg-turbo (`mozjpeg-sys`) decodes only the faces'
+    region, grey: each face's crop region widened by a quarter on each side
+    (`asd::faces_region`, `REGION_MARGIN`), cut to whole blocks across and
+    skipped rows down (`jpeg_crop_scanline`, `jpeg_skip_scanlines`). The
+    looks' boxes come as shares of their picture and are scaled to the frame
+    decoded (`asd::to_pixels`). A crop's pixel outside the frame is 110; one
+    inside the frame but outside the region decoded takes the region's
+    nearest edge. zune-jpeg's whole decode is the fallback if libjpeg fails;
+    libjpeg's errors are caught as panics, never its exit.
+  - **The box:** a frame is cropped 5 frames (0.2 s) after it came
+    (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
+    and after it, and a box held between two looks moves on the straight line
+    from the look's own frame time to the next look's (`asd::between`).
+    Columbia_test smooths over the whole track; the lamp has 0.2 s of it.
+  - **The second read:** 25 slots of 40 ms for the second that ends at the
+    newest crop. Slot k holds the frame captured within half a frame (20 ms)
+    of the second's start + k × 40 ms, and pairs with the sound of start +
+    k × 40 ms to start + (k + 1) × 40 ms: the frame at T with the sound from T
+    to T + 40 ms, as Columbia_test pairs them. The slots are centred on the
+    frames' times, so a timestamp off by a millisecond or so never moves a
+    frame to the next slot. A slot with no frame of its own takes the mean of
+    its neighbours (`Ring::second_filled`), at most `MOST_MISSING_FRAMES` (10)
+    of 25. The lamp's offset between the camera's capture time and the
+    voice's MFCC time is not measured.
+  - **The read:** each near face once a second (`HOP_US`), on a fixed grid
+    from its first crop: a read brought by a late frame (dropped ones before
+    it, or its timestamp's jitter) never pushes the later ones later. A face's
+    last second of crops goes to lamp-npu's `asd_visual`, the same second's
+    100 MFCC frames, which the voice sends the eyes alone on
+    `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`), to
+    `asd_audio` (asked once for two faces' same second: two faces cropped
+    together fall due on the same frame), and the two 25 x 128 embeddings to
+    Light-ASD's two GRUs and classifier here on the CPU (`asd::Head`, its
+    weights `asd_head_f32.bin`, pinned by SHA-256 to the fine-tune whose
+    encoders lamp-npu pins, #9821: `asd::HEAD_SHA256`; any other head is
+    refused at the start with a journal line, and the hearing's reading
+    stands). A frame read twice (two reads a little less
+    than a second apart) scores the mean of its two reads (`asd::merged`). A
+    lone face every half second was measured (the table) and not kept: no
+    better at the frames that arrive, twice the NPU's time, and lamp-npu takes
+    one `asd_audio` a second.
+  - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
+    for the pinned fine-tune: 75.4 and 75.1% of the held-out meetings'
+    speaking seconds at 2.6 and 2.4% false while a line is heard; bar 0
+    gave about 81% at 4.1 and 4.4%) reads speaking; a read with
+    half its frames over it is `yes` (reason `asd`), else `no`, and stands
+    1.5 s. It comes 0.2 s after the frames it judges. Without a verdict
+    (outside lines, no sound from the voice, too few frames, lamp-npu failing,
+    each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
+  - **Two threads, neither waited for:** the look loop hands each frame to
+    the crop thread (`asd`), a frame it has no room for dropped and counted;
+    the crop thread decodes and crops and hands each due second to the NPU's
+    thread (`asd-npu`) through a queue of one per face (`ASK_QUEUE`, 2), a
+    second due while that is full skipped and counted. A slow NPU never stops
+    the crops. A second waiting in that queue goes by its oldest crop's age
+    like any crop: the crop thread drops it on every frame and every 200 ms
+    once that crop is past 2 s, the NPU's thread on taking it, and a clear
+    empties the queue at once, not after the ask at lamp-npu ends
+    (`asd::AskQueue`). Before each of its two asks the NPU's thread checks
+    again that no clear came since the second was read and that its oldest
+    crop is not past 2 s (`asd::may_ask`), and checks once more after
+    connecting to lamp-npu, its bytes already built, just before the first
+    byte is written (`npu::Failure::Withdrawn`, which leaves the breaker as
+    it was): a close while `asd_audio` is asked sends none of that second's
+    crops to `asd_visual` after it. What is left: a clear that lands between
+    that last check and the write (a few microseconds) still sends that one
+    ask, and a second already at lamp-npu keeps its crops until lamp-npu
+    answers, at most its 1.2 s wait (`npu::asd::WAIT`) past the last check,
+    so a crop at lamp-npu is held at most about 3.2 s, none waiting more than
+    about 2.2 s.
+  - **What it keeps:** crops and MFCCs, in memory only. Each goes by its own
+    age once 2 s have passed since it was captured (`RING_US`), whatever came
+    after it: the crop thread checks on every frame and every 200 ms when
+    none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s
+    (the second being asked of lamp-npu, above, the one exception), and
+    a line's last crops and MFCCs go 2 s after they were taken. The camera
+    closing, seeing not permitted or the camera failing clears them at once
+    (`Asd::clear`): every frame queued or waiting, every second waiting for
+    the NPU's thread, every crop, sound and verdict, and nothing from before
+    is decoded, cropped or asked of lamp-npu after it returns, save the one
+    ask whose last check came just before it.
+
+  **Development numbers,** offline, the lamp's own code
+  (`lamp-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
+  (IS1009a, four close-ups), by `asd_eval.py` at W 1 s, caught / false, with
+  the AVA weights (before the fine-tune and its bar of 0.4):
+
+  | The read | Bar 0 | Bar −0.1 | Bar −0.2 |
+  |---|---|---|---|
+  | #9796's rule | 75.6 / 16.7 | | |
+  | Looks' boxes held, the past's 13, a read a second (#9827's first) | 85.0 / 1.5 | 88.5 / 2.9 | 92.7 / 4.3 |
+  | + the lookahead and the boxes moved between looks | 88.9 / 2.0 | 92.7 / 3.2 | 93.7 / 4.6 |
+  | + a lone face read every half second | 88.5 / 0.9 | 90.9 / 1.6 | 94.4 / 3.1 |
+  | Boxes from YuNet on every frame, the lookahead, a read a second | 88.2 / 0.9 | 91.6 / 1.8 | 94.1 / 2.6 |
+  | One frame in two (12.5 a second) | 80.8 / 1.1 | 83.3 / 2.1 | 86.4 / 3.0 |
+  | Columbia_test's slots, a read a second, all 25 frames arriving | 89.2 / 2.2 | 91.6 / 2.8 | 93.4 / 4.9 |
+  | **The same, 21 of 25 arriving, the rest filled (as shipped)** | **86.8 / 1.2** | **88.9 / 2.7** | **91.3 / 4.2** |
+  | 21 arriving, a lone face every half second | 83.6 / 1.0 | 87.1 / 1.4 | 90.2 / 3.1 |
+  | The offline study (ASD.md: 1, 2 and 4 s chunks averaged) | 90.6 / 1.0 | | 95.8 / 2.0 |
+
+  The rows above Columbia_test's slots paired each frame with the 40 ms of
+  sound before it and had every frame. Detection on every frame isn't
+  needed: moving the looks' boxes does as well, without its NPU time. 12.5
+  frames a second loses 8 points. The 4 missing of 25 move the scores down
+  more than they lose: at equal false the two read alike (all 25 at bar 0.1:
+  86.1 / 1.1). A listener's false reads at bar 0: 1.6%.
+
+  **Cost while a line is heard,** a 1280 x 960 MJPEG frame on the Mac:
+  zune-jpeg's whole grey decode 2.9 ms; libjpeg-turbo's whole frame 2.65 ms;
+  a face's region with its margin (640 x 640) 1.74 ms; two faces' span
+  (1120 x 640) 1.87 ms. Entropy decoding reads every block whichever region is
+  asked for, so the region saves about 40%, not more; DCT scaling saves little
+  on top. On the lamp, by the Mac-to-lamp scale used before (×7), about 26%
+  of a core at 21 frames a second (30% at 25), against about 48% for the
+  whole decode. Looks whose faces fall to the CPU while lamp-npu is busy with
+  `asd_visual` (about 0.28 s of each second) add about 6%: about 32% in all.
+  The NPU: about 0.30 s a second for one face, 0.58 s for two. With nobody
+  talking nothing is decoded for it; the camera's 25 frames a second are
+  only taken. Neither the CPU nor dim-room exposure at 25 a second is
+  measured on a lamp.
+
+  **The switch's cost against the NPU goal.** The NPU goal (#8964, #9674)
+  is lamp-eyes at 20% of a core or less at the desk, measured with nobody
+  talking: about 17% with #9750's skip. With this switch on, lamp-eyes runs
+  about 32% of a core more while a line is heard, about 49% of a core while
+  someone talks, over that goal's 20%. The goal is met only with nobody
+  talking, or with the switch off. Bringing the read under it needs the
+  decode off the CPU (the A733's video engine, not used yet).
+
+  Host tests (`asd::tests`, `npu::asd::tests`; among them a 300 ms NPU that
+  drops no frame, two faces both read every second, a camera close while a
+  read is at the NPU, a timestamp's jitter that keeps each frame in its slot,
+  and crops and MFCCs gone 2 s after they were taken); not run on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
@@ -4336,7 +4572,13 @@ helps interpret framing but does not prove identity or physical distance.
 `reason` names the first returning branch: `invalid_eyes`, `turn_unavailable`,
 `turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
 only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
-`LAMP_EYES_SPEAKING_STEADY=on` only), `mesh`, or `corners`. With that switch,
+`LAMP_EYES_SPEAKING_STEADY=on` only), `few_fit_looks` (with
+`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, `corners`, or `not_heard` (with
+`LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
+heard, so it is `no`), or `one_face` (with `LAMP_EYES_SPEAKING_ONE_FACE=on`
+only: the one near face while a line is heard, read `yes`, its `from` `heard`:
+a guess from the voice, not the lips, which never anchors
+`LAMP_REMEMBER_SPEAKER`). With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
