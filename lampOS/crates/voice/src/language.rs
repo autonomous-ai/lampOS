@@ -412,8 +412,8 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Lad mig tjekke.",
         ],
     ),
-    // The other line said over a slow recall (`LAMP_RECALL_CHECKING_LINE`,
-    // #9784).
+    // The other line said over a slow recall, desk time or reminder list
+    // (`LAMP_RECALL_CHECKING_LINE`, #9784).
     (
         crate::second_provider::THINKING,
         [

@@ -191,18 +191,19 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
-## Câu chờ khi tra trí nhớ chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
+## Câu chờ khi tra trí nhớ, thời gian ngồi bàn hoặc danh sách nhắc chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chạy trên tuyến thứ hai.
-Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall` (không có `remember`,
-`forget`, công cụ ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
+Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall`, `desk_time` hoặc
+`list_reminders` (`recall_line_read`; không có `remember`, `forget`, công cụ
+ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
 và chưa nói gì, sẽ nói một câu ngắn ("Let me check." hoặc "Let me think.", đổi
 theo lượt, bằng ngôn ngữ của chủ) đúng một lần nếu 1.5 s sau khi người nói
 xong (`APP_WAIT_LINE_AFTER`, cùng ngưỡng với câu chờ của ứng dụng) vẫn chưa có
-gì được nói: trong lúc recall chạy (vòng sau được báo là câu đã nói) hoặc, khi
-recall xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
+gì được nói: trong lúc các lệnh đọc chạy (vòng sau được báo là câu đã nói)
+hoặc, khi chúng xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
 trong 1.5 s thì không có câu chờ. Nhật ký ghi một dòng, không có lời của
-người, kèm tên công tắc. Tắt: như cũ, từng byte.
+người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 

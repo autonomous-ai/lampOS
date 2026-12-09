@@ -403,9 +403,10 @@ pub const LOOKING: &str = "Let me look.";
 /// on: the search, our page's price read and the next round can take 4.5 s
 /// with nothing said (lamp-4ace on 31 Oct, #4684's run, line 1).
 pub const CHECKING: &str = "Let me check.";
-/// The other line a recall may be waited over with ([`RECALL_LINES`]).
+/// The other line a slow read may be waited over with ([`RECALL_LINES`]).
 pub const THINKING: &str = "Let me think.";
-/// What the lamp says over a turn whose first round only recalls, with
+/// What the lamp says over a turn whose first round only calls
+/// [`recall_line_read`] reads (recall, desk time, reminders listed), with
 /// [`RECALL_LINE_ENVIRONMENT`] on: one of these by the request, so the same
 /// filler is not said every time (rule 8).
 pub const RECALL_LINES: [&str; 2] = [CHECKING, THINKING];
@@ -1029,11 +1030,13 @@ pub const SAY_WITH_CALL_ENVIRONMENT: &str = "LAMP_SECOND_SAY_WITH_CALL";
 pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 
 /// Where the worker reads whether a spoken turn whose first round only
-/// calls `recall`, with no words of its own, says one of [`RECALL_LINES`]
-/// once if nothing is said [`APP_WAIT_LINE_AFTER`] after the person's words
-/// ended, over the recall or the round after it ([`Engine::saying_while_recalling`]):
-/// `on`, and nothing else. Recall turns took a median 3.55 s to their first
-/// audio against 1.91 s with no tool (#9784).
+/// calls `recall`, `desk_time` or `list_reminders` ([`recall_line_read`]),
+/// with no words of its own, says one of [`RECALL_LINES`] once if nothing is
+/// said [`APP_WAIT_LINE_AFTER`] after the person's words ended, over the
+/// reads or the round after them ([`Engine::saying_while_recalling`]): `on`,
+/// and nothing else. Recall turns took a median 3.55 s to their first audio
+/// against 1.91 s with no tool; desk time 3.70 s and the reminder ask 3.26 s
+/// from the words (#9784).
 pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
 
 /// Where the worker reads whether a due reminder said on time, alone and
@@ -7733,10 +7736,11 @@ impl Engine {
     }
 
     /// `LAMP_RECALL_CHECKING_LINE=on` ([`RECALL_LINE_ENVIRONMENT`], #9784):
-    /// a spoken turn whose round 1 only calls `recall`, with no words of its
-    /// own and nothing said yet, says one of [`RECALL_LINES`] once if still
+    /// a spoken turn whose round 1 only calls [`recall_line_read`] reads
+    /// (`recall`, `desk_time`, `list_reminders`), with no words of its own
+    /// and nothing said yet, says one of [`RECALL_LINES`] once if still
     /// nothing is said [`APP_WAIT_LINE_AFTER`] after the line ended, while
-    /// the recall or the round after it runs ([`said_while_recalls`]).
+    /// the reads or the round after them run ([`said_while_recalls`]).
     /// Before any turn only.
     pub fn saying_while_recalling(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -20998,19 +21002,33 @@ where
     Ok((answering.await, true))
 }
 
+/// Whether a call named `name` is one a slow first round may be waited
+/// over with one of [`RECALL_LINES`] (`LAMP_RECALL_CHECKING_LINE`, #9784): a
+/// recall, the desk time or the reminders listed, the reads behind most late
+/// answers on 8-9 Dec (a tool round before any word).
+fn recall_line_read(name: &str) -> bool {
+    [
+        crate::remember::RECALL,
+        crate::desk_time::NAME,
+        crate::tools::reminders_asked::LIST,
+    ]
+    .contains(&name)
+}
+
 /// One of [`RECALL_LINES`] for `request`, in the owner's language.
 fn recall_line(shared: &Shared, request: u64) -> &'static str {
     shared.fixed(RECALL_LINES[(request % RECALL_LINES.len() as u64) as usize])
 }
 
-/// A recall's answer, `answering`, in a turn whose round 1 only recalls
-/// (`due`: when the line is said, timed from the person's words' end): with
-/// nothing said by then, the line is said once and `due` cleared; what was
-/// said, for the next round's note. An answer before then says nothing,
+/// A read's answer ([`recall_line_read`]: `name`, `answering`), in a turn
+/// whose round 1 only calls such reads (`due`: when the line is said, timed
+/// from the person's words' end): with nothing said by then, the line is
+/// said once and `due` cleared; what was said, for the next round's note. An answer before then says nothing,
 /// and `due` stands for the round after it.
 async fn said_while_recalls<T>(
     queue: &mut Queue<'_>,
     request: u64,
+    name: &str,
     due: &mut Option<tokio::time::Instant>,
     answering: impl std::future::Future<Output = T>,
 ) -> Result<(T, Option<&'static str>), Stop> {
@@ -21021,7 +21039,7 @@ async fn said_while_recalls<T>(
     let after = at.saturating_duration_since(tokio::time::Instant::now());
     let (answer, said) = said_if_slow(after, answering, move || async move {
         eprintln!(
-            "lamp-voice second: request {request}: a recall is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
             APP_WAIT_LINE_AFTER.as_millis()
         );
         queue.push(line.to_owned()).await
@@ -22944,8 +22962,9 @@ async fn answer(
             _ => None,
         };
         let mut round = 0;
-        // When a turn whose round 1 only recalls says its line if nothing
-        // is said by then (`LAMP_RECALL_CHECKING_LINE`, #9784).
+        // When a turn whose round 1 only reads ([`recall_line_read`]) says
+        // its line if nothing is said by then (`LAMP_RECALL_CHECKING_LINE`,
+        // #9784).
         let mut recall_line_due: Option<tokio::time::Instant> = None;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
@@ -23344,8 +23363,8 @@ async fn answer(
                         }
                     }
                 } else if first && let Some(due) = recall_line_due.take() {
-                    // The round after a recall-only round 1, its line not
-                    // said over the recall: said once if this round has
+                    // The round after a read-only round 1, its line not
+                    // said over the reads: said once if this round has
                     // not begun by then (`LAMP_RECALL_CHECKING_LINE`).
                     match tokio::time::timeout_at(due, stream.next()).await {
                         Ok(next) => next,
@@ -23353,7 +23372,7 @@ async fn answer(
                             if !queue.started && !shared.newer_line_began(request) {
                                 let line = recall_line(shared, request);
                                 eprintln!(
-                                    "lamp-voice second: request {request}: chat round {round} after a recall had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
                                     APP_WAIT_LINE_AFTER.as_millis()
                                 );
                                 queue.push(line.to_owned()).await?;
@@ -25501,22 +25520,20 @@ async fn answer(
             // An app tool's slow call said [`CHECKING`] in this round
             // ([`said_while_app_answers`]).
             let mut app_waited = false;
-            // A spoken round 1 that only recalls, with nothing said: its
-            // line is due if nothing is said soon after the person's words
-            // (`LAMP_RECALL_CHECKING_LINE`, #9784).
+            // A spoken round 1 that only reads ([`recall_line_read`]), with
+            // nothing said: its line is due if nothing is said soon after the
+            // person's words (`LAMP_RECALL_CHECKING_LINE`, #9784).
             if shared.recall_line
                 && heard
                 && first_calls
                 && !queue.started
                 && !text.chars().any(char::is_alphanumeric)
                 && !calls.is_empty()
-                && calls
-                    .iter()
-                    .all(|call| call.name == crate::remember::RECALL)
+                && calls.iter().all(|call| recall_line_read(&call.name))
             {
                 recall_line_due = Some(begun + APP_WAIT_LINE_AFTER);
             }
-            // What was said over the recall, for the next round's note.
+            // What was said over the reads, for the next round's note.
             let mut recall_said: Option<&'static str> = None;
             if checking {
                 eprintln!(
@@ -26251,10 +26268,15 @@ async fn answer(
                         answering,
                     )
                     .await?
-                } else if call.name == crate::remember::RECALL && recall_line_due.is_some() {
-                    let (answer, said) =
-                        said_while_recalls(&mut queue, request, &mut recall_line_due, answering)
-                            .await?;
+                } else if recall_line_read(&call.name) && recall_line_due.is_some() {
+                    let (answer, said) = said_while_recalls(
+                        &mut queue,
+                        request,
+                        &call.name,
+                        &mut recall_line_due,
+                        answering,
+                    )
+                    .await?;
                     recall_said = recall_said.or(said);
                     answer
                 } else {
