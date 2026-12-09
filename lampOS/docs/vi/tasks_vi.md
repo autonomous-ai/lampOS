@@ -3972,7 +3972,10 @@ dùng dừng (dưới đây) gửi SIGTERM cho process group, SIGKILL sau 3 s, v
 kết thúc `stopped` khi tiến trình đã hết, như `cancelled` của Hermes. Tối đa
 hai run cùng lúc. Không có hội thoại giữ lại nên reset không làm gì. Phiên
 không sẵn sàng khi agent chưa được cài, và mặc định của đèn không bao giờ là
-engine chưa cài, nên công tắc không đổi gì trên đèn không có agent. Skill run
+engine chưa cài, nên công tắc không đổi gì trên đèn không có agent. Khi công
+tắc bật, agent là một engine của đèn (app có thể đặt nó làm mặc định) ngay khi
+wrapper của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay
+không (#9646, #9647). Skill run
 và make không đi đường này. Cần phần 1 (đường model) và phần 2 (cài đặt) để
 chạy thật.
 
@@ -4924,7 +4927,14 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   wrapper chạy engine trong namespace riêng, tách khỏi các dịch vụ của đèn và
   đồ của người dùng. Chương trình đặt ở đó theo cách khác (một `claude` cài
   tay) thì không được đưa ra và app không đặt nó làm mặc định được
-  (`engine_not_installed`), dù Harness báo gì. Trước khi một lần xem báo về (hoặc khi
+  (`engine_not_installed`), dù Harness báo gì. Khi một lần xem đã báo về,
+  Codex và Claude Code có công tắc trực tiếp đang bật
+  (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
+  `LampSide::direct`, #9646, #9647) nằm trong số đó khi wrapper của chúng có
+  ở đó, kể cả khi Harness chưa báo, sau các engine của Harness: lamp-tasks tự
+  chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
+  mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,
+  7/12: `engine_not_installed` 41 s sau `installed`). Trước khi một lần xem báo về (hoặc khi
   đăng xuất, #6407), các engine của đèn là những engine đang bật, như
   trước. Engine mặc định đứng đầu, rồi mọi engine khác theo thứ tự của
   Harness (`lamp_order`): lựa chọn của chủ trong app khi nó nằm trong số
