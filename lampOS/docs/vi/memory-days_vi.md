@@ -396,7 +396,15 @@ Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ ké
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Tắt thì mọi câu trả lời như trước.
+nào. Thời gian kéo tính vào giới hạn hits của lượt, 60 ms
+(`remember::HITS_WITHIN`), chung với danh sách đã nhớ và lần tìm: khi bật
+`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm trả lời quá
+giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
+đã nhớ. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
+nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
+hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
+(`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
 
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.

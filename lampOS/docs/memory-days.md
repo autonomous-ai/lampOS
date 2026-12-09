@@ -198,7 +198,16 @@ a change said moments ago is not told back as a memory). The read is
 bounded, since it runs inside the turn's bounded hits search: at most 200
 of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
-of at most 200 later lines in M ms`, counts and time only. Off, every
+of at most 200 later lines in M ms`, counts and time only. Its cost counts
+against the turn's hits bound, 60 ms (`remember::HITS_WITHIN`), which the
+kept list and the search share: with `LAMP_MEMORY_HITS_TOLD` or
+`LAMP_MEMORY_HITS_JOURNAL` on, a search answered after it is let go whole, so
+the turn tells none of the person's lines, only the kept things. The cost
+bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
++66 ms p90 per search, more than that whole bound; the lamp p90 of the
+journal line decides. Neither switch is in a product unit today: a turn's
+hits ask only the kept list, and the pull runs on the `recall` tool's asks
+(`tools::ASK_DEADLINE`, 1,500 ms). Off, every
 answer is as before
 (`days::tests::correction_pull_puts_a_later_change_before_the_old_line`,
 `correction_pull_never_pulls_the_conversation_going_on`,
