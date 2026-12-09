@@ -711,7 +711,7 @@ khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không
 Chỉ `on` mới bật, mặc định tắt, không bao giờ bật trên đèn ở nhà; chỉ dùng cho
 kit kiểm thử. Khi bật, journal ghi:
 
-- mỗi lần tra bộ nhớ: `memory lookup op=… scope=… terms=N [h1 h2 …] limit=… ids=[…]`,
+- mỗi lần tra bộ nhớ: `memory lookup op=… scope=… terms=N [h1 h2 …] limit=… ids=[…] ms=M`,
   từ khoá chỉ ở dạng băm có muối (`LAMP_MEMORY_LOOKUP_SALT`);
 - mỗi lượt nói: `lamp-voice second: request N: told ids journal=[…] kept=[…]`,
   các id mục bộ nhớ đã đưa cho model;
