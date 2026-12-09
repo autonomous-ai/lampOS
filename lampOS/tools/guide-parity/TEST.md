@@ -85,6 +85,10 @@ minutes: `lm sim`'s count, not the goal's. On the day all 28 match, `--strict` g
 - `p4-focus-buddy` also by 1 s: it looks at the room once a second and the scripted senses tick once a
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
 
+- A CLI page's real gap may be longer by 0.15 s for each `lm` command in it (`LINK_S` in `compare.py`): a command reaches a
+  real lamp over a network and a container on the same computer without one. Never the other way. The numbers it rests on,
+  with their files: `runs/link-cost/README.md`.
+
 ## What it can and cannot show
 
 - One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
