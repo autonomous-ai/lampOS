@@ -1186,6 +1186,87 @@ mod tests {
         (capture_id, next)
     }
 
+    /// An angle never reached: the lamp's two retries (each [`AGAIN`], the
+    /// cue, the countdown), then what the third not seen gives.
+    fn never_seen(flow: &mut Flow, now: u64) -> Vec<Action> {
+        for _ in 0..MOST_NOT_SEEN_RETRIES {
+            let (_, next) = capture(flow, now, false, false);
+            assert_eq!(next, vec![Action::Say(AGAIN)]);
+            assert_eq!(
+                flow.step(Event::Said, now),
+                vec![Action::Say(cue(flow.angle()))]
+            );
+        }
+        capture(flow, now, false, false).1
+    }
+
+    /// The owner, 9 Dec: an angle not reached is said so and taken again
+    /// twice, each told to the app as a retake why `not_seen`; then it
+    /// ends not seen and the next angle goes on.
+    #[test]
+    fn an_angle_not_seen_is_retried_twice_then_ends_not_seen() {
+        let (mut flow, _) = flow(0);
+        flow.step(Event::Reach(false), 0);
+        flow.step(Event::Said, 0);
+        capture(&mut flow, 1_000, false, true);
+        let next = never_seen(&mut flow, 2_000);
+        assert_eq!(next, vec![Action::Say(RIGHT)]);
+        let left: Vec<_> = flow
+            .heartbeat()
+            .ended
+            .into_iter()
+            .filter(|ended| ended.angle == Angle::Left)
+            .collect();
+        assert_eq!(left.len(), 3);
+        assert!(
+            left[..2]
+                .iter()
+                .all(|ended| ended.outcome == Outcome::Retake
+                    && ended.why.as_deref() == Some("not_seen"))
+        );
+        assert_eq!(left[2].outcome, Outcome::NotSeen);
+        assert_eq!(left[2].why, None);
+        // The next angle has its own two retries.
+        let (_, next) = capture(&mut flow, 3_000, false, false);
+        assert_eq!(next, vec![Action::Say(AGAIN)]);
+    }
+
+    /// The owner, 9 Dec: a camera fault stops the photos, said once, told
+    /// to the app with its cause, nothing kept; never a silent not seen.
+    #[test]
+    fn a_camera_fault_stops_the_photos_and_is_told() {
+        for (answer, why) in [
+            (None, "eyes_unavailable"),
+            (Some(json!({"error": "eyes_shut"})), "slide_closed"),
+            (Some(json!({"error": "no_frames"})), "no_frames"),
+            (Some(json!({"error": "busy"})), "camera"),
+            (Some(json!({"error": "not_understood"})), "eyes_unavailable"),
+        ] {
+            let (mut flow, _) = flow(0);
+            flow.step(Event::Said, 0);
+            flow.step(Event::Said, 0);
+            let asked = flow.step(Event::Said, 0);
+            let Some(Action::Capture { capture_id, .. }) = asked.first().cloned() else {
+                panic!("{asked:?}");
+            };
+            let event = capture_answered(&capture_id, answer.as_ref());
+            assert_eq!(event, Event::Fault(why.into()));
+            assert_eq!(flow.step(event, 0), vec![Action::Fault(why.into())]);
+            assert!(flow.over());
+            let beat = flow.heartbeat();
+            assert_eq!(beat.saved, Some(false));
+            assert_eq!(
+                beat.fault,
+                Some(Fault {
+                    angle: Some(Angle::Front),
+                    why: why.into()
+                })
+            );
+            assert!(flow.step(Event::Fault("camera".into()), 0).is_empty());
+        }
+        assert!(LINES.contains(&CAMERA_FAULT) && LINES.contains(&AGAIN));
+    }
+
     #[test]
     fn each_angle_is_cue_then_countdown_with_its_shutter_then_capture() {
         let (mut flow, first) = flow(0);
@@ -1338,7 +1419,7 @@ mod tests {
     fn a_front_not_seen_keeps_nothing_and_another_angle_goes_on() {
         let (mut flow, _) = flow(0);
         flow.step(Event::Said, 0);
-        let (_, next) = capture(&mut flow, 1_000, false, false);
+        let next = never_seen(&mut flow, 1_000);
         assert_eq!(next, vec![Action::Failed]);
         assert!(flow.over());
         // The app is told the end: the front not seen, nothing kept.
@@ -1352,9 +1433,9 @@ mod tests {
         flow.step(Event::Reach(false), 0);
         flow.step(Event::Said, 0);
         capture(&mut flow, 1_000, false, true);
-        let (_, next) = capture(&mut flow, 2_000, false, false);
+        let next = never_seen(&mut flow, 2_000);
         assert_eq!(next, vec![Action::Say(RIGHT)]);
-        assert_eq!(flow.heartbeat().ended[1].outcome, Outcome::NotSeen);
+        assert_eq!(flow.heartbeat().ended[3].outcome, Outcome::NotSeen);
         capture(&mut flow, 3_000, false, true);
         let (_, next) = capture(&mut flow, 4_000, false, true);
         let Some(Action::Remember(kept)) = next.first() else {
@@ -1393,7 +1474,7 @@ mod tests {
         // Given up after its end: as it was.
         let (mut kept, _) = self::flow(0);
         kept.step(Event::Said, 0);
-        capture(&mut kept, 1_000, false, false);
+        never_seen(&mut kept, 1_000);
         kept.give_up();
         assert_eq!(kept.heartbeat().done.unwrap().len(), 1);
     }
@@ -1509,7 +1590,6 @@ mod tests {
         );
         for other in [
             json!({"error": "not_seen"}),
-            json!({"error": "busy"}),
             json!({"captured": {"capture_id": "0000000000000009"}}),
         ] {
             assert_eq!(
@@ -1517,6 +1597,14 @@ mod tests {
                 Event::NotSeen(id.into())
             );
         }
-        assert_eq!(capture_answered(id, None), Event::NotSeen(id.into()));
+        // The camera's faults are told as such (the owner, 9 Dec).
+        assert_eq!(
+            capture_answered(id, Some(&json!({"error": "busy"}))),
+            Event::Fault("camera".into())
+        );
+        assert_eq!(
+            capture_answered(id, None),
+            Event::Fault("eyes_unavailable".into())
+        );
     }
 }

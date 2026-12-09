@@ -6018,6 +6018,8 @@ mod tests {
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
+                    "LAMP_ONBOARDING_APP_LEADS=on",
+                    "LAMP_ONBOARDING_FOCUS=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_FORGETS_ON_YES=on",
@@ -6154,8 +6156,6 @@ mod tests {
                 vec![
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
-                    "LAMP_ONBOARDING_APP_LEADS=on",
-                    "LAMP_ONBOARDING_FOCUS=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",

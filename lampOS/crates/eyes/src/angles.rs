@@ -752,6 +752,28 @@ mod tests {
         )
     }
 
+    /// lamp-0c89, 9 Dec: sides and down are read from the person's own
+    /// front. Sat off the axis, their front is a front; a turn far past the
+    /// trial's 40 degrees is still a side; a small bow below their own
+    /// front is down.
+    #[test]
+    fn the_angles_are_read_from_the_persons_own_front() {
+        let front = yaw_pitch(&level(-0.17));
+        assert_eq!(pose_from(&level(-0.17), front), Some(Angle::Front));
+        assert_eq!(pose_from(&level(0.42), front), Some(Angle::Left));
+        assert_eq!(pose(&level(-0.77)), None);
+        assert_eq!(pose_from(&level(-0.77), front), Some(Angle::Right));
+        let (_, level_pitch) = yaw_pitch(&bowed(0.0, 0.0)).unwrap();
+        assert_eq!(
+            pose_from(&bowed(0.0, 12.0), Some((0.0, level_pitch))),
+            Some(Angle::Down)
+        );
+        assert_eq!(
+            pose_from(&bowed(0.0, 4.0), Some((0.0, level_pitch))),
+            Some(Angle::Front)
+        );
+    }
+
     #[test]
     fn the_four_poses_by_yaw_and_pitch() {
         // sin(10) = 0.17, sin(25) = 0.42, sin(50) = 0.77.
