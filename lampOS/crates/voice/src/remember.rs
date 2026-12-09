@@ -11579,6 +11579,38 @@ pub(crate) fn set_lookup_focus_for_test(on: bool) {
     LOOKUP_FOCUS_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with [`LOOKUP_FOCUS_ENVIRONMENT`] (the
+/// corpus misses of 9 Dec, class R4: "how has my week been?" searched
+/// "week" alone): an overall ask about the person's own recent days
+/// ([`overall_span`]) asks, in place of the told search, the memory's
+/// `recall` of their lines of that span with no words, and its lines are
+/// told newest first, each whether it shares a word with the ask or not;
+/// no room's search after it. One request, not two. Off, byte for byte as
+/// before. Read once.
+pub const OVERALL_SPAN_ENVIRONMENT: &str = "LAMP_MEMORY_OVERALL_SPAN";
+static OVERALL_SPAN_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`OVERALL_SPAN_ENVIRONMENT`] for one test's own thread.
+    static OVERALL_SPAN_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`OVERALL_SPAN_ENVIRONMENT`] is on in this process.
+pub fn overall_span_on() -> bool {
+    #[cfg(test)]
+    if OVERALL_SPAN_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *OVERALL_SPAN_SWITCH
+        .get_or_init(|| std::env::var(OVERALL_SPAN_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`overall_span_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_overall_span_for_test(on: bool) {
+    OVERALL_SPAN_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// What a turn's told search asks with [`lookup_focus_on`]: [`hit_words`]
 /// of `heard` without [`ASK_WORDS`], and with `spanned` (a time phrase
 /// [`focus_span`] reads as the span) without a time word
@@ -11614,6 +11646,117 @@ fn focus_span(heard: &str, today: i64) -> Option<(i64, i64)> {
         Some((today - 1, today - 1))
     } else if has_phrase(heard, &[&["last", "week"]]) {
         Some((today - 7, today - 1))
+    } else {
+        None
+    }
+}
+
+/// An overall ask's frame ([`overall_span`]): how a time went, or a
+/// rundown of it, never what is planned ("what's on this weekend?").
+const OVERALL_FRAMES: &[&[&str]] = &[
+    &["been"],
+    &["happened"],
+    &["gone"],
+    &["how", "did"],
+    &["how", "was"],
+    &["did", "i", "do"],
+    &["rundown"],
+    &["run", "me", "through"],
+    &["catch", "me", "up"],
+    &["sum", "up"],
+    &["highlights"],
+    &["recap"],
+];
+/// An overall ask's time words that need no other: its days are
+/// [`OVERALL_WEEK`]'s.
+const OVERALL_OPEN: &[&[&str]] = &[&["lately"], &["recently"], &["catch", "me", "up"]];
+/// Time phrases of an overall ask whose days are [`OVERALL_WEEK`]'s.
+const OVERALL_WEEK_PHRASES: &[&[&str]] = &[
+    &["my", "week"],
+    &["the", "week"],
+    &["this", "week"],
+    &["past", "week"],
+    &["seven", "days"],
+    &["few", "days"],
+    &["couple", "of", "days"],
+    &["past", "days"],
+    &["my", "weekend"],
+    &["the", "weekend"],
+    &["this", "weekend"],
+    &["last", "weekend"],
+];
+/// Time phrases of an overall ask whose days are the memory's longest
+/// span, 14 days with today (`days_protocol`'s `SPAN_DAYS`).
+const OVERALL_FORTNIGHT_PHRASES: &[&[&str]] = &[
+    &["fortnight"],
+    &["couple", "of", "weeks"],
+    &["two", "weeks"],
+];
+/// The days before today an overall week asks for, with today: "last
+/// week"'s seven ([`focus_span`]) and today, so a line told this morning is
+/// in "how has my week been?".
+const OVERALL_WEEK: i64 = 7;
+/// Words of an overall ask that name no topic: what is left of its
+/// [`focus_words`] without these must be nothing.
+const OVERALL_WORDS: &[&str] = &[
+    "anything",
+    "catch",
+    "couple",
+    "days",
+    "doing",
+    "everything",
+    "far",
+    "few",
+    "fortnight",
+    "gone",
+    "happened",
+    "happening",
+    "highlights",
+    "lately",
+    "news",
+    "over",
+    "own",
+    "past",
+    "quick",
+    "recap",
+    "recently",
+    "run",
+    "rundown",
+    "seven",
+    "since",
+    "sum",
+    "things",
+    "through",
+    "two",
+    "weeks",
+];
+
+/// The days, from and to, an overall ask about the person's own recent
+/// days names, from `today` ([`overall_span_on`]): a frame
+/// ([`OVERALL_FRAMES`]: "how has my week been?", "what's happened to me
+/// over the past few days?", "give me a rundown of my week") with a time
+/// phrase or an open word ([`OVERALL_OPEN`]: "lately", "catch me up"), and
+/// no word naming a topic ([`OVERALL_WORDS`]: "how has my week been at the
+/// gym?" is about the gym, and searches it as before). A phrase
+/// [`focus_span`] reads keeps its days ("what did I do last week?");
+/// "fortnight", "couple of weeks" and "two weeks" are the 14 days to today;
+/// every other phrase is [`OVERALL_WEEK`] days and today. ponytail: no
+/// month and no "few weeks" (past the memory's 14-day span: two requests);
+/// "what have I been up to?" without "lately" has no hit word, so the turn
+/// asks nothing at all ([`hits_with_journal_told`]).
+fn overall_span(heard: &str, today: i64) -> Option<(i64, i64)> {
+    let overall = has_phrase(heard, OVERALL_FRAMES)
+        && focus_words(heard, true)
+            .iter()
+            .all(|word| OVERALL_WORDS.contains(&word.as_str()));
+    if !overall {
+        None
+    } else if let Some(span) = focus_span(heard, today) {
+        Some(span)
+    } else if has_phrase(heard, OVERALL_FORTNIGHT_PHRASES) {
+        Some((today - 13, today))
+    } else if has_phrase(heard, OVERALL_WEEK_PHRASES) || has_phrase(heard, OVERALL_OPEN) {
+        Some((today - OVERALL_WEEK, today))
     } else {
         None
     }
@@ -11856,6 +11999,11 @@ fn hits_with_journal_told(
     // `LAMP_MEMORY_LOOKUP_FOCUS`: the words that name something, and a time
     // phrase as the span; a question of none of them asks as before.
     let focus = told_on && lookup_focus_on();
+    // `LAMP_MEMORY_OVERALL_SPAN`: an overall ask about their own days asks
+    // that span's lines with no words ([`overall_span`]).
+    let overall = (focus && overall_span_on() && person.is_some())
+        .then(|| overall_span(heard, today))
+        .flatten();
     let span = focus.then(|| focus_span(heard, today)).flatten();
     let focused = focus.then(|| focus_words(heard, span.is_some()).join(" "));
     let asked = focused
@@ -11886,6 +12034,10 @@ fn hits_with_journal_told(
             search["day_from"] = json!(day_name(from));
             search["day_to"] = json!(day_name(to));
         }
+    }
+    if let Some((from, to)) = overall {
+        search = json!({"op":"recall","day_from":day_name(from),"day_to":day_name(to),
+            "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES});
     }
     stem_fields(&mut search);
     // Nobody placed, no journal line at all, with either switch (#4196;
@@ -11942,7 +12094,15 @@ fn hits_with_journal_told(
             &(person.map(str::to_owned), thread.to_vec()),
         );
         cut += usize::from(late);
-        answer
+        // A recall's lines come oldest first: an overall ask's newest first.
+        answer.map(|mut answer| {
+            if overall.is_some()
+                && let Some(entries) = answer["entries"].as_array_mut()
+            {
+                entries.reverse();
+            }
+            answer
+        })
     };
     let (told, texts, count, kept_ids) = match kept {
         Some((told, texts, count, shown)) => (Some(told), texts, count, shown),
@@ -11952,9 +12112,19 @@ fn hits_with_journal_told(
         journal: vec![],
         kept: kept_ids,
     };
-    let lines = journal
-        .as_ref()
-        .and_then(|answer| journal_told(answer, heard, person, today, zone, thread, &texts, most));
+    let lines = journal.as_ref().and_then(|answer| {
+        journal_told(
+            answer,
+            heard,
+            person,
+            today,
+            zone,
+            thread,
+            &texts,
+            most,
+            overall.is_some(),
+        )
+    });
     let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
     if let Some((_, _, told)) = &lines {
         ids.journal.extend(told);
@@ -11963,9 +12133,9 @@ fn hits_with_journal_told(
     // never told as the asker's own (Fifth's HOLD on #9623; #4196, #8570).
     let mut room_lines = None;
     // The room's after theirs, as recall reads both (`room`: with the told
-    // switch, for someone known).
+    // switch, for someone known); none for an overall ask about their days.
     let room_answer = match (room, person) {
-        (Some(room_thread), Some(_)) if own < most => {
+        (Some(room_thread), Some(_)) if own < most && overall.is_none() => {
             let (answer, late) = timed(&search, &(None, room_thread.to_vec()));
             cut += usize::from(late);
             answer
@@ -11991,6 +12161,7 @@ fn hits_with_journal_told(
             room_thread,
             &texts,
             most - own,
+            false,
         ) {
             ids.journal.extend(more_ids);
             room_lines = Some((more, more_count));
@@ -12051,8 +12222,10 @@ fn hits_with_journal_told(
 /// the person's on a tie, cut to [`HIT_CHARS`], with who said it (they,
 /// someone here for the room's, or you, the lamp) and when (with
 /// [`HITS_TOLD_ENVIRONMENT`], "said earlier on" its day); one sharing
-/// none is not told. Nothing when none is left. With [`lookup_focus_on`],
-/// the words asked are `heard`'s [`focus_words`], as its search asked them.
+/// none is not told, unless `every` (an overall ask's span,
+/// [`overall_span`]): then each is told, the person's side when none is
+/// shared. Nothing when none is left. With [`lookup_focus_on`], the words
+/// asked are `heard`'s [`focus_words`], as its search asked them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told(
     answer: &Value,
@@ -12063,6 +12236,7 @@ fn journal_told(
     thread: &[u64],
     kept: &[String],
     most: usize,
+    every: bool,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     if answer.get("ok") != Some(&json!(true)) {
         return None;
@@ -12190,7 +12364,7 @@ fn journal_told(
             // when a side holds a content word asked or its own form ("get"
             // for "getting"), never on small words alone, and that side is
             // the one told (RL P2s on #9921).
-            let lamp = if shared[usize::from(lamp)] > 0 {
+            let lamp = if every || shared[usize::from(lamp)] > 0 {
                 lamp
             } else if told_on && told_ranked_on() {
                 shares_a_root(&sides, floor.as_deref().unwrap_or(heard))? == 1
@@ -33629,6 +33803,7 @@ mod tests {
             &[],
             &[],
             HITS_JOURNAL,
+            false,
         )
         .unwrap();
         assert_eq!(
@@ -33651,7 +33826,8 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_JOURNAL
+                HITS_JOURNAL,
+                false,
             ),
             None
         );
@@ -33856,7 +34032,8 @@ mod tests {
                     None,
                     &[],
                     &kept,
-                    HITS_JOURNAL
+                    HITS_JOURNAL,
+                    false,
                 )
                 .is_some(),
                 told,
@@ -33877,7 +34054,8 @@ mod tests {
                 None,
                 &[],
                 &kept,
-                HITS_JOURNAL
+                HITS_JOURNAL,
+                false,
             ),
             None
         );
@@ -34319,6 +34497,7 @@ mod tests {
                 &[],
                 &[],
                 HITS_JOURNAL,
+                false,
             );
             set_hits_told_for_test(false);
             told
@@ -34413,6 +34592,136 @@ mod tests {
             None
         );
         assert_eq!(focus_span("what's my cat's name", today), None);
+    }
+
+    /// `LAMP_MEMORY_OVERALL_SPAN` (9 Dec corpus misses, class R4): each
+    /// overall phrasing and the days it asks, and asks that name a topic, a
+    /// plan or no time, which ask none. Made-up asks.
+    #[test]
+    fn an_overall_ask_is_its_spans_days() {
+        let today = 20_000;
+        let week = Some((today - 7, today));
+        let fortnight = Some((today - 13, today));
+        for (heard, span) in [
+            ("Hey Lamp, how has my week been?", week),
+            ("how's my week been?", week),
+            ("how's my week gone?", week),
+            ("give me a rundown of my week.", week),
+            ("run me through my week so far.", week),
+            ("catch me up on my week so far.", week),
+            ("sum up my week", week),
+            ("how was the week?", week),
+            ("what's been happening this week?", week),
+            ("what's been going on with me this past week?", week),
+            ("give me the rundown on my last seven days.", week),
+            ("what's happened to me over the past few days?", week),
+            ("what's happened to me these past days?", week),
+            ("run me through the last couple of days.", week),
+            (
+                "quick one, give me the highlights of the last few days.",
+                week,
+            ),
+            ("how have the last few days been for me?", week),
+            ("how did my weekend go?", week),
+            ("how was last weekend?", week),
+            ("what's been going on with me since the weekend?", week),
+            ("catch me up on my own news, what's happened?", week),
+            ("catch me up on everything that's happened lately.", week),
+            ("what have I been doing recently?", week),
+            ("how have things been lately?", week),
+            ("give me a rundown of my fortnight.", fortnight),
+            ("how have the last couple of weeks been for me?", fortnight),
+            ("what's happened in the past two weeks?", fortnight),
+            // A phrase the told search's span reads keeps its days.
+            ("what did I do last week?", Some((today - 7, today - 1))),
+            ("what happened yesterday?", Some((today - 1, today - 1))),
+            // Past the memory's 14-day span.
+            ("how's my month been?", None),
+            ("give me a rundown of my last few weeks.", None),
+            // About me, not my days: ABOUT_ME's.
+            ("what do you know about me?", None),
+            ("sum me up, what do you know?", None),
+            // No time named.
+            ("how have things been going for me?", None),
+            ("what have I been up to?", None),
+            // A topic: searched by its words as before.
+            ("how has my week been at the gym?", None),
+            ("what good news have I had lately?", None),
+            ("how has my week-long course been going?", None),
+            ("how was the weekend market?", None),
+            ("the weekend market is on Saturday", None),
+            // The lamp's weekend, or a plan.
+            ("how was your weekend?", None),
+            ("what's on this weekend?", None),
+            ("what am I doing this week?", None),
+            ("what's happening a week next Friday?", None),
+            ("what did I say yesterday", None),
+        ] {
+            assert_eq!(overall_span(heard, today), span, "{heard}");
+        }
+    }
+
+    /// `LAMP_MEMORY_OVERALL_SPAN`: an overall ask recalls its span's lines
+    /// with no words, tells them newest first though none shares a word,
+    /// and asks no room's search; off, the told search by "week" as before,
+    /// which tells neither line. Made-up lines.
+    #[test]
+    fn an_overall_ask_tells_its_spans_lines_newest_first() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let heard = "Hey Lamp, how has my week been?";
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"id":31,"kind":"exchange","at_unix_ms":NOW-3*DAY,
+                        "heard":"We came third in the regatta.","said":"Well rowed."},
+                    {"id":32,"kind":"exchange","at_unix_ms":NOW-DAY,
+                        "heard":"Gatsby went into his hibernation box.","said":"Sleep well, Gatsby."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        }
+        let run = |overall: bool, socket: &Path| {
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_overall_span_for_test(overall);
+            let told =
+                hits_with_journal_told(socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
+            set_overall_span_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            told
+        };
+        // Off: kept, their search by "week", the room's; nothing told.
+        let (socket, served) = memory("overall-off", 3, answer);
+        let (note, _, ids) = run(false, &socket);
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(note, None);
+        assert!(ids.journal.is_empty());
+        let asked = served.join().unwrap();
+        assert_eq!(
+            asked[1],
+            json!({"op":"search","query":"week","limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,"person":"p-1"})
+        );
+        assert_eq!(asked.len(), 3);
+        // On: kept, then the span's recall; no room's search.
+        let (socket, served) = memory_within("overall-on", 3, answer);
+        let (note, _, ids) = run(true, &socket);
+        let _ = std::fs::remove_file(&socket);
+        let note = note.unwrap().0;
+        assert_eq!(ids.journal, vec![32, 31], "{note}");
+        let gatsby = note.find("Gatsby went into").unwrap();
+        assert!(gatsby < note.find("We came third").unwrap(), "{note}");
+        let asked = served.join().unwrap();
+        let today = local_day(NOW, None);
+        assert_eq!(
+            asked[1],
+            json!({"op":"recall","day_from":day_name(today - OVERALL_WEEK),
+                "day_to":day_name(today),"limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1"})
+        );
+        assert_eq!(asked.len(), 2);
     }
 
     /// #9390 lookup focus (the Reviewer-lead's P2 on #9633): an ask about
@@ -34523,7 +34832,17 @@ mod tests {
             set_hits_told_for_test(true);
             set_lookup_focus_for_test(focus);
             let most = if focus { FOCUS_JOURNAL } else { HITS_JOURNAL };
-            let told = journal_told(&answer, "kayak", Some("p-1"), today, None, &[], &[], most);
+            let told = journal_told(
+                &answer,
+                "kayak",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                most,
+                false,
+            );
             set_lookup_focus_for_test(false);
             set_hits_told_for_test(false);
             told.unwrap()
@@ -34824,6 +35143,7 @@ mod tests {
                 &[],
                 &[],
                 HITS_JOURNAL,
+                false,
             );
             set_recall_stem_for_test(false);
             told
@@ -35805,6 +36125,7 @@ mod tests {
             &[],
             &[],
             HITS_JOURNAL,
+            false,
         );
         set_hits_told_for_test(false);
         let (lines, count, _) = told.unwrap();
