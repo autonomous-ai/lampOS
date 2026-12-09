@@ -5419,7 +5419,7 @@ mod tests {
     /// small.
     #[test]
     fn correction_pull_scan_stops_at_its_bound() {
-        assert!(PULL_SCAN_MOST <= 200);
+        const { assert!(PULL_SCAN_MOST <= 200) };
         let now = 1_791_892_800_000;
         let dir = std::env::temp_dir().join(format!(
             "lamp-days-correction-pull-bound-{}",
