@@ -3701,7 +3701,7 @@ fn second_route_worker_environment(
         // A live figure said with no lookup behind it (#7605).
         crate::live_fact::ENVIRONMENT,
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
-        // A slow recall-only turn says a short line (#9784).
+        // A slow recall, desk time or reminder-list turn says a short line (#9784).
         crate::second_provider::RECALL_LINE_ENVIRONMENT,
         // A plain due reminder said as a fixed line (#9784).
         crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
