@@ -1956,7 +1956,7 @@ pub(crate) fn focused_now() -> bool {
 /// The model's note for every turn while the walk's focus holds
 /// ([`focused_now`]): the walk's own answers go on; anything else is not
 /// done now, said so in one short sentence, and the step asked again.
-pub(crate) const FOCUS_NOTE: &str = "(Setup is under way, and nothing else is done until it is finished. If their words answer what you last asked for setup, such as their name, a yes or a no, or that they touched you or called you, go on with setup as told. Never begin a setup question you were not given yourself, such as asking their name or about their face: the lamp asks each step itself. If they ask for anything else, do not do it and call no function for it: say in one short sentence, in their language, that you will get to it once setup is done, then ask your last setup question again, in the same words; if you have asked none yet, say only that setup begins in a moment.)";
+pub(crate) const FOCUS_NOTE: &str = "(Setup is under way, and nothing else is done until it is finished. If their words answer what you last asked for setup, such as their name, a yes or a no, or that they touched you or called you, go on with setup as told. Never begin a setup question you were not given yourself, such as asking their name or about their face: the lamp asks each step itself. Never say you remembered or saved their face or name: the lamp keeps them itself. If they ask for anything else, do not do it and call no function for it: say in one short sentence, in their language, that you will get to it once setup is done, then ask your last setup question again, in the same words; if you have asked none yet, say only that setup begins in a moment.)";
 
 /// [`FOCUS_NOTE`] while the focus holds; none otherwise.
 pub(crate) fn focus_note() -> Option<String> {
@@ -4857,6 +4857,11 @@ impl Onboarding {
                 return None;
             }
         }
+        // The face photos in "where you sit": the step's own guides, waits
+        // and give-up rest while they are taken.
+        if step == Step::WhereYouSit && self.sit_photos == SitPhotos::Running {
+            return None;
+        }
         if step == Step::Privacy {
             if self
                 .seen_us
@@ -5735,14 +5740,19 @@ impl Onboarding {
         // With the face photos at setup (walk v1), "where you sit" seen is
         // where they are taken: the step ends once they end (the owner, 9
         // Dec).
+        // While they are taken nothing else ends the step, whatever its own
+        // checks say (lamp-0c89, 9 Dec 16:38: the person turning for the
+        // angles ended "where you sit" mid-photos, told to the app).
+        if step == Step::WhereYouSit && self.sit_photos == SitPhotos::Running {
+            return;
+        }
         if step == Step::WhereYouSit
             && outcome == Outcome::Done
             && face_photos_on()
             && !self.walk_v2
-            && (self.sit_photos == SitPhotos::Running
-                || (self.sit_photos == SitPhotos::Idle && self.begin_sit_photos(now_us)))
+            && self.sit_photos == SitPhotos::Idle
+            && self.begin_sit_photos(now_us)
         {
-            // Being taken: the step ends only with their end.
             return;
         }
         // "Who you are" ended: the photos kept under its name, or let go.

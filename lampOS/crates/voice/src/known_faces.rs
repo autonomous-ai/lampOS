@@ -839,6 +839,42 @@ pub(crate) fn read_back_name(said: &Said) -> Option<String> {
     (!name.is_empty() && yes_to_the_read_back(name, said)).then(|| name.to_owned())
 }
 
+/// The name a plain yes in the turn in hand agrees to when no name could
+/// be read from the person's line in its words (another language's
+/// "tên tôi là …", lamp-0c89, 9 Dec): a word the person said in their line
+/// before and the lamp said back, written as a name (a capital letter, or a
+/// script without one), not one of the lamp's everyday words. The longest
+/// such run of words; only with the turn in hand a plain yes to it.
+pub(crate) fn read_back_common_name(said: &Said) -> Option<String> {
+    let (person, lamp) = said.before.last()?;
+    let theirs = folded_words(person);
+    let tokens: Vec<&str> = lamp
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '-'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let name_like = |word: &str| {
+        let first = word.chars().next();
+        first.is_some_and(|c| c.is_uppercase() || !(c.is_lowercase() || c.is_uppercase()))
+            && word.chars().count() >= 2
+            && !matches!(word.to_lowercase().as_str(), "lamp" | "yes" | "ok" | "okay")
+            && theirs.contains(&folded_words(word).concat())
+    };
+    let mut best: Option<Vec<&str>> = None;
+    let mut run: Vec<&str> = Vec::new();
+    for word in tokens.iter().copied().chain([""]) {
+        if !word.is_empty() && name_like(word) {
+            run.push(word);
+            continue;
+        }
+        if !run.is_empty() && best.as_ref().is_none_or(|best| run.len() > best.len()) {
+            best = Some(run.clone());
+        }
+        run.clear();
+    }
+    let name = best?.join(" ");
+    yes_to_the_read_back(&name, said).then_some(name)
+}
+
 /// Whether the turn in hand is a plain yes to `name` said back in the
 /// lamp's last answer, that exchange alone ([`read_back_name`]).
 pub(crate) fn yes_to_the_read_back(name: &str, said: &Said) -> bool {
@@ -6937,6 +6973,85 @@ mod tests {
         };
         assert!(!name_heard("Jim", &corrected));
         assert!(!agreed_to("Jim", &corrected));
+    }
+
+    /// lamp-0c89, 9 Dec 16:39: "who you are" never ended; the model said
+    /// the name back and heard the yes but called nothing. The walk reads
+    /// the name the lamp said back from the person's own words, and a plain
+    /// yes confirms it.
+    #[test]
+    fn the_name_said_back_is_read_from_both_lines() {
+        let to = |gave: &str, lamp: &str, this: &str| Said {
+            this: this.into(),
+            before: vec![(gave.into(), lamp.into())],
+        };
+        assert_eq!(
+            read_back_common_name(&to("Tên tôi là Minh.", "Minh, đúng không?", "Vâng.")).as_deref(),
+            Some("Minh")
+        );
+        assert_eq!(
+            read_back_common_name(&to(
+                "Mình là Nguyễn Phương nhé.",
+                "Nguyễn Phương, mình nghe đúng chưa?",
+                "Đúng rồi."
+            ))
+            .as_deref(),
+            Some("Nguyễn Phương")
+        );
+        assert_eq!(
+            read_back_common_name(&to(
+                "My name is Walter.",
+                "Walter, did I get that right?",
+                "Yes."
+            ))
+            .as_deref(),
+            Some("Walter")
+        );
+        assert_eq!(
+            read_back_common_name(&to("Tên tôi là Minh.", "Minh, đúng không?", "Không, Linh.")),
+            None,
+            "a no"
+        );
+        assert_eq!(
+            read_back_common_name(&to("Hello there.", "What should I call you?", "Yes.")),
+            None,
+            "no name said back"
+        );
+    }
+
+    /// lamp-0c89, 9 Dec 15:52: the model called remember_my_face during
+    /// setup though it was not offered; the save was held for the read-back,
+    /// a face question followed, and the step looped. With the face photos
+    /// at setup, a save or forget called while the walk is under way does
+    /// nothing and the eyes are never asked; outside the walk, as before.
+    #[test]
+    fn during_setup_with_the_photos_no_face_is_kept_or_forgotten_by_a_call() {
+        crate::onboarding::set_face_photos_for_test(Some(true));
+        crate::onboarding::set_under_way(true);
+        let socket = Path::new("/nonexistent/lamp-eyes-who.sock");
+        for name in [REMEMBER, FORGET] {
+            let call = ToolCall {
+                id: "c".into(),
+                name: name.into(),
+                args: json!({"name": "Minh"}),
+            };
+            let answer = run_scoped_effects(
+                socket,
+                &call,
+                FaceSwitches {
+                    checked: true,
+                    at_setup: true,
+                    ..FaceSwitches::default()
+                },
+                None,
+                None,
+                1,
+                None,
+            );
+            assert_eq!(answer.told.0["error"], PHOTOS_NOT_BY_A_CALL, "{name}");
+        }
+        crate::onboarding::set_under_way(false);
+        crate::onboarding::set_face_photos_for_test(None);
     }
 
     /// #8165: a no to the one-face forget question refuses it, a pleasantry

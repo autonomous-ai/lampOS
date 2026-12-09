@@ -5891,6 +5891,7 @@ mod tests {
                     "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
+                    "LAMP_FACE_ANGLES=on",
                     "LAMP_FACE_GAP_HOLD=on",
                     "LAMP_FACE_LEARN_LATER=on",
                     "LAMP_FACE_NO_ASK=on",
@@ -6153,6 +6154,8 @@ mod tests {
                 vec![
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
+                    "LAMP_ONBOARDING_APP_LEADS=on",
+                    "LAMP_ONBOARDING_FOCUS=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",

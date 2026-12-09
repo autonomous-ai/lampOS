@@ -679,10 +679,20 @@ pub fn wifi_address(route: &str) -> Option<Ipv4Addr> {
     }
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect((gateway, 9)).ok()?;
-    match socket.local_addr().ok()?.ip() {
-        std::net::IpAddr::V4(ip) if ip.is_private() => Some(ip),
-        _ => None,
-    }
+    socket
+        .local_addr()
+        .ok()
+        .and_then(|address| match address.ip() {
+            std::net::IpAddr::V4(ip) => usable(ip).then_some(ip),
+            _ => None,
+        })
+}
+
+/// Any IPv4 address of the Wi-Fi's own but loopback, link-local and
+/// unspecified (lamp-0c89, 9 Dec: the office LAN is 172.168.20.0/23, not a
+/// private range, and the app was never offered the photos).
+fn usable(ip: Ipv4Addr) -> bool {
+    !(ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast())
 }
 
 /// The certificate in `dir` (`cert.der`, `key.der`), made once: P-256,
@@ -766,6 +776,7 @@ impl Door for TlsDoor {
             eprintln!("lamp-cloud: face photos: no Wi-Fi address, so the app can't see them");
             return None;
         };
+        eprintln!("lamp-cloud: face photos: served on {address}:{PORT}");
         let (cert, key, pin) = load_or_make(&self.folder)
             .map_err(|error| eprintln!("lamp-cloud: face photos: no certificate: {error}"))
             .ok()?;
@@ -1356,6 +1367,17 @@ mod tests {
                      eth0\t00000000\t0101A8C0\n";
         assert_eq!(wifi_address(route), None);
         assert_eq!(wifi_address("Iface\tDestination\tGateway\n"), None);
+    }
+
+    /// lamp-0c89, 9 Dec: 172.168.20.191 is no private range, and is the
+    /// Wi-Fi's own: usable. Loopback and link-local never are.
+    #[test]
+    fn any_wifi_address_but_loopback_and_link_local_is_used() {
+        assert!(usable(Ipv4Addr::new(172, 168, 20, 191)));
+        assert!(usable(Ipv4Addr::new(192, 168, 1, 23)));
+        assert!(!usable(Ipv4Addr::new(127, 0, 0, 1)));
+        assert!(!usable(Ipv4Addr::new(169, 254, 3, 4)));
+        assert!(!usable(Ipv4Addr::new(0, 0, 0, 0)));
     }
 
     #[test]

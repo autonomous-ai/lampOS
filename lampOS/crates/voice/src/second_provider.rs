@@ -19568,9 +19568,16 @@ fn yes_save(
         return None;
     }
     let said = said_window(shared);
+    let photos = crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on();
     let (name, face) = match crate::known_faces::face_agreed_name(&said) {
         Some(name) => (name, true),
-        None => (crate::known_faces::read_back_name(&said)?, false),
+        None => match crate::known_faces::read_back_name(&said) {
+            Some(name) => (name, false),
+            // With the face photos, the name the lamp said back from the
+            // person's own words, in any language (lamp-0c89, 9 Dec 16:39).
+            None if photos => (crate::known_faces::read_back_common_name(&said)?, false),
+            None => return None,
+        },
     };
     let kept_lately = shared
         .face_kept_at
