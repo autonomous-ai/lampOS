@@ -819,7 +819,7 @@ From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30
 | `update/check` | — | update | events |
 | `update/engine_install` | — | — | events |
 | `update/status` | — | — | kept value |
-| `voice/activity` | voice | expression | kept value |
+| `voice/activity` | voice | expression (and eyes, with `LAMP_EYES_SPEECH_OWN=on`) | kept value |
 | `voice/arrival` | — | — | events |
 | `voice/decision` | — | — | events |
 | `voice/heard` | voice | control, expression, inside_view, policy, skills | events |

@@ -4339,12 +4339,21 @@ with the known face's id the eyes keep beside the known file
   and SHA-256, at `/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx` or
   `LAMP_EYES_SPEECH_OWN_MODEL`) runs under tract on a thread of its own on
   `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
-  probability per 32 ms window with its state carried. A span opens after 4
-  windows in a row at 0.3 or over (128 ms), its start put back 32 ms before
-  the first; a pause with no window at 0.05 or over is inside it while it
-  is under 0.48 s (the attention truth merges words under 0.5 s apart); it
-  ends 96 ms before the end of its last such window, since Silero's
-  probability falls after the talk does. Each block is timed by the voice's
+  probability per 32 ms window with its state carried. A span opens after 2
+  windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
+  from 96 ms before the first; a
+  pause with no window at 0.05 or over is inside it while it is under
+  0.64 s; it ends with its last such window. **The line is these spans or
+  the voice's own speech parts** (`voice/activity`'s runs of `speaking`,
+  each held 0.5 s past its end: the live line the bundle's
+  `LAMP_EYES_HEARD_ACTIVITY` reads), so the eyes' spans fill in talk the
+  voice's detector misses. A part going on covers no look past its last
+  `speaking` mark and 0.5 s; with no mark for 1 s it ends at its last one,
+  and a voice that restarted ends it at once. If `voice/activity` cannot be
+  subscribed, that is said once at start and the line is the eyes' spans
+  alone. No span starts before reading began again after a break (the
+  lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
+  reaches into what was not read. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
   voice restart or 0.2 s with no sound (a mute, sleep) ends a span at once
   and starts the model afresh, as does a hole the voice's count does not
@@ -4374,15 +4383,26 @@ with the known face's id the eyes keep beside the known file
   95%. Development numbers only, offline, with the PLAYED wav standing in
   for the microphone (lamp-vision-evals `data/attention-own-vad-20261209/`):
   each look scored with the spans as they stood when it asked (lead 0),
-  with the Light-ASD running-mean veto at -1.75, alone talk seconds caught
-  88.2% and 86.0% (the voice's lines, scored afterwards: 85.1% and
-  72.4%), alone silent seconds read speaking 1.8% and 1.5% (4.8% and
-  1.8%), TV 11.7% and 2.6% (12.2% and 5.1%). On the lamp's own microphone
-  (the 13:34 run, a noisy office by day, the veto's sound the lamp's too):
-  73.0% caught (the lines: 61.3%), 3.6% of alone silent seconds read
-  speaking (0.6%), TV 6.4% (3.7%); there the spans end a median 0.44 s
-  after the talk. With office babble mixed in 10 dB under the talk the
-  gate stays open and the running-mean
+  with the Light-ASD running-mean veto at -1.75: see the first round in
+  lamp-vision-evals. The settings now in force were chosen on the lamp's
+  own microphone, over the three live monitor runs that kept it, tuned on
+  two and tested on the third each way (`lampmic-cv/`), scored as the
+  bundle scores the live rule (HEARD_SPAN, the running-mean and long-span
+  vetoes judged per look, reads landing 1 s late); the settings in force
+  are those tuned on the two offices. Held out (each run by the settings
+  tuned on the other two, re-scored with Silero restarted after each hold
+  and no span before reading began again, `joint-r7/`), alone talk seconds
+  caught, alone silent seconds read speaking and TV, with today's veto:
+  quiet room 87.3%, 8.0%, 6.6% (the spans alone before: 77.8%, 7.7%,
+  13.1%; the voice's lines alone 78.7%, 6.5%, 12.6%); noisy office 69.4%,
+  3.3%, 11.8%; loud office 79.7%, 20.1%, 12.4%. The hold while the lamp speaks is in
+  those numbers: without it the quiet room reads 8 more silent seconds
+  speaking. Tuned with the spans, Light-ASD's veto (#9827's bars) gains
+  catch with the running mean at -2.0 and no long-span veto (held out,
+  quiet 90.5%, 8.3%, 9.3%) but reads more of the TV as speaking; the
+  quiet room's remaining false seconds are talk edges (17 of 25) and
+  short room sounds over before a read lands (5). With office babble mixed in 10 dB under
+  the talk the gate stays open and the running-mean
   veto lets about 90% of alone silent seconds through. Host tests
   (`own_speech::tests`; with the model, which is not in git, tract
   against ONNX Runtime to 1e-4); not played on a lamp.
