@@ -457,3 +457,39 @@ impl Model {
         Ok(vector)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// A waiting question goes first (#9388): while `asking` is set the
+    /// embedding thread starts no queued line, and it starts the line once
+    /// the flag is cleared. The backlog test in semantic.rs checks the same
+    /// thing by order, but there the result also depends on how the OS
+    /// hands over the model's lock. This test does not. Load can only make
+    /// the 300 ms quiet window miss a broken wait. It never fails a
+    /// working one.
+    #[test]
+    fn a_queued_line_waits_while_a_question_is_asking() {
+        let (started, starts) = channel();
+        let mut local = Local::new(
+            "fake",
+            Box::new(move |text: &str| {
+                let _ = started.send(text.to_owned());
+                Ok(vec![1.0])
+            }),
+        );
+        local.asking.store(true, Ordering::Release);
+        assert!(local.enqueue(1, "kept thing"));
+        assert!(
+            starts.recv_timeout(Duration::from_millis(300)).is_err(),
+            "a line started while a question was asking"
+        );
+        local.asking.store(false, Ordering::Release);
+        assert_eq!(
+            starts.recv_timeout(Duration::from_secs(10)).unwrap(),
+            "kept thing"
+        );
+    }
+}
