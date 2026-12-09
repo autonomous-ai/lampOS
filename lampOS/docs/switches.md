@@ -966,6 +966,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_TOLD_SAID_DAY` | A "yesterday" in something you told the lamp counts from the day you said it, not from today. |
 | `LAMP_MEMORY_RECALL_STEM` | Ask about "the kids" and the lamp finds what you said about "the kid". |
 | `LAMP_MEMORY_DONE_YES_AGAIN` | Say yes twice after the lamp kept or forgot something, and it confirms again instead of asking what you meant. |
+| `LAMP_MEMORY_HITS_MEANING` | Ask in other words about something you kept, and the lamp can bring it up mid-talk without a search. |
 | `LAMP_END_KEEPS_REACH_BACK` | Right after you say "Hey Lamp," on its own, the first word of what you say next is no longer cut off. |
 | `LAMP_APP_HELP` | Ask how an installed app works and the lamp explains it from the app's own help, without starting it. |
 | `LAMP_APP_KNOWN` | Say an installed app's name, like Gym Coach, and the lamp hears it right and knows what the app does. |
