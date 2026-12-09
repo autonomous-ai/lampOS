@@ -489,6 +489,81 @@ mod transport_tests {
         }
     }
 
+    /// A relay can choose 101 promptly while its final header bytes are in flight.
+    #[tokio::test]
+    async fn dialogue_needs_the_complete_upgrade_before_its_deadline() {
+        use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
+
+        for late in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut conn = BufReader::new(stream);
+                let mut header = String::new();
+                while !header.ends_with("\r\n\r\n") {
+                    assert_ne!(conn.read_line(&mut header).await.unwrap(), 0);
+                }
+                let key = header
+                    .lines()
+                    .filter_map(|s| s.split_once(':'))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("Sec-WebSocket-Key"))
+                    .unwrap()
+                    .1
+                    .trim();
+                let reply = format!(
+                    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n",
+                    derive_accept_key(key.as_bytes())
+                );
+                let mut tcp = conn.into_inner();
+                tcp.write_all(reply.as_bytes()).await.unwrap();
+                if late {
+                    // The status and required fields have arrived. Without the blank
+                    // line the client waits, then closes without sending a text frame.
+                    let mut byte = [0u8; 1];
+                    let remaining =
+                        tokio::time::timeout(Duration::from_secs(2), tcp.read(&mut byte))
+                            .await
+                            .unwrap()
+                            .unwrap();
+                    assert_eq!(remaining, 0);
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                tcp.write_all(b"\r\n").await.unwrap();
+                let mut ws =
+                    tokio_tungstenite::WebSocketStream::from_raw_socket(tcp, Role::Server, None)
+                        .await;
+                for _ in 0..4 {
+                    assert!(ws.next().await.unwrap().unwrap().is_text());
+                }
+                ws.send(Frame::Text(
+                    r#"{"audio":"AAECAw==","is_final":true}"#.into(),
+                ))
+                .await
+                .unwrap();
+            });
+            let request = SocketRequest {
+                url: format!("ws://{addr}/"),
+                header: "authorization",
+                value: "Bearer synthetic".into(),
+                shape: super::super::SocketShape::Dialogue,
+                voice: "v".into(),
+            };
+            let mut clocks = Opening::default();
+            let result =
+                dialogue(&request, PIECES[1], Duration::from_millis(20), &mut clocks).await;
+            if late {
+                assert_eq!(result, Err(6));
+                assert!(clocks.after_ready_us >= 400_000);
+            } else {
+                assert_eq!(result.unwrap().2, 4);
+                assert!(clocks.upgrade_us >= 39_000);
+            }
+            server.await.unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn dialogue_includes_upgrade_and_requires_final_even_after_audio() {
         for final_marker in [true, false] {
