@@ -2922,6 +2922,10 @@ pub(crate) mod tests {
         /// An authority to the worker refused `WouldBlock`: its control
         /// queue was full, the worker held up past it (#8466).
         queue_full: bool,
+        /// When `run` returned, on the worker's clock: with the events'
+        /// times it tells a return at the ride's bound, whose `Fault` went
+        /// unseen, from an early one (#9674: ARM64 job 147747402208, 8 Dec).
+        returned_us: u64,
     }
 
     impl Ridden {
@@ -2969,10 +2973,12 @@ pub(crate) mod tests {
 
         fn said(&self) -> String {
             format!(
-                "worker running {}, thread running {}, ended {:?}, receive errors {:?}, refused send {:?}, queue full {}, held up {} us (Controls) and {} us (worker), events {:?}",
+                "worker running {}, thread running {}, ended {:?} at {} us (started {} us), receive errors {:?}, refused send {:?}, queue full {}, held up {} us (Controls) and {} us (worker), events {:?}",
                 self.running_at_end,
                 self.thread_running_at_end,
                 self.ended,
+                self.returned_us,
+                self.started_us,
                 self.receive_errors,
                 self.refused_send,
                 self.queue_full,
@@ -3167,6 +3173,7 @@ pub(crate) mod tests {
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
             STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
             let ended = run(child, boot, &bus_root, route, ride).map_err(|error| error.to_string());
+            let returned_us = lamp_ipc::monotonic_us();
             let held_us = worker_held_us();
             let _ = worker_returned.send(());
             if takes.hold_after_return {
@@ -3174,7 +3181,7 @@ pub(crate) mod tests {
                 // its sender also releases an enclosing thread during unwinding.
                 let _ = exit_released.recv();
             }
-            (ended, held_us)
+            (ended, held_us, returned_us)
         });
         let mut ridden = Ridden {
             started_us: started,
@@ -3353,9 +3360,10 @@ pub(crate) mod tests {
         ridden.thread_running_at_end = !worker.is_finished();
         let _ = release_exit.send(());
         let _ = voice.control.send(Control::Stop);
-        let (ended, worker_held_us) = worker.join().unwrap();
+        let (ended, worker_held_us, returned_us) = worker.join().unwrap();
         ridden.ended = Some(ended);
         ridden.worker_held_us = worker_held_us;
+        ridden.returned_us = returned_us;
         take(&mut voice, &mut lease, &mut ridden);
         drop(directory);
         ridden
