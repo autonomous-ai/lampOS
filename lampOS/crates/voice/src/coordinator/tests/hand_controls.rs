@@ -4971,3 +4971,41 @@ fn action_evidence_real_bus_coordinator_head_stop_is_one_acceptance_and_off_is_e
         assert!(hears.recv(Duration::from_millis(40)).unwrap().is_none());
     }
 }
+
+/// `LAMP_VOICE_MFCC_FOR_EYES` through the loop's own per-frame call (#9838's
+/// re-review): a frame under another privacy generation than the eyes' stream
+/// last saw closes the stream at once, in the conversation itself.
+#[test]
+fn a_privacy_change_the_loop_reads_closes_the_eyes_stream() {
+    use crate::mfcc_for_eyes::{Out, test_on, test_take};
+    use std::os::unix::fs::PermissionsExt;
+    let directory = std::env::temp_dir().join(format!("lv-eyes-privacy-{}", monotonic_us()));
+    fs::create_dir(&directory).unwrap();
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+    let record = directory.join("mute.json");
+    test_on();
+    // The stream last saw another generation than the loop's frame carries.
+    crate::mfcc_for_eyes::privacy(u64::MAX);
+    let _ = test_take();
+    let guard = || {
+        let mut controls =
+            HandControls::with_test_guard("test-hand-clock", monotonic_us(), &record).unwrap();
+        controls.arm_active().unwrap();
+        controls
+    };
+    let _ = run_loop_ringed(
+        guard,
+        || (quiet_owner(), None),
+        false,
+        Clocking::Stepped,
+        false,
+        true,
+    );
+    let (outs, in_line) = test_take();
+    assert!(
+        outs.iter().any(|out| matches!(out, Out::Close)),
+        "the loop's frame closed the eyes' stream"
+    );
+    assert!(!in_line);
+    let _ = fs::remove_dir_all(&directory);
+}

@@ -10262,3 +10262,61 @@ recording of 8 Dec, not a live run: 344 of 400 played calls against 326
 with the words rule alone, 24 non-call plays opened against 22, and the
 played meeting's two hearings at 0.9 in no line, at -11.5 and -18.7 dB,
 stay closed.
+
+## The MFCCs of a heard line, for the eyes (#9157, `LAMP_VOICE_MFCC_FOR_EYES`, off)
+
+lamp-eyes' audio-visual speaker model (Light-ASD, `LAMP_EYES_SPEAKING_ASD`) tells which face at the desk is speaking by
+matching each face's mouth with the line's sound. Lips alone read a listener who nods as a talker; the sound settles it.
+This is its sound half, in the coordinator (`mfcc_for_eyes`). The interfaces between lamp-npu, lamp-voice and lamp-eyes
+are fixed in the vision evals' `data/attention-climb-20261208/ASD-CONTRACT.md`.
+
+- **What:** 13 MFCCs per 10 ms of the microphone's 16 kHz mono, in 25 ms windows, as `python_speech_features.mfcc`
+  works them out with its defaults, which Light-ASD was trained on. A host test holds it to that library within 1e-4,
+  on a made-up signal (`crates/voice/tests/fixtures/mfcc`, never a voice). A line's first sample starts its preemphasis
+  and its first window.
+- **Worked out only while the turn detector holds a line, and its tail:**
+  - from the detector's start of a line (its blocks so far) through each block it takes, to its end, then
+    0.5 s more;
+  - only blocks the detector takes. A block masked as the lamp's own sound is never taken, and ends a tail before
+    it;
+  - **a line the detector lets go, clears, resets or faults on, or keeps only for its endpoint after a hand Stop or
+    the shutdown's last words, goes at once, unsent.** A hand Stop or the last words also end a tail in progress,
+    since its frames would go under the cancelled request (`mfcc_for_eyes::line_cancelled`). The live
+    detector reports each to the feed (`TurnDetector::set_feeds_eyes`);
+  - a line is cut at 60 s;
+  - between lines nothing is worked out or kept.
+- **Sent only for a line the coordinator admits as a heard request** (`commit_admitted_input`, and the same line
+  going on after an end sent early), under that request:
+  - a written turn's, a reminder's or another line's start names nothing;
+  - a line's first frames wait in memory until its admission, at most 3 s;
+  - a line never admitted sends nothing, its frames dropped at its end;
+  - a window's time is sent once: a tail's frames wait for the tail's end, and a new line's first windows replace
+    what the tail held from its first sound on.
+- **To whom:** one reader at a time on `/run/lampos-voice-eyes/mfcc.sock`.
+  - It is its own folder, 0750, with the socket 0660, both given to `lampos`'s group. If the group can't be given,
+    or there is no `lampos` user, the feed is refused and says so.
+  - The voice's own `/run/lampos-voice` (0700) stays closed.
+  - The reader must be a peer the kernel names as `lamp-eyes.service` run as `lampos`, by `SO_PEERCRED` and its
+    cgroup, as lamp-npu's faces socket checks. Anyone else is refused and counted.
+  - A reader that hangs up frees the slot at once, so a restarted lamp-eyes is served.
+- **The record**, little-endian:
+  - `u64 at_us`: the window's first sample on `CLOCK_MONOTONIC`, from ALSA's own delay (the status time less the
+    frames it still held), or the read's time less the block's length when that reading isn't sound;
+  - `u32 line`: the voice's request;
+  - `u16 n`;
+  - then `n × 13` f32.
+  - Up to 10 frames (100 ms) a record.
+- **A reader that falls behind loses records and never holds the voice:**
+  - at most 64 records wait in the voice;
+  - the socket's send buffer is asked at 2 KB, which Linux doubles and holds to its floor (about
+    4.5 KB): about four records, 0.4 s of sound;
+  - each write gets 50 ms.
+- **Privacy: MFCCs are sound.** Rough speech can be made again from them.
+  - They are in memory only, for the line in hand.
+  - They are never written, logged or said on the bus; the journal says only a count a minute.
+  - **A privacy change, a mute, sleep, or a break in the microphone's sound ends the stream at once:**
+    - the reader's connection is shut down in that call, with or without a line in hand;
+    - what waits for it is dropped, never written after;
+    - what was already in the send buffer (about four records, 0.4 s of sound) is all that can
+      remain to read.
+  - Off, nothing is worked out and no socket is made.

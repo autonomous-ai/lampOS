@@ -336,6 +336,10 @@ pub struct TurnDetector {
     held_blocks: u16,
     /// The last held end, for the journal, until taken.
     held_told: Option<Waited>,
+    /// The coordinator's live detector: each let-go, clear, reset or fault of
+    /// a line in hand ends the eyes' line (`LAMP_VOICE_MFCC_FOR_EYES`,
+    /// [`crate::mfcc_for_eyes::line_dropped`]). Off for any other detector.
+    feeds_eyes: bool,
 }
 
 /// An end held for unfinished words: the pause when it was due, how much
@@ -383,11 +387,35 @@ impl Default for TurnDetector {
             held_end: None,
             held_blocks: 0,
             held_told: None,
+            feeds_eyes: false,
         }
     }
 }
 
 impl TurnDetector {
+    /// The coordinator's live detector reports each line it lets go
+    /// without an end to the eyes' feed. A report only: nothing the detector
+    /// decides changes (`LAMP_VOICE_MFCC_FOR_EYES`, #9157).
+    pub fn set_feeds_eyes(&mut self, on: bool) {
+        self.feeds_eyes = on;
+    }
+
+    /// A line in hand goes with no end: the eyes' feed drops it too.
+    fn drop_eyes_line(&self) {
+        if self.feeds_eyes && self.active {
+            crate::mfcc_for_eyes::line_dropped();
+        }
+    }
+
+    /// A hand Stop or the shutdown's last words cancel the request: the
+    /// eyes' line goes, its tail too, whether or not this detector still
+    /// holds the line. A report only.
+    fn cancel_eyes_line(&self) {
+        if self.feeds_eyes {
+            crate::mfcc_for_eyes::line_cancelled();
+        }
+    }
+
     /// Conservative qualification baseline: retain speech across a short
     /// low-score interval instead of ending and then interrupting that question.
     pub fn v1_baseline() -> Self {
@@ -949,6 +977,7 @@ impl TurnDetector {
     }
     /// Caller must establish that no admitted input is still streaming.
     pub fn clear_prospective(&mut self) {
+        self.drop_eyes_line();
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
@@ -965,6 +994,7 @@ impl TurnDetector {
     }
 
     pub fn reset(&mut self) {
+        self.drop_eyes_line();
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
@@ -1017,6 +1047,10 @@ impl TurnDetector {
     /// endpoint. Hand Stop must not turn the same person's remaining speech
     /// into a new request. Its next pause uses the bounded silence fallback.
     pub(crate) fn abandon_input(&mut self, at_us: u64) {
+        // A hand Stop or the shutdown's last words: the line it keeps for
+        // its endpoint is no request's now, so the eyes' line goes, and a
+        // tail in progress with it (#9838's re-reviews). A report only.
+        self.cancel_eyes_line();
         self.discard_inactive_prefix();
         self.cancel_confirmation();
         self.abandoned = self.active;

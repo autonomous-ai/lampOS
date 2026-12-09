@@ -4023,6 +4023,9 @@ fn run_source(
                         .map(crate::ring_asleep::Asleep::owed);
                     #[cfg(not(target_os = "linux"))]
                     let guard = None;
+                    // `LAMP_VOICE_MFCC_FOR_EYES`: the microphones close, and
+                    // the eyes' stream with them (`mfcc_for_eyes`).
+                    crate::mfcc_for_eyes::closed();
                     let outcome = muted_wait_pulsing(
                         trace,
                         cues,
@@ -8168,6 +8171,9 @@ fn conversation_with_gate_inner(
         },
     )?;
     record(trace, endpoint_policy)?;
+    // `LAMP_VOICE_MFCC_FOR_EYES`: this detector's every let-go, clear, reset,
+    // hand Stop and fault of a line in hand ends the eyes' line.
+    detector = feeding_eyes(detector);
     // A bare call ends nothing (#782): with `--call-wait-ms`, an utterance
     // that is only the lamp's name waits that long for the rest.
     if let Some(blocks) = rig.call_wait_blocks {
@@ -10866,6 +10872,9 @@ fn conversation_with_gate_inner(
             // `LAMP_NAME_WORDS`: a privacy change empties the shadow
             // measure's numbers (`name_bright`).
             crate::name_bright::privacy(frame.privacy_generation);
+            // `LAMP_VOICE_MFCC_FOR_EYES`: a privacy change ends the eyes'
+            // stream at once (`mfcc_for_eyes`).
+            crate::mfcc_for_eyes::privacy(frame.privacy_generation);
             // A privacy gap ridden (#2602): from its lapse no frame is taken,
             // including those capture still reads inside its lease, and after
             // it none read before the reopen.
@@ -11332,6 +11341,16 @@ fn conversation_with_gate_inner(
             // Before the canceller, or its linear output, for the stop
             // words, when they asked; otherwise they hear `samples`.
             let words_block = stop_words_block(&mut frame);
+            // `LAMP_VOICE_MFCC_FOR_EYES`: when the block's first sample was
+            // heard, from ALSA's own delay (`mfcc_for_eyes`); unset, nothing.
+            crate::mfcc_for_eyes::stamp(
+                frame.read_completed_at_us,
+                eyes_first_sample_us(
+                    &frame.timing,
+                    frame.read_completed_at_us,
+                    frame.samples.len(),
+                ),
+            );
             let observation = ObservedAudio {
                 sequence: frame.frame_sequence,
                 captured_at_us: frame.read_completed_at_us,
@@ -16817,6 +16836,16 @@ fn observe_prospective_heard(
     // sound, for the shadow measure of a hearing of the name in no line
     // (`name_bright`); unset, nothing.
     crate::name_bright::heard(&observation.samples, observation.captured_at_us);
+    // `LAMP_VOICE_MFCC_FOR_EYES`: a copy of the block, only while the eyes'
+    // feed is in a line's tail and wants the block after its end
+    // (`mfcc_for_eyes`); otherwise, and unset, none.
+    // An `if`, not `then_some`, so the block is copied only when wanted
+    // (clippy takes `then(|| ..)` for a cheap copy, but it is 320 bytes).
+    let eyes_tail = if crate::mfcc_for_eyes::wants_tail() {
+        Some((observation.samples, observation.captured_at_us))
+    } else {
+        None
+    };
     mask.remember_read(
         observation.sequence,
         first_read_us,
@@ -16826,6 +16855,9 @@ fn observe_prospective_heard(
     if !admission.owns_stream() && !admission.draining() && mask.frame() == Disposition::Suppress {
         let rejection = admission.suppress_prospective(context, at_us)?;
         let captured_at_us = observation.captured_at_us;
+        // `LAMP_VOICE_MFCC_FOR_EYES`: the lamp's own sound ends the eyes'
+        // tail before this block, and never goes to them (`mfcc_for_eyes`).
+        crate::mfcc_for_eyes::own_sound();
         detector
             .suppress(&observation, probability)
             .map_err(io::Error::other)?;
@@ -16852,9 +16884,27 @@ fn observe_prospective_heard(
             if let Some(first) = blocks.first() {
                 crate::name_bright::line_began(first.captured_at_us);
             }
+            crate::mfcc_for_eyes::line_began(
+                blocks
+                    .iter()
+                    .map(|block| (&block.samples[..], block.captured_at_us)),
+            );
         }
-        Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
-        _ => {}
+        Activity::Continue(block) => {
+            crate::mfcc_for_eyes::heard(&block.samples, block.captured_at_us);
+        }
+        Activity::End(last) => {
+            crate::name_bright::line_ended(last.captured_at_us);
+            crate::mfcc_for_eyes::heard(&last.samples, last.captured_at_us);
+            crate::mfcc_for_eyes::line_ended(last.captured_at_us);
+        }
+        Activity::Quiet => {
+            if let Some((samples, captured_at_us)) = eyes_tail {
+                crate::mfcc_for_eyes::heard(&samples, captured_at_us);
+            }
+        }
+        // A fault the detector ends no line for: the eyes' line goes unsent.
+        Activity::Fault(_) => crate::mfcc_for_eyes::line_dropped(),
     }
     // Speech heard stops the memory's nightly pass at once
     // (`LAMP_MEMORY_NIGHTLY`); off, one load.
@@ -17567,6 +17617,15 @@ fn cut_for_last_words(
     admission.abandon_until_end(at_us)?;
     detector.abandon_input(at_us);
     Ok((admission.draining(), snapshot))
+}
+
+/// The conversation's live detector, reporting each line it lets go with no
+/// end to the eyes' feed (`LAMP_VOICE_MFCC_FOR_EYES`, `mfcc_for_eyes`): the
+/// loop builds its detector through this, and the tests build theirs the same
+/// way. A report only: nothing the detector decides changes.
+pub(crate) fn feeding_eyes(mut detector: TurnDetector) -> TurnDetector {
+    detector.set_feeds_eyes(true);
+    detector
 }
 
 /// When a turn's answer begins to be heard, for the session's records
@@ -18720,6 +18779,13 @@ fn commit_admitted_input(
         admitted["goes_on_from_its_name"] = json!(true);
     }
     record(trace, admitted)?;
+    // `LAMP_VOICE_MFCC_FOR_EYES`: the heard line this admits is named as its
+    // request, and only it: no written turn's or reminder's start names a
+    // line (`mfcc_for_eyes`).
+    crate::mfcc_for_eyes::line_admitted(
+        turn.turn(),
+        prefix.first().map_or(0, |first| first.captured_at_us),
+    );
     provider_queue.push_back(ProviderInput::Start {
         session: provider_session,
         request: turn.turn(),
@@ -19137,6 +19203,12 @@ fn continue_after_early_end(
         trace,
         json!({"kind":"input_admitted","origin":"person","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),"prefix_first_host_read_us":opening.first().map(|p|p.captured_at_us),"candidate":null,"admission_basis":"continued_after_early_end","provider_session":provider_session}),
     )?;
+    // `LAMP_VOICE_MFCC_FOR_EYES`: the same heard line going on; named only
+    // if its first part was not (`mfcc_for_eyes`).
+    crate::mfcc_for_eyes::line_admitted(
+        turn.turn(),
+        opening.first().map_or(0, |first| first.captured_at_us),
+    );
     provider_queue.push_back(ProviderInput::Start {
         session: provider_session,
         request: turn.turn(),
@@ -19721,6 +19793,27 @@ fn provider_queue_bound(hold: Hold) -> usize {
             .decision_blocks
             .saturating_sub(Hold::STANDARD.decision_blocks)
         + hold.lead_blocks
+}
+
+/// When a capture block's first sample was heard: ALSA's status time less
+/// the frames it still held (`delayed_frames`), less the block's own length.
+/// A reading outside the 200 ms before the read is not trusted: the read's
+/// time less the block's length instead (`mfcc_for_eyes`).
+fn eyes_first_sample_us(timing: &crate::wire::CaptureTiming, read_us: u64, samples: usize) -> u64 {
+    let rate = u64::from(crate::mfcc_for_eyes::RATE);
+    let fallback = read_us.saturating_sub(samples as u64 * 1_000_000 / rate);
+    let status_us = timing
+        .alsa_status_monotonic_us
+        .unwrap_or(timing.status_observed_at_us);
+    let held_us = u64::try_from(timing.delayed_frames).unwrap_or(0) * 1_000_000 / rate;
+    let first = status_us
+        .saturating_sub(held_us)
+        .saturating_sub(samples.saturating_sub(1) as u64 * 1_000_000 / rate);
+    if status_us == 0 || first > read_us || first + 200_000 < read_us {
+        fallback
+    } else {
+        first
+    }
 }
 
 fn queue_input(

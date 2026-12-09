@@ -3260,3 +3260,183 @@ fn after_a_long_pause_the_answer_to_the_lamps_question_is_let_in() {
         assert_eq!(h.let_go, tail, "{pause_join}: only the tail was let go");
     }
 }
+
+/// `LAMP_VOICE_MFCC_FOR_EYES` (`mfcc_for_eyes`), through the loop's own calls
+/// (`observe_prospective_heard` and the loop's let-go): a heard line the loop
+/// lets go before any admission sends nothing, and nothing after it is taken.
+#[test]
+fn the_eyes_get_nothing_of_a_heard_line_the_loop_lets_go() {
+    use crate::mfcc_for_eyes::{test_on, test_take};
+    test_on();
+    let mut h = Harness::new(TurnTaking::V1Baseline);
+    h.renew = true;
+    h.detector = feeding_eyes(std::mem::take(&mut h.detector));
+    // A write in flight: the line is held, not admitted.
+    h.dispatch(10_000);
+    let mut offset = 10_000;
+    let mut began = false;
+    while !began {
+        offset += 10_000;
+        assert!(h.feed(offset, 0.99).unwrap().is_none());
+        began = test_take().1;
+    }
+    // The loop lets it go (as the answer's wait does, `WhileAnswerWaits::LetGo`).
+    let _ = h.admission.release_prospective(h.base + offset).unwrap();
+    h.detector.clear_prospective();
+    assert!(!test_take().1, "let go: the eyes' line went with it");
+    h.accepted(offset + 1_000, offset + 1_000);
+    for _ in 0..80 {
+        offset += 10_000;
+        let _ = h.feed(offset, 0.0);
+    }
+    let (outs, in_line) = test_take();
+    assert!(
+        outs.is_empty() && !in_line,
+        "nothing sent, nothing between lines"
+    );
+}
+
+/// `LAMP_VOICE_MFCC_FOR_EYES`, through the loop's own calls
+/// (`observe_prospective_heard`, `commit_admitted_input`): a heard line goes to
+/// the eyes only once `commit_admitted_input` admits it, under its request,
+/// and its tail ends.
+#[test]
+fn the_eyes_get_an_admitted_heard_line_under_its_own_request() {
+    use crate::mfcc_for_eyes::{test_on, test_take, tests::records};
+    test_on();
+    // Its clock a little back, so the commit's real clock comes just after
+    // the line's blocks, as in the loop.
+    let mut h = Harness::with_lag(TurnTaking::VadOnly, 120_000);
+    h.renew = true;
+    h.detector = feeding_eyes(std::mem::take(&mut h.detector));
+    h.dispatch(10_000);
+    h.accepted(11_000, 11_000);
+    let mut offset = 20_000;
+    let mut accepted = None;
+    while accepted.is_none() {
+        offset += 10_000;
+        accepted = h.feed(offset, 0.99).unwrap();
+    }
+    assert!(test_take().1, "the detector's line is the eyes' line");
+    assert!(
+        crate::mfcc_for_eyes::tests::records(&test_take().0).is_empty(),
+        "nothing before its admission"
+    );
+    let queue = h.commit(accepted.unwrap());
+    let request = queue
+        .iter()
+        .find_map(|input| match input {
+            ProviderInput::Start { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let mut outs = test_take().0;
+    // On from the commit's real clock, as the loop's next block comes.
+    offset = offset.max(monotonic_us() - h.base);
+    for _ in 0..60 {
+        offset += 10_000;
+        h.feed(offset, 0.99).unwrap();
+        outs.extend(test_take().0);
+    }
+    // Quiet to its end and through its tail.
+    for _ in 0..200 {
+        offset += 10_000;
+        h.feed(offset, 0.0).unwrap();
+        outs.extend(test_take().0);
+    }
+    let sent = records(&outs);
+    assert!(!sent.is_empty(), "the admitted line's MFCCs went");
+    assert!(
+        sent.iter().all(|(_, line, _)| u64::from(*line) == request),
+        "all under its own request"
+    );
+    assert!(!test_take().1, "its tail ended");
+}
+
+/// `LAMP_VOICE_MFCC_FOR_EYES` (#9838's second re-review): a hand Stop that
+/// lands in the 0.5 s tail of a line that has already ended ends the tail too,
+/// though the detector no longer holds the line: nothing of the tail goes to
+/// the eyes under the cancelled request.
+#[test]
+fn a_hand_stop_in_the_tail_ends_the_eyes_tail() {
+    use crate::mfcc_for_eyes::{test_on, test_take, tests::records, wants_tail};
+    test_on();
+    let mut h = Harness::with_lag(TurnTaking::VadOnly, 120_000);
+    h.renew = true;
+    h.detector = feeding_eyes(std::mem::take(&mut h.detector));
+    h.dispatch(10_000);
+    h.accepted(11_000, 11_000);
+    let mut offset = 20_000;
+    let mut accepted = None;
+    while accepted.is_none() {
+        offset += 10_000;
+        accepted = h.feed(offset, 0.99).unwrap();
+    }
+    let _ = h.commit(accepted.unwrap());
+    offset = offset.max(monotonic_us() - h.base);
+    for _ in 0..20 {
+        offset += 10_000;
+        h.feed(offset, 0.99).unwrap();
+    }
+    // Quiet until the line ends and its tail begins.
+    let mut quiet = 0;
+    while !wants_tail() {
+        offset += 10_000;
+        h.feed(offset, 0.0).unwrap();
+        quiet += 1;
+        assert!(quiet < 300, "the line ended");
+    }
+    // What the line sent before its tail is not this test's: drain it.
+    let _ = test_take();
+    h.detector.abandon_input(h.base + offset);
+    assert!(!test_take().1, "the Stop ends the eyes' tail");
+    for _ in 0..80 {
+        offset += 10_000;
+        let _ = h.feed(offset, 0.0);
+    }
+    let (outs, in_line) = test_take();
+    assert!(
+        records(&outs).is_empty() && !in_line,
+        "nothing of the cancelled line's tail goes to the eyes"
+    );
+}
+
+/// `LAMP_VOICE_MFCC_FOR_EYES` (#9838's re-review): a hand Stop, or the
+/// shutdown's last words, abandon the line in hand (`abandon_input`, as
+/// `hand.rs` and the last words call it). The detector keeps it for its
+/// endpoint, but the eyes' line goes with the Stop: nothing more of it is
+/// sent under the cancelled request, and nothing until a new line.
+#[test]
+fn a_hand_stop_ends_the_eyes_line_under_the_cancelled_request() {
+    use crate::mfcc_for_eyes::{test_on, test_take};
+    test_on();
+    let mut h = Harness::with_lag(TurnTaking::VadOnly, 120_000);
+    h.renew = true;
+    h.detector = feeding_eyes(std::mem::take(&mut h.detector));
+    h.dispatch(10_000);
+    h.accepted(11_000, 11_000);
+    let mut offset = 20_000;
+    let mut accepted = None;
+    while accepted.is_none() {
+        offset += 10_000;
+        accepted = h.feed(offset, 0.99).unwrap();
+    }
+    let _ = h.commit(accepted.unwrap());
+    offset = offset.max(monotonic_us() - h.base);
+    for _ in 0..10 {
+        offset += 10_000;
+        h.feed(offset, 0.99).unwrap();
+    }
+    assert!(test_take().1, "the admitted line is the eyes' line");
+    h.detector.abandon_input(h.base + offset);
+    assert!(!test_take().1, "the Stop ends the eyes' line");
+    for _ in 0..60 {
+        offset += 10_000;
+        let _ = h.feed(offset, 0.99);
+    }
+    let (outs, in_line) = test_take();
+    assert!(
+        crate::mfcc_for_eyes::tests::records(&outs).is_empty() && !in_line,
+        "nothing of the abandoned line goes to the eyes"
+    );
+}

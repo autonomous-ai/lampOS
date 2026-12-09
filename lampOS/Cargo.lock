@@ -3185,6 +3185,7 @@ dependencies = [
  "nix 0.29.0",
  "reqwest",
  "rtrb",
+ "rustfft",
  "rustix",
  "rustls",
  "serde",
