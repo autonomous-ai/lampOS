@@ -34066,6 +34066,15 @@ mod tests {
         heeding
     }
 
+    /// #7891's two switches: `LAMP_SAID_TO_ME`, on in the product, and
+    /// `LAMP_TURNED_FACE_SPEAKS`, off in it since the product owner's ruling of
+    /// 26 Nov 2026 (`lamp-voice.service`), so the `with_both_switches_` tests
+    /// turn it on beside the product's own (#9963).
+    const BOTH_SWITCHES: &[(&str, &str)] = &[
+        (crate::said_to_me::ENVIRONMENT, "on"),
+        (crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT, "on"),
+    ];
+
     /// The product unit is read as systemd reads it, one plain `NAME=VALUE`
     /// to an `Environment=` line, and runs the rule at all (#9963).
     #[test]
@@ -34205,7 +34214,7 @@ mod tests {
                 .collect();
             let looks: Vec<&[ProductFace]> = looks.iter().map(|look| &look[..]).collect();
             product_looks(&eyes, now, 200, &looks, &mut 0);
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
             let signs = super::Signs {
                 names: vec![(now_us + name_ms * 1_000, 0.92)],
                 ..turned_signs(crate::room_told::Room::Busy)
@@ -34261,7 +34270,7 @@ mod tests {
                 .collect();
             let looks: Vec<&[ProductFace]> = looks.iter().map(|look| &look[..]).collect();
             product_looks(&eyes, now, 200, &looks, &mut 0);
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
             let verdict = heeding.heed_signs(
                 151,
                 (now_us, now_us + 2_200_000),
@@ -34363,7 +34372,7 @@ mod tests {
                 let mut seq = 0;
                 product_looks(&eyes, now, 200, &[before; 6], &mut seq);
                 product_looks(&eyes, now, 4_200, &[&talks[..]; 5], &mut seq);
-                let mut heeding = product_heeding(eyes);
+                let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
                 let earlier = heeding.heed_signs(
                     150,
                     (now_us, now_us + 2_600_000),
@@ -34452,7 +34461,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             let face = [("f1", Some(Yes), Some(pitch), looking)];
             product_looks(&eyes, now, 200, &[&face[..]; 8], &mut 0);
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
             let signs = super::Signs {
                 names: vec![(now_us + 1_800_000, 0.95)],
                 ..turned_signs(crate::room_told::Room::Busy)
@@ -34490,7 +34499,7 @@ mod tests {
             let down = |pitch: f32| [("f1", Some(Yes), Some(pitch), None)];
             let (low, level) = (down(40.0), down(10.0));
             product_looks(&eyes, now, 200, &[&low[..], &low, &low, &level], &mut 0);
-            let mut heeding = product_heeding(eyes);
+            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
             let verdict = heeding.heed_signs(
                 9,
                 (now_us, now_us + 1_800_000),
