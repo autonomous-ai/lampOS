@@ -55,6 +55,46 @@ pub const FILL_PER_FIND: usize = 16;
 /// A kept thing's row id and its words, and its vector if it was made.
 type Made = (i64, String, Option<Vec<f32>>);
 
+/// Questions' vectors kept with `LAMP_MEMORY_EMBED_CACHE` ([`Local::with_embed_cache`]).
+// ponytail: 32 entries, LRU by a linear scan, 120 s: a turn's hits search
+// and its recall searches ask within seconds. A map if it ever holds more.
+pub const EMBED_CACHE_ENTRIES: usize = 32;
+pub const EMBED_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Recent questions' vectors, oldest use first: never a kept thing's.
+struct QueryCache {
+    ttl: std::time::Duration,
+    entries: Vec<(String, std::time::Instant, Vec<f32>)>,
+}
+
+impl QueryCache {
+    /// The model's tokenizer is uncased and splits on white space, so the
+    /// same words in another case or spacing are the same vector.
+    fn key(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    fn get(&mut self, key: &str) -> Option<Vec<f32>> {
+        let ttl = self.ttl;
+        self.entries.retain(|(_, made, _)| made.elapsed() < ttl);
+        let at = self.entries.iter().position(|(k, _, _)| k == key)?;
+        let hit = self.entries.remove(at);
+        let vector = hit.2.clone();
+        self.entries.push(hit);
+        Some(vector)
+    }
+
+    fn put(&mut self, key: String, vector: Vec<f32>) {
+        if self.entries.len() >= EMBED_CACHE_ENTRIES {
+            self.entries.remove(0);
+        }
+        self.entries.push((key, std::time::Instant::now(), vector));
+    }
+}
+
 pub struct Local {
     /// Which model made a vector: one of another model is never compared,
     /// and is made again at the next find.
@@ -72,6 +112,9 @@ pub struct Local {
     dropped: u64,
     /// Rows queued and not yet back: a find never queues one twice.
     pending: std::collections::HashSet<i64>,
+    /// `LAMP_MEMORY_EMBED_CACHE`: recent questions' vectors, so a question
+    /// asked again within its time is not embedded again.
+    cache: Option<QueryCache>,
 }
 
 impl Local {
@@ -111,7 +154,19 @@ impl Local {
             made,
             dropped: 0,
             pending: Default::default(),
+            cache: None,
         }
+    }
+
+    /// With `ttl`, a question's vector is kept that long
+    /// ([`EMBED_CACHE_ENTRIES`] at most) and a question of the same words
+    /// asked again meanwhile is not embedded again; none, every question is.
+    pub fn with_embed_cache(mut self, ttl: Option<std::time::Duration>) -> Self {
+        self.cache = ttl.map(|ttl| QueryCache {
+            ttl,
+            entries: Vec::new(),
+        });
+        self
     }
 
     /// Kept things dropped from a full queue since the start.
@@ -169,6 +224,12 @@ impl Local {
 
     /// A find's question, before any line the embedding thread has queued.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
+        let key = self.cache.as_ref().map(|_| QueryCache::key(text));
+        if let (Some(cache), Some(key)) = (self.cache.as_mut(), key.as_deref())
+            && let Some(vector) = cache.get(key)
+        {
+            return Ok(vector);
+        }
         self.asking.store(true, Ordering::Release);
         let vector = match self.embed.lock() {
             Ok(mut embed) => {
@@ -177,6 +238,9 @@ impl Local {
             Err(_) => Err(Error::new("semantic", "the model is gone")),
         };
         self.asking.store(false, Ordering::Release);
+        if let (Some(cache), Some(key), Ok(vector)) = (self.cache.as_mut(), key, &vector) {
+            cache.put(key, vector.clone());
+        }
         vector
     }
 

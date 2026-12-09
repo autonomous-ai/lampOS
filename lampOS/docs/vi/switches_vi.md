@@ -239,6 +239,19 @@ nhanh như trước; "Lamp, ... câu hỏi" quay khi câu hỏi bắt đầu, nh
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
+## Bộ nhớ đệm câu hỏi (#9388, `LAMP_MEMORY_EMBED_CACHE`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động, cùng `LAMP_MEMORY_SEMANTIC=on` (chỉ backend
+local). Khi bật, vector câu hỏi của một lần tìm theo nghĩa được giữ tối đa 32
+cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì không nhúng lại
+(~180 ms trên một đèn). Chỉ giữ câu hỏi, không giữ dòng đã lưu; mọi lần quên
+như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
+được trả lời sớm hơn một chút. Số liệu (nhật ký bộ kiểm 9/12): 3 trong 161
+lần tìm của công cụ recall trùng chữ (1,9%), nên riêng nó tiết kiệm ít.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
