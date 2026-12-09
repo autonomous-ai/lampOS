@@ -187,9 +187,18 @@ pub fn more_faces(spent: std::time::Duration, last: std::time::Duration) -> bool
 /// line (`voice/heard`), from its first words until [`AFTER_LINE_US`] after
 /// it is finished, so a quiet room costs it nothing (#705's heat). A line
 /// whose end never comes is let go [`LINE_MOST_US`] after its last words.
+/// With `LAMP_EYES_SPEAKING_HEARD` the speaking read asks [`Heard::speech`],
+/// which is stricter: a line still coming is heard only
+/// [`SPEECH_AFTER_PIECE_US`] past its last piece, a piece of a line already
+/// finished changes nothing, and the voice restarting or its topic going
+/// silent clears it.
 #[derive(Debug, Default)]
 pub struct Heard {
     until_us: Option<u64>,
+    speech_until_us: Option<u64>,
+    /// The requests whose line has finished, the last few: a piece of one
+    /// that comes late is not a new line.
+    finished: std::collections::VecDeque<u64>,
 }
 
 /// How long after a line is finished the mouth is still read: the speaking
@@ -197,23 +206,52 @@ pub struct Heard {
 pub const AFTER_LINE_US: u64 = crate::speaking::WINDOW_US;
 /// A line still coming, with no word for this long, is taken as over.
 pub const LINE_MOST_US: u64 = 15_000_000;
+/// For the speaking read (`LAMP_EYES_SPEAKING_HEARD`): a line still coming
+/// is heard this long after its last piece. Speech-to-text sends a piece at
+/// least every second or so while words come (the 2 to 4 Dec voice
+/// journals), so a line whose end was lost stops counting within 3 s,
+/// not 15.
+pub const SPEECH_AFTER_PIECE_US: u64 = 3_000_000;
+/// The finished requests kept to tell a late piece from a new line.
+const FINISHED_KEPT: usize = 16;
 
 impl Heard {
-    /// Words heard: still coming, or the whole of a line.
-    pub fn words(&mut self, finished: bool, now_us: u64) {
-        self.until_us = Some(
-            now_us
-                + if finished {
-                    AFTER_LINE_US
-                } else {
-                    LINE_MOST_US
-                },
-        );
+    /// Words heard: still coming, or the whole of a line; `request` is the
+    /// voice's request id, if the piece carries one.
+    pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
+        if request.is_some_and(|request| self.finished.contains(&request)) {
+            return;
+        }
+        if finished && let Some(request) = request {
+            if self.finished.len() == FINISHED_KEPT {
+                self.finished.pop_front();
+            }
+            self.finished.push_back(request);
+        }
+        let (mesh, speech) = if finished {
+            (AFTER_LINE_US, AFTER_LINE_US)
+        } else {
+            (LINE_MOST_US, SPEECH_AFTER_PIECE_US)
+        };
+        self.until_us = Some(now_us + mesh);
+        self.speech_until_us = Some(now_us + speech);
     }
 
-    /// Whether the mouth is to be read now.
+    /// The voice restarted or its topic has no source: no line is heard.
+    pub fn clear(&mut self) {
+        self.until_us = None;
+        self.speech_until_us = None;
+    }
+
+    /// Whether the mouth is to be read now (`--mouth-on-heard`).
     pub fn hears(&self, now_us: u64) -> bool {
         self.until_us.is_some_and(|until| now_us <= until)
+    }
+
+    /// Whether a line is heard now, for the speaking read
+    /// (`LAMP_EYES_SPEAKING_HEARD`).
+    pub fn speech(&self, now_us: u64) -> bool {
+        self.speech_until_us.is_some_and(|until| now_us <= until)
     }
 }
 
@@ -579,15 +617,52 @@ mod tests {
     fn the_mouth_is_read_from_a_lines_first_words_until_two_seconds_after_it_ends() {
         let mut heard = Heard::default();
         assert!(!heard.hears(0));
-        heard.words(false, 1_000_000);
+        heard.words(false, Some(1), 1_000_000);
         assert!(heard.hears(1_000_000) && heard.hears(9_000_000));
-        heard.words(true, 10_000_000);
+        heard.words(true, Some(1), 10_000_000);
         assert!(heard.hears(10_000_000 + AFTER_LINE_US));
         assert!(!heard.hears(10_000_001 + AFTER_LINE_US));
         // Words that never finish are let go after fifteen seconds.
-        heard.words(false, 20_000_000);
+        heard.words(false, Some(2), 20_000_000);
         assert!(heard.hears(20_000_000 + LINE_MOST_US));
         assert!(!heard.hears(20_000_001 + LINE_MOST_US));
+    }
+
+    #[test]
+    fn for_the_speaking_read_a_line_whose_end_is_lost_stops_within_three_seconds() {
+        let mut heard = Heard::default();
+        heard.words(false, Some(1), 1_000_000);
+        assert!(heard.speech(1_000_000 + SPEECH_AFTER_PIECE_US));
+        assert!(!heard.speech(1_000_001 + SPEECH_AFTER_PIECE_US));
+        // The mesh gate keeps its fifteen seconds.
+        assert!(heard.hears(1_000_000 + LINE_MOST_US));
+        // Each piece renews it; the finished piece gives the window's tail.
+        heard.words(false, Some(1), 3_000_000);
+        assert!(heard.speech(3_000_000 + SPEECH_AFTER_PIECE_US));
+        heard.words(true, Some(1), 4_000_000);
+        assert!(heard.speech(4_000_000 + AFTER_LINE_US));
+        assert!(!heard.speech(4_000_001 + AFTER_LINE_US));
+    }
+
+    #[test]
+    fn a_late_piece_of_a_finished_line_is_no_new_line() {
+        let mut heard = Heard::default();
+        heard.words(true, Some(7), 1_000_000);
+        // A piece of request 7 arriving after its end changes nothing.
+        heard.words(false, Some(7), 5_000_000);
+        assert!(!heard.speech(5_000_000));
+        assert!(!heard.hears(5_000_000));
+        // A new request is a new line.
+        heard.words(false, Some(8), 6_000_000);
+        assert!(heard.speech(6_000_000));
+    }
+
+    #[test]
+    fn the_voice_restarting_or_going_silent_clears_the_line() {
+        let mut heard = Heard::default();
+        heard.words(false, Some(1), 1_000_000);
+        heard.clear();
+        assert!(!heard.speech(1_000_000) && !heard.hears(1_000_000));
     }
 
     #[test]

@@ -4001,7 +4001,7 @@ nothing goes to the journal for each look.
 Off unless `LAMP_EYES_SPEAKING=on` is in the eyes' unit beside `LAMP_BUS=on`.
 Off, nothing is computed and `humans/faces/tracked` is byte for byte as
 before. On, each face also has `speaking`:
-`{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"}`
+`{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"|"heard"}`
 ([`speaking.rs`](../crates/eyes/src/speaking.rs)). It is read from the five
 landmarks YuNet already gives: a few additions a face a look, no new model,
 and no picture is kept or leaves the lamp. `from` says what judged it, and
@@ -4189,6 +4189,67 @@ with the known face's id the eyes keep beside the known file
   motion not in those recordings; not played on a lamp. A recording made
   for it, with the lines the voice heard as the truth of when someone
   spoke, is to judge it.
+- **Only while a line is heard (`LAMP_EYES_SPEAKING_HEARD=on`; off unless
+  set, off in the product, #9157).** With `LAMP_BUS=on` the eyes subscribe to
+  the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
+  read a line is heard from its first words until 2 s after it is finished,
+  and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
+  a line whose end was lost stops counting at once, not after the mesh
+  gate's 15 s); a late piece of a line already finished changes nothing, and
+  the voice restarting or its topic going silent clears it. It needs
+  `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` (without either it is said once
+  at start and nothing changes), and a `voice/heard` the eyes cannot read is
+  said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
+  reads `no` (`not_heard`), whichever read gave it. While one is heard, a
+  meshed window is `yes` when the look-to-look score says so or the lips
+  opened and shut as `LAMP_EYES_SPEAKING_LIPS` reads them, whether or not
+  that switch is on; with it on and no line heard, the lips alone decide,
+  as above. `--mouth-on-heard` keeps its own meaning: the mesh runs only
+  while a line is heard only with that flag. Why: a face at the desk that
+  moves its mouth in a quiet room (chewing, a smile, reading under its
+  breath) is not speaking, and either read alone misses words the other
+  catches. Development numbers only, offline, with the gate simulated 0.7 s
+  late as the first words come (lamp-vision-evals
+  `data/attention-climb-20261208/RESULTS.md`): on the 2 to 4 Dec desk
+  recordings, talk caught 28 of 31 two-second stretches (16 today), silent
+  stretches read speaking 0 of 377 (3 today); on AMI's held-out meetings
+  86.7% caught and 16.1% of silent stretches read speaking (82.2% and 9.1%
+  today), because a listener nodding and smiling while someone else talks
+  is not told apart at the eyes' 4 looks a second (the mouth against the
+  room's loudness at that pace: AUC 0.52). Host tests
+  (`speaking::heard_tests`); not played on a lamp.
+- **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
+  only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
+  exactly one face is near enough to be someone at the lamp (0.10 of the
+  picture tall, `who::NEAR_ENOUGH`; `bus_out` tells the judge which, each
+  look), that face is read speaking (`one_face`, `from: heard`) when its
+  window passed every refusal the mesh read makes (turned, small, jitter, too
+  few looks, and with `LAMP_EYES_SPEAKING_STEADY` the head moving: the window
+  was judged on the mesh), its turn was measured and is at most 40 degrees,
+  and its mouth moved at least 0.002 (the root mean square of its
+  `mouth_open` steps, pairs whose eye distance jumped past 5% left out). That
+  floor is **not a test of a still mouth**: the mesh's own jitter at the desk
+  moves a silent face's mouth by 0.0023 at the median and 0.0138 at the 95th
+  percentile, while a talking face's moves by only 0.0038 at the median, so
+  0.002 leaves out about half of silent windows (the NPU mesh adds up to
+  0.0036 of drift, not measured here). With two or more near faces, or none,
+  `LAMP_EYES_SPEAKING_HEARD`'s reading stands. Its `yes` is a guess from the
+  voice, never counted as a face seen talking: it never anchors
+  `LAMP_REMEMBER_SPEAKER`. Why: in a person's own quiet room, a line heard is
+  most often the one person at the lamp, and a soft-spoken one moves the
+  mouth too little for either read. Development numbers only, offline, the
+  replays as recorded (lamp-vision-evals
+  `data/attention-climb-20261208/oneface-v2.txt`): on the 2 to 4 Dec desk
+  recordings, talk caught 30 of 31 two-second stretches (28 with
+  `LAMP_EYES_SPEAKING_HEARD` alone), and silent ones read speaking 0 of 377.
+  **Its risk is speech heard that is not that face's:** a TV, a call on
+  speaker, someone off camera. On AMI's held-out meetings, the stand-in for
+  that (a seated face silent while others speak), 47.7% of its silent
+  stretches read speaking, against 16.1% with `LAMP_EYES_SPEAKING_HEARD`
+  alone. An audio-visual speaker model (Light-ASD, #9827) is the route for
+  that case. Host tests (`speaking::one_face_tests`,
+  `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
+  not played on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
@@ -4368,7 +4429,12 @@ helps interpret framing but does not prove identity or physical distance.
 `turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
 only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
 `LAMP_EYES_SPEAKING_STEADY=on` only), `few_fit_looks` (with
-`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, or `corners`. With that switch,
+`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, `corners`, or `not_heard` (with
+`LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
+heard, so it is `no`), or `one_face` (with `LAMP_EYES_SPEAKING_ONE_FACE=on`
+only: the one near face while a line is heard, read `yes`, its `from` `heard`:
+a guess from the voice, not the lips, which never anchors
+`LAMP_REMEMBER_SPEAKER`). With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
