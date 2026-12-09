@@ -63,6 +63,10 @@ twice; the lamp named on the command line.
 The goal is 120 s: it holds on both lamps, by more than ten times. One container and one run each,
 not three: a second lamp, not a second set of runs.
 
+The figures are read from the run's own stamped output, kept in
+[tutorials/evidence/start-timing-second-lamp-20261209.txt](tutorials/evidence/start-timing-second-lamp-20261209.txt)
+(the lamp's name and address replaced).
+
 ### 8 December 2026, kit 0.1.56, our own lamp awake: 12 s on one lamp
 
 - **Clean:** a new `ubuntu:24.04` container each time (not a VM), with a new empty home: no uv, no
