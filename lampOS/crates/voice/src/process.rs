@@ -3655,6 +3655,7 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::STEADY_FIRST_ENVIRONMENT,
+        crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
         crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
@@ -4179,6 +4180,7 @@ mod tests {
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::STEADY_FIRST_ENVIRONMENT,
+            crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
@@ -5705,6 +5707,7 @@ mod tests {
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::STEADY_FIRST_ENVIRONMENT
+                    || name == crate::second_provider::MEMORY_FIRST_ENVIRONMENT
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
