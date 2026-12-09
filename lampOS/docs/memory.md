@@ -1999,13 +1999,12 @@ before, byte for byte. Its cost is time before the model's first word: at
 p50 279-288 / p90 332-387 ms with it on, against 30-33 / 41-43 ms on the arm
 without meaning search (+289 to +346 ms at p90), and 3 of 107 ON corpus asks
 (2.8%) were cut at the bound and told nothing (memory-builder
-`score-v2/R6-1208j.md`:25-27). The night kit's ON arms already ran it, so the
-goal's first-audio p90 ON−OFF figures hold its cost: 1208g (kit clock)
-corpus4 +54 ms, corpus5 +357 ms, over the +300 ms bar
-(`score-v2/NIGHT-REPORT-1209.txt`:49, :53); 1208h (heard clock) corpus4
-+358 ms, over, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5
-time-matched on the heard clock +237 ms, or +385 ms with pairs n≥5 (same
-file, :74-75).
+`score-v2/R6-1208j.md`:25-27). The night kit's ON arms already ran it, and
+only the heard clock's first-audio p90 ON−OFF holds its cost (the kit's
+clock starts after the hits search, `score-v2/HEARD-P90.md`:15): 1208h
+corpus4 +358 ms, over the +300 ms bar, corpus5 +224 ms (same file, :87-88);
+corpus5 time-matched +237 ms, or +385 ms with pairs n≥5 (same file,
+:74-75).
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388, off unless `on`; on in the product's
 lamp-voice unit; the voice's, passed to the second route's worker) is what

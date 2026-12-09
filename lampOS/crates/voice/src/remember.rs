@@ -11538,7 +11538,7 @@ fn hits_with_journal_told(
     // in places both scopes' lines sharing a word leave free.
     if person.is_some() && told_meaning_on() {
         let room_told = room_lines.as_ref().map_or(0, |(_, count)| count.told);
-        lines = own_told(HITS_JOURNAL - room_told, TOLD_MEANING_MOST);
+        lines = own_told(HITS_JOURNAL.saturating_sub(room_told), TOLD_MEANING_MOST);
         let room_ids = ids.journal.split_off(own);
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
@@ -32664,20 +32664,30 @@ mod tests {
                 }
                 entry
             };
+            let asks = |end: &str| request["query"].as_str().is_some_and(|q| q.ends_with(end));
             match (request["op"].as_str(), request["person"].is_string()) {
                 (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                // Theirs: none sharing a word for a "cake" ask.
+                (_, true) if asks("cake?") => json!({"ok":true,"entries":[
+                    line(2, "We booked the old mill by the river", true),
+                    line(3, "Aunt Rose is flying in for it", true)
+                ]}),
                 (_, true) => json!({"ok":true,"entries":[
                     line(2, "We booked the old mill by the river", true),
                     line(1, "The wedding is in June", false),
                     line(3, "Aunt Rose is flying in for it", true)
                 ]}),
-                // The room's: two lines sharing a word, or one for a "day" ask.
-                _ if request["query"]
-                    .as_str()
-                    .is_some_and(|q| q.contains("day?")) =>
-                {
+                // The room's: one line for a "day" ask, more than the cap for
+                // a "cake" ask, else two, each sharing a word.
+                _ if asks("day?") => {
                     json!({"ok":true,"entries":[line(40, "Our wedding toast is ready", false)]})
                 }
+                _ if asks("cake?") => json!({"ok":true,"entries":[
+                    line(40, "Our wedding toast is ready", false),
+                    line(41, "The wedding venue is lovely", false),
+                    line(42, "The wedding cake is lemon", false),
+                    line(43, "The wedding band plays jazz", false)
+                ]}),
                 _ => json!({"ok":true,"entries":[
                     line(40, "Our wedding toast is ready", false),
                     line(41, "The wedding venue is lovely", false)
@@ -32688,16 +32698,18 @@ mod tests {
             let (socket, served) = memory(name, 3, answer);
             set_hits_told_for_test(true);
             set_told_meaning_for_test(meaning);
-            let (_, _, ids) =
+            let (_, journal, ids) =
                 hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
             set_told_meaning_for_test(false);
             set_hits_told_for_test(false);
             served.join().unwrap();
             let _ = std::fs::remove_file(&socket);
+            assert_eq!(journal.told, ids.journal.len(), "{heard}");
             ids.journal
         };
         let full = "what did I say about the wedding?";
         let one = "what did I say about the wedding day?";
+        let many = "what did I say about the wedding cake?";
         assert_eq!(told("told-meaning-room-off", full, false), [1, 40, 41]);
         assert_eq!(
             told("told-meaning-room-full", full, true),
@@ -32710,6 +32722,15 @@ mod tests {
             [2, 1, 40],
             "the one place left, in the answer's order"
         );
+        assert_eq!(
+            told("told-meaning-room-many-off", many, false),
+            [40, 41, 42]
+        );
+        assert_eq!(
+            told("told-meaning-room-many", many, true),
+            [40, 41, 42],
+            "the room's at the cap: none marked told"
+        );
     }
 
     /// #9388's `LAMP_MEMORY_TOLD_MEANING`: an older memory refuses `meant`
@@ -32718,7 +32739,7 @@ mod tests {
     #[test]
     fn an_older_memory_refusing_meant_still_tells_their_lines() {
         const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("told-meaning-older", 4, |request| {
+        let (socket, served) = memory_within("told-meaning-older", 4, |request| {
             match (request["op"].as_str(), request["person"].is_string()) {
                 (Some("kept"), _) => json!({"ok":true,"entries":[]}),
                 (_, true) if request.get("meant").is_some() => {
@@ -32742,6 +32763,7 @@ mod tests {
         set_hits_told_for_test(false);
         let asked = served.join().unwrap();
         assert_eq!(ids.journal, [1]);
+        assert_eq!(asked.len(), 4, "{asked:?}");
         assert_eq!(asked[1]["meant"], true);
         assert!(asked[2].get("meant").is_none(), "{}", asked[2]);
         let _ = std::fs::remove_file(&socket);

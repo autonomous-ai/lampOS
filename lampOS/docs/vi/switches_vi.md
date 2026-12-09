@@ -169,7 +169,7 @@ hình: ở 1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính ngư
 mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
 không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
 ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
-`score-v2/R6-1208j.md`:25-27). Nhánh ON của kit ban đêm đã chạy nó, nên các số p90 tiếng đầu tiên ON−OFF của mục tiêu đã gồm cái giá này: 1208g (đồng hồ kit) corpus4 +54 ms, corpus5 +357 ms, quá ngưỡng +300 ms (memory-builder `score-v2/NIGHT-REPORT-1209.txt`:49, :53); 1208h (đồng hồ nghe được, `night_report.py`) corpus4 +358 ms, quá ngưỡng, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5 khớp thời gian trên đồng hồ nghe được +237 ms, hoặc +385 ms với các cặp n≥5 (cùng file, :74-75).
+`score-v2/R6-1208j.md`:25-27). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): 1208h corpus4 +358 ms, quá ngưỡng +300 ms, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5 khớp thời gian +237 ms, hoặc +385 ms với các cặp n≥5 (cùng file, :74-75).
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
