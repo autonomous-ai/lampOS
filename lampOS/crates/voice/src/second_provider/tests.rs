@@ -7337,6 +7337,7 @@ async fn look_turn_said(
         privacy_generation: 1,
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
+        look_of: None,
         quoted: false,
     });
     let begun = tokio::time::Instant::now();
@@ -27422,4 +27423,161 @@ async fn a_line_carrying_a_parked_look_is_never_forced_to_look() {
             "carries {carries}"
         );
     }
+}
+
+/// `LAMP_LOOK_CARRIES_STILL` with `LAMP_LOOK_WAITS_LONGER` (the integration
+/// of #9756 and #9930; lamp-6baf, 9 Dec, 07:22:45 to 07:23:28: request 26
+/// carried request 24's look, its chat had not begun in 4.5 s, it said its
+/// thoughts are slow, and the look was never answered). The carrying line
+/// that times out puts its look back and tells the coordinator
+/// (`LookPutBack`), never that it carried it; the look goes on as its own
+/// look's turn, which takes its parked ask, and that picture round, not
+/// begun in 5 s, says "Still looking." once and is answered at about 6 s.
+#[tokio::test(start_paused = true)]
+async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
+    const LINE: &str = "Sorry, which one?";
+    const READ: &str = "It says \"Please knock.\"";
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what does this say?".to_owned()),
+                Ok(String::new()),
+                Ok(LINE.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"what does this say?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                // The carrying line's round: it never begins in time.
+                vec![text("Sorry?"), Ok(ChatEvent::Done)],
+                // The look's own turn: it begins at 6 s.
+                vec![text(READ), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        round_after: Mutex::new(
+            [
+                Duration::ZERO,
+                Duration::from_secs(60),
+                Duration::from_secs(6),
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .waiting_longer_for_looks(true)
+        .announcing(false);
+    engine.submit(start(9631));
+    engine.submit(audio(9631, 1));
+    engine.submit(end(9631));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9631, 1, None)));
+    engine.stop_through(9631);
+    // Room sound: a line that comes to no words parks the look.
+    engine.submit(start(9632));
+    engine.submit(audio(9632, 1));
+    engine.submit(end(9632));
+    let _ = look_and_words(&mut engine).await;
+    engine.retire_through(9632);
+    assert!(engine.shared.look_parked.lock().unwrap().is_some());
+    // The line told the look held carries its still; its chat never begins.
+    engine.submit(start(9633));
+    engine.submit(held(9633, 9631, 77));
+    engine.submit(audio(9633, 1));
+    engine.submit(end(9633));
+    let mut seen = Vec::new();
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(30), engine.next())
+            .await
+            .expect("the line ends");
+        let over = matches!(
+            event,
+            ProviderOutput::TurnComplete { request: 9633, .. }
+                | ProviderOutput::TurnFailed { request: 9633, .. }
+        );
+        seen.push(event);
+        if over {
+            break;
+        }
+    }
+    assert!(
+        seen.iter().any(|event| matches!(
+            event,
+            ProviderOutput::LookPutBack {
+                request: 9633,
+                session: 1,
+                look: 9631
+            }
+        )),
+        "{seen:?}"
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|event| matches!(event, ProviderOutput::LookCarried { .. })),
+        "{seen:?}"
+    );
+    assert!(
+        format!("{:?}", script.asked.lock().unwrap()[1]).contains("image"),
+        "the line carried the still"
+    );
+    assert!(engine.shared.look_parked.lock().unwrap().is_some(), "back");
+    engine.retire_through(9633);
+    // The coordinator sends the look on as its own turn.
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 9634,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: Some(9631),
+    });
+    let begun = tokio::time::Instant::now();
+    let mut said = Vec::new();
+    loop {
+        match tokio::time::timeout(Duration::from_secs(30), engine.next())
+            .await
+            .expect("the look's turn ends")
+        {
+            ProviderOutput::Transcript {
+                request: Some(9634),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { request: 9634, .. } => break,
+            ProviderOutput::TurnFailed { request: 9634, .. } => panic!("failed: {said:?}"),
+            _ => {}
+        }
+    }
+    let after = begun.elapsed();
+    assert_eq!(said, [STILL_LOOKING.to_owned(), format!(" {READ}")]);
+    assert!(
+        after >= Duration::from_secs(6) && after < Duration::from_millis(6_100),
+        "{after:?}"
+    );
+    assert!(engine.shared.look_parked.lock().unwrap().is_none());
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(
+        asked.len(),
+        3,
+        "the call, the carrying line, the look's turn"
+    );
+    let turn = format!("{:?}", asked[2].last());
+    assert!(
+        turn.contains("They asked: \\\"what does this say?\\\"") && turn.contains("image"),
+        "the look's turn took its parked ask and its picture: {turn}"
+    );
 }
