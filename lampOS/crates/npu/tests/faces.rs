@@ -368,6 +368,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
             print_model: Some(Origin::Store),
+            asd_models: None,
         }))
     );
     // Off again (a drop-in's `off`, or the line removed): nothing of faces
