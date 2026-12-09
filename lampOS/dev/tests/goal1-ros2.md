@@ -29,11 +29,16 @@ names its file.
 | Step | Command | Measured |
 |---|---|---|
 | 1 | `python3 ros2_coverage.py --groups --list-only --seconds 20` | per group: topics in ROS 2, topics that spoke, topics that can be published to (`/lamp/pub/...`), services in ROS 2 |
-| 2 | `python3 ros2_coverage.py --groups --call-all --seconds 10` | step 1, plus a publish round trip on a topic of its own (`demo/ros2_check`), and each of the 24 services called once with the example of its catalog entry |
+| 2 | `python3 ros2_coverage.py --groups --call-all --virtual-lamp --seconds 10` | step 1, plus a publish round trip on a topic of its own (`demo/ros2_check`), and each of the 24 services called once with the example of its catalog entry |
 
 Step 2 acts on the lamp (a sound, a move, an app deployed and removed): only
-on the virtual lamp or `lm sim`, never on the team's test lamp. On the test
-lamp only step 1 was run.
+on the virtual lamp or `lm sim`, never on the team's test lamp. The tool
+refuses `--call-all` with `--list-only`, and refuses it without
+`--virtual-lamp`, with which the person running it says the target is a
+virtual lamp or `lm sim` (a ROS 2 client cannot tell by itself). The app
+services are called in the order deploy, start, logs, stop, remove, so that
+start and stop find the app; the others follow in alphabetical order. On the
+test lamp only step 1 was run.
 
 ## Results
 
@@ -68,22 +73,20 @@ the run and off after, as found. Source:
 ### The virtual lamp, step 2
 
 The virtual lamp (the image `lampos-virtual`, built from this repository on
-8 Dec), 9 Dec 2026, 18:48 (UTC+7). Source:
+8 Dec), 9 Dec 2026, 21:06 (UTC+7). Source:
 [goal1-ros2-run-2026-12-09/virtual-lamp-call-all.out](goal1-ros2-run-2026-12-09/virtual-lamp-call-all.out).
 
 - **In ROS 2:** 142 of 142 topics, 24 of 24 services, 142 of 142 to publish to.
 - **Spoke:** 17 of 105 listened to, in 10 seconds (Body 5, Brain 1, Light 2,
   People and the room 2, Senses 2, System 1, Voice 4, Privacy 0): an idle
   virtual lamp.
-- **Publish round trip** on `demo/ros2_check`: heard in 0.02 s.
-- **Services:** 24 of 24 answered. 18 returned `ok`; 6 were refused with the
-  lamp's own words: `apps/start` and `apps/stop` (no app `hello` is
-  deployed, as `apps/deploy` and `apps/remove` ran in the same call order),
-  `memory/call` (memory isn't open to the kit yet), `tasks/call` and
-  `think/fast` (no such socket), `think/slow` (tasks refused or did not
-  answer). Time to answer: 0.02 to 0.14 s, except `voice/say` 1.38 s and
-  `body/mood` 9.83 s (it waits out the mood).
-- The refusals are the virtual lamp's missing parts, to be compared with the
+- **Publish round trip** on `demo/ros2_check`: heard in 0.01 s.
+- **Services:** 24 of 24 answered. 20 returned `ok`; 4 were refused with the
+  lamp's own words: `memory/call` (memory isn't open to the kit yet),
+  `tasks/call` and `think/fast` (no such socket), `think/slow` (tasks refused
+  or did not answer). Time to answer: 0.02 to 0.13 s, except `voice/say` 1.46 s
+  and `body/mood` 9.81 s (it waits out the mood).
+- The 4 refusals are the virtual lamp's missing parts, to be compared with the
   test lamp's when someone may call services there.
 
 ## Needs

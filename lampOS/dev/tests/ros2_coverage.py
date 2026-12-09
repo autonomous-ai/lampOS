@@ -24,6 +24,8 @@ from coverage import MEDIA, personal
 
 CATALOG = Path(__file__).resolve().parents[1] / "python" / "src" / "lamp" / "catalog.json"
 OWN = "demo/ros2_check"
+# The app services first and in this order (remove last of them); every other service follows, sorted.
+APP_ORDER = ("apps/deploy", "apps/start", "apps/logs", "apps/stop", "apps/remove")
 
 
 def spin_for(node, seconds: float, done=lambda: False) -> None:
@@ -121,7 +123,10 @@ def call_all(node, namespace: str) -> list[tuple[str, str]]:
         return [("lamp_ros_msgs", "isn't built")]
     services = json.loads(CATALOG.read_text(encoding="utf-8"))["services"]
     rows = []
-    for name, service in sorted(services.items()):
+    # An app is deployed, started, read, stopped and only then removed: sorted order would remove it before start and stop.
+    order = [name for name in APP_ORDER if name in services] + sorted(set(services) - set(APP_ORDER))
+    for name in order:
+        service = services[name]
         client = node.create_client(Json, f"/{namespace}/{name}")
         if not client.wait_for_service(5.0):
             rows.append((name, "no service"))
@@ -156,8 +161,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--list-only", action="store_true", help="no publish and no call")
     parser.add_argument("--groups", action="store_true", help="the table by group, as coverage.py says it")
     parser.add_argument("--call-all", action="store_true",
-                        help="call every service once with its example (acts on the lamp: lm sim or a virtual lamp only)")
+                        help="call every service once with its example (it acts on the lamp, apps/remove among them): "
+                             "needs --virtual-lamp, and cannot be combined with --list-only")
+    parser.add_argument("--virtual-lamp", action="store_true",
+                        help="you say the lamp is a virtual lamp or lm sim, nothing a person is using: the only target --call-all accepts")
     arguments = parser.parse_args(argv)
+    if arguments.call_all and arguments.list_only:
+        parser.error("--call-all calls services: it cannot be combined with --list-only")
+    if arguments.call_all and not arguments.virtual_lamp:
+        parser.error("--call-all acts on the lamp (apps/remove among its calls): only on a virtual lamp or lm sim, which you say with --virtual-lamp")
     rclpy.init()
     node = rclpy.create_node("lamp_coverage")
     try:
