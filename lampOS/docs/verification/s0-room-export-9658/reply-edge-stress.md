@@ -95,3 +95,22 @@ agreement, confidence and timing errors. It needs no retained recordings.
 Bộ nhận dạng thứ hai giữ đúng 10/10 mẫu gốc và giảm số mốc sớm từ 87 còn 5
 trên 100 biến thể có âm chen vào. Cả năm mốc còn sai đều sớm 55 ms.
 Phương pháp này chưa đủ để xác nhận thời điểm nói từ đầu trên đèn.
+
+## Can a truncated recording confirm the word was audible by a cutoff?
+
+A fresh, unconstrained Vosk decoder received only the microphone samples from 300 ms before the answer packet through one of seven cutoffs (100, 250, 400, 550, 700, 850 and 1,000 ms after the packet). At each cutoff the test checked the first two recognized words, or the single word for a one-word answer, against the attributed reply. Each had to have confidence of at least 0.85. The reported time is the first passing cutoff. Later samples never reach that decoder. Each condition reused the same ten tracks and five answer texts.
+
+| Synthetic condition | Cutoff found | Cutoff relative to the fixture’s word mark |
+|---|---:|---:|
+| Original | 8/10 | 481–934 ms after |
+| Tone / broadband noise 55 ms before word | 8/10 each | 481–934 ms after |
+| Harmonic buzz 55 ms before word | 2/10 | 934 ms after |
+| Answer delayed 400 ms | 6/10 | 384–533 ms after the delayed mark |
+| Muted / noise without answer / wrong expected words | 0/10 each | Unresolved |
+| An unrelated source supplies the same phrase before the delayed lamp answer | 8/10 | 266–719 ms before the delayed lamp mark |
+
+The last row tests source ambiguity by assigning the original samples to an unrelated source and repeating the answer for the lamp 1.2 s later. It is a constructed counterexample. It makes no estimate of overlapping speech in the retained room. Even on the intact fixture, confirmation costs nearly half a second or more. This method alone cannot establish the lamp’s first-word time or recover a Friday goal row.
+
+Run `python3.12 verify_prefix_cutoff.py ORIGINAL_SCORER_DIR VOSK_MODEL_DIR` with the same model and parent interpreter dependencies as above. The CLI emits only play, condition, cutoff and signed margin. The complete 90 cases reproduced all 80 shared rows from the preliminary run.
+
+Trên 8/10 bản gốc, chỉ xác nhận được từ sau mốc bắt đầu 481–934 ms. Khi một nguồn khác phát đúng câu trước đèn, 8/10 lượt được nhận quá sớm. Chưa thể dùng phép thử này để tính độ trễ từ đầu tiên của đèn.
