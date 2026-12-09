@@ -4172,7 +4172,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     - **Tests:** `observe_dry::tests`: the cut, a whole run on a seeded copy
       with a scripted model, kept and nothing, and the given store byte for
       byte unchanged.
-  - **A past day on the lamp's own memory (probe):** `lamp-voice
+  - **A past day on a scratch copy of a memory (probe):** `lamp-voice
     probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH
     --person ID --day YYYY-MM-DD` runs the voice's own pass over a known
     person's stored day, against the lamp-memory on that socket, so a
@@ -4677,7 +4677,12 @@ night away).
   night instead against the lamp-memory on that socket, for that person's
   past day (the night's clock at the next day's 03:30 local) and then that
   week's chapter (the Monday after it, 03:30), and prints counts and job
-  ids only (second-voice.md, "One nightly pass through the relay").
+  ids only (second-voice.md, "One nightly pass through the relay"). Its
+  `nightly_apply` and `weekly_apply` write into the memory on `--socket`,
+  so that is a scratch lamp-memory on a staged copy of a store, never the
+  lamp's live memory: it applies past nights, so on the live memory what
+  it keeps would land in a real person's memory beside what the lamp's own
+  nights kept.
 - **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
   batches; the call, byte and token caps and a new night; speech and the
   slide during a call; a timeout and an unread reply; one more try after a

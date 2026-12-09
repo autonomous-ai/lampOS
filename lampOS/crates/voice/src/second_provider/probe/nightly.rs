@@ -21,7 +21,12 @@
 //! With options after `--nightly` ([`Past`]: `--socket`, `--person`,
 //! `--day`, `--chapters --week`), it runs the same night instead for a
 //! past day and week of a real person, against a lamp-memory already
-//! running ([`run_past`]), and prints counts and job ids only.
+//! running ([`run_past`]), and prints counts and job ids only. Its
+//! `nightly_apply` and `weekly_apply` write into the memory at `--socket`,
+//! so that must be a scratch lamp-memory on a staged copy of a store, never
+//! the lamp's live memory: it applies past nights, so on the live memory
+//! what it keeps would land in a real person's memory beside what the
+//! lamp's own nights kept.
 use crate::nightly::{self, KINDS, Lamp, Memory, Model, Night, Relay, Step, Switches};
 use lamp_local_time::LocalTime;
 use serde_json::{Value, json};
@@ -323,7 +328,8 @@ pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
 
 /// `--nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters
 /// --week MONDAY]`: the real night for a past day of a person, and the
-/// chapter of a past week, against the lamp-memory on `socket`.
+/// chapter of a past week, against the lamp-memory on `socket`, which it
+/// writes into: a scratch copy, never the lamp's live memory.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Past {
     /// The running lamp-memory's socket, absolute.
@@ -506,7 +512,8 @@ pub fn past_night<M: Memory, K: Model>(
 }
 
 /// [`past_night`] through the relay against the lamp-memory on
-/// `past.socket`, in the lamp's own zone, as the voice runs it.
+/// `past.socket` (a scratch copy it writes into, never the lamp's live
+/// memory), in the lamp's own zone, as the voice runs it.
 pub fn run_past(second_config: &Path, past: &Past) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
         .with_environment(|name| std::env::var_os(name))?;
