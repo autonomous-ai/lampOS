@@ -3562,6 +3562,9 @@ fn second_route_worker_environment(
         // And such a line begun over the lamp's answer too (#9697; not in
         // the product unit).
         crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
+        // Such a line begun after its words told where it came (#9697; not
+        // in the product unit).
+        crate::second_provider::GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT,
         // The words beside the hearing at a line's start, counted (#9697).
         crate::second_provider::name_rule::ENVIRONMENT,
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
@@ -4161,6 +4164,7 @@ mod tests {
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
+            crate::second_provider::GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::second_provider::name_rule::MORE_ENVIRONMENT,
@@ -5679,6 +5683,7 @@ mod tests {
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT
+                    || name == crate::second_provider::GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_rule::MORE_ENVIRONMENT
@@ -6008,6 +6013,7 @@ mod tests {
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
+                    "LAMP_GOING_ON_FOLLOW_UP_NOTE=on",
                     "LAMP_GOING_ON_MAY_DECLINE=on",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",

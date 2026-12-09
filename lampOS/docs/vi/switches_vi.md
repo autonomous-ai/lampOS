@@ -204,6 +204,31 @@ Người dùng nhận thấy: người nói chuyện đè lên câu trả lời 
 dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
 đáp.
 
+## Câu tiếp lời sau câu trả lời được báo là câu hỏi tiếp (#9697, `LAMP_GOING_ON_FOLLOW_UP_NOTE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối
+(`SIMPLE_GOING_ON`), bắt đầu sau lời của đèn, được báo
+`GOING_ON_FOLLOW_UP_NOTE` thay cho `CONVERSATION_ALONE`: câu này đến trong vài
+giây sau lời cuối của đèn, đúng chỗ một câu hỏi tiếp thường đến, nên hãy trả
+lời, trừ khi nó rõ ràng nói với người khác hoặc rõ ràng là một nhận xét với
+cả phòng về chuyện khác. Ghi chú không nêu tên ai và không đọc cảm biến nào.
+Câu vẫn có thể bị từ chối: bộ máy coi ghi chú này như `CONVERSATION_ALONE` ở
+mọi cổng xem một câu có thể là chuyện của người khác
+(`worker::may_be_peoples_talk`): giữ lời vòng đầu, "not for me" bằng lời, các
+đường tắt của ứng dụng và cục bộ, công cụ ứng dụng, và việc cắt bớt gần cuối
+ngày. Câu bắt đầu lúc đèn đang trả lời, câu nhờ đèn làm việc của nó, và mọi
+câu khác như khi chỉ bật `LAMP_GOING_ON_MAY_DECLINE`. Tắt thì như hiện nay.
+
+Lý do: được báo ghi chú hội thoại, vốn mở đầu bằng việc người gần đó có thể
+đang nói chuyện với nhau, mô hình có thể từ chối chính câu hỏi tiếp của một
+người, và đèn im lặng (một trong hai lần trượt dự đoán cho bộ câu hỏi tiếp,
+#9697, 9/12).
+
+Người dùng nhận thấy: câu hỏi tiếp nói ngay sau câu trả lời của đèn được trả
+lời thường xuyên hơn; lời rõ ràng nói với người khác vẫn được im lặng bỏ qua.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi

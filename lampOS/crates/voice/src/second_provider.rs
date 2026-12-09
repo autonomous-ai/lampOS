@@ -1237,6 +1237,37 @@ pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<
     may_decline && value == Some("on")
 }
 
+/// `on` exactly, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697, the follow-up goal's
+/// predicted model decline): the line that switch lets the model decline,
+/// begun after the lamp's words, is told `worker::GOING_ON_FOLLOW_UP_NOTE`
+/// in the place of the conversation's note
+/// (`worker::Heeding::conversation_note_for`). That note says the line came
+/// where a follow-up comes, and to answer it unless it is plainly not for the
+/// lamp; it may still be declined, and every gate treats it as the
+/// conversation's note (`worker::may_be_peoples_talk`). It names nobody and
+/// reads no sensor. A line begun over the lamp's answer, one asking for the
+/// lamp's own work and every other line are as with that switch alone. Not
+/// in the product unit.
+pub const GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT: &str = "LAMP_GOING_ON_FOLLOW_UP_NOTE";
+
+/// Whether [`GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT`] is on in this process,
+/// with [`going_on_may_decline_on`]: without it, it is nothing.
+pub fn going_on_follow_up_note_on() -> bool {
+    going_on_follow_up_note_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_follow_up_note_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s state
+/// and the switch's value: `on` exactly, and only with it.
+pub(crate) fn going_on_follow_up_note_with(may_decline: bool, value: Option<&str>) -> bool {
+    may_decline && value == Some("on")
+}
+
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")

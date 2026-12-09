@@ -6602,6 +6602,43 @@ after a take-over, but now for every turn:
         `a_chain_of_going_on_lines_each_may_be_declined_with_the_cut_in_switch`,
         `the_cut_in_switch_keeps_own_work_and_calls_said_to_the_lamp`,
         `the_cut_in_switch_is_nothing_without_the_going_on_switch`).
+    - **The going-on line told where it came, with
+      `LAMP_GOING_ON_FOLLOW_UP_NOTE=on`** (off unless set; only with
+      `LAMP_GOING_ON_MAY_DECLINE`; not in the product unit; #9697, the
+      follow-up goal's predicted model decline): the line that switch lets
+      the model decline, begun after the lamp's words, is told
+      `GOING_ON_FOLLOW_UP_NOTE` in the place of `CONVERSATION_ALONE`: it came
+      within seconds of the lamp's last words, where a follow-up comes, so
+      take it as one and answer it, and call `not_for_me` only on a line
+      plainly said to someone else or plainly a remark to the room about
+      something else. It names nobody and reads no sensor: under
+      `SIMPLE_CALL` no sensor decides a line, and the caller's
+      `FOLLOW_UP_NOTE` (`LAMP_BUSY_FOLLOW_UP_RENEWS`), which says it is the
+      person the lamp was talking with, is never given there (its rule needs
+      `alone`, which `SIMPLE_CALL` clears). The engine reads the note as
+      `CONVERSATION_ALONE` at every gate that treats a line as maybe people's
+      talk (`worker::may_be_peoples_talk`), so a decline of it still says
+      nothing and renews nothing. A line begun over the lamp's answer
+      (`CUT_IN_GOING_ON_NOTE` with that switch), one asking for the lamp's
+      own work, and every other line are as with `LAMP_GOING_ON_MAY_DECLINE`
+      alone.
+      - Why: told the conversation's note, which leads with people near
+        talking to each other, the model may decline a person's own
+        follow-up 3-15 s after the lamp's answer, and nothing is said: one of
+        the two misses predicted for the follow-up goal's night set (#9697).
+      - The journal says, at the start, `a line let out only as begun within
+        20 s of the lamp's words, after them, is told it came where a
+        follow-up comes and to answer it unless it is plainly not for the
+        lamp; it may still be declined (LAMP_GOING_ON_FOLLOW_UP_NOTE)`.
+      - Tests: the worker's `going_on_may_decline`
+        (`a_going_on_follow_up_is_told_where_it_came_and_may_still_be_declined`,
+        `the_follow_up_note_keeps_own_work_cut_ins_and_calls_as_they_were`,
+        `the_follow_up_note_asks_for_an_answer_and_names_nobody`,
+        `the_follow_up_note_is_nothing_without_the_going_on_switch`) and the
+        engine's (`a_going_on_follow_up_declined_says_nothing`,
+        `a_going_on_follow_up_declined_in_words_says_nothing`,
+        `a_going_on_follow_up_answered_is_said_and_told_answered_once`,
+        `the_going_on_follow_up_note_is_peoples_talk_at_every_gate`).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A

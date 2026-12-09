@@ -496,3 +496,78 @@ fn the_cut_in_note_is_peoples_talk_at_every_gate() {
         true
     ));
 }
+
+/// `LAMP_GOING_ON_FOLLOW_UP_NOTE` (#9697): a going-on line told
+/// `worker::GOING_ON_FOLLOW_UP_NOTE` is held and declined as a line told
+/// `CONVERSATION_ALONE` is: the note asks for an answer, but a decline of it
+/// still says nothing.
+#[tokio::test(start_paused = true)]
+async fn a_going_on_follow_up_declined_says_nothing() {
+    let (labels, told, declined, asked) = answered(
+        Some(false),
+        worker::GOING_ON_FOLLOW_UP_NOTE,
+        vec![round("Oh, sure — I'll stay out of it.", true)],
+    )
+    .await;
+    assert_eq!(spoken(&labels), "", "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::HeldBack)],
+        "{labels:?}"
+    );
+    assert_eq!(declined, vec![1], "{labels:?}");
+    assert_eq!(asked.len(), 1);
+}
+
+/// The same line declined in words, with `LAMP_NOT_FOR_ME_WORDS` (on in the
+/// product): "Not for me." is the decline, never said.
+#[tokio::test(start_paused = true)]
+async fn a_going_on_follow_up_declined_in_words_says_nothing() {
+    let (labels, told, declined, _) = answered_with(
+        Some(false),
+        worker::GOING_ON_FOLLOW_UP_NOTE,
+        true,
+        vec![round("Not for me.", false)],
+    )
+    .await;
+    assert_eq!(spoken(&labels), "", "{labels:?}");
+    assert_eq!(declined, vec![1], "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::HeldBack)],
+        "{labels:?}"
+    );
+}
+
+/// A going-on follow-up the model answers: its words are said, and its one
+/// verdict is answered.
+#[tokio::test(start_paused = true)]
+async fn a_going_on_follow_up_answered_is_said_and_told_answered_once() {
+    let (labels, told, declined, _) = answered_with(
+        Some(false),
+        worker::GOING_ON_FOLLOW_UP_NOTE,
+        true,
+        vec![round("Tomorrow looks dry, about 24 degrees.", false)],
+    )
+    .await;
+    assert!(spoken(&labels).contains("about 24 degrees."), "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::Answered)],
+        "{labels:?}"
+    );
+    assert!(declined.is_empty(), "{labels:?}");
+}
+
+/// The gates that read a line's note as maybe people's talk read the
+/// going-on follow-up note so too: round one held, "not for me" in words, no
+/// app or local fast path, no app tools, the day's shed.
+#[test]
+fn the_going_on_follow_up_note_is_peoples_talk_at_every_gate() {
+    assert!(worker::may_be_peoples_talk(worker::GOING_ON_FOLLOW_UP_NOTE));
+    assert!(day_alone_held(
+        crate::day_shed::Level::Near,
+        Some(worker::GOING_ON_FOLLOW_UP_NOTE),
+        true
+    ));
+}

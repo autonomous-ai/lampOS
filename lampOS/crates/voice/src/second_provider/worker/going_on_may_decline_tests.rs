@@ -471,3 +471,163 @@ fn the_cut_in_switch_is_nothing_without_the_going_on_switch() {
     );
     assert_eq!(told(&heeding, 9), (None, SIMPLE_NOTE, false, false));
 }
+
+/// A heeding with `LAMP_GOING_ON_MAY_DECLINE` on and
+/// `LAMP_GOING_ON_FOLLOW_UP_NOTE` as `note` says; the lamp's last words ended
+/// `ended_ago_s` ago.
+fn told_where(note: bool, ended_ago_s: Option<u64>) -> Heeding {
+    let mut heeding = heeding(true, ended_ago_s);
+    if note {
+        heeding.telling_going_on_follow_ups();
+    }
+    heeding
+}
+
+/// The follow-up goal's predicted model decline (#9697): a person's own
+/// follow-up 5 s after the lamp's answer, let out as going on, was told the
+/// conversation's note, which leads with people near talking to each other,
+/// and the model's `not_for_me` left it unanswered. With the switch it is
+/// told `GOING_ON_FOLLOW_UP_NOTE` in its place, still declinable, its round
+/// one held; declined, it renews nothing. Without it, as with #9922.
+#[test]
+fn a_going_on_follow_up_is_told_where_it_came_and_may_still_be_declined() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for note in [false, true] {
+        let mut heeding = told_where(note, Some(5));
+        let ended = heeding.said_until_us;
+        let now = monotonic_us();
+        assert_eq!(
+            judged(
+                &mut heeding,
+                9,
+                now,
+                "And what about tomorrow?",
+                signs(vec![])
+            ),
+            None
+        );
+        let want = if note {
+            GOING_ON_FOLLOW_UP_NOTE
+        } else {
+            CONVERSATION_ALONE
+        };
+        assert_eq!(
+            told(&heeding, 9),
+            (Some(want), SIMPLE_NOTE, false, true),
+            "switch {note}"
+        );
+        heeding.lamp_did(crate::second_provider::Did::Declined(9));
+        assert_eq!(
+            heeding.said_until_us, ended,
+            "nothing renewed, switch {note}"
+        );
+    }
+}
+
+/// What the switch leaves as it was: a going-on line asking for the lamp's
+/// own work is said to it; one begun over the lamp's answer is said to it,
+/// or with `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` told `CUT_IN_GOING_ON_NOTE`;
+/// a call is never declined.
+#[test]
+fn the_follow_up_note_keeps_own_work_cut_ins_and_calls_as_they_were() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = told_where(true, Some(5));
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            9,
+            now,
+            "Remember that my favourite colour is green.",
+            signs(vec![])
+        ),
+        None
+    );
+    assert_eq!(told(&heeding, 9), (None, SIMPLE_NOTE, true, true));
+    for cut_in in [false, true] {
+        let mut heeding = speaking(cut_in, 4);
+        heeding.telling_going_on_follow_ups();
+        begins_over(&mut heeding, 10);
+        let now = monotonic_us();
+        assert_eq!(
+            judged(
+                &mut heeding,
+                10,
+                now,
+                "And what about tomorrow?",
+                signs(vec![])
+            ),
+            None
+        );
+        let want = if cut_in {
+            (Some(CUT_IN_GOING_ON_NOTE), SIMPLE_NOTE, false, true)
+        } else {
+            (None, SIMPLE_NOTE, true, true)
+        };
+        assert_eq!(
+            told(&heeding, 10),
+            want,
+            "begun over, cut-in switch {cut_in}"
+        );
+    }
+    let mut heeding = told_where(true, None);
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            11,
+            now,
+            "Hey Lamp, what time is it?",
+            signs(vec![(now + 100_000, 0.99)])
+        ),
+        None
+    );
+    assert_eq!(
+        told(&heeding, 11),
+        (None, SIMPLE_NOTE, true, false),
+        "a call: never declined"
+    );
+}
+
+/// The note asks for an answer and leaves the decline for a line plainly not
+/// for the lamp; it names nobody (no sensor says who spoke) and does not
+/// lead with people near talking to each other.
+#[test]
+fn the_follow_up_note_asks_for_an_answer_and_names_nobody() {
+    for words in [
+        "follow-up",
+        "answer it",
+        "not_for_me",
+        "plainly said to someone else",
+    ] {
+        assert!(GOING_ON_FOLLOW_UP_NOTE.contains(words), "{words}");
+    }
+    assert!(!GOING_ON_FOLLOW_UP_NOTE.contains("the person you were just talking with"));
+    assert!(!GOING_ON_FOLLOW_UP_NOTE.contains("talking to each other"));
+    assert!(may_be_peoples_talk(GOING_ON_FOLLOW_UP_NOTE));
+}
+
+/// The switch is nothing without `LAMP_GOING_ON_MAY_DECLINE`: `on` exactly,
+/// and only with it; a heeding told it alone tells the line nothing.
+#[test]
+fn the_follow_up_note_is_nothing_without_the_going_on_switch() {
+    use crate::second_provider::going_on_follow_up_note_with as with;
+    assert!(with(true, Some("on")));
+    assert!(!with(false, Some("on")));
+    assert!(!with(true, Some("yes")) && !with(true, None));
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = heeding(false, Some(5));
+    heeding.telling_going_on_follow_ups();
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            9,
+            now,
+            "And what about tomorrow?",
+            signs(vec![])
+        ),
+        None
+    );
+    assert_eq!(told(&heeding, 9), (None, SIMPLE_NOTE, false, false));
+}

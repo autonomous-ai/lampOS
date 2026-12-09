@@ -5561,6 +5561,15 @@ pub fn serve(
             "lamp-voice second: a line let out only as begun within 20 s of the lamp's words may be declined even when it began over the lamp's answer; one asking for the lamp's own work is still said to it (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
         );
     }
+    // `LAMP_GOING_ON_FOLLOW_UP_NOTE=on` (#9697), only with the switch above:
+    // such a line begun after the lamp's words is told it came where a
+    // follow-up comes.
+    let going_on_follow_up_note = crate::second_provider::going_on_follow_up_note_on();
+    if going_on_follow_up_note {
+        eprintln!(
+            "lamp-voice second: a line let out only as begun within 20 s of the lamp's words, after them, is told it came where a follow-up comes and to answer it unless it is plainly not for the lamp; it may still be declined (LAMP_GOING_ON_FOLLOW_UP_NOTE)"
+        );
+    }
     engine = engine.declining_silently(declines_silent || going_on_may_decline);
     if let Some(voiced) = speech_tags {
         eprintln!(
@@ -9371,6 +9380,9 @@ pub(crate) struct Heeding {
     /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`
     /// ([`Self::letting_going_on_cut_ins_decline`]).
     cut_in_may_decline: bool,
+    /// `LAMP_GOING_ON_FOLLOW_UP_NOTE=on`
+    /// ([`Self::telling_going_on_follow_ups`]).
+    going_on_follow_up_note: bool,
     /// With it, the request last let out only as begun within 20 s of the
     /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
     /// ([`Self::conversation_note_for`]), and it may be declined.
@@ -10227,6 +10239,13 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     ) {
         heeding.letting_going_on_cut_ins_decline();
     }
+    // `LAMP_GOING_ON_FOLLOW_UP_NOTE` (#9697), only with the switch above.
+    if second::going_on_follow_up_note_with(
+        going_on_may_decline,
+        switch(second::GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT).as_deref(),
+    ) {
+        heeding.telling_going_on_follow_ups();
+    }
 }
 
 /// How a line is heeded, as the coordinator's flags to the worker
@@ -10936,6 +10955,18 @@ pub(crate) const CONVERSATION_ALONE: &str = "(For you to know, not to answer: no
 /// the other note, the owner's follow-ups on lamp-74ff got `not_for_me`.
 pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody said your name this time, but this is the person you were just talking with, speaking again. Take it as a follow-up to your conversation and answer it. Only if it is plainly said to someone else, call not_for_me and say nothing.)";
 
+/// With `LAMP_GOING_ON_FOLLOW_UP_NOTE=on` (#9697, the follow-up goal's
+/// predicted model decline), told in the place of [`CONVERSATION_ALONE`]
+/// beside the line the one simple rule let out only as begun within 20 s of
+/// the lamp's words, after them ([`Heeding::conversation_note_for`]). Told
+/// the other note, which leads with people near talking to each other, the
+/// model may decline a person's own follow-up, and nothing is said. This one
+/// leads with where the line came and asks for an answer; it names nobody,
+/// reads no sensor, and still lets the model decline a line plainly said to
+/// someone else or a remark to the room. Every gate treats it as the other
+/// ([`may_be_peoples_talk`]).
+pub(crate) const GOING_ON_FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody said your name, but this came within seconds of your last words, where a follow-up to your conversation comes. Take it as a follow-up and answer it. Only if it is plainly said to someone else, or plainly a remark to the room about something else, call not_for_me and say nothing.)";
+
 /// With `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697, the voice lane's 20 s
 /// window chain), told in the place of [`CONVERSATION_ALONE`] beside a line
 /// the one simple rule let out only as begun within 20 s of the lamp's words
@@ -10949,13 +10980,14 @@ pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody
 pub(crate) const CUT_IN_GOING_ON_NOTE: &str = "(For you to know, not to answer: nobody said your name. This began while you were still speaking, so you stopped, and people near you may be talking to each other. If it is plainly said to someone else, or a remark to the room, call not_for_me and say nothing; what you were told about being cut in on holds only for a line said to you. A line asking you to stop, wait or say something again, or a reply to or a question about what you were just saying, is for you.)";
 
 /// Whether `note` tells the model a line may be people's talk, not said to
-/// the lamp: [`CONVERSATION_ALONE`], or [`CUT_IN_GOING_ON_NOTE`] for such a
-/// line begun over its answer. Every gate that treats a line told
+/// the lamp: [`CONVERSATION_ALONE`], [`CUT_IN_GOING_ON_NOTE`] for such a
+/// line begun over its answer, or [`GOING_ON_FOLLOW_UP_NOTE`], which may
+/// still be declined. Every gate that treats a line told
 /// [`CONVERSATION_ALONE`] as maybe not the lamp's (its decline held silent or
-/// in words, the app and local fast paths, the day's shed) treats both alike
+/// in words, the app and local fast paths, the day's shed) treats them alike
 /// (Reviewer 1's HOLD on #9957).
 pub(crate) fn may_be_peoples_talk(note: &str) -> bool {
-    note == CONVERSATION_ALONE || note == CUT_IN_GOING_ON_NOTE
+    note == CONVERSATION_ALONE || note == CUT_IN_GOING_ON_NOTE || note == GOING_ON_FOLLOW_UP_NOTE
 }
 
 /// Told beside the first line said after the lamp's own news
@@ -11300,6 +11332,7 @@ impl Heeding {
             unasked: None,
             going_on_may_decline: false,
             cut_in_may_decline: false,
+            going_on_follow_up_note: false,
             declinable: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
@@ -11445,6 +11478,16 @@ impl Heeding {
     /// for the lamp's own work is still said to it.
     pub(crate) fn letting_going_on_cut_ins_decline(&mut self) {
         self.cut_in_may_decline = true;
+    }
+
+    /// `LAMP_GOING_ON_FOLLOW_UP_NOTE=on` (#9697), only with
+    /// [`Self::letting_going_on_decline`]: the line it may decline, begun
+    /// after the lamp's words, is told [`GOING_ON_FOLLOW_UP_NOTE`] in the
+    /// place of [`CONVERSATION_ALONE`] ([`Self::conversation_note_for`]). It
+    /// may still be declined; a line begun over the lamp's answer is as
+    /// without it.
+    pub(crate) fn telling_going_on_follow_ups(&mut self) {
+        self.going_on_follow_up_note = true;
     }
 
     /// With [`Self::letting_going_on_decline`], whether `request` was said
@@ -16149,6 +16192,9 @@ impl Heeding {
     /// with `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` too
     /// ([`Self::letting_going_on_cut_ins_decline`]), not the one for a line
     /// begun over the lamp's answer: that line is told [`CUT_IN_GOING_ON_NOTE`].
+    /// With `LAMP_GOING_ON_FOLLOW_UP_NOTE` ([`Self::telling_going_on_follow_ups`]),
+    /// the declinable line begun after the lamp's words is told
+    /// [`GOING_ON_FOLLOW_UP_NOTE`] in the place of [`CONVERSATION_ALONE`].
     pub(crate) fn conversation_note_for(&self, request: u64) -> Option<&'static str> {
         // `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`: the declinable line begun over
         // the lamp's answer loses the cut-in exemption, and is told so.
@@ -16163,6 +16209,14 @@ impl Heeding {
             CUT_IN_GOING_ON_NOTE
         } else if self.follow_up_line == Some(request) {
             FOLLOW_UP_NOTE
+        } else if self.going_on_may_decline
+            && self.going_on_follow_up_note
+            && self.declinable == Some(request)
+            && self.began_over != Some(request)
+        {
+            // `LAMP_GOING_ON_FOLLOW_UP_NOTE`: the declinable line begun after
+            // the lamp's words is told where it came.
+            GOING_ON_FOLLOW_UP_NOTE
         } else {
             CONVERSATION_ALONE
         })
@@ -32834,6 +32888,35 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// `LAMP_GOING_ON_FOLLOW_UP_NOTE` turns on its note at the worker's start
+    /// (`heeding_by_switches`) only with `LAMP_SIMPLE_CALL` and
+    /// `LAMP_GOING_ON_MAY_DECLINE`; alone, or with either missing, it is
+    /// nothing (#9697).
+    #[test]
+    fn the_follow_up_note_switch_is_set_only_with_the_going_on_switch() {
+        for simple in [false, true] {
+            for may_decline in [false, true] {
+                for note in [false, true] {
+                    let mut rule = super::Heeding::new(true, false, None, None);
+                    let on = |yes: bool| yes.then(|| "on".to_owned());
+                    super::heeding_by_switches(&mut rule, &|name| match name {
+                        crate::second_provider::SIMPLE_CALL_ENVIRONMENT => on(simple),
+                        crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT => {
+                            on(may_decline)
+                        }
+                        crate::second_provider::GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT => on(note),
+                        _ => None,
+                    });
+                    assert_eq!(
+                        rule.going_on_follow_up_note,
+                        simple && may_decline && note,
+                        "LAMP_SIMPLE_CALL {simple}, LAMP_GOING_ON_MAY_DECLINE {may_decline}, LAMP_GOING_ON_FOLLOW_UP_NOTE {note}"
+                    );
+                }
+            }
+        }
     }
 
     /// Each switch the worker reads turns on its own part of the rule, and
