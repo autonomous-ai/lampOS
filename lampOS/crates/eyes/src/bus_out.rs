@@ -777,6 +777,28 @@ impl BusOut {
         }
     }
 
+    /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
+    /// (`speaking::Mouths::set_asd`).
+    pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_asd(verdicts);
+        }
+    }
+
+    /// The last look's faces near enough to be someone at the lamp
+    /// ([`crate::who::NEAR_ENOUGH`] tall), each with its passing id and its
+    /// box as shares of the frame (xmin, ymin, xmax, ymax): the faces
+    /// Light-ASD crops (`crate::asd`).
+    pub fn near_faces(&self) -> Vec<(u32, [f32; 4])> {
+        self.ids
+            .last
+            .iter()
+            .filter_map(|id| self.ids.seen.iter().find(|(seen, _, _)| seen == id))
+            .filter(|(_, edges, _)| edges[3] - edges[1] >= crate::who::NEAR_ENOUGH)
+            .map(|(id, edges, _)| (*id, *edges))
+            .collect()
+    }
+
     /// Whether the voice hears a line at this look
     /// (`speaking::Mouths::set_line_heard`, `LAMP_EYES_SPEAKING_HEARD`).
     pub fn set_line_heard(&mut self, heard: bool) {
