@@ -891,6 +891,14 @@ fn the_install_writes_the_namespace_and_the_work_folder() {
         let home = fs::metadata(lamp.at(engine.home)).unwrap();
         assert!(home.is_dir());
         assert_eq!(home.permissions().mode() & 0o777, 0o700);
+        // The work root (#9671 P3-1), lampos's, 0700, beside the home.
+        let work = fs::metadata(lamp.at(engine.work)).unwrap();
+        assert!(work.is_dir());
+        assert_eq!(work.permissions().mode() & 0o777, 0o700);
+        assert_eq!(engine.work, format!("{}/work", engine.place));
+        // Without it the agent is not present: the next round asks again.
+        fs::remove_dir(lamp.at(engine.work)).unwrap();
+        assert!(!present(lamp.root(), engine, shown));
     }
 }
 
@@ -1006,4 +1014,144 @@ fn the_skill_start_folder_is_kept_on_a_tap_only_lamp() {
         lamp.at(START_DIR).is_dir(),
         "the folder left until the next boot"
     );
+}
+
+/// RL's P3-1 on #9671: nothing a turn, a make or a skill's run writes is
+/// loaded by a later turn. The agent's folder and lamp-tasks' work folder
+/// are made read-only after the one folder the agent starts in is bound
+/// read-write; its home is a fresh tmpfs each run, its config written from
+/// the script's own text and bound read-only before the agent runs, its
+/// seeds written for it to change in that run alone.
+#[test]
+fn the_agents_config_is_pinned_read_only_and_its_home_fresh() {
+    for engine in ENGINES {
+        for shown in every_shown() {
+            let text = ns_text(engine, shown);
+            let at = |needle: &str| {
+                text.find(needle)
+                    .unwrap_or_else(|| panic!("{} {shown:?}: no {needle}", engine.name))
+            };
+            assert_eq!(text.matches(PIN_LINES).count(), 1);
+            let bound = at("mount --bind \"$E\" \"$E\"");
+            assert!(
+                bound < at("ro \"$H\"\n") && bound < at("if [ -n \"$W\" ]; then ro \"$W\"; fi")
+            );
+            // The agent's folder and the work folder shown before they are pinned.
+            assert!(at("mount --move \"$S/h\" \"$H\"") < bound);
+            let fresh = format!(
+                "mount -t tmpfs -o size=256m,mode=0700,nosuid,nodev none {} ",
+                engine.home
+            );
+            assert!(at(&fresh) > at("ro \"$H\"\n"));
+            for (path, file) in engine.config {
+                let written = format!(
+                    "cat > {path} <<'{TEXT_END}' || fail \"no {path}\"\n{file}{TEXT_END}\n"
+                );
+                let pinned = format!(
+                    "mount --bind {path} {path} && ro {path} || fail \"{path} not read-only\"\n"
+                );
+                assert!(at(&fresh) < at(&written) && at(&written) < at(&pinned));
+                assert!(at(&pinned) < at("unshare --user --map-user"));
+                assert!(file.ends_with('\n') && !file.contains(TEXT_END));
+            }
+            for (path, file) in engine.seeds {
+                let written = format!(
+                    "cat > {path} <<'{TEXT_END}' || fail \"no {path}\"\n{file}{TEXT_END}\n"
+                );
+                assert!(at(&fresh) < at(&written));
+                assert!(
+                    !text.contains(&format!("mount --bind {path} {path}")),
+                    "a seed stays the agent's"
+                );
+                assert!(file.ends_with('\n') && !file.contains(TEXT_END));
+            }
+            // All before /run is read-only and the agent runs.
+            assert!(at(&fresh) < at("remount,bind,ro,nosuid,nodev,noexec /run ||"));
+        }
+    }
+    // Codex's config is root's text, pinned; Claude Code's onboarding seed.
+    assert_eq!(
+        codex_install::ENGINE.config,
+        &[(codex_install::CONFIG, codex_install::CONFIG_TEXT)]
+    );
+    assert_eq!(
+        claude_install::ENGINE.seeds,
+        &[(claude_install::SEED, claude_install::SEED_TEXT)]
+    );
+}
+
+/// RL's P3-1 on #9671: the folder the agent starts in is shown read-write
+/// only when its parent, after `pwd -P` (no link, no `..`), is exactly the
+/// work root (a turn), lamp-tasks' work folder (a `skill-*` run) or its
+/// `lamp` (a `make-*`): never the work root, the home, the work folder or
+/// `lamp` themselves, nor a folder deeper, nor one reached by a link.
+#[test]
+fn only_the_folder_a_turn_starts_in_is_writable() {
+    let case = PIN_LINES
+        .lines()
+        .find(|line| line.starts_with("case "))
+        .unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(base.path()).unwrap();
+    let (h, w) = (base.join("agent"), base.join("tasks"));
+    for folder in [
+        "agent/work/t1/deeper",
+        "agent/home",
+        "tasks/skill-1",
+        "tasks/lamp/make-1",
+        "tasks/lamp/make-",
+        "tasks/lamp/other",
+        "tasks/other",
+    ] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    std::os::unix::fs::symlink(base.join("tasks/lamp"), h.join("work/link")).unwrap();
+    std::os::unix::fs::symlink(base.join("agent/home"), w.join("skill-link")).unwrap();
+    let writable = |from: &str| {
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(format!("D=$(pwd -P) || exit 1\n{case}\nprintf %s \"$E\""))
+            .env("H", &h)
+            .env("W", &w)
+            .current_dir(base.join(from))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for (from, yes) in [
+        ("agent/work/t1", true),
+        ("tasks/skill-1", true),
+        ("tasks/lamp/make-1", true),
+        // lamp-tasks' one make folder, named `make-` alone (#9947).
+        ("tasks/lamp/make-", true),
+        ("agent/work", false),
+        ("agent/work/t1/deeper", false),
+        ("agent/home", false),
+        ("agent", false),
+        ("tasks", false),
+        ("tasks/lamp", false),
+        ("tasks/lamp/other", false),
+        ("tasks/other", false),
+        // A link: its real folder decides, never its name.
+        ("agent/work/link", false),
+        ("tasks/skill-link", false),
+        ("tasks/lamp/make-1/../make-1", true),
+    ] {
+        let got = writable(from);
+        let real = fs::canonicalize(base.join(from)).unwrap();
+        if yes {
+            assert_eq!(Path::new(&got), real, "{from}");
+        } else {
+            assert_eq!(got, "", "{from}");
+        }
+    }
+    // No work folder there: a run's name alone is never enough.
+    let out = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!("D=/skill-1\nW=\n{case}\nprintf %s \"$E\""))
+        .env("H", &h)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
 }

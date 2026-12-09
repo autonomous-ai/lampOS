@@ -34,6 +34,9 @@ pub const VERSION: &str = "2.1.337";
 pub const PLACE: &str = "/var/lib/lampos-claude";
 /// Its npm folder.
 pub const PREFIX: &str = "/var/lib/lampos-claude/npm";
+/// The work root: each turn's folder in it, the one folder of it the
+/// namespace shows read-write ([`crate::tap_install::Engine::work`]).
+pub const WORK: &str = "/var/lib/lampos-claude/work";
 /// Its `CLAUDE_CONFIG_DIR`.
 pub const HOME: &str = "/var/lib/lampos-claude/home";
 /// Its state file there, written once with [`SEED_TEXT`], `lampos`'s.
@@ -102,6 +105,7 @@ pub const ENGINE: Engine = Engine {
     place: PLACE,
     prefix: PREFIX,
     home: HOME,
+    work: WORK,
     package: "@anthropic-ai/claude-code",
     version: VERSION,
     pins: [

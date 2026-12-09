@@ -118,8 +118,13 @@ pub struct Engine {
     /// The npm folder, `lampos`'s: the manifest and lockfile written there
     /// by root, then `npm ci` run there.
     pub prefix: &'static str,
-    /// The agent's own home (its config and state), `lampos`'s, 0700.
+    /// The agent's own home (its config and state), `lampos`'s, 0700. In
+    /// [`Engine::ns`] a fresh tmpfs over it each run, its files written
+    /// from [`Engine::config`] and [`Engine::seeds`] ([`fresh_home_lines`]).
     pub home: &'static str,
+    /// The work root, `lampos`'s, 0700: lamp-tasks makes each turn's
+    /// folder in it, the one folder of it [`Engine::ns`] shows read-write.
+    pub work: &'static str,
     /// The npm package.
     pub package: &'static str,
     /// Its pinned version.
@@ -388,6 +393,55 @@ fn drop_start_dir(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&s
     }
 }
 
+/// The folder the agent starts in (`$D`) read-write alone, the rest of the
+/// agent's folder (`$H`, its tree, its home and its work root) and
+/// lamp-tasks' work folder (`$W`) read-only (RL's P3-1 on #9671): nothing a
+/// turn, a make or a skill's run writes is loaded by a later turn as config
+/// or instructions (Claude Code reads `CLAUDE.md` in every parent of its
+/// folder, Codex `AGENTS.md` up to its project's root). `$D` is shown only
+/// when its parent is exactly the work root (a turn's folder), `$W` (a
+/// skill's run, `skill-*`) or `$W/lamp` (a make: lamp-tasks' one
+/// `make-`, or a `make-*`); any other has
+/// no folder read-write but its fresh home and `/tmp`. Bound before its
+/// parent is made read-only, so it stays read-write.
+pub const PIN_LINES: &str = "\
+# Nothing a turn writes is loaded by a later turn (#9671): the folder it starts in alone read-write, the agent's folder and
+# lamp-tasks' work folder read-only, its home a fresh tmpfs with its config written from this script, read-only.
+E=
+case ${D%/*}:${D##*/} in \"$H/work\":?*|\"${W:-/-}\":skill-?*|\"${W:-/-}/lamp\":make-*) E=$D ;; esac
+if [ -n \"$E\" ] && [ -d \"$E\" ]; then mount --bind \"$E\" \"$E\" || fail \"$E not shown\"; fi
+ro \"$H\"
+if [ -n \"$W\" ]; then ro \"$W\"; fi
+unset E
+";
+
+/// The end of each file's text the namespace script writes, as its
+/// here-document's last line: in no file's text (a test holds it).
+pub const TEXT_END: &str = "LAMPOS_TEXT_END";
+
+/// The lines that make [`Engine::home`] fresh for each run: a tmpfs over
+/// it (the agent's, as the namespace's root is `lampos`), then each of
+/// [`Engine::config`] written from this script's text and bound read-only
+/// over itself (the agent, in its nested user namespace, can neither
+/// remount nor replace it), then each of [`Engine::seeds`], left for the
+/// agent to write. Nothing the agent wrote in a run is there the next.
+pub fn fresh_home_lines(engine: &Engine) -> String {
+    let home = engine.home;
+    let mut lines = format!(
+        "mount -t tmpfs -o size=256m,mode=0700,nosuid,nodev none {home} || fail \"no fresh {home}\"\n"
+    );
+    for (path, text) in engine.config {
+        lines += &format!(
+            "cat > {path} <<'{TEXT_END}' || fail \"no {path}\"\n{text}{TEXT_END}\n\
+             mount --bind {path} {path} && ro {path} || fail \"{path} not read-only\"\n"
+        );
+    }
+    for (path, text) in engine.seeds {
+        lines += &format!("cat > {path} <<'{TEXT_END}' || fail \"no {path}\"\n{text}{TEXT_END}\n");
+    }
+    lines
+}
+
 /// What [`ns_text`] changes in [`hermes_gateway::base_text`] for
 /// `engine`, in order, each found exactly once whatever the switches (a
 /// test holds it), as Hermes's gateway's [`hermes_gateway::NS_EDITS`].
@@ -452,8 +506,10 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
         (
             "mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail \"/run not read-only\"\n".to_owned(),
             format!(
-                "mkdir -m 0755 {LAUNCHER_DIR} && ln -s {} {LAUNCHER_DIR}/skill-start || fail \"no skill-start for {name}\"\n\
+                "{PIN_LINES}{}\
+                 mkdir -m 0755 {LAUNCHER_DIR} && ln -s {} {LAUNCHER_DIR}/skill-start || fail \"no skill-start for {name}\"\n\
                  mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail \"/run not read-only\"\n",
+                fresh_home_lines(engine),
                 hermes_gateway::SKILL_START
             ),
         ),
@@ -575,6 +631,7 @@ pub fn present(root: &Path, engine: &Engine, shown: Shown) -> bool {
             .all(|(path, text)| holds(root, path, text))
         && holds(root, engine.wrapper, engine.wrapper_text)
         && holds(root, engine.ns, &ns_text(engine, shown))
+        && on(root, engine.work).is_dir()
 }
 
 /// Whether the wrapper at [`Engine::wrapper`] is this installer's, byte
@@ -1030,7 +1087,11 @@ fn make_folders(root: &Path, engine: &Engine, ids: Ids) -> io::Result<()> {
     }
     let place = open_own(root, engine, &[])?;
     rustix::fs::fchown(&place, Some(ids.uid), Some(ids.gid))?;
-    for (path, mode) in [(engine.prefix, 0o755), (engine.home, 0o700)] {
+    for (path, mode) in [
+        (engine.prefix, 0o755),
+        (engine.home, 0o700),
+        (engine.work, 0o700),
+    ] {
         let (_, name) = parts(engine, path)?;
         match rustix::fs::mkdirat(&place, name, Mode::from_raw_mode(mode as _)) {
             Err(rustix::io::Errno::EXIST) | Ok(()) => {}
@@ -1179,6 +1240,9 @@ fn steps(
     // Refreshed (#9646 #9647): the pinned tree is there, so only the entry
     // points are written, with no npm ci.
     if tree_present(root, engine) {
+        if let Err(error) = make_folders(root, engine, ids) {
+            return fail("installer", format!("{}: {error}", engine.place), say);
+        }
         if let Err(why) = write_entry_points(root, engine, shown, ids) {
             return fail("entry", why, say);
         }

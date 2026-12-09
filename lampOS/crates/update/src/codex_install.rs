@@ -32,6 +32,9 @@ pub const VERSION: &str = "0.174.0";
 pub const PLACE: &str = "/var/lib/lampos-codex";
 /// Its npm folder.
 pub const PREFIX: &str = "/var/lib/lampos-codex/npm";
+/// The work root: each turn's folder in it, the one folder of it the
+/// namespace shows read-write ([`crate::tap_install::Engine::work`]).
+pub const WORK: &str = "/var/lib/lampos-codex/work";
 /// Its `CODEX_HOME`.
 pub const HOME: &str = "/var/lib/lampos-codex/home";
 /// Its config, root's, 0644.
@@ -109,6 +112,7 @@ pub const ENGINE: Engine = Engine {
     place: PLACE,
     prefix: PREFIX,
     home: HOME,
+    work: WORK,
     package: "@openai/codex",
     version: VERSION,
     pins: [
