@@ -3592,17 +3592,20 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     dinner, meal) share none with that line, so both lookups came back empty
     though the line was kept.
   - **What changes:** a recall with no `days_ago` whose `about` names a time
-    (yesterday, last night, today, tonight, this morning, last week, this
-    week) asks that span, the time words left out (`remember::about_span`);
+    (the day before yesterday, yesterday, last night, today, tonight, this
+    morning, last week, this week) asks that span, the time words left out
+    (`remember::about_span`);
     and a recall with a day or span sends `day_lines:true`, so when no line of
     the span shares a word, Days answers with the span's lines from its
     no-word day query (`Days::find_more`), the same person's scope and guest
-    rule as the word query: never another person's line. A match by words
-    answers as before.
+    rule as the word query: never another person's line. A day asked with
+    only common words ("what did I tell you yesterday") gets the same. A
+    match by words answers as before.
   - **Not covered:** a question with no time phrase and no shared word (that
     needs a search by meaning, #9388).
   - Tests: `crates/memory/tests/it/days_recall.rs` (`day_lines_no_word`) and
-    `remember::tests::day_lines_no_word_takes_the_span_from_about`.
+    `remember::tests::day_lines_no_word_takes_the_span_from_about`,
+    `remember::tests::day_lines_no_word_the_day_before_yesterday_is_two_days_back`.
 
 - **A role a person gives the lamp** (the memory owner's design, 6 Nov,
   `LAMP_MEMORY_ROLE=on`, with the Days client only, the second route only;
