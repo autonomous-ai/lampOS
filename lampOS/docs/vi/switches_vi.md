@@ -263,3 +263,27 @@ của lượt được chọn mới đi cùng câu trả lời. Khi máy khách 
 lượt đầu tiên được chọn, bản ghi giữ số lần gửi và mốc nhận dạng nếu có, đồng
 thời bỏ các mốc HTTP dễ nhầm lẫn. Muốn đo lúc người nghe thực sự nghe thấy câu
 trả lời, cần đối chiếu với âm thanh ghi trong phòng.
+
+## Công tắc của giọng nói mới có dòng trong bảng điều tra
+
+Mười một biến mà `lamp-voice` đọc nhưng trước đây chưa có dòng nào trong
+`docs/switches.md`. Đơn vị sản phẩm (`deploy/product/`) không đặt biến nào
+trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
+
+| Biến | Mặc định | Tác dụng | Tính là |
+|---|---|---|---|
+| `LAMP_CARE_REGION` | không đặt: lấy từ tệp vùng, rồi từ múi giờ | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (`LAMP_CARE_LINE`) | cài đặt |
+| `LAMP_STOP_WORDS_AUDIO` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè 10 giây âm thanh cuối của luồng từ dừng sau mỗi câu trả lời, cho `lamp-voice stt-check`; chỉ dùng khi thử nghiệm phát | tắt |
+| `LAMP_STOP_WORDS_COUNTS` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè các con số của mỗi câu trả lời (từ dừng gửi và nhận gì, luồng nghe được gì, có dừng đèn không) dưới dạng JSON; chỉ dùng khi thử nghiệm phát | tắt |
+| `LAMP_SAME_VOICE_CONFIRM_BAR` | 0.45 | Ngưỡng cosine so với dấu giọng của người đã biết để `LAMP_SAME_VOICE_CONFIRMS` xác nhận câu là của họ; số lớn hơn 0 và tối đa 1 | cài đặt |
+| `LAMP_HAND_OVERS_COMPUTER` | không đặt: không có | `claude` hoặc `codex`: chỉ cho lệnh kiểm tra `provider-check … --hand-overs` chạy từ máy bàn; giọng nói đang chạy không đọc | cài đặt |
+| `LAMP_PROBE_PLAIN` | không đặt: tắt | Đặt bất kỳ giá trị nào: trong `provider-check … --tools … --written`, các hàm riêng của giọng nói được khai báo như hàm thường để so sánh; chỉ là chẩn đoán | tắt |
+| `LAMP_APP_MAKE_GROUP` | `lampos` | Tên nhóm duy nhất được hỏi qua socket của `LAMP_APP_MAKE_SKILL`; nhóm không có thì socket không mở | cài đặt |
+| `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
+| `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
+| `LAMP_WEATHER_BACKUP` | tắt | `on`: khi Open-Meteo không mở được hoặc trả lỗi 5xx, dự báo thời tiết lấy từ MET Norway | tắt cho đến khi thử trên đèn |
+| `LAMP_WEATHER_DOH` | tắt | `on`: khi máy chủ thời tiết không mở được, hỏi địa chỉ qua DNS-over-HTTPS của Google | tắt cho đến khi thử trên đèn |
+
+Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
+`LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
+không có dòng, theo quy tắc ở đầu `docs/switches.md`.
