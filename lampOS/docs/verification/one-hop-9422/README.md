@@ -14,7 +14,38 @@ These labels describe the worker's service path. The measuring ledger must also 
 
 Kết quả cho biết yêu cầu nào dùng máy chủ chuyển tiếp và yêu cầu nào dùng tuyến phát âm thanh thông thường. Ghép bản ghi với đúng lần khởi động, tiến trình, mã yêu cầu và khoảng thời gian phát câu hỏi. Nếu bằng chứng thiếu hoặc lẫn hai tuyến, giữ lượt thử trong nhóm đã định và ghi rõ phần chưa xác định. Giờ nghe thấy từ đầu tiên vẫn cần đo trong phòng.
 
-## Reconstruct the crossover on the recording holder
+## Thursday's Mac 2 bank
+
+The 10 December crossover uses local **bank v2**. The original 20 PCM
+identities survive on the builder Mac. Mac 2 could not reproduce A0 on
+its current renderer, and the two machines have no approved transfer path.
+The original manifest below remains the 2 December record.
+[Holder decision](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540132037)
+
+On Mac 2 use the original `fixtures.py` and `scenes.json` from
+`f9309027fbb4ff8506897be3b4203f68058f91d6`. Render A0 through A19
+using their original text, voice and order. Record the source SHA-256
+values, local renderer versions, and the local PCM lengths and SHA-256
+values before the read. The existing `scene_order.py` accepts the new
+inventory. Its columns are `scene_index` (1 for A0 through 20 for A19),
+`wav` and `pcm_sha256`. Pass the new inventory's SHA-256.
+
+```sh
+python3.12 -I scene_order.py LOCAL_V2_BANK V2_INVENTORY_TSV V2_INVENTORY_SHA256 > v2-order.json
+shasum -a 256 V2_INVENTORY_TSV v2-order.json
+```
+
+Post the v2 inventory and order digests on #9422 before playback. Each
+of the four blocks uses the same local 20 files. Each of the 40 pairs
+must match on scene, raw PCM hash and frame count, in the original
+off/on/on/off order. Keep the v2 result separate from the 2 December
+timings. The new hashes are expected to differ from the historical ones.
+
+Thử nghiệm ngày 10 tháng 12 dùng bộ v2 tạo tại Mac 2. Ghi mã băm, số mẫu
+và thứ tự trước khi đọc bộ thử. Hai nhánh phát cùng tệp cho từng cặp.
+Kết quả v2 chỉ dùng cho phép so sánh này.
+
+## Reconstruct the 2 December bank
 
 The builder’s 2 December execution log recorded the SHA-256 of the original
 80-play `direct-abba.json`. Rendering A0 through A19 again with the original
