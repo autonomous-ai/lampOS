@@ -19975,11 +19975,14 @@ mod tests {
         };
         let run = |follow_ups: bool, score: Option<i16>, carried: bool| {
             let _clock = clock_with_history();
-            let mut heeding = product_heeding(Arc::default());
-            heeding.attention.tie_the_second_sign(true);
-            if follow_ups {
-                heeding.taking_follow_ups();
-            }
+            // The product's follow-ups switch, on as the unit sets it or off.
+            let mut heeding = product_heeding_with(
+                Arc::default(),
+                &[(
+                    crate::said_to_me::FOLLOW_UPS,
+                    if follow_ups { "on" } else { "off" },
+                )],
+            );
             heeding.keeping_line_rooms();
             heeding.checking_the_voice_for_the_join(Box::new(Voice::default()));
             // Age the stored words past the fallback window so only the lamp's
@@ -34031,7 +34034,20 @@ mod tests {
     /// [`super::heeding_by_flags`], as the lamp's only voice; the eyes given,
     /// not read from the bus.
     fn product_heeding(eyes: Arc<crate::speaking_faces::SpeakingFaces>) -> super::Heeding {
-        let unit = product_switches();
+        product_heeding_with(eyes, &[])
+    }
+
+    /// [`product_heeding`] with each switch in `changed` set to its value
+    /// instead of the unit's (`off` turns one the unit sets off), so a test
+    /// compares the product with one switch otherwise, never an older voice.
+    fn product_heeding_with(
+        eyes: Arc<crate::speaking_faces::SpeakingFaces>,
+        changed: &[(&str, &str)],
+    ) -> super::Heeding {
+        let mut unit = product_switches();
+        for (name, value) in changed {
+            unit.insert((*name).to_owned(), (*value).to_owned());
+        }
         let product = product_flags(&unit);
         let mut heeding = super::Heeding::new(
             product.attention_busy,
