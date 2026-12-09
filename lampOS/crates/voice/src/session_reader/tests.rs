@@ -634,6 +634,12 @@ if rm "$1" 2>/dev/null; then exit 14; fi
     fn every_grant_failure_restores_private_modes_and_original_groups() {
         for fail in 0..13 {
             let fixture = Fixture::new();
+            // Pinned at the fixture's own root, as the other rollback cases
+            // are: this case is about rollback, not host ancestry, and an
+            // unpinned walk re-inspects the shared temp folder, whose ctime
+            // other tests' fixtures change mid-check ("session object changed
+            // during ACL inspection", #9674).
+            let _root = FixtureRoot::enter(&fixture.root);
             let reader = fixture.prepare();
             let (events, health) = fixture.files();
             let original: Vec<_> = events.iter().map(|f| f.metadata().unwrap().gid()).collect();
