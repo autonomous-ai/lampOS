@@ -7,6 +7,9 @@ rm -f /etc/apt/apt.conf.d/99ts-ipv4
 sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled
 grep -q '^FLAGS=' /etc/default/tailscaled || echo 'FLAGS="--tun=userspace-networking"' >> /etc/default/tailscaled
 systemctl enable tailscaled; systemctl restart tailscaled; sleep 5
-tailscale up --auth-key="$(cat /dev/shm/tsk)" --hostname="$(hostname)"; rc=$?
+# the auth key must never reach the trace or argv: trace off, and tailscale reads the file itself
+{ set +x; } 2>/dev/null
+tailscale up --auth-key=file:/dev/shm/tsk --hostname="$(hostname)"; rc=$?
 rm -f /dev/shm/tsk
+set -x
 tailscale ip -4; echo "TS_DONE rc=$rc"

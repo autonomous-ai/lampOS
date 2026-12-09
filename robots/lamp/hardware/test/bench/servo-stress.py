@@ -122,7 +122,8 @@ def fold_and_release(reason):
     for sid in (1, 4, 5): goal(sid, FOLD[sid], 300)
     goal(2, FOLD[2], 300); goal(3, FOLD[3], 300)
     r = watch(FOLD, 15.0)
-    if r and r.startswith("goal not reached"):
+    # only a confirmed fold (None) releases torque; overload, low supply or missed reads are not a fold
+    if r:
         say(f"NOT folded ({r}): torque left ON so the arm does not drop")
         return
     for sid in range(1, 6): write(sid, 40, [0])

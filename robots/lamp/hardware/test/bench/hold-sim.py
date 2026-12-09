@@ -43,12 +43,12 @@ def pl(sid):
     return (d[0] | d[1] << 8, (d[4] | d[5] << 8) & 0x3FF) if d else None
 def temps():
     """median of 7 reads per servo, plus the spread, plus supply"""
-    out = {}; volt = 99.0
+    out = {}; volt = None  # None until read: a missing read must never pass as a healthy supply
     for sid in range(1, 6):
         v = [read(sid, 62, 2) for _ in range(7)]
         v = [x for x in v if x and x[1] <= 100 and 50 <= x[0] <= 160]
         if not v: out[sid] = (None, 0); continue
-        ts = [x[1] for x in v]; volt = min(volt, min(x[0] for x in v) / 10)
+        ts = [x[1] for x in v]; vs = min(x[0] for x in v) / 10; volt = vs if volt is None else min(volt, vs)
         out[sid] = (int(statistics.median(ts)), max(ts) - min(ts))
     return out, volt
 log = open("/var/tmp/hold-sim.log", "a")
@@ -71,12 +71,18 @@ wait(FOLD, 10)
 for s in STAND: goal(s, STAND[s])
 reason = None if wait(STAND, 15) else "stand not reached"
 t0 = time.time(); over = {s: 0 for s in range(1, 6)}; nxt = 0
+# consecutive missed reads per servo (position/load, temperature); a good read resets
+miss = {s: 0 for s in range(1, 6)}; tmiss = {s: 0 for s in range(1, 6)}
 while not reason:
     el = time.time() - t0
     if el > MAX_MIN * 60: reason = f"time limit {MAX_MIN:g} min"; break
     for s in range(1, 6):
         r = pl(s)
-        if r is None: continue
+        if r is None:
+            miss[s] += 1
+            if miss[s] >= 3: reason = f"servo {s}: 3 missed position/load reads"
+            continue
+        miss[s] = 0
         over[s] = over[s] + 1 if r[1] > 500 else 0
         if over[s] >= 5: reason = f"servo {s} load {r[1]}"
         if s in (2, 3) and abs(r[0] - STAND[s]) > 120: reason = f"servo {s} sagged to {r[0]} (goal {STAND[s]})"
@@ -85,7 +91,11 @@ while not reason:
         loads = {s: (pl(s) or (None, None))[1] for s in range(1, 6)}
         pos = {s: (pl(s) or (None,))[0] for s in (2, 3)}
         say(f"{int(el/60):3d} min: temp {{{', '.join(f'{s}: {tm[s][0]}±{tm[s][1]}' for s in tm)}}} load {loads} arm pos {pos} supply {volt} V")
-        if volt < 10.5: reason = f"supply {volt} V"
+        for s in tm:
+            tmiss[s] = tmiss[s] + 1 if tm[s][0] is None else 0
+            if tmiss[s] >= 3: reason = f"servo {s}: 3 missed temperature reads"
+        # volt None means no servo gave a temperature frame, so every servo counted a miss above
+        if volt is not None and volt < 10.5: reason = f"supply {volt} V"
         hot = [s for s in tm if tm[s][0] is not None and tm[s][0] >= SAFE]
         if hot: reason = f"servo {hot[0]} at {tm[hot[0]][0]} C (safety {SAFE})"
         reached = [s for s in (2, 3) if tm[s][0] is not None and tm[s][0] >= TARGET]
