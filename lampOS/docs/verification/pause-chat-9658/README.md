@@ -292,3 +292,7 @@ Trên 17 câu đủ điều kiện, chế độ End-only cho ít nhất 400 ms �
 âm thanh ở 16 câu. Khi giả lập chat nhanh hơn 112 ms, còn 13 câu đạt mức
 đó. Trên đèn, kết nối TLS đã sẵn sàng nhưng bước nâng cấp WebSocket hết
 giờ trước khi nhận được âm thanh.
+
+## How much more can an earlier private chat save after End-only?
+
+Revising a private chat while the question was still arriving saved 130–150 ms at paired p50 on the 17 eligible profiles. All 84 paired trials kept the same selected messages and spoken pieces. [Verdict-to-first-phrase measurements, quality and replay](verdict-to-phrase.md)

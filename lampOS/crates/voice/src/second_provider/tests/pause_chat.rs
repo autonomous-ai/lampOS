@@ -22,6 +22,7 @@ struct Row {
 }
 
 struct ResultRow {
+    verdict_to_phrase_us: Option<u64>,
     after_words: u64,
     audio_after_words: u64,
     speech_lead_us: Option<u64>,
@@ -43,7 +44,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         events
     };
     let mut held = None;
-    let before_end = matches!(arm, "pause" | "quiet_end");
+    let before_end = matches!(arm, "pause" | "quiet_end" | "interim_edits");
     if before_end {
         for (_, _, offer) in &row.events {
             match offer {
@@ -77,6 +78,20 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)))
         .preparing(arm != "ordinary")
         .measuring_provider_stages(row.offsets.is_some());
+    let verdict = Arc::new(std::sync::OnceLock::new());
+    let time_verdict = verdict.clone();
+    let measure_phrase = matches!(arm, "interim_edits" | "end_stage");
+    if measure_phrase {
+        engine = engine
+            .heeding(Arc::new(|_, _, _, _, _| None))
+            .telling_verdicts(Arc::new(move |request, kind| {
+                assert_eq!((request, kind), (1, lamp_msgs::TurnVerdict::Answered));
+                time_verdict
+                    .set(Instant::now())
+                    .expect("one answered verdict");
+            }));
+    }
+    let mut first_phrase = None;
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     let first = row.events.first().map_or(row.end_ms as f64, |e| e.0);
@@ -101,7 +116,10 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     engine.submit(end(1));
     if arm != "ordinary" && !row.end_interim.is_empty() {
         let words = row.end_interim.clone();
-        let end = if matches!(arm, "end_fixed_note" | "quiet_end") {
+        let end = if matches!(
+            arm,
+            "end_fixed_note" | "quiet_end" | "interim_edits" | "end_stage"
+        ) {
             net::Early::EndWords(words)
         } else {
             net::Early::Words(words)
@@ -115,6 +133,19 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
             .await
             .expect("a completed reply")
         {
+            ProviderOutput::Transcript {
+                request: Some(1),
+                text,
+                finished: false,
+            } if measure_phrase && !text.trim().is_empty() && first_phrase.is_none() => {
+                first_phrase = Some(
+                    verdict
+                        .get()
+                        .expect("admission precedes phrase")
+                        .elapsed()
+                        .as_micros() as u64,
+                );
+            }
             ProviderOutput::Stages {
                 words_ms: Some(words),
                 chat_ms: Some(first),
@@ -144,6 +175,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         .and_then(|(socket, speech)| speech.checked_duration_since(*socket))
         .map(|elapsed| elapsed.as_micros() as u64);
     ResultRow {
+        verdict_to_phrase_us: first_phrase,
         speech_lead_us,
         audio_after_words: audio_after_words.expect("audio stage"),
         after_words: elapsed.expect("words and first chat event"),
@@ -320,6 +352,73 @@ async fn paired_quiet_preview_packets() {
             );
         })
         .await;
+}
+
+/// An admitted host turn compared with its own unchanged End-only control.
+#[tokio::test]
+#[ignore = "requires frozen interim revision and service clocks"]
+async fn interim_edits_to_first_output_phrase() {
+    let path = std::env::var("LAMP_INTERIM_EDITS_CASES").unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    let rows: Vec<Row> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    futures_util::stream::iter(rows).for_each_concurrent(2, |row| async move {
+        let (control, candidate) = if row.order == "ascending" {
+            (run(&row, "end_stage").await, run(&row, "interim_edits").await)
+        } else {
+            let candidate = run(&row, "interim_edits").await;
+            (run(&row, "end_stage").await, candidate)
+        };
+        assert_eq!(control.selected, candidate.selected);
+        assert_eq!(control.spoken, candidate.spoken);
+        println!("VERDICT_PHRASE {}", json!({
+            "play": row.play, "voice": row.voice, "order": row.order,
+            "stage_us": [control.verdict_to_phrase_us.unwrap(), candidate.verdict_to_phrase_us.unwrap()],
+            "packet_ms": [control.audio_after_words, candidate.audio_after_words],
+            "requests": [control.requests, candidate.requests], "spoken": candidate.spoken
+        }));
+    }).await;
+}
+
+/// Transfer the two measured historical DeepSeek regional first-content differences
+/// onto each field profile. These are fixed sensitivity inputs, never new relay observations.
+#[tokio::test]
+#[ignore = "requires the pinned ordinary field cadence"]
+async fn near_relay_first_phrase_sensitivity() {
+    let path = std::env::var("LAMP_END_PACKET_CASES").unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    let rows: Vec<Row> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    futures_util::stream::iter(rows).for_each_concurrent(2, |mut row| async move {
+        row.events.clear();
+        let field = row.first_ms;
+        let gains = if row.order == "ascending" { [0, 306, 401] } else { [401, 306, 0] };
+        let mut results = std::collections::BTreeMap::new();
+        for gain in gains {
+            row.first_ms = field.saturating_sub(gain);
+            let measured = run(&row, "end_stage").await;
+            results.insert(gain, measured);
+        }
+        let control = &results[&0];
+        for gain in [306, 401] {
+            let candidate = &results[&gain];
+            assert_eq!(control.selected, candidate.selected);
+            assert_eq!(control.spoken, candidate.spoken);
+            assert_eq!(control.requests, candidate.requests);
+            println!("REGION_{gain} {}", json!({
+                "play": row.play, "voice": row.voice, "order": row.order,
+                "stage_us": [control.verdict_to_phrase_us.unwrap(), candidate.verdict_to_phrase_us.unwrap()],
+                "packet_ms": [control.audio_after_words, candidate.audio_after_words],
+                "requests": [control.requests, candidate.requests], "spoken": candidate.spoken
+            }));
+        }
+    }).await;
 }
 
 /// First-content qualification of a candidate local service. Use the real chat
