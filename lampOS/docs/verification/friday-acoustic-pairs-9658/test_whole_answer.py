@@ -11,7 +11,7 @@ import unittest
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from whole_answer import SCORER, audit, check
+from whole_answer import SCORER, audit, check, strict_json
 
 source = Path(sys.argv.pop(1))
 if hashlib.sha256((source / "score.py").read_bytes()).hexdigest() != SCORER:
@@ -21,6 +21,15 @@ import score
 
 
 class WholeAnswerTest(unittest.TestCase):
+    def test_native_extension_json_numbers(self):
+        for token in ("NaN", "Infinity", "-Infinity", "1e999", "-1e999"):
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                strict_json('{"header":{"extra":[' + token + "]}}")
+        self.assertEqual(
+            strict_json('{"extension": [1.25, -7e2, "NaN", null]}'),
+            {"extension": [1.25, -700.0, "NaN", None]},
+        )
+
     def test_entire_reply(self):
         for form, text, result in [
             ("addition", "four", "expected"),
