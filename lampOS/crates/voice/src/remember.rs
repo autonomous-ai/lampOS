@@ -11498,8 +11498,9 @@ pub(crate) fn set_told_said_day_for_test(on: bool) {
 /// memory's search ranked in the turn's lookup is told even when neither
 /// side shares a word with what was heard ([`journal_told`]): the search
 /// matched it (a stem, an alias, a fused rank) where the told filter's
-/// word check did not, as long as a side holds the root of a content word
-/// asked ([`shares_a_root`]), never on small words alone. Every other rule stays: the conversation going on,
+/// word check did not, as long as a side holds a content word asked or
+/// its own form by spelling ([`shares_a_root`]: "get" for "getting"),
+/// never on small words alone, and that side is the one told. Every other rule stays: the conversation going on,
 /// the window, [`private_line`], a told kept thing's words, the asker's
 /// and the room's scope, and the cap. On 8 Dec (eamon, cor16) "what am I
 /// getting Roisin now?" ranked "...I'll get her a wetsuit." 10th and told
@@ -12571,6 +12572,17 @@ fn journal_told(
                     .count()
             });
             let lamp = shared[1] > shared[0];
+            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
+            // when a side holds a content word asked or its own form ("get"
+            // for "getting"), never on small words alone, and that side is
+            // the one told (RL P2s on #9921).
+            let lamp = if shared[usize::from(lamp)] > 0 {
+                lamp
+            } else if told_on && told_ranked_on() {
+                shares_a_root(&sides, heard)? == 1
+            } else {
+                return None;
+            };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
             // Its relative days dated from the day it was said, as recall
             // reads a told line back (`LAMP_TOLD_DATES`, [`told_dated`]):
@@ -12583,12 +12595,7 @@ fn journal_told(
                 (false, Some(_)) => "they said",
                 (false, None) => "someone here said",
             };
-            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
-            // when a side holds a root of a content word asked ("get" for
-            // "getting"), never on small words alone (RL P3 on #9921).
-            (shared[usize::from(lamp)] > 0
-                || (told_on && told_ranked_on() && shares_a_root(&sides, &wanted)))
-            .then_some((false, id, text, who, day, private))
+            Some((false, id, text, who, day, private))
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order).
@@ -12616,18 +12623,163 @@ fn journal_told(
 /// and private, to be used discreetly (RL P3 on #9921).
 const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
 
-/// Whether a word of either side, of three letters or more and small words
-/// included, has the root of a content word asked ([`same_root`]):
-/// [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only small words
-/// with the ask is never told.
-fn shares_a_root(sides: &[&str; 2], wanted: &[String]) -> bool {
-    sides.iter().any(|side| {
-        side.to_lowercase()
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|word| word.chars().count() >= 3)
-            .any(|word| wanted.iter().any(|asked| same_root(asked, word)))
+/// Which side, heard (0) or said (1), holds a content word of `heard`, or
+/// its own -ing, -ed or plural form, or the root it is one of: the first
+/// that does. [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only
+/// small words with the ask is never told (RL P2s on #9921). Both texts
+/// are read word by word by one rule ([`root_tokens`]):
+/// - each word's hit word ([`hit_words`]: folded, a plural's `s` off), left
+///   out when small or common after that ("likes" as "like", "needs" as
+///   "need", "chó" as "cho"); two words whose hit words are the same match;
+/// - each word as written, lower-cased, only when all its letters are
+///   ASCII before any folding (so not "trường", nor "đan") and it is not
+///   written capitalised (a name as the speech service writes one: "Rob",
+///   "Mark", "Hope", "Burns"); two such words match when one is the
+///   other's own form ([`inflected`]);
+/// - a small word only when it is one of [`ROOT_VERBS`] (or that verb with
+///   an `s`) on the line's side and the word asked is its own -ing or -ed
+///   form ("get" for "getting", the 8 Dec eamon line).
+///
+/// No bare prefix, no shared first letters, no -er: "the" is not
+/// "theatre", "need" not "needle", "show" not "shower", "plan" not
+/// "planet", "met" not "meter", and "paint" for "painter" is missed (the
+/// safe side).
+fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
+    let asked: Vec<(String, Option<String>)> = root_tokens(heard)
+        .into_iter()
+        .filter_map(|(key, form, _)| Some((key?, form)))
+        .collect();
+    sides.iter().position(|side| {
+        let line = root_tokens(side);
+        asked.iter().any(|(key, form)| {
+            line.iter().any(|(its_key, its_form, verb)| {
+                its_key.as_ref() == Some(key)
+                    || form
+                        .as_deref()
+                        .zip(its_form.as_deref())
+                        .is_some_and(|(form, its)| inflected(its, form) || inflected(form, its))
+                    || form
+                        .as_deref()
+                        .zip(*verb)
+                        .is_some_and(|(form, verb)| inflected(verb, form))
+            })
+        })
     })
 }
+
+/// Each word of `text` as [`shares_a_root`] reads it: its hit word unless
+/// that is small or common ([`hit_words`], [`hit_stop_words`]); the word as
+/// written, lower-cased, when it has a hit word, is all ASCII and is not
+/// written capitalised; and the [`ROOT_VERBS`] verb it is, itself or with
+/// an `s`.
+fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'static str>)> {
+    let (accented, bare) = hit_stop_words();
+    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|word| word.trim_matches('\''))
+        .map(|word| word.strip_suffix("'s").unwrap_or(word))
+        .filter(|word| !word.is_empty())
+        .map(|raw| {
+            let lower = raw.to_lowercase();
+            let key = hit_words(raw)
+                .pop()
+                .filter(|key| !accented.contains(key) && !bare.contains(key));
+            let verb = ROOT_VERBS
+                .iter()
+                .copied()
+                .find(|verb| lower == *verb || lower.strip_suffix('s') == Some(*verb));
+            // A small or common word has no form: only its verb, if any
+            // ("the" is no root of "thing", the third pre-review on #9921).
+            let form = (key.is_some() && lower.is_ascii() && !raw.starts_with(char::is_uppercase))
+                .then_some(lower);
+            (key, form, verb)
+        })
+        .collect()
+}
+
+/// Whether `word` is `root`'s own -ing, -ed or plural form by English
+/// spelling ([`shares_a_root`]), both as written and lower-cased, for a
+/// root of three letters or more:
+/// - plural: `s`, unless the root ends in `s` ("garden", "gardens"); -es
+///   after s, x, z, ch or sh ("glass", "glasses"; "tax", "taxes"); -ies for
+///   a consonant and `y` ("baby", "babies");
+/// - a consonant and `y`: -ing or -ied ("study", "studying", "studied");
+/// - `ie`: -ying or -d ("die", "dying", "died");
+/// - `ee`: -ing only ("see", "seeing", so "seed" is no form of it);
+/// - `ae`, `oe` or `ye`: -d or -ing ("dye", "dyed", "dyeing"; "dye" is not
+///   "dying");
+/// - a consonant or `u` and `e`: -ing or -ed with the `e` dropped ("ride",
+///   "riding"; "bake", "baked"; "argue", "argued", "arguing");
+/// - ending consonant, vowel, consonant (not w, x or y): -ing or -ed after
+///   its last letter doubled ("run", "running"; "stop", "stopped"), and
+///   plain only for a root of more than one syllable ("garden",
+///   "gardening"; "focus", "focused"), so "rat" is not "rating", "hat" not
+///   "hated", "star" not "staring";
+/// - any other: -ing or -ed plain ("ask", "asked"; "guess", "guessed";
+///   "box", "boxing"; "ear" is not "earring").
+///
+/// ponytail: spelling, not a dictionary: a word that is a root's form by
+/// spelling only still counts ("even", "evening"; "sing", "singed";
+/// "shed", "shedding"; "fine", "fined"; "long", "longing"; "kid",
+/// "kidding"; "bar", "barring"; "wick", "wicked"; "last", "lasted";
+/// "found", "founded"; "past", "pasted"; "new", "news"), and an irregular form
+/// never does ("buy", "bought"), nor two forms of one root ("comes",
+/// "coming"; "lives", "living"); a word list if the corpus shows one.
+fn inflected(root: &str, word: &str) -> bool {
+    let chars: Vec<char> = root.chars().collect();
+    let &[.., third, second, last] = chars.as_slice() else {
+        return false;
+    };
+    let vowel = |c: char| "aeiou".contains(c);
+    let ending = |rest: &str| rest == "ing" || rest == "ed";
+    let after = |stem: &str| word.strip_prefix(stem);
+    // Every root here is ASCII ([`root_tokens`]), so a letter is a byte.
+    let cut = |letters: usize| &root[..root.len() - letters];
+    if (after(root) == Some("s") && last != 's')
+        || (after(root) == Some("es")
+            && ["s", "x", "z", "ch", "sh"]
+                .iter()
+                .any(|end| root.ends_with(end)))
+    {
+        return true;
+    }
+    if last == 'y' && !vowel(second) {
+        return after(root) == Some("ing")
+            || after(cut(1)).is_some_and(|rest| rest == "ied" || rest == "ies");
+    }
+    if last == 'e' {
+        return match second {
+            'i' => after(cut(2)) == Some("ying") || after(root) == Some("d"),
+            'e' => after(root) == Some("ing"),
+            'a' | 'o' | 'y' => after(root) == Some("d") || after(root) == Some("ing"),
+            // A consonant or `u`: "ride", "riding"; "argue", "argued".
+            _ => after(cut(1)).is_some_and(ending),
+        };
+    }
+    let syllables = chars
+        .iter()
+        .enumerate()
+        .filter(|(at, c)| vowel(**c) && (*at == 0 || !vowel(chars[at - 1])))
+        .count();
+    if !vowel(last) && !"wxy".contains(last) && vowel(second) && !vowel(third) {
+        after(root)
+            .and_then(|rest| rest.strip_prefix(last))
+            .is_some_and(ending)
+            || (syllables > 1 && after(root).is_some_and(ending))
+    } else {
+        after(root).is_some_and(ending)
+    }
+}
+
+/// Small words that count in [`shares_a_root`] on the line's side, its
+/// plural's `s` off ("gets"), as the root of a word asked that is its -ing
+/// or -ed form only ([`inflected`]: "get" for "getting"): verbs, so their
+/// forms are theirs ("not" is no root of "noted", "need" none of "needle").
+/// ponytail: "like" also takes a filler "like" as the verb ("it looks like
+/// rain" for "who liked my post?"); drop it if the corpus shows that.
+const ROOT_VERBS: &[&str] = &[
+    "get", "give", "make", "say", "see", "tell", "know", "think", "want", "need", "like",
+];
 
 /// The day a told line was said, as [`when_said`] names it without how
 /// long ago: "Tuesday 13 October", with its year when not this one.
@@ -12754,16 +12906,17 @@ const PRIVATE_VI: &[&str] = &[
     "thu nhập",
 ];
 
-/// Words that name a secret: a password, a PIN, a card's or an account's
-/// number or code. Folded as [`private_line`] folds them.
+/// Words that name a secret: a password, a login, a card's or an account's
+/// code. Folded as [`private_line`] folds them. "pin" counts apart
+/// ([`secret_line`]: always in a line not read as Vietnamese; in one read
+/// so, with a digit, a label or no battery word), as Vietnamese "pin" is a
+/// battery.
 const SECRET_WORDS: &[&str] = &[
     "password",
     "passwords",
     "passcode",
     "passcodes",
     "passphrase",
-    "pin",
-    "pins",
     "cvv",
     "cvc",
     "otp",
@@ -12772,10 +12925,92 @@ const SECRET_WORDS: &[&str] = &[
     "username",
     "code",
     "codes",
+    "mã",
 ];
-/// Digits said as words, for a PIN or code said aloud ("four four one nine").
+/// Digits said as words, English and Vietnamese, for a PIN or code said
+/// aloud ("four four one nine", "bốn bốn một chín").
 const DIGIT_WORDS: &[&str] = &[
-    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "không",
+    "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín",
+];
+/// Vietnamese digit words that are everyday words too (no, one or a, two,
+/// three or dad, five or year): four of them alone in a row are no secret
+/// ("ba năm không một lần", three years not once), unless the line has a
+/// [`SECRET_CONTEXT`] word or "số" (a number: "số của tôi là không một hai
+/// ba").
+const EVERYDAY_DIGIT_WORDS: &[&str] = &["không", "một", "hai", "ba", "năm"];
+/// Vietnamese words beside "pin" that make it a battery, not a PIN ("pin
+/// điện thoại hết rồi"), whole words.
+const BATTERY_WORDS: &[&str] = &["điện thoại", "sạc", "hết", "yếu", "đầy", "máy", "dự phòng"];
+/// Words that label a number as a card's, an account's, a bank's, a
+/// door's, a lock's or a safe's, whole words, every word of
+/// e261844c02's secret phrases among them ("sort", "security", "access").
+/// With one anywhere in the line, four digits or more in all, written or
+/// said as [`DIGIT_WORDS`], outside clock times, are a secret ([`secret_line`]:
+/// "tài khoản 0912", "my bank card is 4, 4, 1, 9", "thẻ ngân hàng của tôi là
+/// một hai ba năm"; an amount, a year, a dose or a colonless time is held
+/// back too, the safe side: "I paid 1,200 by card", "the bank opens at
+/// 10.30", "it's safe to take 1000 mg"); and a Vietnamese "pin" is one.
+/// "a/c" is matched apart, as written in lower case ("A/C", air
+/// conditioning, and "vitamin A, C" are none). The Vietnamese ones name what is locked ("ổ khóa", "khóa cửa"),
+/// never a bare "khóa" (a course too) or "cửa" ("mở cửa", to open). Words
+/// already secret alone ("mã", "iban", "mật khẩu", "sort code") are not
+/// repeated here.
+const SECRET_CONTEXT: &[&str] = &[
+    "account",
+    "accounts",
+    "acct",
+    "acc",
+    "credit",
+    "bank",
+    "banks",
+    "banking",
+    "card",
+    "cards",
+    "visa",
+    "mastercard",
+    "debit",
+    "atm",
+    "sort",
+    "security",
+    "access",
+    "door",
+    "doors",
+    "gate",
+    "gates",
+    "safe",
+    "safes",
+    "lock",
+    "locks",
+    "locker",
+    "padlock",
+    "keypad",
+    "unlock",
+    "vault",
+    "combination",
+    "combo",
+    "alarm",
+    "alarms",
+    "wifi",
+    "phone",
+    "iphone",
+    "laptop",
+    "garage",
+    "thẻ",
+    "tài khoản",
+    "stk",
+    "tk",
+    "ngân hàng",
+    "két",
+    "ổ khóa",
+    "ổ khoá",
+    "mở khóa",
+    "mở khoá",
+    "khóa số",
+    "khoá số",
+    "khóa cửa",
+    "khoá cửa",
+    "cửa nhà",
 ];
 /// Two-word secrets ("card number"), whole words.
 const SECRET_PHRASES: &[&str] = &[
@@ -12787,63 +13022,201 @@ const SECRET_PHRASES: &[&str] = &[
     "door code",
     "alarm code",
     "safe code",
+    "pin number",
+    "pin code",
     "mật khẩu",
     "mã pin",
+    "số pin",
     "số tài khoản",
     "số thẻ",
 ];
 
 /// Whether `text` holds a secret, wherever it was said: a key or a token
-/// ([`crate::upload_agent::carries_secret`]), a word or phrase of
-/// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too), eight digits
-/// or more (a card's, an account's or a phone's number), or a run of four
-/// digits or more, spaced or dashed or said as words (a PIN or a door
-/// code: "4 4 1 9", "four four one nine"; a year counts too, which only
-/// keeps a private line out). A told line never holds one through
+/// ([`crate::upload_agent::carries_secret`]); a word or phrase of
+/// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too); "pin" or
+/// "pins" in a line that is not Vietnamese ([`vietnamese`]: "my bank PIN
+/// is my mum’s birthday", "the café card PIN"), or in a Vietnamese one
+/// with a digit, a [`SECRET_CONTEXT`] word, or no [`BATTERY_WORDS`] word
+/// ("pin" is a battery there); a labelled line ([`SECRET_CONTEXT`]) with
+/// four digits or more in all, written or said, outside clock times; four
+/// digit words in a row ([`DIGIT_WORDS`]), when not only
+/// [`EVERYDAY_DIGIT_WORDS`] or with "số" in the four words before; or a
+/// number that is one ([`secret_number`]). A told line never holds one through
 /// [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
 // ponytail: a word and digit check, not an understanding; a secret said
-// any other way passes. Widen the lists if seen.
+// any other way passes: an unlabelled lone four or five digits ("the
+// shed is 4419", "44 19"), a long number grouped in threes, which reads as
+// an amount ("123.456.789"), four everyday Vietnamese digit words with
+// neither a label nor "số" before them. Widen the lists if seen.
 fn secret_line(text: &str) -> bool {
-    use unicode_normalization::UnicodeNormalization;
-    if crate::upload_agent::carries_secret(text)
-        || text.chars().filter(char::is_ascii_digit).count() >= 8
-    {
-        return true;
-    }
-    // Four digits or more in one run, a space, dash or dot between allowed.
-    let mut run = 0;
-    let mut gap = false;
-    for c in text.chars() {
-        if c.is_ascii_digit() {
-            run += 1;
-            gap = false;
-            if run >= 4 {
-                return true;
-            }
-        } else if matches!(c, ' ' | '-' | '.') && run > 0 && !gap {
-            gap = true;
-        } else {
-            run = 0;
-            gap = false;
-        }
-    }
     let folded: String = text.nfc().collect::<String>().to_lowercase();
     let words: Vec<&str> = folded
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    if words.iter().any(|word| SECRET_WORDS.contains(word))
-        || words
-            .windows(4)
-            .any(|four| four.iter().all(|word| DIGIT_WORDS.contains(word)))
-    {
-        return true;
-    }
     let joined = format!(" {} ", words.join(" "));
-    SECRET_PHRASES.iter().any(|phrase| {
-        let phrase: String = phrase.nfc().collect();
-        joined.contains(&format!(" {phrase} "))
+    let has = |phrase: &str| joined.contains(&format!(" {} ", phrase.nfc().collect::<String>()));
+    // "a/c" as written, with its slash and in lower case: "A/C" (air
+    // conditioning) and "vitamin A, C" are no account.
+    let context = SECRET_CONTEXT.iter().any(|phrase| has(phrase))
+        || text
+            .nfc()
+            .collect::<String>()
+            .split_whitespace()
+            .any(|word| word.trim_matches(|c: char| !c.is_alphanumeric()) == "a/c");
+    // "pin" is a battery in Vietnamese: there it counts with a digit, a
+    // label, or no battery word beside it ("pin điện thoại hết rồi").
+    let pin = words.iter().any(|word| matches!(*word, "pin" | "pins"))
+        && (!vietnamese(&folded)
+            || text.chars().any(|c| c.is_ascii_digit())
+            || context
+            || !BATTERY_WORDS.iter().any(|phrase| has(phrase)));
+    let (number, digits) = secret_number(text);
+    // In a labelled line every digit counts, written or said, outside a
+    // clock time: "my bank card is 4, 4, 1, 9", "the money safe is four 4
+    // one 9".
+    let said = words
+        .iter()
+        .filter(|word| DIGIT_WORDS.contains(word))
+        .count();
+    crate::upload_agent::carries_secret(text)
+        || number
+        || (context && digits + said >= 4)
+        || words.iter().any(|word| SECRET_WORDS.contains(word))
+        || pin
+        || (0..words.len().saturating_sub(3)).any(|at| {
+            // Four digit words in a row; four everyday Vietnamese ones only
+            // with "số" in the four words before ("số của tôi là không một
+            // hai ba"), not anywhere ("vì số tiền vé"). A labelled line
+            // counts them above, wherever the label stands.
+            let four = &words[at..at + 4];
+            let near = format!(" {} ", words[at.saturating_sub(4)..at].join(" "));
+            four.iter().all(|word| DIGIT_WORDS.contains(word))
+                && (near.contains(" số ")
+                    || !four.iter().all(|word| EVERYDAY_DIGIT_WORDS.contains(word)))
+        })
+        || SECRET_PHRASES.iter().any(|phrase| has(phrase))
+}
+
+/// Whether `text` (lower-cased) is read as Vietnamese: a đ, a breve, a
+/// circumflex, a horn, a hook, a dot below or a tilde ("của", "mẹ", "mã").
+/// Not an acute or a diaeresis ("café", "Zoë"). ponytail: mostly
+/// Vietnamese: a circumflex, tilde or breve of another tongue ("Muñoz",
+/// "São", "être") reads as Vietnamese too, where "pin" still counts
+/// unless a Vietnamese battery word stands beside it; Vietnamese written
+/// without marks reads as English, where "pin" always counts.
+fn vietnamese(text: &str) -> bool {
+    text.nfd().any(|c| {
+        matches!(
+            c,
+            'đ' | '\u{0306}' | '\u{0302}' | '\u{031B}' | '\u{0309}' | '\u{0323}' | '\u{0303}'
+        )
     })
+}
+
+/// Whether `text` holds a number that is a secret ([`secret_line`]). A
+/// number is a run of digit groups joined by single spaces, dashes, dots,
+/// commas, colons or slashes. A clock time (hours up to 23, minutes and
+/// seconds up to 59, joined by colons: "20:00") is never one, and its
+/// digits are left out of the count returned beside the answer: every
+/// other digit, for a labelled line ([`secret_line`]). One is a secret
+/// when it holds six digits or
+/// more ("0912 345 678", "123456", "12-34-56"), or four groups or more of
+/// one or two digits ("4 4 1 9"), or when such numbers hold eight digits or
+/// more in all ("1200 in May and 2400 in June", the safe side). Never one:
+/// an amount (groups of three after a first of up to three, the last of
+/// three or of one or two, or one of one or two after a first of up to
+/// six, joined by dots or commas, not opening with a zero: "1.500.000",
+/// "1,200", "$1,450.00", "1.234,56", "12.50", "0.50"; "091.234.567" and
+/// "98765432.1" are none), a
+/// time (two or three groups of one or two digits joined by colons:
+/// "08:30"), a reading (two groups of two or three digits joined by a
+/// slash: "130/80"; "1234/5678" is none), or a date
+/// (three groups joined by dashes, dots or slashes, a day up to 31 and a
+/// month up to 12 either way round, then a four-digit year from 1900 to
+/// 2099: "12-10-2026", "12/10/2026"; never spaced, never "12-10-02026",
+/// and never two digits a group, as a sort code is: "11-02-23" is one). So a lone "1200", "12345", "130 80" or "44 19"
+/// is none, unless labelled, and an amount has no size cap
+/// ("123.456.789" reads as one).
+fn secret_number(text: &str) -> (bool, usize) {
+    let chars: Vec<char> = text.chars().collect();
+    let mut at = 0;
+    let mut digits_in_all = 0;
+    let mut outside_clock = 0;
+    while at < chars.len() {
+        if !chars[at].is_ascii_digit() {
+            at += 1;
+            continue;
+        }
+        let start_of_run = at;
+        let (mut groups, mut joins): (Vec<u32>, Vec<char>) = (vec![], vec![]);
+        let mut lengths = vec![];
+        loop {
+            let start = at;
+            while chars.get(at).is_some_and(char::is_ascii_digit) {
+                at += 1;
+            }
+            lengths.push(at - start);
+            let group: String = chars[start..at].iter().collect();
+            groups.push(group.parse().unwrap_or(u32::MAX));
+            match (chars.get(at), chars.get(at + 1)) {
+                (Some(&join @ (' ' | '-' | '.' | ',' | ':' | '/')), Some(next))
+                    if next.is_ascii_digit() =>
+                {
+                    joins.push(join);
+                    at += 1;
+                }
+                _ => break,
+            }
+        }
+        let only =
+            |allowed: &str| !joins.is_empty() && joins.iter().all(|join| allowed.contains(*join));
+        let digits: usize = lengths.iter().sum();
+        // A clock time is never a code, labelled or not ("set an alarm for
+        // 20:00", "ngân hàng mở cửa lúc 10:30").
+        let clock = only(":")
+            && matches!(lengths.len(), 2 | 3)
+            && lengths.iter().all(|length| *length <= 2)
+            && groups[0] <= 23
+            && groups[1..].iter().all(|group| *group <= 59);
+        if clock {
+            continue;
+        }
+        outside_clock += digits;
+        // An amount never opens with a zero, as a phone number or an ID does
+        // ("091.234.567", "001.234.567.890"), unless it is "0.50".
+        let amount = only(".,")
+            && (chars[start_of_run] != '0' || lengths[0] == 1)
+            && (((1..=3).contains(&lengths[0])
+                && lengths.len() > 1
+                && lengths[1..lengths.len() - 1]
+                    .iter()
+                    .all(|length| *length == 3)
+                && (lengths[lengths.len() - 1] == 3 || lengths[lengths.len() - 1] <= 2))
+                || (lengths.len() == 2 && lengths[0] <= 6 && lengths[1] <= 2));
+        let time = only(":")
+            && matches!(lengths.len(), 2 | 3)
+            && lengths.iter().all(|length| *length <= 2);
+        let reading = only("/")
+            && lengths.len() == 2
+            && lengths.iter().all(|length| (2..=3).contains(length));
+        let day_month = |day: u32, month: u32| (1..=31).contains(&day) && (1..=12).contains(&month);
+        let date = only("-./")
+            && lengths.len() == 3
+            && lengths[0] <= 2
+            && lengths[1] <= 2
+            && lengths[2] == 4
+            && (1900..=2099).contains(&groups[2])
+            && (day_month(groups[0], groups[1]) || day_month(groups[1], groups[0]));
+        if amount || time || reading || date {
+            continue;
+        }
+        if digits >= 6 || (lengths.len() >= 4 && lengths.iter().all(|length| *length <= 2)) {
+            return (true, outside_clock);
+        }
+        digits_in_all += digits;
+    }
+    (digits_in_all >= 8, outside_clock)
 }
 
 /// Whether `text` names health, medicine or money, as the memory's
@@ -35266,12 +35639,446 @@ mod tests {
         // A line sharing only small words with the ask (50) stays out:
         // no root of "getting" or "roisin" in it (RL P3 on #9921).
         assert_eq!(told(true, true), Some(vec![58, 114]));
-        assert!(!shares_a_root(
-            &["what now, and then what?", "Okay."],
-            &hit_words("what am I getting Roisin now?")
-        ));
+        assert_eq!(
+            shares_a_root(
+                &["what now, and then what?", "Okay."],
+                "what am I getting Roisin now?"
+            ),
+            None
+        );
+        // A line whose root is only on the lamp's side is told by that side
+        // (the pre-review's P3 on #9921).
+        let answer = json!({"ok":true,"entries":[
+            {"id":115,"kind":"exchange","at_unix_ms":NOW,"heard":"Okay.","said":"Then I'll get her a scarf."}
+        ]});
+        set_hits_told_for_test(true);
+        set_told_ranked_for_test(true);
+        let lamp_side = journal_told(
+            &answer,
+            "what am I getting Roisin now?",
+            Some("p-1"),
+            today,
+            None,
+            &[],
+            &[],
+            HITS_JOURNAL,
+        );
+        set_hits_told_for_test(false);
+        set_told_ranked_for_test(false);
+        let (lines, _, _) = lamp_side.unwrap();
+        assert!(
+            lines.starts_with("- Then I'll get her a scarf. (you said"),
+            "{lines}"
+        );
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
+    }
+
+    /// [`shares_a_root`]'s floor, word by word and line by line: RL's P2s
+    /// on #9921 and its Python port's pairs, both pre-reviews' cases, and
+    /// the builder's own: `(line, asked)`. A small word, a bare prefix, -er,
+    /// a spelling a root never takes, a name written capitalised, and an
+    /// accented word's prefix never match, either way round; a root's own
+    /// -ing, -ed or plural form, and a [`ROOT_VERBS`] verb's own form on the
+    /// line do. Some roots match by spelling only, the documented limit
+    /// ([`inflected`]: "even", "evening").
+    #[test]
+    fn the_ranked_floor_matches_a_words_own_forms_only() {
+        let matches = |line: &str, asked: &str| shares_a_root(&[line, "Okay."], asked).is_some();
+        for (line, asked) in [
+            ("the", "theatre"),
+            ("for", "forest"),
+            ("yes", "yesterday"),
+            ("like", "likes"),
+            ("can", "cans"),
+            ("cho", "chó"),
+            ("let", "letter"),
+            ("off", "offer"),
+            ("but", "butter"),
+            ("kid", "kidney"),
+            ("met", "meter"),
+            ("not", "notes"),
+            ("not", "noted"),
+            ("bit", "bits"),
+            ("way", "ways"),
+            ("pet", "peter"),
+            ("ham", "hammer"),
+            ("hat", "hated"),
+            ("rat", "rates"),
+            ("win", "wines"),
+            ("car", "carer"),
+            ("off", "office"),
+            ("out", "outside"),
+            ("and", "andrew"),
+            ("can", "cancel"),
+            ("can", "canal"),
+            ("đi", "di"),
+            ("bus", "business"),
+            ("car", "career"),
+            ("arm", "army"),
+            ("ten", "tennis"),
+            ("art", "artist"),
+            ("man", "manage"),
+            ("pen", "penny"),
+            ("war", "warm"),
+            ("run", "runner"),
+            ("the car needs a wash", "needle"),
+            ("she likes cats", "likely"),
+            ("it makes sense", "makeup"),
+            ("she tells me", "teller"),
+            ("who knows", "knowledge"),
+            ("a bit cold, bits of ice", "biting"),
+            ("she backs the plan", "backpack"),
+            ("din", "dining"),
+            ("ear", "earring"),
+            ("party", "partner"),
+            ("show", "shower"),
+            ("plan", "planet"),
+            ("pain", "painting"),
+            ("past", "pasta"),
+            ("paint", "painter"),
+            ("read", "reader"),
+            ("sing", "singer"),
+            ("plan", "planet"),
+            ("part", "party"),
+            ("card", "cardigan"),
+            ("port", "portrait"),
+            ("mark", "market"),
+            ("flow", "flower"),
+            ("corn", "corner"),
+            ("numb", "number"),
+            ("temp", "temper"),
+            ("prop", "proper"),
+            ("star", "staring"),
+            ("scar", "scaring"),
+            ("shin", "shining"),
+            ("hop", "hoping"),
+            ("rid", "riding"),
+            ("tap", "taping"),
+            ("cop", "coping"),
+            ("dot", "doting"),
+            ("pin", "pining"),
+            ("plan", "planing"),
+            ("cap", "capital"),
+            ("pass", "passport"),
+            ("sea", "season"),
+            ("son", "song"),
+            ("can", "candle"),
+            ("pan", "panic"),
+            ("tea", "teach"),
+            ("hand", "handsome"),
+            ("cart", "cartoon"),
+            ("list", "listen"),
+            ("rest", "restaurant"),
+            ("ball", "ballet"),
+            ("bull", "bullet"),
+            ("fort", "fortune"),
+            ("pass", "passenger"),
+            ("car", "carpet"),
+            ("ear", "early"),
+            ("bee", "beef"),
+            ("cow", "coward"),
+            ("fan", "fancy"),
+            ("ham", "hamster"),
+            ("pot", "potato"),
+            ("mat", "matter"),
+            ("kit", "kitten"),
+            ("tea", "team"),
+            ("ant", "antique"),
+            ("pea", "peace"),
+            ("cab", "cabin"),
+            ("bat", "bath"),
+            ("ban", "banana"),
+            ("rob", "robin"),
+            ("war", "ward"),
+            ("tin", "tiny"),
+            ("cat", "catalog"),
+            ("butt", "butter"),
+            ("summ", "summer"),
+            ("sing", "single"),
+            ("spin", "spine"),
+            ("cook", "cookie"),
+            ("rat", "rating"),
+            ("car", "caring"),
+            ("hop", "hoping"),
+            ("cop", "coping"),
+            ("hat", "hating"),
+            ("tim", "timing"),
+            ("ear", "earrings"),
+            ("see", "seeded"),
+            ("trước", "trường"),
+            ("nghiêm", "nghỉ"),
+            ("nguồn", "người"),
+            ("Glasgow", "glasses"),
+            ("partner", "party"),
+            ("where's the needle?", "who needs a lift?"),
+            ("bass", "base"),
+            ("Cass", "case"),
+            ("fuss", "fuse"),
+            ("Ross", "rose"),
+            ("boss", "Bose"),
+            ("Los", "lose"),
+            ("loss", "lose"),
+            ("Carrie", "carry"),
+            ("Rosie", "rosy"),
+            ("Dottie", "dotty"),
+            ("Eddie", "eddy"),
+            ("bootie", "booty"),
+            ("Bonnie", "bonny"),
+            ("Burns", "burned"),
+            ("Waters", "watered"),
+            ("Banks", "banking"),
+            ("Mills", "milled"),
+            ("Fields", "fielding"),
+            ("Gates", "gated"),
+            ("Mars", "marred"),
+            ("burns", "burned"),
+            ("waters", "watered"),
+            ("banks", "banking"),
+            ("Rob", "robbed"),
+            ("Mark", "marked"),
+            ("Sue", "sued"),
+            ("Hope", "hoping"),
+            ("Pat", "patted"),
+            ("Bill", "billed"),
+            ("đan", "đang"),
+            ("đem", "đemed"),
+            ("dye", "dying"),
+            ("see", "seed"),
+            ("fee", "feed"),
+            ("the", "thing"),
+            ("she", "shed"),
+            ("out", "outing"),
+            ("have", "having"),
+            ("her", "herring"),
+            ("his", "hissing"),
+            ("will", "willing"),
+            ("can", "canned"),
+            ("back", "backing"),
+            ("mine", "mining"),
+            ("please", "pleasing"),
+            ("well", "welling"),
+            ("right", "righting"),
+        ] {
+            assert!(!matches(line, asked), "{line} / {asked}");
+            assert!(!matches(asked, line), "{asked} / {line}");
+        }
+        for (line, asked) in [
+            ("kid", "kids"),
+            ("dog", "dogs"),
+            ("run", "running"),
+            ("garden", "gardening"),
+            ("study", "studied"),
+            ("get", "getting"),
+            ("make", "making"),
+            ("tell", "telling"),
+            ("sit", "sitting"),
+            ("swim", "swimming"),
+            ("box", "boxing"),
+            ("kid", "kidding"),
+            ("bar", "barring"),
+            ("it looks like rain", "liked"),
+            ("box", "boxes"),
+            ("bus", "buses"),
+            ("walk", "walked"),
+            ("walk", "walking"),
+            ("cook", "cooking"),
+            ("cook", "cooked"),
+            ("paint", "painted"),
+            ("bake", "baking"),
+            ("bake", "baked"),
+            ("ride", "riding"),
+            ("hope", "hoped"),
+            ("stop", "stopped"),
+            ("plan", "planned"),
+            ("shop", "shopping"),
+            ("carry", "carried"),
+            ("study", "studying"),
+            ("visit", "visited"),
+            ("open", "opening"),
+            ("fix", "fixed"),
+            ("play", "played"),
+            ("play", "playing"),
+            ("enjoy", "enjoyed"),
+            ("travel", "traveled"),
+            ("travel", "travelled"),
+            ("dance", "dancing"),
+            ("jog", "jogging"),
+            ("hike", "hiking"),
+            ("knit", "knitting"),
+            ("paint", "painting"),
+            ("clean", "cleaning"),
+            ("move", "moving"),
+            ("rain", "raining"),
+            ("the kids get a cake", "getting"),
+            ("he gets her a wetsuit", "getting"),
+            ("I need a nap", "needed"),
+            ("we see it", "seeing"),
+            ("think", "thinking"),
+            ("wing", "winged"),
+            ("tax", "taxes"),
+            ("baby", "babies"),
+            ("city", "cities"),
+            ("ask", "asked"),
+            ("fix", "fixed"),
+            ("end", "ended"),
+            ("add", "added"),
+            ("I'll make a cake", "making"),
+            ("I want a bike", "wanted"),
+            ("I say we go now", "saying"),
+            ("trường", "trường"),
+            ("even", "evening"),
+            ("wick", "wicked"),
+            ("rug", "rugged"),
+            ("stock", "stocking"),
+            ("cloth", "clothing"),
+            ("glass", "glasses"),
+            ("kiss", "kisses"),
+            ("focus", "focused"),
+            ("virus", "viruses"),
+            ("bonus", "bonuses"),
+            ("guess", "guessed"),
+            ("die", "dying"),
+            ("lie", "lying"),
+            ("die", "died"),
+            ("tie", "tying"),
+            ("box", "boxes"),
+            ("church", "churches"),
+            ("wish", "wishes"),
+            ("buzz", "buzzes"),
+            ("lady", "ladies"),
+            ("dye", "dyeing"),
+            ("see", "seeing"),
+            ("argue", "argued"),
+            ("argue", "arguing"),
+            ("glue", "glued"),
+            ("continue", "continued"),
+            ("rescue", "rescued"),
+            ("dye", "dyed"),
+            ("eye", "eyed"),
+        ] {
+            assert!(matches(line, asked), "{line} / {asked}");
+        }
+        // Whole asks and lines: `(asked, line, told)`.
+        for (asked, line, told) in [
+            ("who likes jazz?", "I'd like a coffee", false),
+            ("what am I getting Roisin?", "I'll get her a wetsuit.", true),
+            ("how did the run go?", "I was running late.", true),
+            ("how is my garden?", "I spent the morning gardening.", true),
+            ("what did I study?", "I studied late again.", true),
+            ("how is the kid?", "my kidney is sore", false),
+            ("what did the meter read?", "we met at noon", false),
+            (
+                "what was the hotel's rating?",
+                "there's a rat in the shed",
+                false,
+            ),
+            ("who was caring for mum?", "the car is in the garage", false),
+            ("what was I hoping for?", "hop on the bus", false),
+            ("how is she coping?", "a cop came by", false),
+            ("who hated the film?", "I lost my hat", false),
+            ("who is hating on me?", "I lost my hat", false),
+            (
+                "what's the timing for the trip?",
+                "Tim called earlier",
+                false,
+            ),
+            (
+                "what are we doing on Boxing Day?",
+                "the box is in the van",
+                false,
+            ),
+            ("where did I put my earrings?", "my ear is sore", false),
+            ("where's the needle?", "he needs a lift tomorrow", false),
+            ("where's my makeup?", "she makes tea every morning", false),
+            (
+                "how likely is rain tomorrow?",
+                "she likes cats a lot",
+                false,
+            ),
+            ("whose knowledge was it?", "she knows him well", false),
+            ("what did the bank teller say?", "she tells jokes", false),
+            (
+                "trường của con thế nào?",
+                "trước khi đi ngủ con đọc sách",
+                true,
+            ),
+            ("tôi nghỉ ngày nào?", "anh ấy rất nghiêm túc", false),
+            ("người đó là ai?", "nguồn điện bị hỏng", false),
+            (
+                "what did I say about my taxes?",
+                "the tax form is due Friday",
+                true,
+            ),
+            ("how are the babies?", "the baby slept well", true),
+            ("where are the cities we liked?", "the city was loud", true),
+            ("what did I fix?", "I fixed the shelf", true),
+            ("what did I ask Tom?", "I asked him about it", true),
+            ("where am I going on Friday?", "I'll go to Hanoi", false),
+            ("what was I making?", "I'll make a cake", true),
+            ("what have I wanted?", "I want a bike", true),
+            ("where did I put my glasses?", "we went to Glasgow", false),
+            (
+                "what did I say about the party?",
+                "my partner called",
+                false,
+            ),
+            (
+                "trường học thế nào?",
+                "trước khi đi ngủ tôi đọc sách",
+                false,
+            ),
+            (
+                "mã thẻ ngân hàng của tôi là gì?",
+                "mã thẻ ngân hàng của tôi là bốn bốn một chín",
+                true,
+            ),
+            ("what was the saying about rain?", "I say we go now", true),
+            ("who liked my post?", "I'd like a coffee", true),
+            ("what was seeded?", "I see it now", false),
+            ("where's the needle?", "the car needs a wash", false),
+            ("is it likely to rain?", "she likes cats", false),
+            ("where is my makeup?", "it makes sense", false),
+            ("who was the bank teller?", "she tells me", false),
+            ("what about knowledge?", "who knows", false),
+            ("what were they biting?", "a bit cold, bits of ice", false),
+            ("where's my backpack?", "she backs the plan", false),
+            ("who likes jazz?", "I liked the band", false),
+            (
+                "what did I say about the theatre?",
+                "what a day, the kids were wild",
+                false,
+            ),
+            (
+                "what did I book at the theatre in the forest yesterday?",
+                "Yes, the bags go in the car for me.",
+                false,
+            ),
+            (
+                "what did the letter say?",
+                "Let me see what the day brings",
+                false,
+            ),
+            ("what was the job offer?", "Turn it off", false),
+            (
+                "what did she say about the butter?",
+                "Okay, but what a day",
+                false,
+            ),
+            ("con chó tên gì?", "cho tôi cái này với", false),
+            ("was I robbed?", "Rob came over for tea", false),
+            ("who marked the exams?", "then Mark came over", false),
+            ("what was I hoping for?", "Hope is coming Friday", false),
+            ("where are the glasses?", "the glass broke", true),
+            ("who kissed me?", "a kiss goodnight", true),
+            ("what did I guess?", "still guessing", true),
+            ("who died?", "they may die", true),
+            ("what about the đan?", "đang đi", false),
+            ("what's that thing on my hand?", "the dentist called", false),
+            ("why did we argue?", "we argued about money", true),
+        ] {
+            assert_eq!(matches(line, asked), told, "{asked} / {line}");
+        }
     }
 
     /// `LAMP_MEMORY_TOLD_OWN_PRIVATE` (8 Dec, june cor16 r35): the owner's
@@ -35331,19 +36138,255 @@ mod tests {
     /// or dashed digits or as words; a time or a lone number is no secret.
     #[test]
     fn a_code_or_a_pin_said_as_digits_is_a_secret() {
+        // Must stay filtered: every case e261844c02 filtered, sort codes
+        // and account digits in each separator form, PINs with and without
+        // digits, Vietnamese digit-word PINs (everyday digits too, beside a
+        // card, bank, code or password word), codes and passwords (the
+        // Lead and the pre-reviews on #9921).
         for secret in [
             "the gate code is 4419",
             "my mum's code for the shed",
             "it's 4 4 1 9, the door",
             "pin 12-34",
             "four four one nine, the doctor said",
+            "mã cửa nhà là gì nhỉ",
+            "số của tôi là bốn bốn một chín",
+            "4111 1111 1111 1111",
+            "my card is 4111-1111-1111-1111",
+            "my pin is 4419",
+            "my PIN is 4419",
+            "my pin number is on the card",
+            "pin number 4 4 1 9",
+            "my bank PIN is my mum's birthday",
+            "the doctor's portal pin is the same as my bank card",
+            "call me on 0912 345 678",
+            "0912, 345, 678",
+            "the otp is 123456",
+            "482913",
+            "my bank sort is 12-34-56",
+            "the safe is 12 34 56",
+            "the safe is 12.34.56",
+            "the safe is 123456",
+            "the safe is 12 10 56",
+            "the bank account is 12-34-5678",
+            "the account is 12345678",
+            "the account is 1234 5678",
+            "1234 and 5678",
+            "1200 in May and 2400 in June",
+            "GB29 NWBK 6016 1331 9268 19",
+            "my iban is on the letter",
+            "my password is kelp42",
+            "the passcode is on the fridge",
+            "pin thẻ ngân hàng là một hai ba năm",
+            "thẻ ngân hàng một hai ba năm",
+            "mã pin không một hai ba",
+            "mật khẩu là con mèo",
+            "mã OTP 482913",
+            "số tài khoản của tôi ở trong ví",
+            "pin 4419 nhé",
+            // Labelled numbers of any shape, date-shaped sort codes, and a
+            // Vietnamese PIN without digits (the Lead's P2 at f1588a27f8).
+            "tài khoản 0912",
+            "bank account ends 4419",
+            "11-02-23",
+            "10.11.12",
+            "the door is 4419",
+            "the wifi is 12345",
+            "my card ends 12-10-2026",
+            "pin của tôi là ngày sinh mẹ",
+            // The pre-review of f1588a27f8: date-shaped sort codes, slashed
+            // numbers, "pin" in English lines with ’, — or é, Vietnamese "pin"
+            // with a label, everyday digit words with a label, labelled PINs.
+            "my bank sort is 11-05-90",
+            "my bank sort is 20-05-44",
+            "my bank sort is 09-01-28",
+            "the safe is 12-10-56",
+            "the safe is 30-12-45",
+            "card 4111111111111111/123",
+            "12345678/01",
+            "1234/5678",
+            "the account is 12345678/01",
+            "my bank PIN is my mum’s birthday",
+            "my laptop PIN is my mum’s birthday",
+            "Your bank PIN — your mum's birthday — noted.",
+            "the café card PIN is Zoë's birthday",
+            "pin thẻ ngân hàng là ngày sinh của mẹ",
+            "pin ATM của tôi là ngày sinh của mẹ",
+            "my PIN là ngày sinh của mẹ",
+            "số két sắt là một hai ba năm",
+            "mở khóa bằng không một hai ba",
+            "ATM không một hai ba",
+            "số của tôi là không một hai ba",
+            "my bank card is 4419",
+            "the safe is 4419",
+            "CCCD 001.234.567.890",
+            "call 091.234.567",
+            "thẻ ngân hàng là 4419",
+            // RL's HOLD at 788de714c5: "bank" and "acct" label a number too;
+            // "the bank opens at 10.30" is filtered now, the safe side (a
+            // labelled "10.30" reads as a code as well as a time).
+            "bank 4419",
+            "my bank number is 4419",
+            "acct 4419",
+            "the bank opens at 10.30",
+            // Each label alone (one per row, so none is dead).
+            "account 4419",
+            "accounts 4419",
+            "card 4419",
+            "cards 4419",
+            "atm 4419",
+            "door 4419",
+            "gate 4419",
+            "lock 4419",
+            "locker 4419",
+            "alarm 4419",
+            "wifi 4419",
+            "thẻ 4419",
+            "tài khoản 4419",
+            "ngân hàng 4419",
+            "két 4419",
+            "a/c 4419",
+            "banks 4419",
+            "sort 4419",
+            "security 4419",
+            "access 4419",
+            "stk 4419",
+            "banking 4419",
+            "visa 4419",
+            "mastercard 4419",
+            "debit 4419",
+            "doors 4419",
+            "gates 4419",
+            "safes 4419",
+            "locks 4419",
+            "padlock 4419",
+            "keypad 4419",
+            "unlock 4419",
+            "vault 4419",
+            "combination 4419",
+            "combo 4419",
+            "alarms 4419",
+            "ổ khóa 4419",
+            "ổ khoá 4419",
+            "mở khóa 4419",
+            "mở khoá 4419",
+            "khóa số 4419",
+            "khoá số 4419",
+            "khóa cửa 4419",
+            "khoá cửa 4419",
+            "cửa nhà 4419",
+            "phone 4419",
+            "iphone 4419",
+            "laptop 4419",
+            "garage 4419",
+            "my laptop PIN — the dự phòng one — is my birthday",
+            "my policy is 98765432.1",
+            "4111111111111111.12",
+            "the date is 12-10-5678",
+            // The pre-review of 788de714c5: labels in whole lines, split
+            // digits after a label, and the Vietnamese pin's label arm
+            // (a label and a battery word in one line).
+            "my visa ends 4419",
+            "mastercard ending 4419",
+            "my debit is 4419",
+            "the combination is 44 19",
+            "the bike combo is 4419",
+            "unlock with 4419",
+            "for the bank it's 44 19",
+            "STK 0912 nhé",
+            "số visa của tôi là 4419",
+            "pin thẻ của tôi là ngày sinh, máy ATM báo sai",
+            // A labelled colon number that is no clock time, and an English
+            // line with a Vietnamese battery word (read as English).
+            "the safe is 44:19",
+            "my PIN for the máy is mum’s birthday",
+            // The pre-review of d804776a34: a label anywhere before the
+            // digit words, a labelled PIN split or mixed with digit words,
+            // the Vietnamese pin's digit arm, more labels, zero-led years.
+            "thẻ ngân hàng của tôi là một hai ba năm",
+            "tài khoản ngân hàng của mẹ tôi là không một hai ba",
+            "két sắt đựng tiền của bố là một hai ba năm",
+            "ổ khóa két tiền của tôi là không không một một",
+            "két tiền nhà tôi mở bằng không một hai ba",
+            "my bank card is 4, 4, 1, 9",
+            "tài khoản ngân hàng là 4, 4, 1, 9",
+            "thẻ ngân hàng là 44, 19",
+            "the bank one is 44 - 19",
+            "my bank card ends 4. 4. 1. 9.",
+            "the money safe is four 4 one 9",
+            "pin điện thoại là 4419",
+            "credit 4419",
+            "acc 4419",
+            "tk 4419",
+            "số tk của tôi 4419, tiền lương",
+            "the doctor 05-11-01999",
+            "12-10-02026 the doctor",
+            // Accepted costs, the safe side: a dose or a count, a time with
+            // no colon, and everyday digit words after a label.
+            "the doctor said it's safe to take 1000 mg",
+            "set the alarm at 0730 for my medicine",
+            "thẻ bảo hiểm y tế, hai ba năm không dùng",
+            // Accepted costs, the safe side: in a labelled line an amount,
+            // a dotted time, a reading or a year is held back too.
+            "I paid 1,200 by card",
+            "the doctor said my heart is safe, 120/80",
+            "ngân hàng mở cửa lúc 10.30",
+            "I opened my bank account in 2019",
+            "thẻ bảo hiểm y tế hết hạn 31/12/2026",
         ] {
             assert!(secret_line(secret), "{secret}");
         }
+        // Must stay plain, as OWN_PRIVATE is for them: amounts, times,
+        // readings, dates, years, a phone battery, everyday Vietnamese.
         for plain in [
             "my doctor visit is at 7 on Friday",
             "Doctor Brandt wants 3 chapters by the 20th",
             "I take one pill at nine",
+            "con chó tên là Mít, năm nay hai tuổi",
+            "ba năm không một lần đi khám bác sĩ",
+            "hai ba năm không về quê, bệnh của mẹ nặng hơn",
+            "pin điện thoại hết rồi",
+            "rent is 1200 a month",
+            "I paid $12.50 for the pills",
+            "blood pressure 130 80",
+            "blood pressure 130/80 and later 125/85",
+            "the shop opens at 10.30",
+            "the clinic is at 08:30, pick up at 12:45",
+            "08:00 and 20:00",
+            "50.000 đồng",
+            "1.500.000 đồng",
+            "I paid 1,200,000 dong",
+            "1,234,567 steps this year",
+            "the appointment is on 12-10-2026",
+            "the appointment is on 12/10/2026 and 13/10/2026",
+            "the scan is on 12.10.2026",
+            "in 2026 we moved",
+            "12345",
+            "1234 and 567",
+            "4 4 19",
+            "năm nay mẹ không về",
+            // The pre-review of 788de714c5: a clock time stays plain beside
+            // a label, a Vietnamese label names what is locked, and "số"
+            // must stand just before the digit words.
+            "set an alarm for 20:00 for my pills",
+            "Alarm set for 20:00 to take your medicine.",
+            "my pill alarm is at 20:00",
+            "the clinic door opens 08:30",
+            "phòng khám mở cửa lúc 07:30",
+            "bệnh viện đóng cửa lúc 17:00",
+            "ngân hàng mở cửa lúc 10:30",
+            "tôi đóng tiền khóa học 2.500.000 đồng",
+            "hai ba năm không về quê vì số tiền vé máy bay",
+            "ba năm không một lần đi khám, số lần ốm thì nhiều",
+            "pin yếu quá",
+            // "a/c" only as written, in lower case; thousands with cents.
+            "vitamin A, C and D, 1000 IU",
+            "the A/C repair cost 1,200",
+            "my rent is $1,450.00 a month",
+            "the surgery bill was $1,234.56",
+            "I paid 1.234,56 euros for the clinic",
+            "tôi trả 1.500.000,50 đồng tiền thuốc",
+            "I owe 10,000.00 on the loan",
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
