@@ -656,6 +656,19 @@ mod day_lines_no_word {
         assert_eq!(ids(&send(&mut store, matched)), [crab]);
     }
 
+    /// RL's P2-1 on #9706: a day asked with only common words ("what did I
+    /// tell you yesterday") gives the day's lines too; without the field,
+    /// nothing, as before.
+    #[test]
+    fn a_day_asked_with_only_common_words_gives_its_lines() {
+        let (_scratch, mut store, crab) = seeded("a18-common");
+        let mut ask = spanned(true);
+        ask["query"] = json!("what did I tell you");
+        assert_eq!(ids(&send(&mut store, ask.clone())), [crab]);
+        ask.as_object_mut().unwrap().remove("day_lines");
+        assert_eq!(ids(&send(&mut store, ask)), Vec::<u64>::new());
+    }
+
     /// Without the field, today's behaviour: the words miss, nothing.
     #[test]
     fn without_day_lines_a_missed_day_gives_nothing() {
