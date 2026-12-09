@@ -460,6 +460,12 @@ impl InputAdmission {
     ) -> io::Result<Update> {
         let rejected = self.maintain(context, at_us)?;
         let step = match activity {
+            // The detector's bound on one line (#9998): it has reset itself,
+            // and the line is cut, not the conversation.
+            Activity::Fault(reason) if reason == crate::activity::UTTERANCE_BOUND => {
+                self.reset();
+                Step::TooLong
+            }
             Activity::Fault(reason) => {
                 self.reset();
                 return Err(io::Error::other(reason));
