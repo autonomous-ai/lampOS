@@ -44,8 +44,11 @@ const POLL_EVERY: Duration = Duration::from_secs(5 * 60);
 const ASK_DEADLINE: Duration = Duration::from_secs(1);
 /// The most bytes of a computer's name kept in a row.
 const NAME_BYTES: usize = 64;
-/// The most computers' counts read from one answer: lamp-control keeps 16.
-const COMPUTERS_MOST: usize = 16;
+/// The most computers' counts read from one answer: lamp-control keeps 128
+/// paired computers (`CLIENTS_MAX`).
+const COMPUTERS_MOST: usize = 128;
+/// The most bytes of lamp-control's answer that are read.
+const ANSWER_MOST: u64 = 64 * 1024;
 
 #[cfg(not(test))]
 mod kept {
@@ -290,7 +293,7 @@ fn ask(asked: &Value) -> Option<Value> {
     (&stream).write_all(format!("{asked}\n").as_bytes()).ok()?;
     let mut line = String::new();
     BufReader::new(&stream)
-        .take(64 * 1024)
+        .take(ANSWER_MOST)
         .read_line(&mut line)
         .ok()?;
     let answer: Value = serde_json::from_str(&line).ok()?;
@@ -333,6 +336,52 @@ mod tests {
         assert!(higher[0].summary.contains("4 times"));
         let next_day = rows(&answer(1), Some(OWNER), "20261118", "2026-11-18");
         assert_eq!(next_day[0].key, "s-c_0123456789abcdef-20261118");
+    }
+
+    /// A lamp keeps up to 128 paired computers: every one whose notes changed
+    /// gets its row, not only the first 16, and no more than 128 are read.
+    #[test]
+    fn every_computer_up_to_128_gives_a_row() {
+        let many = |n: usize| {
+            let computers: Vec<Value> = (0..n)
+                .map(|i| {
+                    json!({"client": format!("c_{i:016x}"), "name": format!("Laptop {i}"),
+                           "changes": 1, "last_unix_ms": 1_000})
+                })
+                .collect();
+            json!({ "computers": computers })
+        };
+        assert_eq!(
+            rows(&many(20), Some(OWNER), "20261120", "2026-11-20").len(),
+            20
+        );
+        assert_eq!(
+            rows(&many(128), Some(OWNER), "20261121", "2026-11-21").len(),
+            128
+        );
+        assert_eq!(
+            rows(&many(130), Some(OWNER), "20261122", "2026-11-22").len(),
+            128
+        );
+    }
+
+    /// The most lamp-control can answer with (128 computers, the longest names,
+    /// the biggest numbers) fits the bytes read from it, with room to spare.
+    #[test]
+    fn the_answer_of_128_computers_fits_what_is_read() {
+        let name: String = std::iter::repeat_n('\u{1F600}', 64).collect(); // 64 four-byte characters
+        let computers: Vec<Value> = (0..128)
+            .map(|i| {
+                json!({"client": format!("c_{i:016x}"), "name": name,
+                       "changes": u64::MAX, "last_unix_ms": u64::MAX})
+            })
+            .collect();
+        let line = format!("{}\n", json!({ "computers": computers }));
+        assert!(
+            (line.len() as u64) < ANSWER_MOST,
+            "{} bytes against {ANSWER_MOST} read",
+            line.len()
+        );
     }
 
     /// With no known owner nothing is kept.

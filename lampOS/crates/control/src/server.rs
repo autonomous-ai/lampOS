@@ -111,9 +111,9 @@ pub const QUIET_MAX: Duration = Duration::from_secs(120);
 pub const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
 /// The most connections at once, from anyone. 128 (was 32, 3 Dec 2026) for
 /// up to 128 paired computers ([`crate::pairing::CLIENTS_MAX`]): measured on
-/// 3 Dec at idle, 128 TLS WebSocket connections held ~21.7 MB of lamp-control's
-/// memory (about 170 kB each, one thread, nothing per connection but its
-/// buffers).
+/// 3 Dec at idle on x86, 128 TLS WebSocket connections added 20.9 MB to
+/// lamp-control's memory (about 163 kB each, one thread, nothing per
+/// connection but its buffers).
 pub const CONNECTIONS_MAX: usize = 128;
 /// The most connections at once from one address. 16 (was 4, 3 Dec 2026,
 /// the owner's decision): each OpenClaw run starts a `lamp-mcp` that stays
