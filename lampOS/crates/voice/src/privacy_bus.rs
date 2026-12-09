@@ -2926,10 +2926,27 @@ pub(crate) mod tests {
 
     impl Ridden {
         /// Whether the host held this Controls or the worker up for
-        /// [`HELD_UP_US`] or more, or the worker past its control queue:
-        /// then the run says nothing either way.
+        /// [`HELD_UP_US`] or more, the worker past its control queue, or the
+        /// worker's last word was lost ([`Self::fault_lost`]): then the run
+        /// says nothing either way.
         fn held_up(&self) -> bool {
-            self.queue_full || self.controls_held_us.max(self.worker_held_us) >= HELD_UP_US
+            self.queue_full
+                || self.controls_held_us.max(self.worker_held_us) >= HELD_UP_US
+                || self.fault_lost()
+        }
+
+        /// The worker ended cleanly, so it said why (`run` sends its `Fault`
+        /// before it returns), but a send to it was refused before that was
+        /// read: on Linux a connected datagram socket whose peer has closed
+        /// drops its own queue when a send to that peer is refused
+        /// (`unix_dgram_disconnected`), the `Fault` with it. The worker's end
+        /// is then unread, not wrong. 5 in 2,153 rounds of the two ride tests
+        /// on GitHub's ARM64 runner, each returning at its ride's bound
+        /// (1,000.2 to 1,001.7 ms; #9674, run 48371106308).
+        fn fault_lost(&self) -> bool {
+            self.refused_send.is_some()
+                && self.fault().is_none()
+                && matches!(self.ended, Some(Ok(())))
         }
 
         fn fault(&self) -> Option<(u64, &str)> {
@@ -3097,11 +3114,15 @@ pub(crate) mod tests {
             if !ridden.held_up() {
                 return ridden;
             }
-            held.push((ridden.controls_held_us, ridden.worker_held_us));
+            held.push((
+                ridden.controls_held_us,
+                ridden.worker_held_us,
+                ridden.fault_lost(),
+            ));
             thread::sleep(after_a_stall(stalls));
         }
         panic!(
-            "the host held the Controls or the worker up {HELD_UP_US} us or more in {STALLED_ATTEMPTS} of {STALLED_ATTEMPTS} attempts (Controls, worker, us): {held:?}"
+            "the host held the Controls or the worker up {HELD_UP_US} us or more, or the worker's last word was lost to a refused send, in {STALLED_ATTEMPTS} of {STALLED_ATTEMPTS} attempts (Controls us, worker us, last word lost): {held:?}"
         );
     }
 
@@ -3352,6 +3373,11 @@ pub(crate) mod tests {
         ridden.running_at_end = !(worker_ended || returned.try_recv().is_ok());
         ridden.thread_running_at_end = !worker.is_finished();
         let _ = release_exit.send(());
+        // Read what the worker said before the Stop: a send to a worker that
+        // has already closed is refused, and on Linux that drops this end's
+        // queue, the worker's `Fault` with it (8 Dec, ARM64 job
+        // 147747402208; see [`Ridden::fault_lost`]).
+        take(&mut voice, &mut lease, &mut ridden);
         let _ = voice.control.send(Control::Stop);
         let (ended, worker_held_us) = worker.join().unwrap();
         ridden.ended = Some(ended);
