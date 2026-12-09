@@ -2333,29 +2333,41 @@ phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`
 token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
 username, code hay "mã"; một cụm card number, account number, sort, security,
 access, door, alarm hay safe code, pin number, pin code, "mật khẩu", "mã pin",
-"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng không phải tiếng Việt
-(không có chữ chỉ tiếng Việt viết, nên "mum’s", "—", "café" vẫn là tiếng Anh),
-và trong dòng tiếng Việt khi có chữ số, có nhãn, hoặc không có từ chỉ pin điện
-bên cạnh ("pin điện thoại hết" là pin điện); bốn từ chỉ số liền nhau, tiếng
-Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín, hoặc bất kỳ bốn từ
-nào bên cạnh nhãn hay "số" ("ba năm không một lần" đứng riêng là lời thường);
-hoặc một con số (`remember::secret_number`): các nhóm chữ số nối bằng một dấu
-cách, gạch ngang, chấm, phẩy, hai chấm hay gạch chéo; trong dòng có nhãn
-account, card, atm, door, gate, safe, lock, locker, alarm, wifi, thẻ, tài khoản,
-ngân hàng, két, khóa hay cửa thì mọi số từ bốn chữ số trở lên, dạng nào cũng
-vậy ("tài khoản 0912", "my bank card is 4419"); nếu không thì số có từ sáu chữ
-số ("11-05-90", "1234/5678", "123456"), có từ bốn nhóm một hai chữ số ("4 4 1
-9"), hay các số như thế cộng lại tám chữ số ("1200 tháng Năm và 2400 tháng Sáu"
-vẫn tính, phía an toàn); không bao giờ là số tiền (các nhóm ba chữ số sau nhóm
-đầu, hoặc một nhóm một hai chữ số sau nó, nối bằng chấm hay phẩy, không mở đầu
-bằng số 0: "1.500.000", "1,200", "12.50"; "091.234.567" không phải), giờ
-("08:30"), chỉ số (hai nhóm hai ba chữ số nối bằng gạch chéo: "130/80") hay
-ngày (ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, rồi năm bốn chữ
-số, nối bằng gạch ngang, chấm hay gạch chéo, không bao giờ bằng dấu cách:
-"12-10-2026"); giới hạn đã biết: bốn hay năm chữ số đứng một mình không có nhãn
-("1200", "4419", "12345", "44 19", "pin4419"), hai số cộng lại dưới tám chữ số
-("1234 and 567"), một số dài chia nhóm ba đọc như số tiền ("123.456.789"), và
-bốn từ chỉ số thông dụng không có nhãn ("không một hai ba")). Với
+"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng không được đọc là
+tiếng Việt, và trong dòng được đọc là tiếng Việt khi có chữ số, có nhãn, hoặc
+không có từ chỉ pin điện tiếng Việt bên cạnh ("pin điện thoại hết" là pin điện;
+một dòng được đọc là tiếng Việt khi có đ, dấu trăng, dấu mũ, dấu móc, dấu hỏi,
+dấu nặng hay dấu ngã, nên chủ yếu là tiếng Việt: "Muñoz" hay "São" cũng được
+đọc như thế, còn tiếng Việt không dấu được đọc là tiếng Anh, nơi "pin" luôn
+tính); bốn từ chỉ số liền nhau, tiếng Anh, hoặc tiếng Việt có một trong bốn,
+sáu, bảy, tám, chín, hoặc bất kỳ bốn từ nào khi có nhãn hay "số" trong bốn từ
+ngay trước ("số của tôi là không một hai ba"; "ba năm không một lần" và "vì số
+tiền vé" là lời thường); hoặc một con số (`remember::secret_number`): các nhóm
+chữ số nối bằng một dấu cách, gạch ngang, chấm, phẩy, hai chấm hay gạch chéo;
+giờ đồng hồ ("20:00", giờ tới 23, phút tới 59) không bao giờ là bí mật; trong
+dòng có nhãn account, acct, a/c, bank, banking, card, visa, mastercard, debit,
+atm, sort, security, access, door, gate, safe, lock, locker, padlock, keypad,
+unlock, vault, combination, combo, alarm, wifi, phone, iphone, laptop, garage
+(cả số nhiều), thẻ, tài khoản,
+stk, ngân hàng, két, ổ khóa, mở khóa, khóa số, khóa cửa hay cửa nhà (không bao
+giờ là "khóa" trơn, vì còn là khóa học, hay "cửa", như "mở cửa") thì mọi số
+khác từ bốn chữ số trở lên, dạng nào cũng vậy ("tài khoản 0912", "my bank card
+is 4419", "the combination is 44 19"), nên trong dòng có nhãn, số tiền, giờ viết
+bằng dấu chấm, chỉ số hay năm cũng bị giữ lại, phía an toàn ("I paid 1,200 by
+card", "ngân hàng mở cửa lúc 10.30", "I opened my bank account in 2019"); nếu
+không thì số có từ sáu chữ số ("11-05-90", "1234/5678", "123456"), có từ bốn
+nhóm một hai chữ số ("4 4 1 9"), hay các số như thế cộng lại tám chữ số ("1200
+tháng Năm và 2400 tháng Sáu" vẫn tính, phía an toàn); không bao giờ là số tiền
+(các nhóm ba chữ số sau nhóm đầu, hoặc một nhóm một hai chữ số sau nhóm đầu tới
+sáu chữ số, nối bằng chấm hay phẩy, không mở đầu bằng số 0: "1.500.000",
+"1,200", "12.50"; "091.234.567" và "98765432.1" không phải), giờ ("08:30"), chỉ số (hai nhóm hai ba chữ số nối
+bằng gạch chéo: "130/80") hay ngày (ngày tới 31 và tháng tới 12 theo thứ tự nào
+cũng được, rồi năm từ 1900 đến 2099, nối bằng gạch ngang, chấm hay gạch chéo, không
+bao giờ bằng dấu cách: "12-10-2026"); giới hạn đã biết: bốn hay năm chữ số đứng
+một mình không có nhãn ("1200", "4419", "12345", "44 19", "pin4419"), hai số
+cộng lại dưới tám chữ số ("1234 and 567"), một số dài chia nhóm ba đọc như số
+tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có nhãn ngay trước
+("không một hai ba")). Với
 `LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
 chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
 nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
