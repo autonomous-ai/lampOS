@@ -4,7 +4,7 @@
 //! for this, so it costs the eyes almost nothing.
 //!
 //! The reader (lamp-control, `lampos`) connects and says one line, the size
-//! it wants: `640x480` or `1280x720`. While it is connected the eyes capture
+//! it wants: `640x480`, `1280x720` or `1280x960`. While it is connected the eyes capture
 //! at that size at [`FAST_FPS`] (the camera's own MJPEG modes), and go back
 //! to their own size when it goes. Each frame is written as its length (4
 //! bytes, big-endian) and its JPEG, whole, by a writer thread of its own:
@@ -23,14 +23,18 @@ use std::time::Duration;
 
 use lamp_ipc::caller::Caller;
 
-/// The sizes a reader may ask for: the camera's own MJPEG modes at 25 fps.
-pub const SIZES: [(u32, u32); 2] = [(640, 480), (1_280, 720)];
+/// The sizes a reader may ask for: the camera's own MJPEG modes at 25 fps;
+/// 1280x960 is the product's own (`--full-look`), so a measurement read at it
+/// runs the camera as the product does (development, #9157).
+pub const SIZES: [(u32, u32); 3] = [(640, 480), (1_280, 720), (1_280, 960)];
 /// The capture rate while a reader is connected.
 pub const FAST_FPS: u32 = 25;
 /// Buffers queued while fast: a frame every 40 ms with room for a slow look.
 pub const FAST_BUFFERS: u8 = 4;
-/// Frames waiting for the writer at most; a frame past that is dropped.
-pub const QUEUED: usize = 2;
+/// Frames waiting for the writer at most; a frame past that is dropped. 8:
+/// a reader recording the product's 1280x960 (100 KB and more a frame) to a
+/// lamp's disk falls behind by a few frames at times (development, #9157).
+pub const QUEUED: usize = 8;
 /// How long a new reader has to say its size.
 const ASK_WITHIN: Duration = Duration::from_millis(200);
 
@@ -223,6 +227,7 @@ mod tests {
     fn only_the_cameras_own_25_fps_sizes() {
         assert_eq!(size_of("640x480\n"), Some((640, 480)));
         assert_eq!(size_of("1280x720"), Some((1_280, 720)));
+        assert_eq!(size_of("1280x960"), Some((1_280, 960)));
         assert_eq!(size_of("1280x960"), None);
         assert_eq!(size_of("big"), None);
     }

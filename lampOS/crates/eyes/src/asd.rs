@@ -109,6 +109,10 @@ pub const FORGET_US: u64 = RING_US;
 /// Jobs that may wait for the worker: a few frames; a frame past that is
 /// dropped and counted, never waited for.
 pub const QUEUE: usize = 4;
+/// `on` exactly (development): each read's mean score and share over the
+/// bar, said in the journal, numbers only; and the frames' size when it
+/// changes.
+pub const LOG_ENVIRONMENT: &str = "LAMP_EYES_ASD_LOG";
 
 use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
@@ -1832,6 +1836,13 @@ impl<E: Encoders> Asker<E> {
         }
         self.verdicts.set(ask.id, v);
         self.verdicts.record(ask.id, ask.end_us, &scores);
+        if std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on") {
+            let mean = scores.iter().sum::<f32>() / scores.len().max(1) as f32;
+            eprintln!(
+                "lamp-eyes: asd read f{} ending {} us: mean {mean:.3}, {:.2} over the bar",
+                ask.id, ask.end_us, v.share
+            );
+        }
         Some((ask.id, v, scores))
     }
 
@@ -2151,6 +2162,8 @@ impl Asd {
         std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
+                let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
+                let mut logged_size: Option<(usize, usize)> = None;
                 let mut seen = 0u64;
                 loop {
                     let job = jobs.recv_timeout(Duration::from_micros(IDLE_CHECK_US));
@@ -2203,6 +2216,17 @@ impl Asd {
                         bytes: &decoded.bytes,
                     };
                     let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
+                    if log_reads && logged_size != Some(decoded.frame) {
+                        logged_size = Some(decoded.frame);
+                        eprintln!(
+                            "lamp-eyes: asd frames now {} x {}, the faces' region {} x {} at {:?}",
+                            decoded.frame.0,
+                            decoded.frame.1,
+                            decoded.width,
+                            decoded.height,
+                            decoded.origin
+                        );
+                    }
                     {
                         let mut counts = crop_counts.lock().expect("counts");
                         counts.frames += 1;
