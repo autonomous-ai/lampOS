@@ -48,14 +48,21 @@ def block_disposition(kit, planned):
     plays = read_tsv(kit / "plays-s0.tsv", ("n", "id", "ended", "start_ns", "end_ns"))
     skipped = read_tsv(kit / "not-played-s0.tsv", ("n", "id", "why"))
     terminal = (kit / "receipt-s0.txt").read_text().splitlines()
+    started = [line[8:] for line in terminal if line.startswith("started=")]
     ended = [line for line in terminal if line.startswith("ended=")]
     counts = [line for line in terminal if line.startswith("not_played=")]
-    if len(ended) != 1 or len(counts) != 1:
+    if len(ended) != 1 or len(counts) != 1 or len(started) != 1:
         raise ValueError("player did not leave a unique terminal receipt")
-    match = re.fullmatch(r"ended=\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (.+)", ended[0])
+    match = re.fullmatch(r"ended=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.+)", ended[0])
     if not match:
         raise ValueError("invalid player terminal receipt")
-    why = match[1]
+    clock_format = "%Y-%m-%d %H:%M:%S"
+    began = datetime.strptime(started[0], clock_format + " %z")
+    ended = datetime.strptime(match[1], clock_format).replace(tzinfo=began.tzinfo)
+    begin_ns, end_ns = (int(t.timestamp()) * 10**9 for t in (began, ended))
+    if not OPEN <= begin_ns <= end_ns <= FREE:
+        raise ValueError("terminal clock outside Friday booking or before start")
+    why = match[2]
     if not (why in {"done", "interrupted", "paused"} or why.startswith(("end_by ", "stopped: "))):
         raise ValueError("unknown player terminal reason")
     expected_count = f"not_played={len(skipped)}" + (f" ({why})" if skipped else "")
@@ -63,17 +70,20 @@ def block_disposition(kit, planned):
             or (why == "done" and skipped)):
         raise ValueError("player skip count or reason mismatch")
     keys = [(r["n"], r["id"]) for r in plays + skipped]
-    ordered = all(
-        [int(r["n"]) for r in group] == sorted(int(r["n"]) for r in group)
-        for group in (plays, skipped)
-    )
-    if (not ordered or len(keys) != len(expected) or set(keys) != set(expected)
-            or any(r["ended"] not in ("whole", "stopped") for r in plays)):
+    stopped = [i for i,r in enumerate(plays) if r["ended"] == "stopped"]
+    if (keys != expected or any(r["ended"] not in ("whole", "stopped") for r in plays)
+            or (stopped and (stopped != [len(plays)-1] or not why.startswith("stopped: ")))
+            or (why == "done" and not plays)):
         raise ValueError("incomplete, duplicated or reordered player dispositions")
     intervals = [(int(r["start_ns"]), int(r["end_ns"])) for r in plays]
     if any(not OPEN <= start <= LAST_START or not start < end <= FREE for start, end in intervals):
         raise ValueError("play outside Friday booking")
-    return intervals, {planned[int(r["n"]) - 1]["attempt"] for r in skipped}
+    # Both receipt times are truncated to seconds by the player. Only a
+    # strictly later second proves the following independent block started later.
+    finish_upper = end_ns + 10**9
+    if any(start < begin_ns or end >= finish_upper for start,end in intervals):
+        raise ValueError("played interval outside player start or terminal clock")
+    return intervals, {planned[int(r["n"]) - 1]["attempt"] for r in skipped}, begin_ns, finish_upper
 
 
 def evaluate(blocks, reserve=None):
@@ -87,9 +97,13 @@ def evaluate(blocks, reserve=None):
         blocks = [*blocks, reserve]
         groups.append(extra)
     previous_end = OPEN - 1
+    previous_finish_upper = OPEN
     unplayed = set()
     for (kit, receipt_path), group in zip(blocks, groups, strict=True):
-        intervals, skipped = block_disposition(kit, group)
+        intervals, skipped, begin_ns, finish_upper = block_disposition(kit, group)
+        if begin_ns < previous_finish_upper:
+            raise ValueError("player receipts overlap or order is unresolved at second precision")
+        previous_finish_upper = finish_upper
         receipt = strict_json(receipt_path.read_bytes())
         expected = {
             (local, r["attempt"], r["clip"])
