@@ -6515,15 +6515,13 @@ fn music_sway_and_watch_you_leave_are_on_in_the_product() {
     assert!(eyes.contains("--recogniser"));
 }
 
-/// The product's ears score room sounds (#5748, the lead's ask, 9 Nov), on
-/// the privacy route and with the model's absolute path, so music sway has
-/// `ears/classes` to read.
 /// Meaning search's model (#9388): both files placed in one folder from
-/// `models-2026-12-08`, the folder and both SHA-256s named once by the
-/// product's lamp-memory unit, and the switch itself set in no product unit,
-/// so a lamp fetches the model but never reads it until it is turned on.
+/// `models-2026-12-08`, and the folder and both SHA-256s named once by the
+/// product's lamp-memory unit, which reads them with the switch on
+/// (`the_product_finds_memory_by_meaning`); `LAMP_MEMORY_SEMANTIC_BACKEND` is
+/// set in no product unit, so the local backend reads this model.
 #[test]
-fn memorys_meaning_model_is_pinned_where_its_unit_names_it_and_stays_off() {
+fn memorys_meaning_model_is_pinned_where_its_unit_names_it() {
     let models = install::models().unwrap();
     let find = |path: &str| models.iter().find(|m| m.path == path).unwrap();
     let dir = "/opt/lampOS/memory/models/semantic";
@@ -6556,13 +6554,15 @@ fn memorys_meaning_model_is_pinned_where_its_unit_names_it_and_stays_off() {
     }
     for (unit, text) in install::PRODUCT {
         assert!(
-            !text.contains("Environment=LAMP_MEMORY_SEMANTIC=")
-                && !text.contains("Environment=LAMP_MEMORY_SEMANTIC_BACKEND="),
-            "{unit} sets meaning search"
+            !text.contains("Environment=LAMP_MEMORY_SEMANTIC_BACKEND="),
+            "{unit} sets meaning search's backend"
         );
     }
 }
 
+/// The product's ears score room sounds (#5748, the lead's ask, 9 Nov), on
+/// the privacy route and with the model's absolute path, so music sway has
+/// `ears/classes` to read.
 #[test]
 fn the_product_ears_score_room_sounds_for_music_sway() {
     let ears = install::PRODUCT
