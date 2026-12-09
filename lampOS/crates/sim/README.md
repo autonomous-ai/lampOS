@@ -24,6 +24,25 @@ $BIN/lamp-sim people 1 ~/.lampsim/b                   # someone in view; `hear`,
 
 `lamp-sim --help` lists every command.
 
+## Without a build or Docker
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+```
+
+Linux x86_64 or macOS arm64. In a second terminal, with the kit installed:
+`export LAMP=127.0.0.1:8765`, then `lm hello`. Options of `lamp-sim run` go after `bash -s --`.
+
+CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
+`lamp-bridge` and `lamp-skills` and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
+is published, it builds the two bundles from the release's commit, which must be on lamp-voice, and
+attaches them with their `.sha256`; run by hand with a tag, it attaches lamp-voice's to that kit
+release. The script takes the bundle of the highest kit version that has one and checks it against
+that checksum. A release published before this has none: until one does, the script says so. Linux
+x86_64 measured on 8 Dec: 38 MB unpacked, 15 MB to download, up with the kit in about 1.1 s. A
+bundle you already have: `lampOS/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`. Not in it: the 3D
+body, the try-it page, the real voice, an agent, memory, and the container's think stand-in.
+
 ## Run it
 
 ```sh
@@ -43,6 +62,7 @@ starts, and, if the body still ends at start, prints its reason (the last line o
 |---|---|
 | `--bin-dir BIN` | where `lamp-body` and `lamp-control` are (default: beside `lamp-sim`) |
 | `--listen ADDR` | the door's address (default `127.0.0.1:7731`) |
+| `--kit`, `--kit=PORT` | starts the real `lamp-bridge` (it must be in `--bin-dir`), the developer kit's door for `lm` and `import lamp`, on 127.0.0.1:8765 or PORT with no pairing: `export LAMP=127.0.0.1:8765`. Its sockets are links in `DIR/kit-run`, so nothing under `/run` is needed. It deploys no programs here (any local process could then run code as you), and as in the container no `lamp-actions` runs, so `actions/call` has nothing to answer it. The lamp says "up" once the door takes a connection, and ends if the bridge ends |
 | `lamp-sim code DIR [--grants a,b]` | a pairing code; the grants default to every one (body, light, speak, speech, look, hear, sound, skills, air, device, camera, microphone, speaker, notes), so say `--grants` for fewer |
 | `--camera=always` | the host camera (ffmpeg) is open for the lamp's whole life, as the eyes' is; the host camera light stays on. `--camera` opens it only while a computer's camera mark is on the ring (a mark seen in the last 1.5 s counts) and keeps it open 10 s after that, so it closes about 10 to 11.5 s after the mark is let go (lamp-sim passes lamp-control's `--camera-opens-on-demand`, docs/control.md "The camera"): the host camera light means someone is looking; snapshots and streams wait up to 3 s for the first frame |
 | `--microphone` | the host microphone (ffmpeg) feeds `mic1/audio` through the microphone feed (`mic_feed.rs`): like a real lamp's microphone, the stream runs from the moment lamp-sim starts, one 20 ms block every 20 ms, with a block of silence wherever the device has none yet (it opens late, stutters, or `--page-audio` has no page), so the real voice's capture, which must deliver a block within about 80 ms of its speaker's clock starting, is never left with a hole; a device ahead of the clock loses its oldest blocks (at most 200 ms wait), a block that waited over 200 ms is thrown away, not played as fresh sound, a page that goes (or is replaced) takes its waiting blocks with it, and a clock held up by the host starts again from now instead of bursting; it stays open for the lamp's life, so a macOS microphone indicator stays on; a computer still hears it only through `microphone.stream` and the ring's mark |

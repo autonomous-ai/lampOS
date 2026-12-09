@@ -8679,3 +8679,90 @@ fn a_note_that_needs_the_model_ends_a_refusal_only_once_answered() {
         .collect::<BTreeSet<_>>();
     assert_eq!(answered.len(), 1, "{answered:?}\n{}", run.summary());
 }
+
+/// #9998, through the loop: talk held open as one line well past the
+/// detector's 120 s bound (12,000 frames), going on 30 s more with no pause,
+/// then a call said 2 s after it stops. The line is cut as a capture gap
+/// cuts it, the conversation goes on, what is still said of the talk after
+/// the bound is dropped until its pause (no line of its own), and the call
+/// is the one line taken after the cut, and answered.
+#[test]
+fn a_line_past_the_detectors_bound_is_cut_and_the_next_call_is_answered() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        turn_taking: TurnTaking::VadOnly,
+        speech_frames: 15_000,
+        speak_at: &[20 + 15_000 + 200],
+        mute_at_frame: Some(20 + 15_000 + 2_000),
+        limit: Duration::from_secs(300),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    let cut = run.events("input_too_long");
+    assert_eq!(cut.len(), 1, "{}", run.summary());
+    let cut_at = cut[0]["at_us"].as_u64().unwrap();
+    let after: Vec<u64> = run
+        .events("input_admitted")
+        .iter()
+        .map(|admitted| admitted["at_us"].as_u64().unwrap())
+        .filter(|at| *at > cut_at)
+        .collect();
+    assert_eq!(
+        after.len(),
+        1,
+        "only the call is a line after the cut: {}",
+        run.summary()
+    );
+    assert!(
+        run.events("turn_finished")
+            .iter()
+            .any(|finished| finished["at_us"].as_u64().unwrap() > after[0]),
+        "and it is answered: {}",
+        run.summary()
+    );
+    // The cut is told as a gap once, and the gap's guard is let go after
+    // it: the capture gap's record follows the cut.
+    assert!(
+        run.events("capture_gap")
+            .iter()
+            .any(|gap| gap["at_us"].as_u64().unwrap() >= cut_at),
+        "the cut ends as a gap: {}",
+        run.summary()
+    );
+}
+
+/// #9998 (the reviewer's P2 1): after a cut at the detector's bound, a real
+/// capture gap later in a question is still cut as a gap, not answered
+/// over: the bound's cut leaves no gap guard set behind it.
+#[test]
+fn a_capture_gap_after_a_cut_at_the_bound_is_still_cut() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        turn_taking: TurnTaking::VadOnly,
+        speech_frames: 12_200,
+        speak_at: &[20 + 12_200 + 300],
+        capture_stall: Some(When::Ended(1)),
+        mute_at_frame: Some(20 + 12_200 + 2_500),
+        limit: Duration::from_secs(300),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    assert_eq!(run.events("input_too_long").len(), 1, "{}", run.summary());
+    let cut_at = run.events("input_too_long")[0]["at_us"].as_u64().unwrap();
+    let gaps: Vec<u64> = run
+        .events("capture_gap")
+        .iter()
+        .map(|gap| gap["at_us"].as_u64().unwrap())
+        .filter(|at| *at > cut_at)
+        .collect();
+    assert_eq!(
+        gaps.len(),
+        2,
+        "the bound's cut, then the real gap: {}",
+        run.summary()
+    );
+}

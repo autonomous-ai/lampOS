@@ -1,6 +1,6 @@
 //! `lamp-sim`: the virtual desktop lamp's hardware edge (docs/simulator-lamp.md).
 //!
-//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls]
+//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls] [--kit[=PORT]]
 //!     Starts everything in DIR (short, private, outside a world-writable
 //!     folder): the simulated servo bus, the real lamp-body on it, the ring,
 //!     the voice and the volume, and the real lamp-control; prints a pairing
@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -525,6 +525,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if lamp_sim::controls::wanted(args) {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
+    // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
+    let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
+    if let Some(port) = kit_port {
+        lamp_sim::kit::ready(&bin, port).map_err(std::io::Error::other)?;
+    }
     let listen = option(args, "--listen").unwrap_or_else(|| "127.0.0.1:7731".to_owned());
     // Say so here, not as a pairing failure later: another lamp-sim (or any
     // program) already has the door's address.
@@ -892,6 +897,24 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .process_group(0)
             .spawn()?,
     );
+    // The kit's door, under the same watcher; "up" is said once it takes a connection.
+    let mut kit: Option<Child> = None;
+    if let Some(port) = kit_port {
+        let run = lamp_sim::kit::run_folder(dir)?;
+        kit = Some(
+            watched(bin.join(lamp_sim::kit::PROGRAM))
+                .args(lamp_sim::kit::arguments(port, &bus_root, &run))
+                .process_group(0)
+                .spawn()?,
+        );
+        if lamp_sim::kit::listening(port, Duration::from_secs(5)) {
+            eprintln!(
+                "lamp-sim: the developer kit is on 127.0.0.1:{port} (no pairing): export LAMP=127.0.0.1:{port}"
+            );
+        } else {
+            eprintln!("lamp-sim: the developer kit's door is not answering on 127.0.0.1:{port}");
+        }
+    }
     eprintln!(
         "lamp-sim: up on {listen}; pair with: lamp-sim code {}",
         dir.display()
@@ -1015,11 +1038,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-controls ended");
             ended = true;
         }
+        if let Some(child) = kit.as_mut()
+            && matches!(child.try_wait(), Ok(Some(_)))
+        {
+            eprintln!("lamp-sim: lamp-bridge ended");
+            ended = true;
+        }
         if ended {
             // The parts run in their own process groups under a watcher shell:
             // end each group, not only the shell.
             children.push(body);
             children.extend(controls);
+            children.extend(kit);
             children.extend(
                 voice
                     .as_mut()

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Which bundle native-sim.sh runs when it fetches one, against a stand-in `curl`: the one on the
+# highest kit version's release that carries it, with a matching checksum.
+set -euo pipefail
+tools=$(cd "$(dirname "$0")" && pwd)
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) platform=linux-x64 ;;
+  Darwin-arm64) platform=macos-arm64 ;;
+  *) echo "native-sim-test: skipped on $(uname -s) $(uname -m)"; exit 0 ;;
+esac
+name=lamp-sim-$platform
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/made/$name" "$work/fake"
+printf '#!/bin/sh\necho "ran the bundle of $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/lamp-sim"
+chmod +x "$work/made/$name/lamp-sim"
+cat > "$work/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+# $FAKE: tags (kit versions, as git lists them), released (versions whose release has the bundle),
+# sum (good|bad|down).
+to=; url=; code=
+while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -w) code=yes; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
+version=${url#*lampos-kit-}; version=${version%%/*}; file=${url##*/}
+case $url in
+  */git/matching-refs/*)
+    while read -r v; do printf '  { "ref": "refs/tags/lampos-kit-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
+  *.tar.gz.sha256)
+    [ "$(cat "$FAKE/sum")" != down ] || { printf 504; exit 0; }
+    grep -qx "$version" "$FAKE/released" || { printf 404; exit 0; }
+    name=${file%.tar.gz.sha256}
+    echo "lampos-kit-$version" > "$FAKE/../made/$name/from"
+    tar -C "$FAKE/../made" -czf "$FAKE/$name.tar.gz" "$name"
+    if [ "$(cat "$FAKE/sum")" = good ]; then
+      { sha256sum "$FAKE/$name.tar.gz" 2>/dev/null || shasum -a 256 "$FAKE/$name.tar.gz"; } > "$to"
+    else
+      echo "0000  $name.tar.gz" > "$to"
+    fi
+    [ -z "$code" ] || printf 200 ;;
+  *.tar.gz) cp "$FAKE/$file" "$to" ;;
+esac
+CURL
+chmod +x "$work/bin/curl"
+fetch() { # fetch SUM: runs the script as `curl | bash` does, with a fresh cache
+  rm -rf "$work/home"; mkdir -p "$work/home"
+  printf '%s' "$1" > "$work/fake/sum"
+  HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" PATH="$work/bin:$PATH" \
+    bash < "$tools/native-sim.sh" 2>&1
+}
+fail() { echo "native-sim-test: $1: $2" >&2; exit 1; }
+
+# As git lists tags, by letters (0.1.10 before 0.1.9); the highest, 0.1.11, has no bundle.
+printf '0.1.10\n0.1.11\n0.1.8\n0.1.9\n' > "$work/fake/tags"
+printf '0.1.8\n0.1.9\n0.1.10\n' > "$work/fake/released"
+ran() { printf '%s\n' "$1" | tail -1; }
+said=$(fetch good) || fail "the highest release with a bundle" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
+said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
+case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
+# GitHub failing is said, never read as "no bundle here" and an older one run.
+said=$(fetch down) && fail "a failed read was passed over" "$said"
+case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
+: > "$work/fake/released"
+said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
+case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
+echo "native-sim-test: ok"
