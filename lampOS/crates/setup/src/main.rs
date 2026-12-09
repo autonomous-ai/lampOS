@@ -940,8 +940,13 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
             .unwrap_or_else(|| keys::FOLDER.to_owned()),
     );
     let bus_root = options.remove("--bus-root");
-    if !options.is_empty() || !folder.is_absolute() {
-        return Err("keys takes an absolute --folder, --bus-root and --enable".into());
+    let owed_file = PathBuf::from(
+        options
+            .remove("--owed-file")
+            .unwrap_or_else(|| keys::OWED_FILE.to_owned()),
+    );
+    if !options.is_empty() || !folder.is_absolute() || !owed_file.is_absolute() {
+        return Err("keys takes an absolute --folder, --owed-file, --bus-root and --enable".into());
     }
     // Only lamp-cloud may ask: any other peer is refused before its line
     // is read (Third's privacy read on #2094).
@@ -966,10 +971,16 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         &mut keys::HttpCheck::default(),
         enabled,
     );
-    {
-        let mut out = io::stdout().lock();
-        writeln!(out, "{reply}")?;
-        out.flush()?;
+    // What the kept change owes is published before the reply is written:
+    // an asker gone mid-reply must not leave the change kept and nothing
+    // owed for it. The reply still goes out before any restart.
+    let (done, published, delivered) =
+        keys::publish_then_reply(&reply, done, &owed_file, &mut io::stdout().lock());
+    if let Err(error) = &delivered {
+        eprintln!(
+            "lamp-setup: keys: the reply could not be delivered ({}); what the change owes is kept",
+            error.kind()
+        );
     }
     // Which service and what happened, never a key: the journal is not the person's.
     match (&done, reply.get("refused")) {
@@ -979,9 +990,15 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         }
         _ => {}
     }
-    let Some(done) = done.filter(|done| done.restart_voice) else {
+    // A restart this request owes, or one an earlier request left owed
+    // because the lamp was never quiet or the update's lock could not be
+    // taken: either is paid now, and kept until it is (`keys::settle_restarts`).
+    // Nothing to settle only when the file is read and owes nothing: one
+    // that can't be read is settled, and tried again, as one that owes.
+    let done = done.filter(|done| done.restart_voice);
+    if done.is_none() && keys::owes_nothing(&owed_file) {
         return Ok(true);
-    };
+    }
     let bus = match bus_root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
@@ -991,7 +1008,13 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     // to the end: a round puts its build back when the voice it restarted
     // changes process in its watch.
     let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
-    for line in keys::restart_after(&done, &mut ears, &records, &mut change::Systemctl) {
+    for line in keys::settle_restarts(
+        published,
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut change::Systemctl,
+    ) {
         eprintln!("lamp-setup: keys: {line}");
     }
     Ok(true)

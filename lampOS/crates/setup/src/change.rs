@@ -1424,6 +1424,24 @@ pub trait Systemd {
     fn active(&mut self, _unit: &str) -> Result<bool, String> {
         Err("service state query is unavailable".into())
     }
+    /// Whether `unit` is on this lamp at all, asked after its restart
+    /// failed: false only when systemd has no such unit or it is masked, so
+    /// there is nothing to restart. One that does not say is taken as there,
+    /// so a failed restart stays a failure.
+    fn here(&mut self, _unit: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+
+/// Whether a unit is on this lamp, from systemd's `LoadState`: `loaded`
+/// is; `not-found` and `masked` are not, nothing to restart; any other
+/// state (`error`, `bad-setting`) is a fault, not an absence.
+pub fn here_by_load_state(state: &str) -> Result<bool, String> {
+    match state {
+        "loaded" => Ok(true),
+        "not-found" | "masked" => Ok(false),
+        other => Err(format!("its load state is {other:?}")),
+    }
 }
 
 /// The real one: `/usr/bin/systemctl`.
@@ -1443,6 +1461,16 @@ impl Systemd for Systemctl {
             "inactive" | "failed" | "deactivating" => Ok(false),
             _ => Err(format!("unknown active state for {unit}")),
         }
+    }
+    fn here(&mut self, unit: &str) -> Result<bool, String> {
+        let output = std::process::Command::new("/usr/bin/systemctl")
+            .args(["show", "--property=LoadState", "--value", unit])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(format!("cannot read {unit} load state: {}", output.status));
+        }
+        here_by_load_state(String::from_utf8_lossy(&output.stdout).trim())
     }
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
         match std::process::Command::new("/usr/bin/systemctl")

@@ -1356,6 +1356,1043 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
     let _ = fs::remove_dir_all(folder);
 }
 
+/// A lamp's two readers of the person's Phonon choice, as systemd runs them:
+/// each loads `phonon.voice` only as it starts (`LoadCredential=`), so what
+/// it holds is what the file said then, whatever the file says since.
+struct Readers {
+    choice: PathBuf,
+    /// The choice the running `lamp-phonon` and `lamp-voice` hold.
+    phonon_holds: Option<String>,
+    voice_holds: Option<String>,
+    calls: Vec<String>,
+}
+
+impl Readers {
+    fn started_on(choice: PathBuf) -> Self {
+        let held = fs::read_to_string(&choice).ok();
+        Self {
+            choice,
+            phonon_holds: held.clone(),
+            voice_holds: held,
+            calls: Vec::new(),
+        }
+    }
+}
+
+impl change::Systemd for Readers {
+    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+        self.calls.push(args.join(" "));
+        let now = fs::read_to_string(&self.choice).ok();
+        match args {
+            ["restart" | "try-restart", "lamp-phonon.service"] => self.phonon_holds = now,
+            ["restart" | "try-restart", "lamp-voice.service"] => self.voice_holds = now,
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// A removal of the person's Phonon voice is answered at once, and the two
+/// units that read the choice only as they start must still be restarted
+/// when the first try is blocked: the update lock's state unreadable, or the
+/// lamp never quiet. Nothing restarts while it is blocked and the old choice
+/// stays held (the debt is kept); once the obstruction clears the restart
+/// happens, with no new change asked, and neither unit holds the old choice.
+#[test]
+fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
+    use lamp_setup::keys::{self, Check, Given, Owed, Store, Verdict};
+    struct Never;
+    impl Check for Never {
+        fn check(&mut self, _: &Given) -> Verdict {
+            Verdict::Refused
+        }
+    }
+    let (folder, records) = records_folder("keys-owed");
+    fs::create_dir_all(&folder).unwrap();
+    let store = Store(folder.join("own"));
+    let owed_file = folder.join("restart-owed");
+    let choice = folder.join("own/phonon.voice");
+    for blocked_by in ["the lock's state", "the room"] {
+        // The lamp with Phonon chosen, both readers started on it.
+        let _ = fs::remove_file(&owed_file);
+        store
+            .keep_phonon(lamp_msgs::phonon::voice("Toby").expect("a voice"))
+            .unwrap();
+        let mut readers = Readers::started_on(choice.clone());
+        assert!(readers.phonon_holds.is_some() && readers.voice_holds.is_some());
+        // The removal is answered `done`, and the choice is gone from the folder.
+        let (reply, done) = keys::answer_speaking(
+            r#"{"remove":"phonon"}"#,
+            &store,
+            &mut Never,
+            true,
+            keys::PhononHere::Offered,
+        );
+        assert_eq!(reply["done"]["uses"], "lamp", "{reply}");
+        assert!(!choice.exists());
+        let done = done.expect("a removal owes restarts");
+        assert!(done.restart_phonon && done.restart_voice);
+        // The obstruction: the records' folder is a file (the lock cannot be
+        // made), or the voice never rests. It clears at 20 s, or never in the
+        // first helper's half hour.
+        let blocker = folder.join("blocked-records");
+        let lock_records;
+        let mut ears;
+        if blocked_by == "the lock's state" {
+            fs::write(&blocker, b"in the way").unwrap();
+            lock_records = lamp_update::records::Records::new(blocker.clone());
+            let cleared = blocker.clone();
+            ears = Script {
+                now: 0,
+                at: Box::new(move |now| {
+                    if now >= 20 * S {
+                        let _ = fs::remove_file(&cleared);
+                    }
+                    vec![Heard::State(Voice::Resting)]
+                }),
+            };
+        } else {
+            lock_records = lamp_update::records::Records::new(folder.clone());
+            ears = Script {
+                now: 0,
+                at: Box::new(|_| vec![Heard::State(Voice::Speaking), Heard::Speech]),
+            };
+        }
+        let said = keys::settle_restarts(
+            keys::publish(Some(&done), &owed_file),
+            &owed_file,
+            &mut ears,
+            &lock_records,
+            &mut readers,
+        );
+        if blocked_by == "the lock's state" {
+            // Tried again on its own, at 5 s, 15 s, then 35 s, and paid.
+            assert_eq!(
+                readers.calls,
+                [
+                    "restart lamp-phonon.service",
+                    "try-restart lamp-voice.service"
+                ],
+                "{said:?}"
+            );
+            assert!(
+                said.iter().any(|line| line.contains("trying again in 5 s")),
+                "{said:?}"
+            );
+            assert!(
+                said.iter()
+                    .any(|line| line.contains("trying again in 10 s")),
+                "{said:?}"
+            );
+            assert!(Owed::read(&owed_file).is_empty());
+            assert_eq!(
+                (&readers.phonon_holds, &readers.voice_holds),
+                (&None, &None)
+            );
+            continue;
+        }
+        // A room that never rests: the helper gives up at the half hour,
+        // nothing restarted, the old choice still held, and the debt kept.
+        assert!(
+            readers.calls.is_empty(),
+            "{readers:?}",
+            readers = readers.calls
+        );
+        assert!(readers.phonon_holds.is_some() && readers.voice_holds.is_some());
+        assert_eq!(
+            Owed::read(&owed_file),
+            Owed {
+                voice: true,
+                cloud: false,
+                phonon: true
+            }
+        );
+        assert!(
+            said.last().unwrap().contains("the restart stays owed"),
+            "{said:?}"
+        );
+        assert!(ears.now <= (change::QUIET_MOST + Duration::from_secs(1)).as_millis() as u64);
+        // The obstruction clears. The next request changes nothing (`keys.get`),
+        // and still pays the debt: the old choice is no longer held.
+        let (reply, none) = keys::answer_speaking(
+            r#"{"which":true}"#,
+            &store,
+            &mut Never,
+            true,
+            keys::PhononHere::Offered,
+        );
+        assert!(reply.get("done").is_some() && none.is_none());
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
+        };
+        let said = keys::settle_restarts(
+            keys::publish(None, &owed_file),
+            &owed_file,
+            &mut ears,
+            &records,
+            &mut readers,
+        );
+        assert_eq!(
+            readers.calls,
+            [
+                "restart lamp-phonon.service",
+                "try-restart lamp-voice.service"
+            ],
+            "{said:?}"
+        );
+        assert_eq!(
+            (&readers.phonon_holds, &readers.voice_holds),
+            (&None, &None)
+        );
+        assert!(Owed::read(&owed_file).is_empty());
+        // Paid once: a request after that restarts nothing and waits for nothing.
+        let calls = readers.calls.len();
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
+        };
+        let said = keys::settle_restarts(
+            keys::publish(None, &owed_file),
+            &owed_file,
+            &mut ears,
+            &records,
+            &mut readers,
+        );
+        assert!(said.is_empty() && ears.now == 0 && readers.calls.len() == calls);
+    }
+    let _ = fs::remove_dir_all(folder);
+}
+
+/// What is owed is read again under the lock, so two helpers waiting for the
+/// same quiet restart once between them; a change that is not blocked leaves
+/// nothing owed; and the file's lines round-trip.
+#[test]
+fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
+    use lamp_setup::keys::{self, Debt, Done, Owed};
+    let (folder, records) = records_folder("keys-owed-once");
+    fs::create_dir_all(&folder).unwrap();
+    let owed_file = folder.join("restart-owed");
+    let choice = folder.join("phonon.voice");
+    let done = Done {
+        restart_voice: true,
+        restart_cloud: true,
+        restart_phonon: false,
+        said: "the person's DeepSeek key: it works, kept".to_owned(),
+    };
+    // Not blocked: restarted, the file written and struck out again.
+    let mut readers = Readers::started_on(choice.clone());
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
+    };
+    keys::settle_restarts(
+        keys::publish(Some(&done), &owed_file),
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut readers,
+    );
+    assert_eq!(
+        readers.calls,
+        [
+            "try-restart lamp-voice.service",
+            "try-restart lamp-cloud.service"
+        ]
+    );
+    assert_eq!(
+        Debt::read(&owed_file),
+        Debt {
+            generation: 1,
+            ..Debt::default()
+        }
+    );
+    // Another helper paid it while this one waited: nothing restarts twice.
+    keys::owe(&done, &owed_file).unwrap();
+    let paid = owed_file.clone();
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(move |_| {
+            let _ = fs::remove_file(&paid);
+            vec![Heard::State(Voice::Resting)]
+        }),
+    };
+    let mut readers = Readers::started_on(choice);
+    let said = keys::settle_restarts(
+        keys::publish(Some(&done), &owed_file),
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut readers,
+    );
+    assert!(readers.calls.is_empty(), "{said:?}");
+    assert_eq!(
+        said.last().map(String::as_str),
+        Some("another helper already made the restart owed")
+    );
+    // The file: its words only, passed over when unknown, gone when empty.
+    fs::write(&owed_file, "phonon\nsomething else\nvoice\n").unwrap();
+    assert_eq!(
+        Owed::read(&owed_file),
+        Owed {
+            voice: true,
+            cloud: false,
+            phonon: true
+        }
+    );
+    let debt = Debt::parse("generation 4\nvoice 3\ncloud 4\nphonon x\nwhat 9\n");
+    assert_eq!(
+        debt,
+        Debt {
+            generation: 4,
+            phonon: Some(0),
+            voice: Some(3),
+            cloud: Some(4)
+        }
+    );
+    assert_eq!(Debt::parse(&debt.text()), debt);
+    // Never behind a generation it holds; nothing owed when missing.
+    assert_eq!(Debt::parse("voice 7\n").generation, 7);
+    fs::remove_file(&owed_file).unwrap();
+    assert!(Owed::read(&owed_file).is_empty());
+    let _ = fs::remove_dir_all(folder);
+}
+
+/// The lamp's units as systemd runs them for the restart owed: each reads
+/// what is kept only as it starts, so what it holds is what `kept` said at
+/// its last restart made. Every call, in order; a unit's restart fails as
+/// many more times as `fails` says (`u32::MAX`: for ever), and asked after a
+/// failure whether that unit is on this lamp, systemd answers `here`.
+struct Lamp {
+    kept: PathBuf,
+    holds: std::collections::BTreeMap<&'static str, Option<String>>,
+    calls: Vec<String>,
+    fails: std::collections::BTreeMap<String, u32>,
+    here: Result<bool, String>,
+}
+
+const UNITS: [&str; 3] = [
+    "lamp-phonon.service",
+    "lamp-voice.service",
+    "lamp-cloud.service",
+];
+
+impl Lamp {
+    fn started_on(kept: PathBuf) -> Self {
+        let now = fs::read_to_string(&kept).ok();
+        Self {
+            kept,
+            holds: UNITS.into_iter().map(|unit| (unit, now.clone())).collect(),
+            calls: Vec::new(),
+            fails: Default::default(),
+            here: Ok(true),
+        }
+    }
+
+    fn failing(mut self, unit: &str, times: u32, here: Result<bool, String>) -> Self {
+        self.fails.insert(unit.to_owned(), times);
+        self.here = here;
+        self
+    }
+
+    fn holds(&self, unit: &str) -> Option<&str> {
+        self.holds.get(unit).and_then(|held| held.as_deref())
+    }
+
+    fn count(&self, call: &str) -> usize {
+        self.calls.iter().filter(|made| *made == call).count()
+    }
+}
+
+impl change::Systemd for Lamp {
+    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+        self.calls.push(args.join(" "));
+        if let Some(left) = self.fails.get_mut(args[1])
+            && *left > 0
+        {
+            if *left != u32::MAX {
+                *left -= 1;
+            }
+            return Err("exit status: 1".into());
+        }
+        if let Some(unit) = UNITS.into_iter().find(|unit| *unit == args[1]) {
+            self.holds.insert(unit, fs::read_to_string(&self.kept).ok());
+        }
+        Ok(())
+    }
+    fn here(&mut self, _unit: &str) -> Result<bool, String> {
+        self.here.clone()
+    }
+}
+
+/// A [`Lamp`] shared between helpers, with `then` done right after the
+/// restart of `midway` read what was kept: another request landing while
+/// the restart is made.
+struct Shared {
+    lamp: std::sync::Arc<std::sync::Mutex<Lamp>>,
+    midway: &'static str,
+    then: Option<Box<dyn FnOnce()>>,
+}
+
+impl change::Systemd for Shared {
+    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+        let made = self.lamp.lock().unwrap().systemctl(args);
+        if args[1] == self.midway
+            && let Some(then) = self.then.take()
+        {
+            then();
+        }
+        made
+    }
+    fn here(&mut self, unit: &str) -> Result<bool, String> {
+        self.lamp.lock().unwrap().here(unit)
+    }
+}
+
+/// A Phonon choice removed: the voice and Phonon owe a restart.
+fn phonon_removed() -> lamp_setup::keys::Done {
+    lamp_setup::keys::Done {
+        restart_voice: true,
+        restart_cloud: false,
+        restart_phonon: true,
+        said: "Phonon on the lamp was removed".to_owned(),
+    }
+}
+
+/// A model key kept: the voice and lamp-cloud owe a restart.
+fn model_key_kept() -> lamp_setup::keys::Done {
+    lamp_setup::keys::Done {
+        restart_voice: true,
+        restart_cloud: true,
+        restart_phonon: false,
+        said: "the person's DeepSeek key: it works, kept".to_owned(),
+    }
+}
+
+fn resting() -> Script {
+    Script {
+        now: 0,
+        at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
+    }
+}
+
+/// P2 1 on #9846: a unit's restart that fails is not settled as paid. It
+/// stays owed, alone (the voice, restarted, is struck out and not restarted
+/// again), and is tried again after 5 s, then 10 s, until it works. One that
+/// never works in the half hour stays owed in the file, and the next
+/// request pays it once it works.
+#[test]
+fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
+    use lamp_setup::keys::{self, Owed};
+    let (folder, records) = records_folder("keys-owed-fails");
+    fs::create_dir_all(&folder).unwrap();
+    let owed_file = folder.join("restart-owed");
+    let kept = folder.join("kept");
+    fs::write(&kept, "removed").unwrap();
+    // Fails twice, then recovers.
+    let mut lamp = Lamp::started_on(kept.clone()).failing("lamp-phonon.service", 2, Ok(true));
+    let mut ears = resting();
+    let said = keys::settle_restarts(
+        keys::publish(Some(&phonon_removed()), &owed_file),
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut lamp,
+    );
+    assert_eq!(
+        lamp.calls,
+        [
+            "restart lamp-phonon.service",
+            "try-restart lamp-voice.service",
+            "restart lamp-phonon.service",
+            "restart lamp-phonon.service",
+        ],
+        "{said:?}"
+    );
+    assert!(
+        said[0].starts_with("Phonon could not be restarted"),
+        "{said:?}"
+    );
+    for retry in ["trying again in 5 s", "trying again in 10 s"] {
+        assert!(said.iter().any(|line| line.contains(retry)), "{said:?}");
+    }
+    assert_eq!(
+        said.last().map(String::as_str),
+        Some("Phonon restarted to take the person's choice")
+    );
+    // 1 s of quiet, 5 s, 1 s, 10 s, 1 s.
+    assert_eq!(ears.now, 18 * S);
+    assert!(Owed::read(&owed_file).is_empty());
+    assert_eq!(lamp.holds("lamp-phonon.service"), Some("removed"));
+    // Never recovers in the half hour: the voice paid and struck out once,
+    // Phonon alone still owed, the tries bounded.
+    fs::write(&kept, "removed again").unwrap();
+    let mut lamp =
+        Lamp::started_on(kept.clone()).failing("lamp-phonon.service", u32::MAX, Ok(true));
+    let mut ears = resting();
+    let said = keys::settle_restarts(
+        keys::publish(Some(&phonon_removed()), &owed_file),
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut lamp,
+    );
+    assert!(
+        said.last().unwrap().contains("the restart stays owed"),
+        "{said:?}"
+    );
+    assert_eq!(
+        Owed::read(&owed_file),
+        Owed {
+            voice: false,
+            cloud: false,
+            phonon: true
+        }
+    );
+    assert_eq!(lamp.count("try-restart lamp-voice.service"), 1);
+    let tries = lamp.count("restart lamp-phonon.service");
+    assert!((5..=12).contains(&tries), "{tries}");
+    assert!(ears.now <= (change::QUIET_MOST + Duration::from_secs(1)).as_millis() as u64);
+    // It recovers: the next request, which changes nothing, pays it.
+    lamp.fails.clear();
+    let mut ears = resting();
+    let calls = lamp.calls.len();
+    keys::settle_restarts(
+        keys::publish(None, &owed_file),
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut lamp,
+    );
+    assert_eq!(lamp.calls[calls..], ["restart lamp-phonon.service"]);
+    assert!(Owed::read(&owed_file).is_empty());
+    assert_eq!(lamp.holds("lamp-phonon.service"), Some("removed again"));
+    let _ = fs::remove_dir_all(folder);
+}
+
+/// P2 1 on #9846: a unit systemd says is not on this lamp (no such unit, or
+/// masked) is struck out as nothing to do, said so, and not tried again; a
+/// unit that is there and failed, or whose presence can't be told, stays
+/// owed. The voice is paid either way.
+#[test]
+fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
+    use lamp_setup::keys::{self, Owed};
+    for (here, stays) in [
+        (Ok(false), false),
+        (Ok(true), true),
+        (Err("systemd did not answer".to_owned()), true),
+    ] {
+        let (folder, records) = records_folder("keys-owed-here");
+        fs::create_dir_all(&folder).unwrap();
+        let owed_file = folder.join("restart-owed");
+        let kept = folder.join("kept");
+        fs::write(&kept, "removed").unwrap();
+        let mut lamp =
+            Lamp::started_on(kept).failing("lamp-phonon.service", u32::MAX, here.clone());
+        let mut ears = resting();
+        let said = keys::settle_restarts(
+            keys::publish(Some(&phonon_removed()), &owed_file),
+            &owed_file,
+            &mut ears,
+            &records,
+            &mut lamp,
+        );
+        assert_eq!(lamp.count("try-restart lamp-voice.service"), 1, "{here:?}");
+        if !stays {
+            assert_eq!(
+                lamp.calls,
+                [
+                    "restart lamp-phonon.service",
+                    "try-restart lamp-voice.service"
+                ]
+            );
+            assert_eq!(
+                said[0],
+                "lamp-phonon.service is not on this lamp: nothing to restart, nothing owed"
+            );
+            assert!(Owed::read(&owed_file).is_empty(), "{said:?}");
+            assert_eq!(ears.now, S, "not tried again: {said:?}");
+        } else {
+            assert!(
+                said[0].starts_with("Phonon could not be restarted"),
+                "{said:?}"
+            );
+            assert!(!said.iter().any(|line| line.contains("not on this lamp")));
+            assert_eq!(
+                Owed::read(&owed_file),
+                Owed {
+                    voice: false,
+                    cloud: false,
+                    phonon: true
+                },
+                "{here:?}"
+            );
+            assert!(lamp.count("restart lamp-phonon.service") > 1);
+        }
+        let _ = fs::remove_dir_all(folder);
+    }
+    // What the real systemd's LoadState says.
+    assert_eq!(change::here_by_load_state("loaded"), Ok(true));
+    assert_eq!(change::here_by_load_state("not-found"), Ok(false));
+    assert_eq!(change::here_by_load_state("masked"), Ok(false));
+    assert!(change::here_by_load_state("bad-setting").is_err());
+    assert!(change::here_by_load_state("error").is_err());
+}
+
+/// P2 2 on #9846: a second request lands while the first request's helper
+/// restarts the voice, after the voice read what was kept. The older
+/// restart does not strike out the newer change's debt: the voice stays
+/// owed for it (lamp-cloud, which the second change also owes and which
+/// restarts after it was kept, is paid in the same pass). With quiet after,
+/// the helper tries again and the voice takes the second change; with no
+/// quiet in the half hour, the file still owes the voice at the second
+/// generation, exactly the unit that holds the older change.
+#[test]
+fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
+    use lamp_setup::keys::{self, Debt};
+    use std::{
+        cell::Cell,
+        rc::Rc,
+        sync::{Arc, Mutex},
+    };
+    for quiet_after in [true, false] {
+        let (folder, records) = records_folder("keys-owed-newer");
+        fs::create_dir_all(&folder).unwrap();
+        let owed_file = folder.join("restart-owed");
+        let kept = folder.join("kept");
+        fs::write(&kept, "first").unwrap();
+        let lamp = Arc::new(Mutex::new(Lamp::started_on(kept.clone())));
+        let first = keys::publish(Some(&phonon_removed()), &owed_file);
+        assert_eq!(first.generation, Some(1));
+        let second = Rc::new(Cell::new(None));
+        let landed = Rc::clone(&second);
+        let (landing_file, landing_kept) = (owed_file.clone(), kept.clone());
+        let mut units = Shared {
+            lamp: Arc::clone(&lamp),
+            midway: "lamp-voice.service",
+            then: Some(Box::new(move || {
+                // The second request: its change kept, then published.
+                fs::write(&landing_kept, "second").unwrap();
+                landed.set(keys::publish(Some(&model_key_kept()), &landing_file).generation);
+            })),
+        };
+        let noisy = Rc::clone(&second);
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(move |_| {
+                if !quiet_after && noisy.get().is_some() {
+                    vec![Heard::State(Voice::Speaking), Heard::Speech]
+                } else {
+                    vec![Heard::State(Voice::Resting)]
+                }
+            }),
+        };
+        let said = keys::settle_restarts(first, &owed_file, &mut ears, &records, &mut units);
+        assert_eq!(second.get(), Some(2));
+        assert!(
+            said.iter().any(|line| line
+                == "lamp-voice.service took the change it was owed for, but a newer one came meanwhile: it stays owed for that one"),
+            "{said:?}"
+        );
+        let lamp = lamp.lock().unwrap();
+        assert_eq!(lamp.holds("lamp-phonon.service"), Some("first"));
+        assert_eq!(lamp.holds("lamp-cloud.service"), Some("second"));
+        if quiet_after {
+            assert_eq!(lamp.count("try-restart lamp-voice.service"), 2, "{said:?}");
+            assert_eq!(lamp.holds("lamp-voice.service"), Some("second"));
+            assert_eq!(
+                Debt::read(&owed_file),
+                Debt {
+                    generation: 2,
+                    ..Debt::default()
+                }
+            );
+        } else {
+            assert_eq!(lamp.count("try-restart lamp-voice.service"), 1, "{said:?}");
+            assert_eq!(lamp.holds("lamp-voice.service"), Some("first"));
+            assert_eq!(
+                Debt::read(&owed_file),
+                Debt {
+                    generation: 2,
+                    voice: Some(2),
+                    ..Debt::default()
+                }
+            );
+            assert!(
+                said.last().unwrap().contains("the restart stays owed"),
+                "{said:?}"
+            );
+        }
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
+/// What a second helper hears while it waits for lamp-update's lock: the
+/// voice at rest. Its first look again `UPDATE_LOOK_EVERY` later, which
+/// comes only while the lock is held by another, is told on `waiting`, and
+/// it then waits, in time, until `until` is set.
+struct Waiting {
+    now: u64,
+    looked: Vec<Duration>,
+    waiting: Option<std::sync::mpsc::Sender<()>>,
+    until: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl change::Ears for Waiting {
+    fn listen(&mut self, wait: Duration) -> Vec<Heard> {
+        self.looked.push(wait);
+        if wait == change::UPDATE_LOOK_EVERY {
+            if let Some(waiting) = self.waiting.take() {
+                let _ = waiting.send(());
+            }
+            let most = std::time::Instant::now() + Duration::from_secs(30);
+            while !self.until.load(Ordering::SeqCst) && std::time::Instant::now() < most {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        self.now += wait.as_millis() as u64;
+        vec![Heard::State(Voice::Resting)]
+    }
+    fn now_ms(&mut self) -> u64 {
+        self.now
+    }
+}
+
+/// P2 2 on #9846, two helpers at once with mixed units: the first owes
+/// Phonon and the voice; a second request (a model key: the voice and
+/// lamp-cloud) is kept and published while the first restarts the voice,
+/// and its helper then waits for lamp-update's lock the first holds. The
+/// first's voice restart, made before the second change, does not pay the
+/// second's voice; what the second owes is made after it was kept, by
+/// whichever helper has the lock, and nothing is left owed.
+#[test]
+fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
+    use lamp_setup::keys::{self, Owed};
+    use std::sync::{Arc, Mutex, atomic::AtomicBool, mpsc};
+    let (folder, records) = records_folder("keys-owed-waiting");
+    fs::create_dir_all(&folder).unwrap();
+    let owed_file = folder.join("restart-owed");
+    let kept = folder.join("kept");
+    fs::write(&kept, "first").unwrap();
+    let lamp = Arc::new(Mutex::new(Lamp::started_on(kept.clone())));
+    let first_done = Arc::new(AtomicBool::new(false));
+    let (go, going) = mpsc::channel::<()>();
+    let (waiting, waits) = mpsc::channel::<()>();
+    let second = std::thread::spawn({
+        let (lamp, folder, owed_file, kept, until) = (
+            Arc::clone(&lamp),
+            folder.clone(),
+            owed_file.clone(),
+            kept.clone(),
+            Arc::clone(&first_done),
+        );
+        move || {
+            going.recv_timeout(Duration::from_secs(30)).unwrap();
+            fs::write(&kept, "second").unwrap();
+            let published = keys::publish(Some(&model_key_kept()), &owed_file);
+            let generation = published.generation;
+            let records = lamp_update::records::Records::new(folder);
+            let mut ears = Waiting {
+                now: 0,
+                looked: Vec::new(),
+                waiting: Some(waiting),
+                until,
+            };
+            let mut units = Shared {
+                lamp,
+                midway: "",
+                then: None,
+            };
+            let said =
+                keys::settle_restarts(published, &owed_file, &mut ears, &records, &mut units);
+            (said, ears.looked, generation)
+        }
+    });
+    let mut units = Shared {
+        lamp: Arc::clone(&lamp),
+        midway: "lamp-voice.service",
+        then: Some(Box::new(move || {
+            go.send(()).unwrap();
+            // Until the second helper is refused the lock this one holds.
+            waits.recv_timeout(Duration::from_secs(30)).unwrap();
+        })),
+    };
+    let mut ears = resting();
+    let first = keys::publish(Some(&phonon_removed()), &owed_file);
+    let said = keys::settle_restarts(first, &owed_file, &mut ears, &records, &mut units);
+    first_done.store(true, Ordering::SeqCst);
+    let (second_said, looked, generation) = second.join().unwrap();
+    assert_eq!(generation, Some(2));
+    assert!(looked.contains(&change::UPDATE_LOOK_EVERY), "{looked:?}");
+    assert!(
+        said.iter().any(|line| line.starts_with(
+            "lamp-voice.service took the change it was owed for, but a newer one came meanwhile"
+        )),
+        "{said:?}"
+    );
+    let lamp = lamp.lock().unwrap();
+    // Phonon paid for the first change; the voice and lamp-cloud on the second.
+    assert_eq!(lamp.holds("lamp-phonon.service"), Some("first"));
+    assert_eq!(lamp.holds("lamp-voice.service"), Some("second"));
+    assert_eq!(lamp.holds("lamp-cloud.service"), Some("second"));
+    assert_eq!(lamp.count("restart lamp-phonon.service"), 1);
+    assert_eq!(lamp.count("try-restart lamp-voice.service"), 2);
+    assert_eq!(lamp.count("try-restart lamp-cloud.service"), 1);
+    assert!(
+        Owed::read(&owed_file).is_empty(),
+        "{said:?} {second_said:?}"
+    );
+    let _ = fs::remove_dir_all(folder);
+}
+
+/// P2 2 on #9846: publications are serialized under the debt's lock. Many
+/// requests publishing at once each get a generation of their own, none is
+/// lost, and each unit is owed at the newest generation that owes it.
+#[test]
+fn requests_publishing_at_once_each_keep_their_own_generation() {
+    use lamp_setup::keys::{self, Debt, Done, Unit};
+    let (folder, _) = records_folder("keys-owed-publish");
+    fs::create_dir_all(&folder).unwrap();
+    let owed_file = folder.join("restart-owed");
+    let helpers: Vec<_> = (0..8)
+        .map(|helper| {
+            let owed_file = owed_file.clone();
+            std::thread::spawn(move || {
+                let done = Done {
+                    restart_voice: true,
+                    restart_cloud: helper % 2 == 0,
+                    restart_phonon: helper % 3 == 0,
+                    said: String::new(),
+                };
+                (0..20)
+                    .map(|_| (keys::owe(&done, &owed_file).unwrap(), keys::Owed::of(&done)))
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let made: Vec<_> = helpers
+        .into_iter()
+        .flat_map(|helper| helper.join().unwrap())
+        .collect();
+    let mut generations: Vec<u64> = made.iter().map(|(generation, _)| *generation).collect();
+    generations.sort_unstable();
+    assert_eq!(generations, (1..=160).collect::<Vec<_>>());
+    let debt = Debt::read(&owed_file);
+    assert_eq!(debt.generation, 160);
+    for unit in Unit::ALL {
+        let newest = made
+            .iter()
+            .filter(|(_, owed)| owed.has(unit))
+            .map(|(generation, _)| *generation)
+            .max();
+        assert_eq!(debt.of(unit), newest, "{unit:?}");
+    }
+    let _ = fs::remove_dir_all(folder);
+}
+
+/// The helper's reply socket as the test makes it: it fails at the write
+/// (the asker gone before the reply) or at the flush, or takes the line.
+struct Reply {
+    fail_write: bool,
+    fail_flush: bool,
+    written: Vec<u8>,
+}
+
+impl std::io::Write for Reply {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.fail_write {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        self.written.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.fail_flush {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        Ok(())
+    }
+}
+
+/// Second HOLD on #9846, point 1: a removed Phonon choice is kept removed by
+/// the real `answer`, and what it owes is published before the reply is
+/// written. A reply whose write or flush fails (the asker gone) leaves the
+/// choice removed and the voice and Phonon still owed, and the next request
+/// pays them; a delivered reply leaves the same debt.
+#[test]
+fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
+    use lamp_setup::keys::{self, Check, Given, Owed, Store, Verdict};
+    struct Never;
+    impl Check for Never {
+        fn check(&mut self, _: &Given) -> Verdict {
+            Verdict::Refused
+        }
+    }
+    for (fail_write, fail_flush) in [(false, false), (true, false), (false, true)] {
+        let (folder, records) = records_folder("keys-owed-reply");
+        fs::create_dir_all(&folder).unwrap();
+        let store = Store(folder.join("own"));
+        let owed_file = folder.join("restart-owed");
+        let choice = folder.join("own/phonon.voice");
+        store
+            .keep_phonon(lamp_msgs::phonon::voice("Toby").expect("a voice"))
+            .unwrap();
+        let mut readers = Readers::started_on(choice.clone());
+        let (reply, done) = keys::answer_speaking(
+            r#"{"remove":"phonon"}"#,
+            &store,
+            &mut Never,
+            true,
+            keys::PhononHere::Offered,
+        );
+        let mut out = Reply {
+            fail_write,
+            fail_flush,
+            written: Vec::new(),
+        };
+        let (done, published, delivered) =
+            keys::publish_then_reply(&reply, done, &owed_file, &mut out);
+        let case = format!("write fails {fail_write}, flush fails {fail_flush}");
+        assert!(done.is_some_and(|done| done.restart_phonon), "{case}");
+        assert_eq!(delivered.is_err(), fail_write || fail_flush, "{case}");
+        if !fail_write {
+            assert_eq!(out.written, format!("{reply}\n").into_bytes(), "{case}");
+        }
+        assert!(!choice.exists(), "{case}");
+        assert_eq!(published.generation, Some(1), "{case}");
+        assert_eq!(
+            Owed::read(&owed_file),
+            Owed {
+                voice: true,
+                cloud: false,
+                phonon: true
+            },
+            "{case}"
+        );
+        // The next request, which changes nothing, pays it.
+        let said = keys::settle_restarts(
+            keys::publish(None, &owed_file),
+            &owed_file,
+            &mut resting(),
+            &records,
+            &mut readers,
+        );
+        assert_eq!(
+            readers.calls,
+            [
+                "restart lamp-phonon.service",
+                "try-restart lamp-voice.service"
+            ],
+            "{case}: {said:?}"
+        );
+        assert_eq!(
+            (&readers.phonon_holds, &readers.voice_holds),
+            (&None, &None)
+        );
+        assert!(Owed::read(&owed_file).is_empty(), "{case}");
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
+/// Second HOLD on #9846, point 2: a debt file that can't be read is not a
+/// debt another helper paid. Neither the first look nor a pass takes it for
+/// nothing owed: it stays unresolved and is tried again within the half
+/// hour, and once it can be read the restart is made. Read again only after
+/// the half hour, it is still owed. The control, with nothing in the way,
+/// restarts at once.
+#[test]
+fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
+    use lamp_setup::keys::{self, Owed};
+    for fault in ["none", "clears at 20 s", "never clears"] {
+        let (folder, records) = records_folder("keys-owed-unread");
+        fs::create_dir_all(&folder).unwrap();
+        let owed_file = folder.join("restart-owed");
+        let kept = folder.join("kept");
+        fs::write(&kept, "removed").unwrap();
+        keys::publish(Some(&phonon_removed()), &owed_file);
+        let saved = fs::read(&owed_file).unwrap();
+        if fault != "none" {
+            // A directory in its place: reading it fails, and not as missing.
+            fs::remove_file(&owed_file).unwrap();
+            fs::create_dir(&owed_file).unwrap();
+        }
+        let (blocked, back) = (owed_file.clone(), saved.clone());
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(move |now| {
+                if fault == "clears at 20 s" && now >= 20 * S && blocked.is_dir() {
+                    fs::remove_dir(&blocked).unwrap();
+                    fs::write(&blocked, &back).unwrap();
+                }
+                vec![Heard::State(Voice::Resting)]
+            }),
+        };
+        let mut lamp = Lamp::started_on(kept.clone());
+        let said = keys::settle_restarts(
+            keys::publish(None, &owed_file),
+            &owed_file,
+            &mut ears,
+            &records,
+            &mut lamp,
+        );
+        assert!(
+            !said.iter().any(|line| line.contains("another helper")),
+            "{fault}: {said:?}"
+        );
+        match fault {
+            "none" => {
+                assert_eq!(
+                    lamp.calls,
+                    [
+                        "restart lamp-phonon.service",
+                        "try-restart lamp-voice.service"
+                    ]
+                );
+                assert_eq!(ears.now, S);
+                assert!(Owed::read(&owed_file).is_empty());
+            }
+            "clears at 20 s" => {
+                assert!(
+                    said[0].starts_with("what is owed could not be read"),
+                    "{said:?}"
+                );
+                assert_eq!(
+                    lamp.calls,
+                    [
+                        "restart lamp-phonon.service",
+                        "try-restart lamp-voice.service"
+                    ],
+                    "{said:?}"
+                );
+                assert!(ears.now > 20 * S);
+                assert!(Owed::read(&owed_file).is_empty());
+                assert_eq!(lamp.holds("lamp-voice.service"), Some("removed"));
+            }
+            _ => {
+                assert!(lamp.calls.is_empty(), "{said:?}");
+                assert!(
+                    said.last().unwrap().contains("the restart stays owed"),
+                    "{said:?}"
+                );
+                assert!(
+                    ears.now <= (change::QUIET_MOST + Duration::from_secs(1)).as_millis() as u64
+                );
+                fs::remove_dir(&owed_file).unwrap();
+                fs::write(&owed_file, &saved).unwrap();
+                assert_eq!(
+                    Owed::read(&owed_file),
+                    Owed {
+                        voice: true,
+                        cloud: false,
+                        phonon: true
+                    }
+                );
+            }
+        }
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
 #[test]
 fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_success() {
     let root = Root::new();
