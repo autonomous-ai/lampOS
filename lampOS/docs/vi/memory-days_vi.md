@@ -2332,17 +2332,33 @@ riêng với chủ của nó (Leo 9/11). Không bao giờ là dòng của lần 
 phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`: khóa hay
 token, mật khẩu, mã PIN, mã (code), số thẻ, số tài khoản, từ tám chữ số trở
 lên, hay một dãy từ bốn chữ số, cách nhau bằng dấu cách, gạch ngang hoặc đọc
-thành chữ). Với
+thành chữ, tiếng Anh hay tiếng Việt như "bốn bốn một chín"). Với
 `LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
-chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi hoặc từ cùng gốc với nó (cả hai đọc như
-`remember::hit_words` đọc; một từ hỏi gập thành từ nhỏ hay từ thông dụng, như
-"likes" thành "like", bị bỏ): cùng một từ, hoặc với từ ngắn hơn có từ bốn chữ cái
-trở lên thì tiền tố hay gốc bốn chữ cái ("garden" với "gardening"); từ ba chữ cái
-chỉ tính với -s hay -ing, hoặc -ing hay -ed sau chữ cuối gấp đôi ("run" với
-"running"), không bao giờ -er hay chỉ là tiền tố ("kid" không phải "kidney"); từ
-nhỏ chỉ tính khi nó thuộc `remember::ROOT_VERBS` và từ hỏi là dạng -ing hay -ed
-của nó ("get" với "getting"), nên "the" không phải "theatre", "yes" không phải
-"yesterday", "let" không phải "letter", "off" không phải "offer". Không bao giờ
+chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
+nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
+đọc theo một luật (`remember::root_words`): như `remember::hit_words` đọc, rồi
+mọi từ còn là từ nhỏ hay từ thông dụng sau khi bỏ `s` số nhiều thì bị bỏ, ở cả
+hai bên ("likes" thành "like", "needs" thành "need", "chó" thành "cho"). Hai từ
+khớp khi giống nhau, hoặc, chỉ với từ nghe không dấu, khi một từ là dạng -ing,
+-ed hay số nhiều của từ kia theo chính tả tiếng Anh (`remember::inflected`, gốc
+từ ba chữ cái trở lên: tận cùng s, x, z, ch hay sh thì số nhiều -es,
+"tax"/"taxes"; phụ âm rồi `e` thì -ing hay -ed bỏ `e`, "ride"/"riding", và
+"seed" không phải dạng của "see"; phụ âm rồi `y` thì -ing, -ied hay -ies,
+"study"/"studied", "baby"/"babies"; phụ âm, nguyên âm, phụ âm (không phải w,
+x, y) thì -ing hay -ed sau chữ cuối gấp đôi, "run"/"running", và chỉ gốc nhiều
+hơn một âm tiết mới được thêm thẳng, "garden"/"gardening", nên "rat" không phải
+"rating", "hat" không phải "hated", "star" không phải "staring"; còn lại thêm
+thẳng, "ask"/"asked", "fix"/"fixed", "box"/"boxing", và "ear" không phải
+"earring"). Một từ tiếng Việt, nghe có dấu, chỉ khớp khi giống hệt ("trường"
+không phải "trước"). Từ nhỏ chỉ tính khi nó thuộc `remember::ROOT_VERBS` (get,
+give, make, say, see, tell, know, think, want, need, like) ở phía dòng và từ hỏi
+là dạng -ing hay -ed của chính nó, "get"/"getting". Không tiền tố trơn, không
+chung chữ đầu, không -er: "the" không phải "theatre", "need" không phải
+"needle", "show" không phải "shower", "plan" không phải "planet", "met" không
+phải "meter", còn "paint"/"painter" bị bỏ lỡ (phía an toàn). Chỉ theo chính tả
+nên "even"/"evening", "kid"/"kidding", "bar"/"barring", "wick"/"wicked",
+"stock"/"stocking" vẫn khớp, và dạng bất quy tắc ("buy"/"bought") không bao giờ
+khớp. Bên nào khớp thì kể bên đó ("you said" cho câu của đèn). Không bao giờ
 chỉ vì những từ nhỏ. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
