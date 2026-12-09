@@ -12,6 +12,7 @@ from pathlib import Path
 UNIT = "lamp-voice.service"
 MODE = "LAMP_SECOND_PAUSE_CHAT"
 TAIL = "LAMP_SECOND_CHAT_HTTP_TAIL"
+ONE_HOP = "LAMP_VOICE_ONE_HOP"
 FLAGS = (
     MODE,
     "LAMP_SIMPLE_CALL",
@@ -20,6 +21,14 @@ FLAGS = (
     "LAMP_SECOND_EARLY_FINALIZE",
     "LAMP_SECOND_FLUX",
 )
+
+
+def observed_flags(mode):
+    if mode == MODE:
+        return FLAGS
+    if mode in (TAIL, ONE_HOP):
+        return (*FLAGS, mode)
+    raise ValueError("unknown comparison")
 
 
 def service():
@@ -59,7 +68,7 @@ def settings(raw, command, mode=MODE):
                 raise ValueError("ambiguous lamp environment")
             env[key] = value
     flags = {}
-    for key in (*FLAGS, TAIL) if mode == TAIL else FLAGS:
+    for key in observed_flags(mode):
         value = env.get(key.encode())
         flags[key] = (
             "unset"
@@ -111,9 +120,7 @@ def snapshot(proc_root=Path("/proc"), mode=MODE):
 
 
 def compare(binary, off_before, off_after, on_before, on_after, mode=MODE):
-    if mode not in (MODE, TAIL):
-        raise ValueError("unknown comparison")
-    flags = (*FLAGS, TAIL) if mode == TAIL else FLAGS
+    flags = observed_flags(mode)
     if not re.fullmatch("[0-9a-f]{64}", binary):
         raise ValueError("invalid expected voice digest")
     samples = (off_before, off_after, on_before, on_after)
@@ -164,9 +171,9 @@ def compare(binary, off_before, off_after, on_before, on_after, mode=MODE):
         a[k] != b[k] for k in flags if k != mode
     ):
         raise ValueError("other settings differ between arms")
-    if mode == TAIL:
-        if (a[TAIL], b[TAIL]) != ("unset", "on") or a["LAMP_SIMPLE_CALL"] != "on" or a[MODE] != "unset":
-            raise ValueError("wrong chat-tail room settings")
+    if mode in (TAIL, ONE_HOP):
+        if (a[mode], b[mode]) != ("unset", "on") or a["LAMP_SIMPLE_CALL"] != "on" or a[MODE] != "unset":
+            raise ValueError("wrong transport trial settings")
     elif (a[MODE], b[MODE]) != ("unset", "end") or a["LAMP_SECOND_PREPARED"] != "on":
         raise ValueError("the requested prepared-chat arms were not observed")
     return {
@@ -183,7 +190,10 @@ def compare(binary, off_before, off_after, on_before, on_after, mode=MODE):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chat-tail", action="store_true")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--chat-tail", action="store_const", const=TAIL, dest="mode")
+    trial.add_argument("--one-hop", action="store_const", const=ONE_HOP, dest="mode")
+    parser.set_defaults(mode=MODE)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("observe")
     analysis = sub.add_parser("compare")
@@ -191,7 +201,7 @@ if __name__ == "__main__":
     for name in ("off_before", "off_after", "on_before", "on_after"):
         analysis.add_argument(name, type=Path)
     args = parser.parse_args()
-    mode = TAIL if args.chat_tail else MODE
+    mode = args.mode
     if args.command == "observe":
         result = snapshot(mode=mode)
     else:

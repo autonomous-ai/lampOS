@@ -78,6 +78,22 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             arm.compare(self.digest, *self.rows, mode=arm.TAIL)
 
+    def test_one_hop_uses_distinct_running_switch_and_preserves_chat_tail(self):
+        path = self.root / "30/environ"
+        for extra, valid in ((b"LAMP_VOICE_ONE_HOP=on\0", True),
+                             (b"LAMP_SECOND_CHAT_HTTP_TAIL=on\0", False),
+                             (b"LAMP_VOICE_ONE_HOP=on\0LAMP_SECOND_CHAT_HTTP_TAIL=on\0", False)):
+            path.write_bytes(self.flags + extra)
+            samples = [self.observe(pid, at, mode=arm.ONE_HOP)
+                       for pid, at in ((20, 1), (20, 3), (30, 5), (30, 7))]
+            if valid:
+                self.assertEqual(arm.compare(self.digest, *samples, mode=arm.ONE_HOP)["simple_call"], "on")
+                with self.assertRaises(ValueError):
+                    arm.compare(self.digest, *samples, mode=arm.TAIL)
+            else:
+                with self.assertRaises(ValueError):
+                    arm.compare(self.digest, *samples, mode=arm.ONE_HOP)
+
     def test_changed_process_during_a_read_and_duplicate_input_fail(self):
         with self.assertRaises(ValueError):
             self.observe(20, 1, (30, f"{30:032x}"))
