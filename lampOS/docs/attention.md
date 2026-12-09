@@ -1303,8 +1303,8 @@ the lamp's own question, in a conversation going on", when all three hold:
 - what was heard has a letter or a digit in it;
 - a conversation is going on. With `LAMP_SPOKEN_TO=on` it must also not be
   someone else's (#829: a reply to someone just called by name, a line
-  calling someone else). The product doesn't set that switch, so on a
-  product lamp a colleague's or a TV's short line in the window ("Sí,
+  calling someone else). The product's `lamp-voice.service` sets that
+  switch; without it a colleague's or a TV's short line in the window ("Sí,
   bien") is played too, and the model judges it (the reviewer on #1355);
 - the lamp's own last line before the request ended in a question
   (`Thread::lamp_asked`, as #926 reads it).

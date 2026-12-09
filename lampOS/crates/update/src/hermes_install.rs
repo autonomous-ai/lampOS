@@ -121,7 +121,7 @@ pub const SKILLS_PRODUCT_DEFAULT: bool = true;
 /// The skill tasks switch (#6306), in lamp-update's own unit: the same
 /// name lamp-tasks reads (`lamp_tasks::skill_task::SWITCH`), so one name
 /// turns a skill's tasks on. `on` exactly shows Hermes [`CONTROL_SOCKET`]
-/// ([`ns_text`]); off unless set so, on any lamp: no product unit sets it.
+/// ([`ns_text`]); off unless set so, on any lamp; the product units set it.
 pub const TASKS_SWITCH: &str = "LAMP_SKILL_TASKS";
 
 /// What [`NS`] shows Hermes beyond [`ALLOWED`], each by its own switch:

@@ -41,8 +41,8 @@ pub const STARTED: &str = "update.started";
 /// The kind of a round's end.
 pub const ENDED: &str = "update.ended";
 
-/// The switch, in lamp-cloud's unit: `on` exactly. Off in the product's
-/// until a run on a test lamp.
+/// The switch, in lamp-cloud's unit: `on` exactly. On in the product's
+/// `lamp-cloud.service`.
 pub const ENVIRONMENT: &str = "LAMP_APP_UPDATE_EVENTS";
 
 /// The file, in `STATE_DIRECTORY`, of the rounds told and owed.
