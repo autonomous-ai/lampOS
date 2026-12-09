@@ -1,6 +1,6 @@
 # App tools: an app's actions called by Lamp's model, as a skill's are (#8386)
 
-**Built, off.** The tools file (#8491, 6aff726a6b), the call to the app's
+**Built, on in the product.** The tools file (#8491, 6aff726a6b), the call to the app's
 socket, `app.call` and `app.answer` (#8496, b936da4015), the timeout and
 `app.call.stopped` (#8511, f6e2596e05) and the voice's side (fd4dc6fdd3) are
 in the code. `LAMP_APP_TOOLS` is on in the product units (`lamp-voice`,
