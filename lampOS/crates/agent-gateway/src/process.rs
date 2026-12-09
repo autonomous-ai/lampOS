@@ -1,9 +1,11 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
-//! agent's CLI, started in the agent's work folder through the program
-//! lamp-update wrote for it (`/usr/local/bin/<engine>`, the agent
-//! namespace's wrapper), so it runs as lamp-tasks' user (`lampos`) inside
-//! the same namespace and fence as Hermes's and OpenClaw's runs. No kept
+//! agent's CLI, started in the agent's home through the program
+//! lamp-update wrote for it (`/usr/local/bin/<engine>`, the tap install's
+//! wrapper, #9671), as lamp-tasks' user (`lampos`). A skill's run or a
+//! make goes to it only while that wrapper is lamp-update's namespaced one
+//! (`lamp_tasks::direct::takes_runs`); its arguments follow the turn's
+//! kind ([`Args`]). No kept
 //! conversation: every task starts fresh, so [`AgentSession::reset`] has
 //! nothing to do.
 //!
@@ -38,11 +40,15 @@ use crate::hermes::Logger;
 use crate::hermes::runs::Runs;
 use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
 
-/// The lamp's folder of agent homes (`lamp_update::agent_ns::wrapper::HOMES`):
-/// an agent's work folder is `<HOMES>/<engine>`.
-pub const HOMES: &str = "/var/lib/lampos-agents";
+/// An agent's work folder, `@E@` the engine: the home the tap install
+/// makes for it (`lamp_update::codex_install::HOME`,
+/// `lamp_update::claude_install::HOME`, `lampos`'s, 0700).
+pub const HOME: &str = "/var/lib/lampos-@E@/home";
 /// Where lamp-update writes each agent's program (its wrapper).
 pub const BIN: &str = "/usr/local/bin";
+
+/// The program's arguments for a turn's words and its kind.
+pub type Args = fn(&str, crate::TurnKind) -> Vec<String>;
 
 /// What one engine's CLI line says, in Hermes's run events, given what the
 /// run's stream said before ([`Seen`]).
@@ -73,12 +79,12 @@ pub struct Config {
 }
 
 impl Config {
-    /// The lamp's: `<BIN>/<name>`, run in `<HOMES>/<name>`, two runs at
+    /// The lamp's: `<BIN>/<name>`, run in [`HOME`] of `name`, two runs at
     /// once, 3 s to stop.
     pub fn lamp(name: &str) -> Config {
         Config {
             program: PathBuf::from(BIN).join(name),
-            work_dir: PathBuf::from(HOMES).join(name),
+            work_dir: PathBuf::from(HOME.replace("@E@", name)),
             max_runs: 2,
             grace: Duration::from_secs(3),
         }
@@ -107,7 +113,7 @@ struct Child {
 pub struct Session {
     engine: Engine,
     cfg: Config,
-    args: fn(&str) -> Vec<String>,
+    args: Args,
     translate: Translate,
     shared: Arc<Shared>,
     children: HashMap<RunId, Child>,
@@ -116,13 +122,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// `args` makes the program's arguments from a turn's words.
-    pub fn new(
-        engine: Engine,
-        cfg: Config,
-        args: fn(&str) -> Vec<String>,
-        translate: Translate,
-    ) -> Session {
+    /// `args` makes the program's arguments from a turn's words and kind.
+    pub fn new(engine: Engine, cfg: Config, args: Args, translate: Translate) -> Session {
         let name = format!("{engine:?}").to_lowercase();
         Session {
             engine,
@@ -262,7 +263,7 @@ impl AgentSession for Session {
             plain(&turn.task_id)
         ));
         let child = Command::new(&self.cfg.program)
-            .args((self.args)(&turn.message))
+            .args((self.args)(&turn.message, turn.kind))
             .current_dir(&self.cfg.work_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

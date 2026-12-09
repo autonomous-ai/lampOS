@@ -1572,9 +1572,15 @@ impl MakeGateway {
         Self {
             pick: Box::new(move || match looks.make_agent()? {
                 Some((engine, true)) => Ok(MakeAgent::Gateway(engine)),
-                Some((engine @ crate::harness::EngineKind::Hermes, false))
-                    if hermes_direct && crate::direct::takes_runs(engine, false) =>
-                {
+                // Codex and Claude Code likewise (#9646, #9647), only while
+                // their program is lamp-update's namespaced one
+                // (`crate::direct::takes_runs`).
+                Some((
+                    engine @ (crate::harness::EngineKind::Hermes
+                    | crate::harness::EngineKind::Codex
+                    | crate::harness::EngineKind::Claude),
+                    false,
+                )) if hermes_direct && crate::direct::takes_runs(engine, false) => {
                     Ok(MakeAgent::Gateway(engine))
                 }
                 // Hermes lamps unchanged (#7245's done-when): the lamp's
