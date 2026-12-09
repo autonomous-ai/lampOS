@@ -822,8 +822,11 @@ impl Posing {
             let stopped = asked.positions;
             let arrived = (0..3).all(|index| {
                 let short = (f32::from(goals[index]) - f32::from(positions[index])).abs();
+                // Only the arm sags under its own weight; a roll short of its goal is still on its way, or held (#9093:
+                // a roll-only pose answered `there` before the roll had moved).
                 short <= THERE_WITHIN
-                    || (short <= POSE_SAG_WITHIN
+                    || (index > 0
+                        && short <= POSE_SAG_WITHIN
                         && stopped
                             .is_some_and(|before| before[index].abs_diff(positions[index]) <= 1))
             });
@@ -1637,6 +1640,45 @@ mod tests {
         assert_eq!(
             value(&said)["why"],
             "not there in time: something holds the arm"
+        );
+    }
+
+    /// The roll has no sag: a roll still short of its goal by more than `THERE_WITHIN` keeps its pose owed, even once its
+    /// position has stopped changing between steps, while an arm joint as far short is there (#9093).
+    #[test]
+    fn a_roll_short_of_its_goal_keeps_its_pose_owed_where_the_arm_would_be_there() {
+        let now = Instant::now();
+        let at = |roll: (u16, u16)| {
+            Some(PoseSeen {
+                roll,
+                ..seen([0.0, 49.5, 46.1], [2_639, 2_570]).unwrap()
+            })
+        };
+        let mut posing = Posing::default();
+        posing.ask(
+            br#"{"pose":{"roll":-100}}"#,
+            true,
+            Ok([0.0, 49.5, 46.1]),
+            now,
+        );
+        for step in 0..=THERE_STEPS * 3 {
+            // 30 counts short, not moving: owed.
+            assert_eq!(
+                posing.step(Ok(()), at((1_100, 1_130)), now),
+                None,
+                "step {step}"
+            );
+        }
+        let mut answer = None;
+        for _ in 0..=THERE_STEPS {
+            answer = posing.step(Ok(()), at((1_100, 1_102)), now);
+            if answer.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            value(&answer.expect("there once the roll is at its goal"))["pose"],
+            "there"
         );
     }
 
