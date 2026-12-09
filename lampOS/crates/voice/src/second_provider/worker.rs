@@ -1598,6 +1598,12 @@ pub(crate) fn services_on_the_lamp(
         eprintln!(
             "lamp-voice second: the configured voice's connection is opened as a line begins (LAMP_SECOND_SPEECH_WARM)"
         );
+        if super::services::speech_warm_soon() {
+            eprintln!(
+                "lamp-voice second: the voice's warm comes after {} s with nothing sent, as the chat's (LAMP_SECOND_SPEECH_WARM_SOON)",
+                super::net::CHAT_WARM_AFTER_KEPT.as_secs()
+            );
+        }
     }
     // A speech socket opened as each answer begins (#2135's row).
     let speech_socket = std::env::var(super::services::SPEECH_SOCKET_ENVIRONMENT)
