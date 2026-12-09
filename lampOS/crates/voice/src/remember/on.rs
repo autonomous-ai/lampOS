@@ -144,8 +144,9 @@ fn numeric_date(token: &str, (year, month, day): (i64, usize, i64)) -> bool {
 /// "next <weekday>" is 8 to 14 days on, or with `told` (`LAMP_TOLD_DATES`
 /// on) 7 to 13, the one day `dates::keep_text` then dates it with. "a week
 /// tomorrow", "two weeks on Friday" and their kin name only the day
-/// `dates::weeks_on` reads, by either rules, and none after a past word
-/// ("it's been a week today"); their words name no day alone.
+/// `dates::weeks_on` reads, by either rules, and none when it leaves them
+/// as said ("a week yesterday", "Mum had her op a week today"); their
+/// words name no day alone.
 pub fn names_the_day(heard: &str, on: i64, today: i64, told: bool) -> bool {
     let ahead = on - today;
     if ahead < 0 {
@@ -716,8 +717,9 @@ mod tests {
 
     /// "a week on Friday", "a fortnight today" and their kin name only the
     /// day `dates` writes beside them (`dates::weeks_on`), by either rules,
-    /// never the day their last words name alone; a time gone by ("been",
-    /// "last", "was" before, "since" or "ago" anywhere) names none.
+    /// never the day their last words name alone; one `dates` leaves as
+    /// said (`dates::tests::WEEKS_AS_SAID`: another word after the weeks, a
+    /// count that is no number, a past in the line) names none.
     /// Said on Wednesday 2 December 2026.
     #[test]
     fn a_week_on_friday_names_only_the_day_it_is_dated_with() {
@@ -738,16 +740,12 @@ mod tests {
                 assert!(names(heard, named), "{heard}");
                 assert!(!names(heard, alone), "{heard}");
             }
-            for (heard, week_on, alone) in [
-                ("it's been a week today", "2026-12-09", "2026-12-02"),
-                ("it was a week on Friday", "2026-12-11", "2026-12-04"),
-                ("it's a week today since we met", "2026-12-09", "2026-12-02"),
-                ("it'll be a week tomorrow since", "2026-12-10", "2026-12-03"),
-                ("a week ago today we moved", "2026-12-09", "2026-12-02"),
-                ("a fortnight on Friday since", "2026-12-18", "2026-12-04"),
-            ] {
-                assert!(!names(heard, week_on), "{heard}");
-                assert!(!names(heard, alone), "{heard}");
+            // A week phrase `dates` leaves as said names no day at all, nor
+            // does its day word alone.
+            for heard in super::super::dates::tests::WEEKS_AS_SAID {
+                for on in wednesday - 7..=wednesday + 60 {
+                    assert!(!names_the_day(heard, on, wednesday, told), "{heard} {on}");
+                }
             }
             // The model's day: kept when it is the week's, dropped when it
             // is the bare Friday's.
