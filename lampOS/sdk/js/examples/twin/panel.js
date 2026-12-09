@@ -304,7 +304,7 @@ const hearing = (() => {
     if (mine !== turn) return false;
     if (lampVoice && window.twinAudio?.speaker) {
       const attached = await window.twinAudio.speaker();
-      if (!attached.ok) say('no', `the lamp's voice cannot play in this page: ${attached.why}; this browser's voice is used`);
+      if (!attached.ok && !attached.cancelled) say('no', `the lamp's voice cannot play in this page: ${attached.why}; this browser's voice is used`);
       if (mine !== turn) { if (window.twinAudio.speakerOnly?.() && window.twinAudio.state?.() === 'off') window.twinAudio.stop(); return false; } // an Off came in meanwhile
     }
     set(true);
@@ -317,6 +317,7 @@ const hearing = (() => {
       // Off ends the page's place as the lamp's speaker too (page_audio off), so its voice stops here and another page can ask for the audio; a started microphone stays.
       turn += 1;
       if (window.twinAudio?.speakerOnly?.() && window.twinAudio.state?.() === 'off') window.twinAudio.stop();
+      window.twinAudio?.cancelSpeaker?.(); // one still starting must not take the lamp's voice after this Off
       unlocked = false; set(false); send({ type: 'hear', on: false }); return;
     }
     on = true;
