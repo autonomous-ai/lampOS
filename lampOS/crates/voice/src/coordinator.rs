@@ -11536,7 +11536,7 @@ fn conversation_with_gate_inner(
                 near_call_turn = None;
             }
             match step {
-                AdmissionStep::None => {}
+                AdmissionStep::None | AdmissionStep::TooLong => {}
                 AdmissionStep::Rejected(rejection) => record_input_rejection(trace, rejection)?,
                 AdmissionStep::Candidate(candidate) => {
                     // Control and PCM travel independently. Recheck the original

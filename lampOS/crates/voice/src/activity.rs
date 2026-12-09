@@ -17,6 +17,9 @@ pub const END_SILENCE_BLOCKS: u16 = 60;
 /// separate Silero endpoint classifier or optional semantic confirmation.
 pub const V1_END_SILENCE_BLOCKS: u16 = 120;
 pub const MAX_UTTERANCE_BLOCKS: u32 = 12_000;
+/// What the detector says of a line held open [`MAX_UTTERANCE_BLOCKS`]: it
+/// has reset itself, and the line is cut ([`crate::admission::Step::TooLong`]).
+pub const UTTERANCE_BOUND: &str = "utterance exceeded 120 second bound";
 pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
@@ -662,7 +665,7 @@ impl TurnDetector {
             self.active_blocks += 1;
             if self.active_blocks >= MAX_UTTERANCE_BLOCKS {
                 self.reset();
-                return Activity::Fault("utterance exceeded 120 second bound");
+                return Activity::Fault(UTTERANCE_BOUND);
             }
             let speech = probability >= SILENCE_PROBABILITY;
             let quiet_before = self.silence_count;
