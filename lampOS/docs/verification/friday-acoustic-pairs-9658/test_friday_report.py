@@ -1,0 +1,60 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import friday_report as fr  # noqa: E402
+
+ARMS = ("off", "end", "pause")
+
+
+def inputs(pause_requests):
+    ledger, rows = [], []
+    for arm in ARMS:
+        for i in range(40):
+            n = len(ledger) + 1
+            reqs = pause_requests if arm == "pause" else 1
+            ledger.append(dict(attempt=n, arm=arm, played=True,
+                               chat_requests=[{"bytes": 23000}] * reqs,
+                               routes={"chat_near": 1, "fallback": 0, "early_begun": 2, "early_kept": 1},
+                               chat_usage=[{"first_ms": 700, "prompt_tokens": 6000, "cached_tokens": 5600}]))
+            rows.append(dict(attempt=n, arm=arm, eligible=True, answered=1,
+                             basis="multiple_verdicts" if (arm == "pause" and i == 0) else "cue_free"))
+    stats = lambda p50: dict(timed=35, median_ms=p50, nearest_rank_p50_ms=p50, p90_ms=p50 + 1500, within_2200=20)
+    cases = dict(arms={a: dict(last_voiced_to_answer_start=stats(v), endpoint_tiers_timed={"complete": 30})
+                       for a, v in (("off", 2900), ("end", 2450), ("pause", 2300))},
+                 paired_saving={"off_minus_end": dict(clips=37, p50_ms=450, p90_ms=600),
+                                "off_minus_pause": dict(clips=37, p50_ms=600, p90_ms=700),
+                                "end_minus_pause": dict(clips=37, p50_ms=150, p90_ms=50)},
+                 rows=rows)
+    words = dict(arms={a: dict(timed=33, p50_ms=v, p90_ms=v + 1400, within_2200=17)
+                       for a, v in (("off", 2950), ("end", 2400), ("pause", 2180))},
+                 paired_saving={"end_minus_pause": dict(clips=33, p50_ms=180, p90_ms=40)})
+    summary = dict(outcome="complete", product="PRODUCT RESTORED",
+                   played={"off": 40, "end": 40, "pause": 40}, near_route=[])
+    return summary, ledger, cases, words
+
+
+class Report(unittest.TestCase):
+    def test_pause_wins_when_every_rule_holds(self):
+        text = fr.render(*inputs(pause_requests=2), None)
+        self.assertIn("REACHED — the pause arm's first word median is 2,180 ms on 33", text)
+        self.assertIn("the product reached the near chat in every read case", text)
+        self.assertIn("| pause | 2,180 / 3,580 (33) | 2,300 / 3,800 (35) | 17 | 2.00 | 50% | 1 | 40/40 |", text)
+        self.assertIn("goal row's arm is **pause**", text)
+
+    def test_too_many_requests_keeps_end_and_says_why(self):
+        text = fr.render(*inputs(pause_requests=3), None)
+        self.assertIn("goal row's arm is **end**", text)
+        self.assertIn("over 2.2× end's", text)
+        self.assertIn("MISSED — the end arm's first word median is 2,400 ms", text)
+
+    def test_a_judged_quality_drop_or_a_discarded_reply_keeps_end(self):
+        s, l, c, w = inputs(pause_requests=2)
+        for quality in ({"end": dict(judged=37, both_pass=20), "pause": dict(judged=37, both_pass=18)},
+                        {"end": dict(judged=37, both_pass=20), "pause": dict(judged=37, both_pass=20, spoken_discarded=1)}):
+            self.assertIn("goal row's arm is **end**", fr.render(s, l, c, w, quality))
+
+
+if __name__ == "__main__":
+    unittest.main()
