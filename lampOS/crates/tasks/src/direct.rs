@@ -325,9 +325,10 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 /// approvals answered by the skill-start fence's policy
 /// ([`crate::skill_start::LAUNCHER`]);
 /// - Codex, Claude Code: one process per turn of the program lamp-update
-///   wrote for it (`/usr/local/bin/<engine>`, the tap install's wrapper,
-///   #9671), in its home (`/var/lib/lampos-<engine>/home`), as lamp-tasks'
-///   own user; not ready while it is not installed. Skill runs and makes
+///   wrote for it on the app's tap (`/usr/local/bin/<engine>`, which runs
+///   the agent only inside its own namespace,
+///   `/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's), in
+///   its home (`/var/lib/lampos-<engine>/home`), as lamp-tasks' own user; not ready while it is not installed. Skill runs and makes
 ///   only while that wrapper is the namespaced one ([`takes_runs`]).
 ///
 /// `None` for any other engine.
