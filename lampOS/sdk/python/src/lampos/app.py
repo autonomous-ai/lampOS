@@ -227,7 +227,11 @@ def _help_errors(help_: object) -> list[str]:
             return [f"help: {language!r} is not a language key (en, vi, pt-br)"]
         if not isinstance(text, str):
             return [f"help.{language}: text"]
-        if not text or len(text.encode()) > MOST_HELP_BYTES:
+        try:
+            size = len(text.encode())
+        except UnicodeEncodeError:  # a lone surrogate ("\ud800"): not text the lamp or the Store can read
+            return [f"help.{language}: not valid text (a lone surrogate)"]
+        if not text or size > MOST_HELP_BYTES:
             return [f"help.{language}: 1 to {MOST_HELP_BYTES} bytes"]
         if len(text.split("\n")) > MOST_HELP_LINES:
             return [f"help.{language}: at most {MOST_HELP_LINES} lines"]
@@ -236,8 +240,9 @@ def _help_errors(help_: object) -> list[str]:
         found = next((ch for ch in text if ch in _HELP_REFUSED), None)
         if found is not None:
             return [f'help.{language}: no quotes, markup or links (found "{found}")']
-        if any("://" in word or word.lower().startswith("www.") for word in text.split()):
-            return [f"help.{language}: no quotes, markup or links (found a link)"]
+        link = next((word for word in text.split() if "://" in word or word.lower().startswith("www.")), None)
+        if link is not None:  # the Store quotes the first 32 characters of the word
+            return [f'help.{language}: no quotes, markup or links (found "{link[:32]}")']
     return []
 
 
