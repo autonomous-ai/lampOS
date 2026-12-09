@@ -425,7 +425,8 @@ dòng tìm thấy mà từ khóa bỏ sót: với mỗi dòng tìm thấy, tối
 thoại về sau của chính người đó trong vòng 30 ngày, có một dấu hiệu sửa lại
 (`search::CORRECTION_CUES`: "instead", "actually", "no longer"...) và chung
 ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
-đổi; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
+đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
+lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
