@@ -83,7 +83,9 @@ jobs:
           EXPECTED = 'eb541e7b8d6d4b7071bfc07fd6c21b9cf2e4b1c5'
           TEST = 'runtime::policy_answer_tests::a_say_is_asked_of_the_policy_and_kept_or_dropped_by_its_answer'
           FIXTURE = f'binary_id(=lamp-addons) & test(={TEST})'
-          REST = f'not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process)) & not ({FIXTURE})'
+          # The two own-harness binaries (harness = false) cannot be listed by nextest.
+          LISTABLE = 'not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))'
+          REST = f'{LISTABLE} & not ({FIXTURE})'
           assert platform.system() == 'Linux' and platform.machine() == 'aarch64'
           assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip() == EXPECTED
           run = json.loads((OUT / 'source-run.json').read_text())
@@ -96,7 +98,7 @@ jobs:
           with (OUT / 'extract-list.json').open('w') as output:
               subprocess.run(['cargo-nextest', 'nextest', 'list', '--archive-file', str(archive),
                               '--workspace-remap', str(ROOT), '--extract-to', str(ROOT), '--extract-overwrite',
-                              '--profile', 'pr', '--message-format', 'json'], stdout=output, check=True)
+                              '--profile', 'pr', '--message-format', 'json', '-E', LISTABLE], stdout=output, check=True)
           common = ['--cargo-metadata', str(ROOT / 'target/nextest/cargo-metadata.json'),
                     '--binaries-metadata', str(ROOT / 'target/nextest/binaries-metadata.json'),
                     '--workspace-remap', str(ROOT), '--target-dir-remap', str(ROOT / 'target'), '--profile', 'pr']
