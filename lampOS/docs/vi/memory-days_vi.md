@@ -2323,6 +2323,96 @@ phòng. Lưới
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
+Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt; bật trong
+`lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó) cùng công tắc trên,
+một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
+khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ, được đánh dấu là
+riêng tư, chỉ dùng để trả lời họ một cách kín đáo: đèn là căn phòng
+riêng với chủ của nó (Leo 9/11). Không bao giờ là dòng của lần tìm của căn
+phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`: khóa hay
+token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
+username, code hay "mã"; một cụm card number, account number, sort, security,
+access, door, alarm hay safe code, pin number, pin code, "mật khẩu", "mã pin",
+"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng không được đọc là
+tiếng Việt, và trong dòng được đọc là tiếng Việt khi có chữ số, có nhãn, hoặc
+không có từ chỉ pin điện tiếng Việt bên cạnh ("pin điện thoại hết" là pin điện;
+một dòng được đọc là tiếng Việt khi có đ, dấu trăng, dấu mũ, dấu móc, dấu hỏi,
+dấu nặng hay dấu ngã, nên chủ yếu là tiếng Việt: "Muñoz" hay "São" cũng được
+đọc như thế, còn tiếng Việt không dấu được đọc là tiếng Anh, nơi "pin" luôn
+tính); một dòng có nhãn account(s), acct, acc, a/c (viết đúng như thế, chữ
+thường: "A/C" và "vitamin A, C" không phải), bank(s), banking, card(s), credit,
+visa, mastercard, debit, atm, sort, security, access, door(s), gate(s), safe(s),
+lock(s), locker, padlock, keypad, unlock, vault, combination, combo, alarm(s),
+wifi, phone, iphone, laptop, garage, thẻ, tài khoản, stk, tk, ngân hàng, két, ổ
+khóa, mở khóa, khóa số, khóa cửa hay cửa nhà (không bao giờ là "khóa" trơn, vì
+còn là khóa học, hay "cửa", như "mở cửa") mà có từ bốn chữ số trở lên cộng lại,
+viết hay đọc thành từ, ngoài giờ đồng hồ ("20:00", giờ tới 23, phút tới 59,
+không bao giờ được đếm): "tài khoản 0912", "my bank card is 4, 4, 1, 9", "the
+money safe is four 4 one 9", "thẻ ngân hàng của tôi là một hai ba năm"; nên
+trong dòng có nhãn, số tiền, giờ viết bằng dấu chấm hay không có dấu hai chấm,
+chỉ số, năm, liều thuốc hay số đếm, hay bốn từ chỉ số thông dụng cũng bị giữ
+lại, phía an toàn ("I paid 1,200 by card", "ngân hàng mở cửa lúc 10.30", "set
+the alarm at 0730", "I opened my bank account in 2019", "it's safe to take 1000
+mg", "thẻ bảo hiểm y tế, hai ba năm không dùng"); bốn từ chỉ số liền nhau, tiếng
+Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín, hoặc bất kỳ bốn từ
+nào khi có "số" trong bốn từ ngay trước ("số của tôi là không một hai ba"; "ba
+năm không một lần" và "vì số tiền vé" là lời thường); hoặc một con số
+(`remember::secret_number`): các nhóm chữ số nối bằng một dấu cách, gạch ngang,
+chấm, phẩy, hai chấm hay gạch chéo, có từ sáu chữ số ("11-05-90", "1234/5678",
+"123456"), có từ bốn nhóm một hai chữ số ("4 4 1 9"), hay các số như thế cộng
+lại tám chữ số ("1200 tháng Năm và 2400 tháng Sáu" vẫn tính, phía an toàn);
+không bao giờ là số tiền (các nhóm ba chữ số sau nhóm đầu, nhóm cuối ba chữ số
+hay một hai chữ số, hoặc một nhóm một hai chữ số sau nhóm đầu tới sáu chữ số,
+nối bằng chấm hay phẩy, không mở đầu bằng số 0: "1.500.000", "1,200",
+"$1,450.00", "1.234,56", "12.50"; "091.234.567" và "98765432.1" không phải), giờ
+("08:30"), chỉ số (hai nhóm hai ba chữ số nối bằng gạch chéo: "130/80") hay ngày
+(ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, rồi năm đúng bốn chữ số
+từ 1900 đến 2099, nối bằng gạch ngang, chấm hay gạch chéo, không bao giờ bằng
+dấu cách: "12-10-2026"; "12-10-02026" không phải); giới hạn đã biết: bốn hay năm
+chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19",
+"pin4419"), hai số cộng lại dưới tám chữ số ("1234 and 567"), một số dài chia
+nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
+nhãn hay "số" ngay trước ("không một hai ba")). Với
+`LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
+chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
+nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
+đọc từng từ theo một luật (`remember::root_tokens`): từ đánh dấu của mỗi từ
+(`remember::hit_words`, đã gập, bỏ `s` số nhiều) bị bỏ nếu sau đó là từ nhỏ hay
+từ thông dụng ("likes" thành "like", "needs" thành "need", "chó" thành "cho"),
+và hai từ có cùng từ đánh dấu thì khớp; mỗi từ còn được giữ như khi viết, chữ
+thường, chỉ khi toàn chữ ASCII trước mọi lần gập (không phải "trường", không
+phải "đan") và không viết hoa (tên người như dịch vụ nghe viết ra: "Rob",
+"Mark", "Hope", "Burns", như `known_faces` đọc tên; khác `attention` vốn bỏ qua
+từ đầu câu, một từ viết hoa ở đầu câu cũng chỉ khớp với chính nó), và chỉ với
+từ có từ đánh dấu (từ nhỏ hay từ thông dụng không có dạng, chỉ có động từ của
+nó: "the" không phải "thing", "her" không phải "herring"), và hai từ như thế
+khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
+(`remember::inflected`, gốc từ ba chữ cái: số nhiều `s` trừ khi gốc tận cùng
+`s`, -es sau s, x, z, ch, sh, "glass"/"glasses", -ies sau phụ âm và `y`,
+"baby"/"babies"; phụ âm và `y` thì -ing hay -ied, "study"/"studied"; `ie` thì
+-ying hay -d, "die"/"dying"; phụ âm hay `u` rồi `e` thì bỏ `e` trước -ing hay
+-ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe`, `ye` thì -d hay -ing,
+"dye"/"dyed", nên "dye" không phải "dying"; `ee` chỉ -ing, nên "seed" không
+phải dạng của "see"; phụ âm, nguyên âm, phụ âm (không phải w,
+x, y) thì gấp đôi chữ cuối, "run"/"running", và thêm thẳng chỉ khi nhiều hơn
+một âm tiết, "garden"/"gardening", "focus"/"focused", nên "rat" không phải
+"rating", "hat" không phải "hated"; còn lại thêm thẳng -ing hay -ed,
+"ask"/"asked", "guess"/"guessed"). Một từ tiếng Việt có dấu chỉ khớp khi giống
+hệt ("trường" không phải "trước"). Từ nhỏ chỉ tính khi nó thuộc
+`remember::ROOT_VERBS` (get, give, make, say, see, tell, know, think, want,
+need, like), hay động từ đó thêm `s`, ở phía dòng và từ hỏi là dạng -ing hay
+-ed của chính nó, "get"/"getting". Không tiền tố trơn, không chung chữ đầu,
+không -er: "the" không phải "theatre", "need" không phải "needle", "show" không
+phải "shower", "bass" không phải "base", "Carrie" không phải "carry", "Burns"
+không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), cũng như
+một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
+"even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
+"long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
+"found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
+tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
+("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
+cho câu của đèn). Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+
 Với `LAMP_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
 cùng `LAMP_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật,
 #9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
