@@ -638,7 +638,8 @@ impl Engines {
         }
         let mut engines = BTreeMap::from([(HERMES.to_owned(), hermes_told)]);
         engines.insert(OPENCLAW.to_owned(), openclaw_told);
-        // Off, Harness's own word on it is left (below), as for any engine.
+        // Off, it is not said from its record here: Harness's word on it
+        // stays only when that is `installed`, else it is `off` (below).
         for (engine, on) in tap_install::ENGINES.into_iter().zip(&self.taps) {
             if !on.on {
                 continue;
