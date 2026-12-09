@@ -67,6 +67,7 @@
 //! watchdog ends the process, as for `pose`.
 use crate::{
     engine::{Backend, Format, Input, LoadError, Net, Quant, Tensor},
+    looks_first::{self, LooksFirst, Plan, Turns},
     model::{ModelManifest, Source, Store},
     service::{Channels, Conditions, Keys, Refused, Spawn},
 };
@@ -79,7 +80,7 @@ use std::{
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, TryLockError,
+        Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError,
         atomic::{AtomicU64, Ordering},
         mpsc::{SyncSender, TrySendError},
     },
@@ -549,6 +550,10 @@ pub struct Config {
     pub asd_visual_sha256: String,
     pub asd_audio_bytes: u64,
     pub asd_audio_sha256: String,
+    /// Looks first ([`looks_first`], `LAMP_NPU_LOOKS_FIRST`, #9157): `None`
+    /// is off, a look finding an encoder running `busy` at once and an
+    /// encoder run as it comes.
+    pub looks_first: Option<LooksFirst>,
 }
 
 impl Default for Config {
@@ -587,6 +592,7 @@ impl Default for Config {
             asd_visual_sha256: ASD_VISUAL_MODEL_SHA256.to_owned(),
             asd_audio_bytes: ASD_AUDIO_MODEL_BYTES,
             asd_audio_sha256: ASD_AUDIO_MODEL_SHA256.to_owned(),
+            looks_first: None,
         }
     }
 }
@@ -768,6 +774,20 @@ pub struct Counts {
     pub answered: AtomicU64,
     pub refused: AtomicU64,
     pub peers_refused: AtomicU64,
+    /// With looks first, since its last minute line ([`Faces::looks_first_line`]):
+    /// looks' asks, those held behind an encoder and for how long in all
+    /// and at most, and those told `busy` behind one.
+    pub looks: AtomicU64,
+    pub looks_held: AtomicU64,
+    pub looks_held_us: AtomicU64,
+    pub looks_held_most_us: AtomicU64,
+    pub looks_busy: AtomicU64,
+    /// Encoders' runs, those that waited for the looks and for how long in
+    /// all, and asks told `busy` for them.
+    pub runs: AtomicU64,
+    pub runs_waited: AtomicU64,
+    pub runs_waited_us: AtomicU64,
+    pub runs_busy: AtomicU64,
 }
 
 /// One model the socket runs: its op, where its file comes from and its
@@ -793,6 +813,9 @@ struct Slot {
     last: Mutex<VecDeque<Instant>>,
     /// A load that failed: why, and when one is tried again.
     failed: Mutex<Option<(String, Instant)>>,
+    /// With looks first, its last runs' lengths
+    /// ([`looks_first::RUNS_KEPT`]).
+    runs: Mutex<VecDeque<Duration>>,
 }
 
 impl Slot {
@@ -806,6 +829,27 @@ impl Slot {
             net: Mutex::new(None),
             last: Mutex::new(VecDeque::new()),
             failed: Mutex::new(None),
+            runs: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    /// How long its next run is expected to take: the longest of its last,
+    /// or a guess before any.
+    fn expected_run(&self) -> Duration {
+        let guess = if self.spec.op == ASD_VISUAL_OP {
+            looks_first::VISUAL_RUN_GUESS
+        } else {
+            looks_first::RUN_GUESS
+        };
+        looks_first::expected_run(&self.runs.lock().expect("runs"), guess)
+    }
+
+    /// A run took `ran`.
+    fn ran(&self, ran: Duration) {
+        let mut runs = self.runs.lock().expect("runs");
+        runs.push_back(ran);
+        while runs.len() > looks_first::RUNS_KEPT {
+            runs.pop_front();
         }
     }
 }
@@ -828,6 +872,10 @@ pub struct Faces {
     /// clock, and its deadline; and the one on Light-ASD's thread.
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
+    /// With looks first, where the looks and the encoders are, and woken at
+    /// each look's answer and each encoder's end.
+    turns: Mutex<Turns>,
+    turned: Condvar,
     pub counts: Counts,
 }
 
@@ -968,6 +1016,8 @@ impl Faces {
             npu: Mutex::new(()),
             running: Mutex::new(None),
             asd_running: Mutex::new(None),
+            turns: Mutex::new(Turns::default()),
+            turned: Condvar::new(),
             counts: Counts::default(),
         })
     }
@@ -1221,11 +1271,33 @@ impl Faces {
         now: Instant,
         conditions: &dyn Fn() -> Conditions,
     ) -> Result<Answer, Refused> {
+        self.ask_arrived(asked, frame, now, now, conditions)
+    }
+
+    /// [`Faces::ask`], for an ask whose line was read at `arrived`: with
+    /// looks first, a look is held from then and an encoder's answer is due
+    /// from then.
+    pub fn ask_arrived(
+        &self,
+        asked: &Value,
+        frame: &[u8],
+        now: Instant,
+        arrived: Instant,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> Result<Answer, Refused> {
         let first = conditions();
         if first.private {
             return Err(private());
         }
         let slot = self.slot_for(asked)?;
+        // With looks first, a look's op is under way until it is answered,
+        // and a `faces` ask times the eyes' cadence.
+        let _look = match self.config.looks_first {
+            Some(looks) if slot.spec.first => {
+                Some(LookTurn::new(self, arrived, slot.spec.op == OP, looks))
+            }
+            _ => None,
+        };
         if frame.len() != slot.spec.bytes {
             return Err(Refused::new(
                 "bad_request",
@@ -1270,22 +1342,40 @@ impl Faces {
             Err(TryLockError::Poisoned(_)) => panic!("net"),
         };
         // A look never waits for the NPU behind Light-ASD: `busy` at once,
-        // before any budget is spent (the eyes do that look on the CPU).
+        // before any budget is spent (the eyes do that look on the CPU). With
+        // looks first, it waits for a run expected to end within its hold.
         let gate = if slot.spec.first {
             match self.npu.try_lock() {
                 Ok(gate) => Some(gate),
-                Err(TryLockError::WouldBlock) => {
-                    return Err(Refused::new(
-                        "busy",
-                        "the NPU is running Light-ASD's encoder: a look is never queued behind it",
-                        Some(ASD_BUSY_RETRY),
-                    ));
-                }
+                Err(TryLockError::WouldBlock) => match self.config.looks_first {
+                    Some(looks) => Some(self.hold_look(looks, arrived)?),
+                    None => {
+                        return Err(Refused::new(
+                            "busy",
+                            "the NPU is running Light-ASD's encoder: a look is never queued behind it",
+                            Some(ASD_BUSY_RETRY),
+                        ));
+                    }
+                },
                 Err(TryLockError::Poisoned(_)) => panic!("npu"),
             }
         } else {
             None
         };
+        // With looks first, an encoder waits for its turn (or is `busy`),
+        // and its budget's clock moves on by the time it waited.
+        let mut now = now;
+        let mut turn = None;
+        if let Some(looks) = self.config.looks_first
+            && !slot.spec.first
+        {
+            let (waited, expected) = self.wait_turn(looks, slot, arrived)?;
+            now += waited;
+            turn = Some(RunTurn {
+                faces: self,
+                expected,
+            });
+        }
         {
             let mut last = slot.last.lock().expect("last");
             if last.len() >= slot.spec.per_window
@@ -1314,14 +1404,24 @@ impl Faces {
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
         // milliseconds.
-        let _gate = match gate {
+        let mut gate = Some(match gate {
             Some(gate) => gate,
             None => self.npu.lock().expect("npu"),
-        };
-        *self.clock(slot).lock().expect("running") =
-            Some((Instant::now(), self.config.run_deadline));
+        });
+        if let Some(turn) = &turn {
+            turn.started();
+        }
+        let started = Instant::now();
+        *self.clock(slot).lock().expect("running") = Some((started, self.config.run_deadline));
         let run = loaded.run(frame);
         *self.clock(slot).lock().expect("running") = None;
+        // With looks first, the NPU is let go at once, then the looks woken.
+        if let Some(turn) = turn.take() {
+            slot.ran(started.elapsed());
+            self.counts.runs.fetch_add(1, Ordering::Relaxed);
+            drop(gate.take());
+            drop(turn);
+        }
         let (outputs, ms) =
             run.map_err(|why| Refused::new("unavailable", why, Some(self.config.retry)))?;
         drop(net);
@@ -1375,6 +1475,122 @@ impl Faces {
         }
     }
 
+    /// With looks first, a look that arrived at `arrived` and found the NPU
+    /// held: the NPU once the encoder's run ends within the look's hold, or
+    /// `busy`.
+    fn hold_look(
+        &self,
+        looks: LooksFirst,
+        arrived: Instant,
+    ) -> Result<MutexGuard<'_, ()>, Refused> {
+        let from = Instant::now();
+        let mut turns = self.turns.lock().expect("turns");
+        loop {
+            let now = Instant::now();
+            match looks.plan_look(&turns, arrived, now) {
+                Plan::Busy => {
+                    self.counts.looks_busy.fetch_add(1, Ordering::Relaxed);
+                    return Err(Refused::new(
+                        "busy",
+                        "the NPU is running Light-ASD's encoder past this look's hold",
+                        Some(ASD_BUSY_RETRY),
+                    ));
+                }
+                Plan::Wait(until) => {
+                    turns = self
+                        .turned
+                        .wait_timeout(turns, until.saturating_duration_since(now))
+                        .expect("turns")
+                        .0;
+                }
+                Plan::Go => {}
+            }
+            match self.npu.try_lock() {
+                Ok(gate) => {
+                    let held = u64::try_from(from.elapsed().as_micros()).unwrap_or(u64::MAX);
+                    self.counts.looks_held.fetch_add(1, Ordering::Relaxed);
+                    self.counts.looks_held_us.fetch_add(held, Ordering::Relaxed);
+                    self.counts
+                        .looks_held_most_us
+                        .fetch_max(held, Ordering::Relaxed);
+                    return Ok(gate);
+                }
+                Err(TryLockError::WouldBlock) => {}
+                Err(TryLockError::Poisoned(_)) => panic!("npu"),
+            }
+        }
+    }
+
+    /// With looks first, an encoder's turn for an ask that arrived at
+    /// `arrived`: how long it waited for the looks and how long its run is
+    /// expected to take, its run then marked under way; or `busy`.
+    fn wait_turn(
+        &self,
+        looks: LooksFirst,
+        slot: &Slot,
+        arrived: Instant,
+    ) -> Result<(Duration, Duration), Refused> {
+        let expected = slot.expected_run();
+        let deadline = looks.run_deadline(arrived, expected);
+        let from = Instant::now();
+        let mut turns = self.turns.lock().expect("turns");
+        loop {
+            let now = Instant::now();
+            match looks.plan_run(&turns, now, expected, deadline) {
+                Plan::Go => {
+                    turns.run = Some((now, expected));
+                    let waited = now.saturating_duration_since(from);
+                    if waited >= Duration::from_millis(1) {
+                        let us = u64::try_from(waited.as_micros()).unwrap_or(u64::MAX);
+                        self.counts.runs_waited.fetch_add(1, Ordering::Relaxed);
+                        self.counts.runs_waited_us.fetch_add(us, Ordering::Relaxed);
+                    }
+                    return Ok((waited, expected));
+                }
+                Plan::Wait(until) => {
+                    turns = self
+                        .turned
+                        .wait_timeout(turns, until.saturating_duration_since(now))
+                        .expect("turns")
+                        .0;
+                }
+                Plan::Busy => {
+                    self.counts.runs_busy.fetch_add(1, Ordering::Relaxed);
+                    return Err(Refused::new(
+                        "busy",
+                        "the eyes' looks go first, and no gap between them came in time for this run",
+                        Some(looks.cadence),
+                    ));
+                }
+            }
+        }
+    }
+
+    /// With looks first, its line for the journal since the last, its
+    /// counts started again; `None` with it off.
+    pub fn looks_first_line(&self) -> Option<String> {
+        self.config.looks_first?;
+        let take = |count: &AtomicU64| count.swap(0, Ordering::Relaxed);
+        let counts = &self.counts;
+        let looks = take(&counts.looks);
+        let held = take(&counts.looks_held);
+        let held_us = take(&counts.looks_held_us);
+        let held_most_us = take(&counts.looks_held_most_us);
+        let looks_busy = take(&counts.looks_busy);
+        let runs = take(&counts.runs);
+        let waited = take(&counts.runs_waited);
+        let waited_us = take(&counts.runs_waited_us);
+        let runs_busy = take(&counts.runs_busy);
+        let mean_ms = |us: u64, of: u64| us.checked_div(of).map_or(0, |mean| mean / 1000);
+        Some(format!(
+            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them",
+            looks_first::SWITCH,
+            mean_ms(held_us, held),
+            held_most_us / 1000,
+            mean_ms(waited_us, waited),
+        ))
+    }
+
     /// How long the run or load under way has taken, once past its
     /// deadline: the watchdog's cue.
     pub fn hung(&self, now: Instant) -> Option<Duration> {
@@ -1403,6 +1619,61 @@ pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
 /// How many of Light-ASD's asks wait for its thread; one more is `busy`
 /// (a second's worth: two faces' visual asks and the audio one).
 pub const ASD_QUEUE: usize = 3;
+
+/// With looks first, a look's op under way: marked at its arrival, and its
+/// answer marked (the encoders woken) when this goes, however the ask ends.
+struct LookTurn<'a> {
+    faces: &'a Faces,
+}
+
+impl<'a> LookTurn<'a> {
+    fn new(faces: &'a Faces, arrived: Instant, is_faces: bool, looks: LooksFirst) -> Self {
+        faces
+            .turns
+            .lock()
+            .expect("turns")
+            .look_arrived(arrived, is_faces, looks.stopped);
+        faces.counts.looks.fetch_add(1, Ordering::Relaxed);
+        Self { faces }
+    }
+}
+
+impl Drop for LookTurn<'_> {
+    fn drop(&mut self) {
+        // Never a second panic while one unwinds.
+        self.faces
+            .turns
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .look_done(Instant::now());
+        self.faces.turned.notify_all();
+    }
+}
+
+/// With looks first, an encoder's run about to start or under way: its end
+/// marked (the looks woken) when this goes, after the NPU is let go.
+struct RunTurn<'a> {
+    faces: &'a Faces,
+    expected: Duration,
+}
+
+impl RunTurn<'_> {
+    /// The run starts now, with the NPU taken.
+    fn started(&self) {
+        self.faces.turns.lock().expect("turns").run = Some((Instant::now(), self.expected));
+    }
+}
+
+impl Drop for RunTurn<'_> {
+    fn drop(&mut self) {
+        self.faces
+            .turns
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .run = None;
+        self.faces.turned.notify_all();
+    }
+}
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1591,6 +1862,7 @@ fn one(
     wait: Duration,
     asd: Option<&SyncSender<Pending>>,
 ) {
+    let arrived = Instant::now();
     let _ = stream.set_write_timeout(Some(wait));
     let (line, leftover) = {
         let mut reader = BufReader::new(Within {
@@ -1625,6 +1897,7 @@ fn one(
         asked,
         leftover,
         wait,
+        arrived,
     };
     match (asd, pending.asked["op"].as_str()) {
         (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
@@ -1656,6 +1929,9 @@ struct Pending {
     /// How long the asker has for the rest of its frame, from when it is
     /// read (on Light-ASD's thread, after the asks before it).
     wait: Duration,
+    /// When its line began to be read: with looks first, a look's hold and
+    /// an encoder's due answer count from then.
+    arrived: Instant,
 }
 
 impl Pending {
@@ -1671,7 +1947,13 @@ impl Pending {
                 if reader.read_exact(&mut frame).is_err() {
                     return;
                 }
-                faces.ask(&self.asked, &frame, Instant::now(), conditions)
+                faces.ask_arrived(
+                    &self.asked,
+                    &frame,
+                    Instant::now(),
+                    self.arrived,
+                    conditions,
+                )
             }
         };
         answer(&self.stream, faces, answered);

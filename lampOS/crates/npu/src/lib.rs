@@ -11,6 +11,7 @@ pub mod engine;
 pub mod faces;
 pub mod head;
 pub mod image;
+pub mod looks_first;
 pub mod model;
 pub mod print_check;
 pub mod serve;
