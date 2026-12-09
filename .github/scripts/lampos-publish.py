@@ -39,6 +39,13 @@ MOST_PRUNED = 250
 BACKUP = re.compile(r"lampos-manifest-previous-([1-9][0-9]*)-([1-9][0-9]*)\.json\Z")
 STAGED = re.compile(r"lampos-manifest-staged-([1-9][0-9]*)\.json\Z")
 SERVER_ERROR = re.compile(rb"\bHTTP 50[0234]\b")
+# The connection to GitHub ended before a whole answer came (HTTP/2 stream
+# reset, GOAWAY, TCP reset): 18797's publish, 9 Dec, after its release was
+# made. A read is asked again after the same pauses; a change still is not.
+TRANSPORT_ERROR = re.compile(
+    rb"\bstream error: stream ID [0-9]+; (?:CANCEL|INTERNAL_ERROR|REFUSED_STREAM)\b|"
+    rb"\bhttp2: server sent GOAWAY\b|\bconnection reset by peer\b"
+)
 RETRY_PAUSES = (5, 15, 30)
 # A new release can shift entries across page boundaries while gh paginates.
 # Restart the whole inventory, never accept a deduplicated partial snapshot.
@@ -57,6 +64,12 @@ class Refused(Exception):
 
 class ServerError(Refused):
     """GitHub answered 500, 502, 503 or 504: its trouble, not a refusal."""
+
+
+class TransportError(Refused):
+    """The connection ended before GitHub's whole answer came. Only a read is
+    asked again; a change it cut short is refused as before, since GitHub may
+    have made it, and a re-run goes on from what is there."""
 
 
 def require(ok, why):
@@ -179,6 +192,8 @@ class Commands:
                 print(message, file=sys.stderr)
                 if SERVER_ERROR.search(result.stderr or b""):
                     raise ServerError(message)
+                if TRANSPORT_ERROR.search(result.stderr or b""):
+                    raise TransportError(message)
             raise Refused(message)
         return result.stdout if output is None else b""
 
@@ -200,12 +215,16 @@ class Publisher:
         return self.commands.run(words, output=output)
 
     def retried(self, call):
-        """`call`, a read, again after each pause while GitHub answers 5xx."""
+        """`call`, a read, again after each pause while GitHub answers 5xx
+        or the connection ends before its answer."""
         for pause in RETRY_PAUSES:
             try:
                 return call()
             except ServerError as error:
                 print(f"GitHub answered {error}; read again in {pause} s", file=sys.stderr)
+                self.sleep(pause)
+            except TransportError as error:
+                print(f"GitHub's answer was cut off: {error}; read again in {pause} s", file=sys.stderr)
                 self.sleep(pause)
         return call()
 

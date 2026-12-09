@@ -761,8 +761,15 @@ that build could never be promoted. Now:
 
 - **A read is asked again.** A `gh api` GET or an asset download that
   GitHub answers 500, 502, 503 or 504 is asked again after 5, 15 and 30 s,
-  then refused. A 4xx, or any other failure, is never asked again.
-  `lampos-promote` reads GitHub the same way (`github.rs`, `retried`).
+  then refused. In the publisher, a read whose connection ended before the
+  whole answer came is asked again the same way (`TransportError`: an HTTP/2
+  stream reset with CANCEL, INTERNAL_ERROR or REFUSED_STREAM, a GOAWAY, or a
+  connection reset by peer). On 9 Dec, 18797's publish was refused when its
+  release was read back after being made. A change cut off that way is not
+  repeated, and the run does not read past it. It is refused, and a re-run
+  goes on from what GitHub made. A 4xx, or any other failure, is never asked
+  again. `lampos-promote` reads GitHub the same way for 5xx (`github.rs`,
+  `retried`); it does not yet ask a cut-off read again.
 - **A shifted release list is read from the beginning (#9710).** A release
   created while GitHub's list is paged can repeat a tag with the same release
   ID across pages. The publisher discards that inventory and reads all pages
