@@ -176,6 +176,29 @@ Tắt thì ghi chú, công cụ và việc từ chối như trước.
 Người dùng nhận thấy: ngay sau một câu trả lời, đèn có thể im lặng bỏ qua lời
 không nói với nó; mọi thứ khác như trước.
 
+## Câu tiếp lời chen vào lời đèn cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối
+(`SIMPLE_GOING_ON`) nay có thể bị từ chối cả khi nó bắt đầu lúc đèn đang trả
+lời (`began_over`): nó được báo `CUT_IN_GOING_ON_NOTE` thay cho ghi chú hội
+thoại. Ghi chú này nói rằng câu bảo đèn dừng, chờ, nói lại, hoặc đáp lại hay
+hỏi về điều đèn đang nói là dành cho đèn, và ghi chú chen lời
+(`LAMP_CUT_IN_TOLD`) chỉ áp dụng cho câu nói với đèn. Câu bị từ chối thì đèn
+im lặng và không gia hạn gì: lời của đèn kết thúc ở chỗ câu đó cắt ngang. Câu
+nhờ đèn làm việc của nó vẫn được nói với đèn; mọi câu khác như khi chỉ bật
+`LAMP_GOING_ON_MAY_DECLINE`. Tắt thì như hiện nay.
+
+Lý do: người trong phòng nói chuyện với nhau đè lên câu trả lời của đèn, cắt
+nó, được trả lời, và câu trả lời gia hạn cửa sổ 20 s cho câu tiếp theo (30
+khoảnh khắc chuỗi cửa sổ trong 2,792 giờ cảnh, 23 lần đèn nói đè lên người,
+B-9820 cặp 5-9, 9/12).
+
+Người dùng nhận thấy: người nói chuyện đè lên câu trả lời của đèn thì đèn
+dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
+đáp.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi

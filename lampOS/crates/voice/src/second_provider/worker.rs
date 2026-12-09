@@ -5533,6 +5533,14 @@ pub fn serve(
             "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is told it may be people's talk and may be declined; a decline says nothing, renews nothing and carries no conversation; every other line is said to the lamp, and its not_for_me is not taken (LAMP_GOING_ON_MAY_DECLINE)"
         );
     }
+    // `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697), only with the switch
+    // above: such a line begun over the lamp's answer may be declined too.
+    let cut_in_may_decline = crate::second_provider::going_on_cut_in_may_decline_on();
+    if cut_in_may_decline {
+        eprintln!(
+            "lamp-voice second: a line let out only as begun within 20 s of the lamp's words may be declined even when it began over the lamp's answer; one asking for the lamp's own work is still said to it (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
+        );
+    }
     engine = engine.declining_silently(declines_silent || going_on_may_decline);
     if let Some(voiced) = speech_tags {
         eprintln!(
@@ -6849,6 +6857,9 @@ pub fn serve(
         if going_on_may_decline {
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.letting_going_on_decline();
+                if cut_in_may_decline {
+                    heeding.letting_going_on_cut_ins_decline();
+                }
             }
             let heeding = heeding.clone();
             engine = engine.never_declining(Arc::new(move |request| {
@@ -9468,6 +9479,9 @@ pub(crate) struct Heeding {
     unasked: Option<u64>,
     /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`Self::letting_going_on_decline`]).
     going_on_may_decline: bool,
+    /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`
+    /// ([`Self::letting_going_on_cut_ins_decline`]).
+    cut_in_may_decline: bool,
     /// With it, the request last let out only as begun within 20 s of the
     /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
     /// ([`Self::conversation_note_for`]), and it may be declined.
@@ -10830,6 +10844,18 @@ pub(crate) const CONVERSATION_ALONE: &str = "(For you to know, not to answer: no
 /// the other note, the owner's follow-ups on lamp-74ff got `not_for_me`.
 pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody said your name this time, but this is the person you were just talking with, speaking again. Take it as a follow-up to your conversation and answer it. Only if it is plainly said to someone else, call not_for_me and say nothing.)";
 
+/// With `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697, the voice lane's 20 s
+/// window chain), told in the place of [`CONVERSATION_ALONE`] beside a line
+/// the one simple rule let out only as begun within 20 s of the lamp's words
+/// that began over its answer ([`Heeding::conversation_note_for`]). Without
+/// it such a line is said to the lamp and never declined: room talk going on
+/// over the lamp's answer cut it, was answered, and the answer renewed the
+/// window for the next (Seventh's census on #9784, B-9820 pairs 5-9: 30
+/// window-chain moments, 23 of them the lamp speaking over a person).
+/// [`crate::cut_in_told::NOTE`] may be told beside it; it holds only for a
+/// line said to the lamp.
+pub(crate) const CUT_IN_GOING_ON_NOTE: &str = "(For you to know, not to answer: nobody said your name. This began while you were still speaking, so you stopped, and people near you may be talking to each other. If it is plainly said to someone else, or a remark to the room, call not_for_me and say nothing; what you were told about being cut in on holds only for a line said to you. A line asking you to stop, wait or say something again, or a reply to or a question about what you were just saying, is for you.)";
+
 /// Told beside the first line said after the lamp's own news
 /// (`attention::AFTER_NEWS`, [`Heeding::after_news_note_for`]): the news's
 /// words, still in the model's context, made a new request right after them
@@ -11171,6 +11197,7 @@ impl Heeding {
             after_news: None,
             unasked: None,
             going_on_may_decline: false,
+            cut_in_may_decline: false,
             declinable: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
@@ -11307,6 +11334,15 @@ impl Heeding {
     /// [`SIMPLE_NOTE`] and is never declined ([`Self::never_declined`]).
     pub(crate) fn letting_going_on_decline(&mut self) {
         self.going_on_may_decline = true;
+    }
+
+    /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697), only with
+    /// [`Self::letting_going_on_decline`]: the line it may decline is told
+    /// [`CUT_IN_GOING_ON_NOTE`] and may be declined even when it began over
+    /// the lamp's answer ([`Self::conversation_note_for`]). A line asking
+    /// for the lamp's own work is still said to it.
+    pub(crate) fn letting_going_on_cut_ins_decline(&mut self) {
+        self.cut_in_may_decline = true;
     }
 
     /// With [`Self::letting_going_on_decline`], whether `request` was said
@@ -16007,12 +16043,23 @@ impl Heeding {
     ///
     /// With `LAMP_GOING_ON_MAY_DECLINE` ([`Self::letting_going_on_decline`]),
     /// the line the one simple rule let out only as begun within 20 s of the
-    /// lamp's words is told it as such a line is, with the same exemptions.
+    /// lamp's words is told it as such a line is, with the same exemptions;
+    /// with `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` too
+    /// ([`Self::letting_going_on_cut_ins_decline`]), not the one for a line
+    /// begun over the lamp's answer: that line is told [`CUT_IN_GOING_ON_NOTE`].
     pub(crate) fn conversation_note_for(&self, request: u64) -> Option<&'static str> {
+        // `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`: the declinable line begun over
+        // the lamp's answer loses the cut-in exemption, and is told so.
+        let cut_in = self.going_on_may_decline
+            && self.cut_in_may_decline
+            && self.declinable == Some(request)
+            && self.began_over == Some(request);
         ((self.alone == Some(request) || self.declinable == Some(request))
-            && (self.began_over != Some(request) || self.untied_line == Some(request))
+            && (self.began_over != Some(request) || self.untied_line == Some(request) || cut_in)
             && !self.asks_its_work(request))
-        .then_some(if self.follow_up_line == Some(request) {
+        .then_some(if cut_in {
+            CUT_IN_GOING_ON_NOTE
+        } else if self.follow_up_line == Some(request) {
             FOLLOW_UP_NOTE
         } else {
             CONVERSATION_ALONE

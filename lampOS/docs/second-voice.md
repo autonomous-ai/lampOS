@@ -6567,6 +6567,34 @@ after a take-over, but now for every turn:
         switch) and the engine's (`a_going_on_line_declined_says_nothing`,
         `a_calls_decline_is_answered`,
         `without_the_switch_a_decline_is_taken_as_today`).
+    - **A going-on line begun over the lamp's answer may be declined too,
+      with `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`** (off unless set; only
+      with `LAMP_GOING_ON_MAY_DECLINE`; not in the product unit; #9697, the
+      voice lane's 20 s window chain): the line that switch lets the model
+      decline keeps no exemption for having begun over the lamp's answer
+      (`Heeding::began_over`). It is told `CUT_IN_GOING_ON_NOTE` in the
+      place of the conversation's note: a stop, a wait, a repeat, or a reply
+      to or question about what the lamp was saying is for it, and the
+      cut-in note (`LAMP_CUT_IN_TOLD`) told beside it holds only for a line
+      said to it. Declined, it says nothing and renews nothing: the lamp's
+      words end where the line cut them (`words_cut_now`), so the talk's
+      next line more than 20 s after the cut is held. A line asking for the
+      lamp's own work, and every line that is not `SIMPLE_GOING_ON` (a call
+      over the answer included), is as with `LAMP_GOING_ON_MAY_DECLINE`
+      alone.
+      - Why: in Seventh's census of B-9820 pairs 5-9 (#9784), 30 moments in
+        2.792 scene-h were the 20 s window chaining on room talk, 23 of them
+        the lamp speaking over a person. Under `SIMPLE_CALL`, talk going on
+        over the lamp's answer cuts it, and was said to the lamp under
+        `LAMP_GOING_ON_MAY_DECLINE` too, so its answer renewed the window.
+      - The journal says, at the start, `a line let out only as begun within
+        20 s of the lamp's words may be declined even when it began over the
+        lamp's answer; ... (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)`.
+      - Tests: the worker's `going_on_may_decline`
+        (`room_talk_over_the_lamps_answer_may_be_declined_and_the_chain_ends`,
+        `a_chain_of_going_on_lines_each_may_be_declined_with_the_cut_in_switch`,
+        `the_cut_in_switch_keeps_own_work_and_calls_said_to_the_lamp`,
+        `the_cut_in_switch_is_nothing_without_the_going_on_switch`).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A

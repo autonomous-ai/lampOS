@@ -1200,6 +1200,33 @@ pub(crate) fn going_on_may_decline_with(simple: bool, value: Option<&str>) -> bo
     simple && value == Some("on")
 }
 
+/// `on` exactly, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697, the voice lane's 20 s
+/// window chain, the Team Lead's Queue 12:50): the line that switch lets the
+/// model decline may be declined even when it began over the lamp's answer.
+/// It is told `worker::CUT_IN_GOING_ON_NOTE` in the place of the
+/// conversation's note (`worker::Heeding::conversation_note_for`); a line
+/// asking for the lamp's own work is still said to it, and every other line
+/// is as with that switch alone. Not in the product unit.
+pub const GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CUT_IN_MAY_DECLINE";
+
+/// Whether [`GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT`] is on in this process,
+/// with [`going_on_may_decline_on`]: without it, it is nothing.
+pub fn going_on_cut_in_may_decline_on() -> bool {
+    going_on_cut_in_may_decline_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_cut_in_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
+/// state and the switch's value: `on` exactly, and only with it.
+pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
+    may_decline && value == Some("on")
+}
+
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")

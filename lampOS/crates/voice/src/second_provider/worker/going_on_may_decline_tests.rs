@@ -273,3 +273,201 @@ fn not_for_me_is_offered_with_the_simple_call_only_with_the_switch() {
     assert!(!with(false, Some("on")), "nothing without LAMP_SIMPLE_CALL");
     assert!(!with(true, Some("yes")) && !with(true, None));
 }
+
+/// A heeding with `LAMP_GOING_ON_MAY_DECLINE` on, and
+/// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` as `cut_in` says, while the lamp is
+/// still speaking for `speaks_for_s` more: the next line heard begins over
+/// its answer.
+fn speaking(cut_in: bool, speaks_for_s: u64) -> Heeding {
+    let mut heeding = heeding(true, None);
+    if cut_in {
+        heeding.letting_going_on_cut_ins_decline();
+    }
+    heeding.said_until_us = Some(monotonic_us() + speaks_for_s * S);
+    heeding
+}
+
+fn begins_over(heeding: &mut Heeding, request: u64) {
+    heeding.hear(
+        request,
+        crate::second_provider::Heard::Began {
+            over_the_lamps_voice: true,
+        },
+    );
+}
+
+/// The window chain (#9697, Seventh's census on #9784): room talk going on
+/// over the lamp's answer cuts it and is let out only as begun within 20 s
+/// of its words. Without the cut-in switch it is said to the lamp and never
+/// declined, so its answer renews the window for the next line of the same
+/// talk. With it, it is told `CUT_IN_GOING_ON_NOTE`, may be declined, its
+/// round one waits, and a decline renews nothing: the lamp's words ended
+/// where the line cut them, and the talk's next line 21 s after is held.
+#[test]
+fn room_talk_over_the_lamps_answer_may_be_declined_and_the_chain_ends() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for cut_in in [false, true] {
+        let mut heeding = speaking(cut_in, 4);
+        begins_over(&mut heeding, 9);
+        let cut_at = heeding.said_until_us.unwrap();
+        assert!(cut_at <= monotonic_us(), "the line cut the lamp's words");
+        let now = monotonic_us();
+        assert_eq!(
+            judged(
+                &mut heeding,
+                9,
+                now,
+                "Yeah, and then he moved the deadline again.",
+                signs(vec![])
+            ),
+            None,
+            "let out as the conversation going on, switch {cut_in}"
+        );
+        if !cut_in {
+            assert_eq!(
+                told(&heeding, 9),
+                (None, SIMPLE_NOTE, true, true),
+                "said to the lamp, as today"
+            );
+            continue;
+        }
+        assert_eq!(
+            told(&heeding, 9),
+            (Some(CUT_IN_GOING_ON_NOTE), SIMPLE_NOTE, false, true)
+        );
+        heeding.lamp_did(crate::second_provider::Did::Declined(9));
+        assert_eq!(heeding.said_until_us, Some(cut_at), "nothing renewed");
+        assert_eq!(
+            judged(
+                &mut heeding,
+                10,
+                cut_at + 21 * S,
+                "Did he say why?",
+                signs(vec![])
+            ),
+            Some(crate::second_provider::SIMPLE_HELD),
+            "21 s after the cut: the chain ends"
+        );
+    }
+}
+
+/// A chain of three: a going-on line begun after the lamp's words and one
+/// begun over its next answer, both room talk. With the cut-in switch each
+/// is declinable; neither renews the window when declined.
+#[test]
+fn a_chain_of_going_on_lines_each_may_be_declined_with_the_cut_in_switch() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = heeding(true, Some(5));
+    heeding.letting_going_on_cut_ins_decline();
+    let ended = heeding.said_until_us;
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            9,
+            now,
+            "Are you coming to lunch?",
+            signs(vec![])
+        ),
+        None
+    );
+    assert_eq!(
+        told(&heeding, 9),
+        (Some(CONVERSATION_ALONE), SIMPLE_NOTE, false, true),
+        "begun after the lamp's words: the conversation's note, as with #9922"
+    );
+    heeding.lamp_did(crate::second_provider::Did::Declined(9));
+    assert_eq!(heeding.said_until_us, ended);
+    // Then the lamp speaks again (an answer to something else) and the talk
+    // goes on over it.
+    heeding.said_until_us = Some(monotonic_us() + 3 * S);
+    begins_over(&mut heeding, 10);
+    let cut_at = heeding.said_until_us;
+    assert_eq!(
+        judged(
+            &mut heeding,
+            10,
+            monotonic_us(),
+            "Sure, give me ten minutes.",
+            signs(vec![])
+        ),
+        None
+    );
+    assert_eq!(
+        told(&heeding, 10),
+        (Some(CUT_IN_GOING_ON_NOTE), SIMPLE_NOTE, false, true)
+    );
+    heeding.lamp_did(crate::second_provider::Did::Declined(10));
+    assert_eq!(heeding.said_until_us, cut_at, "the second renews nothing");
+}
+
+/// What the cut-in switch leaves said to the lamp: a cut-in asking for its
+/// own work, and a call begun over its answer. The note it gives tells the
+/// model a stop, a wait, a repeat or a reply about what it was saying is for
+/// it ("Sorry, can you say that last part again?", lamp-52e6, 24 Oct).
+#[test]
+fn the_cut_in_switch_keeps_own_work_and_calls_said_to_the_lamp() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = speaking(true, 4);
+    begins_over(&mut heeding, 9);
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            9,
+            now,
+            "Remember that my favourite colour is green.",
+            signs(vec![])
+        ),
+        None
+    );
+    assert_eq!(told(&heeding, 9), (None, SIMPLE_NOTE, true, true));
+    let mut heeding = speaking(true, 4);
+    begins_over(&mut heeding, 10);
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            10,
+            now,
+            "Hey Lamp, stop.",
+            signs(vec![(now + 100_000, 0.99)])
+        ),
+        None
+    );
+    assert_eq!(
+        told(&heeding, 10),
+        (None, SIMPLE_NOTE, true, false),
+        "a call over the answer: never declined"
+    );
+    for words in [
+        "stop",
+        "wait",
+        "say something again",
+        "what you were just saying",
+    ] {
+        assert!(CUT_IN_GOING_ON_NOTE.contains(words), "{words}");
+    }
+    assert!(CUT_IN_GOING_ON_NOTE.contains("not_for_me"));
+}
+
+/// The cut-in switch is nothing without `LAMP_GOING_ON_MAY_DECLINE`: `on`
+/// exactly, and only with it; a heeding told it alone keeps every exemption.
+#[test]
+fn the_cut_in_switch_is_nothing_without_the_going_on_switch() {
+    use crate::second_provider::going_on_cut_in_may_decline_with as with;
+    assert!(with(true, Some("on")));
+    assert!(!with(false, Some("on")));
+    assert!(!with(true, Some("yes")) && !with(true, None));
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = heeding(false, None);
+    heeding.letting_going_on_cut_ins_decline();
+    heeding.said_until_us = Some(monotonic_us() + 4 * S);
+    begins_over(&mut heeding, 9);
+    let now = monotonic_us();
+    assert_eq!(
+        judged(&mut heeding, 9, now, "And the other one?", signs(vec![])),
+        None
+    );
+    assert_eq!(told(&heeding, 9), (None, SIMPLE_NOTE, false, false));
+}
