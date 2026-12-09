@@ -272,7 +272,7 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
 
 | Biến | Mặc định | Tác dụng | Tính là |
 |---|---|---|---|
-| `LAMP_CARE_REGION` | không đặt: lấy từ tệp vùng, rồi từ múi giờ | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (`LAMP_CARE_LINE`) | cài đặt |
+| `LAMP_CARE_REGION` | không đặt (hoặc không phải hai chữ cái): tệp vùng chỉ tính khi ghi `CN`; nếu không, lấy nước của múi giờ đã đặt (múi giờ mặc định của ảnh hệ thống `America/New_York` chỉ tính khi chủ đèn nói tiếng Anh); nếu không có gì, đọc lời mặc định | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (`LAMP_CARE_LINE`) | cài đặt |
 | `LAMP_STOP_WORDS_AUDIO` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè 10 giây âm thanh cuối của luồng từ dừng sau mỗi câu trả lời, cho `lamp-voice stt-check`; chỉ dùng khi thử nghiệm phát | tắt |
 | `LAMP_STOP_WORDS_COUNTS` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè các con số của mỗi câu trả lời (từ dừng gửi và nhận gì, luồng nghe được gì, có dừng đèn không) dưới dạng JSON; chỉ dùng khi thử nghiệm phát | tắt |
 | `LAMP_SAME_VOICE_CONFIRM_BAR` | 0.45 | Ngưỡng cosine so với dấu giọng của người đã biết để `LAMP_SAME_VOICE_CONFIRMS` xác nhận câu là của họ; số lớn hơn 0 và tối đa 1 | cài đặt |
