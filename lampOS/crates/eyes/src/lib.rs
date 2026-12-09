@@ -32,6 +32,7 @@
 //! talking, for the speaking read's line in place of `voice/heard` (#9157).
 pub mod activity;
 pub mod answered;
+pub mod asd;
 pub mod away;
 pub mod blendshapes;
 pub mod bus_out;

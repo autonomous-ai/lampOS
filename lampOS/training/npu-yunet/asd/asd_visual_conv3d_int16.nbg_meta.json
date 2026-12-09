@@ -1,0 +1,41 @@
+{
+    "Inputs": {
+        "crops_40": {
+            "name": "crops",
+            "shape": [
+                1,
+                1,
+                25,
+                112,
+                112
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 3.459123134613037,
+                "min_value": -2.4418153762817383,
+                "fl": 13
+            }
+        }
+    },
+    "Outputs": {
+        "attach_vis/out0_0": {
+            "name": "attach_vis/out0",
+            "shape": [
+                1,
+                25,
+                128
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 19.771160125732422,
+                "min_value": 0.0,
+                "fl": 10
+            }
+        }
+    },
+    "Recurrent_connections": {}
+}

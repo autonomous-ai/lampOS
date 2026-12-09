@@ -52,6 +52,11 @@ lamp-turn-end = { path = "../turn-end" }
 ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
 # Pure Rust JPEG decoding: the camera gives MJPG.
 zune-jpeg = "=0.4.21"
+# libjpeg-turbo (as mozjpeg), built from its C by cc: Light-ASD's read
+# (LAMP_EYES_SPEAKING_ASD) decodes only the faces' region of a 25-a-second
+# frame, grey, which entropy decoding alone can't skip (about 0.6 of a whole
+# decode). NEON on aarch64; on x86 without nasm it builds without SIMD.
+mozjpeg-sys = "=2.2.3"
 # Pure Rust JPEG encoding, no dependencies: a full look is made to fit the
 # provider's image bound (`--full-look`).
 jpeg-encoder = "=0.7.1"
