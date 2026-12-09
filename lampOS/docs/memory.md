@@ -2927,7 +2927,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     time" and "a few days" stay as said. A phrase of weeks ("a week
     tomorrow", "on Friday week", "once a week, tomorrow ...") is read
     exactly as before this switch, by either rules, its day word dated
-    alone ("a week tomorrow" as tomorrow); dating it is a follow-up issue
+    alone ("a week tomorrow" as tomorrow); dating it is #9959
     (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`). On, a keep is dated by them too (`dates::rules`,
     with `LAMP_KEEP_DATES`) and `on::names_the_day` reads "next <weekday>"
     as 7 to 13, so a kept fact's `on` (`LAMP_MEMORY_EVENTS`) is the day its
