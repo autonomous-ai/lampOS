@@ -1,3 +1,7 @@
+## 2026-12-09 — Optional capture card updated; fresh text read requested
+
+Helper's optionalCARD is now0b068e03ea6f203932f7975ecd21993d4dbdbc92471340325a4844d2be94870e. Verified preserved .bak-b7e4d42d andexactdelta: only8added validation-receipt/gate1 lines, no operator-step change. Prior b7e4d42d textread is retained as historical, not transferred. FreshR3 exact-byte read requested viaHarnessmjceniny; disposition pending. Evidence .harness/privacy-gap-audit-20261209/card-0b068e03.{diff,json}, deltaSHAab5d5c30. ActiveCARD0b5f57dd/CAPTURE0 andgates2–4 remainunchanged. NativeHarnesswait lookup forsolar-ibis returnedUNKNOWN_HARNESS, not reviewcompletion; request uses teammessaging.
+
 ## 2026-12-09 — Owner selected11:00 cut; recorder PR ready
 
 Lead07:01 m34sjh4k selects#9917 for11:00 and asksoutofdraftby10:45 withcurrentheadCIgreen. Reverified unchanged428337eb79/all25terminalSUCCESS-SKIPPED, markedready, thenverifieddraft=false/samehead. No merge. Currenthandoffreceipt/PRbody updated; source/kit unchanged. CAPTURE0/active0b5f57dd andseparatepublishedrelease/handoff/staging/usegates remain. #9842 offlinecutoff/readiness remains posted atc7535298972/#9680c7535313010; liveholderadmission separate.
