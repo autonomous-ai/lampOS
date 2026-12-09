@@ -1904,7 +1904,7 @@ records, so "what is my drink order" no longer finds an exchange that
 shares only "my" with it.
 
 With `LAMP_MEMORY_RANK_MATCH_FIRST=on` in lamp-memory's environment (#9762,
-off unless set), a search or recall with words reads up to 200 of the
+off unless set; the product unit sets it, the Lead's call of 9 Dec), a search or recall with words reads up to 200 of the
 index's matches (`days::RANK_POOL`) and orders them by how many of the
 question's distinct content words each entry holds (`search::content_words`),
 most first. Entries with an equal count keep the index's order (score, then
@@ -2091,6 +2091,24 @@ words).
   A `search` with `"meaning":false` (the voice's
   `LAMP_MEMORY_HITS_KEYWORDS_ONLY`, on a turn's time-bound hits search)
   never asks the meaning search: keyword and names only.
+- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771, off).** With
+  it in the voice's environment, a known person's own `search` of a turn's
+  hits also sends `"fused":true` and `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250). With
+  `LAMP_MEMORY_RECALL_FUSED` on here too, the search ranks keyword, meaning
+  and names together (memory.md, "Recall fused"), but waits on the
+  question's embedding at most N ms (`Semantic::find_within`; the local
+  backend embeds it on its own thread). Later, the keyword hits alone, as
+  without `fused`, and the journal says `lamp-memory: hits meaning cut at N
+  ms, keywords told`. A cut embedding runs on to its end holding the model;
+  the next find waits for it. One such embedding at a time: while a cut one
+  still runs, the next bounded search starts none and answers its keyword
+  hits at once, journalling `lamp-memory: hits meaning embed busy, none
+  started` before the cut line. Without `meaning_within_ms` (a recall), the
+  meaning search is waited on whole, as before.
+- **A panic's line.** Memory's panic hook journals only `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
+  carry a person's words (an embed's tokenizer or model included).
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
   the unit, and the cloud backend. Done when, per #9388: a corpus row with
   it on.

@@ -806,6 +806,10 @@ Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 # whose. Private-room mode above does not hold names back; outside that mode a held-back name suppresses this note.
 # Second route and Days only; needs same-build lamp-memory (role_set_session, role_end_session), which a product install ships.
 Environment=LAMP_MEMORY_ROLE=on
+# LAMP_MEMORY_RECALL_FUSED: a recall with words asks the memory to rank keyword, meaning and names together, and asks
+# meaning search no second time (#9681); the Lead's call of 9 Dec. Needs lamp-memory.service's same switch, from the same
+# build, which a product install ships. Its row in docs/switches.md.
+Environment=LAMP_MEMORY_RECALL_FUSED=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).

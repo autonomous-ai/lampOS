@@ -67,6 +67,20 @@ pub trait Semantic: Send {
         k: usize,
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>>;
+    /// [`Self::find`], its question waited on at most `within` (a turn's
+    /// hits, `LAMP_MEMORY_HITS_MEANING`): none when it is not ready by
+    /// then. A backend that can't cut answers whole.
+    fn find_within(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        exchanges: bool,
+        _within: std::time::Duration,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.find(db, person, query, k, exchanges).map(Some)
+    }
 }
 
 /// The backend the environment asks for, or none while the switch is off.
@@ -168,6 +182,33 @@ impl Days {
         limit: usize,
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
+        Ok(self
+            .semantic_find_in_within(person, query, limit, exchanges, None)?
+            .unwrap_or_default())
+    }
+
+    /// [`Self::semantic_find`]; with `within`, none when the backend's
+    /// question is not ready by then ([`Semantic::find_within`]).
+    pub fn semantic_find_within(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        within: Option<std::time::Duration>,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.semantic_find_in_within(person, query, limit, false, within)
+    }
+
+    /// [`Self::semantic_find_in`] and [`Self::semantic_find_within`] in one:
+    /// a fused search's meaning list, waited on at most `within`.
+    pub(crate) fn semantic_find_in_within(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        exchanges: bool,
+        within: Option<std::time::Duration>,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
         if !known(person) {
             return Err(Error::new(
                 "bad_person",
@@ -181,7 +222,15 @@ impl Days {
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
-        let found = backend.find(&self.db, person, query, limit, exchanges)?;
+        let found = match within {
+            None => backend.find(&self.db, person, query, limit, exchanges)?,
+            Some(within) => match backend.find_within(
+                &self.db, person, query, limit, exchanges, within,
+            )? {
+                Some(found) => found,
+                None => return Ok(None),
+            },
+        };
         let mut own = self.db.prepare(
             "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange')) AND active=1)",
         )?;
@@ -195,7 +244,7 @@ impl Days {
                 answer.push((id, score));
             }
         }
-        Ok(answer)
+        Ok(Some(answer))
     }
 
     /// Tells the backend the known people's kept things removed since the
@@ -1229,6 +1278,225 @@ mod tests {
             assert_eq!(found.len(), 50, "{fused}");
             assert_eq!(more, true, "{fused}");
         }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A turn's hits with `LAMP_MEMORY_HITS_MEANING` (`meaning_within_ms`)
+    /// for a store holding [`CRAB`] and "my car is blue", Olivia's own:
+    /// `extra` is added to the request.
+    fn hits(store: &mut Days, extra: &str) -> Vec<u64> {
+        let request = format!(
+            r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{A18} blue","limit":6,"fused":true,"meaning_within_ms":250{extra}}}"#
+        );
+        answered(store, &request).0
+    }
+
+    /// #9771's hits switch: a meaning made within the bound adds the line
+    /// that shares no word, beside the keyword hit; the conversation going
+    /// on (`not_ids`) is still never given.
+    #[test]
+    fn hits_meaning_in_time_adds_the_line_sharing_no_word() {
+        let (mut store, dir) = open("hits-meaning");
+        on(&mut store);
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let found = hits(&mut store, "");
+        assert!(found.contains(&crab) && found.contains(&car), "{found:?}");
+        let found = hits(&mut store, &format!(r#","stem":true,"not_ids":[{crab}]"#));
+        assert_eq!(found, [car]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    const SLOW_TEST: &str =
+        "semantic::tests::hits_meaning_past_its_bound_tells_the_keywords_and_says_so";
+
+    /// #9771's hits switch: a question's embedding past the bound is not
+    /// waited on; the keyword hit is answered within it and the cut is
+    /// journalled. The test runs itself again to read its own journal.
+    #[test]
+    fn hits_meaning_past_its_bound_tells_the_keywords_and_says_so() {
+        if std::env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", SLOW_TEST, "--nocapture", "--test-threads=1"])
+                .env("LAMP_TEST_HITS_MEANING_CHILD", "1")
+                .output()
+                .unwrap();
+            let (stdout, stderr) = (
+                String::from_utf8_lossy(&ran.stdout),
+                String::from_utf8_lossy(&ran.stderr),
+            );
+            assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
+            assert!(stdout.contains("1 passed"), "did not run\n{stdout}{stderr}");
+            assert!(
+                stderr.contains("lamp-memory: hits meaning cut at 250 ms, keywords told"),
+                "{stderr}"
+            );
+            return;
+        }
+        // The question's embedding sleeps past the bound; the kept lines'
+        // do not.
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let slow = move |text: &str| {
+            if text.contains("yesterday") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-slow");
+        store
+            .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
+            .unwrap();
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let started = std::time::Instant::now();
+        assert_eq!(hits(&mut store, ""), [car]);
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_millis(1000), "{took:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9771, RL: a run of late embeds never piles up threads. While a cut
+    /// question's embed still runs, the next bounded find starts none and
+    /// answers none at once; once it ends, a bounded find embeds again.
+    #[test]
+    fn a_bounded_find_while_a_cut_embed_runs_starts_none() {
+        use std::time::{Duration, Instant};
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let slow = move |text: &str| {
+            if text.contains("slow") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = gate.recv_timeout(Duration::from_secs(10));
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-busy");
+        store
+            .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
+            .unwrap();
+        let first =
+            store.semantic_find_within(&olivia(), "slow one", 5, Some(Duration::from_millis(20)));
+        assert!(first.unwrap().is_none());
+        // Without the guard this one would spawn and wait its whole 5 s.
+        let started = Instant::now();
+        let second =
+            store.semantic_find_within(&olivia(), "slow two", 5, Some(Duration::from_secs(5)));
+        assert!(second.unwrap().is_none());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        release.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while store
+            .semantic_find_within(&olivia(), "quick", 5, Some(Duration::from_secs(5)))
+            .unwrap()
+            .is_none()
+        {
+            assert!(Instant::now() < until, "the guard was never let go");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9771, RL: an embed that panics in a cut question's thread leaves
+    /// nothing stuck. The next bounded find embeds again, and the embedding
+    /// thread still makes a kept thing's vector (its backlog is not held by
+    /// a stuck `asking` or a poisoned model).
+    #[test]
+    fn a_panicking_cut_embed_leaves_nothing_stuck() {
+        use std::time::{Duration, Instant};
+        let breaks = |text: &str| {
+            if text.contains("breaks") {
+                panic!("the model breaks");
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-panic");
+        store
+            .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
+            .unwrap();
+        let broken = store.semantic_find_within(
+            &olivia(),
+            "this one breaks",
+            5,
+            Some(Duration::from_secs(5)),
+        );
+        assert!(broken.is_err(), "{broken:?}");
+        let kept = store
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            let found = store
+                .semantic_find_within(&olivia(), "my allergies", 5, Some(Duration::from_secs(5)))
+                .unwrap();
+            if found.is_some_and(|found| ids(found).contains(&kept)) {
+                break;
+            }
+            assert!(
+                Instant::now() < until,
+                "stuck after the panic: {} vectors",
+                vectors(&store)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9771, the Lead: an embed that panics on a backlog line skips that
+    /// line and the embedding thread keeps going, so a later kept thing
+    /// still gets its vector; a find whose own question panics answers an
+    /// error instead of ending the server's thread.
+    #[test]
+    fn a_panicking_backlog_embed_skips_its_line_and_the_backlog_goes_on() {
+        use std::time::{Duration, Instant};
+        let panics = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = panics.clone();
+        let breaks = move |text: &str| {
+            if text.contains("breaks") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                panic!("the model breaks");
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("backlog-panic");
+        store
+            .remember(&olivia(), NOW, "this kept line breaks the model")
+            .unwrap();
+        let kept = store
+            .remember(&olivia(), NOW + 1, "allergic to peanuts")
+            .unwrap();
+        store
+            .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
+            .unwrap();
+        assert!(store.semantic_find(&olivia(), "what breaks", 5).is_err());
+        let until = Instant::now() + Duration::from_secs(10);
+        while !ids(store.semantic_find(&olivia(), "my allergies", 5).unwrap()).contains(&kept) {
+            assert!(
+                Instant::now() < until,
+                "the backlog stopped: {} vectors",
+                vectors(&store)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(panics.load(std::sync::atomic::Ordering::SeqCst) >= 2);
+        assert_eq!(vectors(&store), 1, "no vector for the line that panics");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

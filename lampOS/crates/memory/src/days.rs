@@ -239,9 +239,15 @@ pub struct Wider<'a> {
     pub guest: bool,
     /// A recall's own search (`fused`, #9681): with
     /// [`Days::enable_recall_fused`], a known person's own search ranks
-    /// keyword, meaning and names together. A turn's hits never ask it,
-    /// so they never wait on meaning search or the names' scan.
+    /// keyword, meaning and names together. A turn's hits ask it only with
+    /// the voice's `LAMP_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
     pub fused: bool,
+    /// With `fused`, a turn's hits (`meaning_within_ms`, the voice's
+    /// `LAMP_MEMORY_HITS_MEANING`): the meaning search's question is waited
+    /// on at most this long; later, the search answers its keyword hits
+    /// alone, as without `fused`, and journals the cut. None: as a recall,
+    /// waited on whole.
+    pub meaning_within: Option<std::time::Duration>,
     /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
     /// span asked with words that match none of its lines gives the span's
     /// lines as a search or recall with no words would, the same person's
@@ -1483,23 +1489,38 @@ impl Days {
         // off or failing gives none: keyword and names still rank.
         let fused =
             wider.fused && self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
-        let meant = fused.then(|| {
-            if self.semantic.is_none() || wider.no_meaning {
-                return Vec::new();
-            }
+        let meant = if !fused {
+            None
+        } else if self.semantic.is_none() || wider.no_meaning {
+            Some(Vec::new())
+        } else {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
             let query = ask.query.unwrap_or_default();
-            self.semantic_find_in(person, query, crate::semantic::MOST_FOUND, true)
-                .map(|found| {
+            match self.semantic_find_in_within(
+                person,
+                query,
+                crate::semantic::MOST_FOUND,
+                true,
+                wider.meaning_within,
+            ) {
+                Ok(Some(found)) => Some(
                     found
                         .into_iter()
                         .filter(|&(_, score)| score > 0.0)
                         .map(|(id, _)| id)
-                        .collect()
-                })
-                .unwrap_or_default()
-        });
+                        .collect(),
+                ),
+                // A turn's hits past their meaning bound: the keyword hits
+                // alone, as a search without `fused` gives them.
+                Ok(None) => {
+                    let cut = wider.meaning_within.unwrap_or_default().as_millis();
+                    eprintln!("lamp-memory: hits meaning cut at {cut} ms, keywords told");
+                    None
+                }
+                Err(_) => Some(Vec::new()),
+            }
+        };
         let (records, more) =
             self.find_more_fused(person, ask, also, true, history, wider, meant.as_deref())?;
         let used: Vec<u64> = records

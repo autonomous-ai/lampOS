@@ -378,7 +378,7 @@ một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả
 thời gian.
 
 Khi đặt `LAMP_MEMORY_RANK_MATCH_FIRST=on` trong môi trường của lamp-memory
-(#9762, tắt nếu không đặt), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
+(#9762, tắt nếu không đặt; unit sản phẩm có đặt, theo quyết định của Lead ngày 9/12), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
 kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
 khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
 trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
@@ -2714,6 +2714,23 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   Một `search` có `"meaning":false` (`LAMP_MEMORY_HITS_KEYWORDS_ONLY` của
   voice, cho lần tìm hits có giới hạn thời gian của một lượt) không bao giờ
   hỏi tìm kiếm theo nghĩa: chỉ theo chữ và theo tên.
+- **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771, tắt).**
+  Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
+  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250). Khi
+  `LAMP_MEMORY_RECALL_FUSED` cũng bật ở đây, lần tìm xếp theo từ, theo nghĩa
+  và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
+  (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
+  hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
+  `lamp-memory: hits meaning cut at N ms, keywords told`. Lần nhúng bị cắt vẫn
+  chạy đến hết và giữ mô hình; lần tìm sau chờ nó. Mỗi lúc chỉ một lần nhúng
+  như vậy: khi lần bị cắt còn chạy, lần tìm có hạn tiếp theo không mở luồng
+  mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
+  embed busy, none started` trước dòng cắt. Không có
+  `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
+  vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
 - **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
   backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 

@@ -93,9 +93,15 @@ enum Extra {
         guest: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
         /// together when `LAMP_MEMORY_RECALL_FUSED` is on (`Wider::fused`).
-        /// A turn's hits never send it. Absent, as before.
+        /// A turn's hits send it only with the voice's
+        /// `LAMP_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
+        /// Absent, as before.
         #[serde(default)]
         fused: bool,
+        /// With `fused`, a turn's hits: the most ms its meaning search is
+        /// waited on (`Wider::meaning_within`). Absent, waited on whole.
+        #[serde(default)]
+        meaning_within_ms: Option<u64>,
         /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
         /// share no word gives them (`Wider::day_lines`). Absent, as before.
         #[serde(default)]
@@ -1079,6 +1085,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day_lines,
             alias,
             fused,
+            meaning_within_ms,
             also,
             meaning,
         } => {
@@ -1101,6 +1108,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 day_lines,
                 alias,
                 fused,
+                meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
                 no_meaning: !meaning,
             };
             let (records, more) = store.search_wider_more(
@@ -1217,6 +1225,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 day_lines,
                 alias,
                 fused: false,
+                meaning_within: None,
                 no_meaning: false,
             };
             let (entries, more) = store.recall_wider_more(

@@ -4463,6 +4463,59 @@ fn the_product_tells_a_known_person_their_rich_note() {
     );
 }
 
+/// A recall ranks keyword, meaning and names together
+/// (`LAMP_MEMORY_RECALL_FUSED`, #9681), and word searches by how many of the
+/// question's words a line holds (`LAMP_MEMORY_RANK_MATCH_FIRST`, #9762):
+/// the Lead's call on 9 Dec. Fusion is set in lamp-memory's unit, which
+/// ranks, and lamp-voice's, which asks it on a recall; match count in
+/// lamp-memory's alone; both read with `--memory-days`, in no other unit.
+#[test]
+fn the_product_ranks_a_recall_by_words_meaning_and_names() {
+    let mut seen = Vec::new();
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let named = |switch: &str| -> Vec<&str> {
+            service
+                .iter()
+                .copied()
+                .filter(|line| line.contains(switch))
+                .collect()
+        };
+        let (fused, by_match) = (
+            named("LAMP_MEMORY_RECALL_FUSED"),
+            named("LAMP_MEMORY_RANK_MATCH_FIRST"),
+        );
+        match *unit {
+            "lamp-memory.service" => {
+                assert_eq!(fused, ["Environment=LAMP_MEMORY_RECALL_FUSED=on"]);
+                assert_eq!(by_match, ["Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on"]);
+                assert!(
+                    service
+                        .iter()
+                        .any(|line| line.starts_with("ExecStart=")
+                            && line.contains(" --memory-days")),
+                    "the memory's ranking needs --memory-days"
+                );
+            }
+            "lamp-voice.service" => {
+                assert_eq!(fused, ["Environment=LAMP_MEMORY_RECALL_FUSED=on"]);
+                assert!(
+                    by_match.is_empty(),
+                    "the voice sets LAMP_MEMORY_RANK_MATCH_FIRST"
+                );
+                assert!(service.contains(&"Environment=LAMP_MEMORY_DAYS=on"));
+            }
+            _ => {
+                assert!(fused.is_empty() && by_match.is_empty(), "{unit} sets them");
+                continue;
+            }
+        }
+        seen.push(*unit);
+    }
+    seen.sort();
+    assert_eq!(seen, ["lamp-memory.service", "lamp-voice.service"]);
+}
+
 /// A role a seen person gives the lamp lasts with them until they end it
 /// (`LAMP_MEMORY_ROLE`, #5545): a short name kept per known face, read once
 /// with their session's open, and never told as whose on a turn not placed

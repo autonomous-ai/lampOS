@@ -483,6 +483,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_DONE_YES_AGAIN", "on"),
     ("LAMP_MEMORY_HITS_ROOM_NOT_ASKER", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
+    ("LAMP_MEMORY_RECALL_FUSED", "on"),
 ];
 
 /// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.

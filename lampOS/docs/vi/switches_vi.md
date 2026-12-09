@@ -133,7 +133,8 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../secon
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
+Lead ngày 9/12, cùng `LAMP_MEMORY_RECALL_FUSED`); lamp-memory tự đọc từ môi
 trường của nó khi khởi động (cần `--memory-days`). Khi bật, một lần tìm theo
 từ (`search`, tức gợi ý của một lượt, và `recall` có từ) đọc tối đa 200 kết
 quả của chỉ mục, rồi xếp theo số từ nội dung khác nhau của câu hỏi mà mỗi mục
@@ -184,6 +185,33 @@ không hỏi tìm kiếm theo nghĩa; công cụ `recall` vẫn tìm theo nghĩa
 lamp-memory không cần công tắc; bản cũ hơn từ chối trường này và được hỏi lại
 không có nó. Tắt thì như trước, từng byte. Bản đầy đủ:
 [switches.md](../switches.md).
+
+## Truy xuất gộp (#9681, `LAMP_MEMORY_RECALL_FUSED`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(quyết định của Lead ngày 9/12: chỉ riêng tìm theo nghĩa làm truy xuất kém đi
+khi tắt gộp). Khi bật, một lần `search` của chính người đã biết có
+`"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
+cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
+theo nghĩa (`LAMP_MEMORY_SEMANTIC`, khi bật) và các dòng có một từ viết hoa của
+câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
+diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
+`LAMP_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
+thêm gì và lần tìm không bao giờ lỗi.
+
+`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`, không unit sản
+phẩm nào đặt; của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
+`"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
+ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
+keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do: 1208g/h
+gộp gợi ý một lượt (84/82%); C-MISSES-1209: 33 lần trượt là dòng không chung
+từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu như vậy. Tắt thì lần
+tìm như trước, từng byte.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
 ## Bộ nhớ hằng đêm
 
