@@ -3729,6 +3729,8 @@ fn second_route_worker_environment(
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // Nor is an unplaced asker asked their name or face (#9695).
         crate::remember::unplaced_no_ask::ENVIRONMENT,
+        // And an overall ask ("how has my week been?") as its span's lines.
+        crate::remember::OVERALL_SPAN_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4387,6 +4389,7 @@ mod tests {
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::unplaced_no_ask::ENVIRONMENT,
+            crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5967,6 +5970,7 @@ mod tests {
                     || name == crate::remember::unplaced_no_ask::ENVIRONMENT
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
+                    || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -6270,6 +6274,7 @@ mod tests {
                     "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
+                    "LAMP_MEMORY_OVERALL_SPAN=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_FUSED=on",
