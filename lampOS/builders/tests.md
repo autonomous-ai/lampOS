@@ -24,7 +24,10 @@ the code side of slow and flaky tests: tests that wait on the real clock, and
 tests that fail at random. Its tasks are #823 (the 123 real-clock tests on a
 test clock) and the sweep of program tests that kill a part and read its lines
 (#783). It no longer changes `.github/workflows/` or runners; it asks the
-devops team on #788 when the workflow needs something.
+devops team on #788 when the workflow needs something. **Superseded on
+2026-12-09** (the owner): the workflow file and its scripts are this builder's
+again, changed by pull request; the runner machines and the repository's
+settings stay the devops team's.
 
 - **Name:** `pipeline` (`tests` from 15 Oct to 9 Dec 2026; both labels stay)
 - **Person:** the owner, who starts its sessions (a Codex agent)
@@ -42,7 +45,7 @@ other than the change itself (a flaky test, a runner, publishing), counted
 ## What it owns
 
 - Test harnesses and test clocks across the workspace (not what a test
-  asserts), for #823 and #783. The workflow is the devops team's.
+  asserts), for #823 and #783.
 - Test determinism across the workspace, with the eighth (#739, #783): a
   test that fails at random gets an issue and is made deterministic. It is
   never ignored or weakened.
