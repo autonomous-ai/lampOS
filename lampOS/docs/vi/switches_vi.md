@@ -204,6 +204,32 @@ Người dùng nhận thấy: người nói chuyện đè lên câu trả lời 
 dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
 đáp.
 
+## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của
+tuyến thứ hai, và chỉ có tác dụng khi tuyến đó nói nhắc việc
+(`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc đến hạn đúng
+giờ (biết độ trễ và trễ dưới 3 phút), một mình (không ghép cái nào) và không
+phải nói lại sau khi bị cắt (`provider_worker::reminder_plain`) được nói như
+câu của chính đèn, không hỏi chat (`second_provider::say_reminder_fixed`):
+đúng lời của chuông ngoại tuyến (`ring_clips::words`: "You have a reminder."
+theo ngôn ngữ của chủ, rồi nội dung của nó), phát dần từ giọng như một câu cố
+định, giữ trong luồng hội thoại là lời của đèn, và kết thúc như một lượt đã trả
+lời, nên coordinator hoàn tất mục đó như với câu của chat. Hẹn giờ, nhắc việc
+trễ, nhắc việc ghép và lần nói lại vẫn do chat diễn đạt như trước. Journal ghi
+`request N: a due reminder is said as the lamp's own line, no chat asked
+(LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
+
+Lý do: trong cảnh nói chuyện trong phòng, chat mất khoảng 2 s mới có âm đầu,
+khoảng lặng giữa hai câu trung vị 4.1 s, nên câu tiếp theo của người bắt đầu đè
+lên lời nhắc (22 trên 23 câu đèn tự nói đè lên người, 8-9/12). Hiệu quả chỉ là
+ước tính, chưa đo trên đèn.
+
+Người dùng nhận thấy: nhắc việc đến hạn được nói ngay bằng câu cố định "You have
+a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói chuyện.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
