@@ -3817,6 +3817,8 @@ fn second_route_worker_environment(
         crate::look_told::ABOUT_ENVIRONMENT,
         // Nothing after "Let me look." is said before the picture.
         crate::look_first::ENVIRONMENT,
+        crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
+        crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         // A line the model declines says nothing and carries no
         // conversation (#3945).
@@ -4291,6 +4293,8 @@ mod tests {
             crate::look_told::KEPT_ENVIRONMENT,
             crate::look_told::ABOUT_ENVIRONMENT,
             crate::look_first::ENVIRONMENT,
+            crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
+            crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
             crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
@@ -5818,6 +5822,8 @@ mod tests {
                     || name == crate::look_told::KEPT_ENVIRONMENT
                     || name == crate::look_told::ABOUT_ENVIRONMENT
                     || name == crate::look_first::ENVIRONMENT
+                    || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
+                    || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
                     || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
@@ -6023,7 +6029,9 @@ mod tests {
                     "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
                     "LAMP_LOOK_BEFORE_WORDS=on",
+                    "LAMP_LOOK_CARRIES_STILL=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
+                    "LAMP_LOOK_OUTLASTS_WORDLESS=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",
