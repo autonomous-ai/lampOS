@@ -1,6 +1,7 @@
 """Transfer measured host packet differences onto the observed s0 speaker intervals."""
 
 import argparse
+import csv
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -15,6 +16,14 @@ EVENT_SHA = "54f2921c0ef632d94c24ceb8a43b60b5e22525c01fb7dd4309532374f0a6c3b4"
 
 
 def projection(events, holder):
+    index = raw(
+        events.with_name("question-plays.tsv"),
+        "1ec7cbb7cdd406c3bae8f0dd1ed5cba26184c73141d6c11a8450be46e2a403ac",
+    )
+    eligible = {
+        int(r["play"])
+        for r in csv.DictReader(index.decode().splitlines(), delimiter="\t")
+    }
     result = json.loads(raw(events, EVENT_SHA))
     ledger = json.loads(raw(holder, HOLDER_SHA))["replies"]
     if result["joined_sha256"] != HOLDER_SHA:
@@ -47,7 +56,8 @@ def projection(events, holder):
             if v["spoken"] != base["spoken"] or v["requests"] != base["requests"]:
                 raise ValueError("reply changed in clock-only substitution")
             if (
-                j["receipt"] != "complete_question"
+                n not in eligible
+                or j["receipt"] != "complete_question"
                 or j["cue_status"] != "reported_absent"
                 or j["reference_to_endpoint_ms"] is None
             ):
@@ -63,7 +73,7 @@ def projection(events, holder):
                 )
             )
         for (voice, order), group in sorted(groups.items()):
-            if len(group) != 18 or len(groups) != 4:
+            if len(group) != 17 or len(groups) != 4:
                 raise ValueError("unexpected eligible cohort")
             ts = [t for t, _ in group]
             yield dict(

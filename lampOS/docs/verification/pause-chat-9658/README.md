@@ -175,15 +175,15 @@ Generate `LAMP_QUIET_PREVIEW_CASES` with `quiet_preview.py FIXTURE_DIR WAV_DIR M
 
 ### The 2.2 s Friday goal on the observed speaker clock
 
-The retained s0 event export supplies an actual played last-voiced-frame to first-positive-answer interval for each of the 18 comparable complete questions. Applying each play’s own host packet difference to that interval assumes the saving reaches the speaker. Each profile uses both readings and run orders. The four comparisons preserve selected requests and spoken pieces on 84 host pairs. The intervals below are projected speaker estimates. Friday’s observed first word is still to be measured.
+The retained s0 event export supplies an actual played last-voiced-frame to first-positive-answer interval for each of the 17 comparable complete eligible questions. Applying each play’s own host packet difference to that interval assumes the saving reaches the speaker. Each profile uses both readings and run orders. The previous 18-play replay also contained cancellation play 76. The eligible-question index excludes it. The four comparisons preserve selected requests and spoken pieces on 84 host pairs. The intervals below are projected speaker estimates. Friday’s observed first word is still to be measured.
 
 | End preparation and additional change | Projected median, ms | Projected p90, ms | Within 2,200 ms |
 |---|---:|---:|---:|
-| End preparation only | 2,510–2,531 | 4,232–4,238 | 4/18 |
-| With a 119 ms reduction in chat wait | 2,388–2,409 | 4,111–4,118 | 4–5/18 |
-| With half the phrase-to-packet wait | 2,328–2,339 | 4,075–4,083 | 5–6/18 |
-| With both reductions in the same engine run | 2,209–2,220 | 3,954–3,960 | 7–8/18 |
+| End preparation only | 2,480–2,520 | 4,232–4,238 | 4/17 |
+| With a 119 ms reduction in chat wait | 2,359–2,397 | 4,111–4,118 | 4–5/17 |
+| With half the phrase-to-packet wait | 2,326–2,329 | 4,075–4,083 | 5–6/17 |
+| With both reductions in the same engine run | 2,206–2,213 | 3,954–3,960 | 7–8/17 |
 
-Only 3–4/18 in the last profile also passed both full-answer judges. The 119 ms reduction is a favorable loopback scenario. The 09:40 relay probe tests whether the live connection behaves that way. Halving synthesis is also conditional. The eligible event baseline for retained c, a separate configuration and larger sample, was 3,233 ms median on 107 questions. [Retained baseline](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537206502) · [Paired engine output](clock-replay/half-synthesis-http119.txt) · [Four-profile table](clock-replay/event-forecast.jsonl)
+Only 3–4/17 in the last profile also passed both full-answer judges. The 119 ms reduction is a favorable loopback scenario. The 09:40 relay probe tests whether the live connection behaves that way. Halving synthesis is also conditional. The eligible event baseline for retained c, a separate configuration and larger sample, was 3,233 ms median on 107 questions. [Retained baseline](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537206502) · [Paired engine output](clock-replay/half-synthesis-http119.txt) · [Four-profile table](clock-replay/event-forecast.jsonl)
 
 To reproduce the combined engine input, run `python3 event_forecast.py S0_EVENTS HOLDER --emit-combined PINNED_CADENCE` and set `LAMP_END_PACKET_CASES` to its output in the existing `paired_end_only_packets` test. Keep the `END_PACKETS` and passing test-result rows. Run `python3 event_forecast.py S0_EVENTS HOLDER` to regenerate the table.
