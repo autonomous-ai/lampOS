@@ -371,7 +371,8 @@ note of each scope's conversation:
 It costs one DeepSeek call per batch, off the turn's path, and up to about
 6.5 KB more in a turn's prompt once a conversation has a note.
 
-With `LAMP_MEMORY_OBSERVE_FOLDS=on` too (off unless set; beside
+With `LAMP_MEMORY_OBSERVE_FOLDS=on` too (off unless set, on in the product
+with the memory stack, #9390; beside
 `LAMP_MEMORY_OBSERVE`; #9399), each batch's exchanges also go once to the
 memory's observation pass as the batch is handed on
 (`crate::remember::folded`): the memory writer's thread sends those of its
