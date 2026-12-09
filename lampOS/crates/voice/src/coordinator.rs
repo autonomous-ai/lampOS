@@ -12320,7 +12320,11 @@ fn conversation_with_gate_inner(
                     );
                     // A line begun in onboarding's sentence window is the
                     // sentence (#1803): count-only from its Start.
-                    let count_only = sentence_window(onboarding.as_ref(), monotonic_us());
+                    // While the face photos are taken at setup, nothing said
+                    // is a request: no chat, no tool, no answer (the owner,
+                    // 9 Dec); counted only, as the sentence's words are.
+                    let count_only = sentence_window(onboarding.as_ref(), monotonic_us())
+                        || crate::onboarding::face_angles::running();
                     // Begun while the walk is under way (#3748): a
                     // `go_to_sleep` it calls is answered not now.
                     let not_now = sleep_not_now(

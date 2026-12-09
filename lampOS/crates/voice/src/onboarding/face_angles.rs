@@ -39,12 +39,21 @@ pub const FRONT: &str = "Look straight at me.";
 pub const LEFT: &str = "Now turn your head a little to the left.";
 pub const RIGHT: &str = "Now turn your head a little to the right.";
 pub const DOWN: &str = "Now look down, like you're working on your laptop.";
+/// The countdown's marker in the phase's actions: never said whole. The
+/// driver says [`THREE`], [`TWO`] and [`ONE`] each a second apart, the
+/// shutter's click at the end of "One" (lamp-0c89, 9 Dec: one fast "Three,
+/// two, one." left no time to get into the pose).
 pub const COUNTDOWN: &str = "Three, two, one.";
+pub const THREE: &str = "Three.";
+pub const TWO: &str = "Two.";
+pub const ONE: &str = "One.";
+/// One beat of the countdown: each number begins this long after the last.
+pub const BEAT_MS: u64 = 1_000;
 pub const CHOOSE: &str = "Look at the photo in the app: keep it, or take it again.";
 
 /// Every fixed line of the phase, each in the walk's seven languages
 /// (`in_language::LINES`).
-pub const LINES: [&str; 7] = [INTRO, FRONT, LEFT, RIGHT, DOWN, COUNTDOWN, CHOOSE];
+pub const LINES: [&str; 9] = [INTRO, FRONT, LEFT, RIGHT, DOWN, THREE, TWO, ONE, CHOOSE];
 
 /// The cue for an angle.
 pub fn cue(angle: Angle) -> &'static str {
@@ -431,7 +440,7 @@ pub const SKILL: &str = "face-photos";
 /// kept in the speech cache in the owner's language
 /// (`language::Language::fixed`).
 #[rustfmt::skip]
-pub const FIXED: [(&str, [&str; 6]); 7] = [
+pub const FIXED: [(&str, [&str; 6]); 9] = [
     (INTRO, [
         "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
         "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
@@ -472,14 +481,9 @@ pub const FIXED: [(&str, [&str; 6]); 7] = [
         "Maintenant, regardez vers le bas, comme si vous travailliez sur votre ordinateur portable.",
         "Kig nu ned, som når du arbejder på din bærbare.",
     ]),
-    (COUNTDOWN, [
-        "Ba, hai, một.",
-        "さん、に、いち。",
-        "三、二、一。",
-        "셋, 둘, 하나.",
-        "Trois, deux, un.",
-        "Tre, to, en.",
-    ]),
+    (THREE, ["Ba.", "さん。", "三。", "셋.", "Trois.", "Tre."]),
+    (TWO, ["Hai.", "に。", "二。", "둘.", "Deux.", "To."]),
+    (ONE, ["Một.", "いち。", "一。", "하나.", "Un.", "En."]),
     (CHOOSE, [
         "Bạn xem ảnh trong ứng dụng nhé: giữ lại, hoặc chụp lại.",
         "アプリで写真を見てください。このまま残すか、撮り直すか選べます。",
@@ -496,10 +500,24 @@ pub fn fixed_rows() -> &'static [(&'static str, [&'static str; 6])] {
     if on() { &FIXED } else { &[] }
 }
 
-/// Whether `said` is the countdown, in English or the owner's words: the
-/// shutter's click is played at its end, as one sound.
+/// Whether `said` is the countdown's last beat, "One", in English or the
+/// owner's words: the shutter's click is played at its end, as one sound.
 pub fn with_shutter(said: &str) -> bool {
-    on() && (said == COUNTDOWN || FIXED[5].1.contains(&said))
+    on() && (said == ONE || FIXED[7].1.contains(&said))
+}
+
+/// The countdown said a beat at a time ([`BEAT_MS`]): "Three" now, "Two"
+/// a second after it began, "One" a second after that, its shutter at its
+/// end. Each number is its own fixed line, cached once a language.
+fn countdown() {
+    let began = std::time::Instant::now();
+    for (beat, line) in [THREE, TWO, ONE].into_iter().enumerate() {
+        let at = std::time::Duration::from_millis(BEAT_MS * beat as u64);
+        if let Some(wait) = at.checked_sub(began.elapsed()) {
+            std::thread::sleep(wait);
+        }
+        say(line);
+    }
 }
 
 /// A camera shutter's click, synthesized: the mirror's slap and the
@@ -558,6 +576,13 @@ static HEARTBEAT: std::sync::Mutex<Option<(FaceCapture, Option<std::time::Instan
 const ENDED_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
 /// Whether a phase runs now: one at a time.
 static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a phase runs now in this process (its cues, countdown and
+/// captures): the person's lines meanwhile are no request at all
+/// (`coordinator`'s count-only mark), and nothing cuts its lines.
+pub fn running() -> bool {
+    RUNNING.load(std::sync::atomic::Ordering::SeqCst)
+}
 
 /// The face phase's state for the `onboarding/pending` heartbeat: while it
 /// runs, and for a minute after it ends; none otherwise.
@@ -860,6 +885,10 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
         let mut over = None;
         for action in std::mem::take(&mut todo) {
             match action {
+                Action::Say(COUNTDOWN) => {
+                    countdown();
+                    events.push(Event::Said);
+                }
                 Action::Say(line) => {
                     say(line);
                     events.push(Event::Said);
