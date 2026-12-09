@@ -164,6 +164,8 @@ pub fn names_the_day(heard: &str, on: i64, today: i64, told: bool) -> bool {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
+    // A line with a week word is read by #9377's rules alone (#9959).
+    let told = told && !super::dates::says_weeks(&words);
     let before = |at: usize| at.checked_sub(1).map(|at| words[at]);
     let after = |at: usize| words.get(at + 1).copied();
     let day_numbers = || words.iter().filter_map(|word| day_number(word));
