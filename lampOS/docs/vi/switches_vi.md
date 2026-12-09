@@ -146,7 +146,7 @@ chưa quay, cho tới khi giọng báo đã mở một dòng cho nó (`voice/sta
 N là thời gian đã giữ (độ trễ quay người mà A/B đo). Không có dòng
 trong thời gian đó thì đèn không cử động, journal ghi một dòng "a name hearing
 with no line within 6500 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
-muộn hơn cũng không làm đèn quay. Tắt thì giống hệt trước. Lý do: 909 trong
+muộn hơn cũng không làm đèn quay. Một lần nghe tên nữa trong lúc đang giữ không kéo dài thời gian chờ. Tắt thì giống hệt trước. Lý do: 909 trong
 13.834 lần thức trong journal đã lưu không có lời nào theo sau, đèn quay về
 phía không ai. Cửa sổ 6500 ms vì sau một tiếng gọi trống giọng chờ câu hỏi tới
 `NAME_CARRIES_FOR` (2,5 s, ban đêm 5 s): trên Finn 8/12, ba lời gọi "Lamp, ... câu hỏi" được nghe
