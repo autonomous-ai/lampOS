@@ -2208,6 +2208,10 @@ pub type Asked = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// is none (`worker::serve` reads the eyes' look file with the Live route's
 /// bounds).
 pub type Look = Arc<dyn Fn() -> Result<Vec<u8>, &'static str> + Send + Sync>;
+
+/// The eye read with the window given: no picture written longer ago than
+/// it ([`Engine::looking_again`]).
+pub type LookWithin = Arc<dyn Fn(Duration) -> Result<Vec<u8>, &'static str> + Send + Sync>;
 /// The engine's clock, for the announcement's spell.
 pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 /// The skills the person made, as `made.json` keeps them, each with
@@ -2981,6 +2985,20 @@ struct Shared {
     /// the parked look go lets go that note only, never a newer one set
     /// since (the Reviewer-lead's P3 on #9684).
     look_parked_note: AtomicU64,
+    /// The look turn begun last, with the route's own ask it took and its
+    /// picture's note ([`LookAnswering`]): a newer line that cuts it while
+    /// it is answered is said in the journal, and with
+    /// `LAMP_LOOK_ANSWER_OUTLASTS` parks them ([`Engine::look_answer_cut`]).
+    look_answering: Mutex<Option<LookAnswering>>,
+    /// `LAMP_LOOK_ANSWER_OUTLASTS`: what a cut look turn parked
+    /// ([`AnswerParked`]): its ask, if any, is [`Shared::look_parked`], its
+    /// note, if any, is back in [`Shared::look_note`] marked
+    /// [`Shared::look_parked_note`]. While it is here a turn begun keeps that
+    /// note, as one with a parked ask does; the next look turn takes both,
+    /// and when its answer was first cut.
+    look_answer_parked: Mutex<Option<AnswerParked>>,
+    /// `LAMP_LOOK_ANSWER_OUTLASTS=on` ([`Engine::parking_cut_look_answers`]).
+    look_answer_outlasts: bool,
     /// `LAMP_LOOK_TOLD=on`: the look's arguments and memory's hits for its
     /// question go beside the picture ([`Engine::telling_looks_what_was_said`]).
     look_told: bool,
@@ -5356,6 +5374,47 @@ impl Shared {
         }
     }
 
+    /// `LAMP_LOOK_ANSWER_OUTLASTS`: `request` asked a newer look, so what a
+    /// cut look turn parked never goes on now, as the coordinator drops a
+    /// parked look a newer one overtakes. Its ask and its note are let go
+    /// here, before the newer look's note is kept, so the newer look's turn
+    /// never takes them. Only with the switch: a look parked by a newer line
+    /// alone (`LAMP_LOOK_OUTLASTS_WORDLESS`) is as before. Let go as the
+    /// route asks the look, before the coordinator has taken it: one it
+    /// refuses (its turn no longer in hand, or a reminder's) leaves the cut
+    /// look's turn, if it is sent on, with its picture alone, read as old as
+    /// it may be ([`Engine::look_read`]), without the ask or the note, never
+    /// with another look's.
+    fn let_go_parked_for_newer_look(&self, request: u64) {
+        if !(self.look_answer_outlasts && self.look_outlasts) {
+            return;
+        }
+        let Some(answer) = self
+            .look_answer_parked
+            .lock()
+            .ok()
+            .and_then(|mut parked| parked.take())
+        else {
+            return;
+        };
+        let ask = answer.ask.and_then(|of| {
+            self.look_parked
+                .lock()
+                .ok()
+                .and_then(|mut parked| parked.take_if(|(ask, _)| ask.request == of))
+        });
+        self.let_go_parked_note();
+        eprintln!(
+            "lamp-voice second: request {request} asked a newer look: what request {}'s cut look turn parked is let go (LAMP_LOOK_ANSWER_OUTLASTS)",
+            answer.request
+        );
+        if let Some((ask, _)) = ask
+            && let Ok(mut thread) = crate::thread::THREAD.lock()
+        {
+            thread.look_let_go(ask.request);
+        }
+    }
+
     /// A piece of `request`'s answer handed to the saying half; the first of
     /// a newer request's starts the record afresh.
     fn wrote_piece(&self, request: u64, words: &str) {
@@ -6170,6 +6229,16 @@ pub struct Engine {
     holds_hand_on: bool,
     /// The eye a look reads, when the eyes keep a look file.
     look: Option<Look>,
+    /// The same eye read for a look's turn sent on for its cut answer
+    /// (`LAMP_LOOK_ANSWER_OUTLASTS`, [`Engine::looking_again`]).
+    look_again: Option<LookWithin>,
+    /// The look whose turn read the eye last (`Written`'s `look_of`) and
+    /// when it first did, one slot for the last look only: that look's turn
+    /// sent again for its cut answer reads its still within
+    /// [`crate::sight::FULL_FRESH`] and the time since, whatever the route
+    /// parked for it or let go (the re-review's P3 on #9896: a look asked by
+    /// the words alone parks nothing). Cleared by a privacy close or a mute.
+    look_read: Option<(u64, Instant)>,
     /// The last spoken line's sound, for a line that goes on from it
     /// ([`KeptSound`], #1712).
     kept: Option<KeptSound>,
@@ -6434,6 +6503,9 @@ impl Engine {
                 look_outcomes: Mutex::new(VecDeque::new()),
                 look_note_set: AtomicU64::new(0),
                 look_parked_note: AtomicU64::new(0),
+                look_answering: Mutex::new(None),
+                look_answer_parked: Mutex::new(None),
+                look_answer_outlasts: false,
                 look_told: false,
                 look_kept: false,
                 in_flight: Mutex::new(None),
@@ -6497,6 +6569,8 @@ impl Engine {
             cut_in_told: false,
             holds_hand_on: false,
             look: None,
+            look_again: None,
+            look_read: None,
             kept: None,
             reminders: false,
             room_tick: None,
@@ -6548,6 +6622,11 @@ impl Engine {
         // P2 on #8019).
         if !(now.0 && now.2) {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
+            // Nor does a look's still outlast it: a look sent on after it
+            // reads as any look does (`LAMP_LOOK_ANSWER_OUTLASTS`; the
+            // re-review's P3 on #9896). Not at a stop, which also comes as
+            // the wordless line that cut the look's answer ends.
+            self.look_read = None;
         }
         // `LAMP_NAME_WORDS`: a privacy close, a mute, or any change of the
         // permission or its generation ends every second read at once, and
@@ -6729,6 +6808,21 @@ impl Engine {
             |carried| carried.line <= through || carried.ask.request <= through,
             why,
         );
+        // A look turn's own ask is let go with it, and what a cut one parked
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`), its note too though it parked no
+        // ask.
+        if let Ok(mut answering) = self.shared.look_answering.lock() {
+            answering.take_if(|answering| answering.request <= through);
+        }
+        if let Some(parked) = self
+            .shared
+            .look_answer_parked
+            .lock()
+            .ok()
+            .and_then(|mut parked| parked.take_if(|parked| parked.request <= through))
+        {
+            self.let_go_parked_answer(parked);
+        }
         if let Some((parked, _)) = self
             .shared
             .look_parked
@@ -6798,6 +6892,21 @@ impl Engine {
     /// A parked look older than [`PARKED_ASK_KEPT`] is let go, its asking
     /// exchange kept as it stands.
     fn let_go_stale_parked_look(&self) {
+        // What a cut look turn parked, once no look turn can come for it
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`): its ask and its note.
+        if let Some(parked) = self
+            .shared
+            .look_answer_parked
+            .lock()
+            .ok()
+            .and_then(|mut parked| parked.take_if(|parked| parked.stale()))
+        {
+            eprintln!(
+                "lamp-voice second: request {}: what its cut look turn parked was let go: no look turn came for it (LAMP_LOOK_ANSWER_OUTLASTS)",
+                parked.request
+            );
+            self.let_go_parked_answer(parked);
+        }
         if let Some((ask, _)) =
             self.shared.look_parked.lock().ok().and_then(|mut parked| {
                 parked.take_if(|(_, since)| since.elapsed() > PARKED_ASK_KEPT)
@@ -6818,6 +6927,61 @@ impl Engine {
     /// ([`Shared::let_go_parked_note`]).
     fn let_go_parked_note(&self) {
         self.shared.let_go_parked_note();
+    }
+
+    /// What a cut look turn parked, let go (`LAMP_LOOK_ANSWER_OUTLASTS`):
+    /// its ask, if [`Shared::look_parked`] still holds it, its asking
+    /// exchange kept as it stands, and its note, only that one.
+    fn let_go_parked_answer(&self, parked: AnswerParked) {
+        let ask = parked.ask.and_then(|request| {
+            self.shared
+                .look_parked
+                .lock()
+                .ok()
+                .and_then(|mut kept| kept.take_if(|(ask, _)| ask.request == request))
+        });
+        self.let_go_parked_note();
+        if let Some((ask, _)) = ask
+            && let Ok(mut thread) = crate::thread::THREAD.lock()
+        {
+            thread.look_let_go(ask.request);
+        }
+    }
+
+    /// The look turn `request` goes on from what a cut look turn parked
+    /// (`LAMP_LOOK_ANSWER_OUTLASTS`), only when it is that same look's turn
+    /// sent again (`look_of`, the turn that asked the look, as the
+    /// coordinator names it) and while it is fresh ([`AnswerParked::stale`]):
+    /// when that look's answer was first cut, kept with this turn so the
+    /// limit counts from it. The parked note is this turn's now, taken as
+    /// any look's note is; the parked ask is taken by [`Self::look_turn`].
+    /// Any other look's turn lets them go: the coordinator sends the cut
+    /// look on only as its own look's turn, so a look by the words alone
+    /// after a cut answer that played never takes its question (the
+    /// re-review's P2 on #9896).
+    fn take_parked_answer(&self, request: u64, look_of: Option<u64>) -> Option<Instant> {
+        let parked = self.shared.look_answer_parked.lock().ok()?.take()?;
+        let why = if look_of != Some(parked.look) {
+            Some("this turn is another look's")
+        } else if parked.stale() {
+            Some("it was parked too long ago")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            eprintln!(
+                "lamp-voice second: request {request}: what request {}'s cut look turn parked was let go: {why} (LAMP_LOOK_ANSWER_OUTLASTS)",
+                parked.request
+            );
+            self.let_go_parked_answer(parked);
+            return None;
+        }
+        self.shared.look_parked_note.store(0, Ordering::SeqCst);
+        eprintln!(
+            "lamp-voice second: request {request}: the look turn goes on from what request {}'s cut look turn parked (LAMP_LOOK_ANSWER_OUTLASTS)",
+            parked.request
+        );
+        Some(parked.first_cut)
     }
 
     /// The route's own look asked in a spoken turn, taken for `session`'s
@@ -8050,6 +8214,159 @@ impl Engine {
             shared.carry_still = Some(still);
         }
         self
+    }
+
+    /// `LAMP_LOOK_ANSWER_OUTLASTS=on`
+    /// ([`crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT`]), with
+    /// [`Engine::parking_looks_for_wordless_lines`]: a look turn cut by a
+    /// newer line or owner before any of its answer's words were sent parks
+    /// the route's own ask it took, and its picture's note, as a look a newer
+    /// line began before is parked, so the look turn the coordinator sends
+    /// on once that line plays nothing takes them. Let go as a parked look
+    /// is. Before any turn only.
+    pub fn parking_cut_look_answers(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_answer_outlasts = on;
+        }
+        self
+    }
+
+    /// The look turn in hand, cut (`by`, for the journal) while it was
+    /// answered: said, where it once ended with no line (lamp-6baf, 8 Dec,
+    /// request 86: "Let me look.", then nothing). With
+    /// `LAMP_LOOK_ANSWER_OUTLASTS` and `LAMP_LOOK_OUTLASTS_WORDLESS`, the
+    /// route's own ask it took and its picture's note, whichever it took,
+    /// are parked ([`Shared::look_answer_parked`]), whether or not any of its
+    /// words were sent: the coordinator, which knows whether any of them
+    /// played, sends the look turn on or not (the Reviewer-lead's P2 on
+    /// #9896: a skill's look took no ask, and words sent but never played
+    /// left the turn sent on with neither). A newer look asked meanwhile, or
+    /// an answer first cut more than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`]
+    /// before, as the coordinator counts it, lets them go instead. A turn
+    /// over already is nothing here. Called just before the turn is dropped.
+    fn look_answer_cut(&self, by: &str) {
+        let Some(answering) = self
+            .shared
+            .look_answering
+            .lock()
+            .ok()
+            .and_then(|mut answering| answering.take())
+        else {
+            return;
+        };
+        let request = answering.request;
+        let cut = self
+            .turn
+            .as_ref()
+            .is_some_and(|turn| turn.request == request && !turn.task.is_finished());
+        if !cut {
+            return;
+        }
+        let said = self.shared.said.lock().is_ok_and(|said| {
+            said.0 == request
+                && said.1.iter().any(|piece| {
+                    piece
+                        .words
+                        .as_deref()
+                        .is_some_and(|words| !words.trim().is_empty())
+                })
+        });
+        let parks = self.shared.look_answer_outlasts && self.shared.look_outlasts;
+        if !parks {
+            if !said {
+                eprintln!(
+                    "lamp-voice second: request {request}: the look's answer ended before any of it was said: {by}"
+                );
+            }
+            return;
+        }
+        let when = if said {
+            "after some of its words were sent"
+        } else {
+            "before any of its words were sent"
+        };
+        let let_go = |why: &str| {
+            eprintln!(
+                "lamp-voice second: request {request}: the look's answer was cut {when}: {by}; {why}, so what it took is let go (LAMP_LOOK_ANSWER_OUTLASTS)"
+            );
+            if let Some(ask) = &answering.ask
+                && let Ok(mut thread) = crate::thread::THREAD.lock()
+            {
+                thread.look_let_go(ask.request);
+            }
+        };
+        if answering.ask.is_none() && answering.note.is_none() {
+            eprintln!(
+                "lamp-voice second: request {request}: the look's answer was cut {when}: {by}; it took no ask or note of the route's own to park (LAMP_LOOK_ANSWER_OUTLASTS)"
+            );
+            return;
+        }
+        // Only a look the coordinator named can be sent on as its own.
+        let Some(look) = answering.look_of else {
+            let_go("the coordinator named no look for it");
+            return;
+        };
+        let first_cut = answering.first_cut.unwrap_or_else(Instant::now);
+        if first_cut.elapsed() > crate::sight::LOOK_ANSWER_OUTLASTS_FOR {
+            let_go("its answer was first cut too long ago");
+            return;
+        }
+        // A newer look asked while it was answered: the route's own (its
+        // ask), or any (a new note's mark), goes in its place.
+        let newer = self
+            .shared
+            .look_asked
+            .lock()
+            .is_ok_and(|asked| asked.is_some())
+            || self.shared.look_note_set.load(Ordering::SeqCst) != answering.marks;
+        if newer {
+            let_go("a newer look was asked");
+            return;
+        }
+        eprintln!(
+            "lamp-voice second: request {request}: the look's answer was cut {when}: {by}; its {} parked, to go on if the look is sent again (LAMP_LOOK_ANSWER_OUTLASTS)",
+            match (&answering.ask, &answering.note) {
+                (Some(_), Some(_)) => "ask and note are",
+                (Some(_), None) => "ask is",
+                _ => "note is",
+            }
+        );
+        let ask = answering.ask.as_ref().map(|ask| ask.request);
+        // Any look parked before it goes: this one was taken after it.
+        let older =
+            self.shared
+                .look_parked
+                .lock()
+                .ok()
+                .and_then(|mut parked| match answering.ask {
+                    Some(ask) => parked.replace((ask, Instant::now())),
+                    None => parked.take(),
+                });
+        if let Some((older, _)) = older {
+            self.let_go_parked_note();
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(older.request);
+            }
+        }
+        // Its picture's note goes back, marked as the parked look's own, so
+        // letting it go never takes a newer one.
+        let mark = match answering.note {
+            Some(note) => self.shared.look_note.lock().map_or(0, |mut kept| {
+                *kept = Some(note);
+                self.shared.look_note_set.fetch_add(1, Ordering::SeqCst) + 1
+            }),
+            None => 0,
+        };
+        self.shared.look_parked_note.store(mark, Ordering::SeqCst);
+        if let Ok(mut parked) = self.shared.look_answer_parked.lock() {
+            *parked = Some(AnswerParked {
+                request,
+                look,
+                ask,
+                first_cut,
+                since: Instant::now(),
+            });
+        }
     }
 
     /// `LAMP_SECOND_LOOK_WALK=on` ([`LOOK_WALK_ENVIRONMENT`]), with
@@ -9544,6 +9861,21 @@ impl Engine {
         self
     }
 
+    /// `LAMP_LOOK_ANSWER_OUTLASTS`: how a look's turn sent on for its cut
+    /// answer reads the eye: the still that look took, which is older than a
+    /// fresh look's may be by as long as it has been since that look's turn
+    /// first read it. It is read within [`crate::sight::FULL_FRESH`] and
+    /// that time, so exactly as old as it may have been then, never older
+    /// (the re-review's P3 on #9896: a fixed 45 s from the first cut was
+    /// short by the time from the still to that cut and from the coordinator
+    /// sending the look on to its turn). The coordinator sends it with a
+    /// picture only while the eye's file holds that look's own still, by its
+    /// id. Before any turn only.
+    pub fn looking_again(mut self, look: LookWithin) -> Self {
+        self.look_again = Some(look);
+        self
+    }
+
     /// Take one input. Must run inside a tokio runtime: a turn is a task.
     /// Input for a retired request, or for a request other than the
     /// current one, is dropped; the worker loop has checked authority.
@@ -10410,6 +10742,28 @@ impl Engine {
                 look_of,
                 ..
             } => {
+                // A look turn sent on for a cut answer takes what that turn
+                // parked, only as that look's own turn and while it is
+                // fresh, and when its answer was first cut
+                // (`LAMP_LOOK_ANSWER_OUTLASTS`); otherwise it is let go
+                // first, its note with it.
+                let first_cut = look
+                    .then(|| self.take_parked_answer(request, look_of))
+                    .flatten();
+                // When this look's turn first read the eye, for its turn
+                // sent again (the same `look_of`), whatever the route
+                // parked for it or let go; a look's first turn is kept as
+                // that.
+                let first_read = match (look_of, self.look_read) {
+                    (Some(of), Some((read, at))) if look && of == read => Some(at),
+                    _ => None,
+                };
+                if look
+                    && first_read.is_none()
+                    && let Some(of) = look_of
+                {
+                    self.look_read = Some((of, Instant::now()));
+                }
                 // The note for the picture of the look asked (a skill's, by
                 // [`picture_note`], or [`HEAD_STILL_NOTE`]), kept for this
                 // session's look turn: taken
@@ -10426,6 +10780,16 @@ impl Engine {
                 // asker's scope, read before the asker's turn is let go
                 // (`LAMP_LOOK_TOLD`, `LAMP_LOOK_KEPT_WITH_ASK`).
                 let look_turn = self.look_turn(request, session, look, look_of);
+                // What it took, kept while it is answered: a newer line that
+                // cuts it first parks them again (`LAMP_LOOK_ANSWER_OUTLASTS`).
+                let answering = look.then(|| LookAnswering {
+                    request,
+                    ask: look_turn.as_ref().map(|turn| turn.ask.clone()),
+                    note: picture_note_kept.clone().map(|note| (session, note)),
+                    first_cut,
+                    marks: self.shared.look_note_set.load(Ordering::SeqCst),
+                    look_of,
+                });
                 if !self.begin(request, session) {
                     // Refused (retired): its look never runs, and the asking
                     // exchange is kept as it stands (Twelve's P3 on #8019).
@@ -10453,8 +10817,20 @@ impl Engine {
                         "lamp-voice second: the lamp looked: no picture with request {request}: the model takes none"
                     );
                 }
+                // A look's turn sent on for its cut answer goes with the
+                // still that look took, read within `FULL_FRESH` plus the
+                // time since the look's turn first read it
+                // (`LAMP_LOOK_ANSWER_OUTLASTS`, [`Engine::looking_again`]):
+                // by then it is older than a fresh look's still may be (the
+                // re-review's P2 on #9896: after cc-11's 13.6 s line it
+                // would have gone as "I couldn't see it"), whether or not
+                // the route parked anything for it.
+                let read = || match (&self.look_again, first_read) {
+                    (Some(again), Some(at)) => Some(again(crate::sight::FULL_FRESH + at.elapsed())),
+                    _ => self.look.as_ref().map(|look| look()),
+                };
                 let picture = (look && sees)
-                    .then(|| match self.look.as_ref().map(|look| look()) {
+                    .then(|| match read() {
                         Some(Ok(jpeg)) => Some(jpeg),
                         Some(Err(why)) => {
                             eprintln!(
@@ -10608,6 +10984,11 @@ impl Engine {
                     name_rule: self.shared.name_rule.clone(),
                     verdict: None,
                 });
+                if let Some(answering) = answering
+                    && let Ok(mut kept) = self.shared.look_answering.lock()
+                {
+                    *kept = Some(answering);
+                }
             }
             ProviderInput::Reminder {
                 request,
@@ -10708,6 +11089,7 @@ impl Engine {
             *proof = None;
         }
         self.cut_short(request - 1);
+        self.look_answer_cut(&format!("request {request} began"));
         self.turn = None;
         // The relay's routes this turn's chat and speech keep to its end are
         // settled now, for every turn begun, spoken, written or a reminder,
@@ -10754,12 +11136,19 @@ impl Engine {
         // A skill's note for its picture is for the look turn alone, which
         // takes it before it begins: any other turn lets it go, but one
         // whose look is parked (LAMP_LOOK_OUTLASTS_WORDLESS) keeps it with
-        // the look, let go with it.
+        // the look, let go with it, and so does one a cut look turn parked
+        // with no ask (LAMP_LOOK_ANSWER_OUTLASTS, a skill's look: the
+        // Reviewer-lead's P2 on #9896).
         let parked = self
             .shared
             .look_parked
             .lock()
-            .is_ok_and(|parked| parked.is_some());
+            .is_ok_and(|parked| parked.is_some())
+            || self
+                .shared
+                .look_answer_parked
+                .lock()
+                .is_ok_and(|parked| parked.is_some());
         if !parked
             && let Ok(mut note) = self.shared.look_note.lock()
             && let Some((of, _)) = note.take()
@@ -10838,6 +11227,7 @@ impl Engine {
             .is_some_and(|turn| turn.request <= self.retired_through)
             && !self.keep_a_coming_name()
         {
+            self.look_answer_cut("a newer turn took over");
             // `LAMP_GOING_ON_MAY_DECLINE`: a verdict still waiting is
             // settled as the turn is dropped (`impl Drop for Turn`).
             self.turn = None;
@@ -10873,6 +11263,11 @@ impl Engine {
         // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
         if let Some(rule) = &self.shared.name_rule {
             rule.retire(through);
+        }
+        // A look turn stopped is no answer to park
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`).
+        if let Ok(mut answering) = self.shared.look_answering.lock() {
+            answering.take_if(|answering| answering.request <= through);
         }
         let stopped = self
             .shared
@@ -18381,6 +18776,58 @@ struct LookTurn {
     held: bool,
 }
 
+/// A look turn being answered, as begun ([`Shared::look_answering`]): its
+/// request, the route's own ask it took, if any, and its picture's note,
+/// with that note's session, if one went with it; when its look's answer
+/// was first cut, if this turn goes on from that cut
+/// (`LAMP_LOOK_ANSWER_OUTLASTS`); and [`Shared::look_note_set`] as it
+/// began, so a newer look asked since is known by the mark of its note.
+struct LookAnswering {
+    request: u64,
+    ask: Option<crate::look_told::LookAsk>,
+    note: Option<(u64, String)>,
+    first_cut: Option<Instant>,
+    marks: u64,
+    /// The turn that asked its look, as the coordinator named it
+    /// (`Written`'s `look_of`): what it parks goes on only with that look.
+    look_of: Option<u64>,
+}
+
+/// What a cut look turn parked ([`Shared::look_answer_parked`],
+/// `LAMP_LOOK_ANSWER_OUTLASTS`): that turn's request, its look's (the turn
+/// that asked it), its ask's request if it parked one, when its look's
+/// answer was first cut and when it was parked.
+#[derive(Clone, Copy, Debug)]
+struct AnswerParked {
+    request: u64,
+    /// The turn that asked its look: only that look's turn takes it.
+    look: u64,
+    ask: Option<u64>,
+    first_cut: Instant,
+    since: Instant,
+}
+
+impl AnswerParked {
+    /// No look turn sent on for it can come now: parked longer ago than a
+    /// parked look's ask is kept ([`PARKED_ASK_KEPT`]), or its answer first
+    /// cut longer ago than [`ANSWER_PARK_KEPT`].
+    fn stale(&self) -> bool {
+        self.since.elapsed() > PARKED_ASK_KEPT || self.first_cut.elapsed() > ANSWER_PARK_KEPT
+    }
+}
+
+/// How long after a look's answer was first cut what its turn parked is
+/// kept on this route (`LAMP_LOOK_ANSWER_OUTLASTS`): the coordinator sends
+/// the look on no later than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`]
+/// after that cut, its look turn begins within
+/// [`crate::sight::LOOK_BEGINS_WITHIN`], and [`PARKED_ASK_SLACK`] for that
+/// turn to reach this route.
+pub(crate) const ANSWER_PARK_KEPT: std::time::Duration = std::time::Duration::from_secs(
+    crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_secs()
+        + crate::sight::LOOK_BEGINS_WITHIN.as_secs()
+        + PARKED_ASK_SLACK.as_secs(),
+);
+
 /// Where memory's hits for a look are read (`LAMP_LOOK_TOLD`).
 enum LookHits {
     /// In this scope, the asker's; `None` for a voice with no memory scope,
@@ -18633,6 +19080,11 @@ async fn ask_look(
     // What goes after the look turn's question: a skill's note for its
     // picture, or, for the route's own look, that the head did not move.
     let note = look_turn_note(search, note);
+    // A look parked before it never goes on now: let go first, so its note
+    // is never taken for this one's (`LAMP_LOOK_OUTLASTS_WORDLESS`).
+    if dropped.is_none() && session.is_some() {
+        shared.let_go_parked_for_newer_look(request);
+    }
     // Kept before the coordinator hears of the look, so its turn finds it.
     if dropped.is_none()
         && let Some(session) = session

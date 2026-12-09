@@ -187,6 +187,147 @@ fn a_parked_look_goes_on_after_lines_that_play_nothing() {
     assert_eq!(parked.step(None, 2 * second), Parked::GoesOn);
 }
 
+/// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3 on #9896): a look's
+/// answer turn cut before any of it played parks the look, cut again it
+/// parks it again, and once it was first cut more than
+/// `sight::LOOK_ANSWER_OUTLASTS_FOR` before, a cut drops it instead. A turn
+/// that played, or another turn, is no cut of it; a look's answer turn sent
+/// again keeps when it was first cut, a newer look's starts afresh.
+#[test]
+fn a_look_answer_cut_for_too_long_is_dropped() {
+    let second = 1_000_000_u64;
+    let limit = crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_micros() as u64;
+    let mut answer = LookAnswer::committed(None, 4, 5);
+    // Some of it played, another turn, or none: no cut.
+    assert_eq!(answer.cut(Some((5, true)), second), AnswerCut::Not);
+    assert_eq!(answer.cut(Some((6, false)), second), AnswerCut::Not);
+    assert_eq!(answer.cut(None, second), AnswerCut::Not);
+    assert_eq!(
+        answer.cut(Some((5, false)), second),
+        AnswerCut::Parks { look: 4, answer: 5 }
+    );
+    // Sent again as turn 7, cut again just within the limit: parked.
+    let mut again = LookAnswer::committed(Some(answer), 4, 7);
+    assert_eq!(
+        again.cut(Some((7, false)), second + limit),
+        AnswerCut::Parks { look: 4, answer: 7 }
+    );
+    // Sent again as turn 9, cut past it: dropped.
+    let mut late = LookAnswer::committed(Some(again), 4, 9);
+    assert_eq!(
+        late.cut(Some((9, false)), second + limit + 1),
+        AnswerCut::TooLong { look: 4, answer: 9 }
+    );
+    // Cut once more within the limit, its lines then run past it: the look
+    // is dropped as it would go on, not only at a cut.
+    let mut again = LookAnswer::committed(Some(late), 4, 12);
+    assert_eq!(
+        again.cut(Some((12, false)), second),
+        AnswerCut::Parks {
+            look: 4,
+            answer: 12
+        }
+    );
+    assert_eq!(parked_goes_on(4, false, Some(again), second + limit), None);
+    assert_eq!(
+        parked_goes_on(4, false, Some(again), second + limit + 1),
+        Some(ANSWER_CUT_TOO_LONG)
+    );
+    // A newer look's answer starts its own count.
+    let mut newer = LookAnswer::committed(Some(late), 10, 11);
+    assert_eq!(
+        newer.cut(Some((11, false)), 10 * limit),
+        AnswerCut::Parks {
+            look: 10,
+            answer: 11
+        }
+    );
+}
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS` is in effect only with
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` and a full look, whose still goes again
+/// with the look's turn (the re-review's P3 on #9896).
+#[test]
+fn a_cut_answer_s_look_is_parked_only_with_a_full_look() {
+    assert!(answer_outlasts(true, true, true));
+    assert!(!answer_outlasts(true, true, false), "no full look");
+    assert!(!answer_outlasts(true, false, true));
+    assert!(!answer_outlasts(false, true, true));
+}
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3s on #9896): a cut
+/// answer's look is parked by the line that cut it, unless a newer look is
+/// wanted or parked (overtaken) or it was first cut too long ago, each
+/// dropped and said; and a parked look about to go on is dropped too when
+/// its answer was first cut too long ago, checked as it goes on and not
+/// only at a cut (first cut at 0 s, cut again at 29.9 s, lines on to 45 s),
+/// or when a newer look is wanted.
+#[test]
+fn a_cut_answer_s_look_is_parked_unless_overtaken_or_cut_too_long_ago() {
+    let second = 1_000_000_u64;
+    let limit = crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_micros() as u64;
+    let parks = AnswerCut::Parks { look: 4, answer: 5 };
+    // Parked by the line, turn 6.
+    let mut trace = SessionState::default();
+    let mut parked = None;
+    park_cut_answer(parks, 6, &mut parked, None, &mut trace, second).unwrap();
+    assert_eq!(parked, Some(ParkedLook::new(4, 6, second)));
+    assert_eq!(trace.len(), 1);
+    assert_eq!(trace[0]["kind"], "look_answer_parked");
+    assert_eq!(trace[0]["answer"], 5);
+    // A newer look wanted, or one parked: overtaken, dropped and said.
+    for (wanted, older) in [
+        (Some((8, second)), None),
+        (None, Some(ParkedLook::new(7, 6, second))),
+    ] {
+        let mut trace = SessionState::default();
+        let mut parked = older;
+        park_cut_answer(parks, 9, &mut parked, wanted, &mut trace, second).unwrap();
+        assert_eq!(parked, older, "the newer one stays");
+        assert_eq!(trace.len(), 1);
+        assert_eq!(trace[0]["kind"], "look_dropped");
+        assert_eq!(trace[0]["turn"], 4);
+        assert_eq!(trace[0]["by"], "answer");
+        assert_eq!(trace[0]["why"], ANSWER_CUT_OVERTAKEN);
+    }
+    // First cut too long ago: dropped and said, nothing parked.
+    let mut trace = SessionState::default();
+    let mut parked = None;
+    park_cut_answer(
+        AnswerCut::TooLong { look: 4, answer: 5 },
+        6,
+        &mut parked,
+        None,
+        &mut trace,
+        second,
+    )
+    .unwrap();
+    assert_eq!(parked, None);
+    assert_eq!(trace[0]["kind"], "look_dropped");
+    assert_eq!(trace[0]["why"], ANSWER_CUT_TOO_LONG);
+    // Going on: its answer first cut at 1 s, cut again just within the
+    // limit; its lines over past it, the look is dropped, not sent.
+    let mut answer = LookAnswer::committed(None, 4, 5);
+    answer.cut(Some((5, false)), second);
+    let mut answer = LookAnswer::committed(Some(answer), 4, 7);
+    assert!(matches!(
+        answer.cut(Some((7, false)), second + limit - 100_000),
+        AnswerCut::Parks { .. }
+    ));
+    assert_eq!(parked_goes_on(4, false, Some(answer), second + limit), None);
+    assert_eq!(
+        parked_goes_on(4, false, Some(answer), second + limit + 1),
+        Some(ANSWER_CUT_TOO_LONG)
+    );
+    // Another look's answer, or none: only a newer look wanted drops it.
+    assert_eq!(parked_goes_on(8, false, Some(answer), 10 * limit), None);
+    assert_eq!(parked_goes_on(8, false, None, 10 * limit), None);
+    assert_eq!(
+        parked_goes_on(8, true, None, second),
+        Some(PARKED_LOOK_OVERTAKEN)
+    );
+}
+
 /// The Reviewer-lead's P2 on #9684: a push on the body (#2904) drops the
 /// search's held look whether it is wanted now or parked by a newer line,
 /// since a parked one would be wanted again once that line ends; a look
