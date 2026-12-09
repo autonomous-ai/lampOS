@@ -42,7 +42,7 @@ not listened to, only checked as listed. "Listed" is not "served": a subscriber
 alone puts a name in the list, with the type `json`, so those not heard are named
 apart. The lamp run of goal 1 is written up in
 [goal1-lamp.md](goal1-lamp.md); the same measure through ROS 2, by `ros2_coverage.py
---groups` (and `--call-all`, for a virtual lamp only), in [goal1-ros2.md](goal1-ros2.md).
+--groups` (and `--call-all --virtual-lamp`, for a virtual lamp only), in [goal1-ros2.md](goal1-ros2.md).
 
 ## What the verdict means
 
