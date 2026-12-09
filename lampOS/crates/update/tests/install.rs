@@ -1549,10 +1549,16 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             assert!(path.contains(&format!("PathExists={SETUP_DONE}").as_str()));
             assert!(path.contains(&"Unit=lampos.target"));
         } else {
-            assert!(
-                !text.contains("lampos-setup"),
-                "{name} is outside the target and names setup"
-            );
+            // Neither setup's marker and the folder it is in, nor the path
+            // unit that waits for it. A helper's own run folder
+            // (`/run/lampos-setup-keys`, where the keys helper keeps the
+            // restarts a change still owes) is not setup's state.
+            for setups in ["/var/lib/lampos-setup", "lampos-setup-done"] {
+                assert!(
+                    !text.contains(setups),
+                    "{name} is outside the target and names setup ({setups})"
+                );
+            }
         }
     }
     assert_eq!(gated.len(), 34, "{gated:?}");

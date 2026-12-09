@@ -1529,6 +1529,10 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// the link down at the change, the reply held in lamp-cloud's memory is lost
 /// at its restart; the key is kept and `keys.get` says so. The journal's
 /// lines.
+///
+/// One attempt: when the lamp is not quiet in time or the lock cannot be
+/// taken, nothing restarts. The helper itself goes through [`settle_restarts`],
+/// which keeps what is still owed and tries again.
 pub fn restart_after(
     done: &Done,
     ears: &mut impl crate::change::Ears,
@@ -1556,25 +1560,559 @@ pub fn restart_after(
         }
     };
     let mut said = Vec::new();
-    if done.restart_phonon {
-        said.push(match systemd.systemctl(&["restart", PHONON_UNIT]) {
-            Ok(()) => "Phonon restarted to take the person's choice".to_owned(),
-            Err(why) => format!("Phonon could not be restarted: {why}"),
-        });
-    }
-    said.push(match systemd.systemctl(&["try-restart", VOICE_UNIT]) {
-        Ok(()) => "the voice restarted to take them, at a quiet moment".to_owned(),
-        Err(why) => format!("the voice could not be restarted: {why}"),
-    });
-    if done.restart_cloud {
-        // `listen` takes the whole wait; what it hears doesn't matter here.
-        let _ = ears.listen(CLOUD_AFTER_REPLY);
-        said.push(match systemd.systemctl(&["try-restart", ASKER_UNIT]) {
-            Ok(()) => "lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
-            Err(why) => format!("lamp-cloud could not be restarted to load the person's model key: {why}"),
-        });
+    for unit in Owed::of(done).units() {
+        if unit == Unit::Cloud {
+            // `listen` takes the whole wait; what it hears doesn't matter here.
+            let _ = ears.listen(CLOUD_AFTER_REPLY);
+        }
+        said.push(unit.said(&restart(unit, systemd)));
     }
     said
+}
+
+/// One unit a key or voice change may owe a restart, in the order they
+/// restart: Phonon first, so the voice after it says what Phonon can't until
+/// it is ready; `lamp-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Phonon,
+    Voice,
+    Cloud,
+}
+
+impl Unit {
+    /// Every unit, in restart order.
+    pub const ALL: [Self; 3] = [Self::Phonon, Self::Voice, Self::Cloud];
+
+    /// Its word in [`OWED_FILE`].
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Phonon => "phonon",
+            Self::Voice => "voice",
+            Self::Cloud => "cloud",
+        }
+    }
+
+    fn of_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|unit| unit.word() == word)
+    }
+
+    /// Its systemd unit.
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Phonon => PHONON_UNIT,
+            Self::Voice => VOICE_UNIT,
+            Self::Cloud => ASKER_UNIT,
+        }
+    }
+
+    /// Phonon's `restart` starts it on a choice and leaves it stopped
+    /// without one (its `ConditionPathExists=`); the voice's and
+    /// lamp-cloud's `try-restart` leaves a stopped one stopped, to take the
+    /// change when it starts.
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Phonon => "restart",
+            Self::Voice | Self::Cloud => "try-restart",
+        }
+    }
+
+    /// The journal's line for how its restart went.
+    pub fn said(self, how: &Restart) -> String {
+        match (self, how) {
+            (Self::Phonon, Restart::Done) => "Phonon restarted to take the person's choice".to_owned(),
+            (Self::Voice, Restart::Done) => {
+                "the voice restarted to take them, at a quiet moment".to_owned()
+            }
+            (Self::Cloud, Restart::Done) => "lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
+            (Self::Phonon, Restart::Failed(why)) => format!("Phonon could not be restarted: {why}"),
+            (Self::Voice, Restart::Failed(why)) => {
+                format!("the voice could not be restarted: {why}")
+            }
+            (Self::Cloud, Restart::Failed(why)) => format!(
+                "lamp-cloud could not be restarted to load the person's model key: {why}"
+            ),
+            (unit, Restart::NotHere) => format!(
+                "{} is not on this lamp: nothing to restart, nothing owed",
+                unit.unit()
+            ),
+        }
+    }
+}
+
+/// How one unit's restart went.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Restart {
+    /// systemd made it: the unit runs on what is kept now, or, stopped,
+    /// takes it when it starts.
+    Done,
+    /// systemd has no such unit on this lamp, or it is masked: there is
+    /// nothing to restart, so nothing stays owed. Only ever said after
+    /// systemd answered so; never of a unit that is there and failed.
+    NotHere,
+    /// The unit is there and its restart failed, or whether it is there
+    /// could not be told: it stays owed and is tried again.
+    Failed(String),
+}
+
+impl Restart {
+    /// Whether this settles what the unit was owed.
+    pub fn pays(&self) -> bool {
+        !matches!(self, Self::Failed(_))
+    }
+}
+
+/// Restart `unit`. A failed restart asks systemd whether the unit is on
+/// this lamp at all ([`crate::change::Systemd::here`]): a lamp without the
+/// Phonon unit has nothing to restart, which is not a failure; any other
+/// failure, or an answer that can't be read, is.
+pub fn restart(unit: Unit, systemd: &mut impl crate::change::Systemd) -> Restart {
+    match systemd.systemctl(&[unit.verb(), unit.unit()]) {
+        Ok(()) => Restart::Done,
+        Err(why) => match systemd.here(unit.unit()) {
+            Ok(false) => Restart::NotHere,
+            Ok(true) => Restart::Failed(why),
+            Err(state) => Restart::Failed(format!(
+                "{why}; whether it is on this lamp could not be told ({state})"
+            )),
+        },
+    }
+}
+
+/// Where the restarts a change still owes are kept: in `/run`, so a reboot
+/// (which starts every part on what is kept now) clears it. Root's, 0600, in
+/// the folder of the socket the helper is started on, which its unit may
+/// write. Never in the keys' folder: the voice loads that whole.
+pub const OWED_FILE: &str = "/run/lampos-setup-keys/restart-owed";
+
+/// How long after a blocked or failed restart the next try comes, doubled
+/// each time.
+pub const RETRY_FIRST: Duration = Duration::from_secs(5);
+/// The longest wait between two tries.
+pub const RETRY_LONGEST: Duration = Duration::from_secs(5 * 60);
+
+/// Which units a change owes a restart: the voice, the Phonon unit,
+/// `lamp-cloud`. The voice and Phonon read a person's choice only as they
+/// start, so a change counts as made only once they have restarted; until
+/// then it is owed, and kept in [`OWED_FILE`] so a later request, or the
+/// same helper's next try, pays it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Owed {
+    pub voice: bool,
+    pub cloud: bool,
+    pub phonon: bool,
+}
+
+impl Owed {
+    /// What `done` owes.
+    pub fn of(done: &Done) -> Self {
+        Self {
+            voice: done.restart_voice,
+            cloud: done.restart_cloud,
+            phonon: done.restart_phonon,
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self == Self::default()
+    }
+
+    /// Whether `unit` is owed.
+    pub fn has(self, unit: Unit) -> bool {
+        match unit {
+            Unit::Phonon => self.phonon,
+            Unit::Voice => self.voice,
+            Unit::Cloud => self.cloud,
+        }
+    }
+
+    fn clear(&mut self, unit: Unit) {
+        match unit {
+            Unit::Phonon => self.phonon = false,
+            Unit::Voice => self.voice = false,
+            Unit::Cloud => self.cloud = false,
+        }
+    }
+
+    /// The units owed, in restart order.
+    pub fn units(self) -> impl Iterator<Item = Unit> {
+        Unit::ALL.into_iter().filter(move |unit| self.has(*unit))
+    }
+
+    /// The units `path` keeps owed: none when it is missing or unreadable.
+    pub fn read(path: &Path) -> Self {
+        Debt::read(path).owed()
+    }
+}
+
+/// What [`OWED_FILE`] keeps: the newest generation any request published,
+/// and for each unit still owed a restart the generation of the newest
+/// change that owes it. One line each, `generation <n>` and `<unit> <n>`;
+/// the file stays when nothing is owed, so a generation is never given twice
+/// until a reboot clears `/run`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Debt {
+    pub generation: u64,
+    pub phonon: Option<u64>,
+    pub voice: Option<u64>,
+    pub cloud: Option<u64>,
+}
+
+impl Debt {
+    /// The generation `unit` is owed for, if it is owed.
+    pub fn of(self, unit: Unit) -> Option<u64> {
+        match unit {
+            Unit::Phonon => self.phonon,
+            Unit::Voice => self.voice,
+            Unit::Cloud => self.cloud,
+        }
+    }
+
+    fn slot(&mut self, unit: Unit) -> &mut Option<u64> {
+        match unit {
+            Unit::Phonon => &mut self.phonon,
+            Unit::Voice => &mut self.voice,
+            Unit::Cloud => &mut self.cloud,
+        }
+    }
+
+    /// The units owed.
+    pub fn owed(self) -> Owed {
+        Owed {
+            voice: self.voice.is_some(),
+            cloud: self.cloud.is_some(),
+            phonon: self.phonon.is_some(),
+        }
+    }
+
+    /// The file's text read: a line it does not know is passed over, and a
+    /// unit's word with no generation is owed at generation 0.
+    pub fn parse(text: &str) -> Self {
+        let mut debt = Self::default();
+        for line in text.lines() {
+            let mut words = line.split_whitespace();
+            let Some(word) = words.next() else { continue };
+            let number = words.next().and_then(|number| number.parse::<u64>().ok());
+            if word == "generation" {
+                debt.generation = number.unwrap_or(0);
+            } else if let Some(unit) = Unit::of_word(word) {
+                *debt.slot(unit) = Some(number.unwrap_or(0));
+            }
+        }
+        // Never behind a generation it holds, so the next is newer than all.
+        debt.generation = Unit::ALL
+            .into_iter()
+            .filter_map(|unit| debt.of(unit))
+            .fold(debt.generation, u64::max);
+        debt
+    }
+
+    /// The file's text.
+    pub fn text(self) -> String {
+        let mut text = format!("generation {}\n", self.generation);
+        for unit in Unit::ALL {
+            if let Some(generation) = self.of(unit) {
+                text.push_str(&format!("{} {generation}\n", unit.word()));
+            }
+        }
+        text
+    }
+
+    /// What `path` keeps: nothing when it is missing; why not when it can't
+    /// be read.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        match fs::read_to_string(path) {
+            Ok(text) => Ok(Self::parse(&text)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// What `path` keeps, nothing when it can't be read: for a look that
+    /// changes nothing.
+    pub fn read(path: &Path) -> Self {
+        Self::load(path).unwrap_or_default()
+    }
+}
+
+/// The lock every read-and-write of [`OWED_FILE`] is made under, a
+/// request's publication and a helper's settlement alike: the file's name
+/// with `.lock`, beside it. It is held only while the file is read and
+/// written, never while waiting for quiet or for lamp-update's lock, nor
+/// through a restart.
+pub fn owed_lock(owed_file: &Path) -> PathBuf {
+    owed_file.with_extension("lock")
+}
+
+/// [`owed_lock`] taken: the debt is this caller's to read and write until
+/// the file returned is dropped.
+fn lock_debt(owed_file: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = owed_lock(owed_file);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(&path)?;
+    rustix::fs::flock(&lock, rustix::fs::FlockOperation::LockExclusive)?;
+    Ok(lock)
+}
+
+/// The debt as it is now, read under its lock.
+fn read_debt(owed_file: &Path) -> io::Result<Debt> {
+    let _lock = lock_debt(owed_file)?;
+    Debt::load(owed_file)
+}
+
+/// The debt changed by `change` and written, all under its lock; what
+/// `change` returns.
+fn change_debt<T>(owed_file: &Path, change: impl FnOnce(&mut Debt) -> T) -> io::Result<T> {
+    let _lock = lock_debt(owed_file)?;
+    let mut debt = Debt::load(owed_file)?;
+    let made = change(&mut debt);
+    write_private(owed_file, debt.text().as_bytes())?;
+    Ok(made)
+}
+
+/// Publish `done`'s restarts as owed: under the debt's lock, a generation
+/// newer than any before, given to each unit it owes. Called only once the
+/// change itself is kept (`answer` wrote it before it replied), so a helper
+/// that reads this generation before a unit's restart restarts the unit onto
+/// this change or a newer one. The generation.
+pub fn owe(done: &Done, owed_file: &Path) -> io::Result<u64> {
+    let owed = Owed::of(done);
+    change_debt(owed_file, |debt| {
+        debt.generation += 1;
+        for unit in owed.units() {
+            *debt.slot(unit) = Some(debt.generation);
+        }
+        debt.generation
+    })
+}
+
+/// Whether `owed_file` is known to owe nothing: read, with no unit in it.
+/// A file that can't be read is not known to owe nothing, so a helper goes
+/// on to settle it rather than leave.
+pub fn owes_nothing(owed_file: &Path) -> bool {
+    Debt::load(owed_file).is_ok_and(|debt| debt.owed().is_empty())
+}
+
+/// The helper's steps after [`answer`], in order: the restarts the change
+/// owes published ([`publish`]), the change itself being kept already, and
+/// only then the reply written to `out` and flushed. The reply still goes
+/// out before any restart, but an asker gone before it is delivered can no
+/// longer leave the change kept with nothing owed for it. `done` again, the
+/// publication, and whether the reply was delivered.
+pub fn publish_then_reply(
+    reply: &Value,
+    done: Option<Done>,
+    owed_file: &Path,
+    out: &mut impl io::Write,
+) -> (Option<Done>, Published, io::Result<()>) {
+    let published = publish(done.as_ref().filter(|done| done.restart_voice), owed_file);
+    let delivered = writeln!(out, "{reply}").and_then(|()| out.flush());
+    (done, published, delivered)
+}
+
+/// A request's restarts as [`publish`] left them, for [`settle_restarts`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Published {
+    /// The generation they were kept under in [`OWED_FILE`].
+    pub generation: Option<u64>,
+    /// What could not be kept there, and only this helper holds.
+    pub unkept: Owed,
+    /// What was said.
+    pub said: Vec<String>,
+}
+
+/// The helper's first step after its reply: `done`'s restarts kept as owed
+/// ([`owe`]). When they can't be kept this helper still holds them, and
+/// pays them as it pays the file's. Nothing for a request that changed
+/// nothing.
+pub fn publish(done: Option<&Done>, owed_file: &Path) -> Published {
+    let Some(done) = done else {
+        return Published::default();
+    };
+    match owe(done, owed_file) {
+        Ok(generation) => Published {
+            generation: Some(generation),
+            ..Published::default()
+        },
+        Err(error) => Published {
+            generation: None,
+            unkept: Owed::of(done),
+            said: vec![format!(
+                "the restart owed could not be kept ({}); this helper keeps trying",
+                error.kind()
+            )],
+        },
+    }
+}
+
+/// What one pass under lamp-update's lock left.
+enum Pass {
+    /// Every unit owed was paid and struck out.
+    Paid,
+    /// Nothing was owed by the time the lock was had.
+    NothingOwed,
+    /// Something stays owed: why.
+    Left(String),
+}
+
+/// One pass, lamp-update's lock held: each unit owed, in order, restarted
+/// and struck out. A unit's generation is read just before its restart, and
+/// it is struck out only if that is still its generation after: a change
+/// published meanwhile was kept after the restart read what was kept, so it
+/// stays owed. A unit that failed stays owed; one not on this lamp is struck
+/// out as nothing to do. A file that can't be read is not a file that owes
+/// nothing: what it may owe stays unresolved and the pass is tried again,
+/// never taken for another helper's payment.
+fn pay(
+    unkept: &mut Owed,
+    owed_file: &Path,
+    ears: &mut impl crate::change::Ears,
+    systemd: &mut impl crate::change::Systemd,
+    said: &mut Vec<String>,
+) -> Pass {
+    let mut any = false;
+    let mut left = None;
+    let mut unread = false;
+    for unit in Unit::ALL {
+        let owed = match read_debt(owed_file) {
+            Ok(debt) => debt.of(unit),
+            Err(error) => {
+                let line = format!(
+                    "what is owed could not be read ({}); it stays owed",
+                    error.kind()
+                );
+                if !unread {
+                    said.push(line.clone());
+                }
+                unread = true;
+                left = Some(line);
+                None
+            }
+        };
+        if owed.is_none() && !unkept.has(unit) {
+            continue;
+        }
+        any = true;
+        if unit == Unit::Cloud {
+            // `listen` takes the whole wait; what it hears doesn't matter here.
+            let _ = ears.listen(CLOUD_AFTER_REPLY);
+        }
+        let how = restart(unit, systemd);
+        said.push(unit.said(&how));
+        if !how.pays() {
+            left = Some(unit.said(&how));
+            continue;
+        }
+        unkept.clear(unit);
+        let Some(generation) = owed else { continue };
+        let struck = change_debt(owed_file, |debt| {
+            let slot = debt.slot(unit);
+            let same = *slot == Some(generation);
+            if same {
+                *slot = None;
+            }
+            same
+        });
+        let line = match struck {
+            Ok(true) => continue,
+            Ok(_) => format!(
+                "{} took the change it was owed for, but a newer one came meanwhile: it stays owed for that one",
+                unit.unit()
+            ),
+            Err(error) => format!(
+                "the restart owed could not be struck out ({})",
+                error.kind()
+            ),
+        };
+        said.push(line.clone());
+        left = Some(line);
+    }
+    match left {
+        Some(why) => Pass::Left(why),
+        None if !any => Pass::NothingOwed,
+        None => Pass::Paid,
+    }
+}
+
+/// Make the restarts owed, and keep each owed until its own restart is
+/// made. `published` is this request's ([`publish`]); whatever an earlier
+/// request left owed in `owed_file` is paid with it, so a request that
+/// changes nothing (`keys.get`) pays a debt too.
+///
+/// Each pass waits for the lamp's quiet and lamp-update's lock (an update at
+/// work, the lock's state unreadable, a voice that never rests all block it)
+/// and, holding the lock, restarts each unit owed ([`pay`]): a unit is struck
+/// out only once its restart was made, or systemd says it is not on this
+/// lamp, and only for the generation read before its restart. A pass that is
+/// blocked, or leaves something owed (a failed restart, a newer change), is
+/// tried again after [`RETRY_FIRST`], doubling to [`RETRY_LONGEST`], until
+/// [`crate::change::QUIET_MOST`] has passed since this call began (the
+/// helper's unit ends it a little after). What still stands then stays in
+/// the file for the next request. The journal's lines.
+pub fn settle_restarts(
+    published: Published,
+    owed_file: &Path,
+    ears: &mut impl crate::change::Ears,
+    records: &lamp_update::records::Records,
+    systemd: &mut impl crate::change::Systemd,
+) -> Vec<String> {
+    use crate::change;
+    let Published {
+        mut unkept,
+        mut said,
+        ..
+    } = published;
+    if unkept.is_empty() && owes_nothing(owed_file) {
+        return said;
+    }
+    let started = ears.now_ms();
+    let mut wait = RETRY_FIRST;
+    loop {
+        let spent = Duration::from_millis(ears.now_ms().saturating_sub(started));
+        let why = match change::quiet_and_unlocked(
+            ears,
+            records,
+            change::KEY_CHANGE_QUIET,
+            change::QUIET_MOST.saturating_sub(spent),
+        ) {
+            Ok(held) => {
+                let pass = pay(&mut unkept, owed_file, ears, systemd, &mut said);
+                drop(held);
+                match pass {
+                    Pass::Paid => return said,
+                    Pass::NothingOwed => {
+                        said.push("another helper already made the restart owed".to_owned());
+                        return said;
+                    }
+                    Pass::Left(why) => why,
+                }
+            }
+            Err(why) => why,
+        };
+        let spent = Duration::from_millis(ears.now_ms().saturating_sub(started));
+        if spent + wait >= change::QUIET_MOST {
+            said.push(format!(
+                "the restart owed was not made within {} min ({why}); the restart stays owed and the next request takes it, or the unit's next start",
+                change::QUIET_MOST.as_secs() / 60,
+            ));
+            return said;
+        }
+        said.push(format!(
+            "the restart is not made yet ({why}); trying again in {} s",
+            wait.as_secs()
+        ));
+        // `listen` takes the whole wait; what it hears doesn't matter here.
+        let _ = ears.listen(wait);
+        wait = (wait * 2).min(RETRY_LONGEST);
+    }
 }
 
 /// The helper's reply line to one request: `{"done": data}` or
