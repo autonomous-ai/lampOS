@@ -89,6 +89,10 @@ pub const UNFINISHED_BELOW_SWITCH: &str = "LAMP_ENDPOINT_UNFINISHED_BELOW";
 /// [`UNSURE_RANGE_MS`] in 10 ms steps; unset or `off`, the silence window
 /// (600 ms on lamp-4ace) as before. The same night A/B.
 pub const UNSURE_MS_SWITCH: &str = "LAMP_ENDPOINT_UNSURE_MS";
+/// `on`: each pause the person goes on from is recorded as
+/// `endpoint_pause_shadow` with the end-of-turn verdict it had, for counting
+/// what a shorter commit would cut off (#9658). It changes no decision.
+pub const PAUSE_SHADOW_SWITCH: &str = "LAMP_ENDPOINT_PAUSE_SHADOW";
 
 /// A switch's value that asks for something: unset, empty and `off` are
 /// today's, with nothing said.
@@ -318,6 +322,14 @@ impl EndpointRig {
         detector = detector
             .with_confirmation(classifier, policy)
             .map_err(io::Error::other)?;
+        // Each pause the person went on from, recorded, never acted on
+        // (#9658).
+        if std::env::var(PAUSE_SHADOW_SWITCH).ok().as_deref() == Some("on") {
+            detector.keep_pause_shadows(true);
+            eprintln!(
+                "lamp-voice: each pause the person goes on from is recorded with its verdict ({PAUSE_SHADOW_SWITCH}); nothing acts on it"
+            );
+        }
         let event = policy_event(
             turn_taking,
             detector.endpoint_silence_ms(),
