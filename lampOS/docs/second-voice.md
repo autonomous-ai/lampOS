@@ -3864,6 +3864,11 @@ relay or on a lamp: the relay's part is not deployed. The latency it saves
 is an estimate until the A/B: a new connection per sentence and one trip
 for the sentence's words, against the same chat request on an open socket.
 
+With provider stage clocks enabled, a relay-carried round records zero local
+chat HTTP POSTs. The relay's numeric round and speech-piece counters give its
+route evidence. An ordinary HTTP round keeps its POST, header and first-text
+timings when available.
+
 Cancellation closes the one-hop writer independently of its 400-frame queue. An
 idle writable connection gets a best-effort cancel within 50 ms. A blocked
 write releases the transport immediately. The lamp releases queued and incoming

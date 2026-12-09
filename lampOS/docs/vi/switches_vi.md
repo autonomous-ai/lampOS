@@ -32,6 +32,10 @@ và phần âm thanh trả lời đầu tiên. Giữ cả lượt đi theo tuy�
 số liệu của chế độ đã chọn. Báo cáo thời gian nghe thấy tiếng trả lời, số lượt
 đo được và chất lượng câu trả lời cho từng chế độ.
 
+Khi bật đồng hồ từng bước, lượt đi qua one-hop ghi nhận 0 yêu cầu HTTP chat
+từ đèn. Dùng các số đếm vòng chat và đoạn giọng ở máy chủ để xác nhận tuyến.
+Lượt HTTP thông thường vẫn ghi thời điểm gửi, nhận đầu phản hồi và nhận chữ.
+
 Khi hủy lượt, đường one-hop ngừng ghi độc lập với hàng đợi 400 khung. Nếu có
 thể ghi ngay, đèn gửi lệnh hủy trong tối đa 50 ms. Nếu đang kẹt khi ghi, đèn
 đóng kết nối. Đèn bỏ PCM đang chờ và đến muộn của lượt bị hủy hoặc đoạn đã bỏ.
