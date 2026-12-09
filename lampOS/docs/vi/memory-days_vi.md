@@ -2443,20 +2443,29 @@ phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`
 token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
 username, code hay "mã"; một cụm card number, account number, sort, security,
 access, door, alarm hay safe code, pin number, pin code, "mật khẩu", "mã pin",
-"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng tiếng Anh thì luôn
-tính, trong dòng tiếng Việt chỉ khi có chữ số ("pin" là pin điện); bốn từ chỉ
-số liền nhau, tiếng Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín,
-hoặc bất kỳ bốn từ nào khi dòng có pin, thẻ, mã, tài khoản, ngân hàng hay mật
-khẩu ("ba năm không một lần" đứng riêng là lời thường); hoặc một con số
-(`remember::secret_number`): các nhóm chữ số nối bằng một dấu cách, gạch ngang,
-chấm, phẩy, hai chấm hay gạch chéo, có từ sáu chữ số ("12-34-56", "123456"), có
-từ bốn nhóm một hai chữ số ("4 4 1 9"), hay các số như thế cộng lại tám chữ số
-("1200 tháng Năm và 2400 tháng Sáu" vẫn tính, phía an toàn); không bao giờ là
-số tiền ("1.500.000", "1,200", "12.50"), giờ ("08:30"), chỉ số ("130/80") hay
-ngày (ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, nối bằng gạch
-ngang, chấm hay gạch chéo, không bao giờ bằng dấu cách: "12-10-2026"); nên bốn
-hay năm chữ số đứng một mình ("1200", "4419", "12345") hay "44 19" không phải
-bí mật, một giới hạn đã biết). Với
+"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng không phải tiếng Việt
+(không có chữ chỉ tiếng Việt viết, nên "mum’s", "—", "café" vẫn là tiếng Anh),
+và trong dòng tiếng Việt khi có chữ số, có nhãn, hoặc không có từ chỉ pin điện
+bên cạnh ("pin điện thoại hết" là pin điện); bốn từ chỉ số liền nhau, tiếng
+Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín, hoặc bất kỳ bốn từ
+nào bên cạnh nhãn hay "số" ("ba năm không một lần" đứng riêng là lời thường);
+hoặc một con số (`remember::secret_number`): các nhóm chữ số nối bằng một dấu
+cách, gạch ngang, chấm, phẩy, hai chấm hay gạch chéo; trong dòng có nhãn
+account, card, atm, door, gate, safe, lock, locker, alarm, wifi, thẻ, tài khoản,
+ngân hàng, két, khóa hay cửa thì mọi số từ bốn chữ số trở lên, dạng nào cũng
+vậy ("tài khoản 0912", "my bank card is 4419"); nếu không thì số có từ sáu chữ
+số ("11-05-90", "1234/5678", "123456"), có từ bốn nhóm một hai chữ số ("4 4 1
+9"), hay các số như thế cộng lại tám chữ số ("1200 tháng Năm và 2400 tháng Sáu"
+vẫn tính, phía an toàn); không bao giờ là số tiền (các nhóm ba chữ số sau nhóm
+đầu, hoặc một nhóm một hai chữ số sau nó, nối bằng chấm hay phẩy, không mở đầu
+bằng số 0: "1.500.000", "1,200", "12.50"; "091.234.567" không phải), giờ
+("08:30"), chỉ số (hai nhóm hai ba chữ số nối bằng gạch chéo: "130/80") hay
+ngày (ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, rồi năm bốn chữ
+số, nối bằng gạch ngang, chấm hay gạch chéo, không bao giờ bằng dấu cách:
+"12-10-2026"); giới hạn đã biết: bốn hay năm chữ số đứng một mình không có nhãn
+("1200", "4419", "12345", "44 19", "pin4419"), hai số cộng lại dưới tám chữ số
+("1234 and 567"), một số dài chia nhóm ba đọc như số tiền ("123.456.789"), và
+bốn từ chỉ số thông dụng không có nhãn ("không một hai ba")). Với
 `LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
 chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
 nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
@@ -2491,7 +2500,8 @@ phải "shower", "bass" không phải "base", "Carrie" không phải "carry", "B
 không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), cũng như
 một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
 "even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
-"long"/"longing", "kid"/"kidding", "bar"/"barring" vẫn khớp, và dạng bất quy
+"long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
+"found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
 tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
 ("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
 cho câu của đèn). Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
