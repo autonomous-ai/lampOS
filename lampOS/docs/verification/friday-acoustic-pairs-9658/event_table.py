@@ -15,6 +15,7 @@ def read_inputs(artifact, joined):
     if result["joined_sha256"] != hashlib.sha256(raw).hexdigest():
         raise ValueError("wrong joined ledger bytes")
     ledger = json.loads(raw)
+
     def key(row):
         return row["play"], row["request"], row["verdict_seq"]
 
@@ -50,17 +51,25 @@ def table(pairs):
     with Path(__file__).with_name("question-plays.tsv").open() as src:
         eligible = {int(row["play"]) for row in csv.DictReader(src, delimiter="\t")}
     questions = [(r, h) for r, h in pairs if r["play"] in eligible]
-    yield f"The lamp published positive output for {sum('any_output_start_ms' in r for r, _ in pairs)}/31 answered verdicts. The full ledger includes two non-calls, one greeting-only play and one cancellation. Of {len(questions)} answered eligible questions, {sum('answer_start_ms' in r for r,_ in questions)} have an attributable answer interval."
+    yield f"The lamp published positive output for {sum('any_output_start_ms' in r for r, _ in pairs)}/31 answered verdicts. The full ledger includes two non-calls, one greeting-only play and one cancellation. Of {len(questions)} answered eligible questions, {sum('answer_start_ms' in r for r, _ in questions)} have an attributable answer interval."
     yield ""
-    yield "All times are milliseconds. The first positive-level answer interval gives the speaker’s estimated output window. The player-end origin uses the recorded Mac completion timestamp and that play’s signed lamp−Mac offset."
+    yield "All times are milliseconds. The first positive-level answer interval gives the speaker’s estimated output window. The player-end origin uses the recorded Mac completion timestamp and that play’s signed lamp−Mac offset. The last-word reference is the end of the last 10 ms clip frame above −60 dBFS and within 35 dB of peak. This estimates the last voiced sound."
     yield ""
     yield "| Origin and event | Timed / eligible | Median | Nearest-rank p50 | p90 | Within 2,200 ms |"
     yield "|---|---:|---:|---:|---:|---:|"
     for name, key, subset in [
         ("Player end to answer interval start", "answer_start_ms", pairs),
         ("Player end to answer interval end", "answer_end_ms", pairs),
-        ("Eligible questions, player end to answer interval start", "answer_start_ms", questions),
-        ("Eligible questions, annotated last word to answer interval start", "reference_to_answer_start_ms", questions),
+        (
+            "Eligible questions, player end to answer interval start",
+            "answer_start_ms",
+            questions,
+        ),
+        (
+            "Eligible questions, annotated last word to answer interval start",
+            "reference_to_answer_start_ms",
+            questions,
+        ),
         (
             "Player end to answer interval start, complete questions",
             "answer_start_ms",
@@ -90,7 +99,7 @@ def table(pairs):
             rank = math.ceil(len(pairs) * p)
             low = fmt(starts[rank - absent - 1]) if rank > absent else "unbounded below"
             high = fmt(starts[rank - 1]) if rank <= len(starts) else "unbounded above"
-            yield f"With {absent} missing answer starts anywhere in the order, the all-reply {label} for this event can range from {low} to {high} ms."
+            yield f"With {absent} missing answer {'start' if absent == 1 else 'starts'} anywhere in the order, the all-reply {label} for this event can range from {low} to {high} ms."
             yield ""
     yield "| Play | Request | Input receipt | Player end minus annotated last word | Answer interval start / end | First output incl. cue | Speaker write | Provider packet | Attribution |"
     yield "|---:|---:|---|---:|---:|---:|---:|---:|---|"
@@ -140,7 +149,7 @@ def table(pairs):
     for r in anchors:
         ref = r.get("reference_to_answer_start_ms")
         if ref is not None:
-            yield f"On play {r['play']}, the annotated last word to playout took {fmt(ref)} ms. Its signed difference from the room interval was {fmt(ref-r['room_total_ms'])} ms."
+            yield f"On play {r['play']}, the annotated last word to playout took {fmt(ref)} ms. Its signed difference from the room interval was {fmt(ref - r['room_total_ms'])} ms."
             yield ""
     yield ""
     yield "The room measurements cover 2/31 replies. Play 15 uses a continuous microphone prefix. Play 43 has the complete, direct room observation. The event estimates carry no extrapolated acoustic correction."

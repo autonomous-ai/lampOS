@@ -2,7 +2,7 @@
 
 The lamp published positive output for 31/31 answered verdicts. The full ledger includes two non-calls, one greeting-only play and one cancellation. Of 27 answered eligible questions, 26 have an attributable answer interval.
 
-All times are milliseconds. The first positive-level answer interval gives the speaker’s estimated output window. The player-end origin uses the recorded Mac completion timestamp and that play’s signed lamp−Mac offset.
+All times are milliseconds. The first positive-level answer interval gives the speaker’s estimated output window. The player-end origin uses the recorded Mac completion timestamp and that play’s signed lamp−Mac offset. The last-word reference is the end of the last 10 ms clip frame above −60 dBFS and within 35 dB of peak. This estimates the last voiced sound.
 
 | Origin and event | Timed / eligible | Median | Nearest-rank p50 | p90 | Within 2,200 ms |
 |---|---:|---:|---:|---:|---:|
@@ -16,9 +16,9 @@ All times are milliseconds. The first positive-level answer interval gives the s
 | Player end to attributed speaker write | 30/31 | 1,812.3 | 1,807.8 | 3,032.3 | 19 |
 | Player end to first answer packet | 31/31 | 1,801.4 | 1,801.4 | 3,014.1 | 19 |
 
-With 1 missing answer starts anywhere in the order, the all-reply p50 for this event can range from 1,839.4 to 1,908.9 ms.
+With 1 missing answer start anywhere in the order, the all-reply p50 for this event can range from 1,839.4 to 1,908.9 ms.
 
-With 1 missing answer starts anywhere in the order, the all-reply p90 for this event can range from 3,074.4 to 3,456.4 ms.
+With 1 missing answer start anywhere in the order, the all-reply p90 for this event can range from 3,074.4 to 3,456.4 ms.
 
 | Play | Request | Input receipt | Player end minus annotated last word | Answer interval start / end | First output incl. cue | Speaker write | Provider packet | Attribution |
 |---:|---:|---|---:|---:|---:|---:|---:|---|

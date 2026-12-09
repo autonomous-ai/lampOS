@@ -14,3 +14,16 @@ python3.12 -I test_event_playout.py
 The reader opens the play ledger and only the native turn, timing and playout bus files. The input join is pinned by canonical JSON hash. Every answered native verdict must appear exactly once under the same play, request and turn publisher sequence. Different publisher boots across topics are expected. The cue-free answer uses the first positive output for that request, turn and session. A wait cue requires the unique later burst under the scorer's 250 ms separation and 200 ms agreement rule. Unresolved cases retain the first output when attributable and the existing provider-packet and speaker-write milestones in separate columns. A fallback milestone never enters the answer-playout percentile.
 
 Both acoustic anchors are reported with the event-total error, playout-start minus first word heard, and room last-input minus Mac playback end. Those two components explain the total error. The reader applies no fitted correction to another play. Non-calls and incomplete questions stay in the all-reply denominator. The complete-question summary uses the original receipt. No microphone audio, clips, scripts, speech text, or exchange payloads are opened. The output contains numeric measurements, flags and fixed reason codes.
+
+## Retained c question timing
+
+The c command reads the play ledger and the native turn, exchange, timing and playout topics. It uses the numeric cue and first-answer offsets from the exchange. Input microphone and provider audio files stay closed. The output contains numbers, flags and fixed attribution codes. All 163 eligible question plays remain in the table. Only whole played questions with one verdict and an attributable positive answer interval contribute to the timing distribution. The arithmetic median averages the two middle values for an even sample. The report also gives nearest-rank p50 and p90.
+
+The 400 clip references use the last 10 ms frame above −60 dBFS and within 35 dB of each clip’s peak. The holder found identical values for all 80 s0 plays. This locates the end of audible energy in the played question. The first positive speaker interval estimates the reply onset and can precede its first audible word. [Numeric reference table and method](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537058632) · [Two s0 room checks](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7537039716)
+
+The eligible index uses the pinned scorer’s question cohort, excluding greetings with no following request and stop or cancel requests. On s0, those exclusions remove plays 55 and 76 from the 37 scheduled call clips. On c, the source must reconcile all 400 played clips, 163 eligible questions, 119 answered question plays and 179 answered verdicts overall. Source scripts SHA-256 `c2c17e45fc00212600fe4c73f2e1c73c3f2d9ef0fd87eec071529351c765465b`. [Original c census and build/switch receipt](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7535309822)
+
+```sh
+python3.12 -I event_questions.py KIT_DIR > c-event-questions.json
+python3.12 -I test_event_questions.py
+```
