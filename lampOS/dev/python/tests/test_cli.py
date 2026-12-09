@@ -334,7 +334,7 @@ def test_call_prints_the_answer_and_says_what_failed(capsys, bridge, at):
 
 
 def test_fast_and_slow_think(capsys, bridge, at):
-    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
+    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "This is a stand-in answer: no model runs on the simulated lamp.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
     assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")  # no note: it takes say
@@ -790,7 +790,7 @@ def test_with_json_anywhere_a_command_line_argparse_refuses_is_json_too(capsys):
 
 
 def test_lm_fast_answers_as_the_lamp_unless_no_persona(capsys, bridge, at):
-    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
+    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "This is a stand-in answer: no model runs on the simulated lamp.\n", "")
     assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
     assert lm(capsys, "fast", "Label: tea", "--no-persona", "--system", "One word.", "--lamp", at)[0] == 0
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label: tea", "system": "One word.", "persona": False})
@@ -1105,7 +1105,8 @@ def test_call_on_body_mood_says_at_once_a_gesture_the_body_hasnt(capsys, bridge,
     FakeBody(bridge, limits=dict(LIMITS, gestures=["nod", "wiggle"]))
     started = time.monotonic()
     code, out, err = lm(capsys, "call", "body/mood", '{"gesture": "nosuchgesture"}', "--lamp", at)
-    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has\n")
+    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has; "
+                                "its gestures are nod and wiggle\n")
     assert time.monotonic() - started < 2 + STALL
 
 
@@ -1260,3 +1261,21 @@ def test_say_asks_the_voice_for_the_words_and_fails_when_they_were_not_said(brid
     outcome["outcome"] = "muted"
     assert cli.main(["say", "Hi", "--lamp", at]) == 1
     assert "the lamp didn't say it: muted" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("guessed, use", [
+    ("light", "lm pub light/command "), ("mood", "lm call body/mood "), ("gesture", "lm call body/mood "),
+])
+def test_a_guessed_command_is_pointed_to_the_one_that_does_it(capsys, guessed, use):
+    with pytest.raises(SystemExit) as raised:
+        cli.main([guessed, "red"])
+    err = capsys.readouterr().err
+    assert raised.value.code == 2 and f"lm: error: no command {guessed!r}; use {use}" in err, err
+
+
+@pytest.mark.parametrize("given", [[], ["--lamp", "lamp-1a2b.local"]])
+def test_lm_with_no_command_lists_them(capsys, given):
+    with pytest.raises(SystemExit) as raised:
+        cli.main(given)
+    err = capsys.readouterr().err
+    assert raised.value.code == 2 and "\n    hello " in err and "lm: name a command from the list" in err, err

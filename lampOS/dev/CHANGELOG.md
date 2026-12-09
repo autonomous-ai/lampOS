@@ -25,6 +25,121 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.87 · not released yet
+
+- Nothing new here: it is the kit of 0.1.80 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,
+  which need the lamp's ROS door, not being built now.
+
+## 0.1.85 · not released yet
+
+- `lm sim status`: your simulated lamps that run, and where. The dance in the start page sets
+  `LAMP` from `lm sim --background` itself, not from a fixed port.
+
+## 0.1.84 · not released yet
+
+- `lm` with no command lists the commands.
+
+## 0.1.83 · not released yet
+
+- `lm ros2`: a service request that is not JSON is refused saying what arrived.
+
+## 0.1.82 · not released yet
+
+- `lm mirror` over SSH prints its `ssh -L` line before the address.
+
+## 0.1.81 · not released yet
+
+
+## 0.1.80 · not released yet
+
+- `lm mcp --try TOOL JSON`: call one MCP tool yourself and read its answer, with no agent.
+
+## 0.1.78 · not released yet
+
+- `lm light`, `lm mood` and `lm gesture`, which are not commands, say the one that does it.
+
+## 0.1.77 · not released yet
+
+- `start.sh` ends with the Python line too (`. …/lampos-kit/bin/activate`), and with no lamp shows
+  what `lm sim`'s line looks like.
+
+## 0.1.76 · not released yet
+
+- `lm mirror` over SSH: where the address SSH came to is only this computer's own, its `ssh -L`
+  line says `<this-host>`.
+
+## 0.1.75 · not released yet
+
+- `lm app pack -o` to a path that cannot be written says so, with no traceback.
+- `lm sim`, given a movement as a `mood`, points to `gesture`.
+
+## 0.1.74 · not released yet
+
+- **`lm ros2` changes a type:** `/lamp/body/joint_states` is now a `sensor_msgs/JointState`, no longer a
+  `std_msgs/String` of JSON. A node that subscribed to it as a String receives nothing until it
+  subscribes as a `JointState`.
+- New: `/lamp/body/commanded` (`sensor_msgs/JointState`), where each joint was last asked to be.
+
+## 0.1.73 · not released yet
+
+- `lm sim` says `ears/level` (a quiet room, until you publish your own) and `light/state` at a
+  lamp's rates. Over SSH, `lm mirror` gives the `ssh -L` line for your own computer.
+
+## 0.1.72 · not released yet
+
+- JavaScript: a call cut off by `close()` or a lost connection says which service it was, with your line in the
+  stack.
+
+## 0.1.71 · not released yet
+
+- A gesture the body hasn't: the error names the ones it has.
+
+## 0.1.70 · not released yet
+
+- `lm sim` takes a browser page only from this computer or its own, as a lamp does.
+
+## 0.1.69 · not released yet
+
+- `lm sim`: its joints follow a mood and, while listening or speaking, a face; `camera/jpeg` is a
+  test picture; `lm sim stop` also ends a simulated lamp running in a terminal.
+
+## 0.1.68 · not released yet
+
+- When port 8765 is in use, `lm sim` says what it did: which port it took, and which line to use.
+
+## 0.1.67 · not released yet
+
+- `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
+
+## 0.1.66 · not released yet
+
+- `lm sim` says how far a move takes each joint and how long a gesture takes, and points to
+  `lm mirror`. A new example: clap, and the lamp dances.
+
+## 0.1.65 · not released yet
+
+- `lm ros2` says `ready:` once its topics and services are made.
+
+## 0.1.64 · not released yet
+
+- `lm say 'words'`.
+- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
+- `lm app check` warns of a source file Python cannot read.
+
+## 0.1.63 · not released yet
+
+- `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
+- JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
+
+## 0.1.62 · not released yet
+
+- `lm sim` writes what the lamp does, and refuses a `body/mood` or `body/gaze` the body would drop.
+
+## 0.1.61 · not released yet
+
+- `lm sim --background` and `lm sim stop`, on a fixed port.
+- The simulated lamp takes `light/command` and is at rest for `lm doctor`.
+
 ## 0.1.60 · not released yet
 
 - `lm echo --count N` ends after N messages.

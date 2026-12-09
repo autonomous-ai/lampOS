@@ -1589,6 +1589,9 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "(`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, "
         "or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.",
         "",
+        "**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape "
+        "(in `lm ros2` a `std_msgs/String`; the joints and the camera are real `sensor_msgs`), not a ROS package.",
+        "",
         "**Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, "
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",

@@ -106,7 +106,10 @@ def _pack(args: argparse.Namespace) -> int:
 
     package = pack(args.folder)
     out = Path(args.output or f"{package.name}-{package.version}.tar")
-    out.write_bytes(package.data)
+    try:
+        out.write_bytes(package.data)
+    except OSError as error:
+        return cli._fail(cli.FAILED, f"can't write {out}: {error.strerror}", args.json)
     if args.json:
         cli._print_json({"path": str(out), "name": package.name, "version": package.version,
                          "bytes": len(package.data), "sha256": package.sha256})

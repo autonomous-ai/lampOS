@@ -270,6 +270,18 @@ jobs:
           cd "$RUNNER_TEMP/js-install"
           cp "$KIT_ROOT/dev/js/test/types-check.ts" .
           npx -y -p typescript@5 tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --lib es2022,esnext.disposable,esnext.asynciterable types-check.ts
+      # What a TypeScript developer copies from the page: each JavaScript and TypeScript example.
+      - name: The JavaScript page's examples pass tsc --strict
+        run: |
+          cd "$RUNNER_TEMP/js-install"
+          python - "$KIT_ROOT/dev/js/README.md" <<'EOF'
+          import re, sys
+          blocks = re.findall(r"^```(?:js|ts)\n(.*?)^```", open(sys.argv[1], encoding="utf-8").read(), re.S | re.M)
+          assert len(blocks) >= 6, f"only {len(blocks)} examples found"
+          for n, code in enumerate(blocks):
+              open(f"readme-{n}.mts", "w", encoding="utf-8").write(code + "export {};\n")
+          EOF
+          npx -y -p typescript@5 tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --lib es2022,dom,esnext.disposable,esnext.asynciterable readme-*.mts
 
   kit-ros2:
     name: lampOS kit in ROS 2 Jazzy

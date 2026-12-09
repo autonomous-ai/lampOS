@@ -2,8 +2,8 @@
 
 **To your own lamp, yes. To the Skills Store for other people, not as an outside developer yet.**
 
-The Store's upload is switched on and apps have been sent to it. Sending one needs an Autonomous
-account; these tools cannot make one, and there is no developer sign-up to point you to.
+The Store is closed to you because sending an app needs an Autonomous account, and there is no
+sign-up for outside developers yet (these tools cannot make one).
 
 | Step | Command | Today |
 |---|---|---|

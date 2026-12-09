@@ -58,7 +58,7 @@ def test_a_simulated_lamp_from_the_library_has_a_body_a_ring_and_an_agent():
             assert conn.gesture("nod") == {"name": "nod", "state": "over"}
             assert conn.light("warm", 3, seconds=2).shown is True
             assert conn.think_slow("Plan my evening", timeout=10)
-            assert conn.think_fast("A warm hello") == "Time for a short walk."
+            assert conn.think_fast("A warm hello") == "This is a stand-in answer: no model runs on the simulated lamp."
             # Refused before any model, as the lamp's think socket refuses it: lm doctor's probe.
             assert conn.call("think/fast", {}) == {"error": "invalid_request"}
             assert conn.call("think/fast", {"prompt": " "}) == {"error": "invalid_request"}

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import rclpy
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile
+from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 
 from coverage import MEDIA, personal
@@ -49,7 +50,8 @@ def look(node, namespace: str, seconds: float) -> dict:
         qos = QoSProfile(depth=10)
         if topic["kind"] == "latest":
             qos.durability = QoSDurabilityPolicy.TRANSIENT_LOCAL
-        node.create_subscription(String, f"/{namespace}/{name}", lambda _, name=name: spoke.add(name), qos)
+        kind = JointState if name == "body/joint_states" else String
+        node.create_subscription(kind, f"/{namespace}/{name}", lambda _, name=name: spoke.add(name), qos)
     spin_for(node, seconds)
     return {
         "topics": len(topics),
