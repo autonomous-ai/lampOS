@@ -19,6 +19,14 @@ tone and the following answer.
 | 150 ms | 8/10 | 150 ms early |
 | 200 ms | 0/10 | — |
 
+An independent x86_64 Mac replay accepted 30/40 challenges at 75–150 ms
+in each of two full runs (8, 8, 8 and 6 by spacing). The arm64 run in
+the table accepted 34/40 (8, 10, 8 and 8). All three runs reproduced the
+ten intact marks and refused all ten 200 ms challenges. The scorer,
+fixture and model.bin hashes matched. Both environments used
+faster-whisper 1.2.1. CTranslate2 was 4.9.2 on arm64 and 4.9.1 on x86_64.
+The cause of the count difference is unresolved. [Independent replay and environment](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540530318)
+
 The 34 accepted challenges at 75–150 ms are repeated variants of the same
 ten tracks. This shows a failure mode of the word check, without estimating
 its frequency in the room. The two retained s0 room measurements still
@@ -44,3 +52,7 @@ Một tiếng ngắn ngay trước từ đầu có thể bị chấm nhầm là 
 lời. Phép thử dùng 10 bản ghi tổng hợp đã đóng băng, giữ nguyên từ và các
 sự kiện gốc. Sai số trên những biến thể được chấp nhận là 75–150 ms. Chưa
 có kết luận tiếng như vậy xuất hiện ở hai lượt s0 đã đo.
+
+Máy arm64 chấp nhận nhầm 34/40 biến thể ở khoảng 75–150 ms. Hai lần
+chạy độc lập trên máy x86_64 đều cho 30/40. Nguyên nhân chênh lệch
+chưa xác định. Cả hai máy đều chấm đúng 10/10 bản gốc.
