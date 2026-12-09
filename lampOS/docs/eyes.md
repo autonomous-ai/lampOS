@@ -4218,6 +4218,17 @@ with the known face's id the eyes keep beside the known file
   is not told apart at the eyes' 4 looks a second (the mouth against the
   room's loudness at that pace: AUC 0.52). Host tests
   (`speaking::heard_tests`); not played on a lamp.
+  - **The voice's own detector too (`LAMP_EYES_HEARD_ACTIVITY=on`;
+    development only, the live attention check, #9157).** The product voice
+    says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
+    430 of 430 messages in two look runs, no piece), so the gate above would
+    open after the words. With this on as well, each `speaking` mark of a
+    request on `voice/activity` is a piece of its line (`Heard::activity`):
+    heard from its first speech until 3 s past its last, or 2 s past its
+    finish; a pause mark, or any mark of a finished line, changes nothing. A
+    `voice/activity` the eyes cannot read is said once, and the lines come
+    from `voice/heard` alone. Host test:
+    `the_voices_own_detector_opens_the_line_while_the_words_come`.
 - **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
   only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
   exactly one face is near enough to be someone at the lamp (0.10 of the

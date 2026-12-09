@@ -1444,6 +1444,42 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     } else {
         None
     };
+    // With LAMP_EYES_HEARD_ACTIVITY=on too (development, #9157): the voice's
+    // own detector (`voice/activity`) opens the line while the words come,
+    // as the product voice says a line on voice/heard only once finished.
+    let mut activity_lines = if speaking_heard
+        && heard_lines.is_some()
+        && std::env::var(lamp_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    {
+        let subscribe = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
+            Ok(lamp_bus::Bus::from_environment()?.subscribe_typed(
+                lamp_msgs::PersonActivity::TOPIC,
+                "eyes_activity",
+                lamp_msgs::PersonActivity::TYPE,
+            )?)
+        };
+        match subscribe() {
+            Ok(activity) => {
+                eprintln!(
+                    "lamp-eyes: {}=on: a line is heard from the voice's own speech marks (voice/activity) too",
+                    lamp_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT
+                );
+                Some(activity)
+            }
+            Err(error) => {
+                eprintln!(
+                    "lamp-eyes: {}=on but voice/activity cannot be read ({error}): lines from voice/heard alone",
+                    lamp_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
     let mut heard = lamp_eyes::mesh::Heard::default();
     // With LAMP_EYES_YAWN=on (#3709): the largest face's yawns, from the
     // look's own mesh and, while its mouth is open wide, a Blendshape V2 read
@@ -3474,6 +3510,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // No voice to finish the line.
                             if lines.source_gone() {
                                 heard.clear();
+                            }
+                        }
+                        if let Some(activity) = activity_lines.as_mut() {
+                            while let Ok(Some(message)) = activity.recv(Duration::ZERO) {
+                                if let Ok(mark) = message.parse::<lamp_msgs::PersonActivity>() {
+                                    heard.activity(
+                                        mark.speaking,
+                                        mark.request,
+                                        message.header.at_us.min(now_us),
+                                    );
+                                }
                             }
                         }
                         // With LAMP_EYES_SPEECH_OWN, the eyes' own spans at the
