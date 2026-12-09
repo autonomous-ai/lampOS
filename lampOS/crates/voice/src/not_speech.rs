@@ -787,7 +787,7 @@ fn unclear_arguments_in(
     unclear_arguments(value)
 }
 
-fn unclear_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn unclear_arguments(value: Option<&str>) -> Vec<String> {
     if value == Some(UNCLEAR) {
         vec![UNCLEAR_FLAG.to_owned()]
     } else {
