@@ -1296,6 +1296,8 @@ impl Peers {
                     | ProviderInput::LongMakeHeard { .. }
                     | ProviderInput::WalkUnderWay { .. }
                     | ProviderInput::TurnOpened { .. }
+                    | ProviderInput::LookHeld { .. }
+                    | ProviderInput::LookLetGo { .. }
                     | ProviderInput::WokenByName { .. },
                 )) => {}
                 Ok(Some(ProviderInput::Reminder { .. })) => {
