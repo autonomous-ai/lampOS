@@ -17,8 +17,10 @@
 //!
 //! Codex or Claude Code installed on the app's tap
 //! ([`crate::tap_install`], #9646, #9647), its wrapper there byte for byte
-//! as its installer wrote it, is passed over too, said once: that wrapper
-//! is kept, so the agent runs outside this namespace until it has one.
+//! as its installer wrote it ([`crate::tap_install::wrapper_ours`]), is
+//! passed over too, said once: that wrapper is kept, and runs the agent in
+//! a namespace of its own, as Hermes's gateway's
+//! ([`crate::tap_install::ns_text`]).
 //!
 //! Only with [`SWITCH`] (`LAMP_AGENT_NS`) `on` exactly in lamp-update's own
 //! unit, which no product unit sets; and only beside the look at Harness's
@@ -236,10 +238,11 @@ fn round(
             continue;
         };
         // Codex or Claude Code installed on the app's tap (#9646, #9647):
-        // its own installer's wrapper is kept, never written over. Its
-        // agent runs as that wrapper runs it, outside this namespace.
+        // its own installer's wrapper (this build's or an earlier one's) is
+        // kept, never written over. Its agent runs in its own namespace,
+        // as Hermes's gateway's (`tap_install::ns_text`), not this one.
         if let Some(tap) = crate::tap_install::named(&engine)
-            && crate::hermes_install::holds(root, tap.wrapper, tap.wrapper_text)
+            && crate::tap_install::wrapper_ours(root, tap)
         {
             notes.note(
                 &format!("{engine}:tap"),

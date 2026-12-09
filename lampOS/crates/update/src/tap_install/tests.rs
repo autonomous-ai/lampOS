@@ -2,10 +2,12 @@ use super::*;
 use crate::{claude_install, codex_install, engines, judge::UnitState};
 use std::{cell::RefCell, path::PathBuf};
 
-/// What a round asked systemd, in order.
+/// What a round asked systemd, in order: Harness's one-shot started in
+/// `asked`, the reloads and units started in `units`.
 #[derive(Default)]
 struct Fake {
     asked: Vec<&'static str>,
+    units: Vec<String>,
 }
 
 impl Systemd for Fake {
@@ -16,7 +18,11 @@ impl Systemd for Fake {
         unreachable!()
     }
     fn reload(&mut self) -> Result<(), String> {
-        self.asked.push("reload");
+        self.units.push("reload".to_owned());
+        Ok(())
+    }
+    fn start_unit(&mut self, unit: &str) -> Result<(), String> {
+        self.units.push(format!("start {unit}"));
         Ok(())
     }
     fn restart(&mut self, _: &str) -> Result<(), String> {
@@ -146,6 +152,7 @@ fn round(lamp: &Lamp, engine: &Engine, asked: bool, systemd: &mut Fake) -> Optio
         &lamp.records(),
         engine,
         asked,
+        Shown::default(),
         systemd,
         1_000,
         Ok(if asked {
@@ -220,7 +227,7 @@ fn a_tap_installs_and_a_round_alone_never_does() {
         assert!(said.check());
         assert!(ran.contains(&npm_ci_argv(engine)), "{ran:?}");
         assert!(!lamp.records().join(engine.ask).exists());
-        assert!(present(lamp.root(), engine));
+        assert!(present(lamp.root(), engine, Shown::default()));
         assert_eq!(
             fs::read_to_string(lamp.at(engine.wrapper)).unwrap(),
             engine.wrapper_text
@@ -269,7 +276,7 @@ fn the_switch_off_takes_the_agent_out_and_frees_its_folder() {
         let mut systemd = Fake::default();
         round(&lamp, engine, true, &mut systemd);
         one_shot(&lamp, engine, PLENTY, Some("pinned"));
-        assert!(present(lamp.root(), engine));
+        assert!(present(lamp.root(), engine, Shown::default()));
 
         assert!(after_round_off(
             lamp.root(),
@@ -283,6 +290,10 @@ fn the_switch_off_takes_the_agent_out_and_frees_its_folder() {
         assert_eq!(said, None);
         assert!(ran.is_empty(), "{ran:?}");
         assert!(!lamp.at(engine.wrapper).exists());
+        assert!(
+            !lamp.at(engine.ns).exists(),
+            "the namespace script goes too"
+        );
         assert!(!lamp.at(engine.place).exists());
         assert!(!lamp.records().join(engine.record).exists());
         assert!(!lamp.records().join(engine.ask).exists());
@@ -405,7 +416,8 @@ fn the_lockfiles_pin_each_package_by_its_integrity() {
 fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     let base = "http://127.0.0.1:7741/v1/deepseek";
     for engine in ENGINES {
-        assert!(engine.wrapper_text.contains(hermes_install::TOKEN));
+        assert!(ns_text(engine, Shown::default()).contains(hermes_install::TOKEN));
+        assert!(!engine.wrapper_text.contains("hermes-token"));
         assert!(engine.wrapper_text.starts_with("#!/bin/sh\n"));
         assert!(engine.wrapper_text.ends_with("\"$@\"\n"));
         for (_, text) in engine.config.iter().chain(engine.seeds) {
@@ -429,15 +441,18 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     ] {
         assert!(codex.contains(line), "{line}");
     }
-    assert!(codex_install::WRAPPER_TEXT.contains("export LAMP_HERMES_TOKEN=\"$T\""));
-    let claude = claude_install::WRAPPER_TEXT;
+    assert!(
+        ns_text(&codex_install::ENGINE, Shown::default())
+            .contains("\nLAMP_HERMES_TOKEN=$T\nexport LAMP_HERMES_TOKEN\nunset T\n")
+    );
+    let claude = ns_text(&claude_install::ENGINE, Shown::default());
     for word in [
         &format!("ANTHROPIC_BASE_URL={base} "),
-        "ANTHROPIC_AUTH_TOKEN=\"$T\"",
+        "\nANTHROPIC_AUTH_TOKEN=$T\nexport ANTHROPIC_AUTH_TOKEN\nunset T\n",
         "DISABLE_TELEMETRY=1",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
         "DISABLE_AUTOUPDATER=1",
-        "unset T ANTHROPIC_API_KEY",
+        "\nunset ANTHROPIC_API_KEY\n",
     ] {
         assert!(claude.contains(word), "{word}");
     }
@@ -687,4 +702,308 @@ fn a_tap_never_writes_over_a_foreign_wrapper() {
         );
         assert!(!lamp.at(engine.place).exists());
     }
+}
+
+/// Every [`Shown`] the namespace can be written for: the skills and tasks
+/// switches (the one run path is never the tap's).
+fn every_shown() -> Vec<Shown> {
+    let mut all = Vec::new();
+    for skills in [false, true] {
+        for tasks in [false, true] {
+            all.push(Shown {
+                skills,
+                tasks,
+                one_path: false,
+            });
+        }
+    }
+    all
+}
+
+/// #9646 #9647: each of [`ns_edits`] is found exactly once in Hermes's
+/// gateway's starting text, whatever the switches, as Hermes's gateway's
+/// own [`hermes_gateway::NS_EDITS`].
+#[test]
+fn each_namespace_edit_is_found_exactly_once() {
+    for engine in ENGINES {
+        for shown in every_shown() {
+            let mut text = hermes_gateway::base_text(shown);
+            for (from, to) in ns_edits(engine) {
+                assert_eq!(
+                    text.matches(&from).count(),
+                    1,
+                    "{} {shown:?}: {from}",
+                    engine.name
+                );
+                text = text.replacen(&from, &to, 1);
+            }
+        }
+    }
+}
+
+/// #9646 #9647: the wrapper runs only the agent's namespace, in the lines
+/// lamp-tasks' content check reads (#9947), and the namespace is as strong
+/// as Hermes's gateway's: the token read before `/var/lib` is hidden, no
+/// skill run's token or socket, the skill-start folder shown read-only and
+/// the launcher on `PATH`, `/run` read-only, the agent's home its `HOME`.
+#[test]
+fn the_wrapper_execs_only_the_agents_namespace() {
+    for engine in ENGINES {
+        let name = engine.name;
+        let lines: Vec<&str> = engine.wrapper_text.lines().collect();
+        assert_eq!(lines[0], "#!/bin/sh");
+        assert_eq!(
+            lines[1],
+            format!(
+                "# lampOS: {name} in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update."
+            )
+        );
+        assert!(lines.contains(&"unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET"));
+        let last = format!(
+            "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/{name}-ns \"$@\"\n"
+        );
+        assert!(
+            engine.wrapper_text.ends_with(&format!("\n{last}")),
+            "{name}"
+        );
+        assert_eq!(engine.ns, format!("/usr/local/lib/lampos/{name}-ns"));
+        // The same namespace flags as Hermes's own wrapper.
+        assert!(hermes_install::WRAPPER_TEXT.contains(
+            "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-ns \"$@\"\n"
+        ));
+        for shown in every_shown() {
+            let text = ns_text(engine, shown);
+            let at = |needle: &str| {
+                text.find(needle)
+                    .unwrap_or_else(|| panic!("{name} {shown:?}: no {needle}"))
+            };
+            assert!(text.starts_with(&format!("#!/bin/sh\n# lampOS: {name}-ns, ")));
+            assert!(text.lines().any(|line| line == "Q=/run/lampos-skill-start"));
+            assert!(text.contains(&format!(
+                "\nH={} W=/var/lib/lampos-tasks/harnesses/lamp-tasks ",
+                engine.place
+            )));
+            assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
+            assert!(
+                at(
+                    "unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n"
+                ) < at("none /run ||")
+            );
+            assert!(
+                at("mount --move \"$S/q\" \"$Q\" && ro \"$Q\"")
+                    < at("remount,bind,ro,nosuid,nodev,noexec /run ||")
+            );
+            assert!(
+                at("ln -s /usr/local/lib/lampos/skill-start /run/lampos-agent-bin/skill-start")
+                    < at("remount,bind,ro,nosuid,nodev,noexec /run ||")
+            );
+            assert!(text.contains(&format!("HOME={}\n", engine.home)));
+            assert!(text.contains("\nPATH=/run/lampos-agent-bin:$PATH\nexport PATH\n"));
+            assert!(text.ends_with(&format!(
+                "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" {} \"$@\"\n",
+                engine.program
+            )));
+            assert!(!text.contains(hermes_gateway::RUN_LINE));
+            assert!(!text.contains("hermes-ns: "));
+            assert!(!text.contains("LAMP_NS_HOME%/home"), "no make home");
+            assert!(!text.contains("/var/lib/lampos-hermes "));
+        }
+    }
+    // Codex's Node shown read-only; Claude Code's native program needs none.
+    let codex = ns_text(&codex_install::ENGINE, Shown::default());
+    assert!(codex.contains("\nN=/var/lib/lampos-openclaw/node\n"));
+    assert!(codex.contains("mount --move \"$S/n\" \"$N\" && ro \"$N\""));
+    assert!(ns_text(&claude_install::ENGINE, Shown::default()).contains("\nN=\n"));
+    // Claude Code's Bash commands bounded past a make's ten minutes.
+    let claude = ns_text(&claude_install::ENGINE, Shown::default());
+    assert!(claude.contains(" BASH_DEFAULT_TIMEOUT_MS=1800000 BASH_MAX_TIMEOUT_MS=1800000\n"));
+    assert!(claude.contains(&format!(
+        "BASH_MAX_TIMEOUT_MS={}\n",
+        claude_install::BASH_TIMEOUT_MS
+    )));
+}
+
+/// #9646 #9647: lamp-skills' socket folder and lamp-control's socket are
+/// shown by the same switches as in Hermes's gateway's namespace: on,
+/// shown; off, not.
+#[test]
+fn the_lamps_sockets_are_shown_by_hermes_gateways_switches() {
+    for engine in ENGINES {
+        for shown in every_shown() {
+            let text = ns_text(engine, shown);
+            let gateway = hermes_gateway::ns_text(shown);
+            for (on, needle) in [
+                (shown.skills, " C=/run/lampos-skills "),
+                (shown.tasks, " L=/run/lampos-control/control.sock "),
+            ] {
+                assert_eq!(
+                    text.contains(needle),
+                    on,
+                    "{} {shown:?}: {needle}",
+                    engine.name
+                );
+                assert_eq!(gateway.contains(needle), on);
+            }
+        }
+    }
+}
+
+/// #9646 #9647: the install writes the namespace script beside the
+/// wrapper, for the switches the tap's round asked with, and the agent's
+/// work folder, its home, is there (`lampos`'s, 0700).
+#[test]
+fn the_install_writes_the_namespace_and_the_work_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    for engine in ENGINES {
+        let lamp = Lamp::new();
+        let shown = Shown {
+            skills: true,
+            tasks: true,
+            one_path: false,
+        };
+        let mut systemd = Fake::default();
+        after_round(
+            lamp.root(),
+            &lamp.records(),
+            engine,
+            true,
+            shown,
+            &mut systemd,
+            1_000,
+            Ok(Window::Asked),
+            &mut quiet(),
+        );
+        one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        assert!(present(lamp.root(), engine, shown));
+        assert!(!present(lamp.root(), engine, Shown::default()));
+        assert_eq!(
+            fs::read_to_string(lamp.at(engine.ns)).unwrap(),
+            ns_text(engine, shown)
+        );
+        assert_eq!(
+            fs::metadata(lamp.at(engine.ns))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o755
+        );
+        let home = fs::metadata(lamp.at(engine.home)).unwrap();
+        assert!(home.is_dir());
+        assert_eq!(home.permissions().mode() & 0o777, 0o700);
+    }
+}
+
+/// #9646 #9647: an install of before the namespace (its plain wrapper, no
+/// namespace script) is this installer's: the next round, with no tap,
+/// asks the one-shot again, which writes the entry points alone (no npm
+/// ci), and the round after finds it present.
+#[test]
+fn a_plain_old_wrapper_is_replaced_on_the_next_round() {
+    for engine in ENGINES {
+        let lamp = Lamp::new();
+        let mut systemd = Fake::default();
+        round(&lamp, engine, true, &mut systemd);
+        one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        fs::write(lamp.at(engine.wrapper), engine.old_wrappers[0]).unwrap();
+        fs::remove_file(lamp.at(engine.ns)).unwrap();
+        assert!(!present(lamp.root(), engine, Shown::default()));
+        assert!(wrapper_ours(lamp.root(), engine));
+
+        let said = round(&lamp, engine, false, &mut systemd).unwrap();
+        assert_eq!(said.install, "installing", "{}", engine.name);
+        assert!(lamp.records().join(engine.ask).exists());
+        let (said, ran) = one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        assert_eq!(said.unwrap().install, "installed");
+        assert!(!ran.contains(&npm_ci_argv(engine)), "{ran:?}");
+        assert_eq!(
+            fs::read_to_string(lamp.at(engine.wrapper)).unwrap(),
+            engine.wrapper_text
+        );
+        assert!(present(lamp.root(), engine, Shown::default()));
+        assert_eq!(round(&lamp, engine, false, &mut systemd), None);
+
+        // A foreign wrapper is never asked for again.
+        fs::write(lamp.at(engine.wrapper), "#!/bin/sh\n# Harness's own\n").unwrap();
+        let asked = systemd.asked.len();
+        round(&lamp, engine, false, &mut systemd);
+        assert_eq!(systemd.asked.len(), asked);
+    }
+}
+
+/// #9646 #9647: on a lamp with only a tap's agent, a round keeps
+/// lamp-tasks' skill-start folder made at each boot by its own unit
+/// (written, enabled, started while the folder is missing); with no agent
+/// of the tap's left, the unit is taken out and the folder left.
+#[test]
+fn the_skill_start_folder_is_kept_on_a_tap_only_lamp() {
+    let engine = &codex_install::ENGINE;
+    let lamp = Lamp::new();
+    let mut systemd = Fake::default();
+    // Nothing installed: no unit.
+    round(&lamp, engine, false, &mut systemd);
+    assert!(
+        !lamp
+            .at("/etc/systemd/system/lamp-skill-start-dir.service")
+            .exists()
+    );
+    round(&lamp, engine, true, &mut systemd);
+    one_shot(&lamp, engine, PLENTY, Some("pinned"));
+    systemd.units.clear();
+    round(&lamp, engine, false, &mut systemd);
+    assert_eq!(
+        fs::read_to_string(lamp.at("/etc/systemd/system/lamp-skill-start-dir.service")).unwrap(),
+        START_UNIT_TEXT
+    );
+    assert_eq!(
+        fs::read_link(lamp.at(START_WANTS)).unwrap(),
+        Path::new("/etc/systemd/system/lamp-skill-start-dir.service")
+    );
+    assert_eq!(
+        systemd.units,
+        ["reload", "start lamp-skill-start-dir.service"]
+    );
+    for line in [
+        "RuntimeDirectory=lampos-skill-start",
+        "RuntimeDirectoryMode=0755",
+        "RuntimeDirectoryPreserve=yes",
+        "User=lampos",
+        "WantedBy=multi-user.target",
+        "Before=lamp-tasks.service",
+    ] {
+        assert!(START_UNIT_TEXT.lines().any(|l| l == line), "{line}");
+    }
+    assert_eq!(format!("/run/{}", "lampos-skill-start"), START_DIR);
+    // The folder there: nothing reloaded or started.
+    fs::create_dir_all(lamp.at(START_DIR)).unwrap();
+    systemd.units.clear();
+    round(&lamp, engine, false, &mut systemd);
+    assert!(systemd.units.is_empty(), "{:?}", systemd.units);
+    // Off: kept while the agent is there, taken out once it is gone.
+    after_round_off(
+        lamp.root(),
+        &lamp.records(),
+        engine,
+        &mut systemd,
+        &mut quiet(),
+    );
+    assert!(lamp.at(START_WANTS).symlink_metadata().is_ok());
+    one_shot(&lamp, engine, PLENTY, Some("pinned"));
+    after_round_off(
+        lamp.root(),
+        &lamp.records(),
+        engine,
+        &mut systemd,
+        &mut quiet(),
+    );
+    assert!(lamp.at(START_WANTS).symlink_metadata().is_err());
+    assert!(
+        !lamp
+            .at("/etc/systemd/system/lamp-skill-start-dir.service")
+            .exists()
+    );
+    assert!(
+        lamp.at(START_DIR).is_dir(),
+        "the folder left until the next boot"
+    );
 }

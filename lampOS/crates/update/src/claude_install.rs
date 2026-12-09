@@ -7,9 +7,11 @@
 //! The npm package `@anthropic-ai/claude-code` [`VERSION`] and its
 //! linux-arm64 build from [`LOCKFILE`]. With no install scripts run, the
 //! package's own `bin/claude.exe` stays its placeholder (its postinstall
-//! would copy the native binary over it), so [`WRAPPER_TEXT`] runs the
-//! native `claude` of the linux-arm64 build itself. Its model route is in
-//! the wrapper's environment only: `ANTHROPIC_BASE_URL` the lamp's
+//! would copy the native binary over it), so [`PROGRAM`] is the
+//! native `claude` of the linux-arm64 build itself, only inside its
+//! namespace ([`NS`], built as Hermes's gateway's:
+//! [`crate::tap_install::ns_text`]). Its model route is in that
+//! namespace's environment only: `ANTHROPIC_BASE_URL` the lamp's
 //! forwarder (whose `/v1/deepseek/v1/messages` is #9647 part 1) and
 //! `ANTHROPIC_AUTH_TOKEN` the forwarder's local token; telemetry, error
 //! reports, the auto-updater and all nonessential traffic off; the
@@ -48,9 +50,35 @@ pub const LOCKFILE: &str = include_str!("../claude/package-lock.json");
 pub const LOCKFILE_SHA256: &str =
     "6d9ff31b777f9372d9f4873342486642aa6ffd2c576304fb11e17428d75eca1b";
 
-/// [`WRAPPER`]: reads the forwarder's token, fails closed without it, and
-/// runs the native `claude` with the lamp's model route in its environment.
+/// [`NS`], the namespace script [`WRAPPER`] runs
+/// ([`crate::tap_install::ns_text`]), root's, 0755.
+pub const NS: &str = "/usr/local/lib/lampos/claude-ns";
+/// [`WRAPPER`]: [`NS`] in its own user, mount and PID namespace, as
+/// Hermes's wrapper runs Hermes's, with no skill run's token or socket.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
+# lampOS: claude in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.
+# Installed on the app's tap only (lampOS/docs/install.md, "Codex and Claude Code on the lamp"). Claude Code runs as its
+# caller (lampos) only inside /usr/local/lib/lampos/claude-ns, its own user, mount and PID namespace, as Hermes's: it sees
+# its own folder, lamp-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets
+# Hermes's gateway shows, and is given only lamp-cloud's forwarder token. It is never run any other way.
+unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/claude-ns "$@"
+"#;
+/// The longest a Bash command of Claude Code's may run, in ms: 30 min,
+/// over a make's own most (lamp-tasks' `skill_make::MOST_WITHIN`,
+/// 10 min), so Claude Code never cuts a skill's run or make short itself.
+pub const BASH_TIMEOUT_MS: u64 = 30 * 60 * 1000;
+/// What [`NS`] runs Claude Code with, after the forwarder's token is
+/// given as `ANTHROPIC_AUTH_TOKEN`: the lamp's model route, its own
+/// `CLAUDE_CONFIG_DIR`, no telemetry, error reports, auto-updater or
+/// nonessential traffic, and [`BASH_TIMEOUT_MS`].
+pub const RUN_LINES: &str = "export ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek ANTHROPIC_MODEL=deepseek-flash ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash CLAUDE_CONFIG_DIR=/var/lib/lampos-claude/home DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 BASH_DEFAULT_TIMEOUT_MS=1800000 BASH_MAX_TIMEOUT_MS=1800000\nunset ANTHROPIC_API_KEY\n";
+/// Claude Code's native program, run by [`NS`].
+pub const PROGRAM: &str =
+    "/var/lib/lampos-claude/npm/node_modules/@anthropic-ai/claude-code-linux-arm64/claude";
+/// The wrapper before #9647 gave Claude Code a namespace: still this
+/// installer's, so a round has the one-shot write [`WRAPPER_TEXT`] over it.
+pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: Claude Code on the lamp, installed on the app's tap only (#9647; lampOS/docs/install.md, "Codex and Claude
 # Code on the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's
 # local forwarder, given only the forwarder's local token, in its environment; no file it reads names a key.
@@ -95,6 +123,12 @@ pub const ENGINE: Engine = Engine {
     lockfile_sha256: LOCKFILE_SHA256,
     wrapper: WRAPPER,
     wrapper_text: WRAPPER_TEXT,
+    old_wrappers: &[OLD_WRAPPER_TEXT],
+    ns: NS,
+    token_env: "ANTHROPIC_AUTH_TOKEN",
+    reads: "",
+    run_lines: RUN_LINES,
+    program: PROGRAM,
     config: &[],
     seeds: &[(SEED, SEED_TEXT)],
     // The linux-arm64 build unpacks to 411 MB (and its musl twin, if npm
