@@ -5,6 +5,8 @@ import base64
 import hashlib
 import importlib.util
 import io
+import itertools
+import re
 import json
 from pathlib import Path
 import tempfile
@@ -1019,6 +1021,98 @@ class PublicationTests(unittest.TestCase):
         self.env["GITHUB_RUN_ATTEMPT"] = "2"
         self.refused_unchanged("uploaded asset hash differs")
         self.assertNotIn("body", self.fake.release_map["lampos-lamp-voice-10"])
+
+    @staticmethod
+    def queued_publications(arrivals, policy):
+        """Model GitHub's documented pending queue, with the first job running.
+
+        This is an offline scheduler model, not a hosted Actions rehearsal.
+        The publication steps below use the real Publisher with simulated I/O.
+        """
+        pending, cancelled = [], []
+        for sequence in arrivals[1:]:
+            if policy == "single" and pending:
+                cancelled.append(pending.pop())
+            if len(pending) == 100:
+                cancelled.append(sequence)
+            else:
+                pending.append(sequence)
+        return [arrivals[0], *pending], cancelled
+
+    def workflow_publish_queue(self):
+        workflow = (Path(__file__).parents[1] / "workflows/lampos-arm64.yml").read_text()
+        job = workflow.split("\n  publish:\n", 1)[1].split("\n  promote-stable:\n", 1)[0]
+        block = job.split("\n    concurrency:\n", 1)[1].split("\n    steps:\n", 1)[0]
+        # Accept only the scalar mapping this job uses; changed YAML structure
+        # must update this guard explicitly rather than silently evade it.
+        lines = [line for line in block.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertTrue(all(re.fullmatch(r"      [a-z-]+: [a-z0-9-]+", line) for line in lines))
+        entries = [line.strip().split(": ", 1) for line in lines]
+        self.assertEqual(len(entries), len(dict(entries)))
+        config = dict(entries)
+        self.assertEqual(config, {"group": "lampos-publish-lamp-voice", "cancel-in-progress": "false", "queue": "max"})
+        return config["queue"]
+
+    def publish_order(self, order):
+        self.fake = FakeCommands(18734)
+        published, stale = [], []
+        for sequence in order:
+            self.env["GITHUB_RUN_NUMBER"] = str(sequence)
+            self.env["GITHUB_RUN_ID"] = str(sequence + 100000)
+            sha = f"{sequence:040x}"
+            self.env["GITHUB_SHA"] = sha
+            before = self.fake.canonical()
+            with mock.patch.dict(globals(), {"SHA": sha}):
+                try:
+                    result = self.publish()
+                except P.Refused as error:
+                    self.assertEqual(str(error), "candidate sequence is stale or repeated")
+                    self.assertEqual(self.fake.canonical(), before)
+                    stale.append(sequence)
+                else:
+                    self.assertEqual(result["sequence"], sequence)
+                    self.assertEqual(result["commit"], sha)
+                    published.append(sequence)
+        head = json.loads(base64.b64decode(json.loads(self.fake.canonical())["manifest"]))
+        return published, stale, head
+
+    def test_old_single_pending_queue_loses_tip_in_three_merge_case(self):
+        order, cancelled = self.queued_publications([18735, 18737, 18736], "single")
+        self.assertEqual(cancelled, [18737])
+        published, stale, head = self.publish_order(order)
+        self.assertEqual(published, [18735, 18736])
+        self.assertEqual(stale, [])
+        self.assertEqual(head["sequence"], 18736)
+        self.assertNotIn(f"{P.HEAD}-18737", self.fake.release_map)
+
+    def test_workflow_queue_preserves_tip_for_every_three_merge_arrival_order(self):
+        policy = self.workflow_publish_queue()
+        for arrivals in itertools.permutations((18735, 18736, 18737)):
+            with self.subTest(arrivals=arrivals):
+                order, cancelled = self.queued_publications(arrivals, policy)
+                self.assertEqual(cancelled, [])
+                self.assertEqual(order, list(arrivals))
+                published, stale, head = self.publish_order(order)
+                self.assertIn(18737, published)
+                self.assertEqual(set(published) | set(stale), set(arrivals))
+                self.assertEqual(head["sequence"], 18737)
+                self.assertEqual(head["commit"], f"{18737:040x}")
+                release = self.fake.release_map[f"{P.HEAD}-18737"]
+                self.assertEqual(release["target_commitish"], f"{18737:040x}")
+                assert_release_subset(self, self.artifact, release["assets"])
+
+    def test_max_queue_limit_does_not_evict_an_already_waiting_tip(self):
+        policy = self.workflow_publish_queue()
+        arrivals = [1, 1000, *range(2, 102)]
+        order, cancelled = self.queued_publications(arrivals, policy)
+        self.assertEqual(len(order), 101)
+        self.assertIn(1000, order)
+        self.assertEqual(cancelled, [101])
+        # A tip that arrives at an already full queue is still cancelled by
+        # GitHub. Keep that capacity limit visible; this is not an unbounded queue.
+        order, cancelled = self.queued_publications([1, *range(2, 102), 1000], policy)
+        self.assertNotIn(1000, order)
+        self.assertEqual(cancelled, [1000])
 
     def test_stale_or_repeated_sequence_never_mutates_head(self):
         for sequence in (10, 11):
