@@ -73,6 +73,7 @@ pub mod mic_feed;
 pub mod mujoco;
 pub mod page_audio;
 pub mod people;
+pub mod phonon_say;
 pub mod pose;
 pub mod pty;
 pub mod reach;
