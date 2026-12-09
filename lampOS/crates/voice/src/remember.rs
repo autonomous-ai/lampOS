@@ -12213,16 +12213,51 @@ fn journal_told(
 /// and private, to be used discreetly (RL P3 on #9921).
 const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
 
-/// Whether a word of either side, of three letters or more and small words
-/// included, has the root of a content word asked ([`same_root`]):
-/// [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only small words
-/// with the ask is never told.
+/// Whether a word of either side, of three letters or more, is a content
+/// word asked or shares its root: [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a
+/// line sharing only small words with the ask is never told (RL P2 on
+/// #9921). [`same_root`]'s prefix and four-letter rule counts only when
+/// the shorter word has four letters or more (its own root length) and is
+/// not a small or common word ([`hit_stop_words`]): "garden" for
+/// "gardening", "study" for "studied". A shorter or small word counts only
+/// as the root of the other's ending, -s, -es, -ed, -ing or -er, its last
+/// letter doubled or not ("get" for "getting", the 8 Dec eamon line), never
+/// as a bare prefix ("the" is not "theatre", "for" not "forest", "yes" not
+/// "yesterday", "kid" not "kidney").
 fn shares_a_root(sides: &[&str; 2], wanted: &[String]) -> bool {
+    let (accented, bare) = hit_stop_words();
+    let small =
+        |word: &str| word.chars().count() < 4 || accented.contains(word) || bare.contains(word);
+    let ending = |rest: &str| ["s", "es", "ed", "ing", "er"].contains(&rest);
+    let ends = |root: &str, word: &str| {
+        word.strip_prefix(root).is_some_and(|rest| {
+            ending(rest)
+                || root
+                    .chars()
+                    .last()
+                    .and_then(|last| rest.strip_prefix(last))
+                    .is_some_and(ending)
+        })
+    };
     sides.iter().any(|side| {
         side.to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
             .filter(|word| word.chars().count() >= 3)
-            .any(|word| wanted.iter().any(|asked| same_root(asked, word)))
+            .any(|word| {
+                wanted.iter().any(|asked| {
+                    let (short, long) = if asked.chars().count() <= word.chars().count() {
+                        (asked.as_str(), word)
+                    } else {
+                        (word, asked.as_str())
+                    };
+                    asked == word
+                        || if small(short) {
+                            ends(short, long)
+                        } else {
+                            !small(long) && same_root(short, long)
+                        }
+                })
+            })
     })
 }
 
@@ -34472,6 +34507,29 @@ mod tests {
         assert!(!shares_a_root(
             &["what now, and then what?", "Okay."],
             &hit_words("what am I getting Roisin now?")
+        ));
+        // RL P2 on #9921: a small word is no prefix root ("the" is not
+        // "theatre", "for" not "forest", "yes" not "yesterday")...
+        assert!(!shares_a_root(
+            &["Yes, the bags go in the car for me.", "Okay."],
+            &hit_words("what did I book at the theatre in the forest yesterday?")
+        ));
+        assert!(!shares_a_root(
+            &["what a day, the kids were wild", "Okay."],
+            &hit_words("what did I say about the theatre?")
+        ));
+        // ...while a real root still is, and a small word's own ending.
+        assert!(shares_a_root(
+            &["I spent the morning gardening.", "Lovely."],
+            &hit_words("how is my garden?")
+        ));
+        assert!(shares_a_root(
+            &["I studied late again.", "Okay."],
+            &hit_words("what did I study?")
+        ));
+        assert!(shares_a_root(
+            &["I'll get her a wetsuit.", "Okay."],
+            &hit_words("what am I getting Roisin?")
         ));
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
