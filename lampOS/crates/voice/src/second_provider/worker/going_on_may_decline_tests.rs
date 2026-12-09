@@ -471,3 +471,117 @@ fn the_cut_in_switch_is_nothing_without_the_going_on_switch() {
     );
     assert_eq!(told(&heeding, 9), (None, SIMPLE_NOTE, false, false));
 }
+
+/// What a held line answering a cut line's words in its place was told and
+/// whether its decline is taken: (the conversation's note, never declined,
+/// round one held).
+fn carrying(heeding: &Heeding, request: u64) -> (Option<&'static str>, bool, bool) {
+    (
+        heeding.conversation_note_for(request),
+        heeding.never_declined(request),
+        heeding.holds_round_one(request),
+    )
+}
+
+/// On lamp-dbda on 9 Dec (p2): a going-on line (548), let out 19 s after
+/// the lamp's words, cut short by a line the one rule held (549, past the
+/// 20 s), whose place answered 548's words. With the switch, that held
+/// line may be declined as 548 could be: the same note, its round one
+/// held, and a decline of it undoes 548's let-out. Without it, as today.
+#[test]
+fn a_held_line_carrying_a_going_on_lines_words_may_be_declined_as_it_could_be() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for on in [true, false] {
+        let mut heeding = heeding(on, Some(18));
+        let now = monotonic_us();
+        assert_eq!(judged(&mut heeding, 9, now, "Any", signs(vec![])), None);
+        assert_eq!(
+            judged(
+                &mut heeding,
+                10,
+                now + 3 * S,
+                "Can you tell me what this is?",
+                signs(vec![])
+            ),
+            Some(crate::second_provider::SIMPLE_HELD),
+            "21 s after the lamp's words"
+        );
+        assert_eq!(heeding.carrying_a_decline(9, 10), on, "switch {on}");
+        let want = if on {
+            (Some(CONVERSATION_ALONE), false, true)
+        } else {
+            (None, false, false)
+        };
+        assert_eq!(carrying(&heeding, 10), want, "switch {on}");
+        if on {
+            assert_eq!(
+                heeding.before_let_out.as_ref().map(|before| before.request),
+                Some(10),
+                "the decline of the carry undoes the cut line's let-out"
+            );
+            heeding.lamp_did(crate::second_provider::Did::Declined(10));
+            assert!(heeding.before_let_out.is_none(), "taken by the decline");
+            assert_eq!(
+                judged(&mut heeding, 11, now + 5 * S, "Any ideas?", signs(vec![])),
+                Some(crate::second_provider::SIMPLE_HELD),
+                "no window renewed by the declined carry"
+            );
+        }
+    }
+}
+
+/// A carry is declinable only from the line held right after the
+/// declinable one, for that line's words, and never when the held line asks
+/// for the lamp's own work; a newer line judged ends it.
+#[test]
+fn a_carry_is_declinable_only_right_after_and_never_for_its_work() {
+    let _one = crate::provider_worker::tests::one_thread();
+    // Another line's words, or another held line.
+    let mut heeding = heeding(true, Some(18));
+    let now = monotonic_us();
+    assert_eq!(judged(&mut heeding, 9, now, "Any", signs(vec![])), None);
+    assert!(judged(&mut heeding, 10, now + 3 * S, "What is it?", signs(vec![])).is_some());
+    assert!(!heeding.carrying_a_decline(8, 10), "not the declinable line's words");
+    assert!(!heeding.carrying_a_decline(9, 11), "not the line held after it");
+    assert_eq!(carrying(&heeding, 10), (None, true, false));
+    // The held line asks for the lamp's own work: said to the lamp.
+    let mut heeding = self::heeding(true, Some(18));
+    let now = monotonic_us();
+    assert_eq!(judged(&mut heeding, 9, now, "Any", signs(vec![])), None);
+    assert!(
+        judged(
+            &mut heeding,
+            10,
+            now + 3 * S,
+            "Remember that my favourite colour is green.",
+            signs(vec![])
+        )
+        .is_some()
+    );
+    assert!(!heeding.carrying_a_decline(9, 10), "its own work");
+    assert_eq!(carrying(&heeding, 10), (None, true, false));
+    // A line let out after the going-on line: nothing declinable carries.
+    let mut heeding = self::heeding(true, Some(5));
+    let now = monotonic_us();
+    assert_eq!(judged(&mut heeding, 9, now, "And tomorrow?", signs(vec![])), None);
+    assert_eq!(judged(&mut heeding, 10, now + S, "And Friday?", signs(vec![])), None);
+    assert!(!heeding.carrying_a_decline(9, 10), "10 was let out, not held");
+    // A newer line judged after the carry ends it.
+    let mut heeding = self::heeding(true, Some(18));
+    let now = monotonic_us();
+    assert_eq!(judged(&mut heeding, 9, now, "Any", signs(vec![])), None);
+    assert!(judged(&mut heeding, 10, now + 3 * S, "What is it?", signs(vec![])).is_some());
+    assert!(heeding.carrying_a_decline(9, 10));
+    assert!(judged(&mut heeding, 11, now + 6 * S, "Never mind.", signs(vec![])).is_some());
+    assert_eq!(carrying(&heeding, 10), (None, true, false), "a newer line ends it");
+}
+
+/// The carry's switch is nothing without `LAMP_GOING_ON_MAY_DECLINE`: `on`
+/// exactly, and only with it.
+#[test]
+fn the_carry_switch_is_nothing_without_the_going_on_switch() {
+    use crate::second_provider::going_on_carry_may_decline_with as with;
+    assert!(with(true, Some("on")));
+    assert!(!with(false, Some("on")));
+    assert!(!with(true, Some("yes")) && !with(true, None));
+}

@@ -6569,6 +6569,35 @@ after a take-over, but now for every turn:
       for Turn`). The journal says `its verdict waits for its first round:
       it may be declined (LAMP_GOING_ON_MAY_DECLINE)`. A call and every
       line with the switch off are told at admission, as before.
+      - **The carry, with `LAMP_GOING_ON_CARRY_MAY_DECLINE=on`** (off unless
+        set; only with this switch; not in the product unit; the PM at 02:41
+        on 10 Dec): a line it may decline,
+        cut short before any word of its answer by a line the one rule holds
+        (`cut_short`), whose words are answered in that held line's place
+        (#1712), passes its note and its decline to the held line: the
+        worker keeps the line held right after the declinable one, and that
+        one's note (`Heeding::held_after_declinable`, read in `heed_signs`
+        before the new line is judged), and `Heeding::carrying_a_decline`
+        gives the held line that note, its round one held, and the cut
+        line's let-out to undo, unless the held line asks for the lamp's
+        own work; a newer line judged ends it. The engine asks it through
+        `Engine::carrying_declines` as the held line starts to answer in
+        place. The cut line's verdict, if it waited, waits on the carry
+        instead of its own end (`wait_on_the_carry`, before `impl Drop for
+        Turn` could tell it): `held_back` if the carry is declined with no
+        tool run, `answered` as its words go out or as it ends any other way;
+        words not carried on (let go, or the line answered itself) tell it
+        `answered` at once (`tell_carry_waits`). Off, the engine is given no
+        hook and all is as before. The journal says, at the start, that such a
+        held line may be declined (LAMP_GOING_ON_CARRY_MAY_DECLINE), and per line `answers
+        request N's cut words in its place and may be declined as it could
+        be; request N's verdict waits on this answer`. Why: on lamp-dbda on
+        9 Dec (p2, the desk call), two of the arm's three false wakes were
+        such carries, spoken under a held line never told it might be talk.
+        Tests: the engine's `carry_may_decline` (declined, answered, refused
+        by the worker, off) and the worker's
+        `a_held_line_carrying_a_going_on_lines_words_may_be_declined_as_it_could_be`
+        and `a_carry_is_declinable_only_right_after_and_never_for_its_work`.
       - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the
         model could not decline a line let out only as the conversation
         going on, though it may be people's talk.

@@ -249,6 +249,25 @@ a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
+## Câu bị giữ mang lời của câu tiếp lời cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CARRY_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối, bị
+cắt trước khi đèn nói chữ nào bởi một câu bị quy tắc giữ lại, rồi lời của nó
+được trả lời thay vào chỗ câu bị giữ đó (cơ chế mang lời của #1712), thì chuyển
+ghi chú và quyền từ chối của nó sang câu bị giữ
+(`Heeding::carrying_a_decline`, `Engine::carrying_declines`), trừ khi câu bị
+giữ nhờ đèn làm việc của nó; một câu mới hơn được xét thì chấm dứt việc này.
+Kết quả `voice/turn` duy nhất của câu bị cắt chờ câu trả lời đó: `held_back`
+nếu bị từ chối mà không công cụ nào chạy, `answered` nếu lời được nói hoặc kết
+thúc theo cách khác; lời không được mang tiếp thì báo `answered` ngay. Tắt thì
+như hiện nay (lamp-dbda, 9/12, p2: hai trong ba lần đánh thức nhầm của cuộc
+gọi tại bàn là kiểu mang lời này).
+
+Người dùng nhận thấy: lời nói ngay sau câu trả lời mà kéo dài quá 20 s vẫn có
+thể bị bỏ qua như phần đầu của nó; mọi thứ khác như trước.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
