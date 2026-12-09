@@ -196,14 +196,18 @@ không có nó. Tắt thì như trước, từng byte. Bản đầy đủ:
 
 Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
 cho worker của tuyến thứ hai. Khi bật (cùng `LAMP_SECOND_MEMORY_HITS`), một
-lượt nói của người đã được nhận ra mà hỏi về chính họ ("about me", "who am
+lượt nói của người đã được nhận ra mà hỏi về chính họ (khung câu hỏi
+có/không "có … không" được bỏ trước: "bạn có biết gì về tôi không?" như "bạn
+biết gì về tôi") ("about me", "who am
 I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
 tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
 họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhất trước, trong 4.096
 byte, từ một yêu cầu bộ nhớ (`about_me`). Không bao giờ của căn phòng hay của
 người khác; lượt không ai được nhận ra thì như trước. Tắt thì như trước, từng
-byte. Corpus ban ngày 1208h quyết định có giữ bật hay không.
+byte. Các dòng ấy được tính là đã cho xem, như các điều đã giữ của lượt, để
+một lời sửa hay một lời "quên cái đó" sau đó gọi được một dòng. Corpus ban
+ngày 1208h quyết định có giữ bật hay không.
 
 ### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)
 

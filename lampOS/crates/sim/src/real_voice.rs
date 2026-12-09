@@ -459,7 +459,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_DONT_KNOW_RECALLS", "on"),
     ("LAMP_MEMORY_ABOUT_ME_TOLD", "on"),
     ("LAMP_MEMORY_ABOUT_ME_NARROW", "on"),
-    ("LAMP_MEMORY_DONT_KNOW_WITHIN_MS", "400"),
     ("LAMP_MEMORY_TOLD_RANKED", "on"),
     ("LAMP_MEMORY_TOLD_OWN_PRIVATE", "on"),
     ("LAMP_MEMORY_REPLACES", "on"),
