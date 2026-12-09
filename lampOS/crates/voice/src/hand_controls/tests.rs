@@ -5073,3 +5073,282 @@ fn a_replug_with_the_switch_closed_never_says_it_is_back() {
         assert!(!rebooted.take_back_line(), "by the wait: {by_the_wait}");
     }
 }
+
+/// #9998: how a voice of the same boot restarts. `Restart::Stop` is a stop
+/// the service was asked for (SIGTERM: the guard disarmed after a clean
+/// stop); `Restart::Crash` ends with the guard still armed.
+#[derive(Clone, Copy, Debug)]
+enum Restart {
+    Stop,
+    Crash,
+}
+
+/// The note beside the mute record ([`OWED_NOTE_SUFFIX`]).
+fn owed_note_path(directory: &Directory) -> PathBuf {
+    directory.0.join(format!("mute.json{OWED_NOTE_SUFFIX}"))
+}
+
+/// An owner with `LAMP_SLEEP_LINE=on`, the restart guard marked and armed,
+/// and `LAMP_OWED_SLEEP_NOTE` as `noted`.
+fn armed_owner(options: ControlsOptions, noted: bool) -> (HandControls, SyncSender<Queued>) {
+    let (mut owner, sender) = fixture(options);
+    owner.set_sleep_line(true);
+    owner.mark_guard = true;
+    owner.owed_note = noted;
+    owner.arm_active().unwrap();
+    (owner, sender)
+}
+
+/// Ends `owner` as `how` says, then starts the next voice of the same boot
+/// as `with_restored` does: the record restored, the power-cut rules, the
+/// owed note, then the guard's marker. Whether the note landed.
+fn restart_same_boot(
+    directory: &Directory,
+    mut owner: HandControls,
+    how: Restart,
+    options: ControlsOptions,
+    noted: bool,
+    now_us: u64,
+) -> (HandControls, SyncSender<Queued>, bool) {
+    if let Restart::Stop = how {
+        owner.disarm_after_clean_stop().unwrap();
+    }
+    drop(owner);
+    let path = directory.file();
+    let mut restored = Restored {
+        stored: stored_identity(&path),
+        record: MuteRecord::load(&path, CLOCK, now_us).unwrap(),
+        late_sleep: None,
+        unreadable: false,
+    };
+    restored.record.save(&path).unwrap();
+    assert!(!released_after_power_cut(&path, true, &mut restored).unwrap());
+    assert!(!ended_by_power_cut(&path, &mut restored).unwrap());
+    let landed = land_owed_note(&path, noted, &mut restored).unwrap();
+    let stored = restored.stored.clone();
+    let (mut restarted, sender) = from_record(options, restored.record, now_us);
+    restarted.mark_guard = true;
+    restarted.owed_note = noted;
+    restarted.restore_guard_marker(stored);
+    (restarted, sender, landed)
+}
+
+/// The restarted voice is asleep by the person's own sleep, saved, with
+/// neither the guard's marker nor the note left.
+fn assert_asleep_as_asked(directory: &Directory, restarted: &HandControls, how: Restart) {
+    let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
+    assert!(restarted.asleep(), "{how:?}: asleep");
+    assert!(!restarted.restored_after_fault(), "{how:?}: the person's sleep, not the guard's");
+    assert!(
+        MuteRecord::load(&directory.file(), CLOCK, START).unwrap().asleep(),
+        "{how:?}: saved asleep"
+    );
+    assert!(!marker.exists(), "{how:?}: no guard marker");
+    assert!(!owed_note_path(directory).exists(), "{how:?}: no note left");
+}
+
+/// A hand's hold with the sleep line, its cue still sounding: the sleep is
+/// owed. The hold's time.
+fn owe_a_head_hold(owner: &mut HandControls, sender: &SyncSender<Queued>) -> u64 {
+    let mut head = TestHead::new(CLOCK, START);
+    feed(owner, sender, head.run(START + 500_000, false), false);
+    let hold_at = START + 510_000 + 3_000_000;
+    for (at, state, events) in head.run(hold_at + 50_000, true) {
+        send(owner, sender, Input::TouchState(Box::new(state)));
+        for event in events {
+            send(owner, sender, Input::Touch(Box::new(event)));
+        }
+        owner.sleep_cue_sounding(at);
+        let seen = owner.poll_at(at).unwrap();
+        assert!(!seen.muted, "owed while its cue sounds");
+    }
+    assert!(owner.hold_owed.is_some(), "the hold's sleep is owed");
+    hold_at
+}
+
+/// #9998 (a): a hand's hold whose sleep is owed while its line sounds, then
+/// a restart of the same boot, by a stop or by a crash: the next voice
+/// starts asleep by that sleep.
+#[test]
+fn an_owed_head_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
+    for how in [Restart::Stop, Restart::Crash] {
+        let directory = Directory::new();
+        let (mut owner, sender) = armed_owner(head_options(Some(&directory)), true);
+        let hold_at = owe_a_head_hold(&mut owner, &sender);
+        assert!(owed_note_path(&directory).is_file(), "{how:?}: noted");
+        let (restarted, _sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            how,
+            head_options(Some(&directory)),
+            true,
+            hold_at + 4_000_000,
+        );
+        assert!(landed, "{how:?}");
+        assert_asleep_as_asked(&directory, &restarted, how);
+    }
+}
+
+/// #9998 (a): a sleep asked aloud with the sleep line, owed while the line
+/// sounds, then a restart by a stop or a crash: asleep at the next start.
+#[test]
+fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
+    for how in [Restart::Stop, Restart::Crash] {
+        let directory = Directory::new();
+        let (mut owner, _sender) = armed_owner(head_options(Some(&directory)), true);
+        let asked_at = START + 1_000_000;
+        owner.owe_sleep(asked_at);
+        owner.sleep_cue_sounding(asked_at + 100_000);
+        assert!(!owner.poll_at(asked_at + 100_000).unwrap().muted);
+        assert!(owner.hold_owed.is_some());
+        assert!(owed_note_path(&directory).is_file(), "{how:?}: noted");
+        let (restarted, _sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            how,
+            head_options(Some(&directory)),
+            true,
+            asked_at + 4_000_000,
+        );
+        assert!(landed, "{how:?}");
+        assert_asleep_as_asked(&directory, &restarted, how);
+    }
+}
+
+/// #9998 (a): the button's 2 to 5 s hold with the sleep line, both while its
+/// line is asked and once it is owed, then a restart by a stop or a crash:
+/// asleep at the next start.
+#[test]
+fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
+    for (how, said) in [
+        (Restart::Stop, false),
+        (Restart::Stop, true),
+        (Restart::Crash, false),
+        (Restart::Crash, true),
+    ] {
+        let directory = Directory::new();
+        let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())), true);
+        let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+        owner.may_say_hold_line();
+        let asked = observe(&mut owner, &sender, state(1, 4_000_000, Some(hold)), 4_000_000);
+        assert!(asked.hold_line && !asked.muted);
+        if said {
+            owner.hold_line_said(true, 4_000_000);
+            owner.sleep_cue_sounding(4_100_000);
+            assert!(!owner.poll_at(4_100_000).unwrap().muted);
+            assert!(owner.hold_owed.is_some());
+        } else {
+            assert!(!owner.poll_at(4_050_000).unwrap().muted);
+            assert!(owner.hold_line_asked.is_some());
+        }
+        assert!(owed_note_path(&directory).is_file(), "{how:?} {said}: noted");
+        let (restarted, _sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            how,
+            options(false, Some(&directory.file())),
+            true,
+            8_000_000,
+        );
+        assert!(landed, "{how:?} {said}");
+        assert_asleep_as_asked(&directory, &restarted, how);
+    }
+}
+
+/// #9998 (a): Controls still holds the button's hold as its latest when the
+/// next voice starts 4 s after it, past `CONTROL_EVENT_TTL_US`, so that state
+/// asks nothing of the new voice; the note is what lands the sleep, and the
+/// retained hold then changes nothing.
+#[test]
+fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
+    for (noted, asleep) in [(true, true), (false, false)] {
+        let directory = Directory::new();
+        let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())), noted);
+        let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+        owner.may_say_hold_line();
+        observe(&mut owner, &sender, state(1, 4_000_000, Some(hold.clone())), 4_000_000);
+        owner.hold_line_said(true, 4_000_000);
+        owner.sleep_cue_sounding(4_100_000);
+        assert!(!owner.poll_at(4_100_000).unwrap().muted);
+        let (mut restarted, sender, landed) = restart_same_boot(
+            &directory,
+            owner,
+            Restart::Stop,
+            options(false, Some(&directory.file())),
+            noted,
+            8_000_000,
+        );
+        assert_eq!(landed, noted);
+        let seen = observe(&mut restarted, &sender, state(2, 8_000_000, Some(hold)), 8_000_000);
+        assert_eq!((seen.muted, seen.asleep), (asleep, asleep), "noted {noted}");
+        assert!(!seen.mute_changed, "the retained hold asks nothing 4 s on");
+    }
+}
+
+/// #9998 (a): with `LAMP_OWED_SLEEP_NOTE` off nothing is written beside the
+/// record, and a note left there is not landed.
+#[test]
+fn without_the_switch_no_owed_note_is_written_or_landed() {
+    let directory = Directory::new();
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)), false);
+    owe_a_head_hold(&mut owner, &sender);
+    assert!(!owed_note_path(&directory).exists());
+    let (restarted, _sender, landed) = restart_same_boot(
+        &directory,
+        owner,
+        Restart::Stop,
+        head_options(Some(&directory)),
+        false,
+        START + 9_000_000,
+    );
+    assert!(!landed && !restarted.muted());
+}
+
+/// #9998 (a): a note of an earlier boot is a power cut's, which ends a sleep
+/// (#9036): it is removed and the lamp starts listening.
+#[test]
+fn an_owed_note_of_an_earlier_boot_is_removed_unlanded() {
+    let directory = Directory::new();
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)), true);
+    owe_a_head_hold(&mut owner, &sender);
+    owner.disarm_after_clean_stop().unwrap();
+    drop(owner);
+    let path = directory.file();
+    let mut restored = Restored {
+        stored: stored_identity(&path),
+        record: MuteRecord::load(&path, "after-power-cut", 1_000).unwrap(),
+        late_sleep: None,
+        unreadable: false,
+    };
+    restored.record.save(&path).unwrap();
+    released_after_power_cut(&path, true, &mut restored).unwrap();
+    ended_by_power_cut(&path, &mut restored).unwrap();
+    assert!(!land_owed_note(&path, true, &mut restored).unwrap());
+    assert!(!restored.record.muted);
+    assert!(!owed_note_path(&directory).exists());
+}
+
+/// #9998 (a): the note goes once the owed sleep lands in this run, and when
+/// it is dropped (onboarding under way).
+#[test]
+fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
+    let directory = Directory::new();
+    let (mut owner, sender) = armed_owner(head_options(Some(&directory)), true);
+    let hold_at = owe_a_head_hold(&mut owner, &sender);
+    assert!(owed_note_path(&directory).is_file());
+    let landed = owner.poll_at(hold_at + 200_000).unwrap();
+    assert!(landed.asleep && landed.mute_changed);
+    owner.persist_muted().unwrap();
+    assert!(!owed_note_path(&directory).exists(), "landed: no note");
+
+    let directory = Directory::new();
+    let (mut owner, _sender) = armed_owner(head_options(Some(&directory)), true);
+    owner.owe_sleep(START + 1_000_000);
+    owner.sleep_cue_sounding(START + 1_100_000);
+    owner.poll_at(START + 1_100_000).unwrap();
+    assert!(owed_note_path(&directory).is_file());
+    owner.set_onboarding(true);
+    assert!(!owner.poll_at(START + 1_200_000).unwrap().muted);
+    assert!(owner.hold_owed.is_none(), "dropped: onboarding");
+    assert!(!owed_note_path(&directory).exists(), "dropped: no note");
+}
