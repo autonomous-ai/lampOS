@@ -21,22 +21,32 @@ began=$(date +%s)
 timeout 120 env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh "$lamp" | tee /tmp/start.log
 took=$(($(date +%s) - began))
 grep -q '^it nodded\.' /tmp/start.log
-# The line it ends with is all a new terminal needs: pasted into a bare shell, lm works.
-env -i HOME="$HOME" PATH=/usr/bin:/bin sh -ec "$(tail -n 1 /tmp/start.log)
+# The export line it ends with is all a new terminal needs: pasted into a bare shell, lm works.
+env -i HOME="$HOME" PATH=/usr/bin:/bin sh -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
 lm doctor" >/tmp/doctor.log || { cat /tmp/start.log /tmp/doctor.log; exit 1; }
 # No lamp there: it still fails, and says what to do without one.
 if env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/none.log 2>&1; then
     cat /tmp/none.log; exit 1
 fi
-grep -q 'No lamp? Run lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
+grep -q 'No lamp?.*lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
 if grep -q '^lm: ' /tmp/none.log; then cat /tmp/none.log; exit 1; fi # no error line for a missing lamp
-# No lamp, lm's folder on PATH already and uv's not: the last line still brings uv, which the Python line runs.
+# No lamp, lm's folder on PATH already and uv's not: the export line still brings uv, which the Python line runs.
 if env UV_TOOL_BIN_DIR=/tmp/own PATH="/tmp/own:$PATH" LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/own.log 2>&1; then
     cat /tmp/own.log; exit 1
 fi
-env -i HOME="$HOME" PATH=/tmp/own:/usr/bin:/bin sh -ec "$(tail -n 1 /tmp/own.log)
+env -i HOME="$HOME" PATH=/tmp/own:/usr/bin:/bin sh -ec "$(grep -A1 '^paste this first' /tmp/own.log | tail -n 1)
 uv --version && lm --version" >/dev/null || { cat /tmp/own.log; exit 1; }
-# Python programs: the activate line the start page gives brings import lamp.
+# uv's installer, with XDG_DATA_HOME set: no "shadowed" warning, and the script finds the uv it installed.
+for data in /tmp/x/.local/share /tmp/elsewhere/share; do
+    rm -rf /tmp/x /tmp/elsewhere; mkdir -p /tmp/x
+    env -i HOME=/tmp/x XDG_DATA_HOME="$data" PATH=/usr/bin:/bin LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/xdg.log 2>&1 || true
+    grep -q '^the kit is installed' /tmp/xdg.log || { cat /tmp/xdg.log; exit 1; }
+    if grep -qi 'shadowed' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi
+    if [ "$data" = /tmp/x/.local/share ] && grep -q 'share/\.\./' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi # no "share/../bin" anywhere
+done
+# Python programs: the activate line start.sh ends with brings import lamp, as does the start page's.
+env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(tail -n 1 /tmp/start.log)
+python -c 'import lamp'"
 env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
 $(grep -m1 '^\. \"\$(uv tool dir)' /repo/lampOS/dev/README.md)
 uv pip install -q pandas

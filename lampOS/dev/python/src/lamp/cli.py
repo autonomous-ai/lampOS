@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import getpass
 import errno
 import ipaddress
 import itertools
@@ -145,14 +146,28 @@ def _streams(args: argparse.Namespace) -> bool:
     return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
+# A command someone guesses that lm has none of, and the line that does it.
+_INSTEAD = {
+    "light": """lm pub light/command '{"on": true, "colour": "orange", "level": 2}' (lm info light/command: its fields)""",
+    "mood": """lm call body/mood '{"gesture": "nod"}' (lm info body/mood: its fields)""",
+    "gesture": """lm call body/mood '{"gesture": "nod"}' (lm info body/mood: its fields)""",
+}
+
+
 def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
     class Parser(argparse.ArgumentParser):
         """argparse's, saying a command line it can't run as lm says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
 
         def error(self, message: str) -> NoReturn:
+            for guessed, line in _INSTEAD.items():
+                if message.startswith(f"argument command: invalid choice: '{guessed}'"):
+                    message = f"no command {guessed!r}; use {line}"
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
+            if message == "the following arguments are required: command":  # a bare lm: what there is
+                self.print_help(sys.stderr)
+                self.exit(USAGE, f"\n{self.prog}: name a command from the list; {self.prog} hello is the first\n")
             self.print_usage(sys.stderr)
             if moving and "unrecognized arguments" in message:  # frames typed unquoted
                 message += "; the frames are one quoted JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]'"
@@ -205,7 +220,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
-    sim.add_argument("what", nargs="?", choices=["stop"], help="stop: end the one --background started")
+    sim.add_argument("what", nargs="?", choices=["status", "stop"],
+                     help="status: yours that run, and where; stop: end the one --background started, else the one in a terminal (--port says which)")
     sim.add_argument("--port", type=int, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
@@ -218,6 +234,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     _lamp_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
+    mcp.add_argument("--try", dest="try_words", nargs="*", metavar="TOOL [JSON]",
+                     help="no agent: call one tool yourself and read its answer (no tool: list them)")
     ros2 = command("ros2", _ros2, "your lamp's topics and services in ROS 2 on this computer, until Ctrl-C (needs ROS)")
     _lamp_argument(ros2)
     ros2.add_argument("--lan", action="store_true",
@@ -952,13 +970,13 @@ def _sim(args: argparse.Namespace) -> int:
     a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
-    if args.what == "stop" or args.background:
+    if args.what or args.background:
         return _sim_background(args)
-    from . import sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
-    taken = ""
+    taken = False
     try:
         bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
     except OSError as error:
@@ -966,7 +984,7 @@ def _sim(args: argparse.Namespace) -> int:
             return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
                          "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
         bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
-        taken = f" (port {port} was taken)"
+        taken = True
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
@@ -980,6 +998,8 @@ def _sim(args: argparse.Namespace) -> int:
     sim_services.SimServices(bridge)  # last: every other service in the reference
     if not args.fast:
         testing.presence_said(bridge)  # fresh every second, as a lamp's is
+        sim_senses.camera(bridge)
+        sim_senses.ears_and_light(bridge)
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
@@ -999,11 +1019,17 @@ def _sim(args: argparse.Namespace) -> int:
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks: what it would do is written here. Ctrl-C ends it" + taken,
+                  + "; nothing moves or speaks: what it would do is written here, and lm mirror shows it in 3D. "
+                  "Ctrl-C ends it",
                   file=sys.stderr, flush=True)
+            if taken:
+                print(_port_taken(bridge.port), file=sys.stderr, flush=True)
         sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
-        while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
-            time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
+        # Noted for lm sim stop; the background one is held by its own lock, so not noted twice.
+        note = contextlib.nullcontext() if os.environ.get("LAMP_SIM_BACKGROUND") else sim_background.foreground(at)
+        with note:
+            while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS),
+                time.sleep(0.25)  # and Python acts on it only when the main thread runs
     except KeyboardInterrupt:  # how it ends
         return OK
     finally:
@@ -1014,12 +1040,21 @@ def _sim_background(args: argparse.Namespace) -> int:
     from . import sim_background
 
     try:
+        if args.what == "status":
+            running = sim_background.running(args.port)
+            if args.json:
+                _print_json({"running": running})
+            elif not running:
+                print("no lm sim is running")
+            for each in [] if args.json else running:
+                print(f"the simulated lamp at {each['lamp']}, in {'the background' if each['where'] == 'background' else 'a terminal'}")
+            return OK
         if args.what == "stop":
-            ended = sim_background.stop()
+            ended = sim_background.stop(args.port)
             if args.json:
                 _print_json({"stopped": ended})
             else:
-                print(f"stopped the simulated lamp at {ended}" if ended else "no background lm sim is running")
+                print(f"stopped the simulated lamp at {ended}" if ended else "no lm sim is running")
             return OK
         options = [] if args.port is None else ["--port", str(args.port)]
         options += ["--fast"] * args.fast + ["--drop"] * args.drop
@@ -1027,7 +1062,8 @@ def _sim_background(args: argparse.Namespace) -> int:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         said, started = sim_background.start(options)
     except sim_background.SimFailed as error:
-        return _fail(FAILED, f"no background simulated lamp: {error}", args.json)
+        said = "can't say what runs" if args.what == "status" else "no background simulated lamp"
+        return _fail(FAILED, f"{said}: {error}", args.json)
     if args.json:
         _print_json(said)
     else:
@@ -1035,7 +1071,15 @@ def _sim_background(args: argparse.Namespace) -> int:
         how = "runs in the background" if started else "was running already (its options are as it was started)"
         print(f"{_name()}: the simulated lamp {how}: lm sim stop ends it; its lines are in {said['log']}",
               file=sys.stderr)
+        now = int(said["lamp"].rsplit(":", 1)[1])
+        if started and args.port is None and now != client.DEFAULT_PORT:
+            print(_port_taken(now), file=sys.stderr)
     return OK
+
+
+def _port_taken(now: int) -> str:
+    return (f"{_name()}: port {client.DEFAULT_PORT} is in use (another lm sim, or another program), so this "
+            f"simulated lamp is on port {now}: use the export LAMP line above")
 
 
 def _mcp(args: argparse.Namespace) -> int:
@@ -1043,6 +1087,9 @@ def _mcp(args: argparse.Namespace) -> int:
 
     target = _target(args)
     client._url(target, client.DEFAULT_PORT)  # a name that is none fails here, not at the first call
+    if args.try_words is not None:
+        return mcp_server.try_once(target, args.try_words, actions=args.allow_actions,
+                                   private=args.allow_private, as_json=bool(args.json))
     mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
     return 0
 
@@ -1076,6 +1123,9 @@ def _mirror(args: argparse.Namespace) -> int:
     page = _page(address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
     if not (args.no_open or args.json):  # a script, or a terminal with no browser (over SSH): the address
         webbrowser.open(page)
+    tunnel = None if args.json else _tunnel(host, port)
+    if tunnel:  # first: over SSH the address below opens only once this line runs
+        print(tunnel, file=sys.stderr, flush=True)
     if args.json:
         _print_json({"mirror": page, **({"note": note[0], "fix": note[1]} if note else {})})
     else:
@@ -1083,6 +1133,26 @@ def _mirror(args: argparse.Namespace) -> int:
     if note is not None:
         print(f"{_name()}: {note[0]}\n      fix: {note[1]}", file=sys.stderr)
     return OK
+
+
+def _tunnel(host: str, port: int) -> str | None:
+    """Over SSH, a page on this computer's own address is out of the browser's reach: the line to
+    run on your own computer, with this port and this computer's address as SSH came to it, or
+    <this-host> where that is only its own (SSH through a jump host or a tunnel)."""
+    came = os.environ.get("SSH_CONNECTION", "").split()
+    if host not in ("127.0.0.1", "localhost", "::1") or len(came) != 4:
+        return None
+    to = came[2]
+    try:
+        address = ipaddress.ip_address(to.split("%")[0])
+        address = getattr(address, "ipv4_mapped", None) or address
+        if address.is_loopback or address.is_unspecified:
+            to = "<this-host>"
+    except ValueError:
+        to = "<this-host>"
+    named = "" if to == came[2] else " (<this-host>: the name you ssh to)"
+    return (f"{_name()}: over SSH, run this on your own computer, then open http://127.0.0.1:{port}/ there:\n"
+            f"      ssh -L {port}:127.0.0.1:{port} {getpass.getuser()}@{to}{named}")
 
 
 def _ls(args: argparse.Namespace) -> int:

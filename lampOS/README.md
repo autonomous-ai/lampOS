@@ -1,5 +1,8 @@
 # lampOS
 
+**Building something for your lamp?** Start at the [developer guide](dev/README.md). This page is about
+the runtime that runs on the lamp itself.
+
 A standalone Rust runtime for natural conversation with a physical Lamp beside
 one person at a desk.
 

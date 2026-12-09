@@ -144,11 +144,12 @@ From 0.1.50, it serves Mirror in 3D: run `lm mirror` to open it. Nothing moves o
 the room. Read what your program prints and what the calls return.
 
 - It has `room/presence`, `room/stood_up`, `ears/sudden`, `voice/heard`, `body/limits`,
-  `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no camera, no
-  microphone, no `ears/level` and no Physical Skills. It does not model a busy or sleeping body.
+  `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no real
+  camera or microphone (`camera/jpeg` is a test picture, `ears/level` a quiet room until you publish
+  your own) and no Physical Skills. It does not model a busy or sleeping body.
   Use `lm sim --drop` to test refused moves.
-- Answers are made up: `think_fast` always returns `Time for a short walk.`; `think_slow` gives
-  three steps, then a fixed made-up plan (`Here is a stand-in plan, …`).
+- Answers are made up: `think_fast` always returns `This is a stand-in answer: no model runs on
+  the simulated lamp.`; `think_slow` gives three steps, then a fixed made-up plan (`Here is a stand-in plan, …`).
 - Someone is always at the desk until you say otherwise: the sim repeats the last
   `room/presence` published, exactly as given, every second. Play the room from a second shell
   with the venv active and the same `LAMP`, after your program has started listening

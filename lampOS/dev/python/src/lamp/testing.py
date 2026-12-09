@@ -37,6 +37,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import ipaddress
 import sys
 import tempfile
 import struct
@@ -44,7 +45,7 @@ import threading
 import time
 import logging
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,40 @@ from websockets.sync.server import ServerConnection, serve
 from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
+_ORIGIN = re.compile(r"(https?|wss?)://(\[[^\]/?#@ ]+\]|[^:/?#@ \[\]]+)(?::([0-9]{1,5}))?", re.IGNORECASE)
+
+
+def page_allowed(origin: str | None, local: tuple[Any, ...]) -> bool:
+    """Whether a WebSocket whose ``Origin`` is ``origin`` (None: no such header, as from every
+    library and lm) may open, for a connection that reached this computer at ``local``: lamp-bridge's
+    rule (dev/bridge/src/origin.rs). A browser's page is taken from this computer (localhost, any
+    port) or from this bridge's own address or name at its port; any other site is not."""
+    if origin is None:
+        return True
+    parsed = _ORIGIN.fullmatch(origin.strip())
+    if parsed is None:
+        return False
+    scheme, host, port = parsed.groups()
+    host = host.strip("[]").rstrip(".").lower()
+    address, own = _address(host), _address(str(local[0]))
+    if host == "localhost" or (address is not None and address.is_loopback):
+        return True
+    if int(port or (443 if scheme.lower() in ("https", "wss") else 80)) != local[1]:
+        return False
+    if address is not None:
+        return address == own
+    name = socket.gethostname().rstrip(".").lower()
+    return host in (name, name.split(".")[0] + ".local")
+
+
+def _address(host: str) -> Any:
+    """``host`` as an IP address, an IPv4 one written as IPv6 as the IPv4; None when it is a name."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    return getattr(address, "ipv4_mapped", None) or address
+
 NO_ANSWER = object()  # a service handler's return for a call it never answers
 
 
@@ -320,7 +355,10 @@ class FakeBridge:
     def _http(self, connection: ServerConnection, request: Any) -> Any:
         """A plain GET on the same port, as the bridge serves pages: /pip/ when it has one."""
         if request.headers.get("Upgrade", "").lower() == "websocket":
-            return None
+            origin = next(iter(request.headers.get_all("Origin")), None)
+            if page_allowed(origin, connection.socket.getsockname()):
+                return None
+            return connection.respond(403, "a browser page of another site\n")
         if request.path == "/pip/" and self.pip_page is not None:
             return _html(connection, self.pip_page)
         path = request.path.split("?", 1)[0]
@@ -709,7 +747,7 @@ def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
         or set(request) - {"prompt", "system", "persona"}
     ):
         return {"error": "invalid_request"}
-    return {"text": "Time for a short walk."}
+    return {"text": "This is a stand-in answer: no model runs on the simulated lamp."}
 
 
 def expression(asleep: bool) -> dict[str, Any]:
@@ -743,6 +781,13 @@ GESTURE_MOTION = {
     "stretching": ((0, 300, 340, 0, -110), 0.5),
 }
 _RADIANS_A_COUNT = 2 * math.pi / 4096
+# Where a mood holds the standing joints off (radians, joint_states' order), as crates/body's poses
+# go: listening head up and tilted, thinking a look away and up, reading head down. A mood goes
+# stale 1.5 s after it was last said (MOOD_STALE); a face is let go 6 s after it was last seen, and
+# followed only while listening or speaking (gaze.rs).
+_MOOD_POSE = {"listening": (0.0, 0.0, 0.0, 0.14, -0.12), "thinking": (0.15, 0.0, 0.0, 0.0, -0.15),
+              "reading": (0.0, 0.0, 0.0, 0.0, 0.2)}
+_MOOD_SECONDS, _FACE_SECONDS = 1.5, 6.0
 _MOVE_TO_STATE = (4, 3, 0, 1, 2)  # a move frame's joints, by their place in joint_states
 
 
@@ -767,7 +812,7 @@ _MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp
 }
 
 
-def _mood_wrong(request: Any) -> str | None:
+def _mood_wrong(request: Any, gestures: Sequence[str] = GESTURES) -> str | None:
     """Why lamp-body would not read this body/mood request; None when it would."""
     form = next((form for form in _MOOD_FORMS if isinstance(request, dict) and form in request), None)
     if form is None:
@@ -782,7 +827,8 @@ def _mood_wrong(request: Any) -> str | None:
     if form == "mood":
         level, toward = request.get("level"), request.get("toward")
         if request["mood"] not in _MOODS:
-            return f"mood is one of {', '.join(_MOODS)}"
+            return (f"mood is one of {', '.join(_MOODS)}; for a movement, did you mean "
+                    f'"gesture"? It is one of {", ".join(gestures)}')
         if type(level) is not int or not 0 <= level <= 255:
             return "a mood needs level, 0 to 255"
         if toward is not None and type(toward) not in (int, float):
@@ -836,6 +882,10 @@ class FakeBody:
         # What the body is playing: (began, stand's seconds, a gesture's name or a move, seconds)
         self._motion: tuple[float, float, Any, float] | None = None
         self._was: list[float] | None = None  # the joints at the last state said
+        self._mood_now: tuple[str, float] = ("resting", 0.0)  # the mood, and until when
+        self._face: tuple[float, float, float] = (0.0, 0.0, 0.0)  # yaw and pitch toward it, until when
+        self._eased = [0.0] * 5
+        bridge.body = self  # body/gaze (sim_services) looks through it
         self.drop, self.why, self.reason, self.silent, self.after = drop, why, reason, silent, after
         self.fields: dict[str, Any] | None = None  # a drop's message past name and state, exactly, when set
         self.stale = stale  # an earlier send of the same name is told of first: its over
@@ -862,7 +912,9 @@ class FakeBody:
         folded = [standing[0], 0.0, 0.0, standing[3], standing[4]]  # shoulder and elbow at their middles
         motion = self._motion
         if motion is None:
-            return (folded if self.folded else standing), False
+            if self.folded:
+                return folded, False
+            return self._attending(standing, now)
         began, stand, what, seconds = motion
         t = now - began
         if t < stand:  # standing up first: the arm unfolds
@@ -883,6 +935,33 @@ class FakeBody:
             wave = math.sin(2 * math.pi * swings * min(t, seconds) / seconds)
             offsets = [counts * _RADIANS_A_COUNT * wave for counts in most]
         return [s + o for s, o in zip(standing, offsets)], True
+
+    def mood_now(self, now: float) -> str:
+        mood, until = self._mood_now
+        return mood if now < until else "resting"
+
+    def looks(self, face: dict[str, Any] | None) -> bool:
+        """A face seen (body/gaze), or none: whether the lamp turns to it, as it does only while it
+        listens or speaks."""
+        now = time.monotonic()
+        if face is None or self.mood_now(now) not in ("listening", "speaking") or self.folded:
+            if face is None:
+                self._face = (0.0, 0.0, 0.0)
+            return False
+        yaw, pitch = (max(-1.0, min(1.0, float(face[axis]))) for axis in ("x", "y"))
+        self._face = (0.25 * yaw, 0.15 * pitch, now + _FACE_SECONDS)
+        return True
+
+    def _attending(self, standing: list[float], now: float) -> tuple[list[float], bool]:
+        """Standing, off by its mood and the face it follows, eased there a step at a time."""
+        wanted = list(_MOOD_POSE.get(self.mood_now(now), (0.0,) * 5))
+        yaw, pitch, until = self._face
+        if now < until:
+            wanted[0] += yaw
+            wanted[4] += pitch
+        moving = any(abs(want - have) > 0.002 for want, have in zip(wanted, self._eased))
+        self._eased = [have + (want - have) * 0.35 if moving else want for want, have in zip(wanted, self._eased)]
+        return [s + o for s, o in zip(standing, self._eased)], moving
 
     def _joint_state(self, now: float) -> dict[str, Any]:
         """body/joint_states now: names, positions, velocities, efforts and what each joint was
@@ -932,15 +1011,17 @@ class FakeBody:
     def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.bridge.record:
             self.asked.append(request)
-        wrong = _mood_wrong(request)
+        known = (self.bridge.kept.get("body/limits") or {}).get("gestures") or GESTURES
+        wrong = _mood_wrong(request, known)
         if wrong:
             raise ValueError(f"{_IGNORED}{wrong}")
+        if "mood" in request:
+            self._mood_now = (request["mood"], time.monotonic() + _MOOD_SECONDS)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
         # lm sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
         # body's reason (first/kit-drop-why at 9582b16a8f).
-        known = (self.bridge.kept.get("body/limits") or {}).get("gestures") or GESTURES
         if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
             threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
