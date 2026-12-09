@@ -228,3 +228,26 @@ group project as follows with End-only preparation.
 These projections end at an attributable speaker event. They assume the
 observed relay median transfers uniformly to ordinary spoken questions.
 Actual paired tails and room timing still need the room comparison.
+
+### If prepared synthesis also saved 150 ms
+
+The prepared speech probe has no paired lamp result yet. To size its
+advancement threshold after End-only and the measured 112 ms chat gain,
+the same 84 engine pairs shortened first-content wait by 112 ms and
+synthesis wait by 150 ms in each fixture, each bounded at zero. Request
+counts and spoken sequences still matched the field replay in all pairs.
+
+| Voice | Order | p50 ms | p90 ms | Within 2,200 ms / 17 | Both grades pass and within 2,200 ms |
+|---|---|---:|---:|---:|---:|
+| Daniel | ascending | 2,258.368 | 3,971.932 | 7 | 3 |
+| Daniel | descending | 2,257.368 | 3,972.932 | 7 | 3 |
+| Samantha | ascending | 2,215.175 | 3,968.932 | 8 | 4 |
+| Samantha | descending | 2,218.175 | 3,976.932 | 7 | 3 |
+
+Even if both changes transfer as modeled, the median speaker event is
+15–58 ms above the owner's 2,200 ms goal and 715–758 ms above 1,500 ms.
+The as-booked Friday comparison toggles only End preparation. Its field
+replay projects 2,480–2,520 ms p50 and 4,232–4,238 ms p90. Neither
+experimental transport has established a saving on spoken room replies.
+Generate this sensitivity input with the same three pinned files using
+`--emit-http-tail112-synthesis150`.
