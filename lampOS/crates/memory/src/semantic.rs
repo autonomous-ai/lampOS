@@ -1193,4 +1193,46 @@ mod tests {
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
+
+    /// #9771, the Lead: an embed that panics on a backlog line skips that
+    /// line and the embedding thread keeps going, so a later kept thing
+    /// still gets its vector; a find whose own question panics answers an
+    /// error instead of ending the server's thread.
+    #[test]
+    fn a_panicking_backlog_embed_skips_its_line_and_the_backlog_goes_on() {
+        use std::time::{Duration, Instant};
+        let panics = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = panics.clone();
+        let breaks = move |text: &str| {
+            if text.contains("breaks") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                panic!("the model breaks");
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("backlog-panic");
+        store
+            .remember(&olivia(), NOW, "this kept line breaks the model")
+            .unwrap();
+        let kept = store
+            .remember(&olivia(), NOW + 1, "allergic to peanuts")
+            .unwrap();
+        store
+            .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
+            .unwrap();
+        assert!(store.semantic_find(&olivia(), "what breaks", 5).is_err());
+        let until = Instant::now() + Duration::from_secs(10);
+        while !ids(store.semantic_find(&olivia(), "my allergies", 5).unwrap()).contains(&kept) {
+            assert!(
+                Instant::now() < until,
+                "the backlog stopped: {} vectors",
+                vectors(&store)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(panics.load(std::sync::atomic::Ordering::SeqCst) >= 2);
+        assert_eq!(vectors(&store), 1, "no vector for the line that panics");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
