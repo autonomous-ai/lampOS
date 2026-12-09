@@ -309,7 +309,117 @@ loaded. `training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`)
+### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, off unless set)
+
+With `,asd` in `LAMP_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
+line), the two models from the Store as the others come, each in its own
+op's folder (`asd_visual/<board>/`, `asd_audio/<board>/`; manifests' heads
+`light-asd-visual` and `light-asd-audio`), or for development with
+`--faces-asd-visual-model PATH --faces-asd-audio-model PATH` (both, beside
+`--faces-socket` and `--faces-model`; one alone, or either without them, is
+refused at start), the `faces` socket also answers Light-ASD's two encoders.
+The eyes ask them once a second of a heard line, the visual one for each of
+up to two near faces, and run the model's GRUs and classifier on the CPU
+(the contract between lamp-npu, lamp-voice and lamp-eyes:
+`data/attention-climb-20261208/ASD-CONTRACT.md` in the vision evals; the
+design and its measures beside it, `ASD-NPU.md`). Until the Store publishes
+them, only a development lamp runs them, by path.
+
+- **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
+  inside; `npu-tools/convert_asd.sh`). Their weights are Light-ASD's AVA
+  weights fine-tuned on 14 AMI meetings cut the way the lamp cuts frames
+  (9 Dec; `training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
+  picked on validation only, the held-out IS1009a and ES2004a read 75.4 and
+  75.1% of speaking seconds at 2.6 and 2.4% false (gated by heard lines),
+  against 69.3 and 68.4% for the earlier 2-meeting fine-tune.
+  - `asd_visual_conv3d_int16.nb`, 24,684,624 bytes, SHA-256
+    `d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f`: the
+    authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
+    out;
+  - `asd_audio_int16.nb`, 529,264 bytes, SHA-256
+    `3dc7122c5540f4e053031da54fa898cdb9aa14cc889da8018f220fc1becdd846`: the
+    audio encoder, `[1, 1, 13, 100]` MFCCs in, `[1, 25, 128]` out.
+  - Checked at each load as the others are, loaded at start, kept.
+  - **Their numbers need this fine-tune's own head and bar,** which
+    lamp-eyes keeps, not this op (#9827, `asd::HEAD_SHA256` and
+    `asd::ASD_BAR`):
+    - the head, `asd_head_f32.bin`, 793,624 bytes, SHA-256
+      `20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd`.
+      The 2-meeting fine-tune's head (`72090f9e…`) beside these encoders
+      scores wrong with no error, so lamp-eyes refuses any head but the
+      pinned one;
+    - the bar 0.4: a second reads speaking with half its frames over it.
+      It was picked on validation only; bar 0 catches about 81% at 4.1
+      and 4.4% false.
+- **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
+  with `raw`; an app's model of such an input is refused at its load). The
+  eyes send f32 values; lamp-npu makes each the model's int16 at its fixed
+  point, rounded and clamped to int16's range (`faces::dfp16_frame`), and
+  refuses a value that is not a number before any budget is spent:
+  - `asd_visual`: `{"op":"asd_visual","frames":25,"width":112,"height":112,"layout":"gray_f32","bytes":1254400}`,
+    then 25 grey crops, 112 square, each value already normalised as
+    Light-ASD takes it, `(x / 255 - 0.4161) / 0.1688`; fl 13;
+  - `asd_audio`: `{"op":"asd_audio","mfcc":13,"frames":100,"layout":"f32","bytes":5200}`,
+    then 13 x 100 MFCCs, cepstrum-major; fl 8.
+- **The answer is f32, not the raw tensor:** `{"ok":true,"op","model","ms",
+  "shape":[25,128],"bytes":12800}`, then 25 x 128 little-endian f32: the
+  visual encoder's int16 at its own fixed point (fl 10) and the audio encoder's half floats, each
+  read back through its own format here (`faces::f32_answer`).
+- **Their own budget, each:** one window each 250 ms, 1 s and 5 s at ok,
+  warm and hot (`Config::asd_each`), the visual encoder's holding two runs
+  (one for each of up to two faces) and the audio encoder's one; the same
+  peer check (`lamp-eyes.service` alone), privacy rule and framing as
+  `faces`.
+- **Their own thread, and a look never waits behind them.** The NPU runs
+  one network at a time: on lamp-6baf a YuNet run asked during the visual
+  encoder's waited for it (`vpm_run`, 8 Dec: YuNet alone p95 3.0 ms,
+  beside the visual encoder p95 367 ms and max 396 ms). So:
+  - Light-ASD's asks are read, loaded and run on a thread of their own,
+    at most three waiting (`faces::ASD_QUEUE`; one more is `busy`), their
+    25 MB models checked and loaded there, never on the socket's thread;
+  - **a visual ask holds the NPU about 0.3 s** (the audio one about 2 ms).
+    Meanwhile a look's ask (`faces`, `mesh`, `print`) is answered `busy` at
+    once, with `retry_ms` 50 (`Spec::first`, `faces::ASD_BUSY_RETRY`), and the
+    eyes do that look on the CPU, never against their breaker (`busy` is
+    not a failure, eyes.md); a Light-ASD ask waits for a look's run, a few
+    milliseconds;
+  - each thread has its own watchdog clock (`Faces::hung`).
+- **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
+  same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
+  silent): against the Mac's ONNX of the same weights, features within
+  cosine 0.9999998 (visual and audio), the speaking score within 0.0013 and
+  0 of 300 frames on the other side of bar 0 or of bar 0.4 (the nearest
+  scores 0.043 and 0.03 from them); the visual run 299 ms at the
+  median (354 ms p95), the audio run 2.1 ms, as the earlier weights took
+  (298 ms and 2.1 ms).
+- **Measured on lamp-6baf through this socket, with the AVA weights** (8 Dec, this build's
+  lamp-npu with both models by path, on its own sockets and bus in
+  `/var/tmp`, the asker in `lamp-eyes.service`'s cgroup; the running units
+  untouched):
+  - 12 one-second chunks of AMI's held-out meeting (6 talking, 6 silent),
+    24 asks, all answered;
+  - the features are bit for bit `vpm_run`'s on the same int16 inputs
+    (largest difference 0), and within cosine 0.9999998 of the Mac's ONNX;
+  - the NPU took 281 ms for a visual run and 2.1 ms for an audio one (p50),
+    286 ms and 2.8 ms for the whole ask.
+  - **A look beside them** (the same set-up, a look each 250 ms for 30 s
+    alone, then 60 s with two faces' visual asks and the audio one each
+    second):
+
+    | | a look's round trip, p50 / p95 / max | answered |
+    |---|---|---|
+    | looks alone | 6.9 / 11.0 / 13.1 ms | 120 of 120 on the NPU |
+    | looks beside Light-ASD | 3.8 / 9.3 / 11.7 ms | 64 on the NPU, 176 `busy` at once (p95 7.4 ms) |
+    | `asd_visual` | 354 / 392 / 397 ms | 120 of 120 |
+    | `asd_audio` | 4.0 / 6.8 / 7.8 ms | 60 of 60 |
+
+    No look waited behind an encoder. The cost is the CPU: with two faces'
+    visual asks a second the NPU is held about 0.7 s of each second of a
+    heard line, so about three looks in four are told `busy` and run on the
+    eyes' CPU meanwhile (with one face, about one in three). The eyes' read
+    (part 3) is to measure that CPU against the NPU goal's bound.
+
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
@@ -321,8 +431,9 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | lamp-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
+| Light-ASD's visual encoder holding the NPU (about 0.3 s) | a look's ask: `busy` at once, `retry_ms` 50; never queued behind it | CPU for that look; no breaker | nothing |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
-| an op it does not serve (no `--faces-mesh-model` or `--faces-print-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3 | nothing |
+| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
 
 ## Models and heads
 
@@ -429,7 +540,8 @@ is `sface` (`model::PRINT_OP`, `model::PRINT_HEAD`), and its folder is
 `print/<board>/`, `face_recognition_sface_112_int16_f16in.nb`, 16,334,640
 bytes, SHA-256
 `d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c`
-(Apache-2.0), under the 20 MB bound. Whichever lands first, the op joins
+(Apache-2.0), under the 20 MB bound (`model::most_model_bytes`).
+Whichever lands first, the op joins
 the delivery with no new mechanism: its slot is built with `Origin::Store`
 when `--faces-socket` is given alone and the switch asks for the print
 (`Wanted` read as the eyes read `,print`), or with `Origin::Path` from
@@ -467,7 +579,9 @@ In order, and nothing is written before the last step
    same check and format as an app's `lamp-skill.sig`, never a key the
    manifest names.
 3. The manifest is checked: this op, a head this build reads for it
-   (`model::heads_for`), this board, a plain file name, at most 20 MB.
+   (`model::heads_for`), this board, a plain file name, at most 20 MiB, or
+   32 MiB for Light-ASD's visual encoder, whose `.nb` is 24.6 MB
+   (`model::most_model_bytes`).
 4. The file is fetched into memory, at most its manifest's size, and its
    size and SHA-256 checked.
 5. Only then are the three written into a staging folder beside the kept
