@@ -601,6 +601,82 @@ switch off, the replay equals the lamp on all four recordings (1,520,
 237, 210 and 1,741 seconds; the exam's look 4785 is `held` on the lamp and
 `carried` in the replay, with the same name, before this switch too).
 
+## T7's rematch against strangers, 8 December 2026
+
+With the sticky hold, someone matched in the last 10 minutes is matched
+again at 0.30 when nobody scores higher (T7). `LAMP_FACE_STRICT_MATCH`
+leaves that bar as it is. On real faces (the vision evals' `datasets/`),
+0.30 is passed on 4.8 % of checks by strangers (MPIIFaceGaze, one owner
+known) and 12.3 % by lookalikes (SLLFW), against 0.01 % and 0.24 % at
+0.45.
+
+The replays are in the vision evals' `data/rematch-20261208/`:
+`rematch-grid.py`, `ami_rematch.py` and `ami_gaps.py`. Both identity
+switches are on in every column. A rematch bar other than 0.30 is given
+with the strict bars whole (`--bars same=0.45,rematch=…,hold=0.36`),
+because `--bars` replaces the strict ones unless it equals the default.
+
+**Strangers who sit down after the owner** (AMI's close-up cameras).
+- **The setup:** 6 meetings with 4 people each; each person enrolled from
+  5 of their own frames. Each recording plays one person for 120 s (the
+  owner, matched), then G s with no face, then another person of the
+  meeting for 180 s.
+- **The pairs:** 42 of 48 are counted. Six are left out because their
+  "stranger" is matched at 0.45 on a fifth of their looks or more, which
+  means the same person: ES2002b's camera C shows person D.
+- **The rules compared:** "today" is the switch off; "the switch" is
+  `LAMP_FACE_REMATCH_HELD_ONLY` on; "live hold only" is the switch without
+  its own-id condition, built for this comparison.
+- **Two kinds of name:** a stranger named within 30 s of the owner's last
+  look is the sticky hold keeping the owner's name while a face is seen
+  away from their place (T3, `Path::Away`). After 30 s, only T7 names
+  them.
+
+| Gap | Rule | Strangers named at all | Named after the owner's 30 s | T7 rematches of the stranger | The owner's looks named |
+|---|---|---|---|---|---|
+| 5 s | today | 36 of 42, 380 s | 6 pairs, 155 s | 121 | 98.6 % |
+| 5 s | live hold only | 33, 214 s | 1 pair, 18 s | 14 | 98.0 % |
+| 5 s | **the switch** | 33, 187 s | **0** | **0** | 98.0 % |
+| 10 s | today | 36, 364 s | 6 pairs, 161 s | 121 | 98.6 % |
+| 10 s | **the switch** | 33, 171 s | **0** | **0** | 98.0 % |
+| 15 s | today | 36, 344 s | 7 pairs, 168 s | 122 | 98.6 % |
+| 15 s | **the switch** | 33, 150 s | **0** | **0** | 98.0 % |
+| 25 s | today | 36, 285 s | 9 pairs, 197 s | 126 | 98.6 % |
+| 25 s | live hold only | 33, 108 s | 2 pairs, 26 s | 14 | 98.0 % |
+| 25 s | **the switch** | 33, 80 s | 1 pair, 0.5 s | **0** | 98.0 % |
+| 40 s | today | 17, 254 s | 17 pairs, 254 s | 143 | 98.6 % |
+| 40 s | **the switch** | 1, 0.5 s | 1 pair, 0.5 s | **0** | 98.0 % |
+
+- **The one left** at 25 and 40 s is a match at 0.45 for two looks, not
+  T7.
+- **T7 only after two checks in a row at 0.30** would still let 10 of the
+  42 strangers through at 40 s: estimated from their checks, not built.
+- **Under the switch:** a stranger is named only for what is left of the
+  owner's 30 s, and only while the stranger sits away from the owner's
+  place.
+
+**The owner's own six recordings** (solo, exam, live fix, dry runs 1 and
+2, two people), with PA enrolled:
+
+| Rule | Facing / turned / work | Flicker | Time to name, p95 |
+|---|---|---|---|
+| T7 at 0.30 (today) | 96.2 to 100 % / 97.6 to 100 % / 100 % | 0 to 0.83 | 0.0, 1.5, 0.6, 0.6 s |
+| live hold only | the same as today | the same | 0.0, 1.5, 0.6, 0.6 s |
+| **the switch** | the same, but two people's facing 99.2 % | two people 1.66 | 0.0, 1.5, **1.5**, 0.6 s |
+| no T7 (0.45) | the same, but two people's facing 99.2 % | two people 1.66 | 2.4, 1.5, 1.5, 0.6 s |
+
+- The time-to-name columns are solo, exam, live fix and two people.
+- **What the switch costs the owner:**
+  - on two people, one more flicker and 0.8 points of facing;
+  - one return in the live fix named 1.5 s after sitting down, not 0.6 s
+    (the bar is 3 s);
+  - on AMI, 98.6 % to 98.0 % of their looks named.
+- **Its own-id condition** costs the flicker; without it, strangers who
+  sit down within the hold are matched again by T7.
+- **Not yet run on a lamp.** Owed: the owner away 1 to 10 minutes and
+  back, and the owner staying with their face lost for over 30 s (reading
+  face down), each named again within 3 s.
+
 ## What was not shown
 
 The recording mode and the runner ran on one lamp, in one dry run with one

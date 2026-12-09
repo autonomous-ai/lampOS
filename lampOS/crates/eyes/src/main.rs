@@ -1451,6 +1451,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             lamp_eyes::identity::STRICT_HOLD
         );
     }
+    if lamp_eyes::identity::rematch_held_only_on() && lamp_eyes::who::sticky_on() && who.is_some() {
+        eprintln!(
+            "lamp-eyes: a match again at {} only for the one held, on their own or followed id, within {} s of their face (LAMP_FACE_REMATCH_HELD_ONLY)",
+            lamp_eyes::who::REMATCH_LIKENESS,
+            lamp_eyes::who::STICKY_HOLD.as_secs()
+        );
+    }
     // Said once, so a trial can tell the switch took.
     if let Some(gate) = who.as_ref().and_then(|who| who.mismatch.gate) {
         eprintln!(
@@ -3657,6 +3664,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         }),
                                         now: checked,
                                         takeover_score: lamp_eyes::who::takeover_score_on(),
+                                        rematch_held_only: lamp_eyes::identity::rematch_held_only_on(),
                                         bars: who.bars,
                                     },
                                     |print| {

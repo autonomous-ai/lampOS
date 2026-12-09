@@ -287,6 +287,42 @@ pub fn strict_on() -> bool {
     std::env::var(STRICT_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
+/// `LAMP_FACE_REMATCH_HELD_ONLY=on` (off unless set, with
+/// `LAMP_FACE_STICKY`): T7's rematch at [`Bars::rematch`] only for the one
+/// held, only while their face was seen within the sticky hold
+/// (`who::STICKY_HOLD`, 30 s, [`Held::keeps_face`]), and only on their own
+/// or followed passing id ([`Held::on_held_face`]); any other face needs a
+/// match at the bar ([`rematch_allowed`]). Off, a face on a new id while the
+/// owner is still held (within 30 s) or after their hold lapsed (within
+/// `who::REMATCH_WITHIN`, 10 minutes) is matched to them at 0.30, so a
+/// stranger who sits down after the owner takes their name on one such
+/// check. Strangers reach 0.30 on 4.8 % of checks and lookalikes on 12 %. It
+/// costs the owner a little: a face lost for over 30 s, or seen again on a
+/// new id that isn't followed, needs the match's bar again (0.45 with
+/// `LAMP_FACE_STRICT_MATCH`), and replayed on AMI the owner's looks named
+/// fell from 98.6 % to 98.0 % (`docs/vision-eval.md`, "T7's rematch against
+/// strangers").
+pub const REMATCH_HELD_ONLY_ENVIRONMENT: &str = "LAMP_FACE_REMATCH_HELD_ONLY";
+
+/// Whether `LAMP_FACE_REMATCH_HELD_ONLY` is `on`.
+pub fn rematch_held_only_on() -> bool {
+    std::env::var(REMATCH_HELD_ONLY_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// Whether T7 may match again on this check: always with
+/// `LAMP_FACE_REMATCH_HELD_ONLY` off (`held_only`); with it on, only while
+/// someone is held (`held_name`), their face seen within the sticky hold,
+/// and the near face (`near_id`) on their own or followed id.
+pub fn rematch_allowed(
+    held_only: bool,
+    held_name: Option<&str>,
+    held: &Held,
+    now: Instant,
+    near_id: Option<&str>,
+) -> bool {
+    !held_only || (held_name.is_some() && held.keeps_face(now) && held.on_held_face(near_id))
+}
+
 /// One recognition check, as the decision reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct Check<'a> {
@@ -298,6 +334,9 @@ pub struct Check<'a> {
     pub now: Instant,
     /// `LAMP_FACE_TAKEOVER_SCORE` (`who::takeover_score_on`).
     pub takeover_score: bool,
+    /// `LAMP_FACE_REMATCH_HELD_ONLY` ([`rematch_held_only_on`]): T7 only for
+    /// the one held.
+    pub rematch_held_only: bool,
     /// The bars it matches at.
     pub bars: Bars,
 }
@@ -558,6 +597,16 @@ fn printed(
     if state.held.is_sticky() {
         match found.as_ref() {
             Some((name, ..)) => state.recent.matched(name, now),
+            // With LAMP_FACE_REMATCH_HELD_ONLY, no T7 but for the held face,
+            // seen within the sticky hold, on its own or followed id: any
+            // other face needs a match at the bar.
+            None if !rematch_allowed(
+                look.rematch_held_only,
+                held_name.as_deref(),
+                state.held,
+                now,
+                near_id,
+            ) => {}
             // T7: someone matched in the last ten minutes, again at the lower
             // bar when nobody else scores higher; while someone is held, only
             // them. No name in the journal.
@@ -765,6 +814,8 @@ mod tests {
         takeover: Takeover,
         known: Option<Known>,
         mismatch: Mismatch,
+        /// `LAMP_FACE_REMATCH_HELD_ONLY` for its checks.
+        rematch_held_only: bool,
     }
 
     impl Owned {
@@ -776,6 +827,7 @@ mod tests {
                 takeover: Takeover::default(),
                 known: None,
                 mismatch: Mismatch::default(),
+                rematch_held_only: false,
             }
         }
 
@@ -799,6 +851,7 @@ mod tests {
                     near,
                     now,
                     takeover_score: false,
+                    rematch_held_only: self.rematch_held_only,
                     bars: Bars::PRODUCT,
                 },
                 |_| None,
@@ -1110,6 +1163,100 @@ mod tests {
     }
 
     #[test]
+    fn with_rematch_held_only_a_face_after_the_hold_lapses_needs_a_match() {
+        for held_only in [false, true] {
+            let mut lamp = Owned::new(
+                people("held-only", &[("Ann", 0)]),
+                Held::new(true).sticky(true),
+            );
+            lamp.rematch_held_only = held_only;
+            let start = Instant::now();
+            assert_eq!(
+                lamp.check(Some(&print(0, 0.8)), near("f1"), start).path(),
+                Path::Found
+            );
+            // While Ann is held, T7 matches her again at the lower bar either
+            // way.
+            let at = start + Duration::from_secs(1);
+            let decided = lamp.check(Some(&print(0, REMATCH_LIKENESS + 0.02)), near("f1"), at);
+            assert_eq!(decided.path(), Path::Rematched, "held_only {held_only}");
+            assert_eq!(lamp.name(), Some("Ann"));
+            // Nobody near past the sticky hold: she is let go, and was
+            // matched within T7's ten minutes.
+            let at = start + Duration::from_secs(60);
+            assert_eq!(lamp.check(None, None, at), Decision::Cleared);
+            assert_eq!(lamp.name(), None);
+            // Someone sits down on a new id, at 0.32 to Ann: off, T7 gives
+            // them Ann's name; on, nobody is named without a match.
+            let at = start + Duration::from_secs(90);
+            let decided = lamp.check(Some(&print(0, REMATCH_LIKENESS + 0.02)), near("f2"), at);
+            if held_only {
+                assert_ne!(decided.path(), Path::Rematched);
+                assert_eq!(lamp.name(), None);
+            } else {
+                assert_eq!(decided.path(), Path::Rematched);
+                assert_eq!(lamp.name(), Some("Ann"));
+            }
+            // A match at the bar names her again, either way.
+            let at = start + Duration::from_secs(91);
+            let decided = lamp.check(Some(&print(0, 0.8)), near("f2"), at);
+            assert_eq!(decided.path(), Path::Found);
+            assert_eq!(lamp.name(), Some("Ann"));
+        }
+    }
+
+    #[test]
+    fn with_rematch_held_only_a_new_face_soon_after_the_owner_needs_a_match() {
+        // The reviewer's probe on #9795: the owner matched on f1, then a
+        // stranger on a new id at 0.32, 10 s and 31 s after the owner was
+        // last seen. Off, T7 names them; on, only a match at the bar does.
+        for held_only in [false, true] {
+            for after in [10, 31] {
+                let mut lamp = Owned::new(
+                    people("held-only-soon", &[("Ann", 0)]),
+                    Held::new(true).sticky(true),
+                );
+                lamp.rematch_held_only = held_only;
+                let start = Instant::now();
+                assert_eq!(
+                    lamp.check(Some(&print(0, 0.8)), near("f1"), start).path(),
+                    Path::Found
+                );
+                let at = start + Duration::from_secs(after);
+                let decided = lamp.check(Some(&print(0, REMATCH_LIKENESS + 0.02)), near("f2"), at);
+                if held_only {
+                    assert_ne!(decided.path(), Path::Rematched, "{after} s");
+                    assert_ne!(lamp.name(), Some("Ann"), "{after} s");
+                    // Nor a later print far from her.
+                    let at = at + Duration::from_secs(1);
+                    lamp.check(Some(&print(0, 0.05)), near("f2"), at);
+                    assert_ne!(lamp.name(), Some("Ann"), "{after} s");
+                } else {
+                    assert_eq!(decided.path(), Path::Rematched, "{after} s");
+                    assert_eq!(lamp.name(), Some("Ann"), "{after} s");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rematch_allowed_needs_the_held_face_seen_within_the_hold_on_its_id() {
+        let start = Instant::now();
+        let mut held = Held::new(true).sticky(true);
+        held.matched(start, Some("f1".into()));
+        held.seen_theirs(start);
+        let soon = start + Duration::from_secs(10);
+        let late = start + who::STICKY_HOLD + Duration::from_secs(1);
+        // Off: T7 as before, whatever the hold.
+        assert!(rematch_allowed(false, None, &held, late, Some("f9")));
+        // On: the held face, within the hold, on its id.
+        assert!(rematch_allowed(true, Some("Ann"), &held, soon, Some("f1")));
+        assert!(!rematch_allowed(true, None, &held, soon, Some("f1")));
+        assert!(!rematch_allowed(true, Some("Ann"), &held, soon, Some("f2")));
+        assert!(!rematch_allowed(true, Some("Ann"), &held, late, Some("f1")));
+    }
+
+    #[test]
     fn a_photos_face_is_asked_only_when_nobody_matched() {
         let mut lamp = Owned::new(people("photo", &[("Ann", 0)]), Held::new(false));
         let now = Instant::now();
@@ -1128,6 +1275,7 @@ mod tests {
             near: None,
             now,
             takeover_score: false,
+            rematch_held_only: false,
             bars: Bars::PRODUCT,
         };
         let decided = check(&mut state, look(&ann), |_| {
@@ -1335,6 +1483,7 @@ mod tests {
                 near: near("f1"),
                 now: Instant::now(),
                 takeover_score: false,
+                rematch_held_only: false,
                 bars: Bars::of(true),
             },
             |_| None,

@@ -83,6 +83,8 @@ struct Switches {
     mismatch: bool,
     /// `LAMP_FACE_STRICT_MATCH` (`identity::Bars::STRICT`).
     strict: bool,
+    /// `LAMP_FACE_REMATCH_HELD_ONLY` (`identity::rematch_held_only_on`).
+    rematch_held_only: bool,
 }
 
 impl Switches {
@@ -108,6 +110,7 @@ impl Switches {
             speaking: on(lamp_eyes::speaking::ENVIRONMENT),
             mismatch: on(identity::MISMATCH_ENVIRONMENT),
             strict: on(identity::STRICT_ENVIRONMENT),
+            rematch_held_only: on(identity::REMATCH_HELD_ONLY_ENVIRONMENT),
         }
     }
 
@@ -126,6 +129,7 @@ impl Switches {
             speaking: lamp_eyes::speaking::from_environment().is_some(),
             mismatch: identity::Mismatch::from_environment().gate.is_some(),
             strict: identity::strict_on(),
+            rematch_held_only: identity::rematch_held_only_on(),
         }
     }
 
@@ -774,6 +778,7 @@ impl<'a> Replay<'a> {
                 near: seen,
                 now,
                 takeover_score: self.switches.takeover_score,
+                rematch_held_only: self.switches.rematch_held_only,
                 bars: self.bars,
             },
             |_| None,
@@ -803,6 +808,18 @@ mod tests {
         assert!(!switches.takeover_score && !switches.full_crop);
         assert!(switches.held().on());
         assert!(!Switches::default().held().on());
+        // LAMP_FACE_REMATCH_HELD_ONLY: `on` exactly, the last line winning.
+        assert!(!switches.rematch_held_only);
+        let held_only = Switches::from_unit(
+            "Environment=LAMP_FACE_STICKY=on\nEnvironment=LAMP_FACE_REMATCH_HELD_ONLY=on\n",
+        );
+        assert!(held_only.rematch_held_only && held_only.sticky);
+        assert!(
+            !Switches::from_unit(
+                "Environment=LAMP_FACE_REMATCH_HELD_ONLY=on\nEnvironment=LAMP_FACE_REMATCH_HELD_ONLY=off\n"
+            )
+            .rematch_held_only
+        );
     }
 
     fn recorded(look: u64, taking: bool) -> Recorded {
