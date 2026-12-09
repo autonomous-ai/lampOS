@@ -121,14 +121,20 @@ class Lamp:
         raise Stop("the voice did not become active")
 
     def route_counts(self, since_s):
-        """Counts of the voice's route lines since this case's restart, never their text."""
+        """Counts of this case's journal lines since its restart, never their text:
+        relay routes, and early chats begun, kept and dropped (the keep rate)."""
         out = self.run(
-            f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | "
-            "awk '/routes: chat near/{n++} /route=fallback/{f++} END{print n+0, f+0}'"
+            f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | awk '"
+            "/routes: chat near/{n++} /route=fallback/{f++} "
+            "/chat is begun on the line.s early words/{b++} "
+            "/chat begun on its early words is kept/{k++} "
+            "/chat begun on its early words is dropped/{d++} "
+            "END{print n+0, f+0, b+0, k+0, d+0}'"
         ).split()
-        if len(out) != 2 or not all(x.isdigit() for x in out):
-            raise Stop("the route counts could not be read")
-        return {"chat_near": int(out[0]), "fallback": int(out[1])}
+        if len(out) != 5 or not all(x.isdigit() for x in out):
+            raise Stop("the journal counts could not be read")
+        keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped")
+        return dict(zip(keys, map(int, out)))
 
     def observe(self):
         return json.loads(self.run(f"cd {self.stage} && python3 -I arm_settings.py observe"))
