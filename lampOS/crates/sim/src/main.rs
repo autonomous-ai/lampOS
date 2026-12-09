@@ -1,6 +1,6 @@
 //! `lamp-sim`: the virtual desktop lamp's hardware edge (docs/simulator-lamp.md).
 //!
-//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--faces[=mouth,seems] [--faces-models DIR] (real faces on the camera's picture with --camera=always; the weights are fetched once on first use)] [--microphone] [--controls] [--kit[=PORT]]
+//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--faces[=mouth,seems,who] [--faces-models DIR] (real faces on the camera's picture with --camera=always; the weights are fetched once on first use)] [--microphone] [--controls] [--kit[=PORT]]
 //!     Starts everything in DIR (short, private, outside a world-writable
 //!     folder): the simulated servo bus, the real lamp-body on it, the ring,
 //!     the voice and the volume, and the real lamp-control; prints a pairing
@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -114,6 +114,7 @@ fn main() {
         (Some("code"), Some(dir)) => code(&dir, &args),
         (Some("speech"), Some(dir)) => speech(&dir, &args),
         (Some("listen"), Some(dir)) => listen(&dir, &args),
+        (Some("forget-faces"), Some(dir)) => forget_faces(&dir),
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);
@@ -123,6 +124,16 @@ fn main() {
         eprintln!("lamp-sim: {error}");
         std::process::exit(1);
     }
+}
+
+/// `lamp-sim forget-faces DIR`: removes the prints and names `--faces=who` kept in `DIR/faces`.
+fn forget_faces(dir: &Path) -> std::io::Result<()> {
+    if lamp_sim::who_here::forget_all(dir)? {
+        eprintln!("lamp-sim: the faces the lamp remembered are removed");
+    } else {
+        eprintln!("lamp-sim: no faces were remembered here");
+    }
+    Ok(())
 }
 
 /// A fresh token for a local service, written to `DIR/NAME` (0600, in a 0700
@@ -379,6 +390,8 @@ struct VoicePlan {
     /// The real lamp-skills, lamp-actions and lamp-schedule run beside lamp-sim (`--services-outside`, the container): only then are the voice's skills and
     /// schedule switches set, as a voice with nothing behind them would offer functions that fail.
     services_outside: bool,
+    /// `--faces=...who`: the eyes' request socket the voice asks to remember, forget and say who is at the lamp (who_here.rs).
+    who_socket: Option<PathBuf>,
 }
 
 impl VoicePlan {
@@ -430,6 +443,13 @@ impl VoicePlan {
                     .set
                     .push(("LAMP_THREAD_FILE".to_owned(), thread.display().to_string()));
             }
+        }
+        // `--faces=who`: the voice asks the simulator's recognition, as it asks a lamp's eyes, to remember and forget a face.
+        if let Some(socket) = &self.who_socket {
+            launch.set.push((
+                lamp_sim::who_here::ENVIRONMENT.to_owned(),
+                socket.display().to_string(),
+            ));
         }
         // The voice's own say socket is the lamp's (DIR/say.sock, where lamp-control asks), as the product's lamp-voice.service sets LAMP_SAY and
         // LAMP_SAY_SOCKET: a line a computer or a skill says is spoken by the real voice (its relay speech, played in the page), not by lamp-sim's stand-in.
@@ -612,6 +632,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 region,
                 tasks_folder: lamp_sim::tasks::outside(args).then(|| lamp_sim::tasks::folder(dir)),
                 services_outside: lamp_sim::real_voice::services_outside(args),
+                who_socket: lamp_sim::faces::who_asked(args)
+                    .then(|| lamp_sim::who_here::socket_of(dir)),
                 look_file: args
                     .iter()
                     .any(|a| a == "--camera" || a == "--camera=always")
@@ -748,11 +770,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             );
         }
         let folder = lamp_sim::faces::models_folder(dir, option(args, "--faces-models"));
-        let eyes = lamp_sim::faces::Eyes::start(&sight, &folder, switches)
+        let eyes = lamp_sim::faces::Eyes::start(&sight, &folder, switches, dir)
             .map_err(std::io::Error::other)?;
         people = people.seeing(&bus, eyes, switches.seems)?;
         eprintln!(
-            "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU); no picture, print or name is kept, and the head does not follow a face in this version",
+            "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
             if switches.mouth {
                 ", their mouths (speaking)"
             } else {
@@ -762,6 +784,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ", how the near face seems (humans/seems)"
             } else {
                 ""
+            },
+            if switches.who {
+                ", and who is there (SFace): prints of those who ask the lamp to remember them are kept in DIR/faces/people.json on this computer (no picture is kept); `lamp-sim forget-faces DIR` removes them"
+            } else {
+                ", no picture, print or name kept"
             }
         );
     }

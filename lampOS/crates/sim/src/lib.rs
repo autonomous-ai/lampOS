@@ -89,6 +89,7 @@ pub mod stimuli;
 pub mod tasks;
 pub mod voice;
 pub mod warp;
+pub mod who_here;
 
 #[cfg(test)]
 mod boot_id_tests {

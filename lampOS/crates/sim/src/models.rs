@@ -16,6 +16,7 @@ const PINS: &str = include_str!("../../../deploy/product/models.json");
 pub const DETECTOR: &str = "face_detection_yunet_2023mar.onnx";
 pub const MESH: &str = "face_mesh_v2.onnx";
 pub const BLENDSHAPES: &str = "face_blendshapes.onnx";
+pub const SFACE: &str = lamp_eyes::who::MODEL_FILE;
 
 #[derive(serde::Deserialize)]
 struct Pins {
@@ -119,6 +120,11 @@ mod tests {
                 BLENDSHAPES,
                 lamp_eyes::blendshapes::MODEL_BYTES,
                 lamp_eyes::blendshapes::MODEL_SHA256,
+            ),
+            (
+                SFACE,
+                lamp_eyes::who::MODEL_BYTES,
+                lamp_eyes::who::MODEL_SHA256,
             ),
         ] {
             let pin = pin_of(name).unwrap();

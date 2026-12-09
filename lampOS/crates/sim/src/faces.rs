@@ -8,10 +8,14 @@
 //! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
 //!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
 //!
-//! No picture, print or name is kept or said: a box, a number and a yes or no, as on a lamp. Nothing here steers the body: the head does not follow a
+//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and their request socket, so that the real
+//!   voice's `remember_my_face` and `forget_my_face` work (who_here.rs). It is the one word that keeps anything about a person, so it is its own.
+//!
+//! Without `who`, no picture, print or name is kept or said: a box, a number and a yes or no, as on a lamp. Nothing here steers the body: the head does not follow a
 //! face in this version (the MuJoCo world's stand-in head still does, from its geometry; its capsule has no face for a detector to find).
 //! The stand-ins stay the default: without the flag nothing here runs and people.rs says what it always did.
 use crate::models;
+use crate::who_here::{Recognition, Seen};
 use lamp_eyes::{
     blendshapes,
     bus_out::{self, Ids},
@@ -19,6 +23,7 @@ use lamp_eyes::{
     mesh::{self, Mesh},
     picture::Picture,
     speaking::Mouths,
+    who::{Recogniser, align},
 };
 use lamp_msgs::{Faces, HumanSeems};
 use std::{
@@ -41,6 +46,8 @@ const LASTS: Duration = bus_out::LASTS;
 pub struct Switches {
     pub mouth: bool,
     pub seems: bool,
+    /// Recognition: prints are kept, on the developer's own computer, only with this word.
+    pub who: bool,
 }
 
 impl Switches {
@@ -49,18 +56,33 @@ impl Switches {
         let mut switches = Switches {
             mouth: list.is_none(),
             seems: false,
+            who: false,
         };
         for word in list.into_iter().flat_map(|list| list.split(',')) {
             match word.trim() {
                 "mouth" => switches.mouth = true,
                 // The expression read takes the mesh's points.
                 "seems" => (switches.seems, switches.mouth) = (true, true),
+                // Prints are kept only for those who asked the lamp to remember them (who_here.rs).
+                "who" => switches.who = true,
                 "detect" | "" => {}
-                other => return Err(format!("--faces takes mouth and seems, not \"{other}\"")),
+                other => {
+                    return Err(format!(
+                        "--faces takes mouth, seems and who, not \"{other}\""
+                    ));
+                }
             }
         }
         Ok(switches)
     }
+}
+
+/// Whether `--faces=` names `who` (recognition): the one word that keeps prints.
+pub fn who_asked(args: &[String]) -> bool {
+    args.iter()
+        .find_map(|a| a.strip_prefix("--faces="))
+        .and_then(|list| Switches::parse(Some(list)).ok())
+        .is_some_and(|switches| switches.who)
 }
 
 /// One look's outcome.
@@ -87,6 +109,8 @@ struct Worker {
     mesh: Option<Mesh>,
     reader: Option<blendshapes::Reader>,
     ids: Ids,
+    /// Recognition, with `who`: the recogniser and what the voice asks of it.
+    who: Option<(Recogniser, Recognition)>,
     seems_at: Option<Instant>,
     /// The newest read, and how many there have been.
     read: Option<HumanSeems>,
@@ -94,7 +118,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn load(folder: &Path, switches: Switches) -> Result<Worker, String> {
+    fn load(folder: &Path, switches: Switches, who_dir: Option<&Path>) -> Result<Worker, String> {
         let detector = Detector::load(&models::ensure(folder, models::DETECTOR)?)
             .map_err(|error| format!("the face detector: {error}"))?;
         let mesh = if switches.mouth {
@@ -113,6 +137,14 @@ impl Worker {
         } else {
             None
         };
+        let who = match who_dir.filter(|_| switches.who) {
+            Some(dir) => Some((
+                Recogniser::load(&models::ensure(folder, models::SFACE)?)
+                    .map_err(|error| format!("the face recogniser: {error}"))?,
+                Recognition::open(dir)?,
+            )),
+            None => None,
+        };
         let mut ids = Ids::default();
         // The speaking judge, as `LAMP_EYES_SPEAKING=on` makes it, when there is a mesh to read lips from.
         ids.mouths = mesh.is_some().then(Mouths::default);
@@ -121,10 +153,18 @@ impl Worker {
             mesh,
             reader,
             ids,
+            who,
             seems_at: None,
             read: None,
             reads: 0,
         })
+    }
+
+    /// A turn with no new picture: the requests are answered, and a remembering waits for the next one or ends.
+    fn idle(&mut self, camera_open: bool) {
+        if let Some((_, recognition)) = self.who.as_mut() {
+            recognition.turn(None, camera_open);
+        }
     }
 
     /// One JPEG, looked at.
@@ -160,6 +200,23 @@ impl Worker {
                 }
             }
         }
+        if let Some((recogniser, recognition)) = self.who.as_mut() {
+            let heights: Vec<f32> = found
+                .iter()
+                .map(|face| near_share(face, picture.filled.1))
+                .collect();
+            let mut print = || {
+                let face = &found[largest?];
+                recogniser.print(&align(&picture, &face.marks)?).ok()
+            };
+            recognition.turn(
+                Some(Seen {
+                    heights: &heights,
+                    print: &mut print,
+                }),
+                true,
+            );
+        }
         let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
         let near = largest.map_or(0.0, |index| near_share(&found[index], picture.filled.1));
         // No face near, no expression: a read older than the message's own life is not said.
@@ -191,8 +248,13 @@ pub struct Eyes {
 
 impl Eyes {
     /// Loads the models (fetching the missing ones, once) and starts looking at `sight`. An error says what is missing and how to have it.
-    pub fn start(sight: &Path, models_folder: &Path, switches: Switches) -> Result<Eyes, String> {
-        let mut worker = Worker::load(models_folder, switches)?;
+    pub fn start(
+        sight: &Path,
+        models_folder: &Path,
+        switches: Switches,
+        lamp_dir: &Path,
+    ) -> Result<Eyes, String> {
+        let mut worker = Worker::load(models_folder, switches, Some(lamp_dir))?;
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let (sight, shared, flag) = (sight.to_owned(), Arc::clone(&latest), Arc::clone(&stop));
@@ -209,13 +271,16 @@ impl Eyes {
                     let Some(modified) = modified else {
                         *lock(&shared) = None;
                         seen = None;
+                        worker.idle(false);
                         continue;
                     };
                     if seen == Some(modified) {
+                        worker.idle(true);
                         continue;
                     }
                     seen = Some(modified);
                     let Ok(jpeg) = std::fs::read(&sight) else {
+                        worker.idle(true);
                         continue;
                     };
                     match worker.look(&jpeg, lamp_ipc::monotonic_us()) {
@@ -268,23 +333,30 @@ mod tests {
             Switches::parse(None).unwrap(),
             Switches {
                 mouth: true,
-                seems: false
+                seems: false,
+                who: false
             }
         );
         assert_eq!(
             Switches::parse(Some("seems")).unwrap(),
             Switches {
                 mouth: true,
-                seems: true
+                seems: true,
+                who: false
             }
         );
         assert_eq!(
             Switches::parse(Some("detect")).unwrap(),
             Switches {
                 mouth: false,
-                seems: false
+                seems: false,
+                who: false
             }
         );
-        assert!(Switches::parse(Some("who")).is_err());
+        // Recognition is its own word: no other implies it, and it implies none.
+        let who = Switches::parse(Some("who")).unwrap();
+        assert!(who.who && !who.mouth && !who.seems);
+        assert!(!Switches::parse(Some("mouth,seems")).unwrap().who);
+        assert!(Switches::parse(Some("names")).is_err());
     }
 }
