@@ -84,6 +84,19 @@ của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ l�
 192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
 nào trong cuộc họp.
 
+`LAMP_NAME_WORDS_LATE` (`on` đúng nguyên văn; mặc định tắt; chỉ đọc khi
+`LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
+đầu sau 2,5 giây đầu của dòng và không muộn hơn mẫu âm cuối giọng nói gửi cho
+dòng đó. Nó được xét như một dòng riêng bắt đầu ở đoạn đó: điểm là điểm cao
+nhất trong cửa sổ của chính nó (từ 0,3 giây trước đến 2,5 giây sau đầu đoạn),
+chữ là lần đọc thứ hai của chính đoạn đó, không bao giờ là chữ mở đầu của dòng.
+Chỉ xét khi phần đầu dòng không thành lời gọi, hoặc không có bước nào ở đó; lời
+gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Nhật ký ghi `path=late` với
+`into_ms` và `by`, chỉ lớp và số, không có chữ. Không có công tắc này, lần nghe
+như vậy không được luật nào xét: lượt phát 128 trên lamp-dbda ngày 9/12, lời
+gọi 0.914 ở giây thứ 3,5 của một dòng bắt đầu trước nó 1,6 giây, bị giữ mà
+không có dòng nào của luật.
+
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
 gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
