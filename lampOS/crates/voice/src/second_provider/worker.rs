@@ -34356,11 +34356,16 @@ mod tests {
     #[test]
     fn with_the_sign_tied_a_weak_hearing_in_the_window_is_no_name_without_a_look() {
         let _one = crate::provider_worker::tests::one_thread();
-        let judged = |tied: bool, score: f32, words: &str| {
+        // `LAMP_FOLLOW_UPS`, on in the product, takes every line in the
+        // window as a follow-up before the sign-tied hold is read
+        // (`said_to_me::judge`, #9963): the rule is judged with it off.
+        let judged_with = |follow_ups: &str, tied: bool, score: f32, words: &str| {
             // Eyes on, nobody in view: no look.
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            let mut heeding = product_heeding_with(eyes, OLDER_RULE);
+            let mut changed = OLDER_RULE.to_vec();
+            changed.push((crate::said_to_me::FOLLOW_UPS, follow_ups));
+            let mut heeding = product_heeding_with(eyes, &changed);
             heeding.attention.tie_the_second_sign(tied);
             let signs = super::Signs {
                 going_on: true,
@@ -34372,8 +34377,14 @@ mod tests {
             *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
             verdict
         };
+        let judged = |tied: bool, score: f32, words: &str| judged_with("off", tied, score, words);
         let meeting = "We should move the review to Thursday then.";
         assert!(judged(true, 0.94, meeting).is_some(), "a weak hearing");
+        assert_eq!(
+            judged_with("on", true, 0.94, meeting),
+            None,
+            "with the product's follow-ups, a follow-up"
+        );
         assert_eq!(
             judged(true, crate::attention::NEAR_SCORE, meeting),
             None,
