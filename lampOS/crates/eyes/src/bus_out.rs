@@ -807,6 +807,14 @@ impl BusOut {
         }
     }
 
+    /// When the voice's line open at this look began, by its speech marks
+    /// (`speaking::Mouths::set_span`, `LAMP_EYES_SPEAKING_SPAN`).
+    pub fn set_span(&mut self, began: Option<u64>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_span(began);
+        }
+    }
+
     /// One look: what the detector found in it.
     pub fn saw(
         &mut self,

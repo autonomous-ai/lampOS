@@ -168,6 +168,22 @@ pub const HEARD_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_HEARD";
 /// 16.1% with HEARD alone. An audio-visual speaker model (Light-ASD, #9827) is the
 /// route for that case. Off: as before.
 pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ONE_FACE";
+/// `on` exactly, with [`HEARD_ENVIRONMENT`] (development, the live attention
+/// check, #9157): the climb's best rule so far, HEARD_SPAN exact with the
+/// Light-ASD running-mean veto, live. While the voice's own line is open by
+/// its speech marks ([`Mouths::set_span`], `mesh::Heard::span`), the one face
+/// near enough to be at the lamp ([`Mouths::set_alone`]) is read speaking
+/// (`from: heard`); with two or more, [`HEARD_ENVIRONMENT`]'s reading; with
+/// no line open, `no`. A `yes` is `no` when that face's Light-ASD reads since
+/// the line began average under [`SPAN_ASD_VETO`] (a face with no read yet is
+/// not vetoed). It replaces Light-ASD's own verdict while on; the reads need
+/// `LAMP_EYES_SPEAKING_ASD`'s parts all the same.
+pub const SPAN_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_SPAN";
+/// [`SPAN_ENVIRONMENT`]'s veto: lossAV's logit for "speaking", the mean over
+/// every frame of a face's reads since the line began. -1.75 is the bar the
+/// climb picked on AMI's validation meetings (lamp-vision-evals
+/// `attention-climb-20261208/RESULTS.md`, the veto's running mean).
+pub const SPAN_ASD_VETO: f32 = -1.75;
 /// With [`ONE_FACE_ENVIRONMENT`], a mouth that moved less than this over its
 /// window (the root mean square of its `mouth_open` steps between looks
 /// whose eye distance did not jump past [`MOST_EYES_STEP`]) is not read
@@ -242,6 +258,8 @@ pub fn from_environment() -> Option<Mouths> {
         heard: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
         one_face: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
             && std::env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on"),
+        span: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
+            && std::env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
         ..Mouths::default()
     })
 }
@@ -426,6 +444,10 @@ pub struct Mouths {
     /// [`Mouths::set_asd`]: Light-ASD's verdicts (`LAMP_EYES_SPEAKING_ASD`,
     /// [`crate::asd`]), read only with `heard` while a line is heard.
     asd: Option<std::sync::Arc<crate::asd::Verdicts>>,
+    /// [`SPAN_ENVIRONMENT`], only with `heard`.
+    span: bool,
+    /// [`Mouths::set_span`]: when the voice's line open at this look began.
+    span_began: Option<u64>,
     /// [`Mouths::set_head_moved`].
     head_moved: bool,
     /// [`Mouths::set_head_moved`]: the head as read at this look's frame and
@@ -483,6 +505,12 @@ pub enum Reason {
     /// With `LAMP_EYES_SPEAKING_ASD`: while a line is heard, Light-ASD's
     /// verdict for this face's last second decides ([`crate::asd`]).
     Asd,
+    /// With `LAMP_EYES_SPEAKING_SPAN`: the one face near enough to be at the
+    /// lamp while the voice's line is open is read `yes` ([`SPAN_ENVIRONMENT`]).
+    Span,
+    /// With `LAMP_EYES_SPEAKING_SPAN`: a `yes` the face's Light-ASD reads since
+    /// the line began vetoed ([`SPAN_ASD_VETO`]).
+    AsdVeto,
 }
 
 /// Numeric, ephemeral diagnostics only: no face id, marks, image or name.
@@ -581,6 +609,12 @@ impl Mouths {
     /// someone at the lamp at this look (`who::NEAR_ENOUGH` tall), or `None`
     /// when there is none or more than one. Set once a look, before its
     /// faces are judged; read only with the switch on.
+    /// [`SPAN_ENVIRONMENT`]: when the voice's line open at this look began, if
+    /// one is (`mesh::Heard::span`).
+    pub fn set_span(&mut self, began: Option<u64>) {
+        self.span_began = began;
+    }
+
     pub fn set_alone(&mut self, id: Option<u32>) {
         self.alone = id;
     }
@@ -671,6 +705,11 @@ impl Mouths {
             None => scratch.insert(blank_diagnostic(turn_deg, open, None)),
         };
         let speaking = self.judge_window(id, marks, turn_deg, open, now_us, Some(&mut *detail));
+        // With SPAN (and HEARD): the voice's line by its speech marks, the one
+        // near face, and Light-ASD's running mean as a veto, before any other.
+        if self.span && self.heard {
+            return self.judge_span(id, speaking, now_us, detail);
+        }
         // With ASD (and HEARD), while a line is heard Light-ASD's verdict for
         // this face's last read decides, when it has one that stands.
         if self.heard
@@ -721,6 +760,51 @@ impl Mouths {
             };
         }
         speaking
+    }
+
+    /// [`SPAN_ENVIRONMENT`]'s reading of face `id`, `window` being its window's
+    /// own verdict.
+    fn judge_span(
+        &self,
+        id: u32,
+        window: Speaking,
+        now_us: u64,
+        detail: &mut MouthDiagnostic,
+    ) -> Speaking {
+        let Some(began) = self.span_began else {
+            detail.reason = Reason::NotHeard;
+            return Speaking {
+                state: SpeakingState::No,
+                ..window
+            };
+        };
+        let mut said = if self.alone == Some(id) {
+            detail.reason = Reason::Span;
+            Speaking {
+                state: SpeakingState::Yes,
+                from: Some(SpeakingFrom::Heard),
+                ..window
+            }
+        } else if !self.line_heard && window.state == SpeakingState::Yes {
+            detail.reason = Reason::NotHeard;
+            Speaking {
+                state: SpeakingState::No,
+                ..window
+            }
+        } else {
+            window
+        };
+        if said.state == SpeakingState::Yes
+            && let Some(mean) = self
+                .asd
+                .as_ref()
+                .and_then(|asd| asd.running_mean(id, began, now_us))
+            && mean < SPAN_ASD_VETO
+        {
+            detail.reason = Reason::AsdVeto;
+            said.state = SpeakingState::No;
+        }
+        said
     }
 
     fn judge_window(
@@ -2920,6 +3004,135 @@ mod heard_tests {
                 "{open}: {said:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    //! `LAMP_EYES_SPEAKING_SPAN` (#9157): HEARD_SPAN exact with the Light-ASD
+    //! running-mean veto, live.
+    use super::*;
+
+    fn marks(eyes: f32) -> [(f32, f32); 5] {
+        [
+            (0.0, 0.0),
+            (eyes, 0.0),
+            (eyes / 2.0, 10.0),
+            (0.0, 20.0),
+            (eyes, 20.0),
+        ]
+    }
+
+    /// Face 1's verdicts at looks 250 ms apart from 0, its mouth still: the
+    /// line open from `began` (none: closed), `alone` the one near face.
+    fn each(
+        span: bool,
+        began: Option<u64>,
+        alone: Option<u32>,
+        verdicts: Option<std::sync::Arc<crate::asd::Verdicts>>,
+    ) -> Vec<(SpeakingState, Reason, Option<SpeakingFrom>)> {
+        let mut mouths = Mouths {
+            steady: true,
+            heard: true,
+            span,
+            ..Mouths::default()
+        };
+        if let Some(verdicts) = verdicts {
+            mouths.set_asd(verdicts);
+        }
+        (0..8u64)
+            .map(|look| {
+                mouths.set_head_moved(Some(false), 0);
+                mouths.set_line_heard(began.is_some());
+                mouths.set_span(began);
+                mouths.set_alone(alone);
+                let (said, detail) = mouths.judge_with_diagnostics(
+                    1,
+                    &marks(20.0),
+                    Some(5.0),
+                    Some(0.004),
+                    look * 250_000,
+                );
+                (said.state, detail.reason, said.from)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_one_near_face_is_speaking_while_the_line_is_open() {
+        let said = each(true, Some(0), Some(1), None);
+        assert!(
+            said.iter()
+                .all(|said| *said == (SpeakingState::Yes, Reason::Span, Some(SpeakingFrom::Heard))),
+            "{said:?}"
+        );
+        // With no line open, no.
+        let said = each(true, None, Some(1), None);
+        assert!(
+            said.iter().all(
+                |(state, reason, _)| *state == SpeakingState::No && *reason == Reason::NotHeard
+            )
+        );
+        // Off, the still mouth is never yes.
+        let said = each(false, Some(0), Some(1), None);
+        assert!(
+            said.iter()
+                .all(|(state, _, _)| *state != SpeakingState::Yes)
+        );
+    }
+
+    #[test]
+    fn with_two_near_faces_the_heard_reading_stands() {
+        let said = each(true, Some(0), None, None);
+        assert!(
+            said.iter()
+                .all(|(state, reason, _)| *state != SpeakingState::Yes && *reason != Reason::Span),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn the_faces_light_asd_reads_since_the_line_began_veto_it() {
+        let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+        // A read before the line began does not count: under the bar.
+        verdicts.record(1, 100, &[-5.0; 25]);
+        // Since it began, one read well over the bar: not vetoed.
+        verdicts.record(1, 300_000, &[0.5; 25]);
+        let said = each(true, Some(200), Some(1), Some(verdicts.clone()));
+        assert!(
+            said[2..]
+                .iter()
+                .all(|(state, reason, _)| *state == SpeakingState::Yes && *reason == Reason::Span),
+            "{said:?}"
+        );
+        // A second read far under: the mean since the line began is under
+        // the bar from its end on.
+        verdicts.record(1, 1_100_000, &[-6.0; 25]);
+        let said = each(true, Some(200), Some(1), Some(verdicts));
+        assert_eq!(
+            said[4],
+            (SpeakingState::Yes, Reason::Span, Some(SpeakingFrom::Heard))
+        );
+        assert!(
+            said[5..]
+                .iter()
+                .all(|(state, reason, _)| *state == SpeakingState::No && *reason == Reason::AsdVeto),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn the_running_mean_counts_every_frame_since_the_line_began() {
+        let verdicts = crate::asd::Verdicts::default();
+        assert_eq!(verdicts.running_mean(1, 0, 10), None);
+        verdicts.record(1, 1_000, &[1.0, 3.0]);
+        verdicts.record(1, 2_000, &[-1.0]);
+        verdicts.record(2, 2_000, &[9.0]);
+        assert_eq!(verdicts.running_mean(1, 0, 2_000), Some(1.0));
+        assert_eq!(verdicts.running_mean(1, 1_000, 2_000), Some(-1.0));
+        assert_eq!(verdicts.running_mean(1, 0, 1_500), Some(2.0));
+        verdicts.clear();
+        assert_eq!(verdicts.running_mean(1, 0, 2_000), None);
     }
 }
 

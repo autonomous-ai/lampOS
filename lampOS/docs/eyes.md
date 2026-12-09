@@ -4230,7 +4230,24 @@ with the known face's id the eyes keep beside the known file
     the voice can give a late transcript the next turn's number), and the
     voice restarting clears the finished requests with the line. A
     `voice/activity` the eyes cannot read is said once, and the lines come
-    from `voice/heard` alone. Host test:
+    from `voice/heard` alone.
+  - **HEARD_SPAN with the Light-ASD veto (`LAMP_EYES_SPEAKING_SPAN=on`;
+    development only, #9157).** The climb's best rule so far, live. The
+    voice's line by its speech marks (`Heard::span`) runs from a request's
+    first `speaking` mark until 0.5 s past its last (`SPAN_HOLD_US`); a new
+    request is a new line. While it is open the one face near enough to be at
+    the lamp reads `yes` (`from: heard`, reason `span`); with two or more,
+    `LAMP_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. A `yes` is
+    `no` (reason `asd_veto`) when the face's Light-ASD reads since the line
+    began average under -1.75 over all their frames
+    (`asd::Verdicts::running_mean`); a face with no read yet is not vetoed.
+    Light-ASD's own verdict is not used while it is on.
+  - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
+    development only, #9157).** A look due while the NPU thread asks
+    lamp-npu waits, at most 400 ms past due, the camera's frames read
+    meanwhile, instead of running on the CPU. A CPU look ran past the
+    camera's four buffers at 25 a second, and frames were lost about once a
+    second while a line was heard. Host test:
     `the_voices_own_detector_opens_the_line_while_the_words_come`.
 - **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
   only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
