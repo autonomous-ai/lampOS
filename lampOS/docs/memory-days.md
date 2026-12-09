@@ -2069,8 +2069,10 @@ words).
   `"meant":true` gives each entry its fused list holds by meaning and not by
   its keyword hits `"meant":true` (`Days::search_wider_more`'s third value,
   in the fused list's order). Unfused (the room's, or without `fused`) none
-  is marked; without `meant`, the answer as before, byte for byte. The voice
-  tells up to 2 such lines in free told places (memory.md, "Recall fused").
+  is marked; without `meant`, the answer as before, byte for byte. A memory
+  older than this refuses `meant` (`bad_request`, `deny_unknown_fields`); the
+  voice then sends the search once more without it. The voice tells up to 2
+  such lines in free told places (memory.md, "Recall fused").
 - **A panic's line.** Memory's panic hook journals only `lamp-memory:
   panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
   carry a person's words (an embed's tokenizer or model included).
