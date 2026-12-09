@@ -1,4 +1,6 @@
-//! Independent, explicitly selected privacy-slide acquisition. LOW is muted.
+//! Independent, explicitly selected privacy-slide acquisition. The slide's
+//! active level is muted: LOW on an active-low slide (v1), HIGH on one that
+//! is not (HAT v2, #9865), as the factory's pins file says.
 //! Nothing here opens audio, clears software mute, or recognizes hand gestures.
 use crate::{
     input::InputError,
@@ -48,15 +50,24 @@ pub struct Pins {
 }
 
 impl Pins {
+    /// Sound in itself: the factory's chip, line, polarity and pull, as
+    /// written (#9865). v1's slide is active-low chip 1 line 9, pulled up;
+    /// HAT v2's is chip 1 line 9, not active-low, pulled up, so a lost
+    /// contact reads HIGH, which is muted: it fails closed.
     pub fn check(&self) -> Result<(), String> {
-        if self.chip != "/dev/gpiochip1"
-            || self.line != 9
-            || !self.active_low
-            || self.pull != Pull::Up
-        {
-            return Err("privacy is active-low chip 1 line 9 with pull-up".into());
-        }
-        Ok(())
+        crate::touch_pins::check_chip(&self.chip)
+            .map_err(|_| "the privacy chip is a device under /dev".to_string())
+    }
+
+    /// Whether `high`, the line's level, is the slide's active level, which
+    /// is muted.
+    pub fn muted(&self, high: bool) -> bool {
+        high != self.active_low
+    }
+
+    /// What the journal says is muted: `LOW` or `HIGH`.
+    pub fn muted_level(&self) -> &'static str {
+        if self.active_low { "LOW" } else { "HIGH" }
     }
 }
 
@@ -68,6 +79,10 @@ pub trait Reader {
 
 pub struct LineReader<L: Lines> {
     lines: L,
+    /// The slide's line and polarity: v1's, chip 1 line 9 active-low, unless
+    /// [`Self::for_pins`] names the factory's.
+    line: u32,
+    active_low: bool,
     clock: String,
     session: String,
     sequence: u64,
@@ -77,11 +92,22 @@ pub struct LineReader<L: Lines> {
 impl<L: Lines> LineReader<L> {
     pub fn new(lines: L, clock: &str, session: &str) -> Self {
         Self {
+            line: 9,
+            active_low: true,
             lines,
             clock: clock.into(),
             session: session.into(),
             sequence: 0,
             next_us: 0,
+        }
+    }
+
+    /// A reader of the slide `pins` names, its active level muted.
+    pub fn for_pins(lines: L, pins: &Pins, clock: &str, session: &str) -> Self {
+        Self {
+            line: pins.line,
+            active_low: pins.active_low,
+            ..Self::new(lines, clock, session)
         }
     }
 }
@@ -94,8 +120,8 @@ impl<L: Lines> Reader for LineReader<L> {
         self.next_us = now_us.saturating_add(POLL_US);
         let sequence = self.sequence.checked_add(1)?;
         self.sequence = sequence;
-        let (muted, fault) = match self.lines.high(9) {
-            Ok(high) => (Some(!high), None),
+        let (muted, fault) = match self.lines.high(self.line) {
+            Ok(high) => (Some(high != self.active_low), None),
             Err(_) => (None, Some(ControlFault::Missing)),
         };
         Some(PrivacySwitch {
@@ -259,25 +285,30 @@ pub fn open(pins: &Pins, clock: &str, session: &str) -> Result<Box<dyn Reader>, 
                 .map_err(io::Error::other)
         }
     }
-    let (chip, line) = (pins.chip.clone(), pins.line);
+    let (chip, line, pull) = (pins.chip.clone(), pins.line, pins.pull);
     let lines = Reopening::new(format!("line {chip} {line}"), REOPEN_EVERY, move || {
         gpiocdev::Request::builder()
             .on_chip(&chip)
             .with_consumer("lampOS-controls-privacy")
             .with_line(line)
             .as_input()
-            .with_bias(gpiocdev::line::Bias::PullUp)
+            .with_bias(crate::pins::bias(pull))
             .request()
             .map(|request| PrivacyLine(request, line))
             .map_err(io::Error::other)
     });
-    Ok(Box::new(LineReader::new(lines, clock, session)))
+    Ok(Box::new(LineReader::for_pins(lines, pins, clock, session)))
 }
 
 #[cfg(not(target_os = "linux"))]
 pub fn open(pins: &Pins, clock: &str, session: &str) -> Result<Box<dyn Reader>, String> {
     pins.check()?;
-    Ok(Box::new(LineReader::new(MissingLine, clock, session)))
+    Ok(Box::new(LineReader::for_pins(
+        MissingLine,
+        pins,
+        clock,
+        session,
+    )))
 }
 
 /// The small independent acquisition fence is also used by hardware-free replay.

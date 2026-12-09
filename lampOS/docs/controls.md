@@ -577,10 +577,15 @@ The new pins schema has `chip`, `buttons`, `head_pads`, `every_ms`, optional
 above), and the optional head and strip timings (`head_qualify_ms`,
 `head_tap_min_ms`, `head_gap_ms`, `strip_qualify_ms`, `strip_release_ms`,
 `strip_stroke_ms`, `strip_sleep_ms`), `head_rest` and `privacy`
-(`crates/controls/src/touch_pins.rs`). Only chip 0 is allowed for the
-buttons and pads; `privacy` names its own chip. Optional primary is line 99; reset is
-active-low line 100, pulled up, in its own field. Head candidates are
-37/96/97/98, selected and polarized per unit. Names/lines are unique. The
+(`crates/controls/src/touch_pins.rs`). The file is the factory's: it says
+which chip, lines, polarity and pull each input has, and Controls takes it as
+written (#9865), so a new board or a moved line is a factory change, not a
+release. The buttons and pads share the one `chip`, any device under `/dev`;
+`privacy` names its own. At most one primary button; the reset, if any, is in
+its own field, on any line and of any polarity. Head pads are on any lines
+(`discover-head` samples 37/96/97/98 on chip 0 for the v1 factory step, which
+writes them). Names/lines are unique, and the privacy line is never also a
+hand input on the same chip. The
 buttons match the Controls configuration's. The head pads are the pins
 file's: each pad the configuration names too must have the same name in the
 same place, but either may name more (#1798). So a lamp's own
@@ -1281,10 +1286,15 @@ The producer requires both the exact environment value
 }
 ```
 
-This is the task's hardware-confirmed header-11 mapping: electrical LOW means
-muted. All four values are checked; changing the chip, offset, polarity or pull
-is rejected. The declared privacy line cannot also be a button or head-pad line
-on the same chip. Header number 11 is not a GPIO line offset. The implementation
+This is v1's hardware-confirmed header-11 mapping: electrical LOW means muted.
+The section is the factory's, taken as written (#9865): the chip is any device
+under `/dev`, and the line, polarity and pull are read from it. The slide's
+active level is muted: LOW when `active_low` is true, HIGH when it is false,
+and the line is requested with the section's pull. HAT v2's slide is
+`{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}`: ON
+(slide position 2) reads HIGH, and a lost contact is pulled HIGH, so it reads
+muted, failing closed. The start line says which level is muted. The declared
+privacy line cannot also be a button or head-pad line on the same chip. Header number 11 is not a GPIO line offset. The implementation
 reuses the current `gpiocdev` request API and pull-up input convention, through
 a separate request and injectable `Lines` reader. It adds no GPIO probing or
 dependency. The board mapping is task evidence, not a new measurement by Third.
