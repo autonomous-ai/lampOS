@@ -20,11 +20,15 @@
 //!
 //! Only clear words are dated, matched whole and without case:
 //! - English: today, tonight, tomorrow, the day after tomorrow, yesterday,
-//!   the day before yesterday, a week tomorrow, a week today; "this",
+//!   the day before yesterday; "a week" or N weeks followed by
+//!   "tomorrow", "today", "from tomorrow", "from today" or "on" a weekday,
+//!   that many weeks after the day named ("a week on Friday" is the coming
+//!   Friday and 7 days more), left as said after a past word ("been",
+//!   "ago", "since", "last", "was": "it's been a week today"); "this",
 //!   "next" or "on" before a weekday; this weekend; next week. With
 //!   `LAMP_TOLD_DATES` on ([`Rules::Told`]), a keep's and a told line's
-//!   alike: also "last" before a weekday, "in N days" and "N days ago", N 1 to 60 in
-//!   digits or one to ten in words.
+//!   alike: also "last" before a weekday, "in N days" and "N days ago".
+//!   N is 1 to 60 in digits or one to ten in words.
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -180,10 +184,11 @@ const VI_DAYS: [&str; 7] = [
 ];
 
 /// What a phrase means: one day, or a first and last day, as days since
-/// 1970-01-01.
+/// 1970-01-01; or a phrase left as said, none of its words dated.
 enum Meant {
     Day(i64),
     Span(i64, i64),
+    AsSaid,
 }
 
 /// `text` as it is kept: with `on`, each relative day word by `rules`
@@ -238,14 +243,19 @@ fn dated<'a>(
             at += 1;
             continue;
         };
+        let told = match meant {
+            Meant::Day(day) => day_told(day, vi),
+            Meant::Span(from, to) => {
+                format!("{}–{}", day_told(from, vi), day_told(to, vi))
+            }
+            // Its words are skipped, none dated alone.
+            Meant::AsSaid => {
+                at = last + 1;
+                continue;
+            }
+        };
         let end = spans[last].1;
         if !text[end..].trim_start().starts_with('(') {
-            let told = match meant {
-                Meant::Day(day) => day_told(day, vi),
-                Meant::Span(from, to) => {
-                    format!("{}–{}", day_told(from, vi), day_told(to, vi))
-                }
-            };
             kept.push_str(&text[copied..end]);
             kept.push_str(&format!(" ({told})"));
             copied = end;
@@ -290,10 +300,33 @@ fn read(
             // Before "yesterday", by either rules: two days back, never one.
             ("the", Some("day"), Some("before"), Some("yesterday")) => (at + 3, ahead(-2), false),
             ("day", Some("before"), Some("yesterday"), _) => (at + 2, ahead(-2), false),
-            // British "a week tomorrow", "a week today": 8 and 7 days on, by
-            // either rules, before "tomorrow" and "today" alone.
-            ("a", Some("week"), Some("tomorrow"), _) => (at + 2, ahead(8), false),
-            ("a", Some("week"), Some("today"), _) => (at + 2, ahead(7), false),
+            // British "a week tomorrow", "a week from today", "two weeks on
+            // Friday": N weeks after the day named, by either rules, before
+            // "tomorrow", "today" and "on W" alone. A past word before it
+            // ("it's been a week today") leaves the whole phrase as said.
+            (count, Some("week" | "weeks"), Some(then), after)
+                if count == "a" || number(count).is_some() =>
+            {
+                let weeks = number(count).unwrap_or(1);
+                let (last, day) = match (then, after) {
+                    ("tomorrow", _) => (at + 2, today + 1),
+                    ("today", _) => (at + 2, today),
+                    ("from", Some("tomorrow")) => (at + 3, today + 1),
+                    ("from", Some("today")) => (at + 3, today),
+                    ("on", Some(_)) => {
+                        let named = english(at + 3)?;
+                        (at + 3, today + (named - weekday - 1).rem_euclid(7) + 1)
+                    }
+                    _ => return None,
+                };
+                if words[..at]
+                    .iter()
+                    .any(|word| WEEKS_PAST.contains(&word.as_str()))
+                {
+                    return Some((last, Meant::AsSaid, false));
+                }
+                (last, Meant::Day(day + 7 * weeks), false)
+            }
             ("tomorrow", ..) => (at, ahead(1), false),
             ("today" | "tonight", ..) => (at, ahead(0), false),
             ("yesterday", ..) => (at, ahead(-1), false),
@@ -358,7 +391,11 @@ fn read(
     )
 }
 
-/// A count of days as said: 1 to 60 in digits, or one to ten in words.
+/// Words before "a week today" and the like that make it a time gone by
+/// ("it's been a week today", "since a week tomorrow"), not a day ahead.
+const WEEKS_PAST: &[&str] = &["been", "ago", "since", "last", "was"];
+
+/// A count of days or weeks as said: 1 to 60 in digits, or one to ten in words.
 fn number(word: &str) -> Option<i64> {
     const WORDS: [&str; 10] = [
         "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -712,8 +749,9 @@ mod tests {
     }
 
     /// A keep's "the day before yesterday", with or without "the", is two
-    /// days back, and "a week tomorrow" / "a week today" 8 and 7 days on,
-    /// by either rules: never "yesterday"'s, "tomorrow"'s or "today"'s day.
+    /// days back, and "a week tomorrow" and its kin N weeks after the day
+    /// named, by either rules: never "yesterday"'s, "tomorrow"'s, "today"'s
+    /// or "on W"'s day alone.
     #[test]
     fn a_keep_dates_day_before_yesterday_and_a_week_tomorrow_by_either_rules() {
         let zone = zone();
@@ -732,9 +770,60 @@ mod tests {
                     "Eye test a week tomorrow (Thu 10 Dec)",
                 ),
                 ("Review a week today", "Review a week today (Wed 9 Dec)"),
+                (
+                    "Eye test a week from tomorrow",
+                    "Eye test a week from tomorrow (Thu 10 Dec)",
+                ),
+                (
+                    "Review a week from today",
+                    "Review a week from today (Wed 9 Dec)",
+                ),
+                (
+                    "Visa ready two weeks tomorrow",
+                    "Visa ready two weeks tomorrow (Thu 17 Dec)",
+                ),
+                ("Exam two weeks today", "Exam two weeks today (Wed 16 Dec)"),
+                (
+                    "Party a week on Friday",
+                    "Party a week on Friday (Fri 11 Dec)",
+                ),
+                // Said on a Wednesday, "on Wednesday" is the next one.
+                (
+                    "Choir a week on Wednesday",
+                    "Choir a week on Wednesday (Wed 16 Dec)",
+                ),
+                (
+                    "Move two weeks on Monday",
+                    "Move two weeks on Monday (Mon 21 Dec)",
+                ),
             ] {
                 assert_eq!(keep_text(said, true, now(), Some(&zone), rules), kept);
             }
+        }
+    }
+
+    /// "a week today" and its kin after a past word ("been", "ago",
+    /// "since", "last", "was") are a time gone by: the whole phrase is left
+    /// as said, by either rules, never dated a week on nor as today alone.
+    #[test]
+    fn a_week_today_after_a_past_word_is_left_as_said() {
+        let zone = zone();
+        for said in [
+            "It's been a week today",
+            "It was two weeks on Friday",
+            "Last saw him a week tomorrow",
+            "See you a week later",
+        ] {
+            for rules in [Rules::Keep, Rules::Told] {
+                assert!(
+                    matches!(keep_text(said, true, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == said),
+                    "{said}"
+                );
+            }
+            assert!(
+                matches!(told_text(said, true, now(), Some(&zone)), Cow::Borrowed(read) if read == said),
+                "{said}"
+            );
         }
     }
 
