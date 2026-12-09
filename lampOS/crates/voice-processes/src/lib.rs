@@ -33,6 +33,8 @@ pub enum Command {
     /// The second route's candidate services timed from the lamp
     /// (`lamp-voice probe-cascade`): times only, run by hand.
     ProbeCascade,
+    /// A silent paired comparison of the first PCM on two speech transports.
+    ProbeSpeechPair,
     /// How much of a chat request DeepSeek's prompt cache holds
     /// (`lamp-voice probe-cache`, #1712): counts only, run by hand.
     ProbeCache,
@@ -48,7 +50,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 18] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -62,6 +64,7 @@ impl Command {
         Command::TurnTimes,
         Command::Stalls,
         Command::ProbeCascade,
+        Command::ProbeSpeechPair,
         Command::ProbeCache,
         Command::ProbeTools,
         Command::ProbeReminders,
@@ -83,6 +86,7 @@ impl Command {
             Command::TurnTimes => "turn-times",
             Command::Stalls => "stalls",
             Command::ProbeCascade => "probe-cascade",
+            Command::ProbeSpeechPair => "probe-speech-pair",
             Command::ProbeCache => "probe-cache",
             Command::ProbeTools => "probe-tools",
             Command::ProbeReminders => "probe-reminders",

@@ -146,6 +146,20 @@ fn every_command_the_voice_dispatches_is_on_its_list_and_no_other_runs() {
     );
 }
 
+#[test]
+fn the_silent_speech_probe_reaches_its_configuration_check() {
+    let _spawning = crate::spawns::spawning();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-voice"))
+        .args(["probe-speech-pair", "/dev/null"])
+        .env_clear()
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("speech probe 1"), "{said}");
+}
+
 /// The voice's helpers on its list are the programs it starts beside itself.
 #[test]
 fn the_voices_listed_helpers_are_the_ones_it_starts() {

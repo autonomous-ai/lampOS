@@ -639,6 +639,7 @@ mod implementation {
             | VoiceCommand::Marked
             | VoiceCommand::TurnTimes
             | VoiceCommand::Stalls
+            | VoiceCommand::ProbeSpeechPair
             | VoiceCommand::ProbeCascade
             | VoiceCommand::ProbeCache
             | VoiceCommand::ProbeTools
