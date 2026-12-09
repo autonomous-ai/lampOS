@@ -109,6 +109,16 @@ runs cannot. [Actions string comparisons ignore case](https://docs.github.com/en
 so `ON` can enter the protected publication job path, but
 the helper rejects it before executing an artifact binary.
 
+**What it carries.** The binaries, the product's units, settings, skills and
+pinned models, and, since #7254 part 3c, the image's own files of
+`robots/lamp` (`--image`; "The image's own files" below). Publishing refuses
+an image file `deploy/image/shipped.json` doesn't list, so the ARM64 workflow
+also runs for a change under `robots/lamp/rootfs/` or `overrides/`. The image
+files are most of the manifest (about 150 KB of its 256 KiB limit, and 125 KB
+of their own 160 KiB), so a large new one needs both checked. A new path in
+`IMAGE_FILES` also needs the updater's level raised and asked for, or lamps at
+the old level refuse the whole build.
+
 **Where the artifact is built.** With repository variable `LAMPOS_STUDIO` set
 to `on`, lamp-voice's `arm64` job may run on the internal Mac Studio's trusted
 runner (`studio-trusted`) instead of GitHub-hosted: one VM, fresh for each
@@ -3805,7 +3815,8 @@ test does (#1512):
   lamp-update-back doesn't get the voice restarted.
   `systemd-analyze verify`, `daemon-reload`, `udevadm control --reload`
   and the speaker unit's start haven't run on a lamp, nor the wider
-  sandbox. No published build carries the image's files yet.
+  sandbox. Published builds carry the image's files from #7254 part 3c on;
+  no lamp's write of them has been checked yet.
 - Settings and tmpfiles (`LAMP_UPDATE_APPLY`): tested on the Mac only
   (`apply.rs`, `tests/round.rs`), with lamp-update-apply called in the
   round's place of systemd. On a real lamp, lamp-9adf's 8899 → 8999 round

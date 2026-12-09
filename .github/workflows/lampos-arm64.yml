@@ -84,7 +84,7 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    paths: ['lampOS/**', 'robots/lamp/rootfs/**', 'robots/lamp/overrides/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
   # A pull request that changes only docs a build never reads skips this run (the
   # project lead, 19 Oct 2026, #1711): the docs' and the role files' Markdown. The
   # docs that code or tests read are named again below, so a change to one still
@@ -101,6 +101,9 @@ on:
     branches: ['lamp-voice', 'first/voice-cascade-gemini']
     paths:
       - 'lampOS/**'
+      # Publishing carries these (--image), and refuses one shipped.json doesn't list.
+      - 'robots/lamp/rootfs/**'
+      - 'robots/lamp/overrides/**'
       - '!lampOS/docs/**/*.md'
       - '!lampOS/builders/**'
       - 'lampOS/docs/attention.md'

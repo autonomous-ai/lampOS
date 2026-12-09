@@ -131,6 +131,12 @@ class CliTests(unittest.TestCase):
         pinned = json.loads((SOURCE / "lampOS/deploy/product/models.json").read_text())["models"]
         self.assertTrue(pinned)
         self.assertEqual(manifest["models"], pinned)
+        shipped = json.loads((SOURCE / "lampOS/deploy/image/shipped.json").read_text())["variants"]
+        image = {(file["variant"], file["path"]) for file in manifest["image"]}
+        self.assertIn(("standard", "/etc/systemd/journald.conf.d/zz-lamp-journal.conf"), image)
+        for file in manifest["image"]:
+            self.assertIn(file["sha256"], shipped[file["variant"]][file["path"]])
+        self.assertGreaterEqual(manifest["min_updater"], 4)
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
 
     def test_real_excluded_artifact_tampering_refuses_before_execution(self):

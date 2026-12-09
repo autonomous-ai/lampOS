@@ -1110,6 +1110,19 @@ mod tests {
     use super::*;
     use ring::rand::SystemRandom;
 
+    /// Published builds carry these (#7254), and an updater refuses a whole
+    /// build naming a path it doesn't know. So a path added here needs
+    /// [`UPDATER`] raised, and publishing to ask for that level with `image`,
+    /// so that an older updater climbs first. Then pin the new list.
+    #[test]
+    fn a_new_image_path_needs_a_new_updater_level() {
+        assert_eq!(
+            sha256_hex(IMAGE_FILES.join("\n").as_bytes()),
+            "b855109e6cb02e0a6f49caa39030bb5e71b970472d638e2e305fca71a6ca50d7",
+            "IMAGE_FILES changed: see this test's comment before pinning it"
+        );
+    }
+
     /// The reviewer on #1945, 21:43: the image's files' one guard on what
     /// may be written as root, and its other refusals.
     #[test]

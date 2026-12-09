@@ -622,6 +622,12 @@ class PublicationTests(unittest.TestCase):
         options = dict(zip(made[0][2::2], made[0][3::2]))
         self.assertEqual(Path(options["--models"]), self.root.resolve() / "lampOS/deploy/product/models.json")
 
+    def test_manifest_carries_the_images_own_files(self):
+        self.publish()
+        made = [call for call in self.fake.updater_calls if call[1] == "manifest"]
+        options = dict(zip(made[0][2::2], made[0][3::2]))
+        self.assertEqual(Path(options["--image"]), self.root.resolve() / "robots/lamp")
+
     def test_excluded_bytes_are_verified_before_any_updater_execution(self):
         for name in sorted(EXCLUDED):
             with self.subTest(name=name):

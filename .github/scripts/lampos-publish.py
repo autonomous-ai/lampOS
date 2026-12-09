@@ -358,6 +358,9 @@ class Publisher:
             # The product's pinned models (lampOS/docs/updates.md): a lamp fetches
             # them only where LAMP_UPDATE_MODELS=on.
             "--models", self.source / "lampOS/deploy/product/models.json",
+            # The image's own files (#7254): each must be one deploy/image/shipped.json
+            # lists, and a lamp with LAMP_UPDATE_IMAGE off writes the journal's only.
+            "--image", self.source / "robots/lamp",
         )
         key = self.work / "signing.key"
         try:
