@@ -5,6 +5,9 @@ use super::watch::{Opens, Watch};
 use super::{
     Error, Result, chat_client, chunk, fresh_client_watched, openai_base, post_reading_the_key,
 };
+mod http_tail;
+use http_tail::HttpTail;
+
 use crate::second_config::SecondConfig;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -300,6 +303,7 @@ pub struct Chat {
     /// The model takes a look's picture.
     sees: bool,
     declare: Declare,
+    http_tail: Option<HttpTail>,
     /// Which of the declared tools a request is given, if not all.
     narrow: std::sync::OnceLock<Narrow>,
     /// Which function a request must call, if any.
@@ -571,6 +575,7 @@ impl Chat {
             extra: serde_json::Map::new(),
             sees: true,
             declare,
+            http_tail: HttpTail::configured(),
             narrow: std::sync::OnceLock::new(),
             force: std::sync::OnceLock::new(),
             last_sent: std::sync::Mutex::new(None),
@@ -745,6 +750,10 @@ impl Chat {
             .lock()
             .ok()
             .and_then(|mut last| if second { *last } else { last.replace(prefix) });
+        let tail = self.http_tail.as_ref().filter(|_| !second);
+        if let Some(tail) = tail {
+            tail.before_next_request().await;
+        }
         let opened_before = opens.began();
         let mut going = std::pin::pin!(post_reading_the_key(
             client,
@@ -795,7 +804,8 @@ impl Chat {
         );
         Ok(ChatStream {
             wire,
-            response,
+            http_tail: tail.filter(|_| HttpTail::reusable(&response)).cloned(),
+            response: Some(response),
             lines: Lines::default(),
             deltas: Deltas::default(),
             ready: Vec::new(),
@@ -931,7 +941,8 @@ fn answer_told(
 
 pub struct ChatStream {
     wire: Option<super::super::stage_clocks::Wire>,
-    response: reqwest::Response,
+    response: Option<reqwest::Response>,
+    http_tail: Option<HttpTail>,
     lines: Lines,
     deltas: Deltas,
     /// Decoded events not yet handed out, newest last.
@@ -971,7 +982,10 @@ impl ChatStream {
             if self.done {
                 return Ok(None);
             }
-            match chunk(&mut self.response).await? {
+            let Some(response) = self.response.as_mut() else {
+                return Ok(None);
+            };
+            match chunk(response).await? {
                 Some(bytes) => {
                     for data in self.lines.push(&bytes) {
                         self.ready.extend(self.deltas.data(&data)?);
@@ -980,7 +994,10 @@ impl ChatStream {
                         return Err(Error::Protocol("chat stream line length"));
                     }
                 }
-                None => self.ready.extend(self.deltas.end()?),
+                None => {
+                    self.http_tail = None;
+                    self.ready.extend(self.deltas.end()?);
+                }
             }
             if let Some(wire) = self.wire.take_if(|_| {
                 self.ready
@@ -999,6 +1016,11 @@ impl ChatStream {
             }
             if self.ready.last() == Some(&ChatEvent::Done) {
                 self.done = true;
+                if let Some(tail) = self.http_tail.take()
+                    && let Some(response) = self.response.take()
+                {
+                    tail.finish(response);
+                }
                 if let Some(last_ended) = &self.last_ended {
                     told_ended(last_ended);
                 }

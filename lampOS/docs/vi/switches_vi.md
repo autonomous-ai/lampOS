@@ -16,6 +16,10 @@ với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi ch
 được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
 chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
 
+## Dùng lại kết nối chat (#9658)
+
+Với `LAMP_SECOND_CHAT_HTTP_TAIL=on`, sau sự kiện SSE cuối cùng, tuyến chat thứ hai đọc nốt phần thân HTTP/1.1 trong nền để lần hỏi sau có thể dùng lại kết nối. Mỗi máy khách chỉ đọc nốt một phản hồi tại một thời điểm, tối đa 40 ms hoặc tới khối đạt tổng 16 KiB. Lượt gửi tiếp theo có thể đợi tối đa 40 ms. Mặc định tắt. Phản hồi bị hủy và kết nối có chỉ thị đóng được bỏ qua.
+
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
