@@ -1,6 +1,6 @@
 """Run one paired probe, collect its results, then remove its verified staging files."""
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import os
@@ -24,6 +24,10 @@ SPEECH = Probe(
     ("probe.exit", "results/before.json", "results/after.json", "results/rows.txt", "results/report.json"),
     ("holder.py", "pins.json"),
     'python3 -I holder.py --run results >&2 || rc=$?',
+)
+PREPARED = replace(
+    SPEECH, digest="0041e20c4458c5da7a74787e81b57d2d937c1a1dc45e171167df4c65c4b5185c",
+    stage_prefix="/var/lib/9658-speech-prepared.",
 )
 CHAT = Probe(
     "fe331ee00df36fb53470548df552c98c6617eb168803280c08d5743b0305c3d9",
@@ -118,6 +122,11 @@ def verify(out, entries, probe):
         report = json.loads((out / "results/report.json").read_bytes())
         if len(rows) != 42 or report["pairs"] != 20 or report["excluded_warmup_pairs"] != 1:
             raise ValueError("inconsistent successful result")
+        if probe.stage_prefix == PREPARED.stage_prefix and (
+            any(len(row.split()) != 11 for row in rows)
+            or set(report.get("dialogue_opening", {})) != {"transport", "upgrade", "after_ready"}
+        ):
+            raise ValueError("missing prepared-transport results")
     return int(status)
 
 
@@ -158,14 +167,14 @@ def finish(stage, out, probe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--probe", choices=("speech", "chat"), default="speech")
+    parser.add_argument("--probe", choices=("speech", "speech-prepared", "chat"), default="speech")
     subs = parser.add_subparsers(dest="action", required=True)
     start = subs.add_parser("run")
     start.add_argument("kit", type=Path)
     for sub in (start, subs.add_parser("collect"), subs.add_parser("finish")):
         sub.add_argument("out", type=Path)
     args = parser.parse_args()
-    probe = CHAT if args.probe == "chat" else SPEECH
+    probe = {"speech": SPEECH, "speech-prepared": PREPARED, "chat": CHAT}[args.probe]
     os.umask(0o077)
     if args.action == "run":
         run(args.kit, args.out, probe)

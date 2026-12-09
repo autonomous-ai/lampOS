@@ -108,6 +108,36 @@ class OperatorTest(unittest.TestCase):
             op.collect(self.stage, self.out, self.probe)
         self.assertTrue((self.remote / "results/rows.txt").exists())
 
+    def test_prepared_partial_is_collectable_only_with_its_profile(self):
+        self.probe = replace(op.PREPARED, digest=self.probe.digest)
+        self.run_probe(2)
+        with self.assertRaises(ValueError):
+            op.collect(self.stage, self.out, op.SPEECH)
+        self.assertEqual(op.collect(self.stage, self.out, self.probe), 2)
+        self.assertEqual(op.finish(self.stage, self.out, self.probe), 2)
+
+    def test_prepared_accepts_only_the_extended_success_ledger(self):
+        self.probe = replace(op.PREPARED, digest=self.probe.digest)
+        self.run_probe(0)
+        with self.assertRaises(ValueError):
+            op.collect(self.stage, self.out, self.probe)
+        self.assertTrue((self.remote / "results/rows.txt").exists())
+        # A separately collected, extended success receipt can be verified.
+        other = self.root / "second-copy"
+        other.mkdir()
+        rows = []
+        for pair in range(21):
+            for pos in range(2):
+                arm = (pair + pos) % 2
+                clocks = "100000 20000 20010" if arm else "0 0 0"
+                rows.append(f"{pair} {pos} {arm} 0 500000 550000 200 400100 {clocks}")
+        (self.remote / "results/rows.txt").write_text("\n".join(rows) + "\n")
+        (self.remote / "results/report.json").write_text(
+            '{"pairs":20,"excluded_warmup_pairs":1,"dialogue_opening":{"transport":{},"upgrade":{},"after_ready":{}}}'
+        )
+        self.assertEqual(op.collect(self.stage, other, self.probe), 0)
+        self.assertEqual(op.finish(self.stage, other, self.probe), 0)
+
     def setup_chat(self):
         # Exercise the exact chat invocation and cleanup command. Only the
         # stand-in kit, systemctl and the installed-executable path are local.
