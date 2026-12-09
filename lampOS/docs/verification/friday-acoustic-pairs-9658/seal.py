@@ -44,6 +44,10 @@ def seal(folder=HERE):
     readme = (folder / "README.md").read_text()
     if VOICE_SHA256 not in readme or BUILD not in readme:
         raise SystemExit("the README does not name the reviewed build")
+    dirty = subprocess.run(["git", "-C", str(folder), "status", "--porcelain", "--", "."],
+                           capture_output=True, text=True, check=True).stdout
+    if any(line and not line.startswith("??") and not line.rstrip().endswith(SUMS) for line in dirty.splitlines()):
+        raise SystemExit("a tracked kit file has changes not committed: the sums would not be HEAD's")
     names = tracked(folder)
     lines = [f"{sha(folder / n)}  {n}\n" for n in names]
     (folder / SUMS).write_text("".join(lines))

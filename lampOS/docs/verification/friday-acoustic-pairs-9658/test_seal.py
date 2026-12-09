@@ -37,6 +37,13 @@ class Seal(unittest.TestCase):
             check = subprocess.run(["shasum", "-a", "256", "-c", seal.SUMS], cwd=folder, capture_output=True, text=True)
             self.assertNotEqual(check.returncode, 0)
 
+    def test_a_kit_with_uncommitted_changes_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.kit(tmp)
+            (folder / "friday_run.py").write_text("# not committed\n")
+            with self.assertRaises(SystemExit):
+                seal.seal(folder)
+
     def test_a_changed_order_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.kit(tmp, order_ok=False)
