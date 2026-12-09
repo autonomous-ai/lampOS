@@ -321,6 +321,20 @@ async fn measure_declared_local_chat() {
                 .iter()
                 .any(|m| m.words().is_some_and(|s| s.contains(worker::SIMPLE_NOTE)))
         );
+        // Some local templates accept only a single leading system message.
+        // Coalesce adjacent leading system text only, retaining its order and role.
+        if std::env::var("LAMP_TEST_COALESCE_SYSTEM").as_deref() == Ok("1") {
+            let count = messages.iter().take_while(|m| m.role == "system").count();
+            if count > 1 {
+                let text = messages[..count]
+                    .iter()
+                    .map(|m| m.words().unwrap())
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                messages.splice(..count, [Message::system(text)]);
+            }
+        }
+        let roles: Vec<_> = messages.iter().map(|m| m.role).collect();
         let body = chat.body(&messages);
         let tools = body["tools"].as_array().unwrap();
         assert!(!tools.is_empty());
@@ -367,7 +381,7 @@ async fn measure_declared_local_chat() {
                 "voice":row.voice,"order":row.order,"play":row.play,
                 "request_bytes":serde_json::to_vec(&body).unwrap().len(),"tools":tools.len(),
                 "first_text_ms":first_ms,"first_call_ms":first_call_ms,"total_ms":start.elapsed().as_millis(),
-                "status":status,"chunks":chunks,"calls":calls,
+                "status":status,"chunks":chunks,"calls":calls,"roles":roles,
             })
         );
     }

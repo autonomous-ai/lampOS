@@ -1,0 +1,5 @@
+{"test": "render", "declared": false, "rendered_bytes": 191, "names_tool": false}
+{"test": "render", "declared": true, "rendered_bytes": 191, "names_tool": false}
+{"test": "compare", "identical_rendering": true}
+{"test": "required_clock", "forced": false, "http": 200, "called": [], "text": true, "finish": "stop"}
+{"test": "required_clock", "forced": true, "http": 200, "called": [], "text": true, "finish": "stop"}

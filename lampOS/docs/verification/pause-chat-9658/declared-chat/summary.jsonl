@@ -1,0 +1,4 @@
+{"voice":"Daniel","order":"ascending","n":18,"additional_saving_ms":[691,1129],"reference_to_packet_ms":[1819,3160],"within_1500":4,"both_full_control":10,"both_full_candidate":5,"lost_full":5,"gained_full":0,"within_1500_and_both_full":2}
+{"voice":"Daniel","order":"descending","n":18,"additional_saving_ms":[692,1130],"reference_to_packet_ms":[1731,3158],"within_1500":5,"both_full_control":10,"both_full_candidate":5,"lost_full":5,"gained_full":0,"within_1500_and_both_full":2}
+{"voice":"Samantha","order":"ascending","n":18,"additional_saving_ms":[740,1132],"reference_to_packet_ms":[1700,3189],"within_1500":6,"both_full_control":8,"both_full_candidate":7,"lost_full":2,"gained_full":1,"within_1500_and_both_full":3}
+{"voice":"Samantha","order":"descending","n":18,"additional_saving_ms":[737,1135],"reference_to_packet_ms":[1704,3181],"within_1500":6,"both_full_control":8,"both_full_candidate":7,"lost_full":2,"gained_full":1,"within_1500_and_both_full":3}

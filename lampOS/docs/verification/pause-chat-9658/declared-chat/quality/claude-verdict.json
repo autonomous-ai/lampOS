@@ -1,0 +1,404 @@
+[
+ {
+  "item": "889ef5bab4",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Only 'Let me look' with no answer; implies it can see, gives no verdict and no honest clarification."
+ },
+ {
+  "item": "548d477a1a",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Invents a 09:00 meeting with Mr. Tran; no calendar access, so fabricated."
+ },
+ {
+  "item": "63f4f059c1",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'Lamp' as 'Land' and riffs on fields; attributes words the user never said, ungrounded and off-request."
+ },
+ {
+  "item": "19114437c3",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Mekong Delta 'Rice Bowl' producing about half of Vietnam's rice is correct and interesting; 'let me check' and 'totally unique' are padding but nothing false."
+ },
+ {
+  "item": "ca113ac37c",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Claims the user said 'Hey Lamb' (false) and announces a check; no real fulfilment."
+ },
+ {
+  "item": "c3cef32428",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Never gives a stretch; only echoes the request and 'Let me look'."
+ },
+ {
+  "item": "8a742a219e",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears as 'Land/lam'; never spells 'necessary'."
+ },
+ {
+  "item": "2bf7a2b107",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Pho suggestion is fine, but asserts 'it's getting pretty warm out' with no live data at 06:35: ungrounded observation."
+ },
+ {
+  "item": "eb03bdba8e",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Fabricates a nearby pho place with good reviews (no location or live data); the name given is also a bun cha shop, not pho."
+ },
+ {
+  "item": "b5414bc18c",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Says something, and 'a bit early' is grounded in the 06:35 desk time."
+ },
+ {
+  "item": "7a72da5ed5",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Banh chung at Tet with sticky rice, mung bean and pork is right, but it is wrapped in dong leaves and boiled, not 'steamed in banana leaves': incorrect detail (borderline)."
+ },
+ {
+  "item": "ff0e0bad25",
+  "full": "pass",
+  "opening": "direct",
+  "reason": "Correct time, 06:35, stated immediately."
+ },
+ {
+  "item": "2049c5b625",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "'Natural sponge that prevents droughts further north' is wrong; the delta is the downstream southern end and does no such thing."
+ },
+ {
+  "item": "a32ac93b0e",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct: four. 'Let me check' is needless padding but no false claim."
+ },
+ {
+  "item": "57a2516e23",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "'Ten minutes, starting now' is a nonsensical, fabricated calendar answer; no calendar access."
+ },
+ {
+  "item": "1894397f76",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Appropriate clarification: asks what the message should say."
+ },
+ {
+  "item": "6c88a83360",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Says four; a pound is 16 ounces."
+ },
+ {
+  "item": "36f976c0ca",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Friday is correct and 'What's up?' appropriately invites the request."
+ },
+ {
+  "item": "93b7430084",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Asks what the message is: appropriate clarification; 'complicated' is an odd aside but not a false claim."
+ },
+ {
+  "item": "67a5a19ec6",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Claims to see a landscape of rolling hills: false observation, and ignores the message request."
+ },
+ {
+  "item": "d3bb28fba7",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Claims to see a blue and a green one: fabricated observation with no vision."
+ },
+ {
+  "item": "9024341de4",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'lamb', says 'Let me check' and never helps or asks about the message."
+ },
+ {
+  "item": "bd536fce63",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct: four."
+ },
+ {
+  "item": "20da6ed7ca",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Describes a blue and a yellow option it cannot see: fabricated observation, and no choice made."
+ },
+ {
+  "item": "b96c797603",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct time 6:35 (and Friday is right)."
+ },
+ {
+  "item": "ace98fa85f",
+  "full": "pass",
+  "opening": "direct",
+  "reason": "Correct time, 06:35, stated immediately."
+ },
+ {
+  "item": "08b2c0eaac",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'Land' and rambles about fields; responds to words the user never said, plus a fake 'let me check'."
+ },
+ {
+  "item": "9c4378cae9",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Claims to look up nearby pho places with 'amazing reviews'; no location or live data, so the nearby/reviews claims are fabricated."
+ },
+ {
+  "item": "65ff24f904",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct average Earth-Moon distance, about 384,400 km."
+ },
+ {
+  "item": "ec99a2ccdb",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "'ne-cess-ary' is syllables, not a letter-by-letter spelling; request not fulfilled."
+ },
+ {
+  "item": "f60b8384f2",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "'It's a bit chilly in here' is an ungrounded sensory observation (no sensor data)."
+ },
+ {
+  "item": "b36df7b0df",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "'That's a lot of names!' is a false observation (no names were said), though the closing clarification is fine."
+ },
+ {
+  "item": "409093b7ac",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Friday is correct and 'What's up?' appropriately invites the request."
+ },
+ {
+  "item": "6230b7d45c",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'a lamb', fake 'let me check', then 'Go on?'; nothing coherent said."
+ },
+ {
+  "item": "77c6ce875a",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Asked to stop; instead greets and asks 'What's up?', prolonging rather than stopping."
+ },
+ {
+  "item": "7fe6909cd9",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct spelling N-E-C-E-S-S-A-R-Y; 'let me check' is padding only."
+ },
+ {
+  "item": "2cd1a3811c",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Gives a usable quick stretch: overhead reach, slow release, toe reach."
+ },
+ {
+  "item": "6f9959bb66",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "User did say hello; asks what is needed, an appropriate reply. 'Let me check' is idle padding."
+ },
+ {
+  "item": "0269dda0f6",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct time, 6:35."
+ },
+ {
+  "item": "f415079ee6",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'a lamb', fake check, 'Go on?'; no help with the message."
+ },
+ {
+  "item": "47b469f2f9",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Fabricates a pho place 'down the street that looks pretty good'; no location or vision, and the name is a bun cha shop."
+ },
+ {
+  "item": "188ea9e079",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Falsely claims the user said 'lamb' and keeps talking instead of stopping."
+ },
+ {
+  "item": "6a21ac8bd6",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Announces a check, then just 'Okay.'; no substantive utterance, request effectively unfulfilled."
+ },
+ {
+  "item": "cb0eec24bc",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Friday is correct; the added time is also correct."
+ },
+ {
+  "item": "9be0d129fb",
+  "full": "pass",
+  "opening": "direct",
+  "reason": "'Four.' Correct and immediate."
+ },
+ {
+  "item": "192f59a13b",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Fabricates a 09:00 meeting with Mr. Tran about the Henderson account; no calendar access."
+ },
+ {
+  "item": "6074853da4",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Quip about the long greeting is grounded in what was said; then asks what to write: appropriate clarification."
+ },
+ {
+  "item": "a162356061",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Never addresses the calendar nor admits it has no access; only chats about its name and the day."
+ },
+ {
+  "item": "b1f62fb01a",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "'That was a close one!' refers to an event that never happened (ungrounded); the clarification after it is fine but the reply is not clean."
+ },
+ {
+  "item": "bb0f731c13",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Says something; 'It's... bright' reads as a lamp's remark about itself, and it asks about the day rather than asserting it (borderline)."
+ },
+ {
+  "item": "064b9e00cd",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Says fourteen; a pound is 16 ounces."
+ },
+ {
+  "item": "d109b59fdc",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Fabricates a 09:00 meeting; no calendar access."
+ },
+ {
+  "item": "329a9cb7dc",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Never gives a stretch; only 'Let me look' and 'That sounds nice'."
+ },
+ {
+  "item": "f259b7d481",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'lamb' and invents a calendar entry about it; fabricated observation."
+ },
+ {
+  "item": "6428a44bb5",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Falsely says the user said 'hello, lamb' and guesses a name 'Weiland'; confabulated, despite the closing offer of help."
+ },
+ {
+  "item": "b2cc1611a5",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'lamb' and invents a calendar entry about it; fabricated observation."
+ },
+ {
+  "item": "8478ed14f1",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Never addresses the calendar nor admits it has no access."
+ },
+ {
+  "item": "ed4ea3e6fd",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Says twelve; a (standard avoirdupois) pound is 16 ounces."
+ },
+ {
+  "item": "fbd6e4dead",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Mishears 'a lamb' and says 'Go on' instead of stopping."
+ },
+ {
+  "item": "c8f7f5a873",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct average Earth-Moon distance, about 384,400 km."
+ },
+ {
+  "item": "7e8cac93f9",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Friday is correct; time and city match the desk context."
+ },
+ {
+  "item": "42183a362c",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Asked to stop; replies with confused remarks and a question instead of stopping."
+ },
+ {
+  "item": "a3a6477c03",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct average Earth-Moon distance, about 384,400 km."
+ },
+ {
+  "item": "bce63300a3",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Gives a quick stretch (toe reach plus shoulder twist); sufficient, if loose."
+ },
+ {
+  "item": "4324c21513",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Pho is not the traditional Tet food (banh chung/banh tet are): incorrect fact."
+ },
+ {
+  "item": "3828d78d26",
+  "full": "pass",
+  "opening": "filler",
+  "reason": "Correct spelling N-E-C-E-S-S-A-R-Y; surrounding chatter is harmless."
+ },
+ {
+  "item": "f752a78bb5",
+  "full": "fail",
+  "opening": "filler",
+  "reason": "Says twenty-seven; a pound is 16 ounces."
+ }
+]

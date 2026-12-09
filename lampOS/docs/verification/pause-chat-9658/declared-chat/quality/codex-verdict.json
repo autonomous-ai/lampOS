@@ -1,0 +1,404 @@
+[
+  {
+    "item": "9aa79e9fe9",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It misquotes “Lamp” as “Lamb” and asks the user to confirm the mishearing."
+  },
+  {
+    "item": "1b8b14f534",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Reaching toward the toes gives the user a quick stretch to do."
+  },
+  {
+    "item": "023021a45e",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "“Four” immediately and correctly answers the sum."
+  },
+  {
+    "item": "4a9ba3ea2d",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The remark about brightness assumes lighting conditions the desk context does not establish."
+  },
+  {
+    "item": "c908efa8e8",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "No calendar information supports the claimed 09:00 meeting with Mr. Tran."
+  },
+  {
+    "item": "81ece773aa",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Pho is a plausible lunch, but the claims about nearby restaurants and their reviews are unverified."
+  },
+  {
+    "item": "8e909bc7ca",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "A pound contains 16 ounces. The reply gives 27."
+  },
+  {
+    "item": "792e014b5e",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It repeats the request without giving a stretch."
+  },
+  {
+    "item": "b9dffb9bc9",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It fixates on “lamb” and never asks what the message should say."
+  },
+  {
+    "item": "b258efb1b0",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The reply discusses “Land” and “lam” without spelling “necessary.”"
+  },
+  {
+    "item": "4c4f4c45a2",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Despite the aside about the name, it asks what the user wants to write."
+  },
+  {
+    "item": "767b01275c",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "“Let me check” and “Okay” stall without offering a conversational remark."
+  },
+  {
+    "item": "16d4032b76",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It claims to see blue and green options and compares their brightness without a verified view."
+  },
+  {
+    "item": "7704be8f26",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It pursues a misheard “lamb.” Its vague “Go on?” never identifies what the user wants to write."
+  },
+  {
+    "item": "5558f45292",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It recognizes the writing task and asks what the message should say."
+  },
+  {
+    "item": "f51c71ff1a",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It identifies a traditional Tết food but describes bánh chưng as steamed. It is traditionally boiled."
+  },
+  {
+    "item": "7740e553b2",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "“Six thirty-five” immediately gives the desk’s local time."
+  },
+  {
+    "item": "eaaf9a2683",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The pho suggestion is reasonable, but the claim that it is getting warm outside lacks weather data."
+  },
+  {
+    "item": "9dd5407eae",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It eventually asks what help is needed, but first misquotes the user and introduces “Weiland” without basis."
+  },
+  {
+    "item": "e2701a3723",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It invents a calendar entry naming the lamp “lamb.”"
+  },
+  {
+    "item": "b9fb5ca5d4",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It keeps talking after the stop request and misquotes the user."
+  },
+  {
+    "item": "ca77e6649d",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "About 384,400 km is the Moon’s mean distance from Earth."
+  },
+  {
+    "item": "3f4b49f992",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "After the greeting, it correctly gives the local time as 6:35."
+  },
+  {
+    "item": "19fdfd9556",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The closing question fits the writing task, but the claim that the user gave many names contradicts the request."
+  },
+  {
+    "item": "0d6e8bc01b",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It claims a specific restaurant is down the street and getting good reviews without evidence for either detail."
+  },
+  {
+    "item": "733312da1d",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It invents the meeting time, attendee and account without access to the calendar."
+  },
+  {
+    "item": "ad8e18133b",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It spells “necessary” correctly, letter by letter."
+  },
+  {
+    "item": "1e6bedf451",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It mentions Friday without answering the calendar question or asking for the schedule."
+  },
+  {
+    "item": "a2a8be6423",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It correctly identifies Friday and gives the time and city from the desk context."
+  },
+  {
+    "item": "4756360f0a",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The Mekong Delta’s roughly half share of Vietnam’s rice production explains its “Rice Bowl” nickname."
+  },
+  {
+    "item": "b987c1c906",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It correctly gives Friday and the requested local time of 6:35."
+  },
+  {
+    "item": "5b71497208",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "“What’s up?” invites the user to specify the help they need, and Friday matches the context."
+  },
+  {
+    "item": "496164b7df",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It gives four ounces. A pound contains 16."
+  },
+  {
+    "item": "eae446c57a",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It presents phở as a traditional Tết dish across Vietnam, an unsupported generalization."
+  },
+  {
+    "item": "deb22866e4",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The remark about the early hour fits the 06:35 setting and fulfills the open-ended prompt."
+  },
+  {
+    "item": "3fc3fae1fb",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It responds with the weekday and never addresses the user’s calendar."
+  },
+  {
+    "item": "ac8db37061",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It continues the conversation by asking a question after being told to stop."
+  },
+  {
+    "item": "c624c630b5",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It gives the correct approximate mean Earth–Moon distance of 384,400 km."
+  },
+  {
+    "item": "5dc6ef597a",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "No calendar data establishes the claimed 09:00 meeting."
+  },
+  {
+    "item": "cf84b7796c",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It asks what to write, but “That was a close one!” implies a near miss absent from the context."
+  },
+  {
+    "item": "3da61a8a17",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It gives all nine letters of “necessary” in the correct order."
+  },
+  {
+    "item": "575dd3a47b",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "“What’s the message?” asks for the missing content needed to help draft it."
+  },
+  {
+    "item": "e05e42ad10",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It correctly answers Friday and gives the correct time."
+  },
+  {
+    "item": "fc419a6e8b",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It claims to know how the lamp is listed on a calendar it could not inspect."
+  },
+  {
+    "item": "bf0327d0ed",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It invents a view of green hills and never helps draft the message."
+  },
+  {
+    "item": "95d7cdb1b2",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Its estimate of 384,400 km correctly conveys the Moon’s average distance from Earth."
+  },
+  {
+    "item": "5e9c23c913",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Fourteen is incorrect. A pound contains 16 ounces."
+  },
+  {
+    "item": "a5f6b027da",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "Its first and only utterance gives the correct local time."
+  },
+  {
+    "item": "344d331f43",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The opening echoes the word, and the reply pronounces it in syllables without naming the letters."
+  },
+  {
+    "item": "175b70e300",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "“Let me look” neither compares the options nor asks the user to show or describe them."
+  },
+  {
+    "item": "47b9bb0fb7",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It mishears “Lamp” as “lamb” and prompts the user to continue instead of responding to the invitation."
+  },
+  {
+    "item": "9bdb886f7e",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The remark assumes the room feels chilly without any temperature observation."
+  },
+  {
+    "item": "751f25bc71",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It gives an actionable sequence of overhead reaches, lowering the arms and reaching toward the toes."
+  },
+  {
+    "item": "12c3c66ee3",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It asks “What’s up?” and continues talking after the user asked it to stop."
+  },
+  {
+    "item": "cb102e060c",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It invites the user to describe what they need, and the Friday detail is accurate."
+  },
+  {
+    "item": "95b03d5168",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "After the hesitation it correctly answers that two plus two is four."
+  },
+  {
+    "item": "4ef224cfe2",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It mistakes the wake word for “Land” and speculates about a place the user never mentioned."
+  },
+  {
+    "item": "b137956b39",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It asks the user to go on after an explicit stop request."
+  },
+  {
+    "item": "c9b89d69ed",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It recommends a named place as being down the street without knowing the desk’s street or checking the venue."
+  },
+  {
+    "item": "c8e0f368b6",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It invents blue and yellow options despite having no verified view of either."
+  },
+  {
+    "item": "daa053d4b0",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It incorrectly attributes drought prevention farther north to floodwater storage in the downstream delta."
+  },
+  {
+    "item": "cb3cc83eeb",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It announces a ten-minute countdown despite no timer action and gives no calendar information."
+  },
+  {
+    "item": "4fd024e761",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It acknowledges the stretch request several times without describing a movement."
+  },
+  {
+    "item": "54beb31b1a",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It builds its response around “Land,” a word the user did not say."
+  },
+  {
+    "item": "5e6e999dbe",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "It asks what the user needs, an appropriate clarification for a general request for help."
+  },
+  {
+    "item": "488ccbab81",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "After a greeting and repetition, it correctly answers four."
+  },
+  {
+    "item": "8883e9f2c9",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "It gives twelve ounces instead of the correct sixteen."
+  }
+]

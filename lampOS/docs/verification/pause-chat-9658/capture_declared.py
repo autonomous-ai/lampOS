@@ -21,7 +21,7 @@ def check(path, expected):
             raise ValueError(f"unexpected {path.name}")
 
 
-def capture(model, binary, cases, executable):
+def capture(model, binary, cases, executable, coalesce):
     check(model, MODEL_SHA)
     check(cases, CASE_SHA)
     with socket.socket() as sock:
@@ -31,7 +31,8 @@ def capture(model, binary, cases, executable):
             "--alias", "desk-model", "-c", "16384", "-np", "1", "-n", "128",
             "-t", "2", "-tb", "2", "--seed", "9658", "--temp", "0", "--no-webui"]
     env = dict(os.environ, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
-               LAMP_TEST_LOCAL_CHAT_PORT=str(port), LAMP_END_PACKET_CASES=str(cases.resolve()))
+               LAMP_TEST_LOCAL_CHAT_PORT=str(port), LAMP_END_PACKET_CASES=str(cases.resolve()),
+               LAMP_TEST_COALESCE_SYSTEM="1" if coalesce else "0")
     expected = {(r["play"], r["voice"], r["order"])
                 for r in map(json.loads, cases.read_text().splitlines())}
     with subprocess.Popen(args, stdout=sys.stderr, stderr=sys.stderr) as server:
@@ -53,6 +54,9 @@ def capture(model, binary, cases, executable):
                                    "--test-threads=1"], env=env, stdout=subprocess.PIPE, text=True) as proc:
                 seen = set()
                 for line in proc.stdout:
+                    # libtest can put the first row after its test-name prefix.
+                    if line.startswith("test ") and " ... LOCAL_DECLARED " in line:
+                        line = line.split(" ... ", 1)[1]
                     if line.startswith("LOCAL_DECLARED "):
                         row = json.loads(line.removeprefix("LOCAL_DECLARED "))
                         key = (row["play"], row["voice"], row["order"])
@@ -76,5 +80,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("cases", type=Path)
     parser.add_argument("--server", default="llama-server")
+    parser.add_argument("--coalesce-system", action="store_true",
+                        help="combine adjacent leading system messages in order")
     args = parser.parse_args()
-    capture(args.model, args.binary, args.cases, args.server)
+    capture(args.model, args.binary, args.cases, args.server, args.coalesce_system)
