@@ -1,3 +1,7 @@
+## 2026-12-09 — Corrected stale optional-card validation sentence
+
+[R3 receipt-delta READ-OK c7535478294](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7535478294) clears0b068e03 but notes preserved paragraph incorrectlysays v4 validation allpending. Corrected onlythatparagraph togate1complete/CAPTURE0untilgates2–4+owner. Currentoptionalcard dfb3a536e91c8632f0867cbb92ce3820c73f37ce1a57ee6dc97f107a1a37401a; .bak-0b068e03 retained. Beforewriteoldhash matched; removingoptionalinsert reconstructsactiveCARD0b5f57dd exactly. No operatorstep/source/kit/devicechange. Helperindependentlyconfirmed scopedelta/activehash (mjlkupvj). Exacteditorialread requestedR3 mqe7r7ib; evidence .harness/privacy-gap-audit-20261209/card-stale-paragraph-fix.{diff,json}. Priorread remainsboundtopriorbytes; freshreadpending.
+
 ## 2026-12-09 — Optional capture card updated; fresh text read requested
 
 Helper's optionalCARD is now0b068e03ea6f203932f7975ecd21993d4dbdbc92471340325a4844d2be94870e. Verified preserved .bak-b7e4d42d andexactdelta: only8added validation-receipt/gate1 lines, no operator-step change. Prior b7e4d42d textread is retained as historical, not transferred. FreshR3 exact-byte read requested viaHarnessmjceniny; disposition pending. Evidence .harness/privacy-gap-audit-20261209/card-0b068e03.{diff,json}, deltaSHAab5d5c30. ActiveCARD0b5f57dd/CAPTURE0 andgates2–4 remainunchanged. NativeHarnesswait lookup forsolar-ibis returnedUNKNOWN_HARNESS, not reviewcompletion; request uses teammessaging.
