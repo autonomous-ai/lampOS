@@ -3682,6 +3682,7 @@ fn run_switched(
             one_face: checked,
             apart,
             known_only,
+            step: false,
         };
         return if crate::onboarding::face_angles::begin(socket, &walk, save) {
             (

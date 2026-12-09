@@ -1826,6 +1826,31 @@ impl People {
     /// Then the forget waits for them (#1586): the name, hashed, is kept in
     /// [`PENDING_FORGETS`], and the answer says how many could not be
     /// searched beside whether the name was found where it could be.
+    /// The people kept under `name`, or with a print at [`SAME_PERSON`] or
+    /// more to one of `front`, forgotten, for the setup walk's "face photos"
+    /// step to keep this face fresh under the name just confirmed (the
+    /// owner, 9 Dec: re-onboarding replaces the person's entry, with no
+    /// rename question). Who was forgotten.
+    pub fn forget_for_fresh(&mut self, name: &str, front: &[Vec<f32>]) -> Vec<String> {
+        let names: Vec<String> = self
+            .people
+            .iter()
+            .filter(|person| {
+                same_name(&person.name, name)
+                    || person.all_prints().any(|held| {
+                        front
+                            .iter()
+                            .any(|print| likeness(held, print) >= SAME_PERSON)
+                    })
+            })
+            .map(|person| person.name.clone())
+            .collect();
+        names
+            .into_iter()
+            .filter(|forgotten| self.forget(forgotten).is_ok())
+            .collect()
+    }
+
     pub fn forget(&mut self, name: &str) -> Result<Forgot> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -2134,6 +2159,10 @@ pub enum Ask {
         name: String,
         captures: Vec<(lamp_msgs::face_angles::Angle, String)>,
         one_face: Option<(bool, bool, bool)>,
+        /// Whoever was kept under this name or with this face is forgotten
+        /// first: the setup walk's own "face photos" step, so a redo or
+        /// re-onboarding replaces them ([`People::forget_for_fresh`]).
+        fresh: bool,
     },
 }
 
@@ -2356,6 +2385,8 @@ fn angle_ask_of(line: &[u8]) -> Option<Ask> {
         apart: bool,
         #[serde(default)]
         known_only: bool,
+        #[serde(default)]
+        fresh: bool,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -2407,6 +2438,7 @@ fn angle_ask_of(line: &[u8]) -> Option<Ask> {
                     remember.apart,
                     remember.known_only,
                 )),
+                fresh: remember.fresh,
             })
         }
         _ => None,
@@ -5479,6 +5511,22 @@ mod tests {
         assert!(!neither.keeps(start + Duration::from_millis(1)));
     }
 
+    /// The owner, 9 Dec: the setup walk's "face photos" replace whoever was
+    /// kept under the name just confirmed or with this face (a legacy save
+    /// under another name on lamp-0c89 looped the rename question). Nobody
+    /// else is touched.
+    #[test]
+    fn fresh_photos_forget_the_same_face_and_the_same_name_only() {
+        let mut people = People::open(file("fresh-photos")).unwrap();
+        people.remember("Old", vec![print(1.0)], 100).unwrap();
+        people.remember("Minh", vec![print(5.0)], 100).unwrap();
+        people.remember("Lan", vec![print(9.0)], 100).unwrap();
+        let mut forgotten = people.forget_for_fresh("Minh", &[print(1.0)]);
+        forgotten.sort();
+        assert_eq!(forgotten, ["Minh", "Old"]);
+        assert_eq!(people.names(), ["Lan"]);
+    }
+
     fn print(seed: f32) -> Vec<f32> {
         unit(
             (0..PRINT)
@@ -5750,6 +5798,19 @@ mod tests {
                     (Angle::Down, "0000000000000002".into())
                 ],
                 one_face: Some((true, false, false)),
+                fresh: false,
+            })
+        );
+        // The walk's "face photos" step: fresh, the person replaced.
+        assert_eq!(
+            ask_of(
+                br#"{"remember_angles":{"name":"Minh","captures":{"front":"0000000000000001"},"one_face":true,"fresh":true}}"#
+            ),
+            Some(Ask::RememberAngles {
+                name: "Minh".into(),
+                captures: vec![(Angle::Front, "0000000000000001".into())],
+                one_face: Some((false, false, false)),
+                fresh: true,
             })
         );
         for refused in [

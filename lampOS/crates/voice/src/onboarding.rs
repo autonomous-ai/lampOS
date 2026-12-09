@@ -231,6 +231,50 @@ pub enum Step {
     /// The walk's own as [`Step::TrySkill`]: a skill made by voice, done
     /// when `make_skill` made one from the person's own line.
     MakeSkill,
+    /// The four-angle face photos as a step of their own, right after "who
+    /// you are" (`LAMP_FACE_ANGLES` on, walk v1; the owner, 9 Dec): the lamp
+    /// takes them itself and keeps the face under the name "who you are"
+    /// confirmed. Never in the skill file: the walk puts it in the order
+    /// ([`with_face_photos`]), and an older build refuses it there.
+    FacePhotos,
+}
+
+/// The name [`Step::FacePhotos`] has on the wire and in the app.
+pub const FACE_PHOTOS: &str = "face_photos";
+
+/// Whether the face photos are a step of the walk here: the switch on, walk
+/// v1.
+pub(crate) fn face_photos_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = FACE_PHOTOS_FOR_TEST.get() {
+        return on;
+    }
+    face_angles::on() && !walk_v2::on()
+}
+
+#[cfg(test)]
+thread_local! {
+    static FACE_PHOTOS_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// The face photos as a step, on or off on this test's thread.
+#[cfg(test)]
+pub(crate) fn set_face_photos_for_test(on: Option<bool>) {
+    FACE_PHOTOS_FOR_TEST.set(on);
+}
+
+/// `order` with [`Step::FacePhotos`] right after "who you are" when the
+/// photos are a step here ([`face_photos_on`]); as it is otherwise.
+pub(crate) fn with_face_photos(order: &[Step]) -> Vec<Step> {
+    let mut order = order.to_vec();
+    if face_photos_on() && !order.contains(&Step::FacePhotos) {
+        let at = order
+            .iter()
+            .position(|step| *step == Step::WhoYouAre)
+            .map_or(order.len(), |at| at + 1);
+        order.insert(at, Step::FacePhotos);
+    }
+    order
 }
 
 impl Step {
@@ -251,6 +295,7 @@ impl Step {
             Step::Preferences => "preferences",
             Step::TrySkill => walk_v2::TRY_SKILL,
             Step::MakeSkill => walk_v2::MAKE_SKILL,
+            Step::FacePhotos => FACE_PHOTOS,
         }
     }
 
@@ -266,6 +311,7 @@ impl Step {
             "face_expressions" => Some(Self::FaceExpressions),
             "preferences" => Some(Self::Preferences),
             walk_v2::TRY_SKILL if walk_v2::on() => Some(Self::TrySkill),
+            FACE_PHOTOS if face_photos_on() => Some(Self::FacePhotos),
             walk_v2::MAKE_SKILL if walk_v2::on() => Some(Self::MakeSkill),
             _ => None,
         }
@@ -309,6 +355,7 @@ impl Step {
             self,
             Step::WhereYouSit | Step::WhoYouAre | Step::Touch | Step::Preferences
         ) || (walk_v2::on() && matches!(self, Step::TrySkill | Step::MakeSkill))
+            || (self == Step::FacePhotos && face_photos_on())
     }
 
     /// What the model may report of this step: a measured step only that
@@ -322,7 +369,8 @@ impl Step {
             | Step::GivingWay
             // Done only by a call that ran from the person's line (#8871).
             | Step::TrySkill
-            | Step::MakeSkill => outcome == Outcome::Skipped,
+            | Step::MakeSkill
+            | Step::FacePhotos => outcome == Outcome::Skipped,
             _ => outcome != Outcome::NotAvailable,
         }
     }
@@ -1868,7 +1916,7 @@ pub(crate) fn under_way_now() -> bool {
 pub(crate) const FACE_QUESTION_ASKED: &str = "Only after a clear yes to their name, and only if you have remember_my_face, ask exactly this: \"May I remember your face, so I know you next time?\", and only after a clear yes call remember_my_face with their name.";
 /// What the "who you are" note says instead with `LAMP_FACE_ANGLES`: the
 /// name's yes is the one yes, and the lamp takes the photos itself.
-pub(crate) const PHOTOS_ON_THE_NAMES_YES: &str = "Only after a clear yes to their name, call remember_my_face with their name at once, and ask nothing about their face: the lamp then takes their photos itself, and you say nothing until it is done.";
+pub(crate) const PHOTOS_ON_THE_NAMES_YES: &str = "Only after a clear yes to their name, call setup_step with step \"who_you_are\", outcome \"done\" and name, their name as they confirmed it, and ask nothing about their face: the lamp takes their photos itself next.";
 
 /// The walk's focus (the owner, 9 Dec): while setup's walk is under way
 /// the lamp does not chat; it stays on the walk until it is done. On unless
@@ -1918,11 +1966,14 @@ pub(crate) fn focus_note() -> Option<String> {
 /// timers, made skills, lights or apps' tools.
 pub(crate) fn walk_tool(name: &str) -> bool {
     is_tool(name)
+        || (!face_photos_on()
+            && matches!(
+                name,
+                crate::known_faces::REMEMBER | crate::known_faces::FORGET
+            ))
         || matches!(
             name,
-            crate::known_faces::REMEMBER
-                | crate::known_faces::FORGET
-                | learn_later::DECLINED
+            learn_later::DECLINED
                 | crate::tools::NOT_FOR_ME
                 | crate::attention::HEARD_MY_NAME
                 | crate::second_provider::worker::MORE
@@ -2058,6 +2109,15 @@ impl Onboarding {
         }
         walk.face_kept =
             std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
+        // The face photos as their own step (`LAMP_FACE_ANGLES`, walk v1):
+        // "who you are" keeps the name only, with no face question, and the
+        // photos keep the face right after it (the owner, 9 Dec).
+        if face_photos_on() && !walk.walk_v2 {
+            walk.face_kept = false;
+            let mut definition = (*walk.definition).clone();
+            definition.order = with_face_photos(&definition.order);
+            walk.definition = Arc::new(definition);
+        }
         // As the second route's face save reads it: names checked too.
         walk.face_no_ask = !walk.walk_v2
             && walk.face_kept
@@ -3313,12 +3373,12 @@ impl Onboarding {
                 .filter(|step| walk_v2::WALK.contains(step))
                 .collect()
         } else {
-            vec![
+            with_face_photos(&[
                 Step::WhereYouSit,
                 Step::WhoYouAre,
                 Step::Touch,
                 Step::HowYouSound,
-            ]
+            ])
         };
         let walk_v2 = self.walk_v2;
         let mut ended: Vec<_> = steps
@@ -4786,6 +4846,9 @@ impl Onboarding {
                 return None;
             }
         }
+        if step == Step::FacePhotos {
+            return self.face_photos_tick(now_us, quiet_us, can_speak);
+        }
         if step == Step::Privacy {
             if self
                 .seen_us
@@ -5918,6 +5981,58 @@ impl Onboarding {
     }
 
     /// Every step in the skill's order has an outcome.
+    /// "Face photos" led (`LAMP_FACE_ANGLES`): once the room is quiet, the
+    /// four angles begin on their own thread, with the lamp's own lines,
+    /// saving the face under the name "who you are" confirmed and in place
+    /// of any face the eyes kept for it or for them before (`fresh`: a redo
+    /// or re-onboarding starts clean). Their end comes back through the
+    /// mailbox ([`face_angles::BY_PHOTOS`]). No name known: nothing to keep
+    /// it under, failed.
+    fn face_photos_tick(&mut self, now_us: u64, quiet_us: u64, can_speak: bool) -> Option<String> {
+        let begun = self
+            .led
+            .as_ref()
+            .is_some_and(|led| led.step == Step::FacePhotos && led.asked_us.is_some());
+        if begun || !can_speak || quiet_us < START_QUIET_US {
+            return None;
+        }
+        let Some(name) = self.desired.owner.clone() else {
+            eprintln!("lamp-voice: onboarding: face_photos: no name from who_you_are: failed");
+            self.finish(Step::FacePhotos, Outcome::Failed, None, now_us);
+            return None;
+        };
+        let Some(eyes) = std::env::var_os(crate::known_faces::ENVIRONMENT)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+        else {
+            self.finish(Step::FacePhotos, Outcome::NotAvailable, None, now_us);
+            return None;
+        };
+        let save = face_angles::Save {
+            name,
+            one_face: std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref()
+                == Ok("checked"),
+            apart: false,
+            known_only: false,
+            step: true,
+        };
+        if !face_angles::begin(&eyes, &self.file, save) {
+            // One runs already (a model's save before this build): waited for.
+            return None;
+        }
+        if let Some(led) = self.led.as_mut() {
+            led.asked_us = Some(now_us);
+        }
+        // Told to the app as begun now: its first line is the photos' own.
+        self.asked_told = Some((Step::FacePhotos, unix_ms()));
+        self.mark_tried(Step::FacePhotos);
+        self.records.push(
+            json!({"kind":"onboarding_step","step":FACE_PHOTOS,"state":"asked","at_us":now_us}),
+        );
+        eprintln!("lamp-voice: onboarding: face_photos: the four angles begin");
+        None
+    }
+
     /// The step running now: led and not ended.
     fn app_running(&self) -> Option<Step> {
         self.led
@@ -6926,6 +7041,34 @@ impl Onboarding {
                     .push(json!({"kind":"onboarding_face_report_ignored",
                     "why":"required_receipt_only","at_us":now_us}));
                 continue;
+            }
+            // The face photos' end, from their own run
+            // ([`face_angles::BY_PHOTOS`]), only while they are led; the
+            // model may only skip them.
+            if step == Step::FacePhotos {
+                let running = self
+                    .led
+                    .as_ref()
+                    .is_some_and(|led| led.step == Step::FacePhotos && led.asked_us.is_some());
+                let by_photos =
+                    told.get("by").and_then(Value::as_str) == Some(face_angles::BY_PHOTOS);
+                if running && (by_photos || outcome == Outcome::Skipped) {
+                    self.finish(step, outcome, None, now_us);
+                }
+                continue;
+            }
+            // "Who you are" done with the name confirmed: the photos keep the
+            // face under it (`LAMP_FACE_ANGLES`).
+            if step == Step::WhoYouAre
+                && outcome == Outcome::Done
+                && face_photos_on()
+                && let Some(name) = told
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty() && name.len() <= 64)
+            {
+                self.desired.owner = Some(name.to_owned());
             }
             // Only the step being led, and a measured step only skipped:
             // "where you sit" is done by what the eyes see and "touch" by
@@ -8166,7 +8309,8 @@ pub fn tools() -> Vec<Tool> {
                 "type": "object",
                 "properties": {
                     "step": {"type": "string"},
-                    "outcome": {"type": "string", "enum": ["done", "skipped", "failed"]}
+                    "outcome": {"type": "string", "enum": ["done", "skipped", "failed"]},
+                    "name": {"type": "string", "description": "Their name as they confirmed it, when you asked it and they said yes to it."}
                 },
                 "required": ["outcome"]
             })),
@@ -8226,7 +8370,7 @@ pub(crate) fn installed_order() -> Option<&'static [Step]> {
                     if walk_v2::on() {
                         walk_v2::with_steps(&definition.order)
                     } else {
-                        definition.order
+                        with_face_photos(&definition.order)
                     }
                 })
         })
@@ -8349,8 +8493,19 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
             }
             // No step named: the step the runner leads now, which only it
             // knows (#5499). It takes it only for that step, as it may end.
+            // Their name as confirmed, for the face photos (`LAMP_FACE_ANGLES`).
+            let name = call
+                .args
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty() && name.len() <= 64);
             if step.is_none_or(str::is_empty) && outcome.and_then(Outcome::named).is_some() {
-                if post(file, &json!({"outcome": outcome})).is_err() {
+                let mut line = json!({ "outcome": outcome });
+                if let Some(name) = name {
+                    line["name"] = json!(name);
+                }
+                if post(file, &line).is_err() {
                     return (
                         json!({"error": "I could not note that just now. Go on all the same."}),
                         false,
@@ -8387,7 +8542,11 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
                     return (json!({"ok": true, "note": PREFERENCES_ANSWER}), true);
                 }
                 (Some(step), Some(told)) if step.reportable(told) => {
-                    json!({"step": step.name(), "outcome": outcome})
+                    let mut line = json!({"step": step.name(), "outcome": outcome});
+                    if let Some(name) = name.filter(|_| step == Step::WhoYouAre) {
+                        line["name"] = json!(name);
+                    }
+                    line
                 }
                 (Some(Step::Privacy), Some(_)) => {
                     return (
@@ -8435,6 +8594,27 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
             json!({"error": "I could not note that just now. Go on all the same."}),
             false,
         ),
+    }
+}
+
+/// The "face photos" step ended (`face_angles::run`, step mode): done with
+/// the face kept, failed otherwise.
+pub fn photos_ended(file: &Path, kept: bool) {
+    let line = json!({"step": FACE_PHOTOS, "outcome": if kept { "done" } else { "failed" },
+        "by": face_angles::BY_PHOTOS});
+    if let Err(error) = post(file, &line) {
+        eprintln!("lamp-voice: onboarding: the face photos' end not noted: {error}");
+    }
+}
+
+/// The name "who you are" confirmed by the person's plain yes to it said
+/// back (the second route's `yes_save` with `LAMP_FACE_ANGLES`): the step
+/// done with it, the photos keeping the face under it next.
+pub fn name_confirmed(file: &Path, name: &str) {
+    let line = json!({"step": Step::WhoYouAre.name(), "outcome": "done", "by": "read_back",
+        "name": name});
+    if let Err(error) = post(file, &line) {
+        eprintln!("lamp-voice: onboarding: a name confirmed, not noted: {error}");
     }
 }
 
@@ -17332,6 +17512,78 @@ mod tests {
         assert_eq!(controlled_by(&room), "lamp");
     }
 
+    /// The owner, 9 Dec: the face photos are a step of their own, right
+    /// after "who you are", with these five ids in the order; off, as
+    /// before. Their end comes from their own run while they are led; the
+    /// app's `go` of them after their end runs them again.
+    #[test]
+    fn face_photos_are_their_own_step_after_who_you_are() {
+        set_face_photos_for_test(Some(true));
+        let product = [
+            Step::WhereYouSit,
+            Step::WhoYouAre,
+            Step::Touch,
+            Step::HowYouSound,
+        ];
+        let order: Vec<&str> = with_face_photos(&product)
+            .iter()
+            .map(|s| s.name())
+            .collect();
+        assert_eq!(
+            order,
+            [
+                "where_you_sit",
+                "who_you_are",
+                "face_photos",
+                "touch",
+                "how_you_sound"
+            ]
+        );
+        assert_eq!(Step::named("face_photos"), Some(Step::FacePhotos));
+        assert!(
+            !Step::IDS.contains(&"face_photos"),
+            "lamp-update's ids unchanged"
+        );
+        let mut room = Room::new("face-photos-step");
+        let mut definition = (*room.walk.definition).clone();
+        definition.order = with_face_photos(&definition.order);
+        room.walk.definition = Arc::new(definition);
+        room.walk.desired.owner = Some("Minh".into());
+        room.walk.led = Some(Led {
+            step: Step::FacePhotos,
+            asked_us: Some(room.at),
+            ..Led::default()
+        });
+        // Not the photos' own end: nothing.
+        post(
+            &room.walk.file,
+            &json!({"step": "face_photos", "outcome": "done"}),
+        )
+        .unwrap();
+        room.walk.drain_storage_for_test(room.at);
+        room.walk.tick(room.at, 0, false, false, None, true);
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::FacePhotos), None);
+        photos_ended(&room.walk.file, true);
+        room.walk.tick(room.at, 0, false, false, None, true);
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::FacePhotos), Some(Outcome::Done));
+        // The app's go after their end: run again.
+        room.walk.app.on = true;
+        room.walk.app_command(
+            app_leads::Command::Go {
+                step: Step::FacePhotos,
+            },
+            room.at,
+        );
+        assert_eq!(room.outcome(Step::FacePhotos), None, "redone");
+        assert_eq!(room.walk.app.permitted, Some(Step::FacePhotos));
+        set_face_photos_for_test(Some(false));
+        assert_eq!(with_face_photos(&product), product);
+        assert_eq!(Step::named("face_photos"), None);
+        set_face_photos_for_test(None);
+    }
+
     /// lamp-0c89, 9 Dec 14:18: with the four-angle photos, the name's yes
     /// then "May I remember your face?" and its yes looped. The shipped
     /// skill's "who you are" note holds the face question exactly, so the
@@ -17345,7 +17597,8 @@ mod tests {
             assert!(note.contains(FACE_QUESTION_ASKED), "{note}");
             let photos = note.replace(FACE_QUESTION_ASKED, PHOTOS_ON_THE_NAMES_YES);
             assert!(!photos.contains("May I remember your face"), "{photos}");
-            assert!(photos.contains("call remember_my_face with their name at once"));
+            assert!(photos.contains("call setup_step with step"), "{photos}");
+            assert!(!photos.contains("remember_my_face"), "{photos}");
             assert!(photos.contains("What should I call you?"));
         }
         assert!(FOCUS_NOTE.contains("Never begin a setup question you were not given"));

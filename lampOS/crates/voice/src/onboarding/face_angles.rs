@@ -364,6 +364,23 @@ pub fn remember_line(
     apart: bool,
     known_only: bool,
 ) -> Value {
+    remember_line_fresh(name, captures, one_face, replace, apart, known_only, false)
+}
+
+/// [`remember_line`], with `fresh`: the eyes forget first whoever they
+/// kept under this name or with this face, so the photos replace them
+/// (the "face photos" step: a redo or re-onboarding starts clean). Sent only
+/// when true, so an older eyes' line is as before.
+#[allow(clippy::too_many_arguments)]
+pub fn remember_line_fresh(
+    name: &str,
+    captures: &[(Angle, String)],
+    one_face: bool,
+    replace: bool,
+    apart: bool,
+    known_only: bool,
+    fresh: bool,
+) -> Value {
     let captures: serde_json::Map<String, Value> = captures
         .iter()
         .map(|(angle, id)| (angle.name().to_owned(), json!(id)))
@@ -374,6 +391,7 @@ pub fn remember_line(
         ("replace", replace),
         ("apart", apart),
         ("known_only", known_only),
+        ("fresh", fresh),
     ] {
         if on {
             asked[field] = json!(true);
@@ -606,6 +624,12 @@ pub fn start_app_socket() {
     if !on() && !crate::onboarding::app_leads::on() {
         return;
     }
+    // The walk led from the app takes `start` from the voice's start on,
+    // not only once the walk's runner ticks (it waits for the slide).
+    crate::onboarding::app_leads::set_view_at_start(
+        crate::onboarding::file_from_environment().as_deref(),
+        crate::onboarding::installed_order().unwrap_or(&[]),
+    );
     let path = app_socket_path();
     let group = crate::say::socket_group();
     let (listener, bound) = match crate::say::bind(&path, group) {
@@ -657,7 +681,14 @@ pub struct Save {
     pub one_face: bool,
     pub apart: bool,
     pub known_only: bool,
+    /// Run as the walk's own "face photos" step (`onboarding::FACE_PHOTOS`):
+    /// its end is that step's ([`BY_PHOTOS`]), "who you are" is never held
+    /// or ended by it, and the face replaces any kept for the name or face.
+    pub step: bool,
 }
+
+/// The `by` of the "face photos" step's end in the walk's mailbox.
+pub const BY_PHOTOS: &str = "face_photos";
 
 /// Starts the face phase for the setup walk's save on a thread of its own,
 /// with the eyes at `eyes` and the walk's file at `walk`; false when one
@@ -723,7 +754,7 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     let mut kept = false;
     loop {
         set_heartbeat(flow.heartbeat(), false);
-        if held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
+        if !save.step && held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
             crate::onboarding::face_save_held(walk);
             held = Some(std::time::Instant::now());
         }
@@ -753,13 +784,14 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                 Action::Remember(captures) => {
                     let answer = crate::tools::exchange(
                         eyes,
-                        &remember_line(
+                        &remember_line_fresh(
                             &save.name,
                             &captures,
                             save.one_face,
                             false,
                             save.apart,
                             save.known_only,
+                            save.step,
                         ),
                         std::time::Duration::from_secs(10),
                     );
@@ -770,9 +802,12 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                         .map(str::to_owned);
                     if let Some(name) = &name {
                         // As a save at setup does (`tools`): "who you are"
-                        // ends with the face, and their name is kept in
-                        // their own memory.
-                        crate::onboarding::face_saved(walk, Some(name));
+                        // ends with the face (as its own step, "face
+                        // photos" does), and their name is kept in their
+                        // own memory.
+                        if !save.step {
+                            crate::onboarding::face_saved(walk, Some(name));
+                        }
                         crate::remember::keep_name_with_face(name);
                         kept = true;
                     } else {
@@ -815,7 +850,10 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     // Out of time: over, the face not kept, so the app is told the end
     // (`face.capture.done` with `saved` false), never left waiting.
     flow.give_up();
-    if !kept {
+    if save.step {
+        // The "face photos" step's own end.
+        crate::onboarding::photos_ended(walk, kept);
+    } else if !kept {
         // No face kept: "who you are" is no longer held for it, and the walk
         // asks for the face again later, as after a refused save.
         crate::onboarding::face_save_let_go(walk);

@@ -19595,6 +19595,18 @@ fn yes_save(
     // model's call (lamp-0c89, 9 Dec 12:04: no save called, the photos
     // never began). The same save, gates and runner; never twice.
     let angles = crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on();
+    // The face photos as their own step (the owner, 9 Dec): the yes to the
+    // name said back ends "who you are" with that name, and the walk takes
+    // the photos next; no save and no face question here.
+    if angles {
+        if let Some(file) = crate::onboarding::file_from_environment() {
+            eprintln!(
+                "lamp-voice second: request {request}: their yes to the read-back confirms the name for the face photos"
+            );
+            crate::onboarding::name_confirmed(&file, &name);
+        }
+        return None;
+    }
     if !setup_save_runs(face, angles) {
         return Some(Err(name));
     }

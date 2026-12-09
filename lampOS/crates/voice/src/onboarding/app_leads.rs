@@ -91,6 +91,41 @@ pub(crate) fn leads_now() -> bool {
     APP_LEADS_NOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The walk's view read from its progress file (`progress`, its JSON) and
+/// `order`, for the app's asks before the walk's runner first ticks: the
+/// voice waits with the privacy slide closed, and the runner runs only once
+/// it opens (lamp-0c89, 9 Dec 15:00-15:22: six `start {"over":true}`
+/// refused as "not ready", the slide closed). No file: no walk dated, under
+/// way.
+pub fn view_from_progress(progress: Option<&Value>, order: &[Step]) -> View {
+    let steps = progress.and_then(|progress| progress.get("steps")?.as_object());
+    View {
+        walk_id: progress.and_then(|progress| progress.get("walk_id")?.as_u64()),
+        order: order.to_vec(),
+        under_way: order
+            .iter()
+            .any(|step| !steps.is_some_and(|steps| steps.contains_key(step.name()))),
+        running: None,
+        app_leads: false,
+    }
+}
+
+/// With the switch on, the view set as the voice starts, from the walk's
+/// file and order ([`view_from_progress`]), unless the runner set one.
+pub fn set_view_at_start(file: Option<&std::path::Path>, order: &[Step]) {
+    if !on() {
+        return;
+    }
+    let progress = file
+        .and_then(|file| std::fs::read(file).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    if let Ok(mut kept) = VIEW.lock()
+        && kept.is_none()
+    {
+        *kept = Some(view_from_progress(progress.as_ref(), order));
+    }
+}
+
 pub(crate) fn set_view(view: View) {
     if let Ok(mut kept) = VIEW.lock() {
         *kept = Some(view);
@@ -234,6 +269,32 @@ mod tests {
             running: None,
             app_leads: true,
         }
+    }
+
+    /// lamp-0c89, 9 Dec 15:00-15:22: with the slide closed the runner never
+    /// ticked, and six `start {"over":true}` were refused as not ready. The
+    /// view from the walk's file answers from the voice's start: a finished
+    /// walk takes `start{over}` under a new id, one under way keeps its id,
+    /// none is a walk not yet dated.
+    #[test]
+    fn the_view_from_the_walks_file_takes_start_before_the_walk_ticks() {
+        let order = [
+            Step::WhereYouSit,
+            Step::WhoYouAre,
+            Step::Touch,
+            Step::HowYouSound,
+        ];
+        let done = json!({"walk_id": 7, "steps": {"where_you_sit": {}, "who_you_are": {},
+            "touch": {}, "how_you_sound": {}}});
+        let view = view_from_progress(Some(&done), &order);
+        assert_eq!(view.walk_id, Some(7));
+        assert!(!view.under_way, "a finished walk: start makes a new one");
+        let half = json!({"walk_id": 8, "steps": {"where_you_sit": {}}});
+        let view = view_from_progress(Some(&half), &order);
+        assert!(view.under_way, "under way: start keeps its id");
+        let none = view_from_progress(None, &order);
+        assert_eq!(none.walk_id, None);
+        assert!(none.under_way);
     }
 
     #[test]

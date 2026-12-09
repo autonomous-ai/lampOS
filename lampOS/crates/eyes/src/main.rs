@@ -2499,6 +2499,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         name,
                         captures,
                         one_face,
+                        fresh,
                     }) => {
                         who.angle_held.expire(lamp_ipc::monotonic_us());
                         let held: Vec<_> = captures
@@ -2524,6 +2525,26 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 serde_json::json!({"error": "no_front"})
                             }
                             (Some(name), Some(held)) => {
+                                // The setup walk's "face photos": whoever
+                                // was kept under this name or with this
+                                // face goes first, and the photos replace
+                                // them.
+                                if fresh {
+                                    let front: Vec<Vec<f32>> = held
+                                        .iter()
+                                        .filter(|(angle, _)| {
+                                            *angle == lamp_msgs::face_angles::Angle::Front
+                                        })
+                                        .flat_map(|(_, shots)| {
+                                            shots.iter().map(|shot| shot.print.clone())
+                                        })
+                                        .collect();
+                                    let forgotten = who.people.forget_for_fresh(&name, &front);
+                                    eprintln!(
+                                        "lamp-eyes: face photos at setup: {} kept before forgotten, replaced by these photos",
+                                        forgotten.len()
+                                    );
+                                }
                                 let now_unix_s = std::time::SystemTime::now()
                                     .duration_since(std::time::UNIX_EPOCH)
                                     .map_or(0, |since| since.as_secs());
