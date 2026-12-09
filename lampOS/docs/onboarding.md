@@ -1274,11 +1274,16 @@ runs the step it is told (`onboarding::app_leads`, [cloud.md](cloud.md)):
   holds; a `go` for a step already ended redoes it (`redo_step`). The
   closing (`preferences_done`) is said on `finish` alone; `finish` leaves
   the steps not ended `later`.
-- A redo by voice while the app leads (`redo_setup`, or a mailbox redo) is
-  not done: it is kept as `app_walk.asked` on the heartbeat and pushed as
-  `onboarding.asked`; the model is told `onboarding::APP_REDO_NOTE`, so it
-  says in a few words to choose it in the app. The worker learns that the
-  app leads with each turn (`ProviderInput::WalkUnderWay`'s `app_leads`).
+- A redo by voice with the switch on (`redo_setup`, or a mailbox redo),
+  during a walk or after setup is done, whoever leads, is never done: it is
+  kept as `app_walk.asked` on the heartbeat and pushed as
+  `onboarding.asked`, and the lamp says its own fixed line
+  (`app_leads::REDO_IN_THE_APP`, in all seven languages,
+  `in_language::LINES`): "To set me up again, open the app and choose
+  Onboarding, then Re-onboarding." The model is told
+  `onboarding::APP_REDO_NOTE` (say nothing about it). Re-onboarding starts
+  from the app (`onboarding.start {"over": true}`). Off, a voice redo is as
+  before.
 - Never stranded: the app's `start` is waited for 30 s once the walk could
   begin (`app_leads::WAIT_US`), and, while the app leads, its next `go`
   for 30 s of quiet, counted only while the lamp may speak (the

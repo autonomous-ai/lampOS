@@ -1437,10 +1437,8 @@ impl Onboarding {
                 .seen
                 .iter()
                 .filter_map(|seen| match seen {
-                    // Walk v1: the step's own bar ([`STEP_CALL_SCORE`]).
                     Seen::Hearing(hearing, _)
-                        if hearing.score >= STEP_CALL_SCORE
-                            && !own_hearing(hearing, listening.ended_ms) =>
+                        if hearing.score >= SCORE && !own_hearing(hearing, listening.ended_ms) =>
                     {
                         Some(hearing.began_ms)
                     }
@@ -1448,14 +1446,24 @@ impl Onboarding {
                 })
                 .filter(|began| *began <= listening.ended_ms + WINDOW_MS)
                 .max()
-                // None heard yet: the detector's word may come late
-                // (lamp-0c89, 9 Dec 14:20: "heard at 0.91" in the very
-                // second the try was judged unheard), so it is waited for
-                // [`HIT_LATE_MS`] more.
-                .map_or(COLLECT_MS + HIT_LATE_MS, |began| {
-                    began - listening.ended_ms + RISE_MS
-                });
-            now_us >= listening.ended_us + after_ms * 1_000 + DELIVERY_GRACE_US
+                .map_or(COLLECT_MS, |began| began - listening.ended_ms + RISE_MS);
+            // Nothing heard yet, by the detector or in words: its word may
+            // come late (lamp-0c89, 9 Dec 14:20: "heard at 0.91" in the very
+            // second the try was judged unheard), so it is waited for
+            // [`HIT_LATE_MS`] more.
+            let nothing_yet = !self.near.seen.iter().any(|seen| match seen {
+                Seen::Hearing(hearing, _) => !own_hearing(hearing, listening.ended_ms),
+                Seen::Said(_) => true,
+                _ => false,
+            });
+            // Not for a prompt said with a gap (given back with nothing
+            // heard) nor a line the slow provider answered.
+            let late = if nothing_yet && !listening.gapped && !self.near.slow {
+                HIT_LATE_MS
+            } else {
+                0
+            };
+            now_us >= listening.ended_us + (after_ms + late) * 1_000 + DELIVERY_GRACE_US
         });
         if !due {
             return;

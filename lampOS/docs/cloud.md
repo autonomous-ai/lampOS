@@ -3238,9 +3238,16 @@ and the voice answers from the walk's own state.
   "state":"done","at"}` at its end; `face.capture.*` between
   `who_you_are`'s two; and **`onboarding.asked`** `{"walk_id", "redo":
   "all" | <step>, "at"}` when the person asks the lamp by voice to redo
-  something while the app leads: the lamp redoes nothing, says in a few
-  words to choose it in the app, and the app decides (`start` with `over`,
-  or `go`).
+  setup or a step, during a walk or after setup is done (then under the
+  last walk's id): the lamp redoes nothing and says its own fixed line,
+  in the owner's language, "To set me up again, open the app and choose
+  Onboarding, then Re-onboarding." (vi "Để cài đặt lại, bạn mở ứng dụng,
+  vào Onboarding rồi chọn Re-onboarding nhé."), and the app opens that
+  screen. **Re-onboarding starts from the app** (the owner, 9 Dec): its
+  Onboarding → Re-onboarding sends `onboarding.start {"over": true}` and
+  drives the walk with `go`. A voice redo never falls back to a lamp-led
+  redo; the 30 s fallback is only for the first walk after setup's Wi-Fi
+  join and for the next step mid-walk.
 - **Never stranded.** The app leads only while it is there: a walk not yet
   begun waits 30 s (`app_leads::WAIT_US`) for `start`, then the lamp leads
   itself; while the app leads, no `go` within 30 s of quiet after the

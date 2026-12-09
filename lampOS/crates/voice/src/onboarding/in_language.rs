@@ -1385,6 +1385,16 @@ type Line = (&'static str, [&'static str; 6]);
 /// skill.toml`) and the code's (`skill.rs`).
 #[rustfmt::skip]
 pub(super) const LINES: &[Line] = &[
+    // A redo asked by voice with the walk led from the app
+    // (`app_leads::REDO_IN_THE_APP`): the menu names stay as the app has them.
+    ("To set me up again, open the app and choose Onboarding, then Re-onboarding.", [
+        "Để cài đặt lại, bạn mở ứng dụng, vào Onboarding rồi chọn Re-onboarding nhé.",
+        "もう一度設定するには、アプリを開いて Onboarding から Re-onboarding を選んでください。",
+        "重新设置的话，请打开应用，进入 Onboarding，然后选择 Re-onboarding。",
+        "다시 설정하려면 앱을 열고 Onboarding에서 Re-onboarding을 선택해 주세요.",
+        "Pour me configurer à nouveau, ouvrez l'application et choisissez Onboarding, puis Re-onboarding.",
+        "For at sætte mig op igen skal du åbne appen og vælge Onboarding og derefter Re-onboarding.",
+    ]),
     ("Let's try another one, like: tell me to stand up every hour.", [
         "Mình thử việc khác nhé, chẳng hạn: nhắc mình đứng dậy mỗi giờ.",
         "別のことを試しましょう。たとえば、1時間ごとに立ち上がるように教えて、と言ってください。",

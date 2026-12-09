@@ -6023,6 +6023,8 @@ impl Onboarding {
             eprintln!("lamp-voice: onboarding: a redo of {what} asked by voice, left to the app");
             self.app.asked = Some((what, unix_ms()));
         }
+        // Its own fixed line, never the model's: where in the app to go.
+        self.owed = Some(app_leads::REDO_IN_THE_APP.to_owned());
     }
 
     /// Which step the walk may lead now, with `LAMP_ONBOARDING_APP_LEADS`:
@@ -6767,7 +6769,10 @@ impl Onboarding {
                 self.app_redo_asked(what);
                 continue;
             }
-            if self.app.app && !self.app.by_app {
+            // With the switch on, a redo by voice is never done here,
+            // whoever leads and walk or none (re-onboarding starts from
+            // the app, the owner, 9 Dec).
+            if self.app.on && !self.walk_v2 && !self.app.by_app {
                 if told.get("redo").and_then(Value::as_bool) == Some(true) {
                     self.app_redo_asked(REDO_ALL);
                     continue;
@@ -8277,11 +8282,12 @@ fn refuse_redo(order: Option<&[Step]>) -> (Value, bool) {
 
 /// What the model is told of a redo by voice while the app leads the walk
 /// (`LAMP_ONBOARDING_APP_LEADS`): the app decides, the lamp says so.
-pub(crate) const APP_REDO_NOTE: &str = "The app on their phone leads setup now: nothing was redone here, and the app was asked. Say only, in a few words in their language, that they can choose it in the app.";
+pub(crate) const APP_REDO_NOTE: &str = "Setup is redone only from the app: nothing was redone here. The lamp tells them where in the app itself, so say nothing about it.";
 
 fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool) {
-    // The app leads the walk: a redo is asked of it, never done here.
-    if call.name == REDO && app_leads::leads_now() {
+    // The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`): a redo is
+    // asked of it, never done here, whoever leads and walk or none.
+    if call.name == REDO && app_leads::on() && !walk_v2::on() {
         let said = call.args.get("step").and_then(Value::as_str);
         let what = match said {
             Some(REDO_ALL) => Some(REDO_ALL.to_owned()),
@@ -17421,7 +17427,10 @@ mod tests {
         assert_eq!(controlled_by(&room), "app");
         // Then the step's own last line, and 29 s of quiet: still the
         // app's; at 30 s, the lamp's.
-        assert_eq!(ticks(&mut room, 29 * S, true), [WHERE_YOU_SIT_SKIPPED]);
+        assert_eq!(
+            ticks(&mut room, 29 * S, true),
+            [WHERE_YOU_SIT_SKIPPED, app_leads::REDO_IN_THE_APP]
+        );
         assert_eq!(controlled_by(&room), "app");
         let notes = ticks(&mut room, 3 * S, true);
         assert_eq!(notes, [WHO_NOTE], "the next step, not the redo asked");
@@ -17435,6 +17444,56 @@ mod tests {
         assert_eq!(controlled_by(&loud), "app");
         ticks(&mut loud, 10 * S, false);
         assert_eq!(controlled_by(&loud), "lamp");
+    }
+
+    /// The owner, 9 Dec: re-onboarding starts from the app. With the switch
+    /// on, a redo asked by voice after setup is done redoes nothing: the
+    /// lamp says its own fixed line (where in the app to go) and the app is
+    /// asked (`app_walk.asked`, pushed as `onboarding.asked`) under the last
+    /// walk's id. Off, the voice's redo is as before.
+    #[test]
+    fn after_setup_a_redo_by_voice_points_to_the_app() {
+        let walked = |on: bool| {
+            let mut room = Room::new(if on { "redo-app-on" } else { "redo-app-off" });
+            room.walk.app.on = on;
+            room.walk.app.lamp = true;
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+            report(&room.walk, "where_you_sit", "skipped");
+            room.wait(4 * S, Some(SIDE));
+            report(&room.walk, "who_you_are", "skipped");
+            room.wait(4 * S, Some(SIDE));
+            report(&room.walk, "preferences", "skipped");
+            room.wait(6 * S, Some(SIDE));
+            assert_eq!(room.walk.under_way(), Some(false), "setup done");
+            post(&room.walk.file, &json!({"redo": true})).unwrap();
+            room
+        };
+        let mut room = walked(true);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::REDO_IN_THE_APP]);
+        assert_eq!(
+            room.outcome(Step::WhereYouSit),
+            Some(Outcome::Skipped),
+            "nothing redone"
+        );
+        let walk = room.walk.pending().app_walk.expect("the app's walk");
+        assert_eq!(walk.asked.map(|asked| asked.redo), Some("all".to_owned()));
+        assert!(room.walk.pending().walk_id.is_some(), "the last walk's id");
+        let mut off = walked(false);
+        assert_eq!(off.wait(4 * S, Some(SIDE)), [SIT_NOTE], "redone as before");
+        // The line is said in each of the lamp's languages, the menu names
+        // as the app has them.
+        for language in [
+            crate::language::Language::Vietnamese,
+            crate::language::Language::Japanese,
+            crate::language::Language::Chinese,
+            crate::language::Language::Korean,
+            crate::language::Language::French,
+            crate::language::Language::Danish,
+        ] {
+            let said = in_language::said(app_leads::REDO_IN_THE_APP.to_owned(), Some(language));
+            assert_ne!(said, app_leads::REDO_IN_THE_APP, "{language:?}");
+            assert!(said.contains("Re-onboarding"), "{said}");
+        }
     }
 
     /// The app's start that never comes: after 30 s the lamp leads the walk

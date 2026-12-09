@@ -256,10 +256,12 @@ fn name(walk: &mut Onboarding, prompt: &Prompt, after_ms: u64, score: f32) {
     ));
 }
 
-/// The try is judged once 7 s and the delivery grace have passed.
+/// The try is judged once 7 s, the wait for a late hearing when nothing
+/// was heard ([`super::near::HIT_LATE_MS`]) and the delivery grace have
+/// passed.
 fn judge(walk: &mut Onboarding, prompt: &Prompt) -> Value {
-    let now = prompt.ended_us + 7 * S + 300_000;
-    set_clock(prompt.ended_ms + 7_300);
+    let now = prompt.ended_us + 7 * S + super::near::HIT_LATE_MS * 1_000 + 300_000;
+    set_clock(prompt.ended_ms + 7_300 + super::near::HIT_LATE_MS);
     walk.tick(now, START_QUIET_US, true, false, face(), true);
     walk.drain_storage_for_test(now);
     walk.take_records()
@@ -459,7 +461,9 @@ fn a_call_heard_only_by_text_counts_with_its_rise_and_says_so() {
 fn a_call_heard_by_text_and_by_the_detector_is_one_try() {
     let store = Store::new(None);
     let mut walk = store.cycle(S);
-    for (turn, score, heard_by) in [(1, 0.98, "name"), (2, 0.9, "text")] {
+    // A hearing at the step's own bar (`near::STEP_CALL_SCORE`, 0.8) or
+    // more is the detector's call too (lamp-0c89, 9 Dec).
+    for (turn, score, heard_by) in [(1, 0.98, "name"), (2, 0.9, "name")] {
         let at = turn * 20 * S;
         let prompt = play(&mut walk, at, 1_760_000_000_000 + at / 1_000, turn);
         room(&mut walk, &prompt, 2_400, 21.0);
@@ -552,7 +556,13 @@ fn a_call_begun_late_has_its_words_waited_for_a_moment() {
     room(&mut walk, &prompt, 6_000, 21.0);
     walk.near_call_line_ended(prompt.ended_us + 5_900_000);
     walk.near_call_words_back(prompt.ended_us + 5_900_000);
-    let judged = judge_at(&mut walk, &prompt, 7_300_000).expect("judged with no wait");
+    // No words wait added; only the wait for a detector's late word.
+    let judged = judge_at(
+        &mut walk,
+        &prompt,
+        7_300_000 + super::near::HIT_LATE_MS * 1_000,
+    )
+    .expect("judged with no wait");
     assert_eq!(judged["why"], "the name wasn't heard");
 }
 
@@ -574,11 +584,13 @@ fn a_weak_hearing_with_words_pending_waits_for_them() {
     let judged =
         tick_at(&mut walk, &prompt, 7_300_000, 500_000).expect("judged at the window's end");
     assert_eq!(judged["accepted"], true, "{judged}");
-    assert_eq!(judged["heard_by"], "text");
-    // Words that never come: judged at the wait's end, the hearing refused.
+    // At the step's own bar the detector's (`near::STEP_CALL_SCORE`).
+    assert_eq!(judged["heard_by"], "name");
+    // Words that never come: judged at the wait's end, a hearing under the
+    // step's own bar (`near::STEP_CALL_SCORE`) refused.
     let prompt = play(&mut walk, 30 * S, 1_760_000_030_000, 2);
     room(&mut walk, &prompt, 2_400, 22.0);
-    name(&mut walk, &prompt, 2_000, 0.9);
+    name(&mut walk, &prompt, 2_000, 0.75);
     walk.near_call_line_ended(prompt.ended_us + 2_000_000);
     assert_eq!(tick_at(&mut walk, &prompt, 8_799_999, 500_000), None);
     let judged = tick_at(&mut walk, &prompt, 8_800_000, 500_000).expect("judged at the wait's end");
@@ -796,7 +808,8 @@ fn a_prompt_said_with_a_gap_and_no_call_after_it_spends_nothing() {
             turn,
             Delivery::Gapped,
         );
-        let row = judge(walk, &prompt);
+        // A prompt with a gap waits for no late hearing.
+        let row = judge_at(walk, &prompt, 7_300_000).expect("judged");
         assert_eq!(row["why"], "the prompt was played with a gap", "{row}");
         assert_eq!(row["prompt"], 1, "{row}");
         row["offered_again"].clone()
@@ -913,9 +926,12 @@ fn every_way_a_person_calls_gets_its_line() {
         ("Hey, Lamp, quiet", Some(0.98), 4.0, NEAR_AGAIN),
         ("Hey, Lamp, normal", Some(0.98), 22.0, NEAR_AGAIN),
         ("Hey, Lamp, loud", Some(0.98), 30.0, NEAR_AGAIN),
-        ("Lamp unsure, quiet", Some(0.80), 4.0, NEAR_MISSED),
-        ("Lamp unsure, normal", Some(0.80), 22.0, NEAR_MISSED),
-        ("Lamp unsure, loud", Some(0.80), 30.0, NEAR_MISSED),
+        // At the step's own bar (`near::STEP_CALL_SCORE`, lamp-0c89, 9 Dec):
+        // the detector heard the call.
+        ("Lamp unsure, quiet", Some(0.80), 4.0, NEAR_AGAIN),
+        ("Lamp unsure, normal", Some(0.80), 22.0, NEAR_AGAIN),
+        ("Lamp unsure, loud", Some(0.80), 30.0, NEAR_AGAIN),
+        ("Lamp less sure", Some(0.79), 22.0, NEAR_MISSED),
         ("Lamp unheard, quiet", None, 4.0, NEAR_MISSED),
         ("Lamp unheard, normal", None, 22.0, NEAR_MISSED),
         ("Lamp unheard, loud", None, 30.0, NEAR_MISSED),
@@ -1021,8 +1037,9 @@ fn a_heard_call_is_answered_at_once_not_after_seven_seconds() {
     };
     room(&mut walk, &prompt, 300, 20.0);
     over(&mut walk, &prompt, 300, 200, 0.98);
-    assert_eq!(tick_at(&mut walk, &prompt, 7_299_999, 500_000), None);
-    let judged = tick_at(&mut walk, &prompt, 7_300_000, 500_000).expect("judged");
+    let late = super::near::HIT_LATE_MS * 1_000;
+    assert_eq!(tick_at(&mut walk, &prompt, 7_299_999 + late, 500_000), None);
+    let judged = tick_at(&mut walk, &prompt, 7_300_000 + late, 500_000).expect("judged");
     assert_eq!(judged["why"], "the name wasn't heard", "{judged}");
     assert_eq!(next_words(&mut walk, 38 * S), NEAR_MISSED);
 }
@@ -1035,10 +1052,32 @@ fn with_nothing_heard_the_try_is_judged_at_seven_seconds() {
     let mut walk = store.cycle(S);
     let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
     room(&mut walk, &prompt, 7_000, 2.0);
-    assert_eq!(tick_at(&mut walk, &prompt, 7_299_999, START_QUIET_US), None);
-    let judged = tick_at(&mut walk, &prompt, 7_300_000, START_QUIET_US).expect("judged");
+    // And the wait for a detector's late word (lamp-0c89, 9 Dec 14:20).
+    let late = super::near::HIT_LATE_MS * 1_000;
+    assert_eq!(
+        tick_at(&mut walk, &prompt, 7_299_999 + late, START_QUIET_US),
+        None
+    );
+    let judged = tick_at(&mut walk, &prompt, 7_300_000 + late, START_QUIET_US).expect("judged");
     assert_eq!(judged["why"], "the name wasn't heard", "{judged}");
     assert_eq!(next_words(&mut walk, 20 * S), NEAR_MISSED);
+}
+
+/// lamp-0c89, 9 Dec 14:20: the detector's "heard at 0.91" reached the bus in
+/// the very second the try was judged unheard. With nothing heard yet, the
+/// try waits `near::HIT_LATE_MS` more, and a late hearing in its window is
+/// its call.
+#[test]
+fn a_detector_hit_that_comes_late_is_still_the_call() {
+    let store = Store::new(None);
+    let mut walk = store.cycle(S);
+    let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
+    room(&mut walk, &prompt, 2_400, 21.0);
+    assert_eq!(tick_at(&mut walk, &prompt, 7_300_000, START_QUIET_US), None);
+    name(&mut walk, &prompt, 2_000, 0.91);
+    let judged = judge(&mut walk, &prompt);
+    assert_eq!(judged["accepted"], true, "{judged}");
+    assert_eq!(judged["heard_by"], "name", "{judged}");
 }
 
 /// The Reviewer-lead's P2 on #4001: an accepted call, then the person leaves
@@ -1216,7 +1255,7 @@ fn invalid_scores_and_levels_are_refused_before_they_reach_a_try() {
     // A valid score under the bar is heard, and the try says so.
     let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
     room(&mut walk, &prompt, 2_400, 21.0);
-    name(&mut walk, &prompt, 2_000, 0.94);
+    name(&mut walk, &prompt, 2_000, 0.79);
     let judged = judge(&mut walk, &prompt);
     assert_eq!(judged["accepted"], false);
     assert!(judged["why"].as_str().unwrap().contains("under 0.95"));
@@ -2269,7 +2308,8 @@ fn a_try_whose_line_the_slow_provider_answered_is_not_a_miss() {
     let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
     room(&mut walk, &prompt, 2_400, 21.0);
     walk.near_provider_slow(prompt.ended_us + 2 * S);
-    let judged = judge(&mut walk, &prompt);
+    // A line the slow provider answered waits for no late hearing.
+    let judged = judge_at(&mut walk, &prompt, 7_300_000).expect("judged");
     assert_eq!(judged["accepted"], false, "{judged}");
     assert_eq!(judged["why"], "the provider was slow", "{judged}");
     assert_eq!(walk.kept().near_call_prompts, 0);

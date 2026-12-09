@@ -33,6 +33,12 @@ pub fn on() -> bool {
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
+/// What the lamp says, fixed, when someone asks it by voice to redo setup
+/// with the switch on (the owner, 9 Dec: re-onboarding starts from the
+/// app), during a walk or after it; said in the owner's language
+/// (`in_language::LINES`), the menu names as the app has them.
+pub const REDO_IN_THE_APP: &str = "(Say only this, nothing before or after it: \"To set me up again, open the app and choose Onboarding, then Re-onboarding.\")";
+
 /// How long the lamp waits for the app before it leads itself: for the
 /// app's `start` once the walk could begin, and for the next `go` once a
 /// step ended (or the app's `start` came), counted from the end of the
