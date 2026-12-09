@@ -1,8 +1,8 @@
 //! `LAMP_RECALL_CHECKING_LINE` (#9784): a spoken turn whose round 1 only
-//! recalls, with no words of its own, says one short line if nothing is
-//! said `APP_WAIT_LINE_AFTER` after the person's words ended, over the
-//! recall or the round after it; never for a quick turn, a turn that
-//! calls anything but recall, or with the switch off.
+//! recalls, reads the desk time or lists reminders, with no words of its
+//! own, says one short line if nothing is said `APP_WAIT_LINE_AFTER` after
+//! the person's words ended, over the reads or the round after them; never
+//! for a quick turn, a turn that calls anything else, or with the switch off.
 use super::*;
 
 const ANSWER: &str = "You said your sister's name is Mai.";
@@ -97,7 +97,26 @@ async fn a_quick_recall_turn_says_no_line() {
     assert!(!noted);
 }
 
-/// A remember, another tool beside the recall, or the switch off: no line,
+/// A slow desk time, reminder list, or both beside a recall: the line is
+/// said over them, and round 2 is told so.
+#[tokio::test(start_paused = true)]
+async fn a_slow_desk_time_or_reminder_list_is_said_over_once() {
+    for names in [
+        &[crate::desk_time::NAME][..],
+        &[crate::tools::reminders_asked::LIST][..],
+        &[
+            crate::remember::RECALL,
+            crate::desk_time::NAME,
+            crate::tools::reminders_asked::LIST,
+        ][..],
+    ] {
+        let (said, noted) = recall_turn(true, names, 2_500, 0).await;
+        assert!(line_then_answer(&said), "{names:?}: {said:?}");
+        assert!(noted, "{names:?}");
+    }
+}
+
+/// A remember, another tool beside a read, or the switch off: no line,
 /// however slow.
 #[tokio::test(start_paused = true)]
 async fn no_recall_line_for_other_calls_or_off() {
@@ -108,7 +127,18 @@ async fn no_recall_line_for_other_calls_or_off() {
             true,
             &["recall", "get_weather"][..],
         ),
+        (
+            "desk time beside another tool",
+            true,
+            &[crate::desk_time::NAME, "get_weather"][..],
+        ),
+        (
+            "reminder list beside another tool",
+            true,
+            &[crate::tools::reminders_asked::LIST, "get_weather"][..],
+        ),
         ("off", false, &["recall"][..]),
+        ("desk time off", false, &[crate::desk_time::NAME][..]),
     ] {
         let (said, noted) = recall_turn(on, names, 2_500, 2_500).await;
         assert_eq!(said, [format!("said:{ANSWER}")], "{why}");
