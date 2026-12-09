@@ -372,10 +372,12 @@ miệng nào?" tìm ra "I love apple crumble"), bằng mô hình all-MiniLM-L6-v
 trên đèn. Unit lamp-memory ghi thư mục mô hình mà `models.json` đặt và hai
 SHA-256 (#9776); đèn chưa tải mô hình, hoặc tệp không khớp, thì nói ra và tìm
 theo chữ như trước. Chỉ của chính người đó, không bao giờ của căn phòng hay của
-người khác; quên một điều thì xóa luôn vector của nó. Trong voice, `recall` có
-từ của người đã biết hỏi thêm theo nghĩa; với `LAMP_MEMORY_RECALL_FUSED` (bật
-trong sản phẩm) kết quả theo nghĩa vào danh sách gộp ở trên. Gợi ý của một lượt
-không hỏi nó (một câu hỏi mất p90 ~179 ms trên đèn, 7/12). Tắt thì không có
+người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi `LAMP_MEMORY_RECALL_FUSED`
+tắt, `recall` có từ của người đã biết hỏi thêm `semantic`; khi bật (như trong
+sản phẩm), kết quả theo nghĩa vào danh sách gộp ở trên và `semantic` không
+được hỏi. Gợi ý của một lượt
+không hỏi nó (một câu hỏi mất p90 179 ms trên đèn, 30 câu hỏi, lamp-b028, 7/12,
+`run-semprobe-b028.log` của kit-semprobe). Tắt thì không có
 bảng, không có mô hình, mọi yêu cầu như trước.
 
 `LAMP_MEMORY_SEMANTIC_EXCHANGES` (tắt trừ khi đặt đúng `on`; unit lamp-memory
@@ -397,8 +399,9 @@ từ khớp và 2 dòng tốt nhất như vậy lên chỗ thứ 2 và thứ 4; 
 chứa nhiều từ được hỏi nhất. Không có dòng như vậy (tìm theo nghĩa tắt, lỗi,
 không thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ
 tự gộp, kể cả khi chỉ gộp theo một cái tên. Gợi ý có giới hạn của một lượt
-không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trên bench; hàng
-corpus 1208j tối nay quyết định có giữ bật hay không.
+không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trong tệp nào
+được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
+không.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
