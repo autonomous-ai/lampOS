@@ -6,6 +6,8 @@
 
 Các con số âm thanh trong bảng cũ vẫn được lưu để đối chiếu. Hiện có 0 lượt s0 hoặc c đủ điều kiện xác nhận từ đầu tiên bằng bộ chấm này. Mốc phát ra loa và mốc cụm từ đầu tiên vẫn dùng được theo đúng định nghĩa của từng mốc.
 
+The same false timestamp can also change a recovery category. In a synthetic control, an early tone moved a row across the 5,020 ms remaining-context threshold, from `complete_answer_prefix` to `continuous_prefix`. The native gap locations and counts remain available. Adding a second recognizer in two microphone windows still accepted 5/100 perturbed variants early. Both experiments used synthetic samples. [Recovery-category control](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540987687) · [Two-recognizer replay](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540959225)
+
 ## Wednesday noon checkpoint
 
 The owner’s Friday goal is **2,200 ms median or less from the end of the
@@ -36,6 +38,10 @@ await independent word-edge qualification.
 | Reuse the HTTP chat connection | 112 ms saved to first content on 50 silent lamp pairs | On-arm first-content p90 was 1,123 ms versus 1,231 ms off. The p90 of the paired on-minus-off differences was +209 ms. The separate room comparison awaits its adapter and booking. [Holder’s 50 pairs](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7539150565) |
 | Route a turn through one relay connection | Whole-path saving unmeasured | Stage source and executable passed review. The holder booked Thursday 14:00–16:00 for a separate 40-pair comparison using local bank v2. [Runtime read](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540095430) · [Paired bank](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540184207) |
 | Prepare the speech transport before the first piece | No scored pairs in either silent trial | TLS finished in 136.8 ms in the second trial. The relay sent HTTP 101, but the client timed out awaiting the upgrade. The dialogue experiment is parked. [Matched client and relay records](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540218318) |
+
+The observed answered-verdict to first-output-phrase stage took **1,235.9 / 1,606.8 ms p50 / p90** on 26 of 31 s0 replies. Against the already-booked End-only policy, acting on stable interim words saved **130–150 ms p50 and 810–922 ms p90** on the 17 eligible host profiles in each voice/order group. It preserved the selected messages and spoken phrases but increased chat requests from 18–19 to 65–66 per 17 plays. Finalizing a second recognizer after a short pause saved **2–5 ms p50**. Neither change qualifies for the additional 300 ms cut. Transferring historical regional latency improvements into the host replay would save 305–402 ms p50. December has no measured alternate-route comparison to support that forecast. [Paired native host results and quality](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7540898736)
+
+Trong 26 lượt s0 có đủ mốc, thời gian từ quyết định trả lời đến cụm từ đầu là 1.235,9 ms ở p50 và 1.606,8 ms ở p90. Trên máy thử, dùng sớm bản chép lời tạm giảm thêm 130–150 ms ở p50 nhưng số yêu cầu chat tăng hơn ba lần. Dự báo cho thứ Sáu giữ nguyên.
 
 The reversible STT flush saved **0 ms at the finished-human median** on
 the frozen replay (214 distinct recordings, 272 turns). Earlier endpoint
