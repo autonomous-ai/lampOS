@@ -117,6 +117,12 @@ The holder's config names the Mac-side commands: `record_start`, `record_stop`, 
 
 **The route each case took.** The product's `LAMP_RELAY_ROUTES=on` stays in every arm, so the voice follows whatever near addresses the relay's `relay/routes` names. After each case the run script counts that case's `routes: chat near` and `route=fallback` journal lines since its restart, numbers only, into the ledger's `routes`. A failed read records `null` and never stops the run. Any near-route setting is the relay's, fixed before 05:00 and the same for every arm.
 
+**The near route as a kit option, off unless given** (the first builder, 9 Dec 18:22). `--near-chat-url URL` and `--near-speech-url URL` add the voice's existing `LAMP_SECOND_DEEPSEEK_BASE_URL` and `LAMP_SECOND_SPEECH_BASE_URL` to every arm's drop-in alike. A unit address pins that service to it, ahead of the relay's routes (docs/switches.md).
+- An address must be an `https` URL with a host. Backend names the exact near addresses.
+- The run's summary lists which services the option set.
+- The option is used only if Backend's Thu 16:00 A/B confirms the near route.
+- A Friday number counts as the product's only when the product reaches the near route itself, through the relay's `relay/routes`. A number taken with this option shows what the route does, not what the product does.
+
 **The voice binary.** All three arms run one build: `b727b0c957` (lamp-voice `1b615a6ae6` plus the HTTP-tail drain), from artifact 16265706176. Its lamp-voice SHA-256 is `07b968df9d7c1c04493162f39b1eb98b673967a081a44847e96ee9544caa6f87`, with Reviewer 1's READ-OK at [#9658 c7547014591](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7547014591). Pass exactly that hash as `VOICE_SHA256`. Every settings read checks the running binary against it. In the pause arm, a drain still in flight can delay the next chat request on that client by up to 40 ms; the `chat HTTP tail:` journal lines show whether that happened.
 
 ```sh

@@ -146,6 +146,25 @@ class DryRun(unittest.TestCase):
         # capture 0.3 s + rest 0.6 s from its end; the restart and reads overlap the rest
         self.assertTrue(all(0.9 <= g < 1.6 for g in gaps), gaps)
 
+    def test_near_route_option_is_off_by_default_and_the_same_in_every_arm(self):
+        for arm in ("off", "end", "pause"):
+            self.assertNotIn("BASE_URL", friday_run.dropin(arm))
+        near = {"chat": "https://near.example/api/v1/ai/v1/deepseek", "speech": "https://near.example/api/v1/ai"}
+        texts = [friday_run.dropin(arm, near) for arm in ("off", "end", "pause")]
+        for text in texts:
+            self.assertIn("Environment=LAMP_SECOND_DEEPSEEK_BASE_URL=https://near.example/api/v1/ai/v1/deepseek", text)
+            self.assertIn("Environment=LAMP_SECOND_SPEECH_BASE_URL=https://near.example/api/v1/ai", text)
+        for bad in ("http://near.example", "https://", "https://near.example/a b", "https://x;rm -rf"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                friday_run.dropin("end", {"chat": bad})
+        order, pin = self.small(3)
+        with pin:
+            code, summary, ledger, calls, state = self.run_kit(
+                "near", order=order, extra=("--near-chat-url", near["chat"]))
+        self.assertEqual((code, summary["near_route"]), (0, ["chat"]))
+        settings = [json.loads(p.read_text()) for p in sorted((self.dir / "near" / "cases").glob("*-before.json"))]
+        self.assertEqual(len({r["other_config_sha256"] for r in settings}), 1)
+
     def test_dropins_carry_exactly_each_arms_switches(self):
         self.assertEqual(friday_run.dropin("off"), "[Service]\nEnvironment=LAMP_SECOND_PREPARED=on\nEnvironment=LAMP_SECOND_STAGE_CLOCKS=on\n")
         self.assertIn("LAMP_SECOND_CHAT_HTTP_TAIL=on", friday_run.dropin("end"))

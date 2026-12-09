@@ -42,14 +42,27 @@ class Stop(Exception):
     """A condition that ends the run before its next case."""
 
 
-def arm_env(arm):
+# The near route as a kit option, off unless given: the voice's existing address
+# settings, the same in every arm (the first builder, 9 Dec 18:22).
+NEAR = {"chat": "LAMP_SECOND_DEEPSEEK_BASE_URL", "speech": "LAMP_SECOND_SPEECH_BASE_URL"}
+
+
+def near_url(value):
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?", value):
+        raise ValueError("a near address must be an https URL with a host")
+    return value
+
+
+def arm_env(arm, near=None):
     env = dict(BASE_ENV)
+    for service, url in (near or {}).items():
+        env[NEAR[service]] = near_url(url)
     env.update({k: v for k, v in arm_settings.ARMS[arm].items() if v != "unset"})
     return env
 
 
-def dropin(arm):
-    lines = ["[Service]"] + [f"Environment={k}={v}" for k, v in sorted(arm_env(arm).items())]
+def dropin(arm, near=None):
+    lines = ["[Service]"] + [f"Environment={k}={v}" for k, v in sorted(arm_env(arm, near).items())]
     return "\n".join(lines) + "\n"
 
 
@@ -60,8 +73,8 @@ def sha256(data):
 class Lamp:
     """The lamp, reached with `ssh` (or the dry-run fake): a fixed set of commands."""
 
-    def __init__(self, ssh, log):
-        self.ssh, self.log, self.stage = ssh, log, None
+    def __init__(self, ssh, log, near=None):
+        self.ssh, self.log, self.stage, self.near = ssh, log, None, near
 
     def run(self, command, data=None, timeout=60):
         self.log(f"lamp: {command.splitlines()[0]}")
@@ -91,7 +104,7 @@ class Lamp:
             raise Stop("the staged settings reader differs")
 
     def set_arm(self, arm, ready_within):
-        text = dropin(arm)
+        text = dropin(arm, self.near)
         self.run(
             f"mkdir -p {os.path.dirname(DROPIN)} && cat > {DROPIN} && "
             f"systemctl daemon-reload && systemctl restart {UNIT}",
@@ -185,7 +198,10 @@ def run(args):
 
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGINT, interrupted)
-    lamp = Lamp(shlex.split(args.ssh), log)
+    near = {k: v for k, v in (("chat", args.near_chat_url), ("speech", args.near_speech_url)) if v}
+    for url in near.values():
+        near_url(url)
+    lamp = Lamp(shlex.split(args.ssh), log, near)
     played, outcome, changed, previous_end = [], "complete", False, None
     stop_at = last_start_ns(args.last_start)
     try:
@@ -283,6 +299,7 @@ def run(args):
             except ValueError as failure:
                 verdict = {"error": str(failure)}
         summary = dict(
+            near_route=sorted(near),
             outcome=outcome,
             product=restored,
             played={a: sum(1 for x, _, _ in played if x == a) for a in arm_settings.ARMS},
@@ -310,6 +327,8 @@ def main(argv=None):
     parser.add_argument("--rest", type=float, default=22.0)
     parser.add_argument("--capture", type=float, default=20.0)
     parser.add_argument("--settle", type=float, default=8.0, help="minimum seconds after the restart")
+    parser.add_argument("--near-chat-url", help="off unless set: the chat's near relay address, every arm")
+    parser.add_argument("--near-speech-url", help="off unless set: speech's near relay address, every arm")
     parser.add_argument("--ready-within", type=float, default=60.0)
     return run(parser.parse_args(argv))
 
