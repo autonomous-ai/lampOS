@@ -1,7 +1,7 @@
 # One-off loop of the two privacy_bus ride tests that failed on ARM64 with
-# "the bound ends it" (privacy_bus.rs:3500; #9674). Uses #9997's own tested
-# ARM64 archive (run 48361087986, head 60dd824434), whose ride report says
-# when the worker returned. No push/PR trigger, publication, signing or write
+# "the bound ends it" (privacy_bus.rs:3500; #9674). Uses #10005's own tested
+# ARM64 archive (run 48380822572, head d33d2e5847, the fix), to compare with run
+# 48371106308 on #9997 unfixed (5 failures in 2,153 rounds). No push/PR trigger, publication, signing or write
 # permission; dispatched by hand on this branch only.
 name: lampOS on ARM64
 on:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 60dd824434fe798413bcc084ce46960c6aa64195
+          ref: d33d2e5847a492c537852af01730d2dc5a661a1d
           fetch-depth: 1
           persist-credentials: false
       - uses: taiki-e/install-action@v2
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: autonomous-ai/lampOS
-          run-id: 48361087986
+          run-id: 48380822572
           github-token: ${{ github.token }}
           name: lampos-arm64-tests
           path: ${{ runner.temp }}
