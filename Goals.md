@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Each goal has one owner, one number and one date. Updated Wed 9 Dec 09:50.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Each goal has one owner, one number and one date. Updated Wed 9 Dec 10:07.
 
 ## Voice · @deehw
 
@@ -57,6 +57,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 | A first-timer sets up alone, box to talking | 2 of 2 runs on a real lamp, each within 5 min | not measured: first runs Wed 9 Dec; no update 9 Dec | Migrate | Full setup runs on lamp-e82d after a reset, timed from the journal; due Thu 10 Dec |
 | A new stable installs itself, no lamp stuck | 2 of 2 office lamps on it within 24 h, none fixed by hand | not measured: first count today, for build 18380; no update 9 Dec | Migrate | Read each office lamp's build and the time it switched, today; due Thu 10 Dec |
 | A lamp that loses its network rejoins by itself | 2 of 2 router-off runs back within 2 min, no reset | not measured: no router-off run yet; setting Wi-Fi again without a reset passed once, 7 Dec ([#9614](https://github.com/autonomous-ai/lampOS/issues/9614)); no update 9 Dec | Migrate | Router-off runs on lamp-e82d today; due Wed 9 Dec |
+| The face kept from four angles in setup (#9839) | 2 of 2 full setup walks on a real lamp with the app build, lamp and app in step at every angle (each with one Retake, one 10 s no-answer, and the walk finishing when the phone can't reach the lamp) | 0 of 2 walks: the lamp side is done and runs on a Mobile builder's lamp since 8 Dec 17:36; the app's Face photos screen is not built yet ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7538803746)) | Migrate | Mobile builds the Face photos screen; then the 2 walks; LAMP_FACE_ANGLES stays off until both pass; due Fri 11 Dec |
 
 ## Vision · @scholes-autonomous
 
