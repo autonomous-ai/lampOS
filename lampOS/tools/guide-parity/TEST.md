@@ -7,7 +7,7 @@ lamp is the team's own; one lamp, not every lamp.
 
 The number is **rows that match, out of 28**, from `python run.py --virtual HOST:8765` against the
 running container, with the real recordings in `real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
-recording does not count as a match. A row named in `KNOWN` does not count either.
+recording does not count as a match. `KNOWN` (lm sim's known gaps) applies only to an lm sim run; on the container every row must match.
 
 ## The dataset
 
