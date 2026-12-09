@@ -5439,7 +5439,7 @@ pub fn serve(
         }
     }
     // A line that is a whole trigger of a running app is taken by that app
-    // (#7415 piece 6, LAMP_APP_TRIGGERS, off).
+    // (#7415 piece 6, LAMP_APP_TRIGGERS, on in the product).
     if crate::app_triggers::on() {
         match app_taker
             .clone()

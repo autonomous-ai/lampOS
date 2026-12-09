@@ -1,5 +1,5 @@
 //! An installed app's tools for the model, on the voice's side (#8406,
-//! `LAMP_APP_TOOLS`, off; docs/app-tools.md). lamp-control lists the tools
+//! `LAMP_APP_TOOLS`, on in the product; docs/app-tools.md). lamp-control lists the tools
 //! of each running app, as checked, on `apps/tools`; on the second route,
 //! on the owner's turn, the model is given them as functions of their own,
 //! `<app>_<tool>`, beside a section of their own in the turn's notes, and
