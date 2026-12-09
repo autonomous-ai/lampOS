@@ -142,9 +142,19 @@ if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -d /o
     /usr/local/bin/lamp-skills install --dir "$dir/skills" --state-dir "$dir/skills-state" "${s%/}" >> "$PRIV/skills-install.log" 2>&1 || true
   done
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_GUARD_WORDS_V2=on LAMP_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/lamp-skills --dir "$dir/skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
-      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/skills.log" 2>&1 ) &
+  # With run steps this one lamp-skills serves them too (one owner of the tools folder and call socket): lamp-tasks takes a skill's folder only under
+  # the lamp's own two paths, so they lead to this lamp's folders. A lamp holding a relay key (runsteps=no) gets neither the paths nor the tasks socket.
+  skills="$dir/skills"
+  if [ "$runsteps" = yes ]; then
+    mkdir -p -m 700 "$dir/skills-dev"
+    rmdir /var/lib/lampOS/skills /var/lib/lampOS/skills-dev 2>/dev/null || true
+    ln -sfn "$dir/skills" /var/lib/lampOS/skills; ln -sfn "$dir/skills-dev" /var/lib/lampOS/skills-dev
+    skills=/var/lib/lampOS/skills
+  fi
+  ( [ "$runsteps" != yes ] || export LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
+    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_GUARD_WORDS_V2=on LAMP_REQUESTED_AUDIO=on \
+    exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
+      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!
 fi
 
@@ -246,10 +256,12 @@ if [ "$runsteps" = yes ]; then
     /usr/local/bin/lamp-tasks serve --enable --bus-root "$dir/bus" --socket "$dir/tasks/request.sock" \
     --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
   AGENTPIDS+=($!)
-  LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_ASK=skip LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev \
-    /usr/local/bin/lamp-skills --dir /var/lib/lampOS/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
-    --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
-  AGENTPIDS+=($!)
+  if [ -z "$SKILLSPID" ]; then # LAMP_SKILLS=off: a lamp-skills for the run steps alone
+    LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_ASK=skip LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev \
+      /usr/local/bin/lamp-skills --dir /var/lib/lampOS/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
+      --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
+    AGENTPIDS+=($!)
+  fi
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
   # No key, no chat model and no agent: think fast and think slow answer one fixed line each, on the sockets the kit's bridge asks.
   node /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs /run/lampos-tasks/think.sock /run/lampos-tasks >> "$PRIV/think-standin.log" 2>&1 &
