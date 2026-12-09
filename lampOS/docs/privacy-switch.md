@@ -514,6 +514,25 @@ read/discard and process scheduling still require device timing measurements.
 Derived metadata already inside a Bus send cannot be retracted; its original
 timestamp is retained. See [Ears](ears.md) for that boundary.
 
+## The slide's wiring (#9865)
+
+The factory's pins file says how the slide is wired, and Controls reads it as
+written (`privacy` in [controls.md](controls.md)): the slide's active level is
+muted. v1's slide is active-low chip 1 line 9, pulled up; HAT v2's is chip 1
+line 9, not active-low, pulled up (slide position 2 is muted). The line must
+rest at its muted level when nothing drives it: a section with no pull, or not
+active-low and pulled down, is refused.
+
+The voice's own reader (without `LAMP_PRIVACY_CONTROLS=on`,
+`crates/voice/src/physical_privacy.rs`) reads v1's slide only. Before it opens
+the line it reads the lamp's own pins file (`/etc/lampOS/controls/controls-pins.json`)
+and the board's USB devices (`crates/voice/src/slide_wiring.rs`). With a
+privacy section other than v1's, a HAT v2 speaker (ReSpeaker Lite,
+`2886:0019`), a pins file it cannot read or parse, or USB devices it cannot
+list, it opens no line, says why in the journal and reports muted every 5 ms,
+so the voice stays muted until Controls owns the slide. A lamp with no pins
+file and v1's board reads as before.
+
 ## A lamp with no slide (`no-slide`)
 
 On a board with no slide fitted, the pins file has no `privacy` section, so

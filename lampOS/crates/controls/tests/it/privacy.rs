@@ -119,6 +119,21 @@ fn only_exact_on_selects_the_factorys_privacy_section() {
         pins.chip = chip.into();
         assert!(pins.check().is_err(), "{chip}");
     }
+    // The line rests at its muted level with nothing driving it: v1's
+    // active-low pulled up, v2's not active-low pulled up, and active-low
+    // pulled down are taken; no pull, or not active-low pulled down, is not.
+    for (active_low, pull, taken) in [
+        (true, Pull::Up, true),
+        (false, Pull::Up, true),
+        (true, Pull::Down, true),
+        (false, Pull::Down, false),
+        (true, Pull::None, false),
+        (false, Pull::None, false),
+    ] {
+        let mut pins = original.clone();
+        (pins.active_low, pins.pull) = (active_low, pull);
+        assert_eq!(pins.check().is_ok(), taken, "{active_low} {pull:?}");
+    }
 }
 
 /// HAT v2's slide (#9865): chip 1 line 9, not active-low, pulled up. HIGH is
@@ -175,7 +190,7 @@ fn the_reader_reads_the_sections_own_line() {
         chip: "/dev/gpiochip3".into(),
         line: 17,
         active_low: false,
-        pull: Pull::Down,
+        pull: Pull::Up,
     };
     let mut reader = LineReader::for_pins(Asked(asked.clone()), &pins, CLOCK, "privacy-reader");
     assert_eq!(reader.read(1_000).unwrap().muted, Some(true));
