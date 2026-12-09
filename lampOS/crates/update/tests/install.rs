@@ -10727,8 +10727,8 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
     }
 }
 
-/// The new memory stack is on in the product (#9390's switch-on, after the
-/// long-history memory corpus): each switch set `=on` exactly once in the
+/// The new memory stack is on in the product (#9390's switch-on, after
+/// ROW #9675 c7543396374: cor16h/1208g + cor17/1208h stack): each switch set `=on` exactly once in the
 /// voice's unit, and named by no other product unit. Among them #9304's
 /// three (`LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
 /// `LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that corpus (the lead,
