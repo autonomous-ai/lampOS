@@ -21,7 +21,15 @@ class Settings(unittest.TestCase):
         boot.write_text("12345678-1234-1234-1234-123456789abc")
         self.flags = b"LAMP_SIMPLE_CALL=on\0LAMP_SECOND_STAGE_CLOCKS=on\0LAMP_SECOND_PREPARED=on\0LAMP_TEST_SECRET=PRIVATE\0"
         self.digest = hashlib.sha256(b"executable").hexdigest()
-        for pid, mode in ((20, b""), (30, b"LAMP_SECOND_PAUSE_CHAT=end\0")):
+        for pid, mode in (
+            (20, b""),
+            (30, b"LAMP_SECOND_PAUSE_CHAT=end\0LAMP_SECOND_CHAT_HTTP_TAIL=on\0"),
+            (
+                40,
+                b"LAMP_SECOND_PAUSE_CHAT=on\0LAMP_SECOND_CHAT_HTTP_TAIL=on\0"
+                b"LAMP_SECOND_EARLY_FINALIZE=on\0",
+            ),
+        ):
             folder = self.root / str(pid)
             folder.mkdir()
             (folder / "exe").write_bytes(b"executable")
@@ -121,6 +129,42 @@ class Settings(unittest.TestCase):
             base,
             arm.settings(self.flags + b"LAMP_SECOND_PAUSE_CHAT=end\0", b"voice\0")[1],
         )
+
+
+    def test_three_arms_bind_reuse_and_pause_settings(self):
+        pause = [self.observe(40, 9), self.observe(40, 11)]
+        arms = {"off": tuple(self.rows[:2]), "end": tuple(self.rows[2:]), "pause": tuple(pause)}
+        result = arm.compare_arms(self.digest, arms)
+        self.assertEqual(result["early_finalize"], "unset")
+        self.assertIn("pause_bracket_ns", result)
+        self.assertEqual(self.rows[2]["flags"][arm.TAIL], "on")
+        for label, flag, value in (
+            ("end", arm.TAIL, "unset"),
+            ("end", arm.EARLY, "on"),
+            ("pause", arm.EARLY, "unset"),
+            ("pause", arm.TAIL, "unset"),
+            ("pause", arm.MODE, "end"),
+            ("off", arm.TAIL, "on"),
+        ):
+            with self.subTest(label=label, flag=flag), self.assertRaises(ValueError):
+                bad = copy.deepcopy(arms)
+                for r in bad[label]:
+                    r["flags"][flag] = value
+                arm.compare_arms(self.digest, bad)
+        with self.assertRaises(ValueError):
+            arm.compare_arms(self.digest, {"off": arms["off"], "pause": arms["pause"]})
+        overlap = copy.deepcopy(arms)
+        overlap["pause"][0]["begin_ns"] = 600
+        with self.assertRaises(ValueError):
+            arm.compare_arms(self.digest, overlap)
+
+    def test_arm_switches_leave_the_other_settings_hash_unchanged(self):
+        _, base = arm.settings(self.flags, b"voice\0")
+        for extra in (
+            b"LAMP_SECOND_CHAT_HTTP_TAIL=on\0",
+            b"LAMP_SECOND_EARLY_FINALIZE=on\0LAMP_SECOND_PAUSE_CHAT=on\0",
+        ):
+            self.assertEqual(base, arm.settings(self.flags + extra, b"voice\0")[1])
 
 
 if __name__ == "__main__":

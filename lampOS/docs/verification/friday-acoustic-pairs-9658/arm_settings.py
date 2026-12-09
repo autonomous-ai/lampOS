@@ -11,14 +11,24 @@ from pathlib import Path
 
 UNIT = "lamp-voice.service"
 MODE = "LAMP_SECOND_PAUSE_CHAT"
+TAIL = "LAMP_SECOND_CHAT_HTTP_TAIL"
+EARLY = "LAMP_SECOND_EARLY_FINALIZE"
 FLAGS = (
     MODE,
     "LAMP_SIMPLE_CALL",
     "LAMP_SECOND_PREPARED",
     "LAMP_SECOND_STAGE_CLOCKS",
-    "LAMP_SECOND_EARLY_FINALIZE",
+    EARLY,
     "LAMP_SECOND_FLUX",
+    TAIL,
 )
+# What each Friday arm sets. Any flag an arm leaves out must match the off arm.
+ARMS = {
+    "off": {MODE: "unset", TAIL: "unset"},
+    "end": {MODE: "end", TAIL: "on"},
+    "pause": {MODE: "on", TAIL: "on", EARLY: "on"},
+}
+VARYING = (MODE, TAIL, EARLY)
 
 
 def service():
@@ -68,7 +78,8 @@ def settings(raw, command):
             )
         )
     # Bind the complete other LAMP settings and argv without exposing their contents.
-    rest = [k + b"=" + v for k, v in sorted(env.items()) if k != MODE.encode()]
+    varying = {k.encode() for k in VARYING}
+    rest = [k + b"=" + v for k, v in sorted(env.items()) if k not in varying]
     digest = hashlib.sha256()
     for field in [*rest, command]:
         digest.update(len(field).to_bytes(8, "big"))
@@ -109,69 +120,80 @@ def snapshot(proc_root=Path("/proc")):
     }
 
 
-def compare(binary, off_before, off_after, on_before, on_after):
+def valid(r):
+    return (
+        r["device"] == "lamp-dbda"
+        and set(r["flags"]) == set(FLAGS)
+        and set(r["flags"].values()) <= {"on", "off", "unset", "end", "other"}
+        and re.fullmatch(
+            r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", r["system_boot"]
+        )
+        and re.fullmatch("[a-f0-9]{32}", r["invocation"])
+        and int(r["invocation"], 16)
+        and re.fullmatch("[a-f0-9]{64}", r["other_config_sha256"])
+        and type(r["pid"]) is int
+        and r["pid"] > 1
+        and all(type(r[k]) is int for k in ("begin_ns", "end_ns"))
+        and 0 < r["begin_ns"] <= r["end_ns"]
+    )
+
+
+def compare_arms(binary, arms):
+    """`arms` maps "off", "end" and optionally "pause" to (before, after) receipts."""
     if not re.fullmatch("[0-9a-f]{64}", binary):
         raise ValueError("invalid expected voice digest")
-    samples = (off_before, off_after, on_before, on_after)
-    for r in samples:
-        if (
-            r["device"] != "lamp-dbda"
-            or set(r["flags"]) != set(FLAGS)
-            or not set(r["flags"].values()) <= {"on", "off", "unset", "end", "other"}
-            or not re.fullmatch(
-                r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", r["system_boot"]
-            )
-            or not re.fullmatch("[a-f0-9]{32}", r["invocation"])
-            or not int(r["invocation"], 16)
-            or not re.fullmatch("[a-f0-9]{64}", r["other_config_sha256"])
-            or type(r["pid"]) is not int
-            or r["pid"] <= 1
-            or not all(type(r[k]) is int for k in ("begin_ns", "end_ns"))
-            or not 0 < r["begin_ns"] <= r["end_ns"]
-        ):
-            raise ValueError("invalid settings receipt")
-    for before, after in ((off_before, off_after), (on_before, on_after)):
-        keys = (
-            "system_boot",
-            "pid",
-            "invocation",
-            "voice_sha256",
-            "other_config_sha256",
-            "flags",
-        )
+    if set(arms) not in ({"off", "end"}, {"off", "end", "pause"}):
+        raise ValueError("unsupported arm set")
+    samples = [r for pair in arms.values() for r in pair]
+    if not all(valid(r) for r in samples):
+        raise ValueError("invalid settings receipt")
+    keys = ("system_boot", "pid", "invocation", "voice_sha256", "other_config_sha256", "flags")
+    for before, after in arms.values():
         if before["end_ns"] >= after["begin_ns"] or any(
             before[k] != after[k] for k in keys
         ):
             raise ValueError("arm observations overlap or the voice changed")
-    if not (
-        off_after["end_ns"] < on_before["begin_ns"]
-        or on_after["end_ns"] < off_before["begin_ns"]
-    ):
+    spans = sorted((b["begin_ns"], a["end_ns"]) for b, a in arms.values())
+    if any(prev[1] >= nxt[0] for prev, nxt in zip(spans, spans[1:])):
         raise ValueError("arm brackets overlap")
     if any(r["voice_sha256"] != binary for r in samples):
         raise ValueError("unexpected running voice")
-    if (
-        off_before["system_boot"] != on_before["system_boot"]
-        or off_before["invocation"] == on_before["invocation"]
-    ):
+    first = [before for before, _ in arms.values()]
+    if len({r["system_boot"] for r in first}) != 1 or len(
+        {r["invocation"] for r in first}
+    ) != len(first):
         raise ValueError("different system boot or reused invocation")
-    a, b = off_before["flags"], on_before["flags"]
-    if off_before["other_config_sha256"] != on_before["other_config_sha256"] or any(
-        a[k] != b[k] for k in FLAGS if k != MODE
-    ):
+    if len({r["other_config_sha256"] for r in first}) != 1:
         raise ValueError("other settings differ between arms")
-    if (a[MODE], b[MODE]) != ("unset", "end") or a["LAMP_SECOND_PREPARED"] != "on":
+    off = arms["off"][0]["flags"]
+    for label, (before, _) in arms.items():
+        wanted = ARMS[label]
+        for k in FLAGS:
+            if before["flags"][k] != wanted.get(k, off[k]):
+                raise ValueError(f"the requested {label} arm was not observed")
+    if off["LAMP_SECOND_PREPARED"] != "on":
         raise ValueError("the requested prepared-chat arms were not observed")
     return {
         "voice_sha256": binary,
-        "other_config_sha256": off_before["other_config_sha256"],
-        "simple_call": a["LAMP_SIMPLE_CALL"],
-        "provider_clocks": a["LAMP_SECOND_STAGE_CLOCKS"],
-        "early_finalize": a["LAMP_SECOND_EARLY_FINALIZE"],
-        "flux_setting": a["LAMP_SECOND_FLUX"],
-        "off_bracket_ns": [off_before["end_ns"], off_after["begin_ns"]],
-        "on_bracket_ns": [on_before["end_ns"], on_after["begin_ns"]],
+        "other_config_sha256": arms["off"][0]["other_config_sha256"],
+        "simple_call": off["LAMP_SIMPLE_CALL"],
+        "provider_clocks": off["LAMP_SECOND_STAGE_CLOCKS"],
+        "early_finalize": off[EARLY],
+        "flux_setting": off["LAMP_SECOND_FLUX"],
+        **{
+            f"{label}_bracket_ns": [before["end_ns"], after["begin_ns"]]
+            for label, (before, after) in arms.items()
+        },
     }
+
+
+def compare(binary, off_before, off_after, on_before, on_after):
+    """The two-arm form: ordinary End against End-only with connection reuse."""
+    result = compare_arms(
+        binary, {"off": (off_before, off_after), "end": (on_before, on_after)}
+    )
+    result["on_bracket_ns"] = result.pop("end_bracket_ns")
+    return result
 
 
 if __name__ == "__main__":
@@ -182,12 +204,20 @@ if __name__ == "__main__":
     analysis.add_argument("voice_sha256")
     for name in ("off_before", "off_after", "on_before", "on_after"):
         analysis.add_argument(name, type=Path)
+    analysis.add_argument(
+        "--pause", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+        help="receipts bracketing the pause-gated arm",
+    )
     args = parser.parse_args()
     if args.command == "observe":
         result = snapshot()
     else:
-        paths = (args.off_before, args.off_after, args.on_before, args.on_after)
-        result = compare(
-            args.voice_sha256, *(json.loads(path.read_bytes()) for path in paths)
-        )
+        read = lambda path: json.loads(path.read_bytes())
+        arms = {
+            "off": (read(args.off_before), read(args.off_after)),
+            "end": (read(args.on_before), read(args.on_after)),
+        }
+        if args.pause:
+            arms["pause"] = tuple(map(read, args.pause))
+        result = compare_arms(args.voice_sha256, arms)
     print(json.dumps(result))

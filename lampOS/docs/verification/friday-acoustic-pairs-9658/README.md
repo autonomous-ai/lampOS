@@ -76,8 +76,12 @@ For the Friday operational kit review, `arm_settings.py observe` is a read-only 
 ```sh
 python3 arm_settings.py observe > before.json
 python3 arm_settings.py compare EXPECTED_VOICE_SHA256 OFF_BEFORE OFF_AFTER ON_BEFORE ON_AFTER
+# with the conditional third arm:
+python3 arm_settings.py compare EXPECTED_VOICE_SHA256 OFF_BEFORE OFF_AFTER ON_BEFORE ON_AFTER --pause PAUSE_BEFORE PAUSE_AFTER
 python3 -I test_arm_settings.py
 ```
+
+The Friday arms are fixed in `ARMS`. **off** leaves `LAMP_SECOND_PAUSE_CHAT` and `LAMP_SECOND_CHAT_HTTP_TAIL` unset. **end** sets `PAUSE_CHAT=end` and `HTTP_TAIL=on`. The optional **pause** arm sets `PAUSE_CHAT=on`, `HTTP_TAIL=on` and `LAMP_SECOND_EARLY_FINALIZE=on`. Every other observed flag must match the off arm. The other-settings hash leaves out only these three switches. All arms must run the same voice binary within one system boot, with separate invocations and non-overlapping brackets.
 
 The offline comparison accepts either arm order. It checks the executable, other settings and system boot, a single unchanged service invocation within each observation pair, two different invocations across the arms, and prepared chat enabled with the comparison switch unset or set to `end` in the respective arm. It prints the common simple-call and stage-clock settings and the two observation brackets. Compare those brackets to the actual capture window before attributing a block. A simple-call value of `on` records configuration. The effective prompt on a particular turn and Nova’s actual service events need their own evidence. Synthetic controls covered altered config, command line, process, executable, boot label, duplicate settings, overlapping times and both block orders. This tool has had no device run.
 
