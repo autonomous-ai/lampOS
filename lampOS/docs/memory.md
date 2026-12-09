@@ -4081,11 +4081,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     - **Tests:** `observe_dry::tests`: the cut, a whole run on a seeded copy
       with a scripted model, kept and nothing, and the given store byte for
       byte unchanged.
-  - **A past day on the lamp's own memory (probe):** `lamp-voice
+  - **A past day on a lamp-memory (probe):** `lamp-voice
     probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH
     --person ID --day YYYY-MM-DD` runs the voice's own pass over a known
     person's stored day, against the lamp-memory on that socket, so a
     corpus kit can make a person's days pass as the live voice would have.
+    What it keeps is written into the memory on `--socket`, so a kit points
+    it at a scratch lamp-memory, never at a person's real one.
     The day is cut by the writer's own rule (`CONVERSATION_IDLE`, 45 s, and
     `SOURCE_IDS`), each conversation ended unsubmitted and its job run
     through `remember::observe_job`, the function the voice's observation
@@ -4585,7 +4587,10 @@ night away).
   night instead against the lamp-memory on that socket, for that person's
   past day (the night's clock at the next day's 03:30 local) and then that
   week's chapter (the Monday after it, 03:30), and prints counts and job
-  ids only (second-voice.md, "One nightly pass through the relay").
+  ids only (second-voice.md, "One nightly pass through the relay"). What it
+  keeps (nightly items, a chapter, and with `LAMP_MEMORY_NIGHTLY_SUMMARY=on`
+  the person's summary) is written into the memory on `--socket`, dated as
+  now, so a kit points it at a scratch lamp-memory, never at a person's real one.
 - **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
   batches; the call, byte and token caps and a new night; speech and the
   slide during a call; a timeout and an unread reply; one more try after a
