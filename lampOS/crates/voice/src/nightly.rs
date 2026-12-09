@@ -1182,8 +1182,7 @@ pub fn start_from_environment() {
         Switches::from_environment(),
         (chapters, summaries),
         retry_once,
-        any_quiet,
-        quiet,
+        (any_quiet, quiet),
     );
 }
 
@@ -1225,8 +1224,7 @@ fn start(
     switches: Switches,
     (chapters, summaries): (bool, bool),
     retry_once: bool,
-    any_quiet: bool,
-    quiet: Duration,
+    (any_quiet, quiet): (bool, Duration),
 ) {
     LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
