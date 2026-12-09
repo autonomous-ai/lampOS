@@ -442,7 +442,8 @@ export const STIMULI = [
   { id: 'touch', group: 'Touch', shows: ['touch'], label: 'Touch', fields: [select('kind', ['tap', 'pet'])], argv: (a) => ['touch', a.kind], gapMs: 800 },
   // The base's button: a press is the lamp's stop (a `touch` tap to a program, and it loses the leases as the person's stop does),
   // a long press (held 2 s or more) is the `button` `long_press` event to a program (the real voice's software mute is not simulated here). Like the head, one press per `gapMs`.
-  { id: 'button', group: 'Touch', shows: ['button', 'touch'], label: 'Button', fields: [select('press', ['press', 'long_press'])], argv: (a) => ['button', a.press], gapMs: 800 },
+  { id: 'button', group: 'Touch', shows: ['button', 'touch'], label: 'Button (holding does not mute here)',
+    hint: "long_press is the base button held 2 s: your program hears it, but the virtual lamp's real voice is not muted by it, as a real lamp's would be", fields: [select('press', ['press', 'long_press'])], argv: (a) => ['button', a.press], gapMs: 800 },
   { id: 'hand', group: 'Touch', shows: ['hand'], label: 'A hand', fields: [], argv: () => ['hand'] },
   { id: 'air', group: 'Air', shows: ['air.changed'], label: 'Air', fields: [select('kind', ['stuffy', 'clear'])],
     argv: (a) => ['air', ...(a.kind === 'stuffy' ? ['co2_ppm=1600', 'pm2_5=45'] : ['co2_ppm=450', 'pm2_5=5'])] },
