@@ -307,6 +307,19 @@ impl Heard {
     pub fn speech(&self, now_us: u64) -> bool {
         self.speech_until_us.is_some_and(|until| now_us <= until)
     }
+
+    /// With `LAMP_EYES_SPEECH_OWN` (`own_speech::feed_heard`), at each look:
+    /// the eyes' own spans say whether a line is heard at it. Heard, the
+    /// speaking read has a line now and the mesh runs [`AFTER_LINE_US`] more,
+    /// as after a finished line; not heard, the speaking read has none.
+    pub fn own_line(&mut self, heard: bool, now_us: u64) {
+        if heard {
+            self.until_us = Some(now_us + AFTER_LINE_US);
+            self.speech_until_us = Some(now_us);
+        } else {
+            self.speech_until_us = None;
+        }
+    }
 }
 
 /// What runs the mesh: tract, as YuNet runs, or ONNX Runtime, the pinned

@@ -280,7 +280,7 @@ flowchart LR
 ```
 
 1. **Declared once,** as `NameHeard` in `crates/msgs`: type `lamp_msgs/NameHeard` v1, an event, with a score from 0 to 1 and `ago_ms`, how long before sending the name began. Its check refuses a score outside 0 to 1, and a reader asks for that type when it subscribes.
-2. **The sound:** lamp-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`LAMP_BUS_AUDIO`, on in the product). lamp-name is its only reader.
+2. **The sound:** lamp-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`LAMP_BUS_AUDIO`, on in the product). lamp-name is its reader in the product; with `LAMP_EYES_SPEECH_OWN=on` (off unless set) lamp-eyes reads it too, for whether someone is talking (eyes.md).
 3. **The hearing:** lamp-name scores the sound with the name model. While the name is being said it publishes `name/rising`, the first sign, which lets the voice wait up to 2 s for the rest after a bare "Hey Lamp" (`--call-wait-ms 2000`). When the name is over it publishes `name/heard` with the highest score.
 4. **The readers,** each with its own copy on its own socket: lamp-voice's call rules (as `second`, `second_wordless` and `voice_faint`), lamp-body, lamp-expression, lamp-policy, lamp-mood, lamp-control and the voice's first walk (`onboarding`). On the lamp measured on 1 Dec, the A/B's lamp-world read it too.
 5. **Nothing is kept,** which is right for "the name was just said": a late reader must not take an old call for a new one. What a late reader must know, such as whether the voice is listening, is a kept topic (`voice/state`).
@@ -789,7 +789,7 @@ From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30
 | `memory/forgot` | — | lamp_seen, voice | events |
 | `memory/rules` | — | policy | kept value |
 | `messages/out` | — | cloud | events |
-| `mic2/audio` | voice | name | events |
+| `mic2/audio` | voice | name (and eyes, with `LAMP_EYES_SPEECH_OWN=on`) | events |
 | `mood/state` | — | control | events |
 | `name/heard` | name | body, control, expression, inside_view, onboarding | events |
 | `name/near` | name | second | events |
