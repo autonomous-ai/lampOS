@@ -1607,7 +1607,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
     ("/var/lib/lampos-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
@@ -1626,6 +1626,9 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
         "reset::forget_agents",
     ),
     ("/var/lib/lampos-agents", "reset::forget_engine_homes"),
+    // Codex's and Claude Code's folders, a tap's installs (#9646, #9647).
+    ("/var/lib/lampos-codex", "reset::forget_agents"),
+    ("/var/lib/lampos-claude", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (

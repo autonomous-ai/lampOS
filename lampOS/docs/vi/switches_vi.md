@@ -1425,3 +1425,9 @@ thì 33 trong 41 nằm trong câu trả lời (31 bên cạnh một bản tóm t
 các lượt đó không có bản tóm tắt nào), và đủ mọi dòng của câu hỏi ở 7 trong 13
 câu (2 khi tắt; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`). Tắt thì
 như trước, từng byte.
+
+## Codex và Claude Code chạy trực tiếp (#9646, #9647)
+
+| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
+|---|---|---|
+| `lamp-tasks` LAMP_TASKS_CODEX_DIRECT, LAMP_TASKS_CLAUDE_DIRECT | Đúng `on` (`lamp_tasks::direct::on`); tắt nếu không đặt; không có trong unit nào của sản phẩm; chỉ lamp-tasks đọc. Khi bật, mỗi lượt của Codex (hoặc Claude Code) là một tiến trình CLI của nó, qua chương trình lamp-update cài khi bấm cài (`/usr/local/bin/<engine>`, chỉ chạy agent bên trong `/usr/local/lib/lampos/<engine>-ns`, dựng như namespace của gateway Hermes), dưới user của lamp-tasks: việc nói trong một thư mục mới riêng của lượt trong `/var/lib/lampos-<engine>/work` (xóa khi tiến trình kết thúc, kể cả khi bị dừng), skill run trong thư mục `skill-<id>` của nó, make và câu hỏi trực tiếp trong thư mục `make-...` của nó. Mọi lượt, kể cả việc nói, chỉ khi `/usr/local/bin/<engine>` là wrapper có namespace của lamp-update (`lamp_tasks::direct::fenced`, `fence_gate`); không thì phiên không sẵn sàng, `lamp_order` không đưa engine đó làm mặc định, và một make bị từ chối `not_taken` để lamp-voice tự làm skill bằng model riêng như trước. Tắt: đường Harness như trước. Chi tiết: docs/tasks.md, [bản tiếng Việt](tasks_vi.md). | Khi Codex hoặc Claude Code là agent mặc định, đèn giao cho nó mọi việc: việc nói, skill, make và câu hỏi trực tiếp, luôn trong namespace riêng của nó. |
