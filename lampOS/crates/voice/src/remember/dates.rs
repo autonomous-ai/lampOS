@@ -23,9 +23,11 @@
 //!   the day before yesterday; "a week", "a fortnight" or N weeks
 //!   followed by "tomorrow", "today", "from tomorrow", "from today" or
 //!   "on" a weekday, that many weeks after the day named ("a week on
-//!   Friday" is the coming Friday and 7 days more), left as said after
-//!   "been", "last" or "was", or with "since" or "ago" anywhere in the
-//!   line ("it's been a week today", "a week ago today"); "this",
+//!   Friday" is the coming Friday and 7 days more); any other week phrase
+//!   ("a week yesterday", "a week last Friday", "a few weeks tomorrow")
+//!   and any in a line with a past in it ("Mum had her op a week today")
+//!   is left as said with the day word said against it ([`weeks_on`]);
+//!   "this",
 //!   "next" or "on" before a weekday; this weekend; next week. With
 //!   `LAMP_TOLD_DATES` on ([`Rules::Told`]), a keep's and a told line's
 //!   alike: also "last" before a weekday, "in N days" and "N days ago".
@@ -371,61 +373,117 @@ fn read(
 }
 
 /// British "a week tomorrow", "a fortnight from today", "two weeks on
-/// Friday" starting at word `at` of lower-cased `words`, said on `today`:
-/// "a week", "a fortnight" (two weeks) or N weeks ([`number`]), then
-/// "tomorrow", "today", "from tomorrow", "from today" or "on" a weekday (1
-/// to 7 days on, as "on W"). Its last word's index and the day it names,
-/// that many weeks after the day named. No day, the phrase left as said,
-/// for a time gone by: "ago" after the weeks ("a week ago today"), a past
-/// word before it ([`WEEKS_PAST_BEFORE`]: "it's been a week today"), or
-/// "since" or "ago" anywhere in the line ([`WEEKS_PAST_ANYWHERE`]: "it'll
-/// be a week tomorrow since the op"). The one reading of these words for
-/// a keep's and a told line's dates ([`read`]) and a kept fact's day
-/// (`on::names_the_day`), so `on` is the day the text is dated with.
+/// Friday" starting at word `at` of lower-cased `words`, said on `today`.
+/// The weeks: "a week", "a fortnight" (two weeks), N weeks ([`number`]);
+/// and, never dated, "a few", "a couple of", "few", "several" or "many"
+/// weeks. Dated only when followed by exactly "tomorrow", "today", "from
+/// tomorrow", "from today" or "on" a weekday (1 to 7 days on, as "on W"),
+/// that many weeks after the day named, in a line with no past in it
+/// ([`said_as_past`]). Anything else, a word not in that set after the
+/// weeks ("a week yesterday", "a week last Friday", "a week from now", "a
+/// week later") or a past line ("Mum had her op a week today"), leaves the
+/// phrase as said, no day, with the day word that follows it within
+/// [`WEEKS_REACH`] words ("a week before Friday"), so no later rule dates
+/// that day word alone. Its last word's index and the day, if dated. The
+/// one reading of these words for a keep's and a told line's dates
+/// ([`read`]) and a kept fact's day (`on::names_the_day`), so `on` is the
+/// day the text is dated with.
 pub(super) fn weeks_on<S: AsRef<str>>(
     words: &[S],
     at: usize,
     today: i64,
 ) -> Option<(usize, Option<i64>)> {
     let word = |k: usize| words.get(k).map(AsRef::as_ref);
-    let weeks = match (word(at)?, word(at + 1)?) {
-        ("a", "week") => 1,
-        ("a", "fortnight") => 2,
-        (count, "week" | "weeks") => number(count)?,
+    let (weeks, head) = match (word(at)?, word(at + 1), word(at + 2), word(at + 3)) {
+        ("a", Some("week"), ..) => (Some(1), at + 1),
+        ("a", Some("fortnight"), ..) => (Some(2), at + 1),
+        ("a", Some("few" | "couple"), Some("weeks"), _) => (None, at + 2),
+        ("a", Some("couple"), Some("of"), Some("weeks")) => (None, at + 3),
+        ("few" | "several" | "many", Some("weeks"), ..) => (None, at + 1),
+        (count, Some("week" | "weeks"), ..) => (Some(number(count)?), at + 1),
         _ => return None,
     };
-    let (last, day) = match (word(at + 2)?, word(at + 3)) {
-        ("ago", Some("today" | "tomorrow" | "yesterday")) => return Some((at + 3, None)),
-        ("ago", _) => return Some((at + 2, None)),
-        ("tomorrow", _) => (at + 2, today + 1),
-        ("today", _) => (at + 2, today),
-        ("from", Some("tomorrow")) => (at + 3, today + 1),
-        ("from", Some("today")) => (at + 3, today),
-        ("on", Some(named)) => {
-            let named = WEEKDAYS.iter().position(|name| *name == named)? as i64;
-            let weekday = (today + 3).rem_euclid(7);
-            (at + 3, today + (named - weekday - 1).rem_euclid(7) + 1)
+    let weekday = (today + 3).rem_euclid(7);
+    let named = match (weeks, word(head + 1), word(head + 2)) {
+        (Some(_), Some("tomorrow"), _) => Some((head + 1, today + 1)),
+        (Some(_), Some("today"), _) => Some((head + 1, today)),
+        (Some(_), Some("from"), Some("tomorrow")) => Some((head + 2, today + 1)),
+        (Some(_), Some("from"), Some("today")) => Some((head + 2, today)),
+        (Some(_), Some("on"), Some(day)) => {
+            WEEKDAYS.iter().position(|name| *name == day).map(|day| {
+                (
+                    head + 2,
+                    today + (day as i64 - weekday - 1).rem_euclid(7) + 1,
+                )
+            })
         }
-        _ => return None,
+        _ => None,
     };
-    let past = words[..at]
-        .iter()
-        .any(|word| WEEKS_PAST_BEFORE.contains(&word.as_ref()))
-        || words
-            .iter()
-            .any(|word| WEEKS_PAST_ANYWHERE.contains(&word.as_ref()));
-    Some((last, (!past).then_some(day + 7 * weeks)))
+    match (named, weeks) {
+        (Some((last, day)), Some(weeks)) if !said_as_past(words) => {
+            Some((last, Some(day + 7 * weeks)))
+        }
+        (Some((last, _)), _) => Some((last, None)),
+        // As said, with the day word it is said against.
+        (None, _) => {
+            let last = (head + 1..=head + WEEKS_REACH)
+                .rev()
+                .find(|&k| word(k).is_some_and(is_day_word))
+                .unwrap_or(head);
+            Some((last, None))
+        }
+    }
 }
 
-/// Words before "a week today" and the like that make it a time gone by
-/// ("it's been a week today", "it was a week on Friday"), not a day ahead.
-const WEEKS_PAST_BEFORE: &[&str] = &["been", "last", "was"];
+/// How many words after an undated "a week" its day word may come and
+/// still be left as said with it ("a week after the dinner on Friday").
+/// ponytail: a fixed reach, not a clause parse; a day word further on is
+/// read on its own.
+const WEEKS_REACH: usize = 5;
 
-/// Words anywhere in its line that make "a week today" and the like a
-/// time gone by ("it's a week today since we met", "a week ago today").
-const WEEKS_PAST_ANYWHERE: &[&str] = &["since", "ago"];
+/// A word that names a day on its own: today, tonight, tomorrow,
+/// yesterday, weekend, or a weekday (or its plural).
+fn is_day_word(word: &str) -> bool {
+    matches!(
+        word,
+        "today" | "tonight" | "tomorrow" | "yesterday" | "weekend"
+    ) || WEEKDAYS
+        .iter()
+        .any(|name| word == *name || word.strip_suffix('s') == Some(*name))
+}
 
-/// A count of days or weeks as said: 1 to 60 in digits, or one to ten in words.
+/// Whether a line speaks of a time gone by, anywhere in it: a past word
+/// ([`PAST`]: last, ago, yesterday, was, had, did, went, ...), one of
+/// [`WEEKS_PAST`] (been, since, a past verb heard), or a word ending in
+/// "ed" ("moved", "booked") that is not one of [`NOT_PAST_ED`].
+/// ponytail: word lists and the "-ed" ending, no grammar; a line it
+/// wrongly calls past only goes undated.
+fn said_as_past<S: AsRef<str>>(words: &[S]) -> bool {
+    words.iter().map(AsRef::as_ref).any(|word| {
+        PAST.contains(&word)
+            || WEEKS_PAST.contains(&word)
+            || (word.len() >= 4 && word.ends_with("ed") && !NOT_PAST_ED.contains(&word))
+    })
+}
+
+/// Past words beside [`PAST`] that leave a week phrase as said: "since",
+/// "been", common irregular past verbs, and the halves "didn", "wasn",
+/// "weren", "hadn" of "didn't" and the like.
+const WEEKS_PAST: &[&str] = &[
+    "since", "been", "came", "got", "told", "said", "left", "took", "gave", "made", "found",
+    "felt", "heard", "knew", "thought", "bought", "brought", "caught", "ran", "sat", "slept",
+    "spent", "sent", "began", "broke", "fell", "flew", "forgot", "kept", "lost", "paid", "wrote",
+    "ate", "drove", "spoke", "stood", "woke", "became", "held", "didn", "wasn", "weren", "hadn",
+];
+
+/// Words ending in "ed" that are no past verb: "need", "speed", names.
+const NOT_PAST_ED: &[&str] = &[
+    "need", "feed", "seed", "speed", "weed", "bleed", "breed", "proceed", "exceed", "succeed",
+    "indeed", "hundred", "fred", "ahmed", "mohammed",
+];
+
+/// A count of days or weeks as said: 1 to 60 in digits, or one to ten in
+/// words.
 fn number(word: &str) -> Option<i64> {
     const WORDS: [&str; 10] = [
         "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -496,7 +554,7 @@ fn day_told(day: i64, vi: bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Wednesday 2 December 2026, 10:00 at UTC+7 (03:00 UTC).
@@ -853,32 +911,66 @@ mod tests {
         }
     }
 
-    /// "a week today" and its kin after "been", "last" or "was", with
-    /// "since" or "ago" anywhere in the line, or with "ago" after the weeks,
-    /// are a time gone by: the whole phrase is left as said, by either
-    /// rules, never dated a week on nor as today alone.
+    /// A week phrase it cannot date is left as said, with the day word said
+    /// against it, by either rules and read back alike: any word after the
+    /// weeks but "tomorrow", "today", "from tomorrow", "from today" or "on"
+    /// a weekday, a count that is no number ("a few", "a couple of",
+    /// "several"), and any line with a past in it, before or after the
+    /// phrase ("Mum had her op a week today"). Never dated a week on, nor
+    /// as its day word alone.
+    pub(crate) const WEEKS_AS_SAID: &[&str] = &[
+        // Any other word after the weeks.
+        "Dentist a week yesterday",
+        "Dinner a week tonight",
+        "Dentist a week last Friday",
+        "Dentist a week this Friday",
+        "Dentist a week next Monday",
+        "Dentist a week Monday",
+        "Dentist a week this weekend",
+        "See you a week later",
+        "See you a week back",
+        "See you a week from now",
+        "Dentist a week after Friday",
+        "Dentist a week before Saturday",
+        "Dentist a week after tomorrow",
+        "Dentist a week from Monday",
+        "Dentist a week on the Friday",
+        "Visa two weeks yesterday",
+        "Dinner a fortnight tonight",
+        "Gig a fortnight next Friday",
+        // A count that is no number.
+        "Results a few weeks tomorrow",
+        "Results a couple of weeks tomorrow",
+        "Results a couple weeks today",
+        "Results several weeks on Friday",
+        // A past in the line, before or after.
+        "It's been a week today",
+        "It was two weeks on Friday",
+        "Last saw him a week tomorrow",
+        "It's a week today since we met",
+        "It'll be a week tomorrow since the op",
+        "It's a fortnight today since the move",
+        "A week ago today we moved",
+        "Two weeks ago tomorrow",
+        "Mum had her op a week today",
+        "We moved in a week on Friday",
+        "A week today I started the new job",
+        "A fortnight on Friday we went to Rome",
+        "She didn't ring a week tomorrow",
+    ];
+
     #[test]
-    fn a_week_today_after_a_past_word_is_left_as_said() {
+    fn a_week_phrase_it_cannot_date_is_left_as_said() {
         let zone = zone();
-        for said in [
-            "It's been a week today",
-            "It was two weeks on Friday",
-            "Last saw him a week tomorrow",
-            "See you a week later",
-            "It's a week today since we met",
-            "It'll be a week tomorrow since the op",
-            "It's a fortnight today since the move",
-            "A week ago today we moved",
-            "Two weeks ago tomorrow",
-        ] {
+        for said in WEEKS_AS_SAID {
             for rules in [Rules::Keep, Rules::Told] {
                 assert!(
-                    matches!(keep_text(said, true, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == said),
+                    matches!(keep_text(said, true, now(), Some(&zone), rules), Cow::Borrowed(kept) if kept == *said),
                     "{said}"
                 );
             }
             assert!(
-                matches!(told_text(said, true, now(), Some(&zone)), Cow::Borrowed(read) if read == said),
+                matches!(told_text(said, true, now(), Some(&zone)), Cow::Borrowed(read) if read == *said),
                 "{said}"
             );
         }
