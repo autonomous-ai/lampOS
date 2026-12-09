@@ -521,13 +521,28 @@ fn plain_yes_beside(name: &str, turn: &str, beside: &[&str]) -> bool {
     let words = lower_words(turn);
     let name = folded_words(name);
     let covered = agreeing_words(&words);
-    agrees(turn)
+    let is_name = |word: &String| name.contains(&folded_words(word).concat());
+    let english = agrees(turn)
         && words.iter().zip(&covered).all(|(word, covered)| {
             *covered
                 || BESIDE_A_YES.contains(&word.as_str())
                 || beside.contains(&word.as_str())
-                || name.contains(&folded_words(word).concat())
-        })
+                || is_name(word)
+        });
+    // In the lamp's other languages, by each one's own yes words, with the
+    // name taken out (lamp-0c89, 9 Dec: the Vietnamese walk; "Phải rồi.",
+    // "네, 맞아요.", "对，没错。", "Oui, c'est ça." are yeses English's words
+    // never read).
+    english || {
+        let rest: Vec<&str> = words
+            .iter()
+            .filter(|word| !is_name(word) && !BESIDE_A_YES.contains(&word.as_str()))
+            .map(String::as_str)
+            .collect();
+        !rest.is_empty()
+            && !turn.contains('\u{ff1f}')
+            && crate::onboarding::in_language::yes_to_a_read_back(&rest.join(" "))
+    }
 }
 
 /// Whether `turn` is a plain yes and nothing else ([`plain_yes`] with no
@@ -1077,10 +1092,17 @@ pub(crate) fn refused_for_the_read_back(told: &Value) -> bool {
 pub(crate) fn said_back(name: &str, lamp: &str) -> bool {
     let words = lower_words(lamp);
     said_by_them(name, lamp)
-        && !words.iter().any(|word| word == "face" || word == "faces")
+        && !words.iter().any(|word| {
+            matches!(
+                word.as_str(),
+                "face" | "faces" | "visage" | "ansigt" | "ansigtet"
+            ) || word.starts_with("얼굴")
+        })
         && !words
             .windows(2)
-            .any(|two| two == ["khu\u{f4}n", "m\u{1eb7}t"])
+            .any(|two| two == ["khu\u{f4}n", "m\u{1eb7}t"] || two == ["g\u{1b0}\u{1a1}ng", "m\u{1eb7}t"])
+        // Japanese and Chinese have no spaces: anywhere in the line.
+        && !["顔", "脸", "臉", "面孔"].iter().any(|face| lamp.contains(face))
 }
 
 /// Whether the lamp's `answer` asks them to spell their name: a word of
@@ -6875,6 +6897,114 @@ mod tests {
         };
         assert!(!name_heard("Jim", &corrected));
         assert!(!agreed_to("Jim", &corrected));
+    }
+
+    /// lamp-0c89, 9 Dec (Vietnamese) and the lamp's other languages: a yes
+    /// to the name said back is read by each language's own words, never
+    /// only English's, so the setup's first save is not refused for a yes
+    /// like "Phải rồi." or "네, 맞아요."; a correction, a question or a no
+    /// in any of them is still none.
+    #[test]
+    fn a_yes_to_the_read_back_is_heard_in_the_lamps_other_languages() {
+        let to = |gave: &str, lamp: &str, this: &str| Said {
+            this: this.into(),
+            before: vec![(gave.into(), lamp.into())],
+        };
+        for (name, gave, lamp, yes) in [
+            ("Minh", "Tôi tên là Minh.", "Minh, đúng không?", "Phải rồi."),
+            (
+                "Minh",
+                "Tôi tên là Minh.",
+                "Minh, đúng không?",
+                "Đúng vậy, em tên Minh.",
+            ),
+            (
+                "Minh",
+                "Tôi tên là Minh.",
+                "Minh, đúng không?",
+                "Ờ, chính xác.",
+            ),
+            ("Minh", "Tôi tên là Minh.", "Minh, đúng không?", "Vâng ạ."),
+            ("민수", "민수.", "민수 맞아요?", "네, 맞아요."),
+            ("小明", "小明。", "小明，对吗？", "对，没错。"),
+            (
+                "ゆき",
+                "ゆき。",
+                "ゆき、合っていますか？",
+                "はい、そうです。",
+            ),
+            (
+                "Camille",
+                "Je m'appelle Camille.",
+                "Camille, c'est bien ça ?",
+                "Oui, c'est ça.",
+            ),
+            (
+                "Mette",
+                "Jeg hedder Mette.",
+                "Mette, er det rigtigt?",
+                "Ja, det er rigtigt.",
+            ),
+        ] {
+            let said = to(gave, lamp, yes);
+            assert!(agreed_to(name, &said), "{yes}");
+            assert_eq!(
+                held_save_verdict(name, &said),
+                HeldSaveVerdict::Runs,
+                "{yes}"
+            );
+        }
+        for (name, gave, lamp, not) in [
+            (
+                "Minh",
+                "Tôi tên là Minh.",
+                "Minh, đúng không?",
+                "Không, tên tôi là Linh.",
+            ),
+            (
+                "Minh",
+                "Tôi tên là Minh.",
+                "Minh, đúng không?",
+                "Phải không?",
+            ),
+            (
+                "Minh",
+                "Tôi tên là Minh.",
+                "Minh, đúng không?",
+                "Vâng, không phải.",
+            ),
+            ("민수", "민수.", "민수 맞아요?", "아니요, 민지예요."),
+            ("민수", "민수.", "민수 맞아요?", "네, 근데 민지예요."),
+            ("小明", "小明。", "小明，对吗？", "不对。"),
+            ("小明", "小明。", "小明，对吗？", "是吗？"),
+            (
+                "Camille",
+                "Je m'appelle Camille.",
+                "Camille, c'est bien ça ?",
+                "Non, Camilla.",
+            ),
+            (
+                "Mette",
+                "Jeg hedder Mette.",
+                "Mette, er det rigtigt?",
+                "Nej, det er Mette med to t.",
+            ),
+        ] {
+            let said = to(gave, lamp, not);
+            assert!(!agreed_to(name, &said), "{not}");
+        }
+        // A face question in another language is no read-back: its yes may
+        // answer only the face.
+        for lamp in [
+            "민수, 얼굴을 기억해도 될까요?",
+            "小明，我可以记住你的脸吗？",
+            "Camille, puis-je retenir ton visage ?",
+            "Mette, må jeg huske dit ansigt?",
+            "Minh, mình nhớ gương mặt bạn được không?",
+        ] {
+            let name = lamp.split([',', '，']).next().unwrap();
+            assert!(!said_back(name, lamp), "{lamp}");
+        }
     }
 
     /// #8165: a no to the one-face forget question refuses it, a pleasantry

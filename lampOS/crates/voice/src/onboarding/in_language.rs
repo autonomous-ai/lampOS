@@ -1241,16 +1241,25 @@ impl Lexicon {
     /// yes words (or a yes phrase) and [`Lexicon::polite`] words, nothing
     /// else, so "Có khi", "はい、後で" or "네, 그런데요" is none.
     fn bare_yes(&self, line: &str) -> bool {
+        self.bare_yes_with(line, &[], &[])
+    }
+
+    /// [`Lexicon::bare_yes`], with `more_yes` yes words and `more_polite`
+    /// words beside them.
+    fn bare_yes_with(&self, line: &str, more_yes: &[&str], more_polite: &[&str]) -> bool {
         let mut yes: Vec<&str> = self
             .strict_yes
             .iter()
             .chain(self.yes_phrases)
+            .chain(more_yes)
             .copied()
             .collect();
         yes.sort_by_key(|word| std::cmp::Reverse(word.len()));
+        let mut polite: Vec<&str> = self.polite.iter().chain(more_polite).copied().collect();
+        polite.sort_by_key(|word| std::cmp::Reverse(word.len()));
         let mut said = false;
         let mut rest = line.to_owned();
-        for (words, is_yes) in [(&yes[..], true), (self.polite, false)] {
+        for (words, is_yes) in [(&yes[..], true), (&polite[..], false)] {
             for word in words {
                 // Whole words, even in Korean: "그래서요" is no "그래".
                 let whole = match self.found {
@@ -1375,6 +1384,109 @@ impl Lexicon {
 /// `text` read in `language`.
 pub(super) fn read(language: Language, text: &str) -> Reading {
     lexicon(language).read(text)
+}
+
+/// What says "that's right" to a name said back, beyond each language's
+/// strict yes, and the words that may stand beside it ("tên em là", "je
+/// m'appelle"), in [`ALL`]'s order. A name read back is no consent: these
+/// never read a consent or the hello.
+const READ_BACK: [(&[&str], &[&str]); 6] = [
+    (
+        &[
+            "phải",
+            "phải rồi",
+            "đúng vậy",
+            "đúng thế",
+            "đúng rồi",
+            "chính xác",
+            "chuẩn",
+            "ờ",
+            "ok",
+            "oke",
+            "okay",
+        ],
+        &[
+            "tên", "là", "tôi", "em", "mình", "anh", "chị", "gọi", "vậy", "đó", "luôn",
+        ],
+    ),
+    (
+        &[
+            "そうそう",
+            "そうだよ",
+            "そうですね",
+            "そう",
+            "合ってます",
+            "合ってる",
+            "正解",
+            "その通り",
+        ],
+        &["です", "よ", "ね"],
+    ),
+    (
+        &["对的", "对对", "对啊", "没错", "正确", "是", "嗯嗯", "嗯"],
+        &["我叫", "我是", "叫我"],
+    ),
+    (
+        &["맞네요", "맞죠", "정확해요", "정확합니다", "맞아맞아"],
+        &["제", "이름", "이름은", "이에요", "예요", "입니다"],
+    ),
+    (
+        &[
+            "exact",
+            "c'est exact",
+            "c'est ça",
+            "c est ça",
+            "c'est bien ça",
+            "c'est correct",
+            "c'est juste",
+            "correct",
+            "voilà",
+            "tout à fait",
+        ],
+        &["je", "m'appelle", "c'est", "mon", "nom"],
+    ),
+    (
+        &[
+            "rigtigt",
+            "det er rigtigt",
+            "korrekt",
+            "det er korrekt",
+            "det passer",
+            "lige præcis",
+            "jo",
+        ],
+        &["jeg", "hedder", "mit", "navn", "er"],
+    ),
+];
+
+/// The six languages, in [`READ_BACK`]'s order.
+const ALL: [Language; 6] = [
+    Language::Vietnamese,
+    Language::Japanese,
+    Language::Chinese,
+    Language::Korean,
+    Language::French,
+    Language::Danish,
+];
+
+/// Whether `text` is a plain yes to a name said back, in any of the lamp's
+/// languages but English: only one language's yes words ([`READ_BACK`]
+/// with its strict yes) and words beside them, with no question and no no
+/// word left over. `text` comes with the name already taken out. What the
+/// setup's name read-back is judged by beside English's own words
+/// (`known_faces::plain_yes`; lamp-0c89, 9 Dec, Vietnamese): "Phải rồi.",
+/// "네, 맞아요.", "对，没错。", "Oui, c'est ça.", "Ja, det er rigtigt.".
+pub(crate) fn yes_to_a_read_back(text: &str) -> bool {
+    if text.contains('?') || text.contains('？') {
+        return false;
+    }
+    let line = plain(text);
+    ALL.iter().zip(READ_BACK).any(|(language, (yes, beside))| {
+        let lexicon = lexicon(*language);
+        let asks =
+            lexicon.question.iter().any(|mark| line.contains(mark)) && !lexicon.bare_yes(&line);
+        !asks && lexicon.bare_yes_with(&line, yes, beside)
+    })
 }
 
 /// One fixed line in English and in each language, in that order: vi, ja,

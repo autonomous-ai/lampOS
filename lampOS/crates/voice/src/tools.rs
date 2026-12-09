@@ -3242,7 +3242,19 @@ fn run_call_with_scope(
             ("the eyes", told)
         }
         Route::Mark(session) => ("the marks", crate::marked::run(session, call, heard)),
-        Route::Onboarding(file) => ("the onboarding", crate::onboarding::run(file, call)),
+        // The person's own words read a redo the model gave no step it
+        // knows (lamp-0c89, 9 Dec), only for a redo: no other call reads them.
+        Route::Onboarding(file) => (
+            "the onboarding",
+            crate::onboarding::run_heard(
+                file,
+                call,
+                (call.name == crate::onboarding::REDO)
+                    .then(|| crate::stop_scope::heard_words(request, heard))
+                    .flatten()
+                    .as_deref(),
+            ),
+        ),
         Route::Devices(read) => (
             "the devices",
             // The kept list is copied out and back: the lock is never held
