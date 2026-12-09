@@ -4223,9 +4223,12 @@ with the known face's id the eyes keep beside the known file
     says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
     430 of 430 messages in two look runs, no piece), so the gate above would
     open after the words. With this on as well, each `speaking` mark of a
-    request on `voice/activity` is a piece of its line (`Heard::activity`):
-    heard from its first speech until 3 s past its last, or 2 s past its
-    finish; a pause mark, or any mark of a finished line, changes nothing. A
+    request on `voice/activity` opens its line (`Heard::activity`), for the
+    speaking read and the mesh gate alike: heard from its first speech until
+    3 s past its last, or 2 s past its finish; a pause mark, or a mark made at
+    or before its request's finish, changes nothing (a mark after it counts:
+    the voice can give a late transcript the next turn's number), and the
+    voice restarting clears the finished requests with the line. A
     `voice/activity` the eyes cannot read is said once, and the lines come
     from `voice/heard` alone. Host test:
     `the_voices_own_detector_opens_the_line_while_the_words_come`.

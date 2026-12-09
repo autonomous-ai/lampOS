@@ -196,9 +196,9 @@ pub fn more_faces(spent: std::time::Duration, last: std::time::Duration) -> bool
 pub struct Heard {
     until_us: Option<u64>,
     speech_until_us: Option<u64>,
-    /// The requests whose line has finished, the last few: a piece of one
-    /// that comes late is not a new line.
-    finished: std::collections::VecDeque<u64>,
+    /// The requests whose line has finished, the last few, each with when it
+    /// finished: a piece of one that comes late is not a new line.
+    finished: std::collections::VecDeque<(u64, u64)>,
 }
 
 /// How long after a line is finished the mouth is still read: the speaking
@@ -224,14 +224,14 @@ impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
     /// voice's request id, if the piece carries one.
     pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
-        if request.is_some_and(|request| self.finished.contains(&request)) {
+        if request.is_some_and(|request| self.finished.iter().any(|(done, _)| *done == request)) {
             return;
         }
         if finished && let Some(request) = request {
             if self.finished.len() == FINISHED_KEPT {
                 self.finished.pop_front();
             }
-            self.finished.push_back(request);
+            self.finished.push_back((request, now_us));
         }
         let (mesh, speech) = if finished {
             (AFTER_LINE_US, AFTER_LINE_US)
@@ -243,20 +243,33 @@ impl Heard {
     }
 
     /// The voice's own detector (`voice/activity`, [`HEARD_ACTIVITY_ENVIRONMENT`]):
-    /// a `speaking` mark of a request is a piece of its line, so the line is
-    /// heard from its first speech until [`SPEECH_AFTER_PIECE_US`] past its
-    /// last, or [`AFTER_LINE_US`] past its finish on `voice/heard`. A pause
-    /// mark changes nothing, nor does any mark of a line already finished.
+    /// a `speaking` mark opens the line, for the speaking read and the mesh
+    /// gate alike, until [`SPEECH_AFTER_PIECE_US`] past the last mark (never
+    /// shortening a longer tail already given), or [`AFTER_LINE_US`] past its
+    /// finish on `voice/heard`. A pause mark changes nothing, nor does a mark
+    /// made at or before its request's finish (one read late); a mark after
+    /// it counts, since the voice can give a late transcript the next turn's
+    /// number.
     pub fn activity(&mut self, speaking: bool, request: u64, now_us: u64) {
-        if speaking {
-            self.words(false, Some(request), now_us);
+        if !speaking
+            || self
+                .finished
+                .iter()
+                .any(|(done, at)| *done == request && now_us <= *at)
+        {
+            return;
         }
+        let until = now_us + SPEECH_AFTER_PIECE_US;
+        self.until_us = Some(self.until_us.map_or(until, |held| held.max(until)));
+        self.speech_until_us = Some(self.speech_until_us.map_or(until, |held| held.max(until)));
     }
 
-    /// The voice restarted or its topic has no source: no line is heard.
+    /// The voice restarted or its topic has no source: no line is heard, and
+    /// the finished requests go too (a restarted voice counts from 0 again).
     pub fn clear(&mut self) {
         self.until_us = None;
         self.speech_until_us = None;
+        self.finished.clear();
     }
 
     /// Whether the mouth is to be read now (`--mouth-on-heard`).
@@ -700,14 +713,23 @@ mod tests {
         assert!(heard.speech(4_000_000 + SPEECH_AFTER_PIECE_US));
         assert!(!heard.speech(4_000_001 + SPEECH_AFTER_PIECE_US));
         // The line's finish on voice/heard gives the window's tail, and a
-        // late speech mark of it opens nothing again.
+        // speech mark made before the finish but read after it changes nothing.
         heard.words(true, Some(3), 5_000_000);
         assert!(heard.speech(5_000_000 + AFTER_LINE_US));
-        heard.activity(true, 3, 8_000_000);
-        assert!(!heard.speech(8_000_000));
-        // The next request is a new line.
+        heard.activity(true, 3, 4_900_000);
+        assert!(!heard.speech(5_000_001 + AFTER_LINE_US));
+        // The mesh gate, too, ends a speech mark's tail at 3 s, not 15.
+        assert!(!heard.hears(5_000_001 + AFTER_LINE_US));
+        // The next request is a new line, and a mark after a finish counts.
         heard.activity(true, 4, 9_000_000);
         assert!(heard.speech(9_000_000));
+        heard.activity(true, 3, 20_000_000);
+        assert!(heard.speech(20_000_000));
+        // A voice that restarted counts from 0 again: its old finishes go.
+        heard.words(true, Some(5), 30_000_000);
+        heard.clear();
+        heard.words(false, Some(5), 31_000_000);
+        assert!(heard.speech(31_000_000));
     }
 
     #[test]

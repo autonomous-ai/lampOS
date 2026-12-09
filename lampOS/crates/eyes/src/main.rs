@@ -3514,6 +3514,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         if let Some(activity) = activity_lines.as_mut() {
                             while let Ok(Some(message)) = activity.recv(Duration::ZERO) {
+                                // A voice that restarted counts its requests from 0 again.
+                                if message.publisher_restarted {
+                                    heard.clear();
+                                }
                                 if let Ok(mark) = message.parse::<lamp_msgs::PersonActivity>() {
                                     heard.activity(
                                         mark.speaking,
