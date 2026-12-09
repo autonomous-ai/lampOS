@@ -3609,3 +3609,148 @@ fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
         }
     }
 }
+
+/// A Harness runner on a lamp whose default is `engine` (Codex or Claude
+/// Code) under `dir`, its wrappers folder holding `wrapper`, as a skill's
+/// run would find it (`runtime::serve`'s, the default agent switch on).
+fn codex_runner(dir: &Path, engine: EngineKind, wrapper: &str) -> crate::skill_task::HarnessRunner {
+    use crate::skill_task::{HarnessRunner, SkillHarness, SkillHarnessSlot};
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join(engine.argument()), wrapper).unwrap();
+    // A Harness program that is never asked on the direct path: every
+    // call fails, so a run reaching it would fail.
+    let program = dir.join("harness");
+    std::fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let harness: SkillHarnessSlot = Default::default();
+    let _ = harness.set(
+        SkillHarness::new(
+            crate::harness::CliConfig::new(program),
+            "session".into(),
+            Box::new(move || {
+                Some(Target {
+                    machine_id: MACHINE.into(),
+                    project: "/".into(),
+                    engine,
+                })
+            }),
+        )
+        .with_default_engine(Box::new(move || Some(engine))),
+    );
+    HarnessRunner {
+        project: dir.join("project"),
+        runs: dir.join("runs"),
+        harness,
+        held_by: None,
+        retry: Duration::from_millis(20),
+        lost_look: crate::skill_task::LOST_START_LOOK,
+        answer_wait: Duration::from_millis(200),
+        default_agent: true,
+        wrappers: Some(bin),
+        agent_ns: None,
+        login: None,
+        stopping: std::sync::OnceLock::new(),
+        no_harness: Default::default(),
+        starts: Default::default(),
+        one_session: None,
+        skill_start_allowed: crate::gateway::SkillStartAllowed::new(
+            Box::new(|| Err("not read here".into())),
+            Box::new(|| None),
+        ),
+        makes: false,
+        egress: None,
+        gateway_net: None,
+    }
+}
+
+/// #9646, #9647 (G2): Codex or Claude Code the lamp's default, its direct
+/// switch on and its program lamp-update's namespaced one: a skill's run
+/// goes the direct path (its CLI, no Harness pane) with the run's
+/// skill-start grant, and its answer is kept only when the launcher
+/// claimed the start and the fence said the script started; unclaimed, it
+/// fails [`crate::gateway::NEVER_STARTED`]. With today's plain tap wrapper
+/// the same run is refused in words and nothing reaches the agent.
+#[test]
+fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrapper() {
+    use crate::skill_task::{Runner, TOKEN_ENV};
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let stream = match engine {
+            EngineKind::Codex => CODEX_STREAM,
+            _ => CLAUDE_STREAM,
+        };
+        for claimed in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("root");
+            set_test_root(Some(root.clone()));
+            let wrapper = fenced_wrapper(engine);
+            put_fenced(&root, engine, &wrapper, FENCED_SCRIPT);
+            // Its stream only after a while, so the launcher's claim (or
+            // none) is in before the turn ends.
+            let (direct, _stop, fake) =
+                process_direct(engine, "", "sleep 1; cat \"$(dirname \"$0\")/late.jsonl\"");
+            std::fs::write(fake.path().join("late.jsonl"), stream).unwrap();
+            set_test_lamp(Some(direct));
+            let runner = codex_runner(dir.path(), engine, &wrapper);
+            let id = format!("run-{}-{claimed}", engine.argument());
+            let mut run = skill_run(&id, Duration::from_secs(10));
+            run.env.push((TOKEN_ENV, "secret".into()));
+            let claims = runner.starts.clone();
+            let claimer = std::thread::spawn({
+                let id = id.clone();
+                move || {
+                    if !claimed {
+                        return;
+                    }
+                    let by = Instant::now() + Duration::from_secs(5);
+                    while claims.claim(&id).is_err() {
+                        if Instant::now() > by {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    claims.started_for_tests(&id);
+                }
+            });
+            let ended = runner.run(&run, &|| {});
+            claimer.join().unwrap();
+            if claimed {
+                assert_eq!(ended, Ok(0), "{engine:?}");
+                assert!(run.started.load(Ordering::Acquire));
+                assert!(
+                    run.answer.get().is_some_and(|answer| !answer.is_empty()),
+                    "{engine:?}"
+                );
+            } else {
+                assert_eq!(
+                    ended,
+                    Err(crate::gateway::NEVER_STARTED.to_owned()),
+                    "{engine:?}"
+                );
+                assert!(run.answer.get().is_none());
+            }
+            set_test_lamp(None);
+            set_test_root(None);
+        }
+        // Today's plain tap wrapper: refused, nothing handed to the agent.
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        set_test_root(Some(root.clone()));
+        let plain = PLAIN_TAP_CODEX.replace("codex", engine.argument());
+        put_fenced(&root, engine, &plain, FENCED_SCRIPT);
+        let (direct, _stop, _fake) = process_direct(engine, stream, "");
+        set_test_lamp(Some(direct.clone()));
+        let runner = codex_runner(dir.path(), engine, &plain);
+        let mut run = skill_run("run-plain", Duration::from_secs(10));
+        run.env.push((TOKEN_ENV, "secret".into()));
+        let why = runner.run(&run, &|| {}).unwrap_err();
+        assert!(why.contains("no fenced run path"), "{engine:?}: {why}");
+        assert!(!run.started.load(Ordering::Acquire));
+        assert!(direct.lock().runs.is_empty(), "{engine:?}");
+        set_test_lamp(None);
+        set_test_root(None);
+    }
+}
