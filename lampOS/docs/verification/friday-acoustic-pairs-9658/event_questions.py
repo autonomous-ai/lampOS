@@ -47,7 +47,7 @@ def measure(play, group, totals, eligible):
         return dict(row, basis="multiple_verdicts")
     header, verdict = answers[0]
     req = verdict["request"]
-    row.update(request=req, verdict_seq=header["seq"])
+    row.update(request=req, verdict_seq=header["seq"], verdict_at_us=header["at_us"])
     exchanges = [b for _, b in group["voice/exchange"] if b["request"] == req]
     if len(exchanges) != 1 or totals["voice/exchange"][req] != 1:
         return dict(row, basis="unresolved_exchange")
