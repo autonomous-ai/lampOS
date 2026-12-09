@@ -77,14 +77,15 @@ DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "lamp/socket", "
 PUBLIC_TOPICS = frozenset("""
 account/state actions/coverage actions/done addon/ask addon/decision air/state apps/help apps/installed
 apps/remembered apps/tools apps/took apps/triggers board/heat board/state body/gesture body/hand
-body/joint_states body/limits body/stand_asked body/unplug_state character/energy controls/gesture
+body/joint_states body/limits body/stand_asked body/unplug_cancel body/unplug_request body/unplug_state
+character/energy controls/gesture
 controls/pet controls/state controls/touch controls/touch_state diagnostics ears/classes ears/level
 ears/sudden expression/body expression/light expression/rest_request expression/rest_state
-expression/sleep_claim expression/state eyes/camera_closed goals/set goals/state lamp/health lamp/online
+expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed goals/set goals/state lamp/health lamp/online
 lamp/pause lamp/selftest lamp/shutdown_request light/command light/drawn light/mark light/mark_drawn
 light/outranked light/reached light/request light/state light/test logs mood/nudge mood/state name/heard
 name/near name/rising output/caps privacy/observation privacy/state privacy/switch reports/request
-reports/state room/presence room/state selftest/speaker selftest/speaker/request skills/events
+reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
 voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress voice/remarked
 voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn_record voice/turn_time
