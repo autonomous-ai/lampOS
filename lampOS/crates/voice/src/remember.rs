@@ -33248,6 +33248,44 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
+    /// #9390 lookup focus (the Reviewer-lead's P2 on #9633): a recall sends
+    /// `alias` only with the switch; off, its request as before, byte for
+    /// byte, and on the same request with `alias` alone added.
+    #[test]
+    fn the_focus_switch_adds_alias_to_a_recall_only_when_on() {
+        let recall = |focus: bool| {
+            let (socket, served) = memory_within(
+                if focus {
+                    "recall-alias-on"
+                } else {
+                    "recall-alias-off"
+                },
+                1,
+                |_| json!({"ok":true,"entries":[]}),
+            );
+            let client = DaysClient::new(socket.clone()).unwrap();
+            set_lookup_focus_for_test(focus);
+            let _ = client.run_at(
+                &call(RECALL, json!({"about":"my brother"})),
+                crate::tools::ASK_DEADLINE,
+                NOW,
+                Some(&EAST),
+                None,
+            );
+            set_lookup_focus_for_test(false);
+            let read = served.join().unwrap();
+            drop(client);
+            std::fs::remove_file(&socket).unwrap();
+            read[0].clone()
+        };
+        let off = recall(false);
+        let mut on = recall(true);
+        assert_eq!(off.get("alias"), None, "{off}");
+        assert_eq!(on["alias"], true, "{on}");
+        on.as_object_mut().unwrap().remove("alias");
+        assert_eq!(on, off);
+    }
+
     /// A recall whose answer is over what one tool answer carries is told
     /// its first items that fit, with their ids in step, never "my memory
     /// is not answering" (10 long dated kept things, the stem switch on).
