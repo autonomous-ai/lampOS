@@ -139,11 +139,7 @@ impl Local {
                 while asked.load(Ordering::Acquire) {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
-                let Ok(mut embed) = embedder.lock() else {
-                    return;
-                };
-                let vector = (embed)(&text).ok();
-                drop(embed);
+                let vector = (lock_model(&embedder))(&text).ok();
                 if done.send((rid, text, vector)).is_err() {
                     return;
                 }
@@ -235,13 +231,9 @@ impl Local {
             return Ok(vector);
         }
         self.asking.store(true, Ordering::Release);
-        let vector = match self.embed.lock() {
-            Ok(mut embed) => {
-                (embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
-            }
-            Err(_) => Err(Error::new("semantic", "the model is gone")),
-        };
-        self.asking.store(false, Ordering::Release);
+        let _asking = Lowered(self.asking.clone());
+        let vector = (lock_model(&self.embed))(text)
+            .map_err(|_| Error::new("semantic", "the words could not be embedded"));
         if let (Some(cache), Some(key), Ok(vector)) = (self.cache.as_mut(), key, &vector) {
             cache.put(key, vector.clone());
         }
@@ -264,17 +256,19 @@ impl Local {
             eprintln!("lamp-memory: hits meaning embed busy, none started");
             return Ok(None);
         }
-        let (embed, asking, text) = (self.embed.clone(), self.asking.clone(), text.to_owned());
-        let running = self.within_running.clone();
+        let (embed, text) = (self.embed.clone(), text.to_owned());
+        self.asking.store(true, Ordering::Release);
+        // Owned by the thread, so both are let go when its embed ends or
+        // panics (#9771, RL): a stuck `asking` would stall the embedding
+        // thread's backlog, a stuck `within_running` every later cut find.
+        let lowered = (
+            Lowered(self.asking.clone()),
+            Lowered(self.within_running.clone()),
+        );
         let (done, vector) = sync_channel(1);
-        asking.store(true, Ordering::Release);
         std::thread::spawn(move || {
-            let vector = match embed.lock() {
-                Ok(mut embed) => (embed)(&text).map_err(|_| "the words could not be embedded"),
-                Err(_) => Err("the model is gone"),
-            };
-            asking.store(false, Ordering::Release);
-            running.store(false, Ordering::Release);
+            let vector = (lock_model(&embed))(&text).map_err(|_| "the words could not be embedded");
+            drop(lowered);
             let _ = done.send(vector);
         });
         match vector.recv_timeout(within) {
@@ -432,6 +426,24 @@ impl Local {
         found.truncate(k);
         Ok(Some(found))
     }
+}
+
+/// Lowers its flag when dropped, on a panic too.
+struct Lowered(Arc<AtomicBool>);
+
+impl Drop for Lowered {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// The model, also after an embed panicked holding it: the panic poisons
+/// the lock, and refusing it then would end the embedding thread and fail
+/// every later find. An embed keeps no state a panic can leave half-done.
+fn lock_model(embed: &Mutex<Embed>) -> std::sync::MutexGuard<'_, Embed> {
+    embed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn cosine(a: &[f32], b: &[f32]) -> f32 {
