@@ -3340,7 +3340,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`lampos`'s, 0700; root writes in them only by descriptor, opened with
      no link followed, so a link `lampos` planted never redirects it):
      `npm/` the tree, `home/` the agent's own
-     (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`). The wrappers `/usr/local/bin/codex`
+     (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, never shown to the agent as it
+     is: see below), `work/` the work root. The wrappers `/usr/local/bin/codex`
      and `/usr/local/bin/claude` (root's, 0755, written last, so Harness
      finds an agent by `command -v` only once it is whole; a failed try
      takes it out). One there that is not this installer's text byte for
@@ -3356,11 +3357,28 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      lamp-control's socket are shown by the same `LAMP_HERMES_SKILLS` and
      `LAMP_SKILL_TASKS` switches as there) with its own edits, each found
      exactly once: the ids from the namespace's own maps; the forwarder
-     token read before `/var/lib` is hidden; shown read-write the agent's
-     folder (its home is `HOME`) and lamp-tasks' whole work folder
-     (`/var/lib/lampos-tasks/harnesses/lamp-tasks`, so a run's
-     `skill-<id>` and a make's `lamp/make-<id>` at their own paths);
-     read-only the skills, `resolv.conf`, lamp-tasks' skill-start socket
+     token read before `/var/lib` is hidden; shown the agent's folder and
+     lamp-tasks' work folder (`/var/lib/lampos-tasks/harnesses/lamp-tasks`),
+     both **read-only** but for the one folder the agent starts in
+     (RL's P3-1 on #9671: nothing a turn, a make or a skill's run writes is
+     loaded by a later turn as config or instructions, as Claude Code reads
+     `CLAUDE.md` in every parent of its folder and Codex `AGENTS.md` up to
+     its project's root). That folder, after `pwd -P`, is bound read-write
+     only when its parent is exactly the agent's work root
+     (`/var/lib/lampos-codex/work`, `/var/lib/lampos-claude/work`,
+     `lampos`'s, 0700, made by the install: a spoken turn's own folder),
+     the work folder (a run's `skill-<id>`) or its `lamp` (a make's
+     `make-`, as lamp-tasks names it, or `make-<id>`); any other has nothing read-write but its home and
+     `/tmp`. The home (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `HOME`) is a
+     fresh tmpfs each run: Codex's `config.toml` written from the script's
+     own text and bound read-only (the agent cannot remount it from its
+     nested user namespace), Claude Code's onboarding seed `.claude.json`
+     written for it to change; whatever else the agent writes there
+     (`AGENTS.md`, `CLAUDE.md`, `settings.json`, `commands/`, `agents/`,
+     `skills/`, `prompts/`, `rules/`, sessions, logs) is gone with the run.
+     skill-start's fence runs inside this namespace, so a skill's run
+     writes its run folder only when the agent was started in it. Read-only
+     also: the skills, `resolv.conf`, lamp-tasks' skill-start socket
      folder `/run/lampos-skill-start`, and for Codex OpenClaw's Node;
      `skill-start` first on `PATH` through a link in
      `/run/lampos-agent-bin`; `/run`, `/var/lib` and `/etc/lampOS`
@@ -3408,7 +3426,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      namespace edit found once; the wrapper runs only its namespace; the
      lamp's sockets by Hermes's gateway's switches; the namespace and the
      home written; an old wrapper replaced on the next round; the
-     skill-start folder on a tap-only lamp).
+     skill-start folder on a tap-only lamp; the config pinned read-only
+     and the home fresh; only the folder a turn starts in writable, links
+     and `..` resolved).
 
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the

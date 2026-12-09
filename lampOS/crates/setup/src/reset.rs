@@ -546,7 +546,9 @@ pub struct AgentFolder {
 ///   `home`; in `home`, only the one file lamp-update writes there, Codex's
 ///   `config.toml` and Claude Code's `.claude.json`, each written again as
 ///   exactly the install's text: a person's sessions, history, logins and
-///   anything else go.
+///   anything else go; the work root `work` (`codex_install::WORK`,
+///   `claude_install::WORK`: each spoken turn's folder, #9671) kept,
+///   emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
@@ -623,7 +625,7 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/lampos-codex",
         keep: &["npm", "home"],
-        empty: &[],
+        empty: &["work"],
     },
     AgentFolder {
         folder: "/var/lib/lampos-codex/home",
@@ -633,7 +635,7 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/lampos-claude",
         keep: &["npm", "home"],
-        empty: &[],
+        empty: &["work"],
     },
     AgentFolder {
         folder: "/var/lib/lampos-claude/home",
