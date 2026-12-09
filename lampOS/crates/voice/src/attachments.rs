@@ -167,6 +167,14 @@ fn read_photo(path: &Path) -> Option<Vec<u8>> {
         .then_some(bytes)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests: a photo the next spoken line on this thread carries, as the
+    /// owner's app photo ([`carried`]), whatever the switch and the inbox.
+    pub(crate) static TEST_PHOTO: std::cell::RefCell<Option<Vec<u8>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// The second route's spoken line `request` begins, with its lease
 /// (`scope`) and whether the model takes a picture (`sees`): the photo
 /// from the app when this line carries it ([`may_carry`]), once. Off,
@@ -176,6 +184,10 @@ pub(crate) fn carried(
     scope: Option<&crate::memory_scope::ScopeLease>,
     sees: bool,
 ) -> Option<Vec<u8>> {
+    #[cfg(test)]
+    if let Some(photo) = TEST_PHOTO.with(|photo| photo.borrow_mut().take()) {
+        return Some(photo);
+    }
     if !on() {
         return None;
     }

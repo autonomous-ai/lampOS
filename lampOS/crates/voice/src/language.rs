@@ -478,7 +478,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "まだ見てるよ。",
             "还在看。",
             "아직 보고 있어요.",
-            "Je regarde encore.",
+            "Je regarde toujours.",
             "Jeg kigger stadig.",
         ],
     ),

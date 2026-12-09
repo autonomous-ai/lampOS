@@ -9122,6 +9122,9 @@ impl Engine {
                 shared.make_opening_ahead,
                 crate::make_skill_agent::MAKE_OPENING,
             ),
+            // A slow look's holding line (`LAMP_LOOK_WAITS_LONGER`), so it
+            // never waits on a voice as slow as the chat.
+            (shared.look_waits_longer, STILL_LOOKING),
         ]
         .into_iter()
         .filter_map(|(on, line)| on.then_some(line))
@@ -22753,6 +22756,9 @@ async fn answer(
         // end), or from its one ask again after a line lost on the network
         // (`LAMP_RESEND_LOST_LINE`).
         let mut from = saved_at.unwrap_or(begun);
+        // `LAMP_LOOK_WAITS_LONGER`: the holding line said, once a turn,
+        // whatever round 1 is asked again (the review's P3 on #9930).
+        let mut still_said = false;
         let mut resent = false;
         // A `not_for_me` not taken, once (#2191).
         let mut named_asked_again = false;
@@ -23208,23 +23214,43 @@ async fn answer(
                         };
                         next = tokio::time::timeout_at(at(bound), stream.next()).await;
                     }
-                    // `LAMP_LOOK_WAITS_LONGER`: a round that carries a
-                    // picture is given a look's bound at least, then says
-                    // it is still looking, once, and waits to
-                    // [`LOOK_WAITS_WITHIN`] from the same start. Not after a
-                    // newer line began; a stop, a privacy close or a newer
-                    // line ending the turn drops this wait with it.
-                    let mut still_said = false;
-                    if next.is_err() && shared.look_waits_longer && seeing {
+                    // `LAMP_LOOK_WAITS_LONGER`: a look's round whose still is
+                    // in the chat (never a spoken line with the owner's app
+                    // photo, which rides on any next line: the review's P2
+                    // on #9930) says it is still looking at a look's bound,
+                    // once a turn, and waits to [`LOOK_WAITS_WITHIN`] from
+                    // the same start; asked again after it (its picture
+                    // refused), the round waits as long with no second
+                    // line. Not after a newer line began; a stop, a privacy
+                    // close or a newer line ending the turn drops this wait
+                    // with it.
+                    if next.is_err()
+                        && shared.look_waits_longer
+                        && looking
+                        && (seeing || still_said)
+                    {
                         next = tokio::time::timeout_at(at(LOOK_BEGIN_WITHIN), stream.next()).await;
                         if next.is_err() && !shared.newer_line_began(request) {
                             let held_at = began.elapsed().as_millis();
-                            eprintln!(
-                                "lamp-voice second: request {request} picture round had not begun in {held_at} ms; said it is still looking, waits to {} ms (LAMP_LOOK_WAITS_LONGER)",
-                                LOOK_WAITS_WITHIN.as_millis()
-                            );
-                            queue.push(shared.fixed(STILL_LOOKING).to_owned()).await?;
-                            still_said = true;
+                            if !std::mem::replace(&mut still_said, true) {
+                                // From its clip rendered ahead when there
+                                // is one: the voice may be as slow as the
+                                // chat that called for it.
+                                let line = shared.fixed(STILL_LOOKING);
+                                let clip = shared.fixed_clips.kept(STILL_LOOKING);
+                                eprintln!(
+                                    "lamp-voice second: request {request} picture round had not begun in {held_at} ms; said it is still looking{}, waits to {} ms (LAMP_LOOK_WAITS_LONGER)",
+                                    clip.as_ref().map_or(String::new(), |clip| format!(
+                                        " from its clip rendered ahead, {} ms of audio",
+                                        clip.len() as u64 * 1_000 / u64::from(net::TTS_SAMPLE_RATE)
+                                    )),
+                                    LOOK_WAITS_WITHIN.as_millis()
+                                );
+                                match clip {
+                                    Some(clip) => queue.push_clip(line, clip).await?,
+                                    None => queue.push(line.to_owned()).await?,
+                                }
+                            }
                             next =
                                 tokio::time::timeout_at(at(LOOK_WAITS_WITHIN), stream.next()).await;
                             let ms = began.elapsed().as_millis();
@@ -23242,7 +23268,7 @@ async fn answer(
                     }
                     match next {
                         Ok(next) => next,
-                        Err(_) if looking || still_said => {
+                        Err(_) if looking => {
                             eprintln!(
                                 "lamp-voice second: request {request} look round had not begun in {} ms; the lamp says it could not look",
                                 began.elapsed().as_millis()

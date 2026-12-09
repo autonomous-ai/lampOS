@@ -561,17 +561,21 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   Past it the lamp says "I couldn't get a good look." (`COULD_NOT_LOOK`;
   journal: `look round had not begun in … ms`) rather than nothing after
   "Let me look." (the first builder, 2026-10-16 21:25). With
-  `LAMP_LOOK_WAITS_LONGER=on` (off unless set), a first round that carries
-  a picture (a look's turn, a line with a still or the owner's photo) and
+  `LAMP_LOOK_WAITS_LONGER=on` (off unless set), a look's first round whose
+  still is in the chat (a look's turn; a carried still once it lands) and
   has not begun within those 5 s says "Still looking." (`STILL_LOOKING`,
-  in the owner's language) once and waits up to 12 s from the same start
+  in the owner's language, from its clip rendered ahead when there is one)
+  once a turn and waits up to 12 s from the same start
   (`LOOK_WAITS_WITHIN`) before `COULD_NOT_LOOK`; begun meanwhile, its
-  answer follows that line. A spoken line with a picture is first given
-  its own bound, then the look's. Never two holding lines, none once a
-  newer line began; a stop, a privacy close or a newer line that ends the
-  turn ends the wait with it. The chat's watchdog (`net::STALL`, 30 s)
+  answer follows that line, and a still refused after it is asked again
+  without it within the same 12 s with no second line. A spoken line with
+  the owner's app photo (`LAMP_ATTACHMENTS`) is no look, since the photo
+  rides on any next line: it keeps its own bound and the slow line. Never
+  two holding lines, none once a newer line began; a stop, a privacy close
+  or a newer line that ends the turn ends the wait with it. The chat's watchdog (`net::STALL`, 30 s)
   never cuts first. Journal: `picture round had not begun in N ms; said it
-  is still looking, waits to 12000 ms`, then `began in N ms, M ms after it
+  is still looking[ from its clip rendered ahead, A ms of audio], waits to
+  12000 ms`, then `began in N ms, M ms after it
   said it is still looking` or `had not begun in N ms either; the lamp
   says it could not look`. Before, 5 s and "I couldn't get a good look.";
   after, "Still looking." at 5 s and an answer up to 12 s: on the lamp
