@@ -26715,6 +26715,13 @@ async fn answer(
                 if let Some(first) = look_first.as_ref().filter(|first| first.said()) {
                     look_first_line(request, round, first.held(), "its take_a_look call looks");
                 }
+                // The round asked from the picture alone looked instead
+                // ("Let me look." and its call): its end journalled here too
+                // (`LAMP_LOOK_FIGURES_SEEN`, the integration review's P3 on
+                // #9900).
+                if live.reading_now() {
+                    live.reading_called(calls.len());
+                }
                 return Ok(());
             }
             if let Some(rest) = split.finish()
