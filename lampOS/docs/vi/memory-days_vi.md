@@ -2324,18 +2324,21 @@ vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
 Với `LAMP_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
-cùng `LAMP_MEMORY_LOOKUP_FOCUS` và `LAMP_MEMORY_HITS_TOLD`, #9390), một câu hỏi
-tổng quát về những ngày gần đây của chính một người đã biết («how has my week
-been?», «what's happened to me over the past few days?», «how did my weekend
-go?», «catch me up on my own news», «give me a rundown of my fortnight») không
-còn được tìm bằng chữ «week» hay «weekend»: lượt ấy hỏi ký ức một lần `recall`
-các dòng của người đó trong những ngày ấy, không kèm chữ nào (bảy ngày trước
-hôm nay và hôm nay; 14 ngày đến hôm nay với «fortnight», «couple of weeks»,
-«two weeks»; «yesterday», «last night» và «last week» như lần tìm điều đã kể
-vẫn đọc), rồi kể tối đa 6 dòng, mới nhất trước, và không tìm thêm của căn
-phòng. Câu hỏi nêu một chủ đề, một kế hoạch, một tháng hay không nêu thời gian
-thì hỏi như trước (memory.md, «An overall ask is its days' lines»;
-`remember::overall_span`). Tắt thì như trước.
+cùng `LAMP_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật,
+#9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
+chính một người đã biết («how has my week been?», «how's my week going?»,
+«what's happened to me over the past few days?», «how did my weekend go?»,
+«catch me up on my own news», «give me a rundown of my fortnight») không còn
+được tìm bằng chữ «week» hay «weekend»: lượt ấy hỏi ký ức một lần `recall` các
+dòng của người đó trong những ngày ấy, không kèm chữ nào, bỏ ra cuộc trò chuyện
+đang diễn ra (bảy ngày trước hôm nay và hôm nay; ngày gần nhất của thứ được
+nêu; 14 ngày đến hôm nay với «fortnight», «couple of weeks», «two weeks»;
+«yesterday», «last night» và «last week» như lần tìm điều đã kể vẫn đọc), rồi
+kể tối đa 6 dòng, mới nhất trước, và không tìm thêm của căn phòng. Câu hỏi nêu
+một chủ đề, tin tức, một kế hoạch, hỏi về đèn hay về người khác, một tháng hay
+không nêu thời gian thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy
+(memory.md, «An overall ask is its days' lines»; `remember::overall_span`).
+Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 

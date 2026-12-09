@@ -632,17 +632,20 @@ own (memory.md, "Told on each turn"). With `LAMP_MEMORY_HITS_JOURNAL` or
 them in its note either (#9624); a room ask finds them in the turn's hits and
 in recall. With both off, as before.
 With `LAMP_MEMORY_OVERALL_SPAN=on` (off unless set, on in the product; with
-`LAMP_MEMORY_LOOKUP_FOCUS` and `LAMP_MEMORY_HITS_TOLD`, #9390), an overall ask
-about a known person's own recent days ("how has my week been?", "what's
-happened to me over the past few days?", "how did my weekend go?", "catch me
-up on my own news", "give me a rundown of my fortnight") is not searched by
-"week" or "weekend": the turn asks the memory one `recall` of that person's
-lines of those days with no words (the seven days before today and today; the
-14 days to today for "fortnight", "couple of weeks", "two weeks"; "yesterday",
-"last night" and "last week" as the told search reads them) and tells up to 6
-of them newest first, with no room's search after it. An ask naming a topic, a
-plan, a month or no time asks as before (memory.md, "An overall ask is its
-days' lines"; `remember::overall_span`). Off, as before.
+`LAMP_MEMORY_LOOKUP_FOCUS`, acting once `LAMP_MEMORY_HITS_TOLD` is on, #9933;
+#9390), an overall ask in English about a known person's own recent days
+("how has my week been?", "how's my week going?", "what's happened to me over
+the past few days?", "how did my weekend go?", "catch me up on my own news",
+"give me a rundown of my fortnight") is not searched by "week" or "weekend":
+the turn asks the memory one `recall` of that person's lines of those days
+with no words, the conversation going on left out (the seven days before
+today and today; a named weekday's latest day; the 14 days to today for
+"fortnight", "couple of weeks", "two weeks"; "yesterday", "last night" and
+"last week" as the told search reads them), and tells up to 6 of them newest
+first, with no room's search after it. An ask naming a topic, the news, a
+plan, the lamp or someone else, a month or no time asks as before (memory.md,
+"An overall ask is its days' lines"; `remember::overall_span`). Off, as
+before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
