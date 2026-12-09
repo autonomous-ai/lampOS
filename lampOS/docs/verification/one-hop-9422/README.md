@@ -59,10 +59,10 @@ reviewed voice executable, in a separate holder-booked slot. The staged switch
 is `LAMP_VOICE_ONE_HOP`. The ordinary arm unsets it and the candidate sets
 it to `on`. Simple-call is on and pause-chat is unset in both arms.
 Keep listening endpoint, speech voice/model, volume, playback level,
-microphone position, and relay deployment the same. The relay evidence is for
-`staging-48e0d34` with the speech configuration applied at 03:45 UTC
-9 December. Four staging turns produced first PCM. The lamp run must record
-its own effective relay and speech configuration. [Staging receipt](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539619686)
+microphone position, and relay deployment the same. Use `staging-d067ab6` for both arms. Backend3 confirmed three staging
+turns produced speech and all pieces finished on that release at 03:56 UTC
+9 December. Record the effective relay and speech configuration at the lamp
+run. [Staging receipt](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539792309)
 
 Use `arm_settings.py` from the sibling `friday-acoustic-pairs-9658` directory
 with `--one-hop`. The observer reads the active voice digest, boot,
@@ -75,13 +75,16 @@ one-hop option reaches the second-route worker.
    before and after each of the four blocks. Check the Mac-clock
    playback ledger against the lamp-minus-Mac offset for the same capture.
    Each complete played attempt must fit inside its before/after bracket.
-2. For blocks 1 and 2 pass their receipts to
-   `python3 -I arm_settings.py --one-hop compare VOICE_SHA BEFORE_1 AFTER_1 BEFORE_2 AFTER_2`.
-   For blocks 3 and 4 pass `BEFORE_4 AFTER_4 BEFORE_3 AFTER_3` (off then on).
-   All blocks must also match on binary, boot, other configuration, voice
-   selection and relay release. Keep every missed, interrupted or unverified
-   attempt in its assigned arm. Applying an environment override alone gives
-   no evidence about where an individual request ran.
+2. From this directory, run the four-block check on the holder. Supply
+   the same voice SHA-256 and each pair of snapshots in playback order.
+   The output contains the common configuration digest and four lamp-wall
+   brackets in nanoseconds. Keep every missed, interrupted or unverified
+   attempt in its assigned arm.
+
+   ```sh
+   python3 -I block_settings.py VOICE_SHA BEFORE_1 AFTER_1 BEFORE_2 AFTER_2 BEFORE_3 AFTER_3 BEFORE_4 AFTER_4
+   ```
+
 3. Join each route projection to its native boot, invocation, worker, request
    and play window. Check the relay's request/round/piece counts where present.
    Record unanswered, ordinary, mixed and unverified paths separately.
@@ -92,3 +95,6 @@ Ghi trạng thái trước và sau từng khối bằng tùy chọn `--one-hop`.
 dùng cùng bản chạy, giọng và máy chủ. Đối chiếu cả mã yêu cầu và cửa sổ phát
 để biết lượt nào thực sự dùng one-hop. Các lượt thiếu hoặc bị ngắt vẫn tính
 vào tổng số lượt đã định.
+Dùng bản chuyển tiếp `staging-d067ab6` cho cả bốn khối. Chạy
+`block_settings.py` với tám bản ghi theo thứ tự thời gian để kiểm tra
+cùng lần khởi động và cùng cấu hình trong suốt phép đo.
