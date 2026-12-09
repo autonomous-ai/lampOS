@@ -2874,22 +2874,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
     yesterday, the day before yesterday (two days back, with or without
-    "the"); "a week", "a fortnight" (two weeks) or N weeks (one to ten in
-    words, 1 to 60 in digits) followed by "tomorrow", "today", "from
-    tomorrow", "from today" or "on <weekday>", that many weeks after the
-    day named ("a week tomorrow" 8 days on, "a week on Friday" the coming
-    Friday and 7 more, "a fortnight today" 14 days on), only those:
-    any other word after the weeks ("a week yesterday", "a week tonight",
-    "a week last/this/next Friday", "a week Monday", "a week later", "a
-    week from now", "a week before Saturday"), a count that is no number
-    ("a few", "a couple of", "several" weeks), or a past anywhere in the
-    line (a past word: last, ago, since, been, was, had, did, went, ...;
-    a common irregular past verb; a word ending in "ed" but need, speed
-    and the like: "Mum had her op a week today", "a week today I started
-    the job") leaves the phrase as said, with the day word said against
-    it within five words, never dated alone (`dates::weeks_on`); "this",
-    "next" or "on" before a weekday; this weekend; next week. Hôm nay, tối nay, ngày mai; a bare
-    lower-case "mai" only in a clear time position: after sáng/trưa/chiều/tối/đêm, or before a
+    "the"); "this", "next" or "on" before a weekday; this weekend; next
+    week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
+    clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
     after a name marker (chị, bạn, với, của, cho, ...), since speech-to-text
     writes the name Mai in lower case too; "mai mốt" (some day) and "mai
@@ -2935,16 +2922,19 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **Rules, with the switch on only:** "next <weekday>" is 7 to 13 days
     on, a week after "this <weekday>" (the weekday after the coming one,
     the coming one being today when today is that weekday), not #9377's 8
-    to 14; "last <weekday>" 1 to 7 days back; "in N days" and "N days ago", N 1 to 60 in
-    digits or one to ten in words. "next time", "last time" and "a few
-    days" stay as said. On, a keep is dated by them too (`dates::rules`,
+    to 14; "last <weekday>" 1 to 7 days back; "in N days" and "N days
+    ago", N 1 to 60 in digits or one to ten in words. "next time", "last
+    time" and "a few days" stay as said. A phrase of weeks ("a week
+    tomorrow", "on Friday week", "once a week, tomorrow ...") is read
+    exactly as before this switch, by either rules, its day word dated
+    alone ("a week tomorrow" as tomorrow); dating it is a follow-up issue
+    (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`). On, a keep is dated by them too (`dates::rules`,
     with `LAMP_KEEP_DATES`) and `on::names_the_day` reads "next <weekday>"
     as 7 to 13, so a kept fact's `on` (`LAMP_MEMORY_EVENTS`) is the day its
     text is dated with and "next Monday" said on a Monday fills one day.
     Off, every consumer is byte for byte as before, but for a keep's "the
-    day before yesterday" and its "a week tomorrow" and kin, dated the
-    same either way (they were dated as yesterday, tomorrow, today or
-    "on <weekday>" alone).
+    day before yesterday", two days back either way (it was dated as
+    yesterday).
   - **Link words:** a recall line's words for linking (`found_words`,
     `LAMP_MEMORY_LINK_USED`) are the stored line's, the dates put in taken
     out (`dates::undated`).
@@ -2956,10 +2946,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     Monday 30 November, "next time", off), `a_told_line_gets_its_own_words_dated_too`,
     `with_the_told_switch_off_a_keep_keeps_the_9377_rules` (off: "next
     Friday" said on a Friday 14 days on, "last Friday" as said, "the day
-    before yesterday" two days back, "a week tomorrow" 8 days on),
-    `a_keep_dates_day_before_yesterday_and_a_week_tomorrow_by_either_rules`
-    (both rules: a week/two weeks tomorrow, today, from tomorrow, from
-    today, on <weekday>), `a_week_phrase_it_cannot_date_is_left_as_said` (`WEEKS_AS_SAID`, both rules and read back),
+    before yesterday" two days back),
+    `a_keep_dates_the_day_before_yesterday_two_days_back`,
     `undated_takes_out_only_the_dates_put_in`;
     `remember::on::tests::next_weekday_said_on_that_weekday_is_one_day_either_way`.
 - **A note for each new session.** Every session is told that it has a
@@ -4450,14 +4438,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   tuần (weekend), chủ nhật and thứ hai to thứ bảy (or thứ 2 to 7) for
   `on`'s weekday within 7 days (14 with tuần sau/tới), and tháng N with a
   day number for `on`'s month and day. "Dentist on Friday" with `on` a
-  Thursday loses its `on`. "a week", "a fortnight" or N weeks followed by tomorrow,
-  today, from tomorrow, from today or on <weekday> names only the day
-  `LAMP_KEEP_DATES` dates it with (`remember::dates::weeks_on`, the one
-  reader for both), whatever `LAMP_TOLD_DATES` is: "a week on Friday" said
-  on Wednesday 2 December is Friday 11 December, never Friday 4; a week
-  phrase `dates` leaves as said (any other word after the weeks, a count
-  that is no number, a past anywhere in the line) names no day, and its
-  words name none alone (`remember::on::tests::a_week_on_friday_names_only_the_day_it_is_dated_with`).
+  Thursday loses its `on`.
   **A day the model left out** (#3987: on the tester's onboarding day,
   28 Oct, a dental appointment on Friday was later spoken of as today):
   the voice gives `on` itself only when the call's own text names exactly
