@@ -8353,12 +8353,17 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`privacy`), the line stopped, a newer line, or its task gone reach it
   (`Shared::look_carrying`). A mute, a privacy close, a stop or its task
   gone lets it go, its asking exchange kept as it stands, and nothing puts
-  it back as parked after, so no later look turn takes it. A newer line
-  that cuts the line before it answers the look puts it back as parked, as
-  it was: the coordinator still holds it, and sends it on once that line too
-  ends with nothing played, its look turn taking the whole ask. A stop line
-  tells the look ended (`LookCarried`) as soon as it takes it, so a line
-  that cuts the stop never lets the look go on after it. When the coordinator drops a look it told held with a
+  it back as parked after, so no later look turn takes it. A line's look
+  end waits for room in the output queue before it takes the look, so a
+  line stopped or cut during that wait has taken nothing. A newer line that
+  cuts a line that is no stop before it answers the look puts it back as
+  parked, as it was: the coordinator still holds it, and sends it on once
+  that line too ends with nothing played, its look turn taking the whole
+  ask. A stop line tells the look ended (`LookCarried`) as soon as it takes
+  it, so a line that cuts the stop never lets the look go on after it; a
+  stop cut by a newer line or stopped (no owner) before it could tell has
+  its look let go, never put back, and its end told then by the engine
+  (`let_go_stop_carry`). When the coordinator drops a look it told held with a
   line before that line answered it (the lines that parked it did not end
   in time, one of them played, a newer look, a push), it tells the route
   (`LookLetGo`, `look_let_go_told`), which carries it no more and lets go

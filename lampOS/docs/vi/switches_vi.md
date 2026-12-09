@@ -172,7 +172,10 @@ trên tuyến thứ hai.
   cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
   điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
   nhớ. Một câu "dừng" không gửi ảnh và báo ngay là cái nhìn đã kết thúc
-  (`LookCarried`). Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ cái
-  nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu mới hơn
-  cắt ngang, thì đặt cái nhìn về trạng thái giữ như cũ. Chi tiết ở
+  (`LookCarried`). Việc báo kết thúc chờ có chỗ trống trong hàng đợi đầu ra
+  rồi mới lấy cái nhìn. Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ
+  cái nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu
+  mới hơn cắt ngang một câu không phải "dừng", thì đặt cái nhìn về trạng thái
+  giữ như cũ. Một câu "dừng" bị cắt ngang hay bị dừng trước khi kịp báo thì bỏ
+  cái nhìn và việc kết thúc được báo ngay lúc đó. Chi tiết ở
   [danh mục tiếng Anh](../switches.md) và [second-voice.md](../second-voice.md).

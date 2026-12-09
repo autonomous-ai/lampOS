@@ -27286,73 +27286,136 @@ mod tests {
         assert!(turn <= gate.retired_through);
     }
 
-    /// The independent re-review's P3 on #9756, through the worker: a carried
-    /// look's end (`LookCarried`) held with no output credit (`pending`) when
-    /// a newer line's owner is installed, retiring its line, is kept
-    /// ([`keeps_pending`]), and once credit comes `send_or_discard` and
-    /// `may_send` send it on to the coordinator. Another output of the
-    /// retired line held so is still dropped.
-    #[tokio::test]
-    async fn a_carried_looks_end_held_for_credit_goes_out_though_a_newer_line_retired_its_own() {
-        let (mut gate, mut owner, mut engine, mut parent, mut worker, _directory, turn) =
-            stalled_controller(0, true);
-        // No credit left: both initial packets spent.
-        gate.flow.record_sent().unwrap();
-        gate.flow.record_sent().unwrap();
-        let carried = ProviderOutput::LookCarried {
-            request: turn,
-            session: 1,
-            look: 1,
-        };
-        let now = monotonic_us();
-        assert!(
-            !gate
-                .send_or_discard(&engine, now, &carried, |event| worker
-                    .data
-                    .send_with(event, || now))
-                .unwrap()
-        );
-        let mut pending = Some(carried);
-        // Room sound: a newer line's owner, installed before credit comes.
-        let at = MonoTime::from_micros(now);
-        let until = MonoTime::from_micros(now + 100_000);
-        owner
-            .set_capture(at, CaptureState::RetainingUntil(until))
-            .unwrap();
-        owner
-            .set_admission(at, AdmissionState::OpenUntil(until))
-            .unwrap();
-        let newer = owner.admit(at, AdmittedInput::NewTurn).unwrap().turn();
-        gate.install(now, owner.snapshot(at).unwrap(), &mut engine)
-            .unwrap();
-        assert!(newer > turn && turn <= gate.retired_through);
-        // As the output loop judges what it holds.
-        if pending
-            .as_ref()
-            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
-        {
-            pending = None;
+    /// The independent re-review's P3 on #9756, through the worker's own loop
+    /// (`run`): a carried look's end (`LookCarried`) waiting for output
+    /// credit (`pending`, both packets spent) when its line is retired, by a
+    /// newer line's owner or by no owner (a stop), is kept ([`keeps_pending`])
+    /// and sent on to the coordinator once credit comes. On logical time
+    /// (`scenario_clock`, frozen: no lease or authority lapses however loaded
+    /// the host is) and Tokio's paused clock, which paces the loop; each wait
+    /// is for what the coordinator's end has received, never a real sleep.
+    #[tokio::test(start_paused = true)]
+    async fn a_carried_looks_end_waiting_for_credit_goes_out_through_the_loop_though_its_line_is_retired()
+     {
+        let scope = crate::scenario_clock::Scope::enter(Duration::from_secs(60)).unwrap();
+        scope.set_pump(|_| Ok(())).unwrap();
+        for newer_owner in [true, false] {
+            let directory = crate::process::SessionDirectory::create().unwrap();
+            let boot = BootId::new([7; 16]).unwrap();
+            let worker_boot = BootId::new([8; 16]).unwrap();
+            let mut parent =
+                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
+            let mut worker =
+                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
+            parent.connect(&directory.path, "second", false).unwrap();
+            worker.connect(&directory.path, "second", true).unwrap();
+            let at = MonoTime::from_micros;
+            let now = monotonic_us();
+            let mut owner = Controller::new(boot, at(now));
+            owner
+                .set_microphone_permission(at(now), Permission::Allowed)
+                .unwrap();
+            let until = at(now + 900_000);
+            owner
+                .set_capture(at(now), CaptureState::RetainingUntil(until))
+                .unwrap();
+            owner
+                .set_admission(at(now), AdmissionState::OpenUntil(until))
+                .unwrap();
+            let line = owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
+            let request = line.turn();
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            let engine = Engine::new(
+                Arc::new(Silent),
+                Told::default,
+                Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
+            );
+            // Two outputs spend both credits; the look's end then waits.
+            for event in [
+                ProviderOutput::GenerationComplete { request },
+                ProviderOutput::GenerationComplete { request },
+                ProviderOutput::LookCarried {
+                    request,
+                    session: 1,
+                    look: 1,
+                },
+            ] {
+                engine.shared.out.try_send(event).unwrap();
+            }
+            let task = tokio::spawn(run(worker, boot, engine, None, None));
+            // What the coordinator's end has received, without waiting.
+            let drain = |parent: &mut WorkerChannels, got: &mut Vec<ProviderOutput>| {
+                while let Some(event) = parent.data.receive::<ProviderOutput>().unwrap() {
+                    got.push(event);
+                }
+            };
+            let ends = |got: &[ProviderOutput]| {
+                got.iter()
+                    .filter(|event| matches!(event, ProviderOutput::GenerationComplete { .. }))
+                    .count()
+            };
+            let carried = |got: &[ProviderOutput]| {
+                got.iter()
+                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. }))
+            };
+            // Until both answers' ends are in, then ten more of the loop's
+            // ticks, in which the look's end, with no credit, stays held.
+            let mut first = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut first);
+                if ends(&first) == 2 {
+                    break;
+                }
+            }
+            assert_eq!(ends(&first), 2, "{first:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drain(&mut parent, &mut first);
+            assert!(
+                !carried(&first),
+                "no credit: the look's end waits, {first:?}"
+            );
+            // Its line retired before credit comes: a newer line's owner, or
+            // no owner (a stop).
+            if newer_owner {
+                owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
+            } else {
+                owner.cancel_turn(at(now), line).unwrap();
+            }
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            parent
+                .control
+                .send(Control::ProviderOutputCapacity { through: 3 })
+                .unwrap();
+            let mut after = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut after);
+                if carried(&after) {
+                    break;
+                }
+            }
+            assert!(
+                after.iter().any(|event| matches!(
+                    event,
+                    ProviderOutput::LookCarried { request: of, look: 1, .. } if *of == request
+                )),
+                "newer owner {newer_owner}: {after:?}"
+            );
+            parent.control.send(Control::Stop).unwrap();
+            assert!(task.await.unwrap().is_ok());
         }
-        let pending = pending.expect("a carried look's end is kept");
-        gate.flow.grant(3).unwrap();
-        assert!(
-            gate.send_or_discard(&engine, now, &pending, |event| worker
-                .data
-                .send_with(event, || now))
-                .unwrap()
-        );
-        assert!(matches!(
-            parent.data.receive_with::<ProviderOutput>(|| now).unwrap(),
-            Some(ProviderOutput::LookCarried { request, look: 1, .. }) if request == turn
-        ));
-        // Any other output of the retired line held so is dropped.
-        assert!(!keeps_pending(
-            &ProviderOutput::TurnComplete {
-                request: turn,
-                idle: true,
-            },
-            gate.retired_through
-        ));
     }
 
     /// The same 600 ms stall of the whole board (#7224): the second worker
