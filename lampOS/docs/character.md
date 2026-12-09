@@ -349,3 +349,18 @@ the ring was down said "your light is all set to orange now" five times and
 made no call (lamp-4ace, 18 Oct 13:57), and with `lamp-actions` down one said
 "I've turned my voice down" for "turn your light down a little", having no
 function at all (the first builder's lamp run on #1513).
+
+## Short spoken answers (#9695, December 2026)
+
+The built-in shared wording (chat and camera) asks for one short sentence for a
+short factual question, usually 5 to 15 words, keeping the requested names,
+numbers and essential qualifiers, then to stop. It allows more when asked or
+when accuracy needs it, and leaves out lookup prefaces, unrequested background
+and closing offers. For a supplied passage it keeps the passage's dates, places
+and relationships, uses only what the passage states or directly entails, and
+says in one brief sentence what is missing when the passage doesn't answer.
+It is an instruction, not an output cut: there is no word cap or truncation.
+
+Why: too-long replies were the largest reason Lamp's answers lost in the
+7 December preference comparison (54 of 91 lost pairs). The host comparison
+behind this change and its limits are on #9695.
