@@ -1,8 +1,9 @@
 //! The eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, #9157): whether
 //! someone near the lamp is making speech sound now, from the microphone's
 //! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`,
-//! and `LAMP_EYES_SPEAKING_ONE_FACE` with it) opens on the talk and not on
-//! the voice's lines. The voice's line detector is made for conversation
+//! and `LAMP_EYES_SPEAKING_ONE_FACE` with it) opens on the talk: the eyes'
+//! own spans, or the voice's own speech parts (`voice/activity`), in place of
+//! `voice/heard`'s finished lines. The voice's line detector is made for conversation
 //! turns: on the 9 Dec monitor runs its lines covered 73-86% of the played
 //! talk, opened late and missed short or quiet bursts, while the same rule
 //! with the talk itself as its lines caught 94.7-96% of the speaking seconds
@@ -21,7 +22,8 @@
 //!   before the end of its last window at or over [`OFF_BAR`].
 //! - **Joined with the voice's own speech parts** (`voice/activity`'s runs
 //!   of `speaking`, each held [`VOICE_HOLD_US`] past its end, the bundle's
-//!   live line): the line is either. The settings were chosen on the lamp's
+//!   live line): the line is either. Without `voice/activity` (it cannot be
+//!   subscribed), the line is the eyes' spans alone, said once at start. The settings were chosen on the lamp's
 //!   own microphone over the three live monitor runs that kept it, tuned on
 //!   two and tested on the third each way (lamp-vision-evals
 //!   `data/attention-own-vad-20261209/lampmic-cv/`); every fold chose the
@@ -253,6 +255,12 @@ pub struct Smoother {
     open_from_us: Option<u64>,
     /// The end of the open span's last window at or over the off bar.
     voiced_until_us: u64,
+    /// Where reading began again after the last break: no span starts
+    /// before it, its pre-roll included (the sound before it was not read,
+    /// or was the lamp's own).
+    floor_us: u64,
+    /// The next window read is the first after a break.
+    floor_pending: bool,
 }
 
 impl Smoother {
@@ -260,6 +268,10 @@ impl Smoother {
     /// spans change in `spans`.
     pub fn push(&mut self, probability: f32, start_us: u64, spans: &mut Spans) {
         let end_us = start_us + WINDOW_US;
+        if self.floor_pending {
+            self.floor_pending = false;
+            self.floor_us = start_us;
+        }
         match self.open_from_us {
             None if probability >= ON_BAR => {
                 if self.run == 0 {
@@ -270,7 +282,8 @@ impl Smoother {
                     let from = self
                         .run_from_us
                         .saturating_sub(PRE_US)
-                        .max(spans.last_end_us());
+                        .max(spans.last_end_us())
+                        .max(self.floor_us);
                     self.open_from_us = Some(from);
                     self.voiced_until_us = end_us;
                     spans.open(from, end_us.saturating_sub(TAIL_BACK_US));
@@ -324,6 +337,8 @@ pub struct Spans {
     /// ended, and the start of one going on.
     voice_parts: VecDeque<(u64, u64)>,
     voice_from_us: Option<u64>,
+    /// The part going on's last `speaking` mark.
+    voice_last_us: u64,
     /// Spans opened since start, for the journal.
     pub opened: u64,
 }
@@ -391,7 +406,8 @@ impl Spans {
     /// on from its start, or an ended one up to [`VOICE_HOLD_US`] past its
     /// end (the bundle's live line, `LAMP_EYES_HEARD_ACTIVITY`'s shape).
     pub fn voice_at(&self, at_us: u64) -> bool {
-        self.voice_from_us.is_some_and(|from| from <= at_us)
+        self.voice_from_us
+            .is_some_and(|from| from <= at_us && at_us <= self.voice_last_us + VOICE_HOLD_US)
             || self
                 .voice_parts
                 .iter()
@@ -401,6 +417,9 @@ impl Spans {
     /// One `voice/activity` mark at `at_us`: a part starts at a `speaking`
     /// after none, and ends at the first mark that is not.
     pub fn voice_mark(&mut self, speaking: bool, at_us: u64) {
+        if speaking {
+            self.voice_last_us = at_us;
+        }
         match (speaking, self.voice_from_us) {
             (true, None) => self.voice_from_us = Some(at_us),
             (false, Some(from)) => {
@@ -423,6 +442,26 @@ impl Spans {
     pub fn voice_gone(&mut self, at_us: u64) {
         if self.voice_from_us.is_some() {
             self.voice_mark(false, at_us);
+        }
+    }
+
+    /// One message on `voice/activity` as the detector's thread takes it, at
+    /// `at_us`: a voice that restarted ends the part going on first; then its
+    /// mark, if it parsed (`speaking`).
+    pub fn voice_message(&mut self, restarted: bool, speaking: Option<bool>, at_us: u64) {
+        if restarted {
+            self.voice_gone(at_us);
+        }
+        if let Some(speaking) = speaking {
+            self.voice_mark(speaking, at_us);
+        }
+    }
+
+    /// No mark since `last_mark_us` by `now_us`: once that is
+    /// [`VOICE_MARKS_GONE_US`], the part going on ends at its last mark.
+    pub fn voice_quiet(&mut self, last_mark_us: u64, now_us: u64) {
+        if now_us.saturating_sub(last_mark_us) >= VOICE_MARKS_GONE_US {
+            self.voice_gone(last_mark_us);
         }
     }
 
@@ -516,6 +555,8 @@ impl<P: Probability> Feed<P> {
             self.smoother.broke(last, spans);
             self.breaks += 1;
         }
+        // Whatever comes next starts no span before itself.
+        self.smoother.floor_pending = true;
         self.model.reset();
         self.samples.clear();
         self.last_sequence = None;
@@ -765,17 +806,18 @@ pub fn start(model: &Path) -> Result<Shared> {
                 if let Some(marks) = marks.as_mut() {
                     while let Ok(Some(message)) = marks.recv(Duration::ZERO) {
                         let at_us = message.header.at_us.min(now_us);
-                        if message.publisher_restarted {
-                            spans.with(|spans| spans.voice_gone(at_us));
-                        }
-                        if let Ok(mark) = message.parse::<lamp_msgs::PersonActivity>() {
-                            spans.with(|spans| spans.voice_mark(mark.speaking, at_us));
+                        let speaking = message
+                            .parse::<lamp_msgs::PersonActivity>()
+                            .ok()
+                            .map(|mark| mark.speaking);
+                        spans.with(|spans| {
+                            spans.voice_message(message.publisher_restarted, speaking, at_us)
+                        });
+                        if speaking.is_some() {
                             last_mark_us = at_us;
                         }
                     }
-                    if now_us.saturating_sub(last_mark_us) >= VOICE_MARKS_GONE_US {
-                        spans.with(|spans| spans.voice_gone(last_mark_us));
-                    }
+                    spans.with(|spans| spans.voice_quiet(last_mark_us, now_us));
                 }
                 if said.elapsed() >= Duration::from_secs(60) {
                     let opened = spans.with(|spans| spans.opened).unwrap_or(0);

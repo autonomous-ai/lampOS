@@ -158,12 +158,14 @@ fn the_voices_own_parts_join_the_line() {
     assert!(spans.speech_at(2_000_000 + VOICE_HOLD_US));
     assert!(!spans.speech_at(2_000_001 + VOICE_HOLD_US));
     // A part going on.
-    spans.voice_mark(true, 5_000_000);
+    for at in (5_000_000..=7_000_000u64).step_by(100_000) {
+        spans.voice_mark(true, at);
+    }
     assert!(spans.speech_at(7_000_000));
     // Its marks stop: it ends where they did.
-    spans.voice_gone(5_100_000);
-    assert!(spans.speech_at(5_100_000 + VOICE_HOLD_US));
-    assert!(!spans.speech_at(5_100_001 + VOICE_HOLD_US));
+    spans.voice_gone(7_000_000);
+    assert!(spans.speech_at(7_000_000 + VOICE_HOLD_US));
+    assert!(!spans.speech_at(7_000_001 + VOICE_HOLD_US));
     // And the eyes' own spans beside them.
     spans.open(9_000_000, 9_500_000);
     spans.paused();
@@ -403,7 +405,7 @@ fn after_a_mute_the_blocks_are_timed_afresh() {
         );
     }
     assert!(spans.is_open());
-    assert_eq!(spans.open_from_us().unwrap(), t1 - PRE_US);
+    assert_eq!(spans.open_from_us().unwrap(), t1); // Never before reading began again.
 }
 
 /// One block, a mute, and the voice's count running on a minute later:
@@ -426,7 +428,7 @@ fn a_mute_after_a_single_block_starts_the_timing_over() {
         );
     }
     assert!(spans.is_open());
-    assert_eq!(spans.open_from_us().unwrap(), t1 - PRE_US);
+    assert_eq!(spans.open_from_us().unwrap(), t1); // Never before reading began again.
 }
 
 /// The voice drops 160 ms of sound without counting it: once every block of
@@ -554,7 +556,104 @@ fn a_held_block_ends_the_span_and_reads_nothing() {
     }
     assert!(spans.is_open());
     assert_eq!(spans.opened, 2);
-    assert_eq!(spans.open_from_us().unwrap(), t1 - PRE_US);
+    assert_eq!(spans.open_from_us().unwrap(), t1); // Never before reading began again.
+}
+
+/// Review P2: the lamp's own voice held the sound unread until T and the
+/// person replies at once: the span starts at T, not 96 ms into the lamp's
+/// own tail, so a look framed just before T reads no line.
+#[test]
+fn after_a_hold_no_span_starts_before_reading_began_again() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    for k in 0..50u64 {
+        feed.take(
+            &block(true),
+            k,
+            t0 + (k + 1) * 20_000,
+            false,
+            false,
+            true,
+            &mut spans,
+        );
+    }
+    let t = t0 + 50 * 20_000;
+    for k in 50..60u64 {
+        feed.take(
+            &block(true),
+            k,
+            t0 + (k + 1) * 20_000,
+            false,
+            false,
+            false,
+            &mut spans,
+        );
+    }
+    assert!(spans.is_open());
+    assert_eq!(spans.open_from_us().unwrap(), t);
+    assert!(!spans.speech_at(t - 50_000));
+    assert!(spans.speech_at(t + 10_000));
+}
+
+/// The tuned settings by what they do, in numbers, so moving any of them
+/// fails here: 2 windows at 0.98 open (0.97 never), 96 ms early; a pause
+/// under 0.05 for 608 ms is inside, 640 ms ends it; 0.05 itself keeps it; the
+/// end is the last such window's own end.
+#[test]
+fn the_tuned_settings_do_what_was_tuned() {
+    let (spans, _) = spans_of(&[0.0, 0.97, 0.97, 0.97, 0.97, 0.0]);
+    assert!(spans.is_empty());
+    let (spans, _) = spans_of(&[0.0, 0.0, 0.0, 0.0, 0.98, 0.98]);
+    assert_eq!(spans, vec![(128 - 96, u64::MAX)]);
+    let mut bridged = vec![0.99, 0.99];
+    bridged.extend([0.04; 19]);
+    bridged.extend([0.99, 0.99]);
+    bridged.extend([0.0; 30]);
+    let (spans, _) = spans_of(&bridged);
+    assert_eq!(spans.len(), 1, "{spans:?}");
+    let mut ended = vec![0.99, 0.99];
+    ended.extend([0.04; 20]);
+    ended.extend([0.99, 0.99]);
+    let (spans, _) = spans_of(&ended);
+    assert_eq!(spans.len(), 2, "{spans:?}");
+    assert_eq!(spans[0], (0, 64));
+    let mut kept = vec![0.99, 0.99];
+    kept.extend([0.05; 40]);
+    let (_, state) = spans_of(&kept);
+    assert!(state.is_open());
+    let mut three = vec![0.99; 3];
+    three.extend([0.0; 25]);
+    let (spans, _) = spans_of(&three);
+    assert_eq!(spans, vec![(0, 96)]);
+}
+
+/// The voice's marks as the detector's thread takes them: a restarted voice
+/// ends the part going on at its message; marks that stop end it at the
+/// last one once a second has passed with none; and meanwhile it covers no
+/// look past its last mark and the hold (review P3).
+#[test]
+fn the_voices_marks_restart_and_stop() {
+    let mut spans = Spans::default();
+    spans.voice_message(false, Some(true), 1_000_000);
+    spans.voice_message(false, Some(true), 1_100_000);
+    // Marks stop while speaking: covered to the last mark and the hold only.
+    assert!(spans.voice_at(1_100_000 + VOICE_HOLD_US));
+    assert!(!spans.voice_at(1_100_001 + VOICE_HOLD_US));
+    spans.voice_quiet(1_100_000, 1_100_000 + VOICE_MARKS_GONE_US - 1);
+    assert!(spans.voice_from_us.is_some());
+    spans.voice_quiet(1_100_000, 1_100_000 + VOICE_MARKS_GONE_US);
+    assert!(spans.voice_from_us.is_none());
+    assert_eq!(spans.voice_parts.back(), Some(&(1_000_000, 1_100_000)));
+    // A restarted voice: the part going on ends at its message, and its
+    // mark starts the next.
+    spans.voice_message(false, Some(true), 5_000_000);
+    spans.voice_message(true, Some(true), 5_300_000);
+    assert_eq!(spans.voice_parts.back(), Some(&(5_000_000, 5_300_000)));
+    assert_eq!(spans.voice_from_us, Some(5_300_000));
+    // A message that does not parse changes nothing but the restart.
+    spans.voice_message(false, None, 5_400_000);
+    assert_eq!(spans.voice_from_us, Some(5_300_000));
 }
 
 #[test]
@@ -571,11 +670,9 @@ fn a_restarted_voice_starts_the_timing_over() {
     loud.extend([true; 8]);
     give(&mut feed, &mut spans, t1, 0, &loud);
     assert!(spans.is_open());
-    // The talk starts at 40 ms; the window [32, 64) is mostly talk.
-    assert_eq!(
-        spans.open_from_us.unwrap(),
-        (t1 + 32_000).saturating_sub(PRE_US)
-    );
+    // The talk starts at 40 ms; the window [32, 64) is mostly talk, and the
+    // span starts no earlier than the first window read again.
+    assert_eq!(spans.open_from_us.unwrap(), t1);
 }
 
 /// The speaking read with HEARD (and ONE_FACE) given the eyes' own spans:

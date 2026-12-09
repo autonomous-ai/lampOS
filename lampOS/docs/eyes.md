@@ -4266,7 +4266,13 @@ with the known face's id the eyes keep beside the known file
   the voice's own speech parts** (`voice/activity`'s runs of `speaking`,
   each held 0.5 s past its end: the live line the bundle's
   `LAMP_EYES_HEARD_ACTIVITY` reads), so the eyes' spans fill in talk the
-  voice's detector misses. Each block is timed by the voice's
+  voice's detector misses. A part going on covers no look past its last
+  `speaking` mark and 0.5 s; with no mark for 1 s it ends at its last one,
+  and a voice that restarted ends it at once. If `voice/activity` cannot be
+  subscribed, that is said once at start and the line is the eyes' spans
+  alone. No span starts before reading began again after a break (the
+  lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
+  reaches into what was not read. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
   voice restart or 0.2 s with no sound (a mute, sleep) ends a span at once
   and starts the model afresh, as does a hole the voice's count does not
