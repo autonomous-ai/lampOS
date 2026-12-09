@@ -26773,20 +26773,41 @@ async fn the_name_heard_as_a_line_began_lets_the_looks_force_read_past_it() {
     }
 }
 
+/// The `tool_choice` the worker's chat sends for `messages`: its functions
+/// declared as the worker declares them with the full look
+/// ([`worker::chat_tools`]) and the look's force built as the worker builds
+/// it ([`worker::look_force`]) on the route's flag `spoken`
+/// (`LAMP_LOOK_ASKED_FORCED`), as the worker's own test of the force reads
+/// it. Read right after the turn that asked `messages`, before another turn
+/// sets the flag.
+fn look_choice(spoken: &Arc<std::sync::atomic::AtomicBool>, messages: &[Message]) -> Option<Value> {
+    let settings = crate::tools::Settings::default();
+    let looked: net::Declare = Arc::new(move || worker::chat_tools(&settings, &[], true));
+    let chat = net::Chat::deepseek("deepseek-chat", "k", looked, false).unwrap();
+    chat.forcing(
+        worker::look_force(true, true, spoken.clone()).expect("forced with the look by call"),
+    );
+    chat.wire(messages).2.get("tool_choice").cloned()
+}
+
+/// What [`look_choice`] is when the look is forced.
+fn look_forced() -> Option<Value> {
+    Some(json!({"type": "function", "function": {"name": LOOK_CALL}}))
+}
+
 /// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_ANSWER_OUTLASTS` (the
 /// integration of #9903 and #9896): a person's plain question is forced to
-/// call `take_a_look`, and the look's turn, cut by a wordless line before any
-/// of its answer was said, has its ask parked as any look's is; the look's
-/// turn sent on takes it. That turn is the lamp's own, so the force never
-/// reads it, and it asks no second look.
+/// call `take_a_look` (the request the route sent, as the worker's chat
+/// wires it), and the look's turn, cut by a wordless line before any of its
+/// answer was said, has its ask parked as any look's is; the look's turn
+/// sent on takes it. That turn is the lamp's own, so its request forces
+/// nothing, and it asks no second look.
 #[tokio::test]
 async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
     const LINE: &str = "Lamp, what is this?";
     let jpeg = [0xFF, 0xD8, 0xFF];
     let spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let force = crate::look_asked::force(spoken.clone());
-    let line = [Message::user(LINE)];
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(LINE.to_owned()), Ok(String::new())].into()),
         chats: Mutex::new(
@@ -26809,14 +26830,15 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
         .telling_looks_what_was_said(true)
         .parking_looks_for_wordless_lines(true)
         .parking_cut_look_answers(true)
-        .telling_spoken_turns(spoken)
+        .telling_spoken_turns(spoken.clone())
         .announcing(false);
     engine.submit(start(9601));
     engine.submit(audio(9601, 1));
     engine.submit(end(9601));
     assert_eq!(look_and_words(&mut engine).await.0, Some((9601, 1, None)));
-    // A person's line: its first round is forced to look.
-    assert_eq!(force(&line).map(|forced| forced.name), Some(LOOK_CALL));
+    // A person's line: the request its first round sent is forced to look.
+    let first = script.asked.lock().unwrap()[0].clone();
+    assert_eq!(look_choice(&spoken, &first), look_forced());
     engine.stop_through(9601);
     // The look's turn, its picture sent: its task has not yet run when the
     // newer owner and its line come.
@@ -26846,13 +26868,13 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     let (looked_again, said) = look_and_words(&mut engine).await;
     assert_eq!(looked_again, None, "no second look");
     assert!(said.concat().contains("A mug."), "{said:?}");
-    // The look's turn is the lamp's: the force reads nothing of it.
-    assert_eq!(force(&line), None);
     assert!(engine.shared.look_parked.lock().unwrap().is_none());
     let asked = script.asked.lock().unwrap();
     // The forced call's round and the look's turn sent on: the cut turn and
     // the wordless line asked nothing.
     assert_eq!(asked.len(), 2);
+    // The look's turn is the lamp's: its request forces nothing.
+    assert_eq!(look_choice(&spoken, &asked[1]), None);
     assert_eq!(
         asked.last().and_then(|messages| messages.last()),
         Some(&Message::user_seeing(
@@ -26963,4 +26985,89 @@ async fn a_carried_look_s_price_is_asked_again_from_its_still() {
         "{:?}",
         asked[2]
     );
+}
+
+/// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_CARRIES_STILL` (the integration
+/// of #9903 and #9756): a line that carries a parked look's still is
+/// answered from that still, so the look's force never reads it. The route
+/// marks it as no line to force, explicitly, not only because the carry
+/// note's words ("stop", "never") take an ask back, and the request it
+/// sends forces no look. The same words over the parked look, not carried
+/// (no look told held with the line), are forced as any person's line.
+#[tokio::test]
+async fn a_line_carrying_a_parked_look_is_never_forced_to_look() {
+    const LINE: &str = "Lamp, what is this?";
+    for carries in [true, false] {
+        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, what does this say?".to_owned()),
+                    Ok(String::new()),
+                    Ok(LINE.to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            LOOK_CALL,
+                            json!({"question":"what does this say?"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("It says \"Please knock.\""), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(true)
+            .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+            .telling_spoken_turns(spoken.clone())
+            .announcing(false);
+        engine.submit(start(9621));
+        engine.submit(audio(9621, 1));
+        engine.submit(end(9621));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9621, 1, None)));
+        engine.stop_through(9621);
+        // Room sound: a line that comes to no words parks the look.
+        engine.submit(start(9622));
+        engine.submit(audio(9622, 1));
+        engine.submit(end(9622));
+        let _ = look_and_words(&mut engine).await;
+        engine.retire_through(9622);
+        assert!(engine.shared.look_parked.lock().unwrap().is_some());
+        engine.submit(start(9623));
+        if carries {
+            engine.submit(held(9623, 9621, 77));
+        }
+        engine.submit(audio(9623, 1));
+        engine.submit(end(9623));
+        let (carried, _, _) = carried_and_first_audio(&mut engine, 9623).await;
+        assert_eq!(carried.is_some(), carries, "carries {carries}");
+        let line = script.asked.lock().unwrap()[1].clone();
+        assert_eq!(
+            format!("{line:?}").contains("image"),
+            carries,
+            "carries {carries}"
+        );
+        // The route's own mark for the force: never a person's line to
+        // force while it carries the look.
+        assert_eq!(
+            spoken.load(std::sync::atomic::Ordering::SeqCst),
+            !carries,
+            "carries {carries}"
+        );
+        // The request the line sent.
+        assert_eq!(
+            look_choice(&spoken, &line),
+            if carries { None } else { look_forced() },
+            "carries {carries}"
+        );
+    }
 }
