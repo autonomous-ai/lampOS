@@ -244,6 +244,36 @@ impl Local {
         vector
     }
 
+    /// [`Self::vector`] waited on at most `within` (a turn's hits): the
+    /// question is embedded on its own thread, none when it is not done by
+    /// then. ponytail: a cut one runs on to its end holding the model, so
+    /// the next find waits for it; a way to stop tract mid-run if a lamp's
+    /// cuts pile up.
+    fn vector_within(
+        &mut self,
+        text: &str,
+        within: std::time::Duration,
+    ) -> Result<Option<Vec<f32>>> {
+        let (embed, asking, text) = (self.embed.clone(), self.asking.clone(), text.to_owned());
+        let (done, vector) = sync_channel(1);
+        asking.store(true, Ordering::Release);
+        std::thread::spawn(move || {
+            let vector = match embed.lock() {
+                Ok(mut embed) => (embed)(&text).map_err(|_| "the words could not be embedded"),
+                Err(_) => Err("the model is gone"),
+            };
+            asking.store(false, Ordering::Release);
+            let _ = done.send(vector);
+        });
+        match vector.recv_timeout(within) {
+            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err(Error::new("semantic", "the model is gone"))
+            }
+        }
+    }
+
     /// `rid` for the embedding thread, never waited on: a full queue drops
     /// it, counted. False when dropped.
     fn enqueue(&mut self, rid: i64, text: &str) -> bool {
@@ -307,6 +337,32 @@ impl Semantic for Local {
         query: &str,
         k: usize,
     ) -> Result<Vec<(u64, f32)>> {
+        Ok(self.found(db, person, query, k, None)?.unwrap_or_default())
+    }
+
+    fn find_within(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        within: std::time::Duration,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.found(db, person, query, k, Some(within))
+    }
+}
+
+impl Local {
+    /// [`Semantic::find`]; with `within`, none when the question's vector
+    /// is not made by then ([`Self::vector_within`]).
+    fn found(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        within: Option<std::time::Duration>,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
         self.settle(db)?;
         // What has no vector of this model yet: kept before the switch was
         // on, moved to this person, dropped from a full queue or still in
@@ -335,7 +391,13 @@ impl Semantic for Local {
                 self.pending.len()
             );
         }
-        let asked = self.vector(query)?;
+        let asked = match within {
+            None => self.vector(query)?,
+            Some(within) => match self.vector_within(query, within)? {
+                Some(asked) => asked,
+                None => return Ok(None),
+            },
+        };
         // ponytail: brute-force cosine over one person's active kept things
         // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
         // versions); an ANN index only if a scope ever holds far more.
@@ -356,7 +418,7 @@ impl Semantic for Local {
             .collect::<rusqlite::Result<_>>()?;
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         found.truncate(k);
-        Ok(found)
+        Ok(Some(found))
     }
 }
 

@@ -3675,6 +3675,9 @@ fn second_route_worker_environment(
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+        // And their own search fused, its meaning bounded (#9771).
+        crate::remember::HITS_MEANING_ENVIRONMENT,
+        crate::remember::HITS_MEANING_MS_ENVIRONMENT,
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
@@ -4324,6 +4327,8 @@ mod tests {
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+            crate::remember::HITS_MEANING_ENVIRONMENT,
+            crate::remember::HITS_MEANING_MS_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
@@ -5715,6 +5720,8 @@ mod tests {
                     "4096"
                 } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
                     "150"
+                } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
+                    "250"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
@@ -5880,6 +5887,7 @@ mod tests {
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
+                    || name == crate::remember::HITS_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
@@ -6159,6 +6167,8 @@ mod tests {
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",
                     "LAMP_MEMORY_HITS_JOURNAL=on",
+                    "LAMP_MEMORY_HITS_MEANING=on",
+                    "LAMP_MEMORY_HITS_MEANING_MS=250",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_HITS_WITHIN_MS=150",

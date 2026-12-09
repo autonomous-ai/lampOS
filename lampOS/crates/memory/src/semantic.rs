@@ -66,6 +66,19 @@ pub trait Semantic: Send {
         query: &str,
         k: usize,
     ) -> Result<Vec<(u64, f32)>>;
+    /// [`Self::find`], its question waited on at most `within` (a turn's
+    /// hits, `LAMP_MEMORY_HITS_MEANING`): none when it is not ready by
+    /// then. A backend that can't cut answers whole.
+    fn find_within(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        _within: std::time::Duration,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.find(db, person, query, k).map(Some)
+    }
 }
 
 /// The backend the environment asks for, or none while the switch is off.
@@ -151,6 +164,20 @@ impl Days {
         query: &str,
         limit: usize,
     ) -> Result<Vec<(u64, f32)>> {
+        Ok(self
+            .semantic_find_within(person, query, limit, None)?
+            .unwrap_or_default())
+    }
+
+    /// [`Self::semantic_find`]; with `within`, none when the backend's
+    /// question is not ready by then ([`Semantic::find_within`]).
+    pub fn semantic_find_within(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        within: Option<std::time::Duration>,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
         if !known(person) {
             return Err(Error::new(
                 "bad_person",
@@ -164,7 +191,13 @@ impl Days {
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
-        let found = backend.find(&self.db, person, query, limit)?;
+        let found = match within {
+            None => backend.find(&self.db, person, query, limit)?,
+            Some(within) => match backend.find_within(&self.db, person, query, limit, within)? {
+                Some(found) => found,
+                None => return Ok(None),
+            },
+        };
         let mut own = self.db.prepare(
             "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind='kept' AND active=1)",
         )?;
@@ -178,7 +211,7 @@ impl Days {
                 answer.push((id, score));
             }
         }
-        Ok(answer)
+        Ok(Some(answer))
     }
 
     /// Tells the backend the known people's kept things removed since the
@@ -1200,6 +1233,89 @@ mod tests {
             assert_eq!(found.len(), 50, "{fused}");
             assert_eq!(more, true, "{fused}");
         }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A turn's hits with `LAMP_MEMORY_HITS_MEANING` (`meaning_within_ms`)
+    /// for a store holding [`CRAB`] and "my car is blue", Olivia's own:
+    /// `extra` is added to the request.
+    fn hits(store: &mut Days, extra: &str) -> Vec<u64> {
+        let request = format!(
+            r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{A18} blue","limit":6,"fused":true,"meaning_within_ms":250{extra}}}"#
+        );
+        answered(store, &request).0
+    }
+
+    /// #9771's hits switch: a meaning made within the bound adds the line
+    /// that shares no word, beside the keyword hit; the conversation going
+    /// on (`not_ids`) is still never given.
+    #[test]
+    fn hits_meaning_in_time_adds_the_line_sharing_no_word() {
+        let (mut store, dir) = open("hits-meaning");
+        on(&mut store);
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let found = hits(&mut store, "");
+        assert!(found.contains(&crab) && found.contains(&car), "{found:?}");
+        let found = hits(&mut store, &format!(r#","stem":true,"not_ids":[{crab}]"#));
+        assert_eq!(found, [car]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    const SLOW_TEST: &str =
+        "semantic::tests::hits_meaning_past_its_bound_tells_the_keywords_and_says_so";
+
+    /// #9771's hits switch: a question's embedding past the bound is not
+    /// waited on; the keyword hit is answered within it and the cut is
+    /// journalled. The test runs itself again to read its own journal.
+    #[test]
+    fn hits_meaning_past_its_bound_tells_the_keywords_and_says_so() {
+        if std::env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", SLOW_TEST, "--nocapture", "--test-threads=1"])
+                .env("LAMP_TEST_HITS_MEANING_CHILD", "1")
+                .output()
+                .unwrap();
+            let (stdout, stderr) = (
+                String::from_utf8_lossy(&ran.stdout),
+                String::from_utf8_lossy(&ran.stderr),
+            );
+            assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
+            assert!(stdout.contains("1 passed"), "did not run\n{stdout}{stderr}");
+            assert!(
+                stderr.contains("lamp-memory: hits meaning cut at 250 ms, keywords told"),
+                "{stderr}"
+            );
+            return;
+        }
+        // The question's embedding sleeps past the bound; the kept lines'
+        // do not.
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let slow = move |text: &str| {
+            if text.contains("yesterday") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-slow");
+        store
+            .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
+            .unwrap();
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let started = std::time::Instant::now();
+        assert_eq!(hits(&mut store, ""), [car]);
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_millis(1000), "{took:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
