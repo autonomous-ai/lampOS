@@ -6166,6 +6166,7 @@ mod tests {
                     "LAMP_SAME_VOICE_CALLER_ONLY=on",
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
+                    "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
                     "LAMP_SECOND_CHAT_WARM=on",
