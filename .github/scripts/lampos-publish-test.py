@@ -69,6 +69,8 @@ class FakeCommands:
         # GitHub's 5xx, by call, how many times more (#4103). A read's comes
         # before it is answered; "create" and "upload" come after the change.
         self.server_errors = {}
+        # The connection cut off, by call, the same way (18797, 9 Dec).
+        self.transport_errors = {}
         self.deleted = []
         if sequence is not None:
             release = self.release(P.HEAD, "b" * 40)
@@ -113,6 +115,9 @@ class FakeCommands:
         if self.server_errors.get(kind, 0) > 0:
             self.server_errors[kind] -= 1
             raise P.ServerError("gh api failed (exit 1): HTTP 504: We couldn't respond to your request in time")
+        if self.transport_errors.get(kind, 0) > 0:
+            self.transport_errors[kind] -= 1
+            raise P.TransportError("gh api failed (exit 1): stream error: stream ID 3; CANCEL; received from peer")
 
     def run(self, words, output=None):
         # The publisher checks assets from several threads (#6556): one call at a time.
@@ -379,6 +384,34 @@ class CommandsTests(unittest.TestCase):
                     with self.assertRaises(P.Refused) as caught:
                         P.Commands({}).run(["gh", "api", "x"])
                     self.assertNotIsInstance(caught.exception, P.ServerError)
+
+    def test_a_cut_off_connection_is_a_transport_error_and_nothing_else_is(self):
+        for stderr in (
+            b"stream error: stream ID 3; CANCEL; received from peer",
+            b"Get \"https://api.github.com/x\": stream error: stream ID 1; INTERNAL_ERROR; received from peer",
+            b"stream error: stream ID 7; REFUSED_STREAM",
+            b"http2: server sent GOAWAY and closed the connection; LastStreamID=5, ErrCode=NO_ERROR",
+            b"Post \"https://uploads.github.com/x\": read tcp 10.1.0.4:40000->140.82.1.1:443: read: connection reset by peer",
+        ):
+            with self.subTest(stderr=stderr):
+                result = P.subprocess.CompletedProcess(["gh", "api"], 1, b"", stderr)
+                with mock.patch.object(P.subprocess, "run", return_value=result), mock.patch.object(P.sys, "stderr", io.StringIO()):
+                    with self.assertRaises(P.TransportError) as caught:
+                        P.Commands({}).run(["gh", "api", "x"])
+                    self.assertNotIsInstance(caught.exception, P.ServerError)
+        for stderr in (b"stream error: CANCEL", b"stream error: stream ID 3; PROTOCOL_ERROR", b"dial tcp: lookup api.github.com: no such host", b"HTTP 404: Not Found", b"connection reset"):
+            with self.subTest(stderr=stderr):
+                result = P.subprocess.CompletedProcess(["gh", "api"], 1, b"", stderr)
+                with mock.patch.object(P.subprocess, "run", return_value=result), mock.patch.object(P.sys, "stderr", io.StringIO()):
+                    with self.assertRaises(P.Refused) as caught:
+                        P.Commands({}).run(["gh", "api", "x"])
+                    self.assertNotIsInstance(caught.exception, (P.TransportError, P.ServerError))
+        # Only gh's answer is read this way, never another program's.
+        result = P.subprocess.CompletedProcess(["git"], 1, b"", b"stream error: stream ID 3; CANCEL; received from peer")
+        with mock.patch.object(P.subprocess, "run", return_value=result):
+            with self.assertRaises(P.Refused) as caught:
+                P.Commands({}).run(["git", "x"])
+            self.assertNotIsInstance(caught.exception, P.TransportError)
 
     def test_configured_secrets_and_split_private_key_are_redacted(self):
         environ = {"GH_TOKEN": "q7!", P.SECRET: "-----BEGIN PRIVATE KEY-----\nshort-pem-body\n-----END PRIVATE KEY-----", "SERVICE_PASSWORD": "password-demo", "OTHER_CREDENTIAL_VALUE": "credential-demo"}
@@ -822,6 +855,40 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(self.fake.server_errors[kind], 0)
                 self.assertFalse(result["resumed"])
                 self.assertEqual(self.fake.canonical(), self.fake.release_map["lampos-lamp-voice-10"]["assets"][P.ENVELOPE]["data"])
+
+    def test_a_cut_off_read_is_read_again_then_goes_on(self):
+        # 18797 (9 Dec): the connection ended while its assets were read back.
+        for kind in ("repository", "releases", "refs", "assets", "download"):
+            with self.subTest(kind=kind):
+                self.fake = FakeCommands()
+                self.fake.transport_errors[kind] = 1
+                result = self.publish()
+                self.assertEqual(self.pauses, [5])
+                self.assertEqual(self.fake.transport_errors[kind], 0)
+                self.assertFalse(result["resumed"])
+                self.assertEqual(result["published"], "lampos-lamp-voice-10")
+                self.assertEqual(self.fake.canonical(), self.fake.release_map["lampos-lamp-voice-10"]["assets"][P.ENVELOPE]["data"])
+
+    def test_a_read_cut_off_after_three_pauses_refuses(self):
+        self.fake.transport_errors["download"] = 99
+        self.refused_unchanged("stream error")
+        self.assertEqual(self.pauses, [5, 15, 30])
+        self.assertEqual(self.fake.head_mutations, [])
+
+    def test_a_cut_off_change_is_not_repeated_and_a_rerun_goes_on_from_it(self):
+        # GitHub may have made it: unlike a 5xx, the run neither repeats nor
+        # reads past it. The re-run checks the release made and finishes it.
+        self.fake.transport_errors["create"] = 1
+        self.refused_unchanged("stream error")
+        self.assertEqual(self.pauses, [])
+        self.assertEqual(self.fake.transport_errors["create"], 0)
+        self.assertEqual(sum(call[:3] == ["gh", "release", "create"] for call in self.fake.calls), 1)
+        self.assertIn("lampos-lamp-voice-10", self.fake.release_map)
+        self.env["GITHUB_RUN_ATTEMPT"] = "2"
+        result = self.publish()
+        self.assertTrue(result["resumed"])
+        self.assertEqual(sum(call[:3] == ["gh", "release", "create"] for call in self.fake.calls), 1)
+        self.assertEqual(self.fake.canonical(), self.fake.release_map["lampos-lamp-voice-10"]["assets"][P.ENVELOPE]["data"])
 
     def test_a_read_still_failing_after_three_pauses_refuses(self):
         self.fake.server_errors["releases"] = 99
