@@ -11536,7 +11536,23 @@ fn conversation_with_gate_inner(
                 near_call_turn = None;
             }
             match step {
-                AdmissionStep::None | AdmissionStep::TooLong => {}
+                AdmissionStep::None => {}
+                // One line held open past the detector's bound (#9998): cut
+                // as a capture gap cuts what is in hand, and what is still
+                // said of it is dropped until a pause; the next line after
+                // that pause is a new one.
+                AdmissionStep::TooLong => {
+                    eprintln!(
+                        "lamp-voice: a line was held open {} s, the detector's bound: it is cut as a gap cuts it, and listening goes on",
+                        crate::activity::MAX_UTTERANCE_BLOCKS / 100
+                    );
+                    record(
+                        trace,
+                        json!({"kind":"input_too_long","at_us":monotonic_us(),
+                        "blocks":crate::activity::MAX_UTTERANCE_BLOCKS}),
+                    )?;
+                    gap_cut_utterance = true;
+                }
                 AdmissionStep::Rejected(rejection) => record_input_rejection(trace, rejection)?,
                 AdmissionStep::Candidate(candidate) => {
                     // Control and PCM travel independently. Recheck the original

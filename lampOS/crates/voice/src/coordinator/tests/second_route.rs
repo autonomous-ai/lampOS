@@ -8708,4 +8708,11 @@ fn a_line_past_the_detectors_bound_is_cut_and_the_next_call_is_answered() {
         "the call after it is a line taken: {}",
         run.summary()
     );
+    assert!(
+        run.events("turn_finished")
+            .iter()
+            .any(|finished| finished["at_us"].as_u64().unwrap() > cut_at),
+        "and answered: {}",
+        run.summary()
+    );
 }
