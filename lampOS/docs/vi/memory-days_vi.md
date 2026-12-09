@@ -2334,12 +2334,16 @@ token, mật khẩu, mã PIN, mã (code), số thẻ, số tài khoản, từ t�
 lên, hay một dãy từ bốn chữ số, cách nhau bằng dấu cách, gạch ngang hoặc đọc
 thành chữ). Với
 `LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
-chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi hoặc từ cùng gốc với nó: tiền tố hay
-gốc bốn chữ cái chỉ tính khi từ ngắn hơn có từ bốn chữ cái trở lên và không phải
-từ nhỏ hay từ thông dụng ("garden" với "gardening"); từ ngắn hơn hay từ nhỏ chỉ
-tính khi thêm đuôi -s, -es, -ed, -ing hoặc -er ("get" với "getting"), không bao
-giờ chỉ là tiền tố ("the" không phải "theatre", "for" không phải "forest", "yes"
-không phải "yesterday"), nên không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi hoặc từ cùng gốc với nó (cả hai đọc như
+`remember::hit_words` đọc; một từ hỏi gập thành từ nhỏ hay từ thông dụng, như
+"likes" thành "like", bị bỏ): cùng một từ, hoặc với từ ngắn hơn có từ bốn chữ cái
+trở lên thì tiền tố hay gốc bốn chữ cái ("garden" với "gardening"); từ ba chữ cái
+chỉ tính với -s hay -ing, hoặc -ing hay -ed sau chữ cuối gấp đôi ("run" với
+"running"), không bao giờ -er hay chỉ là tiền tố ("kid" không phải "kidney"); từ
+nhỏ chỉ tính khi nó thuộc `remember::ROOT_VERBS` và từ hỏi là dạng -ing hay -ed
+của nó ("get" với "getting"), nên "the" không phải "theatre", "yes" không phải
+"yesterday", "let" không phải "letter", "off" không phải "offer". Không bao giờ
+chỉ vì những từ nhỏ. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
