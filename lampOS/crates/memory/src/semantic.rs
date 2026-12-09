@@ -1147,4 +1147,50 @@ mod tests {
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
+
+    /// #9771, RL: an embed that panics in a cut question's thread leaves
+    /// nothing stuck. The next bounded find embeds again, and the embedding
+    /// thread still makes a kept thing's vector (its backlog is not held by
+    /// a stuck `asking` or a poisoned model).
+    #[test]
+    fn a_panicking_cut_embed_leaves_nothing_stuck() {
+        use std::time::{Duration, Instant};
+        let breaks = |text: &str| {
+            if text.contains("breaks") {
+                panic!("the model breaks");
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-panic");
+        store
+            .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
+            .unwrap();
+        let broken = store.semantic_find_within(
+            &olivia(),
+            "this one breaks",
+            5,
+            Some(Duration::from_secs(5)),
+        );
+        assert!(broken.is_err(), "{broken:?}");
+        let kept = store
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            let found = store
+                .semantic_find_within(&olivia(), "my allergies", 5, Some(Duration::from_secs(5)))
+                .unwrap();
+            if found.is_some_and(|found| ids(found).contains(&kept)) {
+                break;
+            }
+            assert!(
+                Instant::now() < until,
+                "stuck after the panic: {} vectors",
+                vectors(&store)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
