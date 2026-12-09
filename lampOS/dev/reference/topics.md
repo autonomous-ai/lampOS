@@ -16,17 +16,19 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 
 **Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. An `event` topic keeps nothing: a listener gets what happens from then on. The bridge says it in each channel's `lamp_kind` (`unknown` for an undeclared topic). **Rate** is what the publisher promises (`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.
 
-**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape (in `lm ros2` a `std_msgs/String`; the joints and the camera are real `sensor_msgs`), not a ROS package.
+**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape (in `lm ros2` a `std_msgs/String`; the joints and the camera are real `sensor_msgs`), not a message package to install.
 
 **Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#topic-apps-deploy)).
 
+**Made by programs**, not by the lamp: `lm ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). They belong to that program and are not in this reference.
+
 ## Index
 
-- **[Body](#body)**: [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
+- **[Body](#body)**: [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
-- **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps)
+- **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/tasks`](#topic-skills-tasks), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`lamp/did`](#topic-lamp-did), [`lamp/health`](#topic-lamp-health), [`lamp/online`](#topic-lamp-online), [`lamp/pause`](#topic-lamp-pause), [`lamp/selftest`](#topic-lamp-selftest), [`lamp/shutdown_request`](#topic-lamp-shutdown_request), [`logs`](#topic-logs), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
@@ -42,6 +44,8 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`body/joint_states`](#topic-body-joint_states) | `lamp_msgs/JointState` | latest | at least every 100 ms | 13 a second | Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. |
 | [`body/limits`](#topic-body-limits) | `lamp_msgs/BodyLimits` | latest | at least every 10 s | 1 in 4 s | What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… |
 | [`body/stand_asked`](#topic-body-stand_asked) | `lamp_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. |
+| [`body/unplug_cancel`](#topic-body-unplug_cancel) | `lamp_body/UnplugCancel` | latest | once, when the person says never mind | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
+| [`body/unplug_request`](#topic-body-unplug_request) | `lamp_body/UnplugRequest` | latest | once, when the person says they are unplugging the lamp; kept until cancelled | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `lamp_body/UnplugState` | latest | — | none in 4 s | — |
 | [`character/energy`](#topic-character-energy) | `lamp_msgs/Energy` | latest | at least every 5 s | 2 in 4 s | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se`… |
 | [`expression/body`](#topic-expression-body) | `lamp_msgs/ExpressionBody` | latest | at least every 20 ms; each good for 200 ms | 50 a second | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
@@ -50,6 +54,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/rest_state`](#topic-expression-rest_state) | `lamp_msgs/ExpressionRestState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
 | [`expression/sleep_claim`](#topic-expression-sleep_claim) | `lamp_msgs/ExpressionSleepClaim` | latest | at least every 60 s; each good for 180 s | 1 in 4 s | lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one r… |
 | [`expression/state`](#topic-expression-state) | `lamp_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings |
+| [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`mood/nudge`](#topic-mood-nudge) | `lamp_msgs/MoodNudge` | event | as it happens | not seen on the lamp read | A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. |
 | [`mood/state`](#topic-mood-state) | `lamp_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`. |
 
@@ -259,6 +264,32 @@ Example values (made up from the type, not from a lamp):
   "share": 1
 }
 ```
+
+<a id="topic-body-unplug_cancel"></a>
+
+### `body/unplug_cancel`
+
+**Type** `lamp_body/UnplugCancel` · **Kind** latest · **Rate** once, when the person says never mind · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first "never mind" until the lamp restarts, and nothing holds it before.
+
+The person is not unplugging after all ("never mind"): `{request}` of the request to undo. The body takes it only from the unplug skill, for the request it holds.
+
+- **Published by:** the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)
+- **Listened to by:** the body; Expression; the unplug skill itself
+
+<a id="topic-body-unplug_request"></a>
+
+### `body/unplug_request`
+
+**Type** `lamp_body/UnplugRequest` · **Kind** latest · **Rate** once, when the person says they are unplugging the lamp; kept until cancelled · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first unplug run until the lamp restarts, and nothing holds it before.
+
+The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 letters, digits, `_` and `-`.
+
+- **Published by:** the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)
+- **Listened to by:** the body (it folds only on one whose source is `skills`, but reads one of any source at its start); Expression and the ring's writer; the unplug skill itself
 
 <a id="topic-body-unplug_state"></a>
 
@@ -555,6 +586,19 @@ Example values (made up from the type, not from a lamp):
   "asleep": true
 }
 ```
+
+<a id="topic-expression-unplug_state"></a>
+
+### `expression/unplug_state`
+
+**Type** `json` · **Kind** latest · **Rate** while the body holds a ready fold: each value lasts 500 ms · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
+
+Expression's receipt that it shows the asleep face for the body's fold: `{request, asleep: true}`.
+
+- **Published by:** Expression
+- **Listened to by:** the ring's unplug picture (`ring/unplug_state`) and the unplug skill
 
 <a id="topic-mood-nudge"></a>
 
@@ -3007,6 +3051,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 | [`light/state`](#topic-light-state) | `lamp_msgs/Light` | latest | at least every 1 s | 1.2 a second | The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`. |
 | [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
 | [`output/caps`](#topic-output-caps) | `lamp_msgs/OutputCaps` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Actions session, persisted revision and up to eight source-owned light/volume ceilings |
+| [`ring/unplug_state`](#topic-ring-unplug_state) | `json` | latest | while the ring shows it: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 
 <a id="topic-light-command"></a>
 
@@ -3313,6 +3358,19 @@ Example values (made up from the type, not from a lamp):
   ]
 }
 ```
+
+<a id="topic-ring-unplug_state"></a>
+
+### `ring/unplug_state`
+
+**Type** `json` · **Kind** latest · **Rate** while the ring shows it: each value lasts 500 ms · **Seen** not seen on the lamp read
+
+Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. That is a request, a cancel or a first declaration of the topic; do not publish on it from a program. On in the product, but a part makes this topic's folder only when it first publishes, so a lamp lists it from the first fold the body confirmed ready until the lamp restarts (a confirmed fold turns the product lamp off), and nothing holds it before.
+
+The ring's receipt that it drew the unplug picture, after its writer accepted the frame: `{request, asleep: true}`.
+
+- **Published by:** the voice's ring writer
+- **Listened to by:** the unplug skill
 
 ## Brain
 
@@ -5988,6 +6046,7 @@ A request for the final owner, never a microphone/camera permit or proof of appl
 | `factory_reset` | — |
 | `software_mute` | — |
 | `shutdown` | The primary button released after a hold in the shutdown window (`shutdown_hold`), only with `crate::SHUTDOWN_SWITCH` on: turn the lamp off. |
+| `open_setup` | The reset pinhole let go after a short press (`crate::setup_press`), only with `crate::SETUP_PRESS_SWITCH` on: open setup's hotspot so the Wi-Fi can be set again, nothing wiped. |
 
 <a id="type-touchsourcestate"></a>
 
