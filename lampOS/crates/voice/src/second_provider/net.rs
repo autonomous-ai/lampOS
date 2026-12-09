@@ -253,12 +253,54 @@ pub(crate) async fn post_reading_the_key(
     body: &serde_json::Value,
     key_400: bool,
 ) -> Result<reqwest::Response> {
+    post_chat(client, url, auth, body, key_400, false).await
+}
+
+/// `LAMP_SECOND_CHAT_GZIP=on` (#9658, off unless set): a chat request's JSON
+/// body goes gzip-compressed (`content-encoding: gzip`). A spoken turn's
+/// request is 23 to 35 KB, over the 10 segments (about 14.5 KB) a new or
+/// idle TCP connection may send before its first acknowledgement, so it
+/// waits a round trip more; compressed it fits the first flight. A service
+/// that refuses it (HTTP 400 or 415) is asked again plain at once, and every
+/// request after goes plain for the rest of the run.
+pub const CHAT_GZIP_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_GZIP";
+static GZIP_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether chat requests go compressed ([`CHAT_GZIP_ENVIRONMENT`]).
+pub(crate) fn chat_gzip_on() -> bool {
+    std::env::var(CHAT_GZIP_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// `body` gzip-compressed at the fastest level: the request's time is what
+/// is saved, not its bytes alone.
+pub(crate) fn gzipped(body: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder
+        .write_all(body)
+        .expect("writing to a Vec cannot fail");
+    encoder.finish().expect("finishing a Vec cannot fail")
+}
+
+async fn send_post(
+    client: &reqwest::Client,
+    url: &str,
+    auth: (&'static str, &str),
+    text: &str,
+    gzip: bool,
+) -> Result<reqwest::Response> {
     let request = client
         .post(url)
         .header(auth.0, auth.1)
-        .header("content-type", "application/json")
-        .body(body.to_string());
-    let response = tokio::time::timeout(CONNECT + STALL, request.send())
+        .header("content-type", "application/json");
+    let request = if gzip {
+        request
+            .header("content-encoding", "gzip")
+            .body(gzipped(text.as_bytes()))
+    } else {
+        request.body(text.to_owned())
+    };
+    tokio::time::timeout(CONNECT + STALL, request.send())
         .await
         .map_err(|_| Error::Timeout("request"))?
         .map_err(|error| {
@@ -267,7 +309,30 @@ pub(crate) async fn post_reading_the_key(
             } else {
                 Error::Transport("request")
             }
-        })?;
+        })
+}
+
+/// [`post_reading_the_key`], with the body gzip-compressed when `gzip` and
+/// no service has refused a compressed one in this run.
+pub(crate) async fn post_chat(
+    client: &reqwest::Client,
+    url: &str,
+    auth: (&'static str, &str),
+    body: &serde_json::Value,
+    key_400: bool,
+    gzip: bool,
+) -> Result<reqwest::Response> {
+    let text = body.to_string();
+    let gzip = gzip && !GZIP_REFUSED.load(std::sync::atomic::Ordering::Relaxed);
+    let mut response = send_post(client, url, auth, &text, gzip).await?;
+    if gzip && matches!(response.status().as_u16(), 400 | 415) {
+        GZIP_REFUSED.store(true, std::sync::atomic::Ordering::Relaxed);
+        eprintln!(
+            "lamp-voice second: the chat service refused a compressed request (HTTP {}), so it and every one after go plain ({CHAT_GZIP_ENVIRONMENT})",
+            response.status().as_u16()
+        );
+        response = send_post(client, url, auth, &text, false).await?;
+    }
     // The share of the lamp's day used, on every answer, with
     // `LAMP_VOICE_DAY_SHED` (#7664): absent on a 2xx answer, not limited.
     crate::day_shed::heard(
