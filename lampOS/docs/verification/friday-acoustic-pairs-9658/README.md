@@ -59,7 +59,7 @@ The synthetic check exercises all 74 slots and both accepted manifest path forms
 
 ### Rebuild the offline analysis archive
 
-The host analysis archive is 204,800 bytes, SHA-256 `4ef72bd1acd870cf34e676b4c9d004404802962d9c90abf0bf102f0167926e69`. The builder copies exact Git blobs for the paired scorer, room exporter, timeline joiner, four-clock reader and reference-bank check. It includes the source commit for each file and a checksum inventory. Use a fresh output path.
+The current host archive has 358,400 bytes, SHA-256 `f45d792258f208e42a3ca439cf8a946723e8b3128ff6d353c7d0a2e7e6fcd527`. It contains the paired acoustic scorer, whole-answer grader, room exporter, timeline joiner, four-clock reader, reference-bank verifier, and Friday event estimator including the optional reserve. The event estimator and acoustic grader each import their own reviewed native reader. The output records every source commit and file digest. Build it from a checkout with the source objects named in `build_analysis_bundle.py` and use a fresh output path.
 
 ```sh
 python3.12 -I build_analysis_bundle.py friday-analysis.tar
@@ -67,7 +67,7 @@ tar -xf friday-analysis.tar
 (cd analysis && shasum -a 256 -c SHA256SUMS)
 ```
 
-Two builds produced identical bytes. A clean extraction reproduced the paired five-question synthetic recordings through the offline word decoder, room exporter, whole-answer check and block comparison. All five acoustic pairs and all three corroborated-content pairs recovered the planted 200 ms at p50 and p90. The complete comparison matched the earlier bound result. The extracted Node tests (9), clock tests (5), whole-answer tests (3) and reference-bank tests (3) passed. The holder’s local decoder environment and model are external inputs. Friday’s operational kit also needs the promoted executable, verified settings, recording and playback controls, and its fresh kit read.
+The initial acoustic-only archive reproduced the paired five-question synthetic recordings through the offline word decoder, room exporter, whole-answer check and block comparison. All five acoustic pairs and all three corroborated-content pairs recovered the planted 200 ms at p50 and p90. The complete comparison matched the earlier bound result. The extracted Node tests (9), clock tests (5), whole-answer tests (3) and reference-bank tests (3) passed. The holder’s local decoder environment and model are external inputs. Friday’s operational kit also needs the promoted executable, verified settings, recording and playback controls, and its fresh kit read.
 
 ### Observe each arm’s running settings
 
@@ -83,6 +83,10 @@ The offline comparison accepts either arm order. It checks the executable, other
 
 Trên lamp-dbda, người giữ đèn có thể dùng `observe` để ghi lại cấu hình của tiến trình giọng nói trước và sau mỗi lượt thử. Lệnh chỉ đọc, rồi in mã cấu hình và mã băm. Dùng `compare` ngoại tuyến để kiểm tra hai lượt chạy cùng bản chương trình và cùng các thiết lập còn lại. Đối chiếu khoảng thời gian in ra với bản ghi thực tế.
 
-### Offline archive after the native grading repair
+### Friday event and acoustic reports
 
-The rebuilt acoustic-analysis archive is 235,520 bytes, SHA-256 `8710f65e11354c19f6fbd65962e6856f58c895752cdf1f5020a95caed2951197`. The grader now verifies native identities and refuses nonfinite JSON in any extension field. The two arm-observation scripts are included. The source pins are recorded in the archive. Two builds matched byte-for-byte. After extraction, every manifest digest matched and all 26 checks passed across the Node comparison suites (9), stage-clock reader (5), bank verifier (3), native answer grader (4) and running-arm settings verifier (5). The Friday event-timing adapter is distributed separately. [Grading repair](https://github.com/autonomous-ai/lampOS/commit/84604f64213af47cbfc469c2294cc11f6affe7c5) · [Event timing and booked hours](https://github.com/autonomous-ai/lampOS/blob/64ff35760/lampOS/docs/verification/friday-acoustic-pairs-9658/event-playout.md#friday-block-report)
+Two builds of the combined archive matched byte-for-byte. The extracted files passed the checksum inventory and 45 checks. The event and reserve suite covered 19 cases, the two acoustic pairing suites 9, the four-clock reader 5, the bank verifier 3, the native answer grader 4 and the arm observer 5.
+
+Use `analysis/pairs/make-block-receipt.py` with the holder's observed arm and room export for each recording. After the original 74 slots, run `analysis/event/friday_reserve.py` with eight `--block KIT RECEIPT` arguments in booked order. Its count determines whether the conditional reserve is eligible. If it runs, generate its order with `--print-reserve-order`, make its receipt as block 5/on, and use `--reserve KIT RECEIPT` alongside the original eight. The report retains the original arms, reserve-only row and combined candidate row. The room report and complete-answer labels provide independent acoustic and quality evidence. [Player and event commands](https://github.com/autonomous-ai/lampOS/blob/d7f4ec2b45ed719c96046f69ca2807257c63ee00/lampOS/docs/verification/friday-acoustic-pairs-9658/event-playout.md#friday-reserve)
+
+Gói phân tích chạy trên máy của người giữ đèn. Sau 74 lượt đầu, dùng tám cặp đường dẫn `--block KIT RECEIPT` theo đúng thứ tự để đếm số câu đủ điều kiện của nhánh thử nghiệm. Chỉ khi số đó dưới 30 mới dùng phần dự phòng. Báo cáo giữ riêng kết quả của hai nhánh ban đầu, phần dự phòng và tổng của nhánh thử nghiệm. Dùng bản ghi trong phòng để kiểm tra âm thanh thực tế.

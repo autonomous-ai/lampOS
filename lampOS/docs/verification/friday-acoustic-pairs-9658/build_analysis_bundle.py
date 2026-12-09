@@ -58,6 +58,18 @@ INPUTS = (
         "pairs",
         ("whole_answer.py", "test_whole_answer.py", "arm_settings.py", "test_arm_settings.py"),
     ),
+    (
+        "d7f4ec2b45ed719c96046f69ca2807257c63ee00",
+        f"{DOCS}/friday-acoustic-pairs-9658",
+        "event",
+        (
+            "event-playout.md", "friday-order.json", "friday-reserve-proposal.json",
+            "c-last-word-ms-400.tsv", "question-plays.tsv", "whole_answer.py",
+            "event_playout.py", "event_questions.py", "friday_event_times.py",
+            "friday_reserve.py", "test_event_playout.py", "test_event_questions.py",
+            "test_friday_event_times.py", "test_friday_reserve.py",
+        ),
+    ),
 )
 
 
