@@ -5621,6 +5621,9 @@ struct Turn {
     memory_scope: Option<crate::memory_scope::RequestScope>,
     /// `LAMP_NAME_WORDS`: the rule, told when this turn is over.
     name_rule: Option<Arc<name_ruler::Ruler>>,
+    /// `LAMP_GOING_ON_MAY_DECLINE`: a spoken turn's shared state, to settle
+    /// a verdict still waiting when the turn is dropped.
+    verdict: Option<Arc<Shared>>,
 }
 
 /// Whether a request was judged in a busy room (`worker::Heeding`).
@@ -5894,6 +5897,16 @@ impl Drop for Turn {
         // (Reviewer-three's P2 on #9732).
         if let Some(rule) = &self.name_rule {
             rule.retire(self.request);
+        }
+        // `LAMP_GOING_ON_MAY_DECLINE`: a turn dropped (retired, stopped,
+        // replaced by a new start, or failed) while its verdict still waits
+        // is told `Answered`, its one verdict, as without the switch, and
+        // its tracking is cleared (the Team Lead's ruling on #9922: the
+        // switch changes declines only; Reviewer 3's HOLD c7535571526).
+        // Every path that ends a turn drops it, so it is settled once here.
+        if let Some(shared) = self.verdict.take() {
+            told_answered_later(&shared, self.request);
+            answered_after_waiting(&shared, self.request);
         }
     }
 }
@@ -9714,6 +9727,7 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
+                    verdict: Some(self.shared.clone()),
                 });
             }
             ProviderInput::Audio {
@@ -10171,6 +10185,7 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
+                    verdict: None,
                 });
             }
             ProviderInput::Reminder {
@@ -10248,6 +10263,7 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
+                    verdict: None,
                 });
             }
         }
@@ -10342,14 +10358,8 @@ impl Engine {
             .is_some_and(|turn| turn.request <= self.retired_through)
             && !self.keep_a_coming_name()
         {
-            // `LAMP_GOING_ON_MAY_DECLINE`: a turn dropped before its words
-            // were said, its verdict still waiting, is told `Answered`, its
-            // one verdict, as a cut line is without the switch (the Team
-            // Lead's ruling on #9922: the switch changes declines only).
-            if let Some(request) = self.turn.as_ref().map(|turn| turn.request) {
-                told_answered_later(&self.shared, request);
-                answered_after_waiting(&self.shared, request);
-            }
+            // `LAMP_GOING_ON_MAY_DECLINE`: a verdict still waiting is
+            // settled as the turn is dropped (`impl Drop for Turn`).
             self.turn = None;
         }
         let retired = self.retired_through;
