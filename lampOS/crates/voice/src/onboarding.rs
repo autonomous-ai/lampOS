@@ -4674,7 +4674,7 @@ impl Onboarding {
             self.pet_response_until_us = None;
         }
         // The walk led from the app: only the step it let run, then a wait.
-        let step = match self.app_gate(now_us) {
+        let step = match self.app_gate(now_us, can_speak) {
             AppGate::Hold => return None,
             AppGate::Step(step) => Some(step),
             AppGate::Lamp => self.next_step(),
@@ -5913,6 +5913,7 @@ impl Onboarding {
             app.app = true;
             app.lamp = false;
             app.waiting_since_us = Some(now_us);
+            app.waiting_from_us = Some(now_us);
         };
         match command {
             app_leads::Command::Lead { walk_id } => {
@@ -5947,6 +5948,7 @@ impl Onboarding {
                 }
                 self.app.permitted = Some(step);
                 self.app.waiting_since_us = None;
+                self.app.waiting_from_us = None;
             }
             app_leads::Command::Finish => {
                 let left: Vec<Step> = self
@@ -6007,9 +6009,13 @@ impl Onboarding {
     /// the lamp's own choice ([`AppGate::Lamp`]) with the switch off or the
     /// lamp leading; while the app leads, the step running or the one its
     /// `go` let run, else nothing until it says ([`AppGate::Hold`]), at most
-    /// [`app_leads::WAIT_US`]. A walk not yet begun waits as long for the
-    /// app's `start`.
-    fn app_gate(&mut self, now_us: u64) -> AppGate {
+    /// [`app_leads::WAIT_US`] of quiet: counted only while the lamp says
+    /// nothing (`quiet`, the coordinator's own "the lamp may speak now"), so
+    /// from the end of the step's last line, or from `start`'s answer
+    /// (Mobile's review on #9839: the face photos' results screen took 8 s
+    /// of the 30), and never past [`app_leads::MOST_WAIT_US`] in all. A walk
+    /// not yet begun waits [`app_leads::WAIT_US`] for the app's `start`.
+    fn app_gate(&mut self, now_us: u64, quiet: bool) -> AppGate {
         if !self.app.on || self.walk_v2 {
             return AppGate::Lamp;
         }
@@ -6038,9 +6044,18 @@ impl Onboarding {
             }
             self.app.permitted = None;
             self.app.waiting_since_us = Some(now_us);
+            self.app.waiting_from_us = Some(now_us);
+        }
+        // The lamp still speaking (the step's last line, an answer): the
+        // wait counts from its end.
+        if !quiet {
+            self.app.waiting_since_us = Some(now_us);
         }
         let since = *self.app.waiting_since_us.get_or_insert(now_us);
-        if now_us.saturating_sub(since) < app_leads::WAIT_US {
+        let from = *self.app.waiting_from_us.get_or_insert(now_us);
+        if now_us.saturating_sub(since) < app_leads::WAIT_US
+            && now_us.saturating_sub(from) < app_leads::MOST_WAIT_US
+        {
             return AppGate::Hold;
         }
         // The app went quiet: the lamp goes on by itself.
@@ -6048,6 +6063,7 @@ impl Onboarding {
         self.app.app = false;
         self.app.lamp = true;
         self.app.waiting_since_us = None;
+        self.app.waiting_from_us = None;
         if self.walk_over() {
             self.app_closing();
         }
@@ -17270,6 +17286,70 @@ mod tests {
         room.walk.app_command(Command::Finish, room.at);
         assert_eq!(room.wait(4 * S, Some(SIDE)).len(), 1, "the closing");
         assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// Ticks for `for_us` with the lamp able to speak or not (`quiet`):
+    /// the notes handed out.
+    fn ticks(room: &mut Room, for_us: u64, quiet: bool) -> Vec<String> {
+        let mut notes = Vec::new();
+        let until = room.at + for_us;
+        while room.at < until {
+            room.walk.drain_storage_for_test(room.at);
+            if let Some(note) = room.walk.tick(
+                room.at,
+                if quiet { room.at - room.said } else { 0 },
+                quiet,
+                false,
+                Some(SIDE),
+                room.still,
+            ) {
+                notes.push(note);
+                room.said = room.at;
+            }
+            room.at += S / 4;
+        }
+        notes
+    }
+
+    /// Mobile's review on #9839: the wait for the app's next `go` counts
+    /// from the end of the lamp's last line, not from the step's end (the
+    /// face photos' results screen took 8 s of the 30), and never past 90 s
+    /// in all. A redo asked by voice meanwhile is the app's: the lamp's own
+    /// lead goes on to the next step, never redoes.
+    #[test]
+    fn the_wait_for_the_apps_go_counts_from_the_lamps_last_line() {
+        use app_leads::Command;
+        let mut room = Room::new("app-quiet");
+        room.walk.app.on = true;
+        room.walk.app_command(Command::Lead { walk_id: 3 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        post(&room.walk.file, &json!({"redo": true})).unwrap();
+        report(&room.walk, "where_you_sit", "skipped");
+        // The lamp still speaking for 40 s: no fallback meanwhile.
+        let notes = ticks(&mut room, 40 * S, false);
+        assert!(!notes.iter().any(|note| note == WHO_NOTE), "{notes:?}");
+        assert_eq!(controlled_by(&room), "app");
+        // Then 29 s of quiet: still the app's; at 30 s, the lamp's.
+        assert_eq!(ticks(&mut room, 29 * S, true), NONE);
+        assert_eq!(controlled_by(&room), "app");
+        let notes = ticks(&mut room, 3 * S, true);
+        assert_eq!(notes, [WHO_NOTE], "the next step, not the redo asked");
+        assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Skipped));
+        assert_eq!(controlled_by(&room), "lamp");
+        // A lamp that never goes quiet still goes on after 90 s in all.
+        let mut loud = Room::new("app-loud");
+        loud.walk.app.on = true;
+        loud.walk.app_command(Command::Lead { walk_id: 4 }, loud.at);
+        assert_eq!(ticks(&mut loud, 85 * S, false), NONE);
+        assert_eq!(controlled_by(&loud), "app");
+        ticks(&mut loud, 10 * S, false);
+        assert_eq!(controlled_by(&loud), "lamp");
     }
 
     /// The app's start that never comes: after 30 s the lamp leads the walk

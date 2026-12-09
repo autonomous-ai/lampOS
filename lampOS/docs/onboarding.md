@@ -1281,7 +1281,10 @@ runs the step it is told (`onboarding::app_leads`, [cloud.md](cloud.md)):
   app leads with each turn (`ProviderInput::WalkUnderWay`'s `app_leads`).
 - Never stranded: the app's `start` is waited for 30 s once the walk could
   begin (`app_leads::WAIT_US`), and, while the app leads, its next `go`
-  30 s after a step's end; then the lamp leads itself as before. A later
+  for 30 s of quiet, counted only while the lamp may speak (the
+  coordinator's `can_speak`), so from the end of the step's last line,
+  never past 90 s in all (`app_leads::MOST_WAIT_US`); then the lamp leads
+  itself as before, to the next step, never a redo asked by voice. A later
   ask from the app takes the lead back from the next step.
 - The heartbeat's `app_walk` (`lamp_msgs::AppWalk`): `{order,
   controlled_by: "app"|"lamp", running?, asked?: {redo, at}}`.

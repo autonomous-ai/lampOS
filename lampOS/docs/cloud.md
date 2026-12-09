@@ -3243,9 +3243,12 @@ and the voice answers from the walk's own state.
   or `go`).
 - **Never stranded.** The app leads only while it is there: a walk not yet
   begun waits 30 s (`app_leads::WAIT_US`) for `start`, then the lamp leads
-  itself; while the app leads, no `go` within 30 s of a step's end (or of
-  `start`) and the lamp goes on by itself (`controlled_by` `lamp`), its
-  closing too once every step ended. A later `start` or `go` takes the lead
+  itself; while the app leads, no `go` within 30 s of quiet after the
+  lamp's last line of the step (or after `start`'s answer), at most 90 s
+  in all (`app_leads::MOST_WAIT_US`), and the lamp goes on by itself to the
+  next step (`controlled_by` `lamp`), its closing too once every step
+  ended. An `onboarding.asked` left unanswered is never done by the lamp:
+  its own lead goes on to the next step. A later `start` or `go` takes the lead
   back from the next step's start; the step running goes on.
 
 A full walk led from the app:

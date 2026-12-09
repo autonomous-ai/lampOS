@@ -14,8 +14,10 @@
 //!
 //! Never stranded: the app leads only while it is there. A walk not yet
 //! begun waits [`WAIT_US`] for the app's `start`, then the lamp leads
-//! itself as before; while the app leads, no `go` within [`WAIT_US`] of a
-//! step's end (or of the app's `start`) and the lamp goes on by itself. A
+//! itself as before; while the app leads, no `go` within [`WAIT_US`] of
+//! quiet after a step's last line (or the app's `start`), at most
+//! [`MOST_WAIT_US`] in all, and the lamp goes on by itself to the next
+//! step, never a redo the person asked by voice (`asked`, the app's). A
 //! later `start` or `go` takes the lead back from the next step's start.
 use super::Step;
 use serde_json::{Value, json};
@@ -33,8 +35,12 @@ pub fn on() -> bool {
 
 /// How long the lamp waits for the app before it leads itself: for the
 /// app's `start` once the walk could begin, and for the next `go` once a
-/// step ended (or the app's `start` came).
+/// step ended (or the app's `start` came), counted from the end of the
+/// lamp's last line (Mobile's review on #9839).
 pub const WAIT_US: u64 = 30_000_000;
+/// The longest wait for the next `go` in all, the lamp's lines included:
+/// a lamp that never goes quiet still never strands the person.
+pub const MOST_WAIT_US: u64 = 90_000_000;
 
 /// What the app asked, for the runner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,8 +186,11 @@ pub struct Lead {
     pub lamp: bool,
     /// The step the app's last `go` runs, until it ends.
     pub permitted: Option<Step>,
-    /// Since when the lamp waits for the app, by the voice's clock.
+    /// Since when the lamp waits for the app in quiet, by the voice's
+    /// clock: set again while the lamp speaks.
     pub waiting_since_us: Option<u64>,
+    /// Since when the lamp waits for the app at all ([`MOST_WAIT_US`]).
+    pub waiting_from_us: Option<u64>,
     /// A redo asked by voice while the app leads: what, and when (Unix ms).
     pub asked: Option<(String, u64)>,
     /// A whole redo the app asked for is under way: not turned into an ask.
