@@ -31,7 +31,8 @@ class Cases(unittest.TestCase):
                 after = {"off": 1_200_000, "end": 1_000_000, "pause": 900_000}[c["arm"]]
                 self.segment(c["attempt"], after)
                 rows.append(dict(c, played=True, reason=None, play_start_ns=WALL * 1_000_000,
-                                 play_end_ns=WALL * 1_000_000 + 4_000_000_000))
+                                 play_end_ns=WALL * 1_000_000 + 4_000_000_000,
+                                 endpoint_quiet_ms={"off": [400], "end": [400, 1200], "pause": [2000]}[c["arm"]]))
             else:
                 rows.append(dict(c, played=False, reason="not_reached"))
         (self.run_dir / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -55,6 +56,8 @@ class Cases(unittest.TestCase):
         self.assertEqual(r["paired_saving"]["end_minus_pause"]["p50_ms"], 100)
         self.assertEqual(r["arms"]["end"]["scheduled"], 61)
         self.assertFalse(r["arms"]["end"]["at_least_30"])
+        self.assertEqual({a: r["arms"][a]["endpoint_tiers_timed"] for a in fc.ARMS},
+                         {"off": {"complete": 1}, "end": {"uncertain": 1}, "pause": {"held": 1}})
 
     def test_missing_segment_and_changed_ledger_are_reported_or_refused(self):
         os.unlink(self.run_dir / "segments" / f"{self.mine[1]['attempt']:03d}")

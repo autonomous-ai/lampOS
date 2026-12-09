@@ -35,9 +35,11 @@ def main(state, command, stdin):
         print("present" if dropin.exists() else "absent")
     elif m := re.fullmatch(r"umask 077; mktemp -d (/var/lib/9658-friday\.)XXXXXX", command):
         print(m.group(1) + "abc123")
-    elif m := re.fullmatch(r"cd (\S+) && cat > arm_settings.py && sha256sum arm_settings.py", command):
-        (state / "arm_settings.py").write_bytes(stdin)
-        print(hashlib.sha256(stdin).hexdigest(), "arm_settings.py")
+    elif m := re.fullmatch(r"cd (\S+) && cat > (arm_settings|endpoint_tiers)\.py && sha256sum \2\.py", command):
+        (state / f"{m.group(2)}.py").write_bytes(stdin)
+        print(hashlib.sha256(stdin).hexdigest(), f"{m.group(2)}.py")
+    elif re.fullmatch(r"cd (\S+) && python3 -I endpoint_tiers.py [a-f0-9]{32}", command):
+        print(json.dumps({"quiet_ms": [400]}))
     elif command.startswith(f"mkdir -p {os.path.dirname(DROPIN)} && cat > {DROPIN} && "):
         dropin.write_bytes(stdin)
         if fault == "restart_fails" and s["restarts"] >= 3:

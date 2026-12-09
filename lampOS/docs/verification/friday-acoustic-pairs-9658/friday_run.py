@@ -96,12 +96,13 @@ class Lamp:
         if not re.fullmatch(re.escape(STAGE) + "[A-Za-z0-9]{6}", stage):
             raise Stop("unexpected staging path")
         self.stage = stage
-        source = (BASE / "arm_settings.py").read_bytes()
-        echoed = self.run(
-            f"cd {stage} && cat > arm_settings.py && sha256sum arm_settings.py", data=source
-        ).split()[0]
-        if echoed != sha256(source):
-            raise Stop("the staged settings reader differs")
+        for name in ("arm_settings.py", "endpoint_tiers.py"):
+            source = (BASE / name).read_bytes()
+            echoed = self.run(
+                f"cd {stage} && cat > {name} && sha256sum {name}", data=source
+            ).split()[0]
+            if echoed != sha256(source):
+                raise Stop(f"the staged {name} differs")
 
     def set_arm(self, arm, ready_within):
         text = dropin(arm, self.near)
@@ -136,6 +137,16 @@ class Lamp:
             raise Stop("the journal counts could not be read")
         keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped")
         return dict(zip(keys, map(int, out)))
+
+    def endpoint_waits(self, invocation, timeout=10):
+        """This case's end-of-turn quiet waits, from its own session records."""
+        out = json.loads(self.run(
+            f"cd {self.stage} && python3 -I endpoint_tiers.py {invocation}", timeout=timeout
+        ))
+        waits = out["quiet_ms"]
+        if not all(type(w) is int and w >= 0 for w in waits):
+            raise Stop("the endpoint waits could not be read")
+        return waits
 
     def observe(self):
         return json.loads(self.run(f"cd {self.stage} && python3 -I arm_settings.py observe"))
@@ -265,6 +276,10 @@ def run(args):
                 routes = lamp.route_counts(restarted_s, timeout=10)
             except (Stop, subprocess.SubprocessError):
                 routes = None  # a missing count never stops the measurement
+            try:
+                endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"])
+            except (Stop, subprocess.SubprocessError, ValueError, KeyError):
+                endpoint_quiet_ms = None
 
             files = {}
             for name, receipt in (("before", before), ("after", after)):
@@ -283,6 +298,7 @@ def run(args):
                     settings_sha256=files,
                     recorder_stopped=stopped,
                     routes=routes,
+                    endpoint_quiet_ms=endpoint_quiet_ms,
                 )
             )
             played.append((case["arm"], before, after))

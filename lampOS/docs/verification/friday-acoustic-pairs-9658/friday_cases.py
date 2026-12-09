@@ -43,8 +43,17 @@ def reference_tables(base):
     return eligible, last
 
 
+def tier(waits):
+    """A case's end-of-turn hold, by its longest quiet wait."""
+    if not waits:
+        return None
+    longest = max(waits)
+    return "complete" if longest <= 600 else "uncertain" if longest <= 1500 else "held"
+
+
 def case_row(case, ledger, segment, eligible, last):
-    row = dict(attempt=case["attempt"], arm=case["arm"], phase=case["phase"], clip=case["clip"])
+    row = dict(attempt=case["attempt"], arm=case["arm"], phase=case["phase"], clip=case["clip"],
+               endpoint_tier=tier((ledger or {}).get("endpoint_quiet_ms")))
     if not ledger or not ledger.get("played"):
         return dict(row, basis=(ledger or {}).get("reason") or "not_played")
     clock = segment / "lamp_minus_mac_ns"
@@ -104,6 +113,9 @@ def report(run, base):
             reasons=dict(Counter(r.get("basis") for r in mine if r.get("eligible"))),
             last_voiced_to_answer_start=stats(values),
             at_least_30=len(values) >= 30,
+            endpoint_tiers_timed=dict(Counter(
+                r["endpoint_tier"] for r in timed if r["arm"] == arm and r["endpoint_tier"]
+            )),
         )
     by_clip = defaultdict(dict)
     for r in timed:
