@@ -19,9 +19,11 @@ python3 -I make_long_line.py
 The script makes exactly these three `say` calls, then converts each to 16 kHz mono with `afconvert -f WAVE -d LEI16@16000 -c 1`. It mixes them with offsets of 0, 0.4 and 0.8 s at half gain, and keeps the first 130 s:
 
 ```sh
-say -v Samantha -r 190 -o Samantha.aiff "$(python3 -c 'import make_long_line as m; print((m.TEXT*40)[0:])')"
-say -v Daniel   -r 190 -o Daniel.aiff   "$(python3 -c 'import make_long_line as m; print((m.TEXT*40)[37:])')"
-say -v Karen    -r 190 -o Karen.aiff    "$(python3 -c 'import make_long_line as m; print((m.TEXT*40)[74:])')"
+T='the river runs past the old mill and the farmers bring their grain to the market every morning while the children walk along the bank counting boats and the baker opens his shop and the bells ring '
+P="$(python3 -c "import sys; print((sys.argv[1]*40))" "$T")"
+say -v Samantha -r 190 -o Samantha.aiff "${P:0}"
+say -v Daniel   -r 190 -o Daniel.aiff   "${P:37}"
+say -v Karen    -r 190 -o Karen.aiff    "${P:74}"
 ```
 
 `make_long_line.py` is the reference: it prints `longest_quiet_ms` and the WAV's SHA-256, and exits 1 if the longest quiet run is over 100 ms. The builder Mac's render gave `longest_quiet_ms 20`, SHA-256 `88abaff41cbe48cb3e274c1fc133425c0a3747c13a8a142b21b1e8cb4577f764`. Another macOS's `say` may give another hash; the quiet check is the acceptance test.
