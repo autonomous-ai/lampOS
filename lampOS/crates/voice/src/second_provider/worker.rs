@@ -6260,7 +6260,7 @@ pub fn serve(
                 .as_deref(),
         ) {
             use crate::second_provider::name_rule::{
-                BARS_ENVIRONMENT, Bars, ENVIRONMENT, MORE_ENVIRONMENT, More,
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, LATE_ENVIRONMENT, MORE_ENVIRONMENT, More,
             };
             let given = std::env::var(BARS_ENVIRONMENT).ok();
             let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
@@ -6276,6 +6276,10 @@ pub fn serve(
                 .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars, more))
             {
                 Some(Ok(rule)) => {
+                    let late = crate::second_provider::name_rule::on(
+                        std::env::var(LATE_ENVIRONMENT).ok().as_deref(),
+                    );
+                    rule.ruling_late(late);
                     let rule = Arc::new(rule);
                     if let Ok(mut heeding) = heeding.lock() {
                         heeding.ruling_by_name_words(Arc::clone(&rule));
@@ -6298,6 +6302,11 @@ pub fn serve(
                             } else {
                                 ""
                             }
+                        );
+                    }
+                    if late {
+                        eprintln!(
+                            "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled too, as a line of its own begun there: its own window's score and its own segment's second read, never the line's own words; a call there opens the line, and each is said as path=late. No word is kept ({LATE_ENVIRONMENT})"
                         );
                     }
                     if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
