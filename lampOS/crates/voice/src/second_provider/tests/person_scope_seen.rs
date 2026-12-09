@@ -23,7 +23,50 @@ fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
     ));
     std::fs::write(&path, "A").unwrap();
     std::fs::write(known_face_of(&path), "f1\n").unwrap();
+    written_now(&known_face_of(&path));
     path
+}
+
+/// Stamps `path` with this moment by the precise wall clock, the one the
+/// eyes' first frame is timed by: `known_with_boot` pairs a known file with
+/// the newest boot whose first frame came before the file's stamp. The stamp
+/// a write leaves comes from the kernel's coarse clock, which can lag the
+/// precise one by a tick or more on a busy runner, so a file written 5 ms
+/// after the first frame could read as older than it, pair with no boot,
+/// and leave every line the room's (#9674: ARM64 run 48230924391, 9 Dec,
+/// `a_new_face_in_the_users_seat_past_the_follow_gap_is_the_rooms`, its
+/// first line `None`, "the known face in 0" of 19 looks).
+fn written_now(path: &std::path::Path) {
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now()))
+        .unwrap();
+}
+
+/// What [`written_now`] mends, shown without a slow runner: the face file
+/// stamped a second back, as a lagging clock stamps it, is older than the
+/// boot's first frame and pairs with no boot; stamped now, it pairs.
+#[test]
+fn a_known_file_stamped_before_the_first_frame_pairs_once_stamped_now() {
+    let eyes = SpeakingFaces::default();
+    let path = known_file("stamped-now", &eyes);
+    let face = known_face_of(&path);
+    let pair = Some(("A".to_owned(), format!("{BOOT}/f1")));
+    assert_eq!(eyes.known_with_boot(&path), pair, "as written");
+    std::fs::File::options()
+        .write(true)
+        .open(&face)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now() - Duration::from_secs(1)))
+        .unwrap();
+    assert_eq!(
+        eyes.known_with_boot(&path),
+        None,
+        "stamped before the first frame"
+    );
+    written_now(&face);
+    assert_eq!(eyes.known_with_boot(&path), pair, "stamped now");
+    clean(&path);
 }
 
 /// How long a one-face forget's listing waits, and the marks it leaves
