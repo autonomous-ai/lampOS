@@ -4884,6 +4884,8 @@ fn observe_provider_output(
         // look is taken by the loop too (#941).
         ProviderOutput::Unclear { .. }
         | ProviderOutput::LookAsked { .. }
+        | ProviderOutput::LookCarried { .. }
+        | ProviderOutput::LookPutBack { .. }
         | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::ServiceCalled { .. }
@@ -5212,6 +5214,8 @@ fn flush_provider_input_with(
             | ProviderInput::SetupInput { request, .. }
             | ProviderInput::Onboarding { request, .. }
             | ProviderInput::TurnOpened { request, .. }
+            | ProviderInput::LookHeld { request, .. }
+            | ProviderInput::LookLetGo { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::WokenByName { request, .. }
@@ -6626,6 +6630,8 @@ thread_local! {
     static TEST_LOOK_NOTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_LOOK_CARRIES_STILL=on`, as `TEST_LOOK_NOTE`.
+    static TEST_LOOK_CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SECOND_LOOK_WALK=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's skills, in place of lamp-skills' socket, for the
@@ -7930,6 +7936,14 @@ fn conversation_with_gate_inner(
     // A look parked by a newer line that began before it went
     // (`LAMP_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
     let mut look_parked: Option<ParkedLook> = None;
+    // The line told the look held as it began (`LookHeld`), and that look:
+    // dropped before the line answers it, the route is told (`LookLetGo`).
+    let mut look_held_told: Option<(u64, u64)> = None;
+    // Every line told a look held (`LookHeld`), with that look and its
+    // session, the last few: a carry (`LookCarried`) is taken from any of
+    // them, though a newer line has the hand by the time it comes (the
+    // independent re-review's P3 on #9756).
+    let mut look_told_lines: VecDeque<(u64, u64, u64)> = VecDeque::new();
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -8135,6 +8149,12 @@ fn conversation_with_gate_inner(
     let look_outlasts = crate::sight::look_outlasts_wordless_on();
     #[cfg(test)]
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
+    // `LAMP_LOOK_CARRIES_STILL`: only with a look parked, so only with
+    // `LAMP_LOOK_OUTLASTS_WORDLESS`.
+    let look_carries = crate::sight::look_carries_still_on();
+    #[cfg(test)]
+    let look_carries = look_carries || TEST_LOOK_CARRIES.with(std::cell::Cell::get);
+    let look_carries = look_carries && look_outlasts;
     // And, left again after it, walked on by the lamp to the next place
     // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
     let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
@@ -9226,6 +9246,15 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"look_dropped","turn":turn,"by":"tool","why":crate::search_pushed::WHY,"at_us":clock}),
                 )?;
+                tell_look_let_go(
+                    &mut look_held_told,
+                    turn,
+                    reply.as_ref(),
+                    &mut provider_queue,
+                    snapshot.microphone_generation(),
+                    trace,
+                    clock,
+                )?;
             }
             body_pushed = its_turn;
             record(
@@ -9391,6 +9420,9 @@ fn conversation_with_gate_inner(
                 submission_draining = admission.draining();
                 look_wanted = None;
                 look_parked = None;
+                // The route lets go a look it carries by the stop or the
+                // mute itself (`stop_through`, `privacy`): nothing to tell.
+                look_held_told = None;
                 answer_opening = None;
                 second_look = crate::second_look::SecondLook::default()
                     .with_the_note(crate::called::on())
@@ -10345,6 +10377,75 @@ fn conversation_with_gate_inner(
                         );
                     }
                 }
+                // A spoken line carried the still of the look it parked
+                // (`LAMP_LOOK_CARRIES_STILL`): that look is answered in the
+                // line's turn and never goes on after it, whatever the line's
+                // answer plays (a stop plays nothing). Only from a line told
+                // that look on its session (`LookHeld`), in hand or not.
+                ProviderOutput::LookCarried {
+                    request,
+                    session,
+                    look: carried,
+                } => {
+                    let current = reply.as_ref().is_some_and(|current| {
+                        current.owner.turn() == request && current.cloud.session == session
+                    });
+                    // Only from a line told that look held on its session:
+                    // in hand or not, since the route lets the look go as it
+                    // tells, and a newer line may have the hand by the time
+                    // the tell comes (the independent re-review's P3 on
+                    // #9756). A line never told it carries nothing.
+                    let told = look_told_lines.iter().any(|&(line, look, of)| {
+                        line == request && look == carried && of == session
+                    });
+                    if look_carries
+                        && told
+                        && (look_parked
+                            .take_if(|parked| parked.turn == carried)
+                            .is_some()
+                            | look_wanted.take_if(|(turn, _)| *turn == carried).is_some())
+                    {
+                        if look_held.is_some_and(|(turn, _, _)| turn == carried) {
+                            look_held = None;
+                        }
+                        look_held_told.take_if(|(_, look)| *look == carried);
+                        record(
+                            trace,
+                            json!({"kind":"look_carried","turn":carried,"by_turn":request,"in_hand":current,"at_us":monotonic_us()}),
+                        )?;
+                    } else {
+                        // A carry of a look not held now, or from a line never
+                        // told it: nothing changes, and it is said (the
+                        // review's P1 on #9756).
+                        record(
+                            trace,
+                            json!({"kind":"look_carry_unheld","turn":carried,"by_turn":request,"in_hand":current,"told":told,"at_us":monotonic_us()}),
+                        )?;
+                    }
+                }
+                // A line that carried the parked look put it back: its answer
+                // played nothing, so the look goes on as its own look turn
+                // once the lines over it end, never dropped for what that
+                // line played (the look run on #9756, 9 Dec). Only from a
+                // line told that look on its session.
+                ProviderOutput::LookPutBack {
+                    request,
+                    session,
+                    look: put_back,
+                } => {
+                    let told = look_told_lines.iter().any(|&(line, look, of)| {
+                        line == request && look == put_back && of == session
+                    });
+                    let held = told
+                        && look_carries
+                        && look_parked.as_mut().is_some_and(|parked| {
+                            parked.turn == put_back && parked.put_back_by(request)
+                        });
+                    record(
+                        trace,
+                        json!({"kind":if held {"look_put_back"} else {"look_put_back_unheld"},"turn":put_back,"by_turn":request,"told":told,"at_us":monotonic_us()}),
+                    )?;
+                }
                 ProviderOutput::LookNoCall { request, session } => {
                     // Only the look's own turn, still in hand on its session.
                     let current = reply.as_ref().is_some_and(|current| {
@@ -10760,6 +10861,11 @@ fn conversation_with_gate_inner(
                     session,
                     waiting_for_barrier,
                 } => {
+                    // A line told the parked look before this one has sent
+                    // no put-back by now: what it played counts.
+                    if let Some(parked) = look_parked.as_mut() {
+                        parked.started(request);
+                    }
                     // What is heard from here on is told as this turn's
                     // (#800, `crate::policy_holds`).
                     if let Some(bus) = bus_out.as_mut() {
@@ -12419,6 +12525,36 @@ fn conversation_with_gate_inner(
                                 privacy_generation: snapshot.microphone_generation(),
                             });
                         }
+                        // The look still held as this line begins, with the
+                        // id its still was asked with, told the worker right
+                        // after its Start: only that look may go with the
+                        // line (`LAMP_LOOK_CARRIES_STILL`). One let go
+                        // before it (a stop, a head touch, a gap, a mute, a
+                        // privacy close, a line that played) is not told.
+                        if let Some((held, still)) =
+                            held_look(look_carries, look_wanted, look_parked, &look)
+                        {
+                            provider_queue.push_back(ProviderInput::LookHeld {
+                                request,
+                                privacy_generation: snapshot.microphone_generation(),
+                                look: held,
+                                still,
+                            });
+                            look_held_told = Some((request, held));
+                            if let Some(parked) = look_parked.as_mut()
+                                && parked.turn == held
+                            {
+                                parked.told_held(request);
+                            }
+                            look_told_lines.push_back((request, held, current.cloud.session));
+                            if look_told_lines.len() > 4 {
+                                look_told_lines.pop_front();
+                            }
+                            record(
+                                trace,
+                                json!({"kind":"look_held_told","turn":held,"by_turn":request,"at_us":at_us}),
+                            )?;
+                        }
                     }
                     line_began = reply
                         .as_ref()
@@ -13619,6 +13755,8 @@ fn conversation_with_gate_inner(
                     "lamp-voice: request {turn}: {dropped} queued input it could no longer send dropped as it settled"
                 );
             }
+            // A look told held with this line is told nothing more.
+            look_held_told.take_if(|(line, _)| *line == turn);
             *reply = None;
         }
         // Each provider worker, the one in use and a standby, is told the
@@ -13958,6 +14096,8 @@ fn conversation_with_gate_inner(
                     look_parked = None;
                     if look_wanted.is_none() {
                         look_wanted = Some((turn, clock));
+                        // It goes on as a look turn: no line carries it now.
+                        look_held_told.take_if(|(_, look)| *look == turn);
                         record(
                             trace,
                             json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
@@ -13971,6 +14111,15 @@ fn conversation_with_gate_inner(
                             trace,
                             json!({"kind":"look_dropped","turn":turn,"by":"parked","why":PARKED_LOOK_OVERTAKEN,"at_us":clock}),
                         )?;
+                        tell_look_let_go(
+                            &mut look_held_told,
+                            turn,
+                            reply.as_ref(),
+                            &mut provider_queue,
+                            snapshot.microphone_generation(),
+                            trace,
+                            clock,
+                        )?;
                     }
                 }
                 Parked::Dropped(why) => {
@@ -13979,6 +14128,18 @@ fn conversation_with_gate_inner(
                     record(
                         trace,
                         json!({"kind":"look_dropped","turn":turn,"by":"parked","why":why,"at_us":clock}),
+                    )?;
+                    // Told held with a line that has not answered it yet
+                    // ("did not end in time" after `LookHeld`): the route
+                    // carries it no more (the re-review's P3 on #9756).
+                    tell_look_let_go(
+                        &mut look_held_told,
+                        turn,
+                        reply.as_ref(),
+                        &mut provider_queue,
+                        snapshot.microphone_generation(),
+                        trace,
+                        clock,
                     )?;
                 }
             }
@@ -14036,7 +14197,13 @@ fn conversation_with_gate_inner(
                 // line's turn shows whether anyone spoke ([`ParkedLook`]).
                 Some(other) if look_outlasts => {
                     look_wanted = None;
-                    look_parked = Some(ParkedLook::new(turn, other, clock));
+                    let mut parked = ParkedLook::new(turn, other, clock);
+                    // Told held with the line that parked it, as it began
+                    // (`LAMP_LOOK_CARRIES_STILL`): that line may carry it.
+                    if look_held_told == Some((other, turn)) {
+                        parked.told_held(other);
+                    }
+                    look_parked = Some(parked);
                     record(
                         trace,
                         json!({"kind":"look_parked","turn":turn,"by_turn":other,"by":if by_tool.is_some() {"tool"} else {"words"},"at_us":clock}),
@@ -14101,6 +14268,18 @@ fn conversation_with_gate_inner(
                             trace,
                             |state| rig.publish(state),
                         )?;
+                        // The look's turn names the look it goes on, with
+                        // `LAMP_LOOK_OUTLASTS_WORDLESS`: the second route
+                        // takes only that look's parked ask for it (the
+                        // re-review's P3 on #9756).
+                        if look_outlasts
+                            && let Some(ProviderInput::Written { look_of, .. }) = provider_queue
+                                .iter_mut()
+                                .rev()
+                                .find(|input| matches!(input, ProviderInput::Written { .. }))
+                        {
+                            *look_of = Some(turn);
+                        }
                         last_publish = monotonic_us();
                         // A search's look's turn goes on with it: the
                         // skill's next look may be taken there.
@@ -18075,6 +18254,21 @@ pub(crate) struct ParkedLook {
     by_turn: u64,
     pub(crate) since_us: u64,
     played: bool,
+    /// The line told this look held (`LookHeld`, `LAMP_LOOK_CARRIES_STILL`),
+    /// which may carry it: what it plays (a wait sound, "my thoughts are
+    /// slow") counts only once it leaves the hand without putting the look
+    /// back (`LookPutBack`) or answering it (`LookCarried`).
+    carrying: Option<u64>,
+    carry_played: bool,
+    /// The line that put this look back (`LookPutBack`): nothing it plays
+    /// after (its "my thoughts are slow") is an answer that drops it.
+    put_back: Option<u64>,
+    /// The line told the look before a newer one was, and what it played:
+    /// kept until its put-back comes, or until the newer line's first output
+    /// from the route (`Started`), by which its put-back would have come;
+    /// then what it played counts (the review's P2 on #9756: a newer line's
+    /// tell wiped an answer the earlier line played without the look).
+    previous: Option<(u64, bool)>,
 }
 
 /// What a parked look does on a step of the loop ([`ParkedLook::step`]).
@@ -18092,7 +18286,55 @@ impl ParkedLook {
             by_turn,
             since_us,
             played: false,
+            carrying: None,
+            carry_played: false,
+            put_back: None,
+            previous: None,
         }
+    }
+
+    /// The line `line` was told this look held: it may carry it. A line told
+    /// it before keeps what it played aside until its put-back or `line`'s
+    /// first output ([`Self::started`]).
+    pub(crate) fn told_held(&mut self, line: u64) {
+        if self.carrying == Some(line) {
+            return;
+        }
+        if let Some(earlier) = self.carrying.take() {
+            // One kept aside already had its chance: what it played counts.
+            if let Some((_, played)) = self.previous.take() {
+                self.played |= played;
+            }
+            self.previous = Some((earlier, std::mem::take(&mut self.carry_played)));
+        }
+        self.carrying = Some(line);
+    }
+
+    /// The route's first output for `line` (`Started`): a line told the look
+    /// before it has sent no put-back by now, so what it played counts.
+    pub(crate) fn started(&mut self, line: u64) {
+        if self.carrying == Some(line)
+            && let Some((_, played)) = self.previous.take()
+        {
+            self.played |= played;
+        }
+    }
+
+    /// The line `line` put this look back (`LookPutBack`): its answer played
+    /// nothing, so what it played never drops the look. False when it is
+    /// not the line told this look held.
+    pub(crate) fn put_back_by(&mut self, line: u64) -> bool {
+        if self.carrying == Some(line) {
+            self.carrying = None;
+            self.carry_played = false;
+        } else if self.previous.is_some_and(|(earlier, _)| earlier == line) {
+            // Put back by a line a newer one has cut: what it played goes.
+            self.previous = None;
+        } else {
+            return false;
+        }
+        self.put_back = Some(line);
+        true
     }
 
     /// One step, given the reply in hand (its turn, and whether it plays)
@@ -18104,7 +18346,23 @@ impl ParkedLook {
             && turn != self.turn
         {
             self.by_turn = self.by_turn.max(turn);
-            self.played |= plays;
+            // The line that may carry the look: its sound waits for what it
+            // did with the look (the look run on #9756, 9 Dec: "22." played
+            // a wait sound, gave up with nothing said, and put the look back
+            // after the look had been dropped for that sound).
+            if self.carrying == Some(turn) {
+                self.carry_played |= plays;
+            } else if self.put_back != Some(turn) {
+                self.played |= plays;
+            }
+        }
+        // That line has left the hand with neither tell: it answered without
+        // the look, so what it played counts.
+        if let Some(line) = self.carrying
+            && reply.is_none_or(|(turn, _)| turn != line)
+        {
+            self.carrying = None;
+            self.played |= std::mem::take(&mut self.carry_played);
         }
         if self.played {
             return Parked::Dropped("a line begun before it was answered");
@@ -18123,6 +18381,88 @@ impl ParkedLook {
 /// Why a parked look that would go on is dropped: a newer look was asked
 /// while it was parked, and that one goes ([`ParkedLook`]).
 pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
+
+/// A look `turn` the coordinator dropped: when it was told held with a line
+/// (`LookHeld`, `told`), the route is told it is let go (`LookLetGo`), so
+/// that line never carries it after (the re-review's P3 on #9756), and it is
+/// said (`look_let_go_told`). Only into that line's own input while it is
+/// still open, the line the reply in hand and no End queued or sent
+/// (`Reply::takes_marks`): queued for another owner, or none, it could never
+/// be sent and the flush would fail (#7219; the re-review's P2 on #9756).
+/// Otherwise the tell is dropped and said (`look_let_go_untold`): the route
+/// lets that parked ask go itself as the line ends when the line played its
+/// answer, or once it is stale.
+fn tell_look_let_go(
+    told: &mut Option<(u64, u64)>,
+    turn: u64,
+    reply: Option<&Reply>,
+    queue: &mut VecDeque<ProviderInput>,
+    privacy_generation: u64,
+    trace: &mut SessionState,
+    at_us: u64,
+) -> Result<()> {
+    match look_let_go(told, turn, reply, privacy_generation) {
+        None => Ok(()),
+        Some(Ok(input)) => {
+            let (line, look) = match &input {
+                ProviderInput::LookLetGo { request, look, .. } => (*request, *look),
+                _ => unreachable!("look_let_go gives only a LookLetGo"),
+            };
+            queue.push_back(input);
+            record(
+                trace,
+                json!({"kind":"look_let_go_told","turn":look,"by_turn":line,"at_us":at_us}),
+            )
+        }
+        Some(Err((line, look))) => record(
+            trace,
+            json!({"kind":"look_let_go_untold","turn":look,"by_turn":line,"at_us":at_us}),
+        ),
+    }
+}
+
+/// [`tell_look_let_go`]'s decision for the dropped look `turn`: `None` when
+/// it was told held with no line; else that tell is spent, and it is the
+/// input to queue (`Ok`) only while the told line is the reply in hand with
+/// its input still open ([`Reply::takes_marks`]), or the line and look left
+/// untold (`Err`).
+fn look_let_go(
+    told: &mut Option<(u64, u64)>,
+    turn: u64,
+    reply: Option<&Reply>,
+    privacy_generation: u64,
+) -> Option<std::result::Result<ProviderInput, (u64, u64)>> {
+    let (line, look) = told.take_if(|(_, look)| *look == turn)?;
+    if reply.is_some_and(|current| current.owner.turn() == line && current.takes_marks()) {
+        Some(Ok(ProviderInput::LookLetGo {
+            request: line,
+            privacy_generation,
+            look,
+        }))
+    } else {
+        Some(Err((line, look)))
+    }
+}
+
+/// The look held as a line begins, for `LAMP_LOOK_CARRIES_STILL` (`carries`):
+/// the one parked, or else the one about to go, and the id its still was
+/// asked with ([`crate::sight::Look::asked_for`]). None with the switch
+/// off, with no look held, or with none of its still asked: nothing may go
+/// with the line then.
+fn held_look(
+    carries: bool,
+    wanted: Option<(u64, u64)>,
+    parked: Option<ParkedLook>,
+    look: &crate::sight::Look,
+) -> Option<(u64, u64)> {
+    if !carries {
+        return None;
+    }
+    let turn = parked
+        .map(|parked| parked.turn)
+        .or(wanted.map(|(turn, _)| turn))?;
+    Some((turn, look.asked_for(turn)?))
+}
 
 /// A push on the body (#2904) with the search's held look `held`: whether
 /// it drops the look wanted now, and whether it drops the look parked by a
@@ -18647,6 +18987,7 @@ fn commit_written_turn(
         text: note.to_owned(),
         look,
         search: false,
+        look_of: None,
         quoted: false,
     });
     let current = Reply {
@@ -24592,6 +24933,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());
@@ -24602,6 +24944,53 @@ mod tests {
         reply = None;
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());
+    }
+
+    /// The re-review's P2 on #9756: a dropped look's tell (`LookLetGo`) is
+    /// queued only into its told line's open input. For a line no longer in
+    /// hand, none in hand, or its input ended, it is left untold, so the next
+    /// flush never fails ("provider input lost its owner", "stale
+    /// ownership"; #7219). A look told with no line tells nothing.
+    #[test]
+    fn a_dropped_look_is_told_only_into_its_lines_open_input() {
+        let (_owner, mut reply) = current_input();
+        let line = reply.as_ref().unwrap().owner.turn();
+        let mut cloud = CloudAvailability::default();
+        cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
+        // Told with another look: nothing.
+        let mut told = Some((line, 7));
+        assert!(look_let_go(&mut told, 8, reply.as_ref(), 1).is_none());
+        assert_eq!(told, Some((line, 7)));
+        // In hand, its input open: queued, and sent after its Start.
+        let input = look_let_go(&mut told, 7, reply.as_ref(), 1)
+            .unwrap()
+            .unwrap();
+        assert!(told.is_none());
+        let mut queue = VecDeque::from([start_command(&reply), input]);
+        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
+        assert!(queue.is_empty());
+        // Its input ended (End queued or sent): untold.
+        reply.as_mut().unwrap().local_input_ended = true;
+        let mut told = Some((line, 7));
+        assert_eq!(
+            look_let_go(&mut told, 7, reply.as_ref(), 1)
+                .unwrap()
+                .unwrap_err(),
+            (line, 7)
+        );
+        // Another line in hand, or none: untold, and the flush stays clean.
+        reply.as_mut().unwrap().local_input_ended = false;
+        let mut told = Some((line + 1, 7));
+        assert!(
+            look_let_go(&mut told, 7, reply.as_ref(), 1)
+                .unwrap()
+                .is_err()
+        );
+        let mut told = Some((line, 7));
+        assert!(look_let_go(&mut told, 7, None, 1).unwrap().is_err());
+        let mut queue = VecDeque::new();
+        let mut gone = None;
+        flush_provider_input_with(&cloud, &mut gone, &mut queue, |_| Ok(())).unwrap();
     }
 
     /// The same for a turn that never went out (a local-only turn, #830,

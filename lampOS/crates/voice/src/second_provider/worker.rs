@@ -297,6 +297,16 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LookHeld {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -357,7 +367,13 @@ impl Gate {
     }
 
     /// Output of a request goes only to its owner while input is retained.
+    /// A carried look's end (`LookCarried`) goes for a line just retired too:
+    /// it says only that the look ended, so the coordinator never sends it
+    /// on after the line (the independent re-review's P3 on #9756).
     fn may_send(&self, now_us: u64, event: &ProviderOutput) -> io::Result<()> {
+        if super::look_settled(event) {
+            return Ok(());
+        }
         let Some(request) = output_request(event) else {
             return Ok(());
         };
@@ -5473,6 +5489,33 @@ pub fn serve(
         } else {
             (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
         };
+        // A look parked by a spoken line with words goes with that line, its
+        // still read with the same bounds and its age, to tell it is the
+        // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
+        // `LAMP_LOOK_OUTLASTS_WORDLESS`).
+        if crate::sight::look_carries_still_on() {
+            if !crate::sight::look_outlasts_wordless_on() {
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
+                );
+            } else if !files.look_full {
+                // Without a full look the eyes' file is the working frame,
+                // no look's still: nothing is carried (the review's P3 on
+                // #9756).
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (LAMP_LOOK_FULL and LAMP_EYES_LOOK_FILE): no still is carried"
+                );
+            } else {
+                eprintln!(
+                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
+                );
+                let path = path.clone();
+                engine = engine.carrying_parked_looks(Arc::new(move || {
+                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                        .map(|(jpeg, _)| jpeg)
+                }));
+            }
+        }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
         }));
@@ -18427,11 +18470,11 @@ pub async fn run(
                 engine.submit(command);
             }
         }
-        // Output kept waiting for a request since retired is dropped.
+        // Output kept waiting for a request since retired is dropped, but a
+        // carried look's end ([`keeps_pending`]).
         if pending
             .as_ref()
-            .and_then(output_request)
-            .is_some_and(|request| request <= gate.retired_through)
+            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
         {
             pending = None;
         }
@@ -18498,6 +18541,17 @@ pub async fn run(
             pending = Some(event);
         }
     }
+}
+
+/// Whether the output the worker holds waiting for credit (`pending`) still
+/// goes once requests up to `retired_through` are retired: one of a retired
+/// request is dropped, except a carried look's end (`LookCarried`), which
+/// must reach the coordinator so it never sends that look on after the line
+/// (the independent re-review's P3 on #9756). Held, it blocks later output,
+/// so it reaches the coordinator before the newer line's end.
+fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
+    super::look_settled(event)
+        || output_request(event).is_none_or(|request| request > retired_through)
 }
 
 #[cfg(test)]
@@ -27284,6 +27338,138 @@ mod tests {
         assert!(turn <= gate.retired_through);
     }
 
+    /// The independent re-review's P3 on #9756, through the worker's own loop
+    /// (`run`): a carried look's end (`LookCarried`) waiting for output
+    /// credit (`pending`, both packets spent) when its line is retired, by a
+    /// newer line's owner or by no owner (a stop), is kept ([`keeps_pending`])
+    /// and sent on to the coordinator once credit comes. On logical time
+    /// (`scenario_clock`, frozen: no lease or authority lapses however loaded
+    /// the host is) and Tokio's paused clock, which paces the loop; each wait
+    /// is for what the coordinator's end has received, never a real sleep.
+    #[tokio::test(start_paused = true)]
+    async fn a_carried_looks_end_waiting_for_credit_goes_out_through_the_loop_though_its_line_is_retired()
+     {
+        let scope = crate::scenario_clock::Scope::enter(Duration::from_secs(60)).unwrap();
+        scope.set_pump(|_| Ok(())).unwrap();
+        for newer_owner in [true, false] {
+            let directory = crate::process::SessionDirectory::create().unwrap();
+            let boot = BootId::new([7; 16]).unwrap();
+            let worker_boot = BootId::new([8; 16]).unwrap();
+            let mut parent =
+                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
+            let mut worker =
+                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
+            parent.connect(&directory.path, "second", false).unwrap();
+            worker.connect(&directory.path, "second", true).unwrap();
+            let at = MonoTime::from_micros;
+            let now = monotonic_us();
+            let mut owner = Controller::new(boot, at(now));
+            owner
+                .set_microphone_permission(at(now), Permission::Allowed)
+                .unwrap();
+            let until = at(now + 900_000);
+            owner
+                .set_capture(at(now), CaptureState::RetainingUntil(until))
+                .unwrap();
+            owner
+                .set_admission(at(now), AdmissionState::OpenUntil(until))
+                .unwrap();
+            let line = owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
+            let request = line.turn();
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            let engine = Engine::new(
+                Arc::new(Silent),
+                Told::default,
+                Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
+            );
+            // Two outputs spend both credits; the look's end then waits.
+            for event in [
+                ProviderOutput::GenerationComplete { request },
+                ProviderOutput::GenerationComplete { request },
+                ProviderOutput::LookCarried {
+                    request,
+                    session: 1,
+                    look: 1,
+                },
+            ] {
+                engine.shared.out.try_send(event).unwrap();
+            }
+            let task = tokio::spawn(run(worker, boot, engine, None, None));
+            // What the coordinator's end has received, without waiting.
+            let drain = |parent: &mut WorkerChannels, got: &mut Vec<ProviderOutput>| {
+                while let Some(event) = parent.data.receive::<ProviderOutput>().unwrap() {
+                    got.push(event);
+                }
+            };
+            let ends = |got: &[ProviderOutput]| {
+                got.iter()
+                    .filter(|event| matches!(event, ProviderOutput::GenerationComplete { .. }))
+                    .count()
+            };
+            let carried = |got: &[ProviderOutput]| {
+                got.iter()
+                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. }))
+            };
+            // Until both answers' ends are in, then ten more of the loop's
+            // ticks, in which the look's end, with no credit, stays held.
+            let mut first = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut first);
+                if ends(&first) == 2 {
+                    break;
+                }
+            }
+            assert_eq!(ends(&first), 2, "{first:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drain(&mut parent, &mut first);
+            assert!(
+                !carried(&first),
+                "no credit: the look's end waits, {first:?}"
+            );
+            // Its line retired before credit comes: a newer line's owner, or
+            // no owner (a stop).
+            if newer_owner {
+                owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
+            } else {
+                owner.cancel_turn(at(now), line).unwrap();
+            }
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            parent
+                .control
+                .send(Control::ProviderOutputCapacity { through: 3 })
+                .unwrap();
+            let mut after = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut after);
+                if carried(&after) {
+                    break;
+                }
+            }
+            assert!(
+                after.iter().any(|event| matches!(
+                    event,
+                    ProviderOutput::LookCarried { request: of, look: 1, .. } if *of == request
+                )),
+                "newer owner {newer_owner}: {after:?}"
+            );
+            parent.control.send(Control::Stop).unwrap();
+            assert!(task.await.unwrap().is_ok());
+        }
+    }
+
     /// The same 600 ms stall of the whole board (#7224): the second worker
     /// stalled with the controller, so when it wakes the coordinator's gap
     /// snapshot is already queued and the line sent just before the stall
@@ -27939,6 +28125,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -29090,6 +29277,7 @@ mod tests {
             look: false,
             search: false,
             quoted,
+            look_of: None,
         };
         for scopes_context in [false, true] {
             let mut thread = crate::thread::Thread::new();
@@ -29135,6 +29323,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
