@@ -245,7 +245,7 @@ impl Probability for Vad {
 /// [`ONSET_WINDOWS`], [`PRE_US`], [`HANGOVER_US`], [`TAIL_BACK_US`]). The tuning's Python
 /// mirror is `smooth()` in lamp-vision-evals
 /// `data/attention-own-vad-20261209/scripts/vad_common.py`.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Smoother {
     /// Windows in a row at or over the on bar, while no span is open, and
     /// the first one's start.
@@ -261,6 +261,21 @@ pub struct Smoother {
     floor_us: u64,
     /// The next window read is the first after a break.
     floor_pending: bool,
+}
+
+impl Default for Smoother {
+    /// Before any window is read, the first one read is the floor: no span
+    /// starts before the stream does.
+    fn default() -> Self {
+        Self {
+            run: 0,
+            run_from_us: 0,
+            open_from_us: None,
+            voiced_until_us: 0,
+            floor_us: 0,
+            floor_pending: true,
+        }
+    }
 }
 
 impl Smoother {

@@ -4309,14 +4309,16 @@ with the known face's id the eyes keep beside the known file
   bundle scores the live rule (HEARD_SPAN, the running-mean and long-span
   vetoes judged per look, reads landing 1 s late); the settings in force
   are those tuned on the two offices. Held out (each run by the settings
-  tuned on the other two), alone talk seconds caught, alone silent seconds read speaking and TV: quiet room
-  86.9%, 7.4%, 6.6% (the spans alone before: 77.8%, 7.7%, 13.1%; the
-  voice's lines alone 78.7%, 6.5%, 12.6%); noisy office 71.2%, 4.0%, 12.8%;
-  loud office 79.3%, 20.1%, 12.4%. The hold while the lamp speaks is in
+  tuned on the other two, re-scored with Silero restarted after each hold
+  and no span before reading began again, `joint-r7/`), alone talk seconds
+  caught, alone silent seconds read speaking and TV, with today's veto:
+  quiet room 87.3%, 8.0%, 6.6% (the spans alone before: 77.8%, 7.7%,
+  13.1%; the voice's lines alone 78.7%, 6.5%, 12.6%); noisy office 69.4%,
+  3.3%, 11.8%; loud office 79.7%, 20.1%, 12.4%. The hold while the lamp speaks is in
   those numbers: without it the quiet room reads 8 more silent seconds
   speaking. Tuned with the spans, Light-ASD's veto (#9827's bars) gains
   catch with the running mean at -2.0 and no long-span veto (held out,
-  quiet 90.0%, 7.7%, 9.3%) but reads more of the TV as speaking; the
+  quiet 90.5%, 8.3%, 9.3%) but reads more of the TV as speaking; the
   quiet room's remaining false seconds are talk edges (17 of 25) and
   short room sounds over before a read lands (5). With office babble mixed in 10 dB under
   the talk the gate stays open and the running-mean

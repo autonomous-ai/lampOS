@@ -604,6 +604,9 @@ fn after_a_hold_no_span_starts_before_reading_began_again() {
 fn the_tuned_settings_do_what_was_tuned() {
     let (spans, _) = spans_of(&[0.0, 0.97, 0.97, 0.97, 0.97, 0.0]);
     assert!(spans.is_empty());
+    // One sure window alone opens nothing: two in a row are needed.
+    let (spans, _) = spans_of(&[0.0, 0.99, 0.0, 0.0, 0.99, 0.0, 0.99, 0.0]);
+    assert!(spans.is_empty(), "{spans:?}");
     let (spans, _) = spans_of(&[0.0, 0.0, 0.0, 0.0, 0.98, 0.98]);
     assert_eq!(spans, vec![(128 - 96, u64::MAX)]);
     let mut bridged = vec![0.99, 0.99];
@@ -632,6 +635,26 @@ fn the_tuned_settings_do_what_was_tuned() {
 /// ends the part going on at its message; marks that stop end it at the
 /// last one once a second has passed with none; and meanwhile it covers no
 /// look past its last mark and the hold (review P3).
+#[test]
+fn a_voice_part_holds_half_a_second() {
+    let mut spans = Spans::default();
+    spans.voice_mark(true, 1_000_000);
+    spans.voice_mark(false, 2_000_000);
+    assert!(spans.voice_at(2_500_000));
+    assert!(!spans.voice_at(2_500_001));
+}
+
+/// Looks may begin before the first block: the first span still starts no
+/// earlier than the stream's first window.
+#[test]
+fn the_first_span_starts_no_earlier_than_the_stream() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    give(&mut feed, &mut spans, t0, 0, &[true; 10]);
+    assert_eq!(spans.open_from_us().unwrap(), t0);
+}
+
 #[test]
 fn the_voices_marks_restart_and_stop() {
     let mut spans = Spans::default();
