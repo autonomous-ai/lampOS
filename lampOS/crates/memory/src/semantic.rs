@@ -1281,6 +1281,64 @@ mod tests {
         }
     }
 
+    /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
+    /// meaning search finding nothing above 0, keeps fusion's order with
+    /// `LAMP_MEMORY_FUSED_INTERLEAVE` on as off. By match count alone the
+    /// boat line (two asked words) would go first; fusion puts the line the
+    /// name and a word both found first.
+    #[test]
+    fn a_names_only_fusion_keeps_its_order_with_the_interleave_on() {
+        const BOAT: &str = "a long boat trip on the lake, the boat trip of the year";
+        const ODILE: &str = "Odile came along with us";
+        let mut orders = vec![];
+        for interleave in [false, true] {
+            let (mut store, dir) = open(&format!("names-only-{interleave}"));
+            let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
+            store.remember(&olivia(), NOW, ODILE).unwrap();
+            store.enable_semantic(Box::new(Unlike(boat))).unwrap();
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            if interleave {
+                store.enable_fused_interleave();
+            }
+            orders.push(searched(
+                &mut store,
+                &olivia(),
+                "Did Odile enjoy the boat trip",
+                5,
+            ));
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+        assert_eq!(orders[0], [ODILE, BOAT]);
+        assert_eq!(orders[1], orders[0]);
+    }
+
+    /// A meaning search whose one line is no closer than unrelated (0).
+    struct Unlike(u64);
+
+    impl Semantic for Unlike {
+        fn name(&self) -> &'static str {
+            "unlike"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            Ok(vec![(self.0, 0.0)])
+        }
+    }
+
     /// A meaning search that fails.
     struct Broken;
 
