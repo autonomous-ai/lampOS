@@ -4569,6 +4569,18 @@ pub fn serve(
                     crate::remember::HITS_JOURNAL_ENVIRONMENT
                 );
             }
+            if crate::remember::about_me_told_on() && crate::remember::about_me_narrow_on() {
+                eprintln!(
+                    "lamp-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six profile lines, before the search ({}, {})",
+                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
+                    crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
+                );
+            } else if crate::remember::about_me_told_on() {
+                eprintln!(
+                    "lamp-voice second: a placed asker's ask about themself is told their own summary and up to six profile lines, in place of the search ({})",
+                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
+                );
+            }
             let who = hits_who;
             engine = engine.remembering(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();
@@ -4635,10 +4647,15 @@ pub fn serve(
             // A don't-know the hits found nothing for runs the `recall`
             // tool's recall once (`LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`, #9390).
             let recall_tool = crate::dont_know::recall_tool_on();
+            // Its bound, read once: 300 ms unless
+            // `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` sets it (BOUNDS-AUDIT 8 Dec).
+            let within = crate::dont_know::recall_within();
             if recall_tool {
                 eprintln!(
-                    "lamp-voice second: a don't-know the hits found nothing for runs the recall tool's recall for the person ({})",
-                    crate::dont_know::RECALL_TOOL_ENVIRONMENT
+                    "lamp-voice second: a don't-know the hits found nothing for runs the recall tool's recall for the person within {} ms ({}, {})",
+                    within.as_millis(),
+                    crate::dont_know::RECALL_TOOL_ENVIRONMENT,
+                    crate::dont_know::WITHIN_MS_ENVIRONMENT
                 );
             }
             engine = engine.recalling_before_a_dont_know(Arc::new(move |request, heard, lease| {
@@ -4669,11 +4686,10 @@ pub fn serve(
                     crate::dont_know::ENVIRONMENT
                 );
                 crate::dont_know::found_or_recalled(note.map(|(note, _)| note), recall_tool, || {
-                    // ponytail: one fixed 300 ms bound of its own, the
-                    // pooled p90 bar's; its room ask is spent then left
-                    // out. Tune the const from the corpus journals'
+                    // ponytail: one bound of its own, 300 ms (the pooled
+                    // p90 bar's) unless set; its room ask is spent then
+                    // left out. Tune it from the corpus journals'
                     // `within_ms` if it runs out.
-                    let within = crate::dont_know::DONT_KNOW_RECALL_WITHIN;
                     let recall_started = Instant::now();
                     let recalled = crate::remember::dont_know_recalled(
                         &socket,
