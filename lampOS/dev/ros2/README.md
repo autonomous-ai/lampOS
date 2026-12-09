@@ -1,0 +1,110 @@
+# ROS 2: your lamp as topics and services
+
+`lm ros2` runs on your computer and shows the lamp to ROS 2: every topic and service of the
+[reference](../reference/topics.md) under `/lamp/`. Nothing of ROS runs on the lamp. It is tested
+on ROS 2 Jazzy. Turn on **Connect SDK** in the app first, as for the rest of the kit.
+
+| In ROS 2 | Type | What it is |
+|---|---|---|
+| `/lamp/<topic>` | `std_msgs/String`, the message as JSON | what the lamp says there |
+| `/lamp/camera/jpeg` | `sensor_msgs/CompressedImage` | the camera's pictures |
+| `/lamp/pub/<topic>` | `std_msgs/String`, JSON | publish this on the lamp |
+| `/lamp/<service>` | `lamp_ros_msgs/srv/Json` | call it: JSON in, JSON out |
+
+Each topic has its `/lamp/pub/` beside it, so `ros2 topic list` shows about twice as many names: what
+is under `pub/` only takes messages for the lamp, nothing comes out of it.
+
+All the reference's names are offered; one the lamp you have doesn't say stays silent. The lamp is
+listened to only while a ROS subscriber listens. What the lamp allows is the same as
+for the rest of the kit; a refusal is printed where `lm ros2` runs.
+
+## Coming from ROS 2
+
+| You know | Here |
+|---|---|
+| typed messages | JSON in `std_msgs/String` (the camera is a real `CompressedImage`) |
+| `ros2 interface show` | `lm info <topic>`: fields, units, an example |
+| transient local / volatile | the lamp's *latest* / *event* topics, offered that way |
+| tf, URDF | none yet: `body/joint_states` names each joint |
+| `sensor_msgs/JointState` | not yet: the same fields as JSON, in **radians**; pick joints by `name` |
+
+Moving it is in other units: `lm move` frames (and `lamp.move`) are **degrees** from standing, in the
+order head pitch, head roll, base yaw, shoulder, elbow, which is not `joint_states`' order.
+
+`lm ros2` is newer than the released kit: install it from a checkout, as below.
+
+## With ROS 2 on your computer (Ubuntu 24.04)
+
+From a lampOS checkout. Build the one service type once:
+
+```sh
+source /opt/ros/jazzy/setup.bash
+colcon build --base-paths lampOS/dev/ros2/lamp_ros_msgs
+source install/local_setup.bash
+```
+
+Install the kit for the Python that ROS uses (`/usr/bin/python3`, not a conda one), and start:
+
+```sh
+/usr/bin/python3 -m venv --system-site-packages ~/lamp-ros
+~/lamp-ros/bin/pip install ./lampOS/dev/python
+~/lamp-ros/bin/lm ros2 --lamp lamp-1a2b.local
+```
+
+Without the type built, the topics work and the services are off, saying so.
+
+## With Docker
+
+```sh
+cd lampOS/dev
+docker build -f ros2/Dockerfile -t lamp-ros2 .
+docker run --rm -it --name lamp-ros --network host --ipc host lamp-ros2 lm ros2 --lamp 192.0.2.10
+```
+
+Give the lamp's address (`lm find lamp-1a2b` on your computer says it): a container finds no
+`.local` names. In another terminal, `docker exec -it lamp-ros bash` has `ros2` ready
+(from a script, `docker exec lamp-ros bash -lc 'ros2 topic list'`). `--network
+host --ipc host` lets ROS nodes on the same Linux computer use
+the lamp too; with Docker Desktop (Mac, Windows) run your nodes inside the container.
+
+## Try it
+
+`ros2 topic list | grep ^/lamp/` shows them. `ros2 service list` also shows the node's own
+parameter services (`/lamp_bridge/…`) beside the lamp's.
+
+```sh
+ros2 topic list
+ros2 topic echo /lamp/room/presence
+ros2 service call /lamp/apps/list lamp_ros_msgs/srv/Json "{request: ''}"
+ros2 service call /lamp/voice/say lamp_ros_msgs/srv/Json "{request: '{\"text\": \"Hello\"}'}"
+```
+
+The last one speaks aloud. Each service's request and answer are in the
+[services reference](../reference/services.md). `ok: false` carries why the call failed in `error`;
+with `ok: true`, `response` is the lamp's own answer, which may itself say no (`{"error": ...}`).
+ROS takes a while to find a new node, up to half a minute: if your first `ros2 topic echo` says a
+topic is not published yet, run it again. A script waits first:
+`until ros2 topic list | grep -q '^/lamp/'; do sleep 2; done`. `echo` cuts a long message short
+without `--full-length`.
+
+To publish on a topic of your own (one the reference doesn't have), name it when starting, so ROS has somewhere to send it:
+
+```sh
+lm ros2 --lamp lamp-1a2b.local --publish demo/ros
+ros2 topic pub --once /lamp/pub/demo/ros std_msgs/msg/String "{data: '{\"n\": 1}'}"
+```
+
+## Who can reach it
+
+Whoever reaches these topics and services uses the lamp with your computer's pairing, without
+pairing themselves. So by default `lm ros2` keeps them to this computer: its ROS middleware talks
+over `127.0.0.1` and shared memory only, whatever your shell's ROS discovery settings say. Your own
+`ros2` commands and nodes on the same computer need nothing set.
+
+That works with Fast DDS, ROS's default. With another `RMW_IMPLEMENTATION` set, `lm ros2` refuses to
+start without `--lan`.
+
+`lm ros2 --lan` opens it: every ROS node on your network that finds it can read everything the
+lamp lets your computer read (the camera and what was heard included), publish to it and call every
+service (it can make the lamp speak, move and light). Use it only on a network where you trust
+everyone, for a ROS node on another computer.

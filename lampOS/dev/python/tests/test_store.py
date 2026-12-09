@@ -203,6 +203,28 @@ def test_an_app_folder_checks_and_packs_as_the_reader_takes_it(tmp_path):
     assert apps.check(out).ok, apps.check(out).errors
 
 
+def test_a_source_file_python_cannot_read_is_warned_about_and_never_run(tmp_path):
+    folder = tmp_path / "my-app"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "my_app.py").write_text(f"open({str(tmp_path / 'ran')!r}, 'w')\n")
+    (folder / "src" / "broken.py").write_text("def nod(:\n")
+    (folder / "app.json").write_text(json.dumps({"title": "My app", "version": "1.0.0", "min_build": 15672,
+        "runtime": {"name": "python3", "entry": "my_app"}, "grants": ["body"], "triggers": []}))
+    report = apps.check(folder)
+    assert report.ok and not (tmp_path / "ran").exists()
+    assert [w.split(" this computer")[0] for w in report.warnings] == ["src/broken.py: line 1:"]
+
+
+def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(tmp_path):
+    folder = tmp_path / "my-app"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "my_app.py").write_text("")
+    (folder / "app.json").write_text('{"title": "My app", "version": "1.0.0", "colour": "red"}')
+    errors = apps.check(folder).errors
+    assert "app.json: unknown field 'colour'" in errors and "app.json: no 'min_build'" in errors
+    assert not any("lamp-skill.json" in line for line in errors)
+
+
 @pytest.mark.parametrize(
     "change, said",
     [
@@ -451,3 +473,24 @@ def test_plain_http_elsewhere_is_refused_before_any_call(env, url, monkeypatch, 
     monkeypatch.setenv("LAMP_STORE_TOKEN", TOKEN)
     assert main(["app", "submit", str(make_app(tmp_path))]) == 1
     assert fake.requests == []
+
+
+def no_more_input(prompt):
+    raise EOFError
+
+
+def test_login_with_no_one_to_type_the_code_says_how_to_finish(fake, tmp_path, capsys, monkeypatch):
+    # A new developer's run (8 Dec): `lm login --email ...` with no stdin ended in a traceback.
+    monkeypatch.setattr("builtins.input", no_more_input)
+    assert main(["login", "--email", "dev@example.com", *fake.args()]) == 2
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert "lm login --email dev@example.com --code" in err
+    assert not (tmp_path / "home" / "store.json").exists()
+
+
+def test_login_with_no_one_to_type_the_email_asks_nothing_of_the_store(fake, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", no_more_input)
+    assert main(["login", *fake.args()]) == 2
+    assert "--email" in capsys.readouterr().err
+    assert not fake.requests

@@ -20,7 +20,7 @@ import pytest
 
 import lamp
 import lamp.testing
-from lamp.testing import STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
+from lamp.testing import ANSWER, STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
 from conftest import STALL
 
 SRC = Path(lamp.__file__).resolve().parents[1]  # where this lamp comes from: lm sim runs the same
@@ -292,10 +292,44 @@ def test_the_simulated_lamp_takes_a_lamps_time_unless_fast(monkeypatch):
             assert all(each < 0.4 + STALL for each in took), took
         else:
             stretching, laugh, move, say = took
-            assert 0.65 + 0.66 <= stretching < 0.65 + 0.66 + 0.4  # stood up first, folded
-            assert 0.44 <= laugh < 0.44 + 0.4  # standing now
-            assert 1.5 <= move < 1.5 + 0.4  # (frames - 1) x step_ms
-            assert 0.1 + 0.006 * 48 <= say < 0.1 + 0.006 * 48 + 0.4
+            assert 0.65 + 0.66 <= stretching < 0.65 + 0.66 + 0.4 + STALL  # stood up first, folded
+            assert 0.44 <= laugh < 0.44 + 0.4 + STALL  # standing now
+            assert 1.5 <= move < 1.5 + 0.4 + STALL  # (frames - 1) x step_ms
+            assert 0.1 + 0.006 * 48 <= say < 0.1 + 0.006 * 48 + 0.4 + STALL
+
+
+@pytest.mark.parametrize("fast", [False, True])
+def test_simulated_duration_and_completion_are_exact_on_its_clock(monkeypatch, fast):
+    # Host scheduling is covered separately. These exact durations catch missing
+    # or doubled waits even when the loopback test allows a Mac scheduling stall.
+    clock = types.SimpleNamespace(now=0.0)
+    def sleep(seconds):
+        clock.now += seconds
+    monkeypatch.setattr(lamp.testing, "time", types.SimpleNamespace(
+        monotonic=lambda: clock.now, sleep=sleep))
+    monkeypatch.setattr(lamp.testing, "GESTURE_SECONDS", {"laugh": 0.44, "stretching": 0.65})
+    monkeypatch.setattr(lamp.testing, "STAND_UP_SECONDS", 0.66)
+    monkeypatch.setattr(lamp.testing, "SAY_SECONDS", 0.1)
+    monkeypatch.setattr(lamp.testing, "SAY_SECONDS_A_CHARACTER", 0.006)
+    events = []
+    body = object.__new__(FakeBody)  # No threads or sockets: exercise real _play/_takes.
+    body.fast, body.folded, body.stale, body.drop, body.after = fast, True, False, False, 0.05
+    body.bridge = types.SimpleNamespace(emit=lambda topic, value: events.append((clock.now, topic, value)))
+    body.told = types.SimpleNamespace(set=lambda: None)
+    move = {"move": {"frames": [[0]*5, [5,0,0,0,0], [0]*5], "step_ms": 750}}
+    for name, request, duration in (("stretching", {}, 1.31), ("laugh", {}, 0.44), ("move", move, 1.5)):
+        began = clock.now
+        body._play(name, request)
+        expected = 0.0 if fast else duration
+        assert clock.now - began == pytest.approx(0.10 + expected)
+        assert [(event[2]["name"], event[2]["state"]) for event in events[-3:]] == [
+            ("idle", "began"), (name, "began"), (name, "over")]
+        assert events[-1][0] - events[-2][0] == pytest.approx(0.05 + expected)
+    words = "Two hours already. Time to stand up and stretch?"
+    assert len(words) == 48
+    began = clock.now
+    assert lamp.testing._say(types.SimpleNamespace(fast=fast), {"text": words}) == {"outcome": "spoken"}
+    assert clock.now - began == pytest.approx(0.0 if fast else 0.388)
 
 
 def test_the_simulated_agent_works_as_the_lamps_does(monkeypatch):
@@ -309,7 +343,7 @@ def test_the_simulated_agent_works_as_the_lamps_does(monkeypatch):
             answer = conn.think_slow("Plan my evening", on_step=steps.append, on_state=lambda state, seconds: states.append(state), timeout=10)
     finally:
         bridge.close()
-    assert answer == "Sunny tomorrow, 24 C."
+    assert answer == ANSWER
     assert states[:2] == ["queued", "starting"] and "working" in states
     assert [(step["kind"], step["n"], step["about"]) for step in steps] == [
         ("progress", 0, "Reading the request"), ("progress", 1, "Looking it up"), ("progress", 2, "Writing the answer"),

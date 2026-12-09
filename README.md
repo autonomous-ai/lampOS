@@ -2,25 +2,116 @@
 
 # Build for your lamp
 
-Make your lamp sense, move, light up, talk and think, with or without code.
+**In 30 seconds:** your lamp is a small robot on your Wi-Fi. From your computer, see what it senses
+and make it move, light up, talk and think.
+
+- **No code:** type `lm` commands ([Part 1](#part-1-cli)), or write a Physical Skill, two small text
+  files that run on the lamp ([Part 2](#part-2-physical-skills)).
+- **Code:** Python ([Part 3](#part-3-code-your-lamp)), then whole programs ([Part 4](#part-4-build-full-programs)).
+- **ROS 2:** its topics and services in ROS, with `lm ros2` ([ROS 2](lampOS/dev/ros2/README.md)).
 
 <a id="1-set-up"></a>
 
 ## Set up (5 minutes)
 
-**One command** (Mac or Linux): turn on **Connect SDK** (step 2), then run this with your lamp's
-name from its label in place of `lamp-1a2b`. It installs the kit and your lamp nods once.
+In the app, open your lamp → `</>` → **Connect SDK**. Then run this (Mac or Linux), with the name on
+your lamp's label in place of `lamp-1a2b`:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
-A lamp put to sleep won't nod: tap its head first.
+Or from a clone, which installs the clone's kit, not the last release (these pages' `lampOS/…`
+paths start in the folder `git clone` made):
 
-**Or step by step.**
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
+sh lampOS/dev/start.sh lamp-1a2b
+```
+
+Your lamp nods once (asleep, it won't: tap its head first). It ends with one line like this.
+**Paste it**, so `lm` works in this terminal:
+
+```text
+  export PATH="/home/you/.local/bin:$PATH" LAMP=lamp-1a2b.local
+```
+
+In a new terminal, run `export LAMP=lamp-1a2b.local` again. For Python (Parts 3 and 4), also run
+this, and `python` has `import lamp`:
+
+```sh
+. "$(uv tool dir)/lampos-kit/bin/activate"
+```
+
+Then `uv pip install pandas` adds a package; for notebooks, `uv pip install jupyterlab` and run
+`jupyter lab`. (Running the one command again clears what you added.)
+
+<details>
+<summary>What the lamp senses, in a pandas table</summary>
+
+Ten seconds of who is there. Any topic works the same way; `lm info <topic>` names its fields.
+
+```python
+import lamp
+import pandas as pd
+
+lamp.connect()  # the lamp in LAMP
+rows = []
+with lamp.listen("room/presence") as messages:
+    for message in messages:
+        rows.append(message)
+        if len(rows) == 10:
+            break
+print(pd.DataFrame(rows))
+```
+</details>
+
+JavaScript? Node 22 or newer: [set up the JS library](lampOS/dev/js/README.md).
+
+**An AI agent?** In Claude Code (or any MCP client), then ask it to make your lamp say hello and nod:
+
+```sh
+claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
+```
+
+`--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
+`lm sim` too, and needs kit 0.1.58 or later (for now, from a clone).
+[What else it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
+
+> **No lamp?** Run the one command anyway (it installs the kit, says it found no lamp, and ends with
+> the line to paste). Then run `lm sim` in a second terminal and paste its `export LAMP=…` line into
+> the first. Parts 1 and 3
+> work on it (not Part 3's step 7); Part 2 needs a lamp.
+
+<details>
+<summary>Fake the senses on <code>lm sim</code></summary>
+
+Nothing sees or hears on the simulated lamp: you say what happened. Start your program first.
+
+| What happens | Type |
+|---|---|
+| you leave your desk | `lm pub room/presence '{"someone": false, "nobody_s": 90}' --latest` |
+| you come back | `lm pub room/presence '{"someone": true, "nobody_s": 0, "by": "face"}' --latest` |
+| you stand up after sitting 30 minutes | `lm pub room/stood_up '{"side": "left", "sitting_s": 1800}'` |
+| a clap or a knock | `lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60, "ago_ms": 0}'` |
+| the room's loudness | `lm pub ears/level '{"level_db": -30, "floor_db": -60}' --latest` |
+| a face, right of centre | `lm pub humans/faces/tracked '{"faces": [{"id": "me", "xmin": 0.6, "xmax": 0.8, "ymin": 0.3, "ymax": 0.6, "confidence": 0.9, "facing": true}]}' --latest` |
+
+Every topic's fields: `lm info ears/sudden`.
+</details>
+
+**Who can control your lamp.** While **Connect SDK** is on there is no password: anyone on the
+lamp's Wi-Fi can do what you can, such as make it speak and move, read what it heard, see its camera
+and put programs on it. (A website you visit can't.) Keep it on only on a network you trust, and turn
+it off when you're done; skills you pushed stay and keep running.
+
+<details>
+<summary>Or install step by step</summary>
 
 **1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
-run `brew install python@3.12` and use `python3.12` below.
+run `brew install python@3.12` and use `python3.12` below. If `venv` says `ensurepip is not
+available` (stock Ubuntu or Debian), use the one command above: it needs no system Python.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
@@ -46,9 +137,37 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
-Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
+</details>
+
+## Part 1: CLI
+
+No code. A **topic** is something the lamp reports (is someone there?), a
+**service** is something it does when asked (say a line).
+
+| Step | You type | You see |
+|---|---|---|
+| 1. [At a glance](lampOS/dev/tutorials/cli/01-at-a-glance.md) | `lm doctor`, `lm ls` | `all good`, then all your lamp has |
+| 2. [Topics](lampOS/dev/tutorials/cli/02-topics.md) | `lm echo room/presence` | whether someone is there, live |
+| 3. [Services](lampOS/dev/tutorials/cli/03-services.md) | `lm call voice/say '{"text": "Hi"}'`, `lm call body/mood '{"gesture": "nod"}'` | it speaks; then it nods |
+| 4. [Your topic](lampOS/dev/tutorials/cli/04-your-topic.md) | `lm pub demo/team …` | your own message, read back |
+| 5. [Move and light](lampOS/dev/tutorials/cli/05-move-and-light.md) | `lm move …` | it turns a little; the light turns blue |
+| 6. [Think fast](lampOS/dev/tutorials/cli/06-think-fast.md) | `lm fast '…'` | one quick line from its chat model |
+| 7. [Think slow](lampOS/dev/tutorials/cli/07-think-slow.md) | `lm slow "…"` | its agent works, then answers |
+| 8. [Mirror](lampOS/dev/tutorials/cli/08-mirror.md) | `lm mirror` | the lamp live in your browser |
+
+## Part 2: Physical Skills
+
+Write two small text files, `lm skill push` them, and the lamp runs them, laptop closed or not.
+Needs a real lamp.
+
+| Step | You do | Your lamp |
+|---|---|---|
+| 1. [On your lamp](lampOS/dev/tutorials/skills/01-on-your-lamp.md) | list the skills, run `dance` | dances |
+| 2. [Your first](lampOS/dev/tutorials/skills/02-first-skill.md) | say "Hey Lamp, give me a pep talk" | nods, warms its light, cheers you on |
+| 3. [Proactive](lampOS/dev/tutorials/skills/03-proactive-skills.md): starts by itself | leave for 5 minutes, come back | a nod and a warm glow |
+| 4. [Celebrate](lampOS/dev/tutorials/skills/04-celebrate.md) | say "Hey Lamp, I did it!" | a happy move, a bright light, a cheer |
+| 5. [Goodnight](lampOS/dev/tutorials/skills/05-goodnight.md): by itself | leave after 22:30 | dims and rests |
+| 6. [Plan my evening](lampOS/dev/tutorials/skills/06-plan-my-evening.md): asks its agent | say "Hey Lamp, plan my evening" | tells you a plan a minute or so later |
 
 ## How your lamp works
 
@@ -81,38 +200,13 @@ Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice
                      your program then runs on the lamp, no laptop needed
 ```
 
-- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
+- **Any language:** Python and JavaScript have libraries; others talk to the bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
 - **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
 
 More in [Concepts](lampOS/dev/concepts.md).
-
-## Part 1: CLI
-
-No code: the `lm` command, about 5 minutes a step.
-
-1. [At a glance](lampOS/dev/tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
-2. [Topics](lampOS/dev/tutorials/cli/02-topics.md): read what the lamp senses, live.
-3. [Services](lampOS/dev/tutorials/cli/03-services.md): make it speak and nod.
-4. [Your topic](lampOS/dev/tutorials/cli/04-your-topic.md): publish your own messages.
-5. [Move and light](lampOS/dev/tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
-6. [Think fast](lampOS/dev/tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
-7. [Think slow](lampOS/dev/tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
-8. [Mirror](lampOS/dev/tutorials/cli/08-mirror.md): watch the lamp live in your browser.
-
-## Part 2: Physical Skills
-
-Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Needs a real lamp.
-
-1. [Physical Skills on your lamp](lampOS/dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
-2. [Your first Physical Skill](lampOS/dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](lampOS/dev/tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
-4. [Celebrate](lampOS/dev/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](lampOS/dev/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
-6. [Plan my evening](lampOS/dev/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
 ## Part 3: Code your lamp
 
@@ -157,14 +251,41 @@ It runs on the lamp, no laptop needed.
    `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
 3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
 
+## Ship your app
+
+To your own lamp, yes; to the Skills Store, not as an outside developer yet.
+[Can I ship today?](lampOS/dev/ship.md) says what each step needs, from `lm app check` on.
+
 ## Concepts
 
 [How a lamp program fits together](lampOS/dev/concepts.md): body, senses, brains, topics and services.
+
+## Which tool when
+
+Two commands look alike. **`lm`** is this guide's kit (`lampos-kit`, `import lamp`): your program talks
+to your own lamp's topics and services over your network, or to `lm sim`. Start here. **`lamp`** is
+the [SDK](lampOS/dev/../sdk/python/README.md) (`lampos`), for what ships to lamps: it pairs a computer with a lamp
+with the permissions the owner gives, pushes apps and skills, and has its own fake lamp (`lamp fake`).
+`lm app check`/`pack` and `lamp app check`/`pack` do the same.
+
+## Cloning this repository
+
+Take only the developer folders (about 40 MB, no Git LFS needed):
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
+```
+
+A full clone fails to check out where git's settings require Git LFS and `git-lfs` is not installed:
+`git status` then shows every file as deleted. Install `git-lfs`, or clone as above.
 
 ## Reference
 
 - [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
+- [ROS 2](lampOS/dev/ros2/README.md): the same topics and services in ROS.
+- [Versions](lampOS/dev/CHANGELOG.md): which kit, which lamp, and which version has what.
 - [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
 - [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.

@@ -61,6 +61,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      # Python's example suite invokes hello.mjs; do not silently skip it
+      # because a runner image happens to carry an older Node version.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       # The front page too: a guide test reads it.
       - name: Export committed lampOS and the front page, outside the parent checkout
         run: |
@@ -109,7 +114,38 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/examples/tests"
+          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
+      - name: Showcase programs, using the installed wheel and local fake lamp
+        run: |
+          cd "$RUNNER_TEMP"
+          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/dev/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
+      - name: Require every example and showcase test module, without skips
+        run: |
+          python -I - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for suite in ('examples', 'showcase'):
+              folder = Path(os.environ['KIT_ROOT']) / 'dev' / suite / 'tests'
+              expected = {path.name for path in folder.glob('test_*.py')}
+              root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
+              cases = list(root.iter('testcase'))
+              covered = {Path(case.get('file', '')).name for case in cases}
+              assert expected and cases, f'{suite}: missing suite or no cases'
+              assert expected <= covered, f'{suite}: modules not run: {sorted(expected - covered)}'
+              assert not any(case.find('skipped') is not None for case in cases), f'{suite}: required cases skipped'
+              assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), f'{suite}: failed cases'
+              print(f'{suite}: {len(cases)} cases across {len(expected)} required modules; no skips')
+          PY
+      - name: Keep required-suite results, including failed attempts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            ${{ runner.temp }}/kit-examples.xml
+            ${{ runner.temp }}/kit-showcase.xml
+          retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |
           cd "$RUNNER_TEMP"
@@ -209,6 +245,15 @@ jobs:
       - name: The packed package installs and imports, with no dependencies
         run: |
           cd "$KIT_ROOT/dev/js"
+          # Ready to publish: only these files go in the package, and npm would correct nothing in package.json.
+          npm pack --dry-run --json | node -e '
+            const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
+            const extra = files.filter((f) => !/^(package\.json|README\.md|LICENSE|src\/[^/]+)$/.test(f));
+            const missing = ["README.md", "LICENSE", "src/index.js", "src/index.d.ts", "src/catalog.json"].filter((f) => !files.includes(f));
+            if (extra.length || missing.length) { console.error({ extra, missing }); process.exit(1); }'
+          cp package.json "$RUNNER_TEMP/package.json.as-committed"
+          npm pkg fix
+          diff "$RUNNER_TEMP/package.json.as-committed" package.json
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/js-install" && cd "$RUNNER_TEMP/js-install"
           npm init -y >/dev/null
@@ -225,3 +270,47 @@ jobs:
           cd "$RUNNER_TEMP/js-install"
           cp "$KIT_ROOT/dev/js/test/types-check.ts" .
           npx -y -p typescript@5 tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --lib es2022,esnext.disposable,esnext.asynciterable types-check.ts
+
+  kit-ros2:
+    name: lampOS kit in ROS 2 Jazzy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the kit and build the one service type
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends python3-venv
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths lampOS/dev/ros2/lamp_ros_msgs --build-base /tmp/ros-build --install-base /opt/lamp_ros --merge-install
+          # A venv that sees ROS's own packages: pip can't replace the system's.
+          python3 -m venv --system-site-packages /opt/kit-venv
+          /opt/kit-venv/bin/pip install ./lampOS/dev/python 'pytest>=8' jsonschema
+          echo /opt/kit-venv/bin >> "$GITHUB_PATH"
+      - name: lm ros2 tests, none skipped
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /opt/lamp_ros/setup.bash
+          # ROS's own pytest plugins don't load in a newer pytest.
+          cd /tmp && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q -p no:cacheprovider "$GITHUB_WORKSPACE/lampOS/dev/python/tests/test_ros2.py" --junitxml=/tmp/ros2.xml
+          ! grep -q '<skipped' /tmp/ros2.xml
+      - name: Every topic and service seen from ROS 2 against lm sim
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /opt/lamp_ros/setup.bash
+          export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+          lm sim --port 8977 > /tmp/sim.log 2>&1 &
+          sleep 3
+          lm ros2 --lamp 127.0.0.1:8977 --publish demo/ros2_check > /tmp/ros2.log 2>&1 &
+          sleep 3
+          (cd lampOS/dev/tests && python3 ros2_coverage.py | tee /tmp/coverage.txt) || { cat /tmp/ros2.log; exit 1; }
+          grep -q '^publish round trip: heard' /tmp/coverage.txt
+          grep -q '^service call apps/list: ok' /tmp/coverage.txt

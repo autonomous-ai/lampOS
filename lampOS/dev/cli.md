@@ -17,6 +17,7 @@ keep its terminal open and copy its current `export LAMP=…` line: restarting i
 ## `--version` · Check your installed kit
 
 Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
+[Versions](CHANGELOG.md): which version has what.
 
 ```sh
 lm --version
@@ -108,7 +109,7 @@ An unknown name exits 1 and names the closest ones.
 ## `echo` · Read a topic
 
 Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
-or `--timeout`. `--seconds` ends it after that long. A latest topic gives its kept value at once;
+or `--timeout`. `--count N` ends after N messages. `--seconds` ends it after that long. A latest topic gives its kept value at once;
 an event topic only what comes next.
 
 ```sh
@@ -179,6 +180,15 @@ played nod
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
 A group's name, such as `lm call skills`, lists the services in it and how to call one.
 
+## `say` · Have the lamp say a sentence
+
+```sh
+lm say 'Time for a short walk.'
+```
+
+The words are said as written (`voice/say`). It prints the lamp's answer, and fails when the lamp
+didn't say them (muted, dropped or refused), saying why.
+
 ## `fast` · Ask the voice model
 
 Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
@@ -215,7 +225,7 @@ working
 step 0: Reading the request
 step 1: Looking it up
 step 2: Writing the answer
-Sunny tomorrow, 24 C.
+Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early.
 ```
 
 `--say` has the lamp say the finished answer, as its task news says things: at a quiet moment,
@@ -230,6 +240,9 @@ shoulder, elbow. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--
 time between frames. It waits for the body, then prints `played` and the name, or fails with why
 the body dropped it. `--no-wait` only sends it.
 
+`body/joint_states` lists the joints in another order, `base_yaw`, `shoulder`, `elbow`,
+`head_roll`, `head_pitch` (radians): read them by name, not by a frame's place.
+
 ```sh
 lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
 ```
@@ -243,7 +256,7 @@ played team-turn
 - **The name** works like a filename: new frames under it replace the move. The body keeps 64
   names until it restarts.
 - **Reach:** the base turns about ±22°; head pitch goes about 13° up and 1° down; roll is fixed.
-  Other lamps may differ.
+  Other lamps may differ. A move past it is refused, saying the joint and both angles.
 - **A folded lamp** takes 5 to 7 seconds to stand and may drop its first move. Stand it fully
   first, and don't send a dropped move again by itself.
 
@@ -325,8 +338,34 @@ your program's `except lamp.ServiceError`. The light's seven functions on `actio
 answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
 (`python -I -S`), with only the lamp library on its path: a package from this computer, such as
 `pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
-on this computer's Python. `--port` fixes its port. `lm mirror` shows it in 3D; `--mirror DIR`
+on this computer's Python. It is on port 8765, or a free one if that is taken; `--port` names
+another. `lm mirror` shows it in 3D; `--mirror DIR`
 serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+
+From kit 0.1.62 it writes what the lamp would do, as it does it (with `--background`, into its
+log):
+
+```text
+sim: says: Welcome back
+sim: nods
+sim: light red, level 2
+sim: does not play "moonwalk": not a gesture this body has
+```
+
+`body/joint_states` follows a gesture or a move while it plays. A lamp answers `body/mood` and
+`body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
+read; the simulated lamp refuses such a request and says why (kit 0.1.62).
+
+To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
+
+```sh
+lm sim --background
+lm sim stop
+```
+
+The first prints the same `export LAMP=` line and returns; the lamp stays up after the terminal
+or SSH session ends. One runs at a time: a second `--background` says where it is. `lm sim stop`
+ends it and the programs deployed on it.
 
 ## `mcp` · Your lamp as tools for an agent (0.1.58)
 
@@ -343,7 +382,7 @@ more:
 
 | Flag | Adds |
 |---|---|
-| `--allow-actions` | What moves, speaks, lights, deploys, removes, spends a model call or writes: `voice_say`, `body_mood`, `actions_call`, `apps_deploy`, `lamp_publish` and the rest. Each says what it does at the head of its description. |
+| `--allow-actions` | What moves, speaks, lights, deploys, removes, spends a model call or writes: `voice_say`, `body_mood`, `actions_call`, `apps_deploy`, `lamp_publish` and the rest. Each says what it does at the head of its description. A `body_mood` gesture or move the body drops is the tool's error, with the body's reason. |
 | `--allow-private` | What holds people's words, pictures or faces, which your agent would send to its model: topics such as `voice/heard`, `camera/jpeg` and `humans/faces/tracked`, app logs, and reminders. A topic this kit doesn't know, a program's own included, counts as private. Publishing on `privacy/…` or `voice/permission` needs it too. |
 
 `eyes_who`, `schedule_call`, `tasks_call` and `lamp_socket` need both. There is one tool for each
@@ -355,6 +394,21 @@ volume, `set_timer` and `set_reminder` functions only. The flags keep an agent f
 lock: the lamp's door asks no password, and a program you let the agent deploy can read all of it.
 
 `lm mcp --help` lists the flags. Ctrl-C or the agent closing its input ends it.
+
+## `ros2` · Your lamp in ROS 2 (0.1.59)
+
+Every topic and service under `/lamp/` on this computer's ROS 2, until Ctrl-C.
+Only this computer can reach them; `--lan` opens them to every ROS node on your
+network ([what that allows](ros2/README.md#who-can-reach-it)).
+It needs ROS (Jazzy), which pip does not bring:
+
+```sh
+source /opt/ros/jazzy/setup.bash
+lm ros2 --lamp lamp-1a2b.local
+ros2 topic echo /lamp/room/presence      # in another terminal
+```
+
+[The ROS 2 page](ros2/README.md) has the setup, the container, services and publishing.
 
 ## `deploy` · Put a program on the lamp
 

@@ -28,6 +28,7 @@ by Ctrl-C before it finished (a stream, echo, hz or logs -f, ends that way with 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
 import ipaddress
 import itertools
@@ -36,6 +37,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -84,7 +86,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _print_json({"lm": __version__, "distribution": DISTRIBUTION})
         return OK
     # argparse says what's wrong and exits 2 itself; with --json anywhere, as JSON too.
-    args = _parser(json_errors="--json" in given).parse_args(given)
+    args = _parser(json_errors="--json" in given, moving="move" in given).parse_args(given)
     as_json = bool(getattr(args, "json", False))
     try:
         _the_lamp_given(args)
@@ -106,7 +108,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "slow":
             next_step = "check lm echo tasks/status --once before submitting another task"
         elif args.command == "echo":
-            return _fail(INTERRUPTED, "interrupted before a message arrived; run the command again to wait", as_json)
+            wanted = "a message arrived" if args.count is None else f"all {args.count} messages arrived"
+            return _fail(INTERRUPTED, f"interrupted before {wanted}; run the command again to wait", as_json)
         else:
             next_step = "check the lamp's state before trying again"
         return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp; "
@@ -135,14 +138,14 @@ def _lamp_argument(sub: argparse.ArgumentParser) -> None:
 
 def _streams(args: argparse.Namespace) -> bool:
     """Whether the command is a stream, which Ctrl-C ends as it should: echo, hz, logs -f. Not
-    echo --once, which waits for one message: stopped before it came, it didn't finish (130; the
-    RC1 developer's run: it exited 0)."""
+    echo --once or --count, which wait for their messages: stopped before they came, it didn't
+    finish (130; the RC1 developer's run: it exited 0)."""
     if args.command == "echo":
-        return not args.once
-    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
+        return not args.once and args.count is None
+    return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
-def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
+def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
     class Parser(argparse.ArgumentParser):
         """argparse's, saying a command line it can't run as lm says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
@@ -151,6 +154,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
             self.print_usage(sys.stderr)
+            if moving and "unrecognized arguments" in message:  # frames typed unquoted
+                message += "; the frames are one quoted JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]'"
             self.exit(USAGE, f"{self.prog}: error: {message}\n")
 
     common = Parser(add_help=False)
@@ -200,7 +205,11 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
-    sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
+    sim.add_argument("what", nargs="?", choices=["stop"], help="stop: end the one --background started")
+    sim.add_argument("--port", type=int, default=None,
+                     help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
+    sim.add_argument("--background", action="store_true",
+                     help="start it and return: it outlives this terminal, until lm sim stop (macOS, Linux)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except lamp.ServiceError")
@@ -209,6 +218,13 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     _lamp_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
+    ros2 = command("ros2", _ros2, "your lamp's topics and services in ROS 2 on this computer, until Ctrl-C (needs ROS)")
+    _lamp_argument(ros2)
+    ros2.add_argument("--lan", action="store_true",
+                      help="let ROS nodes on other computers use the lamp through this one (default: this computer only)")
+    ros2.add_argument("--namespace", default="lamp", help="the ROS namespace they are under (default: lamp)")
+    ros2.add_argument("--publish", action="append", default=[], metavar="TOPIC",
+                      help="also take /lamp/pub/TOPIC for a topic of your own, not on the lamp yet (repeatable)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     _lamp_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
@@ -219,7 +235,9 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     only.add_argument("--services", action="store_true", help="the services alone")
     echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
     echo.add_argument("topic")
-    echo.add_argument("--once", action="store_true", help="print one message, then end")
+    ends_after = echo.add_mutually_exclusive_group()
+    ends_after.add_argument("--once", action="store_true", help="print one message, then end")
+    ends_after.add_argument("--count", type=_count, default=None, metavar="N", help="print N messages, then end")
     echo.add_argument("--seconds", type=_seconds, default=None, help="end after this long")
     echo.add_argument(
         "--timeout", type=_seconds, default=None,
@@ -253,6 +271,12 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         "--no-wait", action="store_true",
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
     )
+    say = command("say", _say, "have the lamp say a sentence: lm say 'Time for a walk'")
+    say.add_argument("text", nargs="+", help="the words, said as written (voice/say)")
+    say.add_argument(
+        "--timeout", type=_seconds, default=35.0,
+        help="seconds to wait (default 35, past the 30 s after which the voice gives up a line)",
+    )
     fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the lamp, in about a second")
     fast.add_argument("prompt")
     fast.add_argument("--system", default=None, help="your own instructions, after the lamp's character")
@@ -270,10 +294,12 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
         "frames",
-        help="JSON frames of head pitch (up), head roll, base yaw (right), shoulder, elbow, such as "
-        "'[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]': a look right, then left",
+        help="JSON frames of degrees: head pitch (up), head roll, base yaw (right), shoulder, elbow; the first "
+        "and last all zero. The whole move, (frames - 1) x --step-ms, lasts 1.5 to 10 s, such as "
+        "'[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]': a look right, then left "
+        "(body/joint_states lists the joints in another order: base_yaw, shoulder, elbow, head_roll, head_pitch)",
     )
-    move.add_argument("--step-ms", type=int, default=600, help="milliseconds between frames, 40 to 1000 (default 600)")
+    move.add_argument("--step-ms", type=int, default=600, help="milliseconds from one frame to the next, 40 to 1000 (default 600); a longer move needs more frames")
     move.add_argument(
         "--name", default="move",
         help="the move's name, like a file's: reuse it; new frames under it replace the move (default move)",
@@ -926,13 +952,21 @@ def _sim(args: argparse.Namespace) -> int:
     a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
-    from . import sim_services, testing  # websockets' server: only here
+    if args.what == "stop" or args.background:
+        return _sim_background(args)
+    from . import sim_services, sim_shows, testing  # websockets' server: only here
 
+    # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
+    port = client.DEFAULT_PORT if args.port is None else args.port
+    taken = ""
     try:
-        bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
+        bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
     except OSError as error:
-        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
-                     "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
+        if args.port is not None:
+            return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
+                         "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
+        bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
+        taken = f" (port {port} was taken)"
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
@@ -954,6 +988,8 @@ def _sim(args: argparse.Namespace) -> int:
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
     at = f"127.0.0.1:{bridge.port}"
+    with contextlib.suppress(ValueError):  # not the main thread: whoever runs it ends it
+        signal.signal(signal.SIGTERM, signal.default_int_handler)  # lm sim stop ends it as Ctrl-C does
     try:
         if args.json:
             _print_json({"lamp": at})
@@ -963,7 +999,9 @@ def _sim(args: argparse.Namespace) -> int:
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks. Ctrl-C ends it", file=sys.stderr, flush=True)
+                  + "; nothing moves or speaks: what it would do is written here. Ctrl-C ends it" + taken,
+                  file=sys.stderr, flush=True)
+        sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
             time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
     except KeyboardInterrupt:  # how it ends
@@ -972,12 +1010,47 @@ def _sim(args: argparse.Namespace) -> int:
         bridge.close()
 
 
+def _sim_background(args: argparse.Namespace) -> int:
+    from . import sim_background
+
+    try:
+        if args.what == "stop":
+            ended = sim_background.stop()
+            if args.json:
+                _print_json({"stopped": ended})
+            else:
+                print(f"stopped the simulated lamp at {ended}" if ended else "no background lm sim is running")
+            return OK
+        options = [] if args.port is None else ["--port", str(args.port)]
+        options += ["--fast"] * args.fast + ["--drop"] * args.drop
+        if args.mirror:
+            options += ["--mirror", str(Path(args.mirror).resolve())]
+        said, started = sim_background.start(options)
+    except sim_background.SimFailed as error:
+        return _fail(FAILED, f"no background simulated lamp: {error}", args.json)
+    if args.json:
+        _print_json(said)
+    else:
+        print(f"export LAMP={said['lamp']}", flush=True)
+        how = "runs in the background" if started else "was running already (its options are as it was started)"
+        print(f"{_name()}: the simulated lamp {how}: lm sim stop ends it; its lines are in {said['log']}",
+              file=sys.stderr)
+    return OK
+
+
 def _mcp(args: argparse.Namespace) -> int:
     from . import mcp_server
 
     target = _target(args)
     client._url(target, client.DEFAULT_PORT)  # a name that is none fails here, not at the first call
     mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
+    return 0
+
+
+def _ros2(args: argparse.Namespace) -> int:
+    from . import ros2
+
+    ros2.run(_target(args), namespace=args.namespace, publish=tuple(args.publish), lan=args.lan)
     return 0
 
 
@@ -1044,8 +1117,10 @@ def _echo(args: argparse.Namespace) -> int:
     until = time.monotonic() + timeout if args.once and timeout is not None else None
     ends = None if args.seconds is None else time.monotonic() + args.seconds  # --seconds: a clean end
     runs: list[int] = []
+    left_to_print = 1 if args.once else args.count  # None: no end of its own
 
     def echo(lamp: client.Lamp) -> int:
+        nonlocal left_to_print
         # After a reconnect, --once's one wait goes on from where it was.
         wait = timeout if until is None or not runs else max(0.01, until - time.monotonic())
         runs.append(1)
@@ -1057,8 +1132,10 @@ def _echo(args: argparse.Namespace) -> int:
                 else:
                     print(_readable(message))
                     print("---", flush=True)
-                if args.once:
-                    break
+                if left_to_print is not None:  # counted through a reconnect too
+                    left_to_print -= 1
+                    if left_to_print == 0:
+                        break
         return OK
 
     bound = min((each for each in (until, ends) if each is not None), default=None)
@@ -1136,9 +1213,13 @@ def _pub(args: argparse.Namespace) -> int:
 
 
 def _call(args: argparse.Namespace) -> int:
-    request = _json_arg(args.request, "the request")
+    fields = f"; its fields: lm info {args.service}"
+    try:
+        request = _json_arg(args.request, "the request")
+    except _Usage as error:
+        raise _Usage(f"{error}{fields}") from None
     if not isinstance(request, dict):
-        raise _Usage("the request is a JSON object, such as '{\"text\": \"Hello\"}'")
+        raise _Usage("the request is a JSON object, such as '{\"text\": \"Hello\"}'" + fields)
     name = _body_name(request) if args.service == "body/mood" and not args.no_wait else None
     with _connect(args) as lamp:
         inside = _namespace(lamp, args.service)
@@ -1161,6 +1242,14 @@ def _call(args: argparse.Namespace) -> int:
         event = _await_body(lamp, request, name, args, on_sent=lambda answer: _print_answer(answer, args))
     _print_json(event) if args.json else print(f"played {name}")
     return OK
+
+
+def _say(args: argparse.Namespace) -> int:
+    with _connect(args) as lamp:
+        answer = lamp.call("voice/say", {"text": " ".join(args.text)}, timeout=args.timeout)
+    _print_answer(answer, args)
+    unsaid = _unsaid(answer)
+    return _fail(FAILED, unsaid, args.json) if unsaid is not None else OK
 
 
 def _namespace(lamp: client.Lamp, name: str) -> list[str]:
@@ -1526,6 +1615,13 @@ def _seconds(text: str) -> float:
     if not math.isfinite(value) or value <= 0:
         raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds above 0")
     return value
+
+
+def _count(text: str) -> int:
+    """argparse's type for a number of messages: a whole number above 0 (exit 2 otherwise)."""
+    if not text.isdecimal() or int(text) == 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of messages above 0")
+    return int(text)
 
 
 # The longest an agent's words (untrusted) are printed: past it, cut with "...".

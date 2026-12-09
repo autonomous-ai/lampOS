@@ -16,7 +16,7 @@ import pytest
 
 import lamp
 from lamp import cli
-from lamp.testing import FakeAgent, lamp_bridge
+from lamp.testing import ANSWER, FakeAgent, lamp_bridge
 
 SRC = Path(lamp.__file__).resolve().parents[1]
 
@@ -156,7 +156,7 @@ def test_think_slow_without_waiting_gives_a_task_to_follow(bridge, conn):
     assert isinstance(task, lamp.SlowTask) and task.status() in ("queued", "starting", "working", "unknown")
     assert not hasattr(task, "cancel")
     answer = task.answer(timeout=5)
-    assert answer == "Sunny tomorrow, 24 C." and (answer.task_id, answer.store) == (task.task_id, task.store)
+    assert answer == ANSWER and (answer.task_id, answer.store) == (task.task_id, task.store)
     assert task.done and task.status() == "finished"
 
 

@@ -809,6 +809,8 @@ Environment=LAMP_TOLD_DATES=on
 # Second route and Days only; needs same-build lamp-memory (role_set_session, role_end_session), which a product install ships.
 Environment=LAMP_MEMORY_ROLE=on
 Environment=LAMP_MEMORY_RECALL_FUSED=on
+# LAMP_MEMORY_LOOKUP_FOCUS: its why and rules are its row in docs/switches.md (#9390).
+Environment=LAMP_MEMORY_LOOKUP_FOCUS=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).

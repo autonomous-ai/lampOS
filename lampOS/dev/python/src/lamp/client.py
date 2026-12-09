@@ -1274,6 +1274,7 @@ class Lamp:
                 continue
             said = said.strip()
             said = said[len("dropped: "):] if said.startswith("dropped: ") else said
+            said = _in_degrees(said)
             if said == "asleep":
                 return self._asleep(deadline) or "the lamp is asleep"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
@@ -2692,26 +2693,30 @@ def app_name(path: str | os.PathLike[str]) -> str:
     return name
 
 
+# What frames look like, for a refusal of ones that don't.
+_FRAMES_LIKE = "such as [[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]"
+
+
 def move_counts(frames: Iterable[Iterable[float]]) -> list[list[int]]:
     """A move's frames of degrees from standing as the body takes them: whole encoder counts from
     standing, with the body's own signs, rounded as lamp-school's toCounts rounds (JavaScript's
     Math.round: a half goes up), so the same pose is the same counts on Mirror and here."""
     if isinstance(frames, (str, bytes, Mapping)):
-        raise TypeError("a move's frames are a list of frames, each five joints' degrees")
+        raise TypeError(f"a move's frames are a list of frames, each five joints' degrees, {_FRAMES_LIKE}")
     try:
         rows = [frame for frame in frames]
     except TypeError:
-        raise TypeError("a move's frames are a list of frames, each five joints' degrees") from None
+        raise TypeError(f"a move's frames are a list of frames, each five joints' degrees, {_FRAMES_LIKE}") from None
     if not rows:
         raise ValueError("a move has frames: it begins and ends standing, [0, 0, 0, 0, 0]")
     counts = []
     for index, frame in enumerate(rows):
         if isinstance(frame, (str, bytes, Mapping)):
-            raise TypeError(f"frame {index} is not five numbers")
+            raise TypeError(f"frame {index} is not five numbers: frames are lists, {_FRAMES_LIKE}")
         try:
             values = list(frame)
         except TypeError:
-            raise TypeError(f"frame {index} is not five numbers") from None
+            raise TypeError(f"frame {index} is not five numbers: frames are lists, {_FRAMES_LIKE}") from None
         if len(values) != len(MOVE_JOINTS):
             raise ValueError(
                 f"frame {index} has {len(values)} values, not 5: degrees of {', '.join(MOVE_JOINTS)}"
@@ -2757,8 +2762,9 @@ def move_request(
         raise ValueError("a move begins and ends standing: its first and last frames are [0, 0, 0, 0, 0]")
     lasts = (len(counts) - 1) * int(step_ms)
     if not _MOVE_MS[0] <= lasts <= _MOVE_MS[1]:
+        change = "add frames or raise step_ms" if lasts < _MOVE_MS[0] else "use fewer frames or lower step_ms"
         raise ValueError(
-            f"it lasts {lasts} ms ({len(counts)} frames, {step_ms} ms apart), not {_MOVE_MS[0]} to {_MOVE_MS[1]}"
+            f"it lasts {lasts} ms ({len(counts)} frames, {step_ms} ms apart), not {_MOVE_MS[0]} to {_MOVE_MS[1]}: {change}"
         )
     request: dict[str, Any] = {"move": {"name": name, "step_ms": int(step_ms), "frames": counts}}
     if source is not None:
@@ -2812,6 +2818,32 @@ def _said(joint: str, counts: float) -> str:
     if ways is None:
         return f"{degrees:+.1f}°"
     return f"{abs(degrees):.1f}° {ways[0] if degrees >= 0 else ways[1]}"
+
+
+# The body's refusals of a move, in encoder counts with joints by number (the body's moves.rs).
+_TOO_FAR = re.compile(r"takes joint ([0-4]) (-?\d+) counts, farther than (\d+)(, this lamp's (?:yaw )?reach)(?: \(--reach\))?")
+_TOO_FAST = re.compile(r"asks joint ([0-4]) for (\d+) counts a second, faster than (\d+(?:\.\d+)?)")
+_TOO_SHORT_OR_LONG = re.compile(r"(it lasts \d+ ms, not 1500 to 10000)")
+
+
+def _in_degrees(why: str) -> str:
+    """Why the body refused a move, with its joints by name and its counts as degrees too, since
+    degrees are what a move is written in."""
+
+    def far(found: re.Match[str]) -> str:
+        joint, asked, most = MOVE_JOINTS[int(found[1])], int(found[2]), int(found[3])
+        limit = most if asked >= 0 else -most
+        return f"asks {joint} for {_said(joint, asked)}, farther than {most} counts, which is {_said(joint, limit)}{found[4]}"
+
+    def fast(found: re.Match[str]) -> str:
+        asked, most = (float(found[each]) * _DEGREES_A_COUNT for each in (2, 3))
+        return (
+            f"asks {MOVE_JOINTS[int(found[1])]} to turn {asked:.0f}° a second, faster than {most:.0f}° a second: "
+            "raise step_ms or move less"
+        )
+
+    why = _TOO_FAST.sub(fast, _TOO_FAR.sub(far, why))
+    return _TOO_SHORT_OR_LONG.sub(r"\1: it lasts (frames - 1) x step_ms", why)
 
 
 def _said_range(joint: str, low: float, high: float) -> str:

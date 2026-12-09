@@ -12,15 +12,15 @@ import lamp
 def show(step: dict) -> None:  # the agent's progress words (untrusted), or a redacted tool step
     text = step.get("about") or f"{step['kind']} {step['tool']}".rstrip()
     safe = " ".join("".join(each if each.isprintable() else " " for each in str(text)).split())[:200]
-    print(f"step {step['n']}: {safe}")  # no escape sequences or control characters reach the terminal
+    print(f"step {step['n']}: {safe}", flush=True)  # no escape sequences or control characters reach the terminal
 
 
 def main(address: str | None = None) -> None:
     with lamp.connect(address):
         answer = lamp.think_slow("Check tomorrow's weather where I am.", on_step=show)
-        print(answer)
+        print(answer, flush=True)
         if answer:  # word for word, and again after 2 s if the voice couldn't make it in time
-            print(lamp.say(answer))
+            print(lamp.say(answer), flush=True)
 
 
 if __name__ == "__main__":

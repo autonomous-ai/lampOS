@@ -102,6 +102,20 @@ def _refusing(why: str) -> Callable[[Any], Any]:
     return refuse
 
 
+def _gaze(request: Any) -> dict[str, Any]:
+    """body/gaze as crates/body's gaze.rs reads it ({"face": {x, y, size, turned} or null}). A lamp
+    answers {"sent": true} to anything and drops what it cannot read; this refuses that instead."""
+    face = request.get("face") if isinstance(request, dict) else None
+    fields = ("x", "y", "size", "turned")
+    if not (isinstance(request, dict) and set(request) <= {"face"} and (
+        face is None or isinstance(face, dict) and set(face) == set(fields)
+        and all(type(face[field]) in (int, float) for field in fields)
+    )):
+        raise ValueError('a lamp would take this and do nothing: body/gaze takes {"face": {x, y, size, turned}} '
+                         'numbers, or {"face": null}')
+    return {"sent": True}
+
+
 class SimServices:
     def __init__(self, bridge: FakeBridge) -> None:
         self.bridge = bridge
@@ -112,7 +126,7 @@ class SimServices:
             return
         have = {service["name"] for service in bridge.services.values()}
         for name, handler in (
-            ("body/gaze", lambda request: {"sent": True}),
+            ("body/gaze", _gaze),
             ("skills/call", self._skill_call),
             ("skills/tools", self._skill_tools),
             ("schedule/call", self._schedule),

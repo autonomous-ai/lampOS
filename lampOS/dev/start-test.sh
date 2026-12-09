@@ -21,4 +21,28 @@ began=$(date +%s)
 timeout 120 env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh "$lamp" | tee /tmp/start.log
 took=$(($(date +%s) - began))
 grep -q '^it nodded\.' /tmp/start.log
+# The line it ends with is all a new terminal needs: pasted into a bare shell, lm works.
+env -i HOME="$HOME" PATH=/usr/bin:/bin sh -ec "$(tail -n 1 /tmp/start.log)
+lm doctor" >/tmp/doctor.log || { cat /tmp/start.log /tmp/doctor.log; exit 1; }
+# No lamp there: it still fails, and says what to do without one.
+if env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/none.log 2>&1; then
+    cat /tmp/none.log; exit 1
+fi
+grep -q 'No lamp? Run lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
+if grep -q '^lm: ' /tmp/none.log; then cat /tmp/none.log; exit 1; fi # no error line for a missing lamp
+# No lamp, lm's folder on PATH already and uv's not: the last line still brings uv, which the Python line runs.
+if env UV_TOOL_BIN_DIR=/tmp/own PATH="/tmp/own:$PATH" LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/own.log 2>&1; then
+    cat /tmp/own.log; exit 1
+fi
+env -i HOME="$HOME" PATH=/tmp/own:/usr/bin:/bin sh -ec "$(tail -n 1 /tmp/own.log)
+uv --version && lm --version" >/dev/null || { cat /tmp/own.log; exit 1; }
+# Python programs: the activate line the start page gives brings import lamp.
+env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
+$(grep -m1 '^\. \"\$(uv tool dir)' /repo/lampOS/dev/README.md)
+uv pip install -q pandas
+python -c 'import lamp, pandas'"
+# Run as a file from a clone, with no wheel named, it installs the clone's own kit.
+cp -r /repo/lampOS/dev /tmp/clone
+sh /tmp/clone/start.sh "$lamp" >/tmp/clone.log 2>&1 || { cat /tmp/clone.log; exit 1; }
+grep -q '^kit .* from this checkout$' /tmp/clone.log && grep -q '^it nodded\.' /tmp/clone.log || { cat /tmp/clone.log; exit 1; }
 echo "start.sh to a nod: ${took} s (limit 120)"
