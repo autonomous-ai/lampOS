@@ -384,18 +384,26 @@ tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
 Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
 unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
-biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa), vốn giữ thứ tự của phép gộp,
-được xếp theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất chỉ tìm theo
-nghĩa mới thấy (không có trong danh sách từ khóa; theo thứ hạng gộp) được đưa lên
-chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống (`days::meaning_in`): chỗ thứ 1
-vẫn là dòng từ khóa tốt nhất, phần còn lại giữ thứ tự theo số từ khớp. Quy tắc
+biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa) mà danh sách gộp có một
+dòng chỉ tìm theo nghĩa mới thấy (không có trong danh sách từ khóa) thì được xếp
+theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất như vậy (theo thứ hạng
+gộp) được đưa lên chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống
+(`days::meaning_in`): chỗ thứ 1 là dòng chứa nhiều từ được hỏi nhất (không có
+từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Unit của
+sản phẩm đặt `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`
+(#9771), nên quy tắc này chạy thật khi unit có dòng của công tắc. Quy tắc
 đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
 nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
 theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
 khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
 trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
-từ của voice, #9771) mới được gộp, nên gợi ý của một lượt không đổi. Không có kết quả theo nghĩa, hoặc tắt công tắc,
-thì thứ tự giống hệt trước.
+từ của voice, #9771; gợi ý của một lượt chỉ khi có `LAMP_MEMORY_HITS_MEANING`, có
+giới hạn) mới được gộp, và công tắc này không bao giờ xếp lại gợi ý có giới hạn
+của một lượt (việc xếp lại đọc lại từng dòng, ngoài giới hạn đó). Danh sách gộp
+không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
+thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
+gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
+trước.
 
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.

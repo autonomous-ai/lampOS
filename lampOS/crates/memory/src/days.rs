@@ -269,7 +269,9 @@ const MEANING_SLOTS: [usize; 2] = [1, 3];
 
 /// `ranked` (a fused search's pool, by match count) with `lifted` (its best
 /// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
-/// never down, so the first place stays the best keyword line's. A line only
+/// never down, so the first place stays the line holding most of the
+/// question's words (by match count, whichever list found it; with no such
+/// word, fusion's order). A line only
 /// meaning found holds none of the question's words, so by match count alone
 /// it goes behind every line sharing one: ten of those filled the answer, and
 /// the last 3 of 10 places (this switch before) never reached the 5 told
@@ -1745,11 +1747,28 @@ impl Days {
             let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             let fused_ids = search::fused(&[&ids, &meant, &named]);
             let keyword = std::mem::replace(&mut ids, fused_ids);
-            // Fusion's order replaces the keyword one; with
-            // [`FUSED_INTERLEAVE_SWITCH`] and #9762 the fused list is ranked
-            // by match count and its 2 best lines only meaning found take the
-            // 2nd and 4th places.
-            ranked = if self.fused_interleave && by_match {
+            // Fusion's order replaces the keyword one. With
+            // [`FUSED_INTERLEAVE_SWITCH`] and #9762, a recall's fused list
+            // that holds a line only meaning found is ranked by match count
+            // and its 2 best such lines take the 2nd and 4th places; without
+            // one (meaning search off, failing, finding none above 0, or only
+            // lines the keyword search found too) fusion's order stands, so
+            // a names-only fusion is ranked as without the switch. A turn's
+            // hits (bounded, `meaning_within`) keep fusion's order too: the
+            // re-rank reads each fused line again, outside that bound.
+            let lifted: Vec<u64> =
+                if self.fused_interleave && by_match && wider.meaning_within.is_none() {
+                    ids.iter()
+                        .copied()
+                        .filter(|id| meant.contains(id) && !keyword.contains(id))
+                        .take(MEANING_SLOTS.len())
+                        .collect()
+                } else {
+                    vec![]
+                };
+            ranked = if lifted.is_empty() {
+                None
+            } else {
                 let pool = ids
                     .iter()
                     .map(|&id| {
@@ -1765,15 +1784,7 @@ impl Days {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 let ranked = rank_match_first(query.unwrap_or_default(), pool);
-                let lifted: Vec<u64> = ids
-                    .iter()
-                    .copied()
-                    .filter(|id| meant.contains(id) && !keyword.contains(id))
-                    .take(MEANING_SLOTS.len())
-                    .collect();
                 Some(meaning_in(ranked, &lifted))
-            } else {
-                None
             };
         }
         if fused.is_some() {
