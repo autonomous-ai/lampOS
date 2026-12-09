@@ -69,6 +69,17 @@ class SanitizeTests(unittest.TestCase):
                 else:
                     self.assertIsNone(kept)
 
+    def test_a_bare_name_looked_at_stays_held_and_is_counted(self):
+        line = ("lamp-voice second: request 7: its answer is held back: only the lamp's name: the lamp looks and says "
+                "nothing, and a line within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)")
+        kept = journal_counts.sanitize(raw(1796000000.25, "lamp-voice", line))
+        self.assertTrue(kept.endswith("request 7: its answer is held back: only the lamp's name, looked at (LAMP_NAME_ALONE_LOOKS)\n"))
+        self.assertEqual(journal_counts.sanitize(kept), kept)
+        self.assertTrue(journal_counts.sanitize(raw(1796000000.25, "lamp-voice", line + " PRIVATE_CANARY")).endswith(
+            "request 7: its answer is held back: held\n"))
+        reqs = ev.requests(ev.parse([kept]))
+        self.assertIsNotNone(next(iter(reqs.values()))["held"])
+
     def test_other_body_lines_are_dropped(self):
         self.assertIsNone(journal_counts.sanitize(raw(1796000000.25, "lamp-body", "lamp-body: step 9 gesture nod")))
 

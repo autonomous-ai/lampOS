@@ -14,6 +14,10 @@ VOICE = r'lamp-voice(?: second| provider)?: '
 # name main.rs "passed over a hearing that began while the lamp spoke", body bus_out.rs tell_told "step N gesture
 # called" (the CALLED clip), body name_in.rs (#9820) "a name hearing with no line within 1000 ms: not turned" and (c80b650f4f) "a name hearing
 # taken as a call N ms after it, on the voice's line"; #9861 the recall line ("... said the line").
+# #9941 second_provider.rs:5575 NAME_LOOKS_HELD, the held reason of a bare name looked at (exact text only).
+NAME_LOOKS_HELD = "its answer is held back: only the lamp's name: the lamp looks and says nothing, and a line within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
+NAME_LOOKED = "its answer is held back: only the lamp's name, looked at (LAMP_NAME_ALONE_LOOKS)"   # its kept form
+
 EVENTS = {
     'lamp-voice': [
         (re.compile(r"lamp-voice: a yield's words came(?:: \d+ words?, (?:held as a yield with no words|a stop phrase"
@@ -123,7 +127,9 @@ def sanitize(raw):
             fixed=f'request {q} heard {int(match[2])} words'
             if match[3] is not None:fixed+=f', the last {int(match[3])} ms after the line ended'
         elif kind=='answered':fixed=f'request {q}: its answer is played: {ev.kind_of(match[2])}'
-        elif kind=='held':fixed=f'request {q}: its answer is held back: held'
+        # #9941 (LAMP_NAME_ALONE_LOOKS): a bare name held with a look keeps that reason, counted per arm (score.implicit);
+        # it stays a GRAMMAR 'held' line, not an EVENTS entry, since event() runs first and would drop the held outcome.
+        elif kind=='held':fixed=f'request {q}: its answer is held back: '+('only the lamp\'s name, looked at (LAMP_NAME_ALONE_LOOKS)' if message.rstrip('\n').endswith(NAME_LOOKS_HELD) or message.rstrip('\n').endswith(NAME_LOOKED) else 'held')
         elif kind=='speaker':fixed=f'request {q} piece {int(match[2])} handed to the speaker: {int(match[3])} ms of audio'
         elif kind=='first_audio':fixed=f'request {q} first answer audio {int(match[2])} ms after the words were heard'
         break

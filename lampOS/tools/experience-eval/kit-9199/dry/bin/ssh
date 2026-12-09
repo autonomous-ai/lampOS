@@ -25,6 +25,8 @@ case $cmd in
           echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"
           # #9861's arm: lamp-voice is the staged binary (B) and reads only LAMP_RECALL_CHECKING_LINE
           if [[ $body == *LAMP_RECALL_CHECKING_LINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v"
+          # #9941's arm: lamp-voice is the staged binary (B) and reads only LAMP_NAME_ALONE_LOOKS
+          elif [[ $body == *LAMP_NAME_ALONE_LOOKS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v"
           else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"

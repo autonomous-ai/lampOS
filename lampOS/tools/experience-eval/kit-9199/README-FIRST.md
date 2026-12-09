@@ -49,6 +49,10 @@ numbers for scene F's answered asks, never merged: the first sound (the line, wh
 piece after the line). The told facts stay in the lamp's memory; `restore.sh` does not remove them.
 Both arms' B binaries are built on stable 18533's source, so the `ab-base` guard refuses an AB run unless the
 installed build is 18533 (Sixth's HOLD, 9 Dec): on any other build, arm B would also undo every change since 18533.
+`AB_ARM=9941` (9 Dec, Leo's OK) is #9941 alone: lamp-voice from its artifact with `LAMP_NAME_ALONE_LOOKS=on` (the product
+unit already sets `LAMP_SECOND_NAME_CARRIES=on`), no scene F; its base is stable 18765, so ab-base needs build 18765.
+Scene B is scored per call on its question play (the bare name is an unscored `call` play, bad_moments.py:34), so a
+name held with a look is not a missed call; the report counts `name_alone_looked` per arm.
 
 Staging (once): the dead-man (`systemd-run` timer running the put-back) first, lamp-update held at `--apply off`, the
 binary in `/var/lib/ee9784-ab` (a `cp -as` of its current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf`

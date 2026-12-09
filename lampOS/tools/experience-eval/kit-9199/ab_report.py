@@ -29,7 +29,7 @@ PERK_CAP_S = 3.0
 BLOCK = re.compile(r"^(\w+)-ab-([AB])(\d+)-\d{8}-\d{4}\.json$")
 SCENE_ROWS = (("A", "calls_answered"), ("B", "call_then_pause_answered"), ("C", "follow_ups_answered"),
               ("E", "room_questions_answered"), ("D", "room_talk"), ("F", "recall_questions_answered"))
-IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines")
+IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines", "name_alone_looked")
 
 
 # #9820 c80b650f4f: with LAMP_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.

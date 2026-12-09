@@ -47,6 +47,7 @@ LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + 
 # run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
 # AB_ARM picks the arm (9 Dec, the Lead): 9861 (default) = #9861 alone at 0a3d0f91e7, LAMP_RECALL_CHECKING_LINE on its
 # lamp-voice, with scene F (facts told, asked back) added so a recall turn can happen; 9820 = 8-9 Dec's B-9820 arm.
+AB_BUILD=18533   # the arm's base build (9941 sets its own); never read from the environment
 case ${AB_ARM:-9861} in
   9820) AB_PR=9820 AB_HEAD=0a5ecb456d03ba62da6cfe9052176ba27eb21313
     AB_RUN=48091592287 AB_ART_ID=16182828610
@@ -57,11 +58,18 @@ case ${AB_ARM:-9861} in
     ART_PIN=92c084f04e44fb2f9afe45ba91918009f5b012e60ce857f9af687969b4b4a59b
     AB_B=( "lamp-voice 2d1e5145ea051ab41ec3e417e4d2a0a089000dc0e391bc20e40596130168f2c5 LAMP_RECALL_CHECKING_LINE=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
-  *) echo "REFUSED: AB_ARM is 9820 or 9861, not '${AB_ARM:-}'"; exit 64 ;;
+  # 9941 (9 Dec, Leo's OK 11:5x): #9941 alone, lamp-voice from its artifact (head ed7a2aa771, base d2b0bddbbc = stable
+  # 18765's train), LAMP_NAME_ALONE_LOOKS=on: a bare name is looked at, not answered; a line within 5 s is the call's.
+  # Its other switch, LAMP_SECOND_NAME_CARRIES=on, is already in the product unit (deploy/product/lamp-voice.service:151).
+  9941) AB_PR=9941 AB_HEAD=ed7a2aa77137b06b325ec350dec21a0803d1a1d3 AB_BUILD=18765
+    AB_RUN=48242661963 AB_ART_ID=16255459334
+    ART_PIN=4107002aaa775730798dcb19781df3bf4d532bc20f327f003015fd6cd3c1ebde
+    AB_B=( "lamp-voice 8662aa6dbb874e8f257e4be39449186ac18fab7798a08d6f8bf5f685145e1530 LAMP_NAME_ALONE_LOOKS=on" ) ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861 or 9941, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Both arms' B binaries are built on stable 18533's source (#9820 and #9861 branch from it), so a B arm on any other
-# installed build would also roll back (or forward) every unit change since 18533: refused (Sixth's HOLD, 9 Dec 09:29).
-AB_BUILD=18533; [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941: 18765), so a B arm on any other
+# installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
+[[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
 SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman
 

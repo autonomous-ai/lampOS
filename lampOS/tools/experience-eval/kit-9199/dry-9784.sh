@@ -11,7 +11,7 @@ echo "dry-9784 $(date "+%Y-%m-%d %H:%M") kit $KSHA (sandbox TMP = a temp dir)" |
 # world NAME: a fresh sandbox; sets W (stub lamp + Mac), H (KIT_HOME), T (turn file)
 world() { W=$TOP/$1/world H=$TOP/$1/home T=$TOP/$1/turn; mkdir -p "$W" "$H"; : >"$T"
   echo 35 >"$W/macvol"; echo 45 >"$W/macvol-remote"; echo "$KSHA" >"$H/KIT9784-YES-${2#lamp-}"
-  printf '%s\n' "build 18407" "exe lamp-actions active $(printf 'a%.0s' {1..64})" "exe lamp-controls active $(printf 'b%.0s' {1..64})" \
+  printf '%s\n' "build ${WBUILD:-18407}" "exe lamp-actions active $(printf 'a%.0s' {1..64})" "exe lamp-controls active $(printf 'b%.0s' {1..64})" \
     "exe lamp-name active $(printf 'c%.0s' {1..64})" "exe lamp-policy active $(printf 'd%.0s' {1..64})" \
     "exe lamp-schedule active $(printf 'e%.0s' {1..64})" "exe lamp-voice active $(printf 'f%.0s' {1..64})" \
     "mute \"muted\":false" "run /run/systemd/system/lamp-update.service.d/zzz-fifth-feedhold.conf $(printf '1%.0s' {1..64})" \
@@ -92,12 +92,12 @@ check dry-without-stubs-refused 'has "REFUSED: DRY with the real ssh"' '[[ ! -e 
 # only), dry/bin/gh answering the reads, dry/run-stub.py for run.py (arm A one held call, arm B none).
 # The cases below are the AB_ARM=9820 arm (8-9 Dec) unless ARM=9861 (#9861's lamp-voice + scene F) is given.
 abhead() { sed -n "s/^ *$1) AB_PR=$1 AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p" "$K/row-9784.sh"; }
-abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
+abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE or LAMP_NAME_ALONE_LOOKS\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
   (cd "$d" && shasum -a 256 "$u" >SHA256SUMS && zip -q -X art.zip SHA256SUMS TREE "$u")
   ABSHA=$(shasum -a 256 "$d/$u" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
   cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
   printf 'completed\tsuccess\t%s\n' "$AB_HEAD" >"$W/gh-run"; printf 'lampos-arm64-%s\tfalse\tsha256:%s\n' "$AB_HEAD" "$ZSHA" >"$W/gh-art"; }
-kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${ABB:-18407}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
+kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${ABB-18407}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
@@ -173,14 +173,22 @@ check ab-9861-stages-lamp-voice-only 'has "RESULT: DONE: AB scored, 2 pairs, rc 
   'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_BODY_CALL_NEEDS_LINE\|LAMP_REMINDER" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' \
   'grep -q "systemctl restart lamp-voice; echo ARM-OK" "$W/ab-arm-A.sh"' 'grep -q "^scenes F,A,B,C,D,E$" "$O/run.txt"' \
-  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2$" "$O/ab-report.txt"' \
+  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0$" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 0): first sound p50 3.5 s, p90 3.5 s (n=2); real answer p50 3.5 s" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 2): first sound p50 1.6 s, p90 1.6 s (n=2); real answer p50 4.1 s, p90 4.1 s (n=2)" "$O/ab-report.txt"' \
   'grep -q " START lamp-b028: #9784 experience-eval A/B .* B = + #9861 0a3d0f91e7 (lamp-voice artifact binary LAMP_RECALL_CHECKING_LINE=on), scenes F,A,B,C,D,E" "$H/posts.txt"' \
   'logs lock.log "release seventh row-9784"' '[[ -z $(sed -n 1p "$T") ]]'
 
+# #9941 alone (9 Dec, Leo's OK): lamp-voice's artifact + LAMP_NAME_ALONE_LOOKS=on, on stable 18765 only (ab-base).
+WBUILD=18765 world ab9941 lamp-b028; ARM=9941 abart ab9941 lamp-voice; ARM=9941 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-9941-stages-lamp-voice-only 'has "GUARD ab-base: installed build 18765, arm B (#9941) is built on build 18765.s source: the two must match -> pass"' \
+  'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-voice exe/values as found"' \
+  'grep -q "Environment=LAMP_NAME_ALONE_LOOKS=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_RECALL_CHECKING_LINE\|LAMP_BODY_CALL_NEEDS_LINE" "$W/stage-body.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' '! grep -q "^scenes F" "$O/run.txt"'
+WBUILD=18533 world ab9941b lamp-b028; ARM=9941 abart ab9941b lamp-voice; ARM=9941 ABB= DRY_HOUR=23 kab lamp-b028
+check ab-9941-on-18533-refused 'has "GUARD ab-base: installed build 18533, arm B (#9941) is built on build 18765.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
-check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820 or 9861"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
+check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861 or 9941"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001
 check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
 
