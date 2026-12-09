@@ -477,7 +477,10 @@ const MOST_ANSWER_BYTES: usize = 20 * 1024;
 /// lamp-tasks' refusals that mean no make run can be had here.
 /// `no_namespace`: the wrapper or the namespace script has no make-home
 /// line yet (an older lamp-update round).
-const NOT_HELD_OFF_CODES: [&str; 3] = ["off", "not_held_off", "no_namespace"];
+/// `not_taken`: the lamp's default agent (Codex, Claude Code) takes no
+/// make here, off its direct path or outside its namespace
+/// (`lamp_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
+const NOT_HELD_OFF_CODES: [&str; 4] = ["off", "not_held_off", "no_namespace", "not_taken"];
 /// lamp-tasks' refusal of a make that can't start because Harness or the
 /// gateway isn't ready yet (#7245, `lamp_tasks::skill_make::NOT_READY`).
 const NOT_READY_CODE: &str = "not_ready";
@@ -1405,6 +1408,7 @@ pub(crate) mod tests {
                                 let engine = match engine {
                                     "old" | "not_held_off" | "no_namespace" | "busy"
                                     | "run_failed" | "not_ready" => "hermes",
+                                    CODEX_NOT_TAKEN => "codex",
                                     engine => engine,
                                 };
                                 json!({"ok":true,"targets":[{"alias":"lamp","engine":engine}]})
@@ -1424,6 +1428,9 @@ pub(crate) mod tests {
                             ) =>
                         {
                             json!({"ok":false,"error":engine.unwrap(),"message":"no"})
+                        }
+                        "skill_make" if engine == Some(CODEX_NOT_TAKEN) => {
+                            json!({"ok":false,"error":"not_taken","message":"no"})
                         }
                         "skill_make" => {
                             let _ = writeln!(stream, "{}", json!({"ok":true,"started":true}));
@@ -1564,6 +1571,24 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(10));
         };
         assert_eq!(asked["text"], WAITING_LINE);
+    }
+
+    /// A stub whose lamp's agent is Codex and whose lamp-tasks takes no make
+    /// for it (`not_taken`: off its direct path or outside its namespace).
+    pub(crate) const CODEX_NOT_TAKEN: &str = "codex_not_taken";
+
+    /// #9646, #9647 (P2-3 on #9947): with the one run path on, a make on a
+    /// Codex lamp whose lamp-tasks takes none (`not_taken`) is
+    /// [`NotWritten::NoMakeRun`], so DeepSeek makes the skill as before.
+    #[test]
+    fn a_make_codex_is_not_taken_for_is_no_make_run() {
+        let tasks = stub(Some(CODEX_NOT_TAKEN), Arc::new(|_: &str| Some("x".into())));
+        let agent = Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        assert_eq!(agent.hermes(), Some("Codex"));
+        assert_eq!(agent.write("S", "B", false), Err(NotWritten::NoMakeRun));
     }
 
     /// The first builder's guard on #6643: no make run, no hand-over.

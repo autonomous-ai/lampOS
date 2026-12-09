@@ -3797,7 +3797,9 @@ cả hai người viết.
   trước đây lần tạo từ app chỉ giao cho Hermes. Lần tạo được giao cho agent của đèn mỗi khi lamp-tasks
   báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex hay Claude Code
   (`make_skill_agent::ONE_PATH_ENGINES`; Codex và Claude Code đi đường trực
-  tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md), và dòng của nó mang
+  tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md; make mà
+  lamp-tasks không nhận ở đó trả lời `not_taken`, giọng nói coi như không có
+  make run nên DeepSeek làm skill như trước), và dòng của nó mang
   `"one_path":true`. lamp-tasks giữ runner namespace của Hermes cho Hermes;
   với OpenClaw nó gửi luật thành một lượt qua `harness new <engine>` trong
   một thư mục tạo mới (đường chạy chung của #7133), đọc lại `answer.md`,

@@ -3352,7 +3352,7 @@ fn a_desk_gateway_is_loopback_only() {
 /// (`lamp_agent_gateway::process`), its program a fake CLI that prints
 /// `stream` and then runs `then`: the session, its pump's stop flag, and
 /// the fake's folder.
-fn process_direct(
+pub(crate) fn process_direct(
     engine: EngineKind,
     stream: &str,
     then: &str,
@@ -3363,7 +3363,7 @@ fn process_direct(
     let program = dir.path().join("agent");
     std::fs::write(
         &program,
-        format!("#!/bin/sh\ncat \"$(dirname \"$0\")/stream.jsonl\"\n{then}\n"),
+        format!("#!/bin/sh\npwd -P >> \"$(dirname \"$0\")/cwd\"\ncat \"$(dirname \"$0\")/stream.jsonl\"\n{then}\n"),
     )
     .unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -3372,6 +3372,7 @@ fn process_direct(
         work_dir: dir.path().to_path_buf(),
         max_runs: 2,
         grace: Duration::from_millis(300),
+        gate: None,
     };
     let quiet: lamp_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
     let session: Box<dyn DirectSession> = match engine {
@@ -3390,9 +3391,9 @@ fn process_direct(
     (direct, stop, dir)
 }
 
-const CODEX_STREAM: &str =
+pub(crate) const CODEX_STREAM: &str =
     include_str!("../../../agent-gateway/tests/fixtures/codex-0.165/tool-and-answer.jsonl");
-const CLAUDE_STREAM: &str =
+pub(crate) const CLAUDE_STREAM: &str =
     include_str!("../../../agent-gateway/tests/fixtures/claude-2.1.293/tool-and-answer.jsonl");
 
 /// #9646, #9647: with its switch on, a spoken task for Codex or Claude Code
@@ -3456,7 +3457,7 @@ fn a_person_stops_a_running_codex_or_claude_task() {
 
 /// Today's plain tap wrapper for Codex (`lamp_update::codex_install::WRAPPER_TEXT`
 /// at #9671's a3d4a70c31): no namespace, so never one that takes runs.
-const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
+pub(crate) const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
 # lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
@@ -3470,7 +3471,7 @@ exec /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modul
 "#;
 
 /// lamp-update's namespaced wrapper for `engine`, as [`fenced`] reads it.
-fn fenced_wrapper(engine: EngineKind) -> String {
+pub(crate) fn fenced_wrapper(engine: EngineKind) -> String {
     let name = engine.argument();
     format!(
         "#!/bin/sh\n{}T=$(cat /var/lib/lampos-cloud/hermes-token)\n{FENCED_UNSET}{}",
@@ -3480,10 +3481,10 @@ fn fenced_wrapper(engine: EngineKind) -> String {
 }
 
 /// A namespace script showing the skill-start folder.
-const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n";
+pub(crate) const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n";
 
 /// Puts `wrapper` and `script` for `engine` under `root`, as on a lamp.
-fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script: &str) {
+pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script: &str) {
     let name = engine.argument();
     let bin = root.join("usr/local/bin");
     let lib = root.join("usr/local/lib/lampos");
@@ -3581,11 +3582,12 @@ fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
                 starts.started_for_tests(&id);
             }
             let began = Instant::now();
+            let folder = tempfile::tempdir().unwrap();
             let ended = skill_turn(
                 &direct,
                 &run,
                 Some(&live),
-                Path::new("/nonexistent"),
+                folder.path(),
                 &words,
                 false,
                 began,
@@ -3613,7 +3615,11 @@ fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
 /// A Harness runner on a lamp whose default is `engine` (Codex or Claude
 /// Code) under `dir`, its wrappers folder holding `wrapper`, as a skill's
 /// run would find it (`runtime::serve`'s, the default agent switch on).
-fn codex_runner(dir: &Path, engine: EngineKind, wrapper: &str) -> crate::skill_task::HarnessRunner {
+pub(crate) fn codex_runner(
+    dir: &Path,
+    engine: EngineKind,
+    wrapper: &str,
+) -> crate::skill_task::HarnessRunner {
     use crate::skill_task::{HarnessRunner, SkillHarness, SkillHarnessSlot};
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -3717,6 +3723,22 @@ fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrappe
             });
             let ended = runner.run(&run, &|| {});
             claimer.join().unwrap();
+            // The turn worked in the run's own folder, `skill-<run id>`
+            // right in the project, the one folder its namespace binds
+            // writable for a skill run (#9671).
+            let cwd = std::fs::read_to_string(fake.path().join("cwd")).unwrap();
+            let own = runner
+                .project
+                .join(format!("{}{id}", crate::skill_task::RUN_FOLDER_PREFIX));
+            assert_eq!(
+                cwd.trim(),
+                std::fs::canonicalize(runner.project.as_path())
+                    .unwrap()
+                    .join(own.file_name().unwrap())
+                    .display()
+                    .to_string(),
+                "{engine:?}"
+            );
             if claimed {
                 assert_eq!(ended, Ok(0), "{engine:?}");
                 assert!(run.started.load(Ordering::Acquire));
@@ -3752,5 +3774,121 @@ fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrappe
         assert!(direct.lock().runs.is_empty(), "{engine:?}");
         set_test_lamp(None);
         set_test_root(None);
+    }
+}
+
+/// #9646, #9647 (P2-2 on #9947): the gate every Codex or Claude Code turn
+/// (a spoken one too) passes in `lamp_session`: open only with
+/// lamp-update's namespaced wrapper; today's plain tap wrapper, or none,
+/// keeps it closed, in words naming the wrapper.
+#[test]
+fn the_fence_gate_closes_on_the_plain_tap_wrapper() {
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let root = tempfile::tempdir().unwrap();
+        set_test_root(Some(root.path().to_path_buf()));
+        let why = fence_gate(engine).unwrap_err();
+        assert!(why.contains("namespaced wrapper"), "{why}");
+        put_fenced(
+            root.path(),
+            engine,
+            &PLAIN_TAP_CODEX.replace("codex", engine.argument()),
+            FENCED_SCRIPT,
+        );
+        assert!(fence_gate(engine).is_err(), "{engine:?}");
+        put_fenced(root.path(), engine, &fenced_wrapper(engine), FENCED_SCRIPT);
+        assert_eq!(fence_gate(engine), Ok(()));
+        set_test_root(None);
+    }
+}
+
+/// No lamp-control here: a live ask with no linked service mints nothing.
+struct NoTokens;
+
+impl crate::skill_task::Tokens for NoTokens {
+    fn mint(&self, _: &str, _: &str) -> Result<crate::skill_task::Minted, String> {
+        Err("no tokens in this test".into())
+    }
+    fn end(&self, _: &str) {}
+}
+
+/// #9646, #9647 (P2-1 on #9947): a live ask on a Codex or Claude Code
+/// default with lamp-update's namespaced wrapper is taken: one make turn of
+/// its CLI in the ask's own `make-...` folder, its `answer.md` the answer,
+/// held to the owner alone as a gateway agent's. With the plain tap
+/// wrapper it is refused and nothing is started.
+#[test]
+fn a_live_ask_on_codex_or_claude_is_taken_only_through_the_namespaced_wrapper() {
+    use crate::skill_make::MakeGateway;
+    use crate::voice_ask::{Asks, OP, Switches, answer};
+    let line = serde_json::json!({"op": OP, "ask": "what is six times seven", "grants": [], "within_ms": 10_000})
+        .to_string()
+        .into_bytes();
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let stream = match engine {
+            EngineKind::Codex => CODEX_STREAM,
+            _ => CLAUDE_STREAM,
+        };
+        for fenced in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("root");
+            set_test_root(Some(root.clone()));
+            let wrapper = if fenced {
+                fenced_wrapper(engine)
+            } else {
+                PLAIN_TAP_CODEX.replace("codex", engine.argument())
+            };
+            put_fenced(&root, engine, &wrapper, FENCED_SCRIPT);
+            // The agent writes its answer in the folder it works in, then
+            // ends its turn.
+            let (direct, _stop, fake) = process_direct(
+                engine,
+                "",
+                "printf 'Forty two.' > answer.md; cat \"$(dirname \"$0\")/late.jsonl\"",
+            );
+            std::fs::write(fake.path().join("late.jsonl"), stream).unwrap();
+            set_test_lamp(Some(direct));
+            let mut runner = codex_runner(dir.path(), engine, &wrapper);
+            runner.makes = true;
+            let runner = Arc::new(runner);
+            let asks = Asks {
+                switches: Switches {
+                    hard: true,
+                    services: true,
+                },
+                open: runner.clone(),
+                held: runner.clone(),
+                agent: Some(Arc::new(MakeGateway::of(runner))),
+                default_engine: Box::new(move || Some(engine)),
+                tokens: Arc::new(NoTokens),
+                asking: Default::default(),
+                news: Default::default(),
+            };
+            let work = dir.path().join("work");
+            std::fs::create_dir(&work).unwrap();
+            let told = answer(&line, &asks, &work, &mut || {});
+            let cwd = std::fs::read_to_string(fake.path().join("cwd")).unwrap_or_default();
+            if fenced {
+                assert_eq!(told["ok"], true, "{engine:?}: {told}");
+                assert_eq!(told["answer"], "Forty two.", "{engine:?}: {told}");
+                // Its own make folder, right in the work folder.
+                let ran = Path::new(cwd.trim());
+                assert_eq!(
+                    ran.parent(),
+                    Some(std::fs::canonicalize(&work).unwrap().as_path()),
+                    "{cwd}"
+                );
+                assert!(
+                    ran.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with(crate::skill_make::FOLDER_HEAD)
+                );
+            } else {
+                assert_eq!(told["ok"], false, "{engine:?}: {told}");
+                assert!(cwd.is_empty(), "nothing started: {cwd}");
+            }
+            set_test_lamp(None);
+            set_test_root(None);
+        }
     }
 }

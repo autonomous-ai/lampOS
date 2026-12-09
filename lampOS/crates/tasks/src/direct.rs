@@ -327,9 +327,12 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 /// - Codex, Claude Code: one process per turn of the program lamp-update
 ///   wrote for it on the app's tap (`/usr/local/bin/<engine>`, which runs
 ///   the agent only inside its own namespace,
-///   `/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's), in
-///   its home (`/var/lib/lampos-<engine>/home`), as lamp-tasks' own user; not ready while it is not installed. Skill runs and makes
-///   only while that wrapper is the namespaced one ([`takes_runs`]).
+///   `/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's), each
+///   turn in its own folder (a spoken turn's fresh in
+///   `/var/lib/lampos-<engine>/work`, a skill run's or a make's its run's
+///   own), as lamp-tasks' own user; not ready while it is not installed or
+///   while that wrapper is not the namespaced one ([`fence_gate`]), so no
+///   turn of any kind, a spoken one too, runs outside it.
 ///
 /// `None` for any other engine.
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
@@ -358,11 +361,20 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             };
             Some(Box::new(lamp_agent_gateway::hermes::Session::new(cfg)))
         }
+        // Every turn, a spoken one too, only while the agent's program is
+        // lamp-update's namespaced one ([`fenced_here`]): never ready
+        // otherwise, so nothing is handed to an agent outside it.
         EngineKind::Codex => Some(Box::new(lamp_agent_gateway::codex::session(
-            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::codex::NAME),
+            lamp_agent_gateway::process::Config {
+                gate: Some(|| fence_gate(EngineKind::Codex)),
+                ..lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::codex::NAME)
+            },
         ))),
         EngineKind::Claude => Some(Box::new(lamp_agent_gateway::claude::session(
-            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::claude::NAME),
+            lamp_agent_gateway::process::Config {
+                gate: Some(|| fence_gate(EngineKind::Claude)),
+                ..lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::claude::NAME)
+            },
         ))),
         _ => None,
     }
@@ -659,6 +671,8 @@ struct Run {
     /// Its own agent id (a UUID), as the store follows it.
     agent: String,
     kind: TurnKind,
+    /// The folder its turn works in (a make's), else none.
+    folder: Option<std::path::PathBuf>,
     message: String,
     /// The task's own words, for the observation's `ask`.
     asked: String,
@@ -1125,6 +1139,7 @@ impl Direct {
             name: "lamp-test".into(),
             agent: agent.to_owned(),
             kind: TurnKind::Spoken,
+            folder: None,
             message: String::new(),
             asked: String::new(),
             queued_at: SystemTime::now(),
@@ -1533,6 +1548,17 @@ impl Direct {
 
     /// Queues one turn; its agent id. The pump hands it over in order.
     pub fn enqueue(&self, name: &str, kind: TurnKind, words: &str) -> Result<String, String> {
+        self.enqueue_in(name, kind, words, None)
+    }
+
+    /// [`Self::enqueue`], its turn working in `folder` (a make's own).
+    pub fn enqueue_in(
+        &self,
+        name: &str,
+        kind: TurnKind,
+        words: &str,
+        folder: Option<&Path>,
+    ) -> Result<String, String> {
         let agent = new_agent_id()?;
         let engine = self.engine;
         let mut inner = self.lock();
@@ -1541,6 +1567,7 @@ impl Direct {
             name: name.to_owned(),
             agent: agent.clone(),
             kind,
+            folder: folder.map(Path::to_path_buf),
             message: crate::one_session::hand_over(name, words),
             asked: words.to_owned(),
             queued_at: SystemTime::now(),
@@ -1600,6 +1627,7 @@ impl Direct {
                         task_id: run.name.clone(),
                         message: run.message.clone(),
                         kind: run.kind,
+                        folder: run.folder.clone(),
                     },
                     run.kind == TurnKind::Make,
                     run.rotated,
@@ -2671,7 +2699,8 @@ pub fn not_ready_for(launch: &Launch, within: Duration) -> Option<LaunchOutcome>
 /// the one session's pane: `words` (the run's prompt, the skill-start line
 /// in it for a skill) handed into the kept session, its end waited for to
 /// `until` or `stopped`. `live` is the run's skill-start grant (none for a
-/// make), `folder` the make's own folder.
+/// make), `folder` the run's own folder (a make's or a skill run's), the
+/// turn's working folder on a per-turn agent.
 #[allow(clippy::too_many_arguments)]
 pub fn skill_turn(
     direct: &Arc<Direct>,
@@ -2714,7 +2743,12 @@ pub fn skill_turn(
         TurnKind::SkillTask
     };
     let name = turn_name(run)?;
-    let agent = direct.enqueue(&name, kind, words)?;
+    // The turn works in the run's own folder, a make's or a skill run's
+    // (`folder`): a per-turn agent's namespace (#9671) binds only its turn's
+    // folder writable, where a make writes its files and a skill run's
+    // fence, started by the launcher inside that namespace, binds the
+    // run's folder for its script. A gateway's session takes no folder.
+    let agent = direct.enqueue_in(&name, kind, words, Some(folder))?;
     run.started.store(true, Ordering::Release);
     let ended = direct.wait_end(&agent, until, stopped);
     let took = began.elapsed().as_secs();
@@ -3073,9 +3107,23 @@ pub fn fenced(engine: EngineKind, wrapper: &str, script: &str) -> bool {
             .any(|line| format!("{line}\n") == FENCED_NS_START)
 }
 
+/// [`fenced_here`] as a per-turn agent's readiness (`lamp_session`): why
+/// not, in words.
+pub fn fence_gate(engine: EngineKind) -> Result<(), String> {
+    if fenced_here(engine) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not in its own namespace: /usr/local/bin/{} is not lamp-update's namespaced wrapper",
+            label(engine),
+            engine.argument()
+        ))
+    }
+}
+
 /// [`fenced`] for what is on the lamp now (in the crate's tests, under the
 /// test's own root, [`set_test_root`]).
-fn fenced_here(engine: EngineKind) -> bool {
+pub(crate) fn fenced_here(engine: EngineKind) -> bool {
     #[cfg(test)]
     let root = TEST_ROOT.with(|root| root.borrow().clone());
     #[cfg(not(test))]
@@ -3335,6 +3383,7 @@ pub fn listed_of(
         name: String::new(),
         agent: agent.to_owned(),
         kind: TurnKind::Spoken,
+        folder: None,
         message: String::new(),
         asked: String::new(),
         queued_at: SystemTime::now(),
@@ -3390,6 +3439,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         name: String::new(),
         agent: agent.to_owned(),
         kind: TurnKind::Spoken,
+        folder: None,
         message: String::new(),
         asked: String::new(),
         queued_at: SystemTime::now(),

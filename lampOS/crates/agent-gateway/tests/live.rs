@@ -47,6 +47,7 @@ impl Live {
             task_id: format!("live{}", self.n),
             message: message.to_owned(),
             kind: TurnKind::Spoken,
+            folder: None,
         }
     }
 
