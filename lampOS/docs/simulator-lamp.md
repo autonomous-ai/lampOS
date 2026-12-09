@@ -148,7 +148,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   `--camera-opens-on-demand` (#6095), off by default so real lamps behave as before; lamp-sim
   passes it with `--camera`. Each picture still goes to a computer only while the ring shows the
   camera's mark.
-- Real faces (`--faces[=mouth,seems]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
+- Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
   face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
   is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
   faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and the
@@ -158,9 +158,16 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   expression, which a lamp reads only on its owner's yes: here the flag is the developer's own yes). The weights
   are not in the image or the repository: they are fetched once, on first use, into the lamp's folder
   (`models/`, or `--faces-models DIR`), from the same release URLs, sizes and SHA-256 the product pins in
-  `deploy/product/models.json`, and kept only when those match (curl does the transfer). No picture, print or
-  name is kept or said, and no face is recognised (SFace is not part of this: it needs the who socket). The
-  MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
+  `deploy/product/models.json`, and kept only when those match (curl does the transfer). Without `who`, no
+  picture, print or name is kept or said, and no face is recognised. `who` is its own word (no other implies it)
+  and the only one that keeps anything about a person: it runs the eyes' SFace recogniser and print store behind
+  the eyes' request socket (`DIR/faces/who.sock`, which the real voice is told as `LAMP_EYES_WHO_SOCKET`), so
+  `remember_my_face`, `forget_my_face` and who is at the lamp work as on a lamp (the known file beside the
+  socket says who). A print is kept only when the person asks the lamp to remember them, as the voice's consent
+  rules require; it is 128 numbers, never a picture (no camera frame is written anywhere by this), in
+  `DIR/faces/people.json` (0600) on the developer's own computer, and `lamp-sim forget-faces DIR` removes
+  every print and name with one command. The speaker-bound, photo and visits asks of the product are not in the
+  simulator. The MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
   (the flag says so at start): faces are found on the host's webcam (the plain body), never in the MuJoCo room. The
   head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
 - Mic: capture host mic, resample to 16 kHz mono S16, 20 ms blocks (320 samples), publish
