@@ -15746,7 +15746,7 @@ async fn said_by_the_name(
             // name alone is not: that answer would wake the lamp for a line
             // not shown to be its caller's.
             if (called || name_alone(&words))
-                && let Some(why) = name_alone_held(&shared)
+                && let Some(why) = name_alone_held(shared)
             {
                 eprintln!(
                     "lamp-voice second: request {}'s name is not answered in request {request}'s place: {}",
