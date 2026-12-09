@@ -139,6 +139,11 @@ jobs:
           PY
       - name: Keep required-suite results, including failed attempts
         if: always()
+        # Evidence only: the step above already judged these results, and no
+        # job downloads them. GitHub's artifact service timing out here
+        # (run 48319988594, 9 Dec, after every test passed) leaves its error
+        # as an annotation but no longer fails the run (#9674).
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
