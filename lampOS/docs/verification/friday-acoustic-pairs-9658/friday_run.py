@@ -107,6 +107,16 @@ class Lamp:
             time.sleep(0.5)
         raise Stop("the voice did not become active")
 
+    def route_counts(self, since_s):
+        """Counts of the voice's route lines since this case's restart, never their text."""
+        out = self.run(
+            f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | "
+            "awk '/routes: chat near/{n++} /route=fallback/{f++} END{print n+0, f+0}'"
+        ).split()
+        if len(out) != 2 or not all(x.isdigit() for x in out):
+            raise Stop("the route counts could not be read")
+        return {"chat_near": int(out[0]), "fallback": int(out[1])}
+
     def observe(self):
         return json.loads(self.run(f"cd {self.stage} && python3 -I arm_settings.py observe"))
 
@@ -188,6 +198,7 @@ def run(args):
                 write(dict(case, played=False, reason="after_last_start"))
                 continue
             changed = True
+            restarted_s = wall_ns() // 1_000_000_000
             lamp.set_arm(case["arm"], args.ready_within)
             ready = time.monotonic()
             before = lamp.observe()
@@ -221,6 +232,11 @@ def run(args):
                     stopped = True
                     break
             after = lamp.observe()
+            try:
+                routes = lamp.route_counts(restarted_s)
+            except (Stop, subprocess.SubprocessError):
+                routes = None  # a missing count never stops the measurement
+
             files = {}
             for name, receipt in (("before", before), ("after", after)):
                 data = json.dumps(receipt, sort_keys=True).encode()
@@ -237,6 +253,7 @@ def run(args):
                     play_end_ns=play_end,
                     settings_sha256=files,
                     recorder_stopped=stopped,
+                    routes=routes,
                 )
             )
             played.append((case["arm"], before, after))

@@ -70,6 +70,7 @@ class DryRun(unittest.TestCase):
         self.assertEqual(summary["settings"]["cases"], {"end": 61, "off": 37, "pause": 61})
         self.assertEqual([r["attempt"] for r in ledger], list(range(1, 160)))
         self.assertTrue(all(r["played"] and r["recorder_stopped"] for r in ledger))
+        self.assertTrue(all(r["routes"] == {"chat_near": 1, "fallback": 0} for r in ledger))
         self.assertEqual([r["arm"] for r in ledger], [c["arm"] for c in self.order])
         self.assertFalse((state / "dropin.conf").exists())
         self.assertEqual(sum(c.startswith("mkdir -p") for c in calls), 159)

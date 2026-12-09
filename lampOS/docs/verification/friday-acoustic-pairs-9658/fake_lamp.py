@@ -52,6 +52,8 @@ def main(state, command, stdin):
             dropin.unlink(missing_ok=True)
         s["restarts"] += 1
         s["active"] = True
+    elif command.startswith("journalctl -u lamp-voice.service --since @"):
+        print("1 0")
     elif re.fullmatch(r"rm -rf /var/lib/9658-friday\.\w{6}", command):
         pass
     else:
