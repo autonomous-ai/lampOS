@@ -1090,6 +1090,178 @@ mod tests {
         assert_eq!(orders[1], orders[0]);
     }
 
+    const SOAP: &str = "the dish soap is under the sink";
+    const DAY_MS: u64 = 86_400_000;
+
+    /// `racks` lines sharing one asked word ("dish"), on two days, the soap
+    /// line sharing two, and `extra` sharing none; a meaning search giving
+    /// `meant` (indexes into `extra`) in that order. The store has the
+    /// interleave, and `LAMP_MEMORY_MEANING_TOP` when `top`.
+    fn meaning_store(
+        name: &str,
+        racks: usize,
+        extra: &[&str],
+        meant: &[usize],
+        top: bool,
+    ) -> (Days, std::path::PathBuf) {
+        let (mut store, dir) = open(name);
+        store.remember(&olivia(), NOW, SOAP).unwrap();
+        for n in 0..racks {
+            let at = NOW - (n as u64 % 2) * DAY_MS;
+            let line = format!("dish rack number {n} by the window needs a screw");
+            store.remember(&olivia(), at, &line).unwrap();
+        }
+        let ids: Vec<u64> = extra
+            .iter()
+            .map(|line| store.remember(&olivia(), NOW, line).unwrap())
+            .collect();
+        let meant = meant.iter().map(|&at| ids[at]).collect();
+        store.enable_semantic(Box::new(Ranked(meant))).unwrap();
+        store.enable_recall_fused();
+        store.enable_rank_match_first();
+        store.enable_fused_interleave();
+        if top {
+            store.enable_meaning_top();
+        }
+        (store, dir)
+    }
+
+    const MEAL: &str = "crab salad for dinner, a lovely meal";
+    const CLASS: &str = "a cooking class on Tuesday evening";
+    const BAKE: &str = "baking bread with Gran on Sunday";
+
+    /// `LAMP_MEMORY_MEANING_TOP`: only the best line only meaning found is
+    /// moved up, to the 5th place; the soap line (most asked words) stays
+    /// 1st, the others keep the match-count order, one per day first, and
+    /// the next meaning-only lines stay behind every line sharing a word.
+    /// Off (#9920's rule), the best two take the 2nd and 4th.
+    #[test]
+    fn meaning_top_gives_the_best_meaning_only_line_the_fifth_place_alone() {
+        let extra = [MEAL, CLASS, BAKE];
+        let (mut base, dir) = meaning_store("meaning-top-base", 12, &extra, &[], true);
+        let words = searched(&mut base, &olivia(), "dish soap", 10);
+        drop(base);
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(words[0], SOAP);
+        let day = |text: &str| {
+            text.split(' ')
+                .nth(3)
+                .and_then(|n| n.parse::<u64>().ok())
+                .map(|n| n % 2)
+        };
+        assert_ne!(
+            day(&words[1]),
+            day(&words[2]),
+            "one per day first: {words:?}"
+        );
+        for top in [false, true] {
+            let (mut store, dir) =
+                meaning_store(&format!("meaning-top-{top}"), 12, &extra, &[0, 1, 2], top);
+            let found = searched(&mut store, &olivia(), "dish soap", 10);
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+            assert_eq!(found.len(), 10);
+            assert_eq!(found[0], SOAP, "{found:?}");
+            let meaning: Vec<usize> = found
+                .iter()
+                .enumerate()
+                .filter(|(_, text)| extra.contains(&text.as_str()))
+                .map(|(at, _)| at)
+                .collect();
+            if top {
+                assert_eq!(found[4], MEAL, "{found:?}");
+                assert_eq!(meaning, [4], "{found:?}");
+            } else {
+                assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
+                assert_eq!(meaning, [1, 3], "{found:?}");
+            }
+            let rest: Vec<&String> = found
+                .iter()
+                .filter(|text| !extra.contains(&text.as_str()))
+                .collect();
+            let want: Vec<&String> = words.iter().take(rest.len()).collect();
+            assert_eq!(rest, want, "the word lines keep their order");
+        }
+    }
+
+    /// With no line only meaning found (meaning finds only lines the keyword
+    /// search found too), fusion's order stands: the same with the
+    /// interleave off, on, and on with `LAMP_MEMORY_MEANING_TOP`. Meaning
+    /// gives the last racks, so fusion's order is not the match-count one.
+    #[test]
+    fn meaning_top_without_a_meaning_only_line_is_the_same_order() {
+        let mut orders = vec![];
+        for (interleave, top) in [(false, false), (true, false), (true, true)] {
+            let (mut store, dir) = open(&format!("meaning-top-none-{interleave}-{top}"));
+            store.remember(&olivia(), NOW, SOAP).unwrap();
+            let mut racks = vec![];
+            for n in 0..12 {
+                let line = format!("dish rack number {n} by the window needs a screw");
+                racks.push(
+                    store
+                        .remember(&olivia(), NOW - (n % 2) * DAY_MS, &line)
+                        .unwrap(),
+                );
+            }
+            store
+                .enable_semantic(Box::new(Ranked(vec![racks[11], racks[10]])))
+                .unwrap();
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            if interleave {
+                store.enable_fused_interleave();
+            }
+            if top {
+                store.enable_meaning_top();
+            }
+            orders.push(searched(&mut store, &olivia(), "dish soap", 10));
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+        assert_ne!(orders[0][0], SOAP, "fusion puts the lines both found first");
+        assert_eq!(orders[1], orders[0]);
+        assert_eq!(orders[2], orders[0]);
+    }
+
+    /// Fewer lines than the 5th place: the meaning-only line is never moved
+    /// down, so it stays last; one meaning gives twice is told once.
+    #[test]
+    fn meaning_top_never_moves_a_line_down_and_never_twice() {
+        let (mut store, dir) = meaning_store("meaning-top-few", 2, &[MEAL], &[0, 0], true);
+        let found = searched(&mut store, &olivia(), "dish soap", 10);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(found.len(), 4, "{found:?}");
+        assert_eq!(found[0], SOAP);
+        assert_eq!(found[3], MEAL);
+        assert_eq!(found.iter().filter(|text| *text == MEAL).count(), 1);
+    }
+
+    /// A meaning search giving `self.0`, closest first.
+    struct Ranked(Vec<u64>);
+
+    impl Semantic for Ranked {
+        fn name(&self) -> &'static str {
+            "ranked"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            Ok(self.0.iter().map(|&id| (id, 1.0)).collect())
+        }
+    }
+
     /// A meaning search whose one line is no closer than unrelated (0).
     struct Unlike(u64);
 

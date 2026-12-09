@@ -331,6 +331,16 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_fused_interleave();
             log("fused_interleave=on");
         }
+        // With the interleave, its best line only meaning found alone, at the 5th place; off unless exactly `on`.
+        if std::env::var(lamp_memory::days::MEANING_TOP_SWITCH).as_deref() == Ok("on") {
+            store.enable_meaning_top();
+            log("meaning_top=on");
+        }
+        // For debugging only: each fused search's ids journalled; off unless exactly `on`.
+        if std::env::var(lamp_memory::days::FUSED_DEBUG_SWITCH).as_deref() == Ok("on") {
+            store.enable_fused_debug();
+            log("fused_debug=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

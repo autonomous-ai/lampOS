@@ -53,6 +53,8 @@ Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f746
 Environment=LAMP_MEMORY_SEMANTIC=on
 Environment=LAMP_MEMORY_SEMANTIC_EXCHANGES=on
 Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
+# With it, LAMP_MEMORY_MEANING_TOP moves only the best meaning-only line, to the 5th place (docs/switches.md).
+Environment=LAMP_MEMORY_MEANING_TOP=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s

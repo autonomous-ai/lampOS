@@ -1917,6 +1917,21 @@ found too) keeps fusion's order, a fusion on a name alone included
 (`a_names_only_fusion_keeps_its_order_with_the_interleave_on`). The switch
 off gives the same order as before, byte for byte.
 
+With `LAMP_MEMORY_MEANING_TOP=on` as well (off unless set, on in the product's
+lamp-memory unit; `meaning_top=on` in the journal), the interleave moves only
+the best line only meaning found (by fused rank), to the 5th place
+(`days::MEANING_TOP_SLOTS`), never down, in place of the 2 best to the 2nd and
+4th; the 1st and the match-count order of the rest are as above. Every line
+moved into the 5 the voice tells first pushes out a line holding asked words.
+An offline replay of corpus4 and corpus5's fused recalls (2,172 asks;
+memory-builder score-v2/MEANING-TOP-1209.md) put the ref in the top 5 for
+1,583/2,172 with one line at the 5th, 1,540/2,172 with two at the 2nd and 4th,
+and 1,585/2,172 with none moved; a ref found only by meaning was in the top 5
+for 201/465, 238/465 and 154/465. The switch off is the 2nd-and-4th rule, byte
+for byte. `LAMP_MEMORY_FUSED_DEBUG=on` (a diagnostic, set in no unit) journals
+each fused search's ids only: its lines only meaning found, its fused order and,
+when re-ranked, its match-count order before any move.
+
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
 `source_ids` and `invalidated`. Its note is a JSON string with `scope`,
 `untrusted:true` and `facts`, each with `id`, `kind` and `text`. Selection

@@ -206,6 +206,21 @@ không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo tr
 được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
 không.
 
+`LAMP_MEMORY_MEANING_TOP` (tắt trừ khi đặt đúng `on`; unit lamp-memory của sản
+phẩm có đặt; chỉ tác dụng cùng `LAMP_MEMORY_FUSED_INTERLEAVE`): thay vì 2 dòng
+chỉ tìm theo nghĩa mới thấy lên chỗ thứ 2 và thứ 4, chỉ dòng tốt nhất (theo thứ
+hạng gộp) được đưa lên chỗ thứ 5, không bao giờ bị đẩy xuống; chỗ thứ 1 vẫn là
+dòng chứa nhiều từ được hỏi nhất, phần còn lại giữ thứ tự theo số từ khớp. Phát
+lại ngoại tuyến các recall gộp của corpus4 và corpus5 (2.172 câu hỏi,
+score-v2/MEANING-TOP-1209.md): dòng cần tìm nằm trong top 5 ở 1.583/2.172 câu khi
+bật, so với 1.540/2.172 với chỗ 2 và 4. Tắt thì như quy tắc chỗ 2 và 4, giống hệt
+từng byte.
+
+`LAMP_MEMORY_FUSED_DEBUG` (tắt trừ khi đặt đúng `on`; không unit nào đặt; chỉ để
+gỡ lỗi): mỗi lần tìm gộp ghi vào nhật ký các id (không bao giờ một từ nào) của
+các dòng chỉ tìm theo nghĩa mới thấy, thứ tự gộp, và khi được xếp lại, thứ tự
+theo số từ khớp trước khi di chuyển.
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
 ## Bộ nhớ hằng đêm

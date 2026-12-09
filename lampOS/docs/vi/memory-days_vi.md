@@ -405,6 +405,22 @@ thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) t
 gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
 trước.
 
+Khi đặt thêm `LAMP_MEMORY_MEANING_TOP=on` (tắt nếu không đặt, bật trong unit
+lamp-memory của sản phẩm; nhật ký ghi `meaning_top=on`), việc xen kẽ chỉ đưa
+dòng tốt nhất trong các dòng chỉ tìm theo nghĩa mới thấy (theo thứ hạng gộp) lên
+chỗ thứ 5 (`days::MEANING_TOP_SLOTS`), không bao giờ đẩy xuống, thay cho 2 dòng
+tốt nhất lên chỗ thứ 2 và thứ 4; chỗ thứ 1 và thứ tự theo số từ khớp của phần
+còn lại như trên. Mỗi dòng được đưa vào 5 dòng voice kể trước đẩy ra một dòng
+chứa từ được hỏi. Phát lại ngoại tuyến các recall gộp của corpus4 và corpus5
+(2.172 câu hỏi; memory-builder score-v2/MEANING-TOP-1209.md): dòng cần tìm nằm
+trong top 5 ở 1.583/2.172 câu với một dòng ở chỗ thứ 5, 1.540/2.172 với hai dòng
+ở chỗ 2 và 4, và 1.585/2.172 khi không đưa dòng nào lên; dòng chỉ tìm theo nghĩa
+mới thấy nằm trong top 5 ở 201/465, 238/465 và 154/465. Tắt công tắc thì là quy
+tắc chỗ 2 và 4, giống hệt từng byte. `LAMP_MEMORY_FUSED_DEBUG=on` (để chẩn đoán,
+không unit nào đặt) ghi vào nhật ký chỉ các id của mỗi lần tìm gộp: các dòng chỉ
+tìm theo nghĩa mới thấy, thứ tự gộp và, khi được xếp lại, thứ tự theo số từ khớp
+trước khi di chuyển.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn

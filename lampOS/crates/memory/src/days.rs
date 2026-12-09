@@ -267,8 +267,27 @@ pub const FUSED_INTERLEAVE_SWITCH: &str = "LAMP_MEMORY_FUSED_INTERLEAVE";
 /// with [`FUSED_INTERLEAVE_SWITCH`] ([`meaning_in`]): the 2nd and 4th.
 const MEANING_SLOTS: [usize; 2] = [1, 3];
 
+/// The switch lamp-memory reads from its own environment: with
+/// [`FUSED_INTERLEAVE_SWITCH`], only the best line only meaning found is
+/// moved up, to [`MEANING_TOP_SLOTS`], in place of [`MEANING_SLOTS`].
+pub const MEANING_TOP_SWITCH: &str = "LAMP_MEMORY_MEANING_TOP";
+
+/// [`MEANING_TOP_SWITCH`]'s place, from 0: the 5th, the last of the 5 the
+/// voice tells first. An offline replay of corpus4 and corpus5's fused
+/// recalls (memory-builder score-v2/MEANING-TOP-1209.md) put a ref in the
+/// top 5 for 1,583 of 2,172 asks against 1,540 with [`MEANING_SLOTS`]: every
+/// such line moved up pushes a line holding asked words out of the 5, and
+/// the second one cost more of those than it brought in. ponytail: one
+/// fixed place, no score floor; a floor once the journal logs the scores.
+const MEANING_TOP_SLOTS: [usize; 1] = [4];
+
+/// The switch lamp-memory reads from its own environment, for debugging
+/// only: each fused search journals its lists' ids ([`Days::enable_fused_debug`]).
+pub const FUSED_DEBUG_SWITCH: &str = "LAMP_MEMORY_FUSED_DEBUG";
+
 /// `ranked` (a fused search's pool, by match count) with `lifted` (its best
-/// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
+/// lines only meaning found, by fused rank) moved up to `slots`
+/// ([`MEANING_SLOTS`], or [`MEANING_TOP_SLOTS`]),
 /// never down, so the first place stays the line holding most of the
 /// question's words (by match count, whichever list found it; with no such
 /// word, fusion's order). A line only
@@ -277,8 +296,8 @@ const MEANING_SLOTS: [usize; 2] = [1, 3];
 /// the last 3 of 10 places (this switch before) never reached the 5 told
 /// (C-MISSES-1209 R2: 11 of 87 misses). ponytail: two fixed places, no score
 /// floor; a floor if far-off lines take them.
-fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
-    for (&slot, id) in MEANING_SLOTS.iter().zip(lifted) {
+fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64], slots: &[usize]) -> Vec<Record> {
+    for (&slot, id) in slots.iter().zip(lifted) {
         if let Some(at) = ranked.iter().position(|record| record.id == *id)
             && at > slot
         {
@@ -353,6 +372,10 @@ pub struct Days {
     /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
     /// [`Self::enable_fused_interleave`].
     fused_interleave: bool,
+    /// [`MEANING_TOP_SWITCH`]: off unless [`Self::enable_meaning_top`].
+    meaning_top: bool,
+    /// [`FUSED_DEBUG_SWITCH`]: off unless [`Self::enable_fused_debug`].
+    fused_debug: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -485,6 +508,8 @@ impl Days {
             unsent: None,
             rank_match_first: false,
             fused_interleave: false,
+            meaning_top: false,
+            fused_debug: false,
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
@@ -648,6 +673,19 @@ impl Days {
     /// meaning found ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
+    }
+
+    /// Switches [`MEANING_TOP_SWITCH`] on: with the interleave, only a fused
+    /// search's best line only meaning found is moved up, to the 5th place.
+    pub fn enable_meaning_top(&mut self) {
+        self.meaning_top = true;
+    }
+
+    /// Switches [`FUSED_DEBUG_SWITCH`] on: each fused search journals, as
+    /// ids only, its lines only meaning found, its fused order and, when
+    /// re-ranked, its match-count order before any move.
+    pub fn enable_fused_debug(&mut self) {
+        self.fused_debug = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1750,22 +1788,37 @@ impl Days {
             // Fusion's order replaces the keyword one. With
             // [`FUSED_INTERLEAVE_SWITCH`] and #9762, a recall's fused list
             // that holds a line only meaning found is ranked by match count
-            // and its 2 best such lines take the 2nd and 4th places; without
+            // and its 2 best such lines take the 2nd and 4th places (with
+            // [`MEANING_TOP_SWITCH`], its best one alone the 5th); without
             // one (meaning search off, failing, finding none above 0, or only
             // lines the keyword search found too) fusion's order stands, so
             // a names-only fusion is ranked as without the switch. A turn's
             // hits (bounded, `meaning_within`) keep fusion's order too: the
             // re-rank reads each fused line again, outside that bound.
-            let lifted: Vec<u64> =
+            let slots: &[usize] = if self.meaning_top {
+                &MEANING_TOP_SLOTS
+            } else {
+                &MEANING_SLOTS
+            };
+            let only: Vec<u64> = ids
+                .iter()
+                .copied()
+                .filter(|id| meant.contains(id) && !keyword.contains(id))
+                .collect();
+            let lifted: &[u64] =
                 if self.fused_interleave && by_match && wider.meaning_within.is_none() {
-                    ids.iter()
-                        .copied()
-                        .filter(|id| meant.contains(id) && !keyword.contains(id))
-                        .take(MEANING_SLOTS.len())
-                        .collect()
+                    &only[..only.len().min(slots.len())]
                 } else {
-                    vec![]
+                    &[]
                 };
+            if self.fused_debug {
+                // Ids only, never a word.
+                eprintln!(
+                    "lamp-memory: fused debug only={:?} fused={:?}",
+                    &only[..only.len().min(20)],
+                    &ids[..ids.len().min(30)]
+                );
+            }
             ranked = if lifted.is_empty() {
                 None
             } else {
@@ -1784,7 +1837,11 @@ impl Days {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 let ranked = rank_match_first(query.unwrap_or_default(), pool);
-                Some(meaning_in(ranked, &lifted))
+                if self.fused_debug {
+                    let matched: Vec<u64> = ranked.iter().take(30).map(|r| r.id).collect();
+                    eprintln!("lamp-memory: fused debug matched={matched:?}");
+                }
+                Some(meaning_in(ranked, lifted, slots))
             };
         }
         if fused.is_some() {

@@ -1791,7 +1791,8 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
 /// Meaning search is on in the product (#9388): `LAMP_MEMORY_SEMANTIC=on` set
 /// once in lamp-memory's unit, which embeds and finds, and once in
 /// lamp-voice's, whose recall asks it; `LAMP_MEMORY_SEMANTIC_EXCHANGES=on` and
-/// `LAMP_MEMORY_FUSED_INTERLEAVE=on` once in lamp-memory's only. No other unit
+/// `LAMP_MEMORY_FUSED_INTERLEAVE=on` and `LAMP_MEMORY_MEANING_TOP=on` once in
+/// lamp-memory's only. No other unit
 /// sets any of them, and lamp-memory reads them only with `--memory-days`.
 #[test]
 fn the_product_finds_memory_by_meaning() {
@@ -1800,6 +1801,7 @@ fn the_product_finds_memory_by_meaning() {
         ("LAMP_MEMORY_SEMANTIC", both.as_slice()),
         ("LAMP_MEMORY_SEMANTIC_EXCHANGES", &both[..1]),
         ("LAMP_MEMORY_FUSED_INTERLEAVE", &both[..1]),
+        ("LAMP_MEMORY_MEANING_TOP", &both[..1]),
     ] {
         let line = format!("Environment={switch}=on");
         let key = format!("Environment={switch}=");
