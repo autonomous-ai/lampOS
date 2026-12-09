@@ -26,7 +26,7 @@
 //!   days" and "N days ago", N 1 to 60 in digits or one to ten in words.
 //!   A phrase of weeks ("a week tomorrow", "once a week, on Friday") has
 //!   no rule of its own by either rules: its day word is read as #9377
-//!   reads it.
+//!   reads it (#9959).
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -145,7 +145,8 @@ pub fn undated(text: &str) -> Cow<'_, str> {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Rules {
     /// #9377's: "next W" 8 to 14 days on; no "last W", "in N days" or "N
-    /// days ago".
+    /// days ago". A phrase of weeks as #9377 reads it, by either rules
+    /// (#9959).
     Keep,
     /// The keep's, with "next W" 7 to 13 days on and those words dated.
     Told,
@@ -730,7 +731,7 @@ mod tests {
     /// that day `on::names_the_day` names for it: the Reviewer-lead's 43 on
     /// #9630, rate phrases ("once a week, tomorrow ...") and the forms
     /// tried there. #9390 reads every one the same, by either rules; dating
-    /// a phrase of weeks is a follow-up issue.
+    /// a phrase of weeks is #9959.
     const AS_LAMP_VOICE: &[(&str, &str, &[i64])] = &[
         (
             "Eye test a week tomorrow",
