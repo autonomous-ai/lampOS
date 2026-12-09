@@ -59,6 +59,9 @@ case ${AB_ARM:-9861} in
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
   *) echo "REFUSED: AB_ARM is 9820 or 9861, not '${AB_ARM:-}'"; exit 64 ;;
 esac
+# Both arms' B binaries are built on stable 18533's source (#9820 and #9861 branch from it), so a B arm on any other
+# installed build would also roll back (or forward) every unit change since 18533: refused (Sixth's HOLD, 9 Dec 09:29).
+AB_BUILD=18533; [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
 SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman
 
@@ -261,6 +264,8 @@ state >"$OUT/state-before.txt"
 nexe=$(grep -c '^exe lamp-[a-z]* active [0-9a-f]\{64\}$' "$OUT/state-before.txt")
 guard state "$(grep -c . "$OUT/state-before.txt") lines, $(grep '^build ' "$OUT/state-before.txt"), $nexe of 6 units active with an exe sha" \
   "$([[ $(tail -n 1 "$OUT/state-before.txt") == STATE-READ && $nexe == 6 ]] && echo pass || echo REFUSE)"
+if [[ -n ${AB:-} ]]; then ib=$(sed -n 's/^build //p' "$OUT/state-before.txt" | head -n 1)
+  guard ab-base "installed build ${ib:-unread}, arm B (#$AB_PR) is built on build $AB_BUILD's source: the two must match" "$([[ $ib == "$AB_BUILD" ]] && echo pass || echo REFUSE)"; fi
 V0=$(macvol get); guard mac-volume "$SPK at ${V0:-unread (unreachable?)}, set to $MACVOL for the run, put back after" "$([[ $V0 =~ ^[0-9]+$ ]] && echo pass || echo REFUSE)"
 if [[ $LSPEAKER != - && $V0 =~ ^[0-9]+$ ]]; then   # a second read times one ssh round trip on the now-open master
   a=$(python3 -c 'import time; print(time.time())'); macvol get >/dev/null; b=$(python3 -c 'import time; print(time.time())')

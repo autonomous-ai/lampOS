@@ -47,6 +47,8 @@ rows, outside the A/C/E latency guard), so a turn whose first round only calls `
 per arm, the recall lines said (#9861's "... said the line (LAMP_RECALL_CHECKING_LINE)", its phrase not kept) and two
 numbers for scene F's answered asks, never merged: the first sound (the line, when said) and the real answer (the
 piece after the line). The told facts stay in the lamp's memory; `restore.sh` does not remove them.
+Both arms' B binaries are built on stable 18533's source, so the `ab-base` guard refuses an AB run unless the
+installed build is 18533 (Sixth's HOLD, 9 Dec): on any other build, arm B would also undo every change since 18533.
 
 Staging (once): the dead-man (`systemd-run` timer running the put-back) first, lamp-update held at `--apply off`, the
 binary in `/var/lib/ee9784-ab` (a `cp -as` of its current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf`

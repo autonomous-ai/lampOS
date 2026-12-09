@@ -97,7 +97,7 @@ abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"
   ABSHA=$(shasum -a 256 "$d/$u" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
   cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
   printf 'completed\tsuccess\t%s\n' "$AB_HEAD" >"$W/gh-run"; printf 'lampos-arm64-%s\tfalse\tsha256:%s\n' "$AB_HEAD" "$ZSHA" >"$W/gh-art"; }
-kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
+kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${ABB:-18407}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
@@ -181,6 +181,8 @@ check ab-9861-stages-lamp-voice-only 'has "RESULT: DONE: AB scored, 2 pairs, rc 
 
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
 check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820 or 9861"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
+world abbuild lamp-0001; ABB=18533 kab lamp-0001
+check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
 
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]
