@@ -792,6 +792,9 @@ async fn session(
     let mut onboarding_step = lamp
         .onboarding_done()
         .map(crate::onboarding_step::Steps::new);
+    // A redo asked by voice while the app leads the walk, told once
+    // (`onboarding.asked`): the last one's moment.
+    let mut asked_told: Option<u64> = None;
     // An update's start and end told to the app (#6284), with their switch.
     let mut update_events = lamp.update_events().map(crate::update_events::Events::new);
     // A skill that needs a connector not linked, told to the app
@@ -892,6 +895,21 @@ async fn session(
                                 let took = handed.publish(&client, account.fd_channel.as_str(), event, None);
                                 say.line(&steps.tried(&ended, took));
                             }
+                        }
+                        // A redo by voice the app leads (`LAMP_ONBOARDING_APP_LEADS`):
+                        // asked of the app, once, best effort.
+                        if connected
+                            && lamp.onboarding_app_leads()
+                            && let Some(asked) = lamp.onboarding_app_walk().and_then(|walk| walk.asked)
+                            && asked_told != Some(asked.at)
+                            && let Some((walk_id, _)) = lamp.onboarding_steps()
+                        {
+                            asked_told = Some(asked.at);
+                            let event = me
+                                .data(&now(), crate::onboarding_step::ASKED_KIND, &Ok(Some(crate::onboarding_step::asked_data(walk_id, &asked))))
+                                .to_string();
+                            let took = handed.publish(&client, account.fd_channel.as_str(), event, None);
+                            say.line(&format!("{}: {}", crate::onboarding_step::ASKED_KIND, if took { "handed to the client" } else { "not handed to the client, not tried again" }));
                         }
                         // The face photos at setup (`LAMP_FACE_ANGLES`):
                         // looked at connected or not, so the local listener
@@ -3455,7 +3473,7 @@ mod tests {
             );
             let mut keys: Vec<_> = reply["data"].as_object().unwrap().keys().collect();
             keys.sort();
-            assert_eq!(keys, ["at", "outcome", "step", "walk_id"]);
+            assert_eq!(keys, ["at", "outcome", "state", "step", "walk_id"]);
         }
         assert_eq!(told[1]["data"]["outcome"], "not_available");
         assert_eq!(dones(&seen).len(), 1, "{seen:?}");

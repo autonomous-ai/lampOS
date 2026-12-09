@@ -9745,6 +9745,11 @@ impl Engine {
             // in it is not now.
             ProviderInput::Onboarding { request, .. } => {
                 crate::sleep_asked::mark_onboarding(request);
+                // The walk's focus: nothing of a walk turn is journalled, so
+                // memory's observation pass keeps nothing from it.
+                if crate::onboarding::focus_on() {
+                    crate::remember::keep_out(request);
+                }
             }
             // The walk under way or not (#5931): this process's own, read
             // as the model's words are said ([`crate::onboarding::model_words`]).
@@ -9752,9 +9757,12 @@ impl Engine {
                 on,
                 updating,
                 state,
+                app_leads,
                 ..
             } => {
                 crate::onboarding::set_under_way(on);
+                // The app leads the walk: `redo_setup` asks it (its process).
+                crate::onboarding::app_leads::set_leads_now(on && app_leads);
                 // The first update's waiting line (#6284): this process's own.
                 crate::onboarding::set_updating(updating);
                 // Where the walk stands (#8871): this process's own.
@@ -14030,7 +14038,9 @@ async fn spoken(
         || shared.care.as_ref().is_some_and(|care| {
             care.holds(Instant::now()) && crate::care_line::asks_who_to_call(&text)
         });
+    // Setup's walk keeps its focus: no app takes a line meanwhile.
     if let Some(take) = &shared.app_line
+        && !crate::onboarding::focused_now()
         && !care_turn
         && began_clear
         && carried.is_none()
@@ -14397,6 +14407,10 @@ async fn spoken(
             crate::onboarding::walk_v2::steer_note()
                 .map(crate::onboarding::walk_v2::make_refused_note),
         )
+        // Walk v1's focus (the owner, 9 Dec): while setup is under way the
+        // lamp does not chat; anything else waits, and the step is asked
+        // again ([`crate::onboarding::FOCUS_NOTE`]).
+        .chain(crate::onboarding::focus_note())
         // An app's live context lines (`LAMP_APP_MEMORY`, #7415), each a
         // quoted note with its source, by #7900's short-lived note: told
         // for this turn only, never kept; nothing while Lamp is private.
@@ -21717,7 +21731,8 @@ async fn answer(
         || held_rename_runs.is_some()
         || held_rename_dropped.is_some()
         || rename_note.is_some();
-    let skill_named = heard
+    // Setup's walk keeps its focus: no skill is run by its name meanwhile.
+    let skill_named = (heard && !crate::onboarding::focused_now())
         .then(|| {
             shared
                 .skill_named

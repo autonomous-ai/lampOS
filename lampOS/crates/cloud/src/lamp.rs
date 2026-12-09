@@ -1011,6 +1011,23 @@ impl Lamp for Real {
         crate::face_capture::tell_voice(&crate::face_capture::voice_socket(), said)
     }
 
+    fn onboarding_app_leads(&self) -> bool {
+        std::env::var(crate::onboarding_step::APP_LEADS_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    }
+
+    fn onboarding_app_ask(&mut self, walk: &Value) -> Result<Value, String> {
+        crate::face_capture::ask_voice(&crate::face_capture::voice_socket(), walk)
+    }
+
+    fn onboarding_app_walk(&self) -> Option<lamp_msgs::AppWalk> {
+        self.latest(lamp_msgs::OnboardingPending::TOPIC)
+            .and_then(|message| message.parse::<lamp_msgs::OnboardingPending>().ok())
+            .and_then(|pending| pending.app_walk)
+    }
+
     fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
         self.schedule.as_ref()
     }
@@ -1057,7 +1074,6 @@ impl Lamp for Real {
     fn onboarding_asking(&self) -> Option<lamp_msgs::OnboardingStepAsked> {
         self.latest(lamp_msgs::OnboardingPending::TOPIC)
             .and_then(|message| message.parse::<lamp_msgs::OnboardingPending>().ok())
-            .filter(|pending| !pending.walk_steps.is_empty())
             .and_then(|pending| pending.asking)
     }
 

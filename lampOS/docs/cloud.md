@@ -207,7 +207,7 @@ lamp says so.
 | `system.info`'s `character` | `{"energy_alone": true}` whenever `character.set` is taken (with `character_energy_supported`, #7566): the lamp takes the movement level alone, `{"energy": N}` with no `text`, and keeps the kept words ([chosen-voice.md](chosen-voice.md)). Missing on an older build, so the app keeps its "save the words first" path there |
 | `system.info`'s `onboarding_done_at` | when the lamp's setup walk ended, in Unix ms (#5812): the voice's `onboarding/pending` heartbeat's `done_at_unix_ms`, said whenever it is known, so an app that missed `onboarding.done` opens Skills on its page's open if it hasn't for that `at`. No field while unknown: a walk not ended, a lamp set up before it was dated, or the voice not running ("Setup done, told to the app" below) |
 | `system.info`'s `onboarding_done_supported` | `true` while `LAMP_APP_ONBOARDING_DONE=on` (with a state folder): this lamp will send `onboarding.done`, so the app may wait for it (Mobile's ask on #5824). No field otherwise: an older lamp, or the switch off, never sends it, so the app doesn't wait ("Setup done, told to the app" below) |
-| `system.info`'s `onboarding_step_supported` | `true` with the same switch: this lamp sends `onboarding.step` as each walk step ends (#5979). No field otherwise ("Each setup step, told to the app" below) |
+| `system.info`'s `onboarding_step_supported` | `true` with the same switch: this lamp sends `onboarding.step` as each walk step ends (#5979), and, from a voice that says it, as each step begins (`outcome` `asked`, both walks). No field otherwise ("Each setup step, told to the app" below) |
 | `system.info`'s `make_skill_most_chars` and `make_skill_most_bytes` | `7500` and `30000` while `can` names `skills.make`: the most characters of words it takes (#8630, 25 Nov: the lamp's one large safety bound, which the app follows with no counter and no cap of its own; 2,000 from #7245, 19 Nov; bytes, 2,000, from 18 Nov), and those in bytes at most, four a letter, for an app that still counts bytes. No fields otherwise, so the app holds a lamp that says nothing, an older one, to 480 bytes; past the bound the lamp says plainly, with no number, "what the skill should do is too long for the lamp to make as one skill: shorten it", a fallback the app normally never shows: it tells the person in their own language before it sends anything past the bound it read (Mobile, 17:00 on #8630) |
 | `system.info`'s `update_events_supported` | `true` while `LAMP_APP_UPDATE_EVENTS=on` (with a state folder): this lamp sends `update.started` and `update.ended` (#6284). No field otherwise ("An update, told to the app" below) |
 | `system.info`'s `onboarding_page_supported` | `true` with the same switch: this lamp takes `onboarding.page` and sends `onboarding.page_done` (#6076). No field otherwise, so the app keeps its Next ("The app's onboarding pages, done on the lamp" below) |
@@ -246,6 +246,7 @@ lamp says so.
 | `skills.write` | with `LAMP_SKILL_WRITTEN=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit ("A skill written in the app" below; off), named in `can` on the switch alone, with `skills.made`: `{"name", "when", "instructions", "request_id"}`, a skill the person wrote in their own words, held to the voice's bounds and sent to `lamp-voice`'s app-make socket as `{"written": {...}}`, which keeps it as written, with no model; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` tells what became of it, with `"written": true`. Nothing from the app puts it on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
 | `faces.add_photo` (`{"name", "photo"}`, the photo a JPEG in base64, at most 8 MiB) | with `LAMP_PHOTO_FACES=on` (#1968, "A face from the app's photo" below): the photo is handed to the eyes, which keep its face **unconfirmed** until its person says yes at the lamp. `{"added": NAME, "unconfirmed": true}`, or `{"remembered": NAME}` for a face already theirs; else the eyes' reason in plain words. Without the switch, V1's "not on this lamp" |
 | `face.list` | with `LAMP_FACES_PAGE=on` (#2192, "The faces it knows" below): `{"faces": [{"name": NAME, "waiting": BOOL}, …]}`, the names the eyes keep and, `waiting`, a face from a photo still to be confirmed at the lamp. Names only. Without the switch, V1's "not on this lamp" |
+| `onboarding.get` (`{}`) | with `LAMP_APP_ONBOARDING_DONE=on` (`onboarding.step`'s switch): where the setup walk is now, the latest `onboarding.step` event (the step asked, else the last ended) and `ended`, every end this walk ("Each setup step, told to the app" below); "no setup walk is known now" when the voice says no walk |
 | `face.capture.get` (`{}` or `{"capture_id"}`), `face.capture.choose` (`{"capture_id", "choice": "keep" \| "retake"}`), `face.capture.reach` (`{"walk_id", "reachable", "why"?}`) | with `LAMP_FACE_ANGLES=on` ("Face photos chosen in the app" below): the capture awaiting the owner's choice, its `ready` fields with `local` (the URL, token and certificate pin to fetch the photo from the lamp over the local network), never the picture; the choice and whether the app can see the photos, each `{"taken": true}` and handed to the voice. Pushes `face.capture.start`, `ready`, `ended` and `done`. Without the switch, V1's "not on this lamp" |
 | `face.remove` (`{"name", "entirely"}`) | with `LAMP_FACES_PAGE=on`: the person off all of the lamp, the eyes' own forget and then everything memory keeps for them and their rules (`entirely` true or left out), or the face only (`"entirely": false`, `"memory": "not asked"`). `{"removed": NAME, "memory": "forgotten"}`, or `"memory": "kept"` with its `reason`; for a face already gone (a remove `entirely` after a face-only one, or a retry after `kept`), `"face": "already gone"` with `"memory": "by name only"` (memory was asked by the name's id only), or `kept`; with `"finishing": true` while set-aside records it waits for aren't searched yet. `the lamp doesn't know that face` for a name it doesn't keep. Without the switch, V1's "not on this lamp" |
 | `schedule.list` (`{"after_id"?: n}`), `schedule.cancel` (`{"id": n}`) | with `LAMP_APP_SCHEDULE=on` (#2195, "The lamp's timers and reminders" below): the list is a page of at most eight, `{"items": [{"id", "kind": "timer"\|"reminder", "text", "state", "local", "due_unix_ms", "repeat", "snoozed", "late"}], "next_after_id", "complete"}`, each as lamp-schedule keeps it; a cancel is `{"cancelled": true, "id": n}`, the timer or the whole reminder series. A refusal is the reminder client's fixed sentence: no longer active, changed meanwhile (list again), or not confirmed (it may have happened). A bad `after_id` or an `id` that isn't a whole number above 0 is refused before lamp-schedule is asked. Without the switch, V1's "not on this lamp" |
@@ -3149,7 +3150,33 @@ As each step of the setup walk ends, the app is told, once. Behind
   kept-until-acked rule; the app never waits on a step event. The journal
   says `onboarding.step: <step> handed to the client, walk <walk_id>`, or
   `not handed to the client, not tried again`.
-- **The step asked** (#8871, only with the voice's
+- **The step asked, in walk v1 too** (Mobile, 9 Dec: the app moved to step
+  N on N-1's end, while the lamp had not begun N). With
+  `LAMP_ONBOARDING_WALK_V2` off, each step in the installed order is told
+  once as the lamp **begins saying it**: its own first line (for
+  `how_you_sound`, its call prompt) reaching accepted speaker playback, never
+  when queued, never on the step before's end:
+  `{"step":"who_you_are","outcome":"asked","at":<unix ms the line began playing>,"walk_id":<unix ms>}`.
+  The same shape and value as walk v2's (below), so the app reads one
+  contract: `outcome` `asked` is a step begun, any other `outcome` its end.
+  No `onboarding_walk_*` fields and no `tries` in v1. A redo of one step
+  tells it `asked` again with a new `at` (same `walk_id`) as its first line
+  plays again; a redo of the whole walk has a new `walk_id`, and its first
+  step's `asked` is the app's sign the walk restarted. `face.capture.start`
+  comes only after `who_you_are`'s `asked`: the face phase begins after the
+  name and its yes, inside the step.
+  A full v1 walk, in order: `where_you_sit` asked, `where_you_sit` done,
+  `who_you_are` asked, `face.capture.start`, `ready`/`ended` per photo,
+  `face.capture.done`, `who_you_are` done, `touch` asked, `touch` done,
+  `how_you_sound` asked, `how_you_sound` done, `onboarding.done`.
+- **Where the walk is now** (`onboarding.get`, `{}`, on `fa_channel`, listed
+  in `can` with this switch): for an app that opens or reconnects mid-walk.
+  The latest step event as `onboarding.step`'s `data` (the step asked now,
+  else the last step ended) and every end this walk as `ended`:
+  `{"walk_id":<ms>,"step":"who_you_are","outcome":"asked","at":<ms>,"ended":[{"step":"where_you_sit","outcome":"done","at":<ms>}]}`.
+  Before any step is asked, `{"walk_id":<ms>,"ended":[]}`; with no walk on
+  the voice's heartbeat, "no setup walk is known now".
+- **The step asked** (#8871, with the voice's
   `LAMP_ONBOARDING_WALK_V2` on). The owner publishes `asking` only when the
   current ask first reaches accepted speaker playback, never when queued or
   merely bound. Cloud forwards it on the existing heartbeat look (at most

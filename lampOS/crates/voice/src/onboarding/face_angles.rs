@@ -569,6 +569,16 @@ pub fn app_line(line: &str, caller: crate::say::Caller) -> Value {
     if caller != crate::say::Caller::Cloud {
         return json!({"error": "authority"});
     }
+    // The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`): its asks
+    // come on the same socket, answered from the walk's last view.
+    if let Ok(asked) = serde_json::from_str::<Value>(line.trim())
+        && let Some(walk) = asked.get("walk")
+    {
+        if !crate::onboarding::app_leads::on() {
+            return json!({"error": "not_understood"});
+        }
+        return crate::onboarding::app_leads::answer_line(walk);
+    }
     let Ok(said) = serde_json::from_str::<FaceApp>(line.trim()) else {
         return json!({"error": "not_understood"});
     };
@@ -593,7 +603,7 @@ fn app_said() -> Vec<FaceApp> {
 /// its own, opened to the say service's group as its socket is: one line
 /// in, one out, a second to say it. Off, nothing.
 pub fn start_app_socket() {
-    if !on() {
+    if !on() && !crate::onboarding::app_leads::on() {
         return;
     }
     let path = app_socket_path();

@@ -493,6 +493,28 @@ pub fn tell_voice(socket: &Path, said: &FaceApp) -> Result<(), String> {
     }
 }
 
+/// Asks the voice at `socket` one of the app's walk asks (`walk`, the line's
+/// `{"walk": {...}}`, `LAMP_ONBOARDING_APP_LEADS`): its answer within 2 s,
+/// or why not.
+pub fn ask_voice(socket: &Path, walk: &Value) -> Result<Value, String> {
+    const NOT_TOLD: &str = "the lamp could not be told just now";
+    let line = json!({ "walk": walk }).to_string();
+    let told = (|| -> io::Result<Value> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+        writeln!(stream, "{line}")?;
+        let mut reply = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(stream.take(4_096)), &mut reply)?;
+        serde_json::from_str(reply.trim()).map_err(io::Error::other)
+    })()
+    .map_err(|_| NOT_TOLD.to_owned())?;
+    match told.get("error").and_then(Value::as_str) {
+        Some(error) => Err(error.to_owned()),
+        None => Ok(told),
+    }
+}
+
 /// The awaiting capture's `ready` fields at `now_ms`, with `local` while
 /// the listener is open.
 fn fields(state: &State, now_ms: u64) -> Option<Value> {

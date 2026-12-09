@@ -3448,7 +3448,6 @@ pub fn serve(
     } else {
         spoken_declare
     };
-    let spoken_declare = without_desk_offer_in_walk(spoken_declare);
     // The installed apps by name and what each does (`LAMP_APP_KNOWN`, the
     // owner's ask of 30 Nov): read on a thread of its own, for speech to
     // text's key terms and the app tools' section.
@@ -3469,6 +3468,10 @@ pub fn serve(
         Some(_) => with_app_tools(spoken_declare),
         None => spoken_declare,
     };
+    // Seen activity's offer is never made during setup's walk (#6543), and
+    // while the walk's focus holds only its own functions are: outermost,
+    // so an app's tools are left out too.
+    let spoken_declare = without_desk_offer_in_walk(spoken_declare);
     // A few emotion tags, given to the voice only when it reads them
     // (ElevenLabs, with a model that reads them, the speech socket's too),
     // with `LAMP_SECOND_SPEECH_TAGS=on` (#2901).
@@ -8324,12 +8327,14 @@ fn without_desk_offer_in_walk(
     Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
 }
 
-/// `tools` without `seen_yes::OFFER` while `walk`.
+/// `tools` without `seen_yes::OFFER` while `walk`, and with only the
+/// walk's own functions while its focus holds (the owner, 9 Dec: the lamp
+/// does not chat during setup, [`crate::onboarding::focused`]).
 fn no_desk_offer_in_walk(mut tools: Vec<lamp_gemini::Tool>, walk: bool) -> Vec<lamp_gemini::Tool> {
     if walk {
         tools.retain(|tool| tool.name != crate::seen_yes::OFFER);
     }
-    tools
+    crate::onboarding::focused(tools, walk)
 }
 
 #[cfg(test)]
@@ -8367,6 +8372,87 @@ mod while_they_apply_tests {
         // A late call is still the walk's: routed by its name, whatever the
         // request was given.
         assert!(crate::onboarding::is_tool(crate::onboarding::STEP));
+    }
+
+    /// The owner, 9 Dec: while setup's walk is under way the lamp does not
+    /// chat. Only the walk's own functions are offered (its two, the face,
+    /// the name declined, a line not for it, the volume); after the walk,
+    /// everything is again. `LAMP_ONBOARDING_FOCUS=off` keeps the old way.
+    #[test]
+    fn during_the_walk_only_its_own_functions_are_offered() {
+        let tool = |name: &str| lamp_gemini::Tool {
+            name: name.into(),
+            description: String::new(),
+            parameters: None,
+            silent: false,
+        };
+        let mut declared: Vec<lamp_gemini::Tool> = [
+            "light_on",
+            "volume_up",
+            "volume_down",
+            "web_search",
+            "weather",
+            "use_skill",
+            "remember",
+            "recall",
+            "set_timer",
+            "make_skill",
+            "start_agent_task",
+            crate::known_faces::REMEMBER,
+            crate::known_faces::FORGET,
+            crate::onboarding::learn_later::DECLINED,
+            crate::tools::NOT_FOR_ME,
+            crate::attention::HEARD_MY_NAME,
+        ]
+        .into_iter()
+        .map(tool)
+        .collect();
+        declared.extend(crate::onboarding::tools());
+        declared.extend(crate::seen_yes::tools());
+        let source = declared.clone();
+        let declare = without_desk_offer_in_walk(Arc::new(move || source.clone()));
+        crate::onboarding::set_focus_for_test(true);
+        crate::onboarding::set_under_way(true);
+        assert_eq!(
+            names(&declare()),
+            [
+                "volume_up",
+                "volume_down",
+                crate::known_faces::REMEMBER,
+                crate::known_faces::FORGET,
+                crate::onboarding::learn_later::DECLINED,
+                crate::tools::NOT_FOR_ME,
+                crate::attention::HEARD_MY_NAME,
+                crate::onboarding::STEP,
+                crate::onboarding::REDO,
+            ],
+            "during the walk"
+        );
+        // A stop said over the lamp is answered in code before any model
+        // (`spoken_stop`), so it needs no function and still works.
+        assert!(crate::spoken_stop::is_stop_request("Stop."));
+        let note = crate::onboarding::focus_note().expect("told");
+        assert!(
+            note.contains("ask your last setup question again"),
+            "{note}"
+        );
+        assert!(note.contains("call no function"), "{note}");
+        // After the walk: every function again, and no note.
+        crate::onboarding::set_under_way(false);
+        let after = names(&declare());
+        assert!(after.iter().any(|name| name == "web_search"), "{after:?}");
+        assert!(after.iter().any(|name| name == "make_skill"), "{after:?}");
+        assert_eq!(crate::onboarding::focus_note(), None);
+        // The switch off: as before.
+        crate::onboarding::set_focus_for_test(false);
+        crate::onboarding::set_under_way(true);
+        let off = names(&declare());
+        crate::onboarding::set_under_way(false);
+        assert!(off.iter().any(|name| name == "web_search"), "{off:?}");
+        assert!(
+            !off.iter().any(|name| name == crate::seen_yes::OFFER),
+            "{off:?}"
+        );
     }
 
     /// Seen activity's offer is left out of every request while setup's

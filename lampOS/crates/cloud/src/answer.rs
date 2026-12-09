@@ -199,6 +199,23 @@ pub trait Lamp {
         Err(not_here("face.capture.choose"))
     }
 
+    /// The walk led from the app (`LAMP_ONBOARDING_APP_LEADS=on` in
+    /// lamp-cloud's unit): the app's walk kinds are answered.
+    fn onboarding_app_leads(&self) -> bool {
+        false
+    }
+
+    /// One of the app's walk asks handed to the voice (`{"start": ...}`,
+    /// `{"go": ...}`, `{"finish": ...}`), its answer.
+    fn onboarding_app_ask(&mut self, _walk: &Value) -> Result<Value, String> {
+        Err(not_here(crate::onboarding_step::START_KIND))
+    }
+
+    /// The voice's walk led from the app, from its heartbeat.
+    fn onboarding_app_walk(&self) -> Option<lamp_msgs::AppWalk> {
+        None
+    }
+
     /// lamp-skills' call socket, for guard mode from the owner's app
     /// (`LAMP_GUARD_FROM_APP=on`, #2562, `crate::guard`).
     fn guard(&self) -> Option<std::path::PathBuf> {
@@ -238,8 +255,8 @@ pub trait Lamp {
         Vec::new()
     }
 
-    /// The walk step Lamp asks now (#8871), from the voice's heartbeat,
-    /// with [`Self::onboarding_walk_steps`] only.
+    /// The walk step Lamp asks now, from the voice's heartbeat: walk v2's
+    /// (#8871), and walk v1's from a voice that says it (Mobile, 9 Dec).
     fn onboarding_asking(&self) -> Option<lamp_msgs::OnboardingStepAsked> {
         None
     }
@@ -475,7 +492,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 98] = [
+pub const KINDS: [(&str, Switch); 102] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -541,6 +558,18 @@ pub const KINDS: [(&str, Switch); 98] = [
     ("faces.add_photo", |lamp| lamp.photos().is_some()),
     ("face.list", |lamp| lamp.faces().is_some()),
     ("face.remove", |lamp| lamp.faces().is_some()),
+    (crate::onboarding_step::GET_KIND, |lamp| {
+        lamp.onboarding_done().is_some()
+    }),
+    (crate::onboarding_step::APP_KINDS[0], |lamp| {
+        lamp.onboarding_app_leads()
+    }),
+    (crate::onboarding_step::APP_KINDS[1], |lamp| {
+        lamp.onboarding_app_leads()
+    }),
+    (crate::onboarding_step::APP_KINDS[2], |lamp| {
+        lamp.onboarding_app_leads()
+    }),
     (crate::face_capture::KINDS[0], FACE_PHOTOS),
     (crate::face_capture::KINDS[1], FACE_PHOTOS),
     (crate::face_capture::KINDS[2], FACE_PHOTOS),
@@ -779,6 +808,23 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // switch.
         crate::onboarding_page::KIND if lamp.onboarding_done().is_some() => {
             lamp.onboarding_page(data).map(Some)
+        }
+        // Where the setup walk is now, for an app that opens or reconnects
+        // mid-walk, with `onboarding.step`'s switch.
+        crate::onboarding_step::GET_KIND if lamp.onboarding_done().is_some() => {
+            crate::onboarding_step::current(
+                lamp.onboarding_steps(),
+                lamp.onboarding_asking(),
+                &lamp.onboarding_walk_steps(),
+                lamp.onboarding_app_walk().as_ref(),
+            )
+            .map(Some)
+        }
+        // The walk led from the app: its asks handed to the voice, which
+        // answers from the walk's own state.
+        kind if crate::onboarding_step::APP_KINDS.contains(&kind) && on(lamp, kind) => {
+            let ask = kind.trim_start_matches("onboarding.");
+            lamp.onboarding_app_ask(&json!({ ask: data })).map(Some)
         }
         "system.network" => some(lamp.network()),
         "volume.get" => lamp.volume().map(|volume| Some(json!(volume))),

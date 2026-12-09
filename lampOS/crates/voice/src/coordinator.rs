@@ -19689,6 +19689,7 @@ fn tell_walk(
             updating,
             // The walk Lamp leads by voice's state lines (#8871).
             state: state.map(Box::new),
+            app_leads: crate::onboarding::app_leads::leads_now(),
         });
     }
 }

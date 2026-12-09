@@ -1260,6 +1260,52 @@ The first spoken prompt waits for the local durable asked mark and its existing
 1.5-second app lead; a storage failure cannot claim the step is ready. No face,
 name, embedding or individual recognition score is sent in these app events.
 
+## The walk's focus: no chat during setup (`LAMP_ONBOARDING_FOCUS`)
+
+While the setup walk is under way (walk v1), the lamp does not chat; it
+stays on the walk until it is done (the owner, 9 Dec). On unless
+`LAMP_ONBOARDING_FOCUS=off` in the voice's unit; walk v2 keeps its own
+runtime and steer note.
+
+- **Functions.** A spoken or typed turn on the second route is offered only
+  the walk's own (`onboarding::walk_tool`): `setup_step`, `redo_setup`,
+  `remember_my_face`, `forget_my_face`, `not_telling_their_name`,
+  `not_for_me`, `heard_my_name`, the `volume_*` functions, and
+  `more_functions` when the few-tools door is on. No search, weather,
+  skills, tasks, memory, timers, made skills, lights, desk offer or apps'
+  tools: the filter is the outermost on the declared list
+  (`worker::without_desk_offer_in_walk`), so a forced first-round call to a
+  function left out is never sent. A skill is not run by its name from the
+  heard words, and no running app takes a line meanwhile.
+- **The note** every turn gets meanwhile (`onboarding::FOCUS_NOTE`): "(Setup
+  is under way, and nothing else is done until it is finished. If their
+  words answer what you last asked for setup, such as their name, a yes or
+  a no, or that they touched you or called you, go on with setup as told.
+  If they ask for anything else, do not do it and call no function for it:
+  say in one short sentence, in their language, that you will get to it
+  once setup is done, then ask your last setup question again, in the same
+  words.)"
+- **Memory.** A turn begun while the walk is under way is kept out of the
+  journal (`remember::keep_out`), so memory's observation pass and the
+  day's summary keep nothing from it. The name kept with the face at setup
+  is kept as before.
+- **Still works:** a spoken stop (answered in code, `spoken_stop`), the
+  volume, `redo_setup` (one step or all), and the walk's own questions
+  (the name and its yes, the face, touch, how they call the lamp).
+- Once the walk ends (`onboarding.done`), every function and the usual chat
+  are back.
+
+## The step begun, told to the app (both walks)
+
+The heartbeat's `asking` (`{step, at}`) is set in walk v1 too, not only in
+walk v2: once the step led's own first line (its first note, or "how you
+sound"'s call prompt) reaches accepted speaker playback
+(`Onboarding::turn_sounded`, `ask_playing`), `at` being that moment in Unix
+ms. It stays while the step is led and has no outcome. A redo of one step
+or of the whole walk clears it, so the step redone is told again. lamp-cloud
+pushes it as `onboarding.step` with `outcome` `asked` and answers
+`onboarding.get` from it ([cloud.md](cloud.md)).
+
 ## Face photos from four angles (`LAMP_FACE_ANGLES`)
 
 Off unless `LAMP_FACE_ANGLES=on` in the voice's, the eyes' and lamp-cloud's

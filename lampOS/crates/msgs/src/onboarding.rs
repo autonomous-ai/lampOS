@@ -79,6 +79,12 @@ pub struct OnboardingPending {
     /// app. Absent otherwise and from an older voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_capture: Option<crate::face_angles::FaceCapture>,
+    /// The walk led from the app (`LAMP_ONBOARDING_APP_LEADS` on in the
+    /// voice, [`AppWalk`]): its order, who leads it now, the step running
+    /// and a voice redo asked of the app. Absent otherwise and from an older
+    /// voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_walk: Option<AppWalk>,
 }
 
 /// The walk step asked (#8871): its name and when, in Unix ms; for "how
@@ -456,4 +462,30 @@ mod tests {
             new
         );
     }
+}
+
+/// The setup walk led from the app (`LAMP_ONBOARDING_APP_LEADS`): the phone
+/// says which step runs, the lamp runs it and waits. lamp-cloud answers
+/// `onboarding.get` from it and pushes `onboarding.asked`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppWalk {
+    /// The walk's steps in their order, the ones an app may run.
+    pub order: Vec<String>,
+    /// `app` while the app leads, `lamp` while the lamp leads itself (no
+    /// app yet, or it went quiet).
+    pub controlled_by: String,
+    /// The step running now, begun and not ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<String>,
+    /// A redo asked by voice while the app leads, left to the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<RedoAsked>,
+}
+
+/// A redo asked by voice while the app leads (`onboarding.asked`): `all`
+/// or a step's id, and when, in Unix ms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedoAsked {
+    pub redo: String,
+    pub at: u64,
 }
