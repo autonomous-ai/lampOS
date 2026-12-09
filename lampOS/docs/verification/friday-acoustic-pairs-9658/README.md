@@ -170,4 +170,4 @@ python3.12 -I test_friday_cases.py
 python3.12 test_friday_words.py
 ```
 
-`friday_words.py` applies the independent first-word reader (`retained_word.anchor`, `collect` and `locate`, unchanged) to each case's segment. It reports, per arm: aligned count, median, p90, count within 2.2 s, whether 30 were reached and the reason codes, plus the paired differences by clip. Use the native arm64 environment described in [c7545147121](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7545147121): results under x86_64 translation are not reproducible.
+`friday_words.py` applies the independent first-word reader (`retained_word.anchor`, `collect` and `locate`, unchanged) to each case's segment. It reports, per arm: aligned count, median, p90, count within 2.2 s, whether 30 were reached and the reason codes, plus the paired differences by clip. The reader decodes with dither off (`bbfc0de389`), so its rows are identical on arm64 and on x86_64 under Rosetta (Reviewer 1, c7552210109).
