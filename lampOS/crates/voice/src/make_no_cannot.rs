@@ -599,7 +599,7 @@ pub fn tells_once(answer: &str) -> bool {
 /// holds: the model's [`tells_once`], on a clock watch alone
 /// (`made_skill::is_clock_watch`), where lamp-skills tells it so. On any
 /// other trigger the line is left out, journaled, and every run is said.
-fn told_once(answer: &str, block: &str) -> bool {
+pub(crate) fn told_once(answer: &str, block: &str) -> bool {
     if !tells_once(answer) {
         return false;
     }
