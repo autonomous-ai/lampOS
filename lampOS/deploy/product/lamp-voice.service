@@ -117,7 +117,7 @@ Environment=LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json
 Environment=LAMP_SECOND_CHAT=deepseek
 Environment=LAMP_SECOND_SEARCH=deepseek
 Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
-# DeepSeek via the relay address from second.json unless LAMP_OWN_KEYS (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
+# DeepSeek via the relay address from second.json unless the person's own DeepSeek key (LAMP_OWN_KEYS) (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
 Environment=LAMP_SECOND_DOWN_LINE=on
 Environment=LAMP_SECOND_WAIT_CUE=on
 Environment=LAMP_SECOND_LOOK=on
@@ -679,7 +679,7 @@ Environment=LAMP_SERVICE_RECORDS_TOLD=on
 # LAMP_SERVICE_RECORDS_REMINDERS: its why and rules are its row in docs/switches.md. A reminder set by voice is
 # its creator's linked record; in the private room, the line's known person, else the owner (#7960's ROW).
 Environment=LAMP_SERVICE_RECORDS_REMINDERS=on
-# Linked records (#6811, #7960, docs/switches.md); the agent's rows need lamp-services --run-calls; source rows off until #7960.
+# Linked records (#6811, #7960, docs/switches.md); the agent's rows need lamp-services --run-calls; LAMP_SERVICE_RECORDS_SOURCE stays off (#8017).
 Environment=LAMP_SERVICE_RECORDS_AGENT=on
 Environment=LAMP_SERVICE_RECORDS_LINKED_TOLD=on
 # LAMP_SERVICE_RECORDS_SDK (C157, #7574, docs/switches.md): a paired computer's notes changes counted daily, never a key or value.
