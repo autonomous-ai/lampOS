@@ -775,6 +775,8 @@ Environment=LAMP_MEMORY_TIERS=shadow
 # day or span, never in the session note. The owner's yes on 16 Nov; a row on lamp-06c1 comes before it trains. Needs
 # LAMP_MEMORY_NIGHTLY above and lamp-memory's weekly ops from the same build, which a product install ships.
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
+# LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
+Environment=LAMP_TOLD_DATES=on
 # A role a seen person gives the lamp ("you are Harry Potter") lasts with them until they end it (the memory owner's
 # design of 6 Nov, #5545; switched on by their call on 9 Nov). Only a short name is kept, per known face, read once with
 # their session's open; a turn not placed as theirs is told only the role names of the known faces in view, never
