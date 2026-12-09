@@ -10,7 +10,7 @@ on ROS 2 Jazzy. Turn on **Connect SDK** in the app first, as for the rest of the
 |---|---|---|
 | `/lamp/<topic>` | `std_msgs/String`, the message as JSON | what the lamp says there |
 | `/lamp/camera/jpeg` | `sensor_msgs/CompressedImage` | the camera's pictures |
-| `/lamp/body/joint_states` | `sensor_msgs/JointState` | where each joint is (kit 0.1.75; a String before) |
+| `/lamp/body/joint_states` | `sensor_msgs/JointState` | where each joint is (kit 0.1.74; a String before) |
 | `/lamp/body/commanded` | `sensor_msgs/JointState` | where each was last asked to be, as `position` |
 | `/lamp/pub/<topic>` | `std_msgs/String`, JSON | publish this on the lamp |
 | `/lamp/<service>` | `lamp_ros_msgs/srv/Json` | call it: JSON in, JSON out |
