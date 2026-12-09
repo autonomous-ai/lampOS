@@ -55,3 +55,17 @@ The engine can transmit a gain of this size to its first phrase. Production feas
 To reproduce the sensitivity, supply the pinned ordinary cadence as `LAMP_END_PACKET_CASES` and run the ignored Rust test `near_relay_first_phrase_sensitivity`. Use `interim_edits_report.py LOG HOLDER QUESTION_PLAYS --series 306` and repeat with `--series 401`.
 
 Đổi độ trễ giả định của cùng mô hình 306 hoặc 401 ms cho thấy mức giảm gần tương ứng tại cụm từ đầu. Chưa có phép đo hai tuyến trên lamp-dbda hiện tại. Kết quả giả định chưa được cộng vào dự báo thứ Sáu.
+
+## What an actual shorter DeepSeek request bought on the lamp
+
+The October lamp-4ace probe varied the declared functions or cut the character instructions in half. It rotated the request order across ten runs, opened a fresh connection per request, and kept the same relay, DeepSeek model and disabled thinking. The probe's first words clock is its first content or tool-call data. It used neither the December retained audio nor the prepared End policy. [Lamp measurements](https://github.com/autonomous-ai/lampOS/issues/2135#issuecomment-6289743593) · [Exact probe implementation](https://github.com/autonomous-ai/lampOS/blob/0f1c27641/lampOS/crates/voice/src/second_provider/probe/wire.rs)
+
+| Request | Bytes | First event p50 / p90 | First words p50 / p90 |
+|---|---:|---:|---:|
+| Full | 20,866 | 679 / 866 ms | 1,259 / 1,376 ms |
+| Fewer functions | 18,629 | 674 / 744 ms | 1,261 / 1,928 ms |
+| Half the character instructions | 15,325 | 672 / 847 ms | 1,189 / 1,433 ms |
+
+The source subtracts each arm’s median when reporting a difference. The 70 ms difference between the full and half first-words medians therefore cannot stand in for a paired median. The ten-run summaries also bound what pairing could show **if all ten runs have both timing observations**. At most one full request exceeds 1,376 ms. At most four half-character requests are below 1,189 ms. In any pairing, at least five savings are at most 187 ms. The fifth ordered saving, the probe’s nearest-rank p50, is therefore at most **187 ms**. The corresponding ceiling for fewer functions is **115 ms**. The published table omits per-run identities and completeness counts. Exact paired p50 and p90 remain unavailable. These ceilings describe this historical sample, conditional on completeness. They supply no December latency or reply-quality credit. [Nearest-rank implementation](https://github.com/autonomous-ai/lampOS/blob/0f1c27641/lampOS/crates/voice/src/second_provider/probe.rs)
+
+Trên lamp-4ace, cắt một nửa chỉ dẫn làm p50 xuất hiện từ đầu giảm từ 1.259 xuống 1.189 ms, còn p90 tăng từ 1.376 lên 1.433 ms. Đây là số của từng nhánh. Nếu đủ cả mười cặp, mức giảm p50 theo cặp tối đa là 187 ms. Chưa có số theo cặp hay kiểm tra chất lượng cho yêu cầu ngắn hơn trên lamp-dbda.
