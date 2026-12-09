@@ -17,8 +17,8 @@
 //! nothing back (Reviewer-three's P2 on #9732).
 
 use super::name_rule::{
-    Bars, ENVIRONMENT, More, Opening, Path, Read, Refused, Ruled, decide_more, more_shadowed,
-    opening, ruled, ruled_late,
+    Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, decide_more,
+    more_shadowed, opening, ruled, ruled_late,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -26,7 +26,7 @@ use std::{
     path::Path as FilePath,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     thread::JoinHandle,
     time::{Duration, Instant, SystemTime},
@@ -56,8 +56,9 @@ struct Kept {
     jobs: Mutex<Vec<Job>>,
     /// The microphone or the camera is not allowed: no sound is kept.
     private: AtomicBool,
-    /// A late hearing is ruled too (`LAMP_NAME_WORDS_LATE`).
-    late: AtomicBool,
+    /// A late hearing is ruled too, or ruled and only said
+    /// (`LAMP_NAME_WORDS_LATE`): 0 off, 1 shadow, 2 on.
+    late: AtomicU8,
 }
 
 /// A second read that was sent: whose turn it is, whether it may still
@@ -122,7 +123,7 @@ impl Ruler {
                 line: Mutex::new(None),
                 jobs: Mutex::new(Vec::new()),
                 private: AtomicBool::new(false),
-                late: AtomicBool::new(false),
+                late: AtomicU8::new(0),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             reader: None,
@@ -133,14 +134,23 @@ impl Ruler {
         &self.kept.bars
     }
 
-    /// Rule a late hearing too, or not ([`super::name_rule::LATE_ENVIRONMENT`]):
-    /// off unless asked.
-    pub fn ruling_late(&self, on: bool) {
-        self.kept.late.store(on, Ordering::Relaxed);
+    /// Rule a late hearing too, only say what it would rule, or neither
+    /// ([`super::name_rule::LATE_ENVIRONMENT`]): off unless asked.
+    pub fn ruling_late(&self, late: LateRule) {
+        let late = match late {
+            LateRule::Off => 0,
+            LateRule::Shadow => 1,
+            LateRule::On => 2,
+        };
+        self.kept.late.store(late, Ordering::Relaxed);
     }
 
-    fn late(&self) -> bool {
-        self.kept.late.load(Ordering::Relaxed)
+    fn late(&self) -> LateRule {
+        match self.kept.late.load(Ordering::Relaxed) {
+            2 => LateRule::On,
+            1 => LateRule::Shadow,
+            _ => LateRule::Off,
+        }
     }
 
     fn ruled(&self) -> std::sync::MutexGuard<'_, Ruled> {
@@ -290,8 +300,9 @@ impl Ruler {
             tokio::time::sleep(SETTLE_EVERY).await;
         }
         // A late hearing's own read, only for a line its start does not
-        // make a call already (`LAMP_NAME_WORDS_LATE`).
-        if !self.late()
+        // make a call already (`LAMP_NAME_WORDS_LATE=on`; its shadow waits
+        // for nothing).
+        if self.late() != LateRule::On
             || self
                 .ruled()
                 .calls_now(began_us, line.as_ref(), &self.kept.bars)
@@ -367,24 +378,35 @@ impl Ruler {
         // `LAMP_NAME_WORDS_LATE`: a line its start makes no call, or that
         // has no step there, has its late hearings ruled, each on its own
         // window and its own words. A call there is the line's.
-        let late = match early {
-            Some((_, Ok(_), _)) => None,
-            _ if self.late() => {
-                let late = self.ruled().rule_late(request, began_us, &self.kept.bars);
-                late.inspect(|late| {
-                    let now = lamp_ipc::monotonic_us();
-                    eprintln!(
-                        "{}",
-                        ruled_late(
-                            request,
-                            late,
-                            now.saturating_sub(late.at_us) / 1_000,
-                            late.at_us.saturating_sub(began_us) / 1_000,
-                        )
-                    );
-                })
+        // Its shadow rules them the same with what is in hand, changing
+        // nothing, says so as `path=late shadow`, and the line's ruling
+        // stands.
+        let say = |late: &super::name_rule::Late, shadow: bool| {
+            let now = lamp_ipc::monotonic_us();
+            eprintln!(
+                "{}",
+                ruled_late(
+                    request,
+                    late,
+                    now.saturating_sub(late.at_us) / 1_000,
+                    late.at_us.saturating_sub(began_us) / 1_000,
+                    shadow,
+                )
+            );
+        };
+        let late = match (early, self.late()) {
+            (Some((_, Ok(_), _)), _) | (_, LateRule::Off) => None,
+            (_, LateRule::Shadow) => {
+                let shadow = self.ruled().shadow_late(request, began_us, &self.kept.bars);
+                if let Some(shadow) = &shadow {
+                    say(shadow, true);
+                }
+                None
             }
-            _ => None,
+            (_, LateRule::On) => {
+                let late = self.ruled().rule_late(request, began_us, &self.kept.bars);
+                late.inspect(|late| say(late, false))
+            }
         };
         match (early, late) {
             (_, Some(late)) if late.ruling.is_ok() => Some((late.score, late.ruling)),
@@ -923,7 +945,7 @@ mod tests {
     /// A line begun at 10.0 s with `steps`, its turn's last 5 s of sound to
     /// 16.5 s, and its own words `line`; the switch as `late` says.
     fn late_line(
-        late: bool,
+        late: LateRule,
         listen: impl Fn() -> Listening,
         steps: &[(u64, f32)],
         line: &str,
@@ -952,7 +974,7 @@ mod tests {
         ] {
             let taken = Arc::new(Mutex::new(Vec::new()));
             let ruler = late_line(
-                false,
+                LateRule::Off,
                 fake(Some("Hey Lamp."), 300, &taken),
                 steps,
                 OTHER_WORDS,
@@ -963,7 +985,7 @@ mod tests {
             let taken = Arc::new(Mutex::new(Vec::new()));
             let began = tokio::time::Instant::now();
             let ruler = late_line(
-                true,
+                LateRule::On,
                 fake(Some("Hey Lamp."), 300, &taken),
                 steps,
                 OTHER_WORDS,
@@ -995,7 +1017,7 @@ mod tests {
         let taken = Arc::new(Mutex::new(Vec::new()));
         let under = [(13_400_000, 0.22), (13_900_000, 0.28)];
         let ruler = late_line(
-            true,
+            LateRule::On,
             fake(Some("Hey Lamp."), 300, &taken),
             &under,
             OTHER_WORDS,
@@ -1010,7 +1032,12 @@ mod tests {
             ("What time is it?", Err(Refused::NoPath)),
             ("OK Lamp.", Err(Refused::OkLamp)),
         ] {
-            let ruler = late_line(true, fake(Some(read), 300, &taken), &PLAY_128, OTHER_WORDS);
+            let ruler = late_line(
+                LateRule::On,
+                fake(Some(read), 300, &taken),
+                &PLAY_128,
+                OTHER_WORDS,
+            );
             ruler.settle(7, 10_000_000).await;
             assert_eq!(ruler.rule(7, 10_000_000), Some((0.914, ruling)), "{read}");
         }
@@ -1022,7 +1049,7 @@ mod tests {
             .map(|(at, score)| (at + 3_400_000, *score))
             .collect();
         let ruler = late_line(
-            true,
+            LateRule::On,
             fake(Some("Hey Lamp."), 300, &taken),
             &after,
             OTHER_WORDS,
@@ -1031,13 +1058,65 @@ mod tests {
         assert_eq!(ruler.rule(7, 10_000_000), None);
     }
 
+    /// `shadow`: play 128's late call is ruled with what is in hand and
+    /// only said. The line waits for nothing more, its ruling is the
+    /// switch off's, and no read is counted late. A read still out when the
+    /// line is ruled is `late`: never a call, and not given up.
+    #[tokio::test(start_paused = true)]
+    async fn the_shadow_rules_a_late_hearing_and_changes_nothing() {
+        let weak = [&[(11_000_000, 0.31)][..], &PLAY_128[..]].concat();
+        for (steps, off) in [
+            (&PLAY_128[..], None),
+            (&weak[..], Some((0.31, Err(Refused::NoPath)))),
+        ] {
+            // Its read back before the line is ruled.
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = late_line(
+                LateRule::Shadow,
+                fake(Some("Hey Lamp."), 300, &taken),
+                steps,
+                OTHER_WORDS,
+            );
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let began = tokio::time::Instant::now();
+            ruler.settle(7, 10_000_000).await;
+            assert_eq!(began.elapsed(), Duration::ZERO, "{steps:?}");
+            let shadow = ruler.with_ruled(|ruled, bars| ruled.shadow_late(7, 10_000_000, bars));
+            assert_eq!(
+                shadow.map(|late| (late.score, late.ruling)),
+                Some((0.914, Ok(Path::Segment))),
+                "{steps:?}"
+            );
+            assert_eq!(ruler.rule(7, 10_000_000), off, "{steps:?}");
+            assert_eq!(ruler.missed(), (0, 0));
+        }
+        // Its read still out when the line is ruled.
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = late_line(
+            LateRule::Shadow,
+            fake(Some("Hey Lamp."), 300, &taken),
+            &PLAY_128,
+            OTHER_WORDS,
+        );
+        let began = tokio::time::Instant::now();
+        ruler.settle(7, 10_000_000).await;
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        let shadow = ruler.with_ruled(|ruled, bars| ruled.shadow_late(7, 10_000_000, bars));
+        assert_eq!(
+            shadow.map(|late| (late.ruling, late.read)),
+            Some((Err(Refused::NoPath), Read::Late))
+        );
+        assert_eq!(ruler.rule(7, 10_000_000), None);
+        assert_eq!(ruler.missed(), (0, 0));
+    }
+
     /// With the switch, a line its start rules is ruled as before: a call
     /// at its start stands, waits for no late read and is not changed by a
     /// late hearing; and a start that is no call, with no late hearing, is
     /// the same no call.
     #[tokio::test(start_paused = true)]
     async fn with_the_switch_a_line_its_start_rules_is_ruled_as_before() {
-        for late in [false, true] {
+        for late in [LateRule::Off, LateRule::Shadow, LateRule::On] {
             // By its segment's read, waited for as before.
             let taken = Arc::new(Mutex::new(Vec::new()));
             let ruler = Ruler::unread(Bars::FROZEN);
@@ -1052,7 +1131,7 @@ mod tests {
             assert_eq!(
                 ruler.rule(7, 10_000_000),
                 Some((0.62, Ok(Path::Segment))),
-                "{late}"
+                "{late:?}"
             );
             // No call at its start and no late hearing: the same no call.
             let ruler = Ruler::unread(Bars::FROZEN);
@@ -1067,7 +1146,7 @@ mod tests {
             assert_eq!(
                 ruler.rule(7, 10_000_000),
                 Some((0.62, Err(Refused::NoPath))),
-                "{late}"
+                "{late:?}"
             );
             // A call by its own words at its start, with a late hearing
             // whose read never answers: ruled at once, by its start.
@@ -1080,11 +1159,11 @@ mod tests {
             );
             let began = tokio::time::Instant::now();
             ruler.settle(7, 10_000_000).await;
-            assert_eq!(began.elapsed(), Duration::ZERO, "{late}");
+            assert_eq!(began.elapsed(), Duration::ZERO, "{late:?}");
             assert_eq!(
                 ruler.rule(7, 10_000_000),
                 Some((0.62, Ok(Path::Line))),
-                "{late}"
+                "{late:?}"
             );
         }
     }
