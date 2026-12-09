@@ -306,6 +306,12 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_rank_match_first();
             log("rank_match_first=on");
         }
+        // A found derived item's source exchange right after it, off unless
+        // exactly `on`.
+        if std::env::var(lamp_memory::days::SOURCE_LINE_FIRST_SWITCH).as_deref() == Ok("on") {
+            store.enable_source_line_first();
+            log("source_line_first=on");
+        }
         // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
         match lamp_memory::semantic::from_env(|key| std::env::var(key).ok()) {

@@ -13,7 +13,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -237,6 +237,10 @@ pub struct Wider<'a> {
 /// The switch lamp-memory reads from its own environment (#9762).
 pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 
+/// The switch lamp-memory reads from its own environment: a found derived
+/// item's source exchange right after it ([`Days::enable_source_line_first`]).
+pub const SOURCE_LINE_FIRST_SWITCH: &str = "LAMP_MEMORY_SOURCE_LINE_FIRST";
+
 /// How many rows a word search reads to rank by match count (#9762).
 /// ponytail: a fixed pool; an entry the index ranks past it is never seen,
 /// raise it if a store's word searches fill it.
@@ -301,6 +305,9 @@ pub struct Days {
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
+    /// [`SOURCE_LINE_FIRST_SWITCH`]: off unless
+    /// [`Self::enable_source_line_first`].
+    source_line_first: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -432,6 +439,7 @@ impl Days {
             unsent_asked: false,
             unsent: None,
             rank_match_first: false,
+            source_line_first: false,
             epoch: String::new(),
             taste_rules: false,
             semantic: None,
@@ -580,6 +588,15 @@ impl Days {
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
+    }
+
+    /// Switches `LAMP_MEMORY_SOURCE_LINE_FIRST` on: in a known person's own
+    /// `search`, each derived item found (an observation: the observe pass's
+    /// or a nightly item) has its best source exchange right after it
+    /// ([`Self::pull_source_lines`]). Its short restatement ranks above the
+    /// person's own words, which then fall below what the voice tells.
+    pub fn enable_source_line_first(&mut self) {
+        self.source_line_first = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1587,6 +1604,20 @@ impl Days {
             room -= entry.bytes();
             result.push(entry);
         }
+        // A known person's own search only: the room's lines are many
+        // speakers'. Before any later pull, which then sees these lines too.
+        if self.source_line_first && observations && person.as_str() != Person::EVERYONE {
+            more |= self.pull_source_lines(
+                person,
+                &mut result,
+                query.unwrap_or_default(),
+                limit,
+                ask.max_bytes.min(16384),
+                (day.as_deref(), last.as_deref()),
+                history,
+                &not_ids,
+            )?;
+        }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
         if wider.newer_first && person.as_str() != Person::EVERYONE {
@@ -1598,6 +1629,109 @@ impl Days {
                 .collect();
         }
         Ok((result, more))
+    }
+
+    /// [`Self::enable_source_line_first`] over `result`, in rank order: after
+    /// each observation, its best source exchange (the most of `query`'s
+    /// content words, then the oldest), only one this search could give
+    /// (`person`'s own exchange, active unless `history`, inside `span` when
+    /// asked, not in `not_ids`, a JSON list). One already above stays there;
+    /// one found below moves up; one not found is read.
+    /// Nothing is pulled once `limit` places are filled up to that item.
+    /// Then `limit` and `room` cut from the tail. Whether the cut left any out.
+    #[allow(clippy::too_many_arguments)]
+    fn pull_source_lines(
+        &self,
+        person: &Person,
+        result: &mut Vec<Record>,
+        query: &str,
+        limit: usize,
+        room: usize,
+        span: (Option<&str>, Option<&str>),
+        history: bool,
+        not_ids: &str,
+    ) -> Result<bool> {
+        if !result.iter().any(|record| record.kind == "observation") {
+            return Ok(false);
+        }
+        let started = std::time::Instant::now();
+        // Both ends of the link are `person`'s: never another scope's line.
+        let mut sources = self.db.prepare_cached(
+            "SELECT p.id,p.heard,p.said FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=?1 AND p.kind='exchange' AND (?3 OR p.active=1) AND (?4 IS NULL OR p.day BETWEEN ?4 AND ?5) AND p.id NOT IN (SELECT value FROM json_each(?6)) ORDER BY p.id",
+        )?;
+        let words = search::content_words(query);
+        let at: BTreeMap<u64, usize> = result
+            .iter()
+            .enumerate()
+            .map(|(rank, record)| (record.id, rank))
+            .collect();
+        let mut found: Vec<Option<Record>> = std::mem::take(result).into_iter().map(Some).collect();
+        let mut pulled: Vec<Record> = Vec::with_capacity(found.len() * 2);
+        let (mut read, mut moved) = (0, 0);
+        for rank in 0..found.len() {
+            // Taken already: a source moved up to its item.
+            let Some(record) = found[rank].take() else {
+                continue;
+            };
+            let derived = record.kind == "observation";
+            let id = record.id;
+            pulled.push(record);
+            if !derived || pulled.len() >= limit {
+                continue;
+            }
+            let best = sources
+                .query_map(
+                    params![person.as_str(), id, history, span.0, span.1, not_ids],
+                    |r| {
+                        Ok((
+                            r.get::<_, u64>(0)?,
+                            format!("{} {}", r.get::<_, String>(1)?, r.get::<_, String>(2)?),
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+                .into_iter()
+                .min_by_key(|(_, text)| {
+                    let held = search::content_words(text);
+                    std::cmp::Reverse(words.iter().filter(|word| held.contains(word)).count())
+                })
+                .map(|(source, _)| source);
+            let Some(source) = best else {
+                continue;
+            };
+            if pulled.iter().any(|line| line.id == source) {
+                continue;
+            }
+            let line = match at.get(&source) {
+                Some(&below) => {
+                    moved += 1;
+                    found[below].take()
+                }
+                None => {
+                    read += 1;
+                    self.record(person, source)?
+                }
+            };
+            pulled.extend(line);
+        }
+        // Counts and time only, never a word.
+        eprintln!(
+            "lamp-memory days: source line first read {read} moved {moved} in {} ms",
+            started.elapsed().as_millis()
+        );
+        let given = pulled.len();
+        let mut used = 0;
+        let kept = pulled
+            .iter()
+            .take(limit)
+            .take_while(|record| {
+                used += record.bytes();
+                used <= room
+            })
+            .count();
+        pulled.truncate(kept);
+        *result = pulled;
+        Ok(kept < given)
     }
 
     /// For `newer_first`: which of `records` a later one of them corrects
@@ -5185,6 +5319,281 @@ mod tests {
         )
         .unwrap();
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
+    }
+
+    /// A derived item of `person`'s (an observation, as the observe pass or
+    /// the nightly pass keeps one) made from `sources`, its id.
+    fn derived(store: &Days, person: &Person, at: u64, text: &str, sources: &[u64]) -> u64 {
+        ensure_person(&store.db, person).unwrap();
+        let id = next_id(&store.db, person).unwrap();
+        insert_record(
+            &store.db,
+            &Record {
+                id,
+                person: person.as_str().into(),
+                kind: "observation".into(),
+                at_unix_ms: at,
+                heard: String::new(),
+                said: String::new(),
+                text: text.into(),
+                category: Some(tidy::Category::Preference),
+                source_ids: sources.to_vec(),
+                supersedes: None,
+                active: true,
+            },
+            &store.local,
+            store.now,
+        )
+        .unwrap();
+        id
+    }
+
+    /// [`Days::pull_source_lines`] over `ids` as a search found them, in
+    /// that order, with no span, history or conversation going on.
+    fn pull(
+        store: &Days,
+        person: &Person,
+        ids: &[u64],
+        limit: usize,
+        room: usize,
+    ) -> (Vec<u64>, bool) {
+        let mut result: Vec<Record> = ids
+            .iter()
+            .map(|id| store.record(person, *id).unwrap().unwrap())
+            .collect();
+        let more = store
+            .pull_source_lines(
+                person,
+                &mut result,
+                "commute crowded buses",
+                limit,
+                room,
+                (None, None),
+                false,
+                "[]",
+            )
+            .unwrap();
+        (result.iter().map(|record| record.id).collect(), more)
+    }
+
+    /// `LAMP_MEMORY_SOURCE_LINE_FIRST` end to end (C-MISSES-1209 R3): the
+    /// owner's own line is under its short restatement and newer lines, so
+    /// off a three-entry search gives the restatement and never the owner's
+    /// words; on, the line right after it, the same three places, `more`
+    /// said. A ten-entry search: the line moved up once, nothing added.
+    /// Off, and on with no derived item found, and the room's scope on, the
+    /// same answer byte for byte.
+    #[test]
+    fn a_found_derived_item_brings_its_source_line_right_after_it() {
+        let (dir, mut store, owner, now) = scratch("source-line-first");
+        let said =
+            "honestly I can't stand crowded buses on my commute, I'd rather walk for an hour or so";
+        let line = store
+            .append(&owner, now - 25 * DAY_MS, said, "Okay.", &[])
+            .unwrap();
+        let noted = derived(
+            &store,
+            &owner,
+            now - 25 * DAY_MS + 1,
+            "Hates crowded buses on the commute.",
+            &[line],
+        );
+        for days in 1..=4 {
+            store
+                .append(
+                    &owner,
+                    now - days * DAY_MS,
+                    "crowded buses on the commute again",
+                    "Okay.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let everyone = Person::everyone();
+        store
+            .append(&everyone, now - 2 * DAY_MS, said, "Okay.", &[])
+            .unwrap();
+        let search = |store: &mut Days, person: &Person, query: &str, limit| {
+            let ask = Ask {
+                query: Some(query),
+                day: None,
+                limit,
+                max_bytes: 4096,
+            };
+            let (records, more) = store
+                .search_wider_more(person, &ask, false, Wider::default())
+                .unwrap();
+            let ids: Vec<u64> = records.iter().map(|record| record.id).collect();
+            (ids, more, serde_json::to_string(&records).unwrap())
+        };
+        let query = "commute crowded buses";
+        let (off, _, off_bytes) = search(&mut store, &owner, query, 3);
+        assert!(off.contains(&noted) && !off.contains(&line), "{off:?}");
+        let (wide_off, _, _) = search(&mut store, &owner, query, 10);
+        let (_, _, no_derived_off) = search(&mut store, &owner, "walk hour", 10);
+        let (_, _, room_off) = search(&mut store, &everyone, query, 3);
+        store.enable_source_line_first();
+        let (on, more, _) = search(&mut store, &owner, query, 3);
+        let at = on.iter().position(|id| *id == noted).unwrap();
+        assert_eq!(on.get(at + 1), Some(&line), "{on:?}");
+        assert_eq!(on.len(), 3, "{on:?}");
+        assert!(more);
+        let (wide_on, _, _) = search(&mut store, &owner, query, 10);
+        let mut moved: Vec<u64> = wide_off.iter().copied().filter(|id| *id != line).collect();
+        let noted_at = moved.iter().position(|id| *id == noted).unwrap();
+        moved.insert(noted_at + 1, line);
+        assert_eq!(wide_on, moved, "off {wide_off:?}");
+        assert_eq!(
+            search(&mut store, &owner, "walk hour", 10).2,
+            no_derived_off
+        );
+        assert_eq!(search(&mut store, &everyone, query, 3).2, room_off);
+        store.source_line_first = false;
+        assert_eq!(search(&mut store, &owner, query, 3).2, off_bytes);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The pulled order and the caps: a source not found goes right after
+    /// its item and the tail is cut to the limit (`more`); one already above
+    /// stays; one below moves up; two items of one source give it once,
+    /// after the first; of two sources, the one holding more asked words; an
+    /// item at the last place pulls nothing; a pulled line over the bytes
+    /// ends the answer there, as the search's own byte cut does.
+    #[test]
+    fn source_lines_keep_the_order_and_the_caps() {
+        let (dir, mut store, owner, now) = scratch("source-line-order");
+        let at = now - 3 * DAY_MS;
+        // The older source holds none of the asked words.
+        let other = store
+            .append(&owner, at, "I walked the dog", "Nice.", &[])
+            .unwrap();
+        let line = store
+            .append(
+                &owner,
+                at + 1,
+                "crowded buses on my commute again",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let (x, y) = (
+            store
+                .append(&owner, at + 2, "x line", "Okay.", &[])
+                .unwrap(),
+            store
+                .append(&owner, at + 3, "y line", "Okay.", &[])
+                .unwrap(),
+        );
+        let noted = derived(&store, &owner, at + 4, "Hates crowded buses.", &[line]);
+        let again = derived(&store, &owner, at + 5, "Takes the bus.", &[line]);
+        let both = derived(&store, &owner, at + 6, "Commutes.", &[other, line]);
+        let big = 64 * 1024;
+        assert_eq!(
+            pull(&store, &owner, &[noted, x, y], 3, big),
+            (vec![noted, line, x], true)
+        );
+        assert_eq!(
+            pull(&store, &owner, &[line, noted], 10, big),
+            (vec![line, noted], false)
+        );
+        assert_eq!(
+            pull(&store, &owner, &[noted, x, line], 10, big),
+            (vec![noted, line, x], false)
+        );
+        assert_eq!(
+            pull(&store, &owner, &[noted, x, again], 10, big),
+            (vec![noted, line, x, again], false)
+        );
+        assert_eq!(
+            pull(&store, &owner, &[both], 10, big),
+            (vec![both, line], false)
+        );
+        assert_eq!(
+            pull(&store, &owner, &[x, noted], 2, big),
+            (vec![x, noted], false)
+        );
+        let bytes = |id| store.record(&owner, id).unwrap().unwrap().bytes();
+        let room = bytes(noted) + bytes(x);
+        assert_eq!(
+            pull(&store, &owner, &[noted, x], 10, room),
+            (vec![noted], true)
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A pulled line is only one the same search could give: never another
+    /// person's line (a hand-made link across scopes), a kept thing, a
+    /// derived item (a chapter's source), a line no longer active unless
+    /// history is asked, one of the conversation going on, or one outside an
+    /// asked span; an item with no source pulls nothing.
+    #[test]
+    fn a_source_line_is_only_one_the_search_could_give() {
+        let (dir, mut store, owner, now) = scratch("source-line-scope");
+        let at = now - 3 * DAY_MS;
+        let day = Day::at(at, &LocalTime::Offset(0)).unwrap().to_string();
+        let today = Day::at(now, &LocalTime::Offset(0)).unwrap().to_string();
+        let guest = Person::new("p-fedcba9876543210").unwrap();
+        let theirs = store
+            .append(&guest, at, "my crowded commute", "Okay.", &[])
+            .unwrap();
+        let across = derived(&store, &owner, at + 1, "Crowded commute.", &[]);
+        store
+            .db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?3 AND p.id=?4",
+                params![owner.as_str(), across, guest.as_str(), theirs],
+            )
+            .unwrap();
+        let line = store
+            .append(&owner, at + 2, "crowded buses on my commute", "Okay.", &[])
+            .unwrap();
+        let kept = store
+            .remember_from(&owner, at + 3, "Hates crowded buses.", &[line])
+            .unwrap();
+        let from_kept = derived(&store, &owner, at + 4, "Crowded buses.", &[kept]);
+        let noted = derived(&store, &owner, at + 5, "Hates the commute.", &[line]);
+        let chapter = derived(&store, &owner, at + 6, "A week of commutes.", &[noted]);
+        let lone = derived(&store, &owner, at + 7, "Commutes by bus.", &[]);
+        for item in [across, from_kept, chapter, lone] {
+            assert_eq!(pull(&store, &owner, &[item], 10, 4096), (vec![item], false));
+        }
+        let with = |history: bool, span: (Option<&str>, Option<&str>), not_ids: &str| {
+            let mut result = vec![store.record(&owner, noted).unwrap().unwrap()];
+            store
+                .pull_source_lines(
+                    &owner,
+                    &mut result,
+                    "commute",
+                    10,
+                    4096,
+                    span,
+                    history,
+                    not_ids,
+                )
+                .unwrap();
+            result.len() == 2
+        };
+        assert!(with(false, (None, None), "[]"));
+        assert!(!with(false, (None, None), &format!("[{line}]")));
+        assert!(with(false, (Some(day.as_str()), Some(day.as_str())), "[]"));
+        assert!(!with(
+            false,
+            (Some(today.as_str()), Some(today.as_str())),
+            "[]"
+        ));
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![owner.as_str(), line],
+            )
+            .unwrap();
+        assert!(!with(false, (None, None), "[]"));
+        assert!(with(true, (None, None), "[]"));
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A forget without `selective` (an older voice, or one with

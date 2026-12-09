@@ -2056,6 +2056,29 @@ fn the_product_recalls_before_a_dont_know() {
     );
 }
 
+/// A found derived item's source exchange right after it
+/// (`LAMP_MEMORY_SOURCE_LINE_FIRST`): set `=on` exactly once in lamp-memory's
+/// unit, which reads it from its own environment, and named by no other
+/// product unit (the voice passes nothing).
+#[test]
+fn the_product_memory_unit_turns_source_line_first_on() {
+    const SWITCH: &str = "LAMP_MEMORY_SOURCE_LINE_FIRST";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-memory.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
+}
+
 /// After ten quiet minutes the next turn asks the memory's note again
 /// (`LAMP_MEMORY_REOPEN_QUIET`, #1693 (1), C20): the owner's yes on 16 Nov,
 /// so the same person back the next morning can be asked after an open

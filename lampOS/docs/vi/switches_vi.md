@@ -191,6 +191,35 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Dòng nguồn ngay sau mục suy ra (`LAMP_MEMORY_SOURCE_LINE_FIRST`)
+
+Chỉ `on`; tắt nếu không đặt; bật trong sản phẩm (`lamp-memory.service`);
+lamp-memory tự đọc từ môi trường của nó khi khởi động (cần `--memory-days`,
+journal ghi `source_line_first=on`); giọng nói không truyền gì. Trong một lần
+`search` thuộc phạm vi riêng của một người đã biết (gợi ý của một lượt, lần
+tìm có từ của công cụ recall), ngay sau mỗi mục suy ra được tìm thấy (một
+observation: của lượt quan sát hoặc một mục hằng đêm) là lượt hội thoại nguồn
+tốt nhất của nó: trong các lượt mà liên kết `sources` chỉ tới, lượt chứa nhiều
+từ nội dung của câu hỏi nhất, cũ nhất nếu bằng nhau; chỉ lượt của cùng người,
+còn hiệu lực trừ khi hỏi lịch sử, trong khoảng ngày được hỏi, không thuộc
+`not_ids`. Nguồn đã nằm trên thì giữ nguyên; nguồn thấp hơn được đưa lên; nguồn
+không tìm thấy được đọc; mỗi dòng một lần; mục ở chỗ cuối của giới hạn không
+kéo gì. Sau đó cùng giới hạn (tối đa 50) và số byte cắt từ đuôi, `more` được
+đặt khi có cắt. Nguồn là điều đã giữ hay observation khác (của một chương
+tuần) không cho gì. Không bao giờ phạm vi của phòng; `recall` không tìm
+observation. Journal: `source line first read R moved M in T ms`, chỉ số đếm
+và thời gian. Tắt thì như trước, giống hệt từng byte. Số liệu
+(`score-v2/C-MISSES-1209.md`, R3): trong 12 trên 36 câu hỏi của chủ có dòng
+được tìm thấy ở hạng 6-10 (đêm 8/12, art 1208g), một mục suy ra cùng ngày
+nằm trên dòng đó
+(nhãn từ một bảng id dựng lại, chưa kiểm chứng). Chưa đo trên đèn: còn nợ một
+ROW trên bản art đêm tới có mã này.
+
+Người dùng nhận thấy: hỏi về điều bạn đã nói, khi đèn tìm thấy ghi chú của nó
+về điều đó, chính lời bạn nói đi kèm.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |

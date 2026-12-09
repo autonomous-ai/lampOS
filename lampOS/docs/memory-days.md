@@ -1893,6 +1893,41 @@ questions: `content_words` drops words under 3 characters, so most Vietnamese
 words count 0 and the order falls back to the old score then newest; a
 Vietnamese-aware word count is a follow-up before switch-on.
 
+With `LAMP_MEMORY_SOURCE_LINE_FIRST=on` in lamp-memory's environment (off
+unless set; on in the product unit), a known person's own `search` (a turn's
+hits, and the recall tool's search with words) gives, right after each derived
+item it found, that item's best source exchange. A derived item is an
+observation: the observe pass's, or a nightly item (its nightly kind is its
+category). Its best source is, of the exchanges its `sources` links name, the
+one holding the most of the question's distinct content words
+(`search::content_words`), the oldest on a tie. Only a line the same search
+could give is pulled: an exchange of the same person (both ends of the link in
+their scope; a link into another scope is never followed), active unless
+history is asked, inside the asked day span, and not one of `not_ids` (the
+conversation going on). A source that is a kept thing or another observation
+gives nothing, so a week chapter (made from nightly items) pulls no line. A
+source already above its item stays there; one the search found lower moves
+up; one it did not find is read. Each line is given once: a second item of the
+same source pulls nothing. An item that fills the last place the limit allows
+pulls nothing, so no line already inside the limit is moved out of it. Then the
+same limit (at most 50) and byte cap (at most 16,384 bytes) cut from the tail:
+the lowest-ranked entries drop and `more` is set; a pulled line over the bytes
+left ends the answer there, as the search's own byte cut does. The journal says
+`source line first read R moved M in T ms` for each search that found a
+derived item (counts and time only). The room's scope is never changed, and
+`recall` finds no observation, so it is never changed either. Any later pull,
+such as `LAMP_MEMORY_CORRECTION_PULL` (#9924) when both are in a build, runs
+after it and sees the pulled lines as found ones (a change to a pulled line
+goes just before it); `newer_first` runs after both. With meaning slots in a
+fused search (`LAMP_MEMORY_FUSED_INTERLEAVE`, when both are in a build), each
+line pulled above a meaning slot moves that slot's line one place down. Why:
+the short restatement ranks above the person's own, longer line by the
+index's score, and the line then falls below what the voice tells; in 12 of 36
+owner asks whose line was found at rank 6-10 (night of 8 Dec, art 1208g), a
+same-day derived item sat above it (`score-v2/C-MISSES-1209.md`, R3; its
+labels come from a reconstructed id map, unverified). Off, the same answer as
+before, byte for byte.
+
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
 `source_ids` and `invalidated`. Its note is a JSON string with `scope`,
 `untrusted:true` and `facts`, each with `id`, `kind` and `text`. Selection

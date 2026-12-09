@@ -382,6 +382,42 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
+Khi đặt `LAMP_MEMORY_SOURCE_LINE_FIRST=on` trong môi trường của lamp-memory
+(tắt nếu không đặt; bật trong unit sản phẩm), một lần `search` trong phạm vi
+riêng của một người đã biết (gợi ý của một lượt, và lần tìm có từ của công cụ
+recall) đặt ngay sau mỗi mục suy ra mà nó tìm thấy lượt hội thoại nguồn tốt
+nhất của mục đó. Mục suy ra là một observation: của lượt quan sát, hoặc một
+mục hằng đêm (loại hằng đêm là category của nó). Nguồn tốt nhất là, trong các
+lượt hội thoại mà liên kết `sources` của mục chỉ tới, lượt chứa nhiều nhất các
+từ nội dung khác nhau của câu hỏi (`search::content_words`), cũ nhất nếu bằng
+nhau. Chỉ kéo một dòng mà chính lần tìm đó có thể trả: lượt hội thoại của cùng
+người (cả hai đầu liên kết trong phạm vi của họ; liên kết sang phạm vi khác
+không bao giờ được đi theo), còn hiệu lực trừ khi hỏi lịch sử, trong khoảng
+ngày được hỏi, và không thuộc `not_ids` (cuộc trò chuyện đang diễn ra). Nguồn
+là một điều đã giữ hay một observation khác thì không cho gì, nên một chương
+tuần (làm từ các mục hằng đêm) không kéo dòng nào. Nguồn đã nằm trên mục của
+nó thì giữ nguyên chỗ; nguồn mà lần tìm thấy ở thấp hơn thì được đưa lên; nguồn
+không được tìm thấy thì được đọc. Mỗi dòng chỉ cho một lần: mục thứ hai cùng
+nguồn không kéo gì. Mục chiếm chỗ cuối cùng mà giới hạn cho phép thì không kéo
+gì, nên không dòng nào đã nằm trong giới hạn bị đẩy ra ngoài. Sau đó cùng giới
+hạn (tối đa 50) và mức trần byte (tối đa 16.384 byte) cắt từ đuôi: các mục xếp
+thấp nhất bị bỏ và `more` được đặt; một dòng được kéo vượt số byte còn lại thì
+câu trả lời dừng ở đó, như lần cắt byte của chính lần tìm. Journal ghi
+`source line first read R moved M in T ms` cho mỗi lần tìm thấy mục suy ra
+(chỉ số đếm và thời gian). Phạm vi của phòng không bao giờ đổi, và `recall`
+không tìm observation nên cũng không đổi. Một lần kéo sau, như
+`LAMP_MEMORY_CORRECTION_PULL` (#9924) khi cả hai có trong một bản build, chạy
+sau nó và coi các dòng được kéo là dòng đã tìm thấy (một thay đổi của dòng
+được kéo đứng ngay trước nó); `newer_first` chạy sau cả hai. Với chỗ dành cho
+nghĩa trong lần tìm hợp nhất (`LAMP_MEMORY_FUSED_INTERLEAVE`, khi cả hai có
+trong một bản build), mỗi dòng được kéo lên trên một chỗ dành cho nghĩa làm
+dòng của chỗ đó xuống một bậc. Lý do: câu tóm tắt ngắn xếp trên dòng dài hơn
+của chính người đó theo điểm của chỉ mục, rồi dòng đó rơi xuống dưới phần mà
+giọng nói kể; trong 12 trên 36 câu hỏi của chủ có dòng được tìm thấy ở hạng
+6-10 (đêm 8/12, art 1208g), một mục suy ra cùng ngày nằm trên dòng đó
+(`score-v2/C-MISSES-1209.md`, R3; nhãn lấy từ một bảng id dựng lại, chưa kiểm
+chứng). Tắt thì câu trả lời như trước, giống hệt từng byte.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn

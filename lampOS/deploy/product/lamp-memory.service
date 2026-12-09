@@ -30,6 +30,8 @@ SupplementaryGroups=lampos
 # tiers' recall beside Days', waited up to 50 ms) stays unset until that wait is measured on a lamp's eMMC. The night's
 # model call is the voice's, with the same switch in lamp-voice.service.
 Environment=LAMP_MEMORY_TIERS=shadow
+# A found derived item's source line after it (docs/switches.md).
+Environment=LAMP_MEMORY_SOURCE_LINE_FIRST=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s
