@@ -2,7 +2,8 @@
 # autolamp.sh — hands-free bench round (kyle-aus, 3 Dec: "auto scan network and run, im not here to type").
 # Every minute: find lamps on 192.168.111.0/24 and
 #   no record (fresh boot)       -> factory env
-#   PASS today (or ship verdict) -> burn-in --quick (recorded + API), SEN63C (rst.sh), reset + power off
+#   PASS today (or ship verdict) -> burn-in --quick (recorded + API), SEN63C (rst.sh), reset + power off;
+#                                   a saved burn-in counts only as PASS or heat-only FAIL, any other FAIL is left
 #   FAIL / old / unknown         -> reported once, left alone; a power-cycle after a fix retries it
 # Never touches EXCLUDE lamps, lamps busy with another run, or lamps it is already working on.
 S=$(cd "$(dirname "$0")" && pwd); export PATH=$S:$PATH
@@ -96,15 +97,23 @@ decide(){ # LAMP|h|up|r|ate|blk|ship|bi|busy|setup|st   ip
   if [ -z "$r" ]; then
     if [ "$setup" = 1 ] && [ "$up" -gt 7200 ]; then ev "SKIP $id ($ip): set up, no factory record, up $((up/3600)) h - not a bench lamp? say the ID to run it"; mark $id reported; return; fi
     act=factory
-  elif [ "$ship" = 1 ] && [ "$ate" -gt "$day" ]; then act=reset; [ -z "$bi" ] && act=burn
+  elif [ "$ship" = 1 ] && [ "$ate" -gt "$day" ]; then act=burn
   elif [ "$r" = FAIL ]; then
     if [ "$ate" -gt "$day" ]; then act=factory; else ev "SKIP $id ($ip): old FAIL record ($st) - say the ID to rerun"; mark $id reported; return; fi
   elif [ "$r" = PASS ]; then
     if [ "$blk" = 1 ]; then ev "SKIP $id ($ip): factory PASS but servo stress FAIL after it - needs a fix"; mark $id reported; return; fi
     if [ "$ate" -le "$day" ]; then ev "SKIP $id ($ip): PASS from $(date -r $ate +%d/%m) (older than 24 h) - say the ID to finish it"; mark $id reported; return; fi
-    act=reset; [ -z "$bi" ] && act=burn
+    act=burn
   else
     ev "SKIP $id ($ip): unreadable record '$r' ($st)"; mark $id reported; return
+  fi
+  # A saved burn-in skips the burn only when it passed or failed on heat alone (info.sh judges it);
+  # a failed or unreadable one is reported and left: a memory or storage fault is not reset (#9298).
+  if [ "$act" = burn ] && [ -n "$bi" ]; then
+    case "$bi" in
+      pass|heat) act=reset;;
+      *) ev "SKIP $id ($ip): burn-in FAIL on record (not heat only) - left on; needs a fix, say the ID to rerun"; mark $id reported; return;;
+    esac
   fi
   run_lamp $id $ip $act $ship &
 }

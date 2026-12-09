@@ -72,19 +72,26 @@ names={1:"base_yaw",2:"shoulder",3:"elbow",4:"wrist_roll",5:"head_pitch"}
 for i in range(1,6):
     pos=u16(rd(i,56,2))
     if pos is None: print(f"  servo {i} {names[i]:<10} FAIL  no answer"); continue
-    o=u16(rd(i,31,2)); o=-(o&0x7ff) if o&0x800 else o
-    ld=u16(rd(i,60,2)); ld=(ld&0x3ff)*(-1 if ld&0x400 else 1)
-    v=rd(i,62,1)[0]/10; tc=rd(i,63,1)[0]; st=rd(i,65,1)[0]; tq=rd(i,40,1)[0]
-    acc=rd(i,41,1)[0]; mx=rd(i,85,1); mx=mx[0] if mx else None
-    lo,hi=u16(rd(i,9,2)),u16(rd(i,11,2))
+    # every required reply must be there before it is decoded; reg 85 stays optional
+    r={a:rd(i,a,n) for a,n in ((31,2),(60,2),(62,1),(63,1),(65,1),(40,1),(41,1),(9,2),(11,2))}
+    miss=[str(a) for a in r if r[a] is None]
+    if miss: print(f"  servo {i} {names[i]:<10} FAIL  no reply to reg {','.join(miss)}"); continue
+    o=u16(r[31]); o=-(o&0x7ff) if o&0x800 else o
+    ld=u16(r[60]); ld=(ld&0x3ff)*(-1 if ld&0x400 else 1)
+    v=r[62][0]/10; tc=r[63][0]; st=r[65][0]; tq=r[40][0]
+    acc=r[41][0]; mx=rd(i,85,1); mx=mx[0] if mx else None
+    lo,hi=u16(r[9]),u16(r[11])
     flag=[]
     if st: flag.append(f"status {st:#04x}")
     if tc>=55: flag.append(f"hot {tc}C")
     if not 10.5<=v<=13.0: flag.append(f"voltage {v}V")
     print(f"  servo {i} {names[i]:<10} {'FAIL ' if flag else 'OK   '} pos {pos} off {o} lim {lo}-{hi} load {ld} {v}V {tc}C torque {tq} acc {acc} reg85 {mx} {' '.join(flag)}")
 P
-)
-  echo "$SV"; echo "$SV" | grep -q " FAIL " && FAILS="$FAILS servos"
+); rc=$?
+  # a crashed reader or a missing servo line is a FAIL, never a quiet OK
+  echo "$SV"; n=$(echo "$SV" | grep -c "^  servo [1-5] ")
+  if [ $rc -ne 0 ] || [ "$n" -lt 5 ]; then bad servos "reader exit $rc, $n of 5 servo results"
+  elif echo "$SV" | grep -q " FAIL "; then FAILS="$FAILS servos"; fi
   if [ -n "$RESTART" ] && [ "$was" = active ]; then systemctl start lamp-body; echo "  lamp-body started again"
   else echo "  lamp-body left stopped (was $was); start it with hands off: systemctl start lamp-body"; fi
 else bad servo-bus "no /dev/ttyACM0"; fi
