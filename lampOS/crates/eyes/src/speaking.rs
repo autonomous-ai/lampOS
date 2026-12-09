@@ -140,12 +140,31 @@ const FORGET_US: u64 = 3_000_000;
 
 /// Whether the environment asks for it.
 pub fn from_environment() -> Option<Mouths> {
-    (std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| Mouths {
-        drop_outliers: std::env::var(OUTLIER_ENVIRONMENT).ok().as_deref() == Some("on"),
-        steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
-        skip_jump: std::env::var(SKIP_JUMP_ENVIRONMENT).ok().as_deref() == Some("on"),
+    from_settings(|name| std::env::var(name).ok())
+}
+
+/// The same switches read through `setting` (a name to its value, if set),
+/// so the replay judges with a unit file's lines exactly as the eyes judge
+/// with their environment (#9639's review).
+pub fn from_settings(setting: impl Fn(&str) -> Option<String>) -> Option<Mouths> {
+    let on = |name: &str| setting(name).as_deref() == Some("on");
+    on(ENVIRONMENT).then(|| Mouths {
+        drop_outliers: on(OUTLIER_ENVIRONMENT),
+        steady: on(STEADY_ENVIRONMENT),
+        skip_jump: on(SKIP_JUMP_ENVIRONMENT),
         ..Mouths::default()
     })
+}
+
+impl Mouths {
+    /// The switches this judge was built with, for a log line: speaking,
+    /// LAMP_EYES_SPEAKING_DROP_OUTLIER, _STEADY and _SKIP_JUMP.
+    pub fn switches(&self) -> String {
+        format!(
+            "speaking on, drop_outlier {}, steady {}, skip_jump {}",
+            self.drop_outliers, self.steady, self.skip_jump
+        )
+    }
 }
 
 /// Whether `body/joint_states` says the camera's aim is turning faster than

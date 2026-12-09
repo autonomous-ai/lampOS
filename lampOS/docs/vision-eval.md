@@ -210,6 +210,65 @@ Enter", and the leaving and the empty desk as above. Nothing is scored
 while they place the photo, take it away or leave. Run it in the evening,
 with the room as it is then: the "Ghosts" row is read from it.
 
+### Present, facing and speaking (`--script attention`)
+
+`session --script attention --people PA:enrolled` (scholes-P3, part of
+#9157) records what the attention rubric needs: whether someone is at the
+lamp, facing it, and speaking. One enrolled person sits; a colleague helps
+in the steps tagged `two`. It takes about 30 minutes. Each step's tags say
+what is true in it:
+
+- **Facing:** `facing`, `turned` (at the monitor, behind, on the phone) or
+  `head_down`.
+- **The sitter's mouth:** `speaks` or `silent`, with `chewing` and
+  `expressive` (smiling, nodding) for silent faces that move.
+- **Whom the lines are for:** `to_lamp`, `to_other`, and `other_speaks`
+  when the colleague talks.
+- **`two`:** a second face in view.
+
+The steps, in order: silent at the lamp (30 s); short and long questions to
+the lamp (2 minutes each); questions to the lamp while looking at the
+monitor (2 minutes) and silent at the monitor (1 minute); chewing and
+expressive silence (45 s each); head down (30 s); the colleague in, the two
+talking to each other (90 s), the colleague talking from behind (60 s) and
+asking the lamp (90 s); the colleague out; a phone call, the phone at the
+ear and not on speaker, so every line heard in it is the sitter's (60 s);
+turned away (30 s); leaning in, silent (40 s); away for 30 s and for a
+minute; and three minutes of quiet work. The two question steps facing the
+lamp ask the sitter to keep their eyes on it and their hands away from
+their mouth; the questions at the monitor, the phone call and the talk with
+the colleague are turned by design.
+
+The eyes keep nothing of sound. The truth of who spoke when is taken
+afterwards from the voice's journal, on the same clock; in the steps tagged
+`two` that journal can't say whose line it was, so those steps are scored
+apart.
+
+**Scoring** (#9639's review): `lamp-vision-eval attention SESSION_DIR
+[--replayed DIR] [--settle-s S]` reads the session's `timeline.jsonl` and the
+replay's `attention.jsonl` (`lamp-eyes-replay --attention on`).
+- A look counts in the step it falls in, at its `judged_us` when the
+  recording has one, else its `at_us`, from `--settle-s` (3 s) after the
+  step's stamp. The stamp is when the instruction shows, and the first
+  seconds are the sitter reading it.
+- The sitter's face is the look's tallest. Steps tagged `speaks` expect it
+  talking, `silent` not.
+- Caught is `yes` in talking steps and false is `yes` in silent ones, over
+  every look of that kind (`unknown` and no face count as not `yes`), with
+  and without the `two` steps.
+
+**The replay's switches** (#9639's review): the attention read is the eyes'
+own `bus_out::message_observed`, never a copy. Its switches come from the
+same place as the identity's: `--unit`'s `Environment=` lines, or the
+replay's environment. So the product's unit gives the product's
+`LAMP_EYES_SPEAKING_STEADY`, and `--attention on` is refused without
+`LAMP_EYES_SPEAKING`. The faces meshed are the eyes' own order
+(`mesh::meshed_order`), without the lamp's 200 ms budget. Recordings made
+since then also keep each look's `judged_us`, the head's motion at its frame
+and the faces as the bus said them, so a replay can be checked against the
+lamp; older recordings are judged at `at_us` with the head taken as
+`--head-moved` says.
+
 ### Consent, storage and deletion
 
 - The consent note says what is recorded (the lamp camera's frames at the
@@ -291,6 +350,25 @@ with the room as it is then: the "Ghosts" row is read from it.
   there, so a setting replays in under a second: "The bars and the hold
   time" below. Give each replay its own `--out` when others replay the
   same recording.
+  With `--attention on|off` (scholes-P3), `--models` also holds
+  `face_mesh_v2.onnx`, and `attention.jsonl` gets one line per look.
+  - **Each face:** its passing id, size, turn, pitch, facing and speaking, as
+    `bus_out::message_observed` judges them, with the speaking switches
+    read where the identity's are (`--unit`, else the environment; "The
+    attention set" above).
+  - **Each meshed face** (the eyes' `mesh::meshed_order`) also gets its
+    mouth's reading and the mesh's own yaw and pitch (#8932's geometry,
+    kept inside the replay binary until #8932 lands). The largest face gets
+    the speaking judge's reason.
+  - **The head:** a recording since #9639's review carries the head's motion
+    at each frame. Older ones have none, so the head is taken as
+    `--head-moved still` (the default), or `unknown`, as the product takes
+    a look with no joint reading: moving.
+  - **`--mouth-full on|off`** overrides the unit's `LAMP_EYES_MOUTH_FULL_LOOK`:
+    the mesh's crop cut from the full frame.
+  - **Other values are refused.** A look with a missing frame gets
+    `"faces": null`, and the count of those looks and of failed meshes is
+    said at the end.
 - **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
   what the lamp decided, over the session's looks: the faces (boxes within
   0.01 of the picture), the near face, the likeness (within 0.01), the path

@@ -13,6 +13,7 @@ use std::{
 
 use lamp_vision_eval::{
     agree::{self, Agreement},
+    attention,
     bands::{self, Bands},
     input::{Input, STOP},
     labels::{self, Labels},
@@ -23,10 +24,11 @@ use lamp_vision_eval::{
     settle::{self, ASK_AFTER_MS, FIXED_S, NO_LOOKS_MS, Settle, Shows},
 };
 
-const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
+const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty|attention] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
 lamp-vision-eval score [--as-stamped] [--arrivals] SESSION_DIR...
 lamp-vision-eval bands [--as-stamped] SESSION_DIR...
 lamp-vision-eval agree SESSION_DIR [--replayed DIR]
+lamp-vision-eval attention SESSION_DIR [--replayed DIR] [--settle-s S]
 
 session runs the identity script (docs/vision-eval.md) beside an eyes recording (lamp-eyes
 --record on): it shows each person each step, waits the step's seconds or for Enter when
@@ -44,6 +46,9 @@ new recording with the same options, goes on from that step of the first person'
 the lamp\"): they press Enter themselves, and a beep ends each countdown. --script empty
 (\"Nobody at the lamp\") has the one person leave, then watches the empty desk for --minutes
 (60 by default), after --photo-minutes with a printed generated face alone on it if asked.
+--script attention (scholes-P3, docs/vision-eval.md, \"The attention set\") runs one enrolled
+person through facing, turned, talking and silent steps, with a colleague asked in for the
+steps tagged two; score it with attention below, after lamp-eyes-replay --attention on.
 Where the seat changes hands with a generated face, the seat is stamped empty from the step's
 start: the face goes up or down a few seconds before Enter.
 
@@ -54,7 +59,11 @@ person's arrival as the pictures time it); bands prints the same-person and impo
 bands and the true and false accepts at each bar from 0.250 to 0.500. agree compares a replay of the session
 (lamp-eyes-replay, in SESSION_DIR/replay unless --replayed names it) with what the lamp decided:
 per look within the session (faces, near face, likeness, path, name held) and per second (the
-answer score reads); the replay is trusted at 99 % of seconds or more.";
+answer score reads); the replay is trusted at 99 % of seconds or more. attention scores an
+attention session (--script attention, replayed with lamp-eyes-replay --attention on): each
+look's speaking for the tallest face, against its step's tags (speaks or silent), counted from
+--settle-s (3) after the step's stamp; caught is yes in talking steps and false is yes in silent
+ones, with the steps tagged two (a colleague in view) also given apart.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -63,6 +72,7 @@ fn main() {
         Some("score") => score_command(&args[1..]),
         Some("bands") => bands_command(&args[1..]),
         Some("agree") => agree_command(&args[1..]),
+        Some("attention") => attention_command(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     if let Err(error) = result {
@@ -214,7 +224,7 @@ fn session(args: &[String]) -> Result<(), String> {
         _ => {}
     }
     if chosen != Script::Guided && people.len() != 1 {
-        return Err("--script solo or empty is for one person".to_owned());
+        return Err("--script solo, empty or attention is for one person (attention's colleague is asked in, not listed)".to_owned());
     }
     if let Some(from) = from {
         // Checked before anything is stamped.
@@ -663,6 +673,74 @@ fn agree_command(args: &[String]) -> Result<(), String> {
     let replay: Vec<Look> = read_jsonl(&replayed.join("looks.jsonl"))?;
     let agreement = agree::agree(&labels, &recorded, &replay);
     print_agreement(&folder, &replayed, &agreement);
+    Ok(())
+}
+
+fn attention_command(args: &[String]) -> Result<(), String> {
+    let mut rest = args.iter();
+    let folder = PathBuf::from(rest.next().ok_or_else(|| USAGE.to_owned())?);
+    let (mut replayed, mut settle_us) = (folder.join("replay"), attention::SETTLE_US);
+    while let Some(key) = rest.next() {
+        let value = rest
+            .next()
+            .ok_or_else(|| format!("{key} needs a value\n\n{USAGE}"))?;
+        match key.as_str() {
+            "--replayed" => replayed = PathBuf::from(value),
+            "--settle-s" => {
+                let seconds: f64 = value
+                    .parse()
+                    .map_err(|_| format!("--settle-s: seconds, not {value}"))?;
+                if !(0.0..=60.0).contains(&seconds) {
+                    return Err(format!("--settle-s: 0 to 60, not {value}"));
+                }
+                settle_us = (seconds * 1e6) as u64;
+            }
+            _ => return Err(format!("{key}: not known\n\n{USAGE}")),
+        }
+    }
+    let events: Vec<Event> = read_jsonl(&folder.join("timeline.jsonl"))?;
+    let looks: Vec<attention::Look> = read_jsonl(&replayed.join("attention.jsonl"))?;
+    let report = attention::score(&events, &looks, settle_us);
+    println!(
+        "{}: {} looks replayed in {}, counted from {:.1} s after each step's stamp",
+        folder.display(),
+        looks.len(),
+        replayed.display(),
+        settle_us as f64 / 1e6
+    );
+    println!(
+        "\n| Step | Expects | Two | Looks | yes | unknown | no face |\n|---|---|---|---|---|---|---|"
+    );
+    for counts in &report.steps {
+        println!(
+            "| {} | {} | {} | {} | {} | {} | {} |",
+            counts.step,
+            if counts.talking { "talking" } else { "silent" },
+            if counts.two { "yes" } else { "" },
+            counts.looks,
+            counts.yes,
+            counts.unknown,
+            counts.no_face
+        );
+    }
+    let share = |(part, whole): (u64, u64)| {
+        if whole == 0 {
+            "–".to_owned()
+        } else {
+            format!(
+                "{part} of {whole} ({:.1} %)",
+                part as f64 / whole as f64 * 100.0
+            )
+        }
+    };
+    for (label, with_two) in [("all steps", true), ("without the two-person steps", false)] {
+        let (caught, false_) = report.totals(with_two);
+        println!(
+            "\n{label}: caught {}, false {}",
+            share(caught),
+            share(false_)
+        );
+    }
     Ok(())
 }
 
