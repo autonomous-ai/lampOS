@@ -39,6 +39,7 @@ def ledger_counts(ledger, cases):
         req = [len(r["chat_requests"]) for r in rows if r.get("chat_requests") is not None and r["attempt"] in answered]
         routes = [r["routes"] for r in rows if r.get("routes")]
         near = sum(1 for x in routes if x.get("chat_near", 0) > 0)
+        speech_near = sum(1 for x in routes if x.get("speech_near", 0) > 0)
         begun = sum(x.get("early_begun", 0) for x in routes)
         kept = sum(x.get("early_kept", 0) for x in routes)
         splits = sum(
@@ -52,6 +53,7 @@ def ledger_counts(ledger, cases):
             played=len(rows),
             requests_per_answered=(sum(req) / len(req)) if req else None,
             near_route_cases=near,
+            speech_near_cases=speech_near,
             route_read=len(routes),
             keep_rate=(kept / begun) if begun else None,
             splits=splits,
@@ -171,6 +173,11 @@ def render(summary, ledger, cases, words, quality):
     lines += ["", f"**Rule** (c7546142006): the goal row's arm is **{chosen}**."]
     if chosen == "end" and reasons:
         lines.append("Pause stays out because: " + "; ".join(reasons) + ".")
+    lines.append(
+        "Cases whose relay routes named near speech: "
+        + "; ".join(f"{a} {counts[a]['speech_near_cases']}/{counts[a]['route_read']}" for a in ARMS)
+        + "."
+    )
     lines.append(
         "Speech's first piece, by connection (#9658, `LAMP_SECOND_SPEECH_WARM_SOON`): "
         + "; ".join(

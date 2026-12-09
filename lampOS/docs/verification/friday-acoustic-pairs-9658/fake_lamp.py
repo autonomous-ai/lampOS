@@ -65,7 +65,7 @@ def main(state, command, stdin):
     elif command.startswith("journalctl -u lamp-voice.service --since @") and "chat answer" in command:
         print("900 2400 2176")
     elif command.startswith("journalctl -u lamp-voice.service --since @"):
-        print("1 0 1 1 0")
+        print("1 0 1 1 0 0")
     elif re.fullmatch(r"rm -rf /var/lib/9658-friday\.\w{6}", command):
         pass
     else:

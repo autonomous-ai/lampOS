@@ -126,16 +126,16 @@ class Lamp:
         relay routes, and early chats begun, kept and dropped (the keep rate)."""
         out = self.run(
             f"journalctl -u {UNIT} --since @{since_s} --no-pager -o cat | awk '"
-            "/routes: chat near/{n++} /route=fallback/{f++} "
+            "/routes: chat near/{n++} /routes: .*speech near/{s++} /route=fallback/{f++} "
             "/chat is begun on the line.s early words/{b++} "
             "/chat begun on its early words is kept/{k++} "
             "/chat begun on its early words is dropped/{d++} "
-            "END{print n+0, f+0, b+0, k+0, d+0}'",
+            "END{print n+0, f+0, b+0, k+0, d+0, s+0}'",
             timeout=timeout,
         ).split()
-        if len(out) != 5 or not all(x.isdigit() for x in out):
+        if len(out) != 6 or not all(x.isdigit() for x in out):
             raise Stop("the journal counts could not be read")
-        keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped")
+        keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped", "speech_near")
         return dict(zip(keys, map(int, out)))
 
     def chat_usage(self, since_s, timeout=10):
