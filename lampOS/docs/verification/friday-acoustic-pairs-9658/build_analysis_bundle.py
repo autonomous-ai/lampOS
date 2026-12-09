@@ -53,7 +53,7 @@ INPUTS = (
         ),
     ),
     (
-        "84604f64213af47cbfc469c2294cc11f6affe7c5",
+        "9ec4ee9727feafa5853cf19654e9ee2ca806044e",
         f"{DOCS}/friday-acoustic-pairs-9658",
         "pairs",
         ("whole_answer.py", "test_whole_answer.py", "arm_settings.py", "test_arm_settings.py"),
