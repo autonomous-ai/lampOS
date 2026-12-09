@@ -65,6 +65,8 @@ struct Setup {
     /// Round 2's first event waits this long, on a paused clock (none
     /// when zero).
     second_after_ms: u64,
+    /// The model looks by calling `take_a_look` (`Engine::looking_by_call`).
+    by_call: bool,
 }
 
 /// What a lookup finds here.
@@ -129,6 +131,9 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
     }
     if setup.cut {
         engine = engine.cutting_first_words(4);
+    }
+    if setup.by_call {
+        engine = engine.looking_by_call();
     }
     if setup.declined {
         engine = engine
@@ -1379,6 +1384,41 @@ fn a_picture_only_ask_again_holds_a_figure_that_needs_a_lookup() {
         );
         assert_eq!(went.ran, ["web_search"], "{live}: {went:?}");
     }
+}
+
+/// The integration review's P3 on #9900: a picture-only ask again that
+/// says "Let me look." and calls the look ends the turn there, and its end
+/// is journalled as any reading round's.
+#[test]
+fn a_picture_only_ask_again_that_looks_journals_its_end() {
+    crate::live_fact::READING_JOURNAL.with(|lines| lines.borrow_mut().clear());
+    let went = turns(
+        Setup {
+            input: Input::Look,
+            on: true,
+            seen: true,
+            by_call: true,
+            ..Setup::default()
+        },
+        vec![(
+            crate::speak_up::LOOK_FULL_NOTE,
+            vec![
+                saying("It's $12.50."),
+                vec![
+                    text("Let me look. "),
+                    Ok(ChatEvent::ToolCalls(vec![call("c0", LOOK_CALL, json!({}))])),
+                    Ok(ChatEvent::Done),
+                ],
+            ],
+        )],
+    );
+    let ends = crate::live_fact::READING_JOURNAL.with(|lines| lines.borrow().clone());
+    assert!(
+        ends.iter()
+            .any(|line| line.contains("the picture-only ask again called 1 function(s)")),
+        "{ends:?} {went:?}"
+    );
+    assert_eq!(went.asked, 2, "{went:?}");
 }
 
 /// The re-review's P2 on #9900: a conversion split across the reading's

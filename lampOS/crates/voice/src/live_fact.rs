@@ -675,6 +675,23 @@ fn currencies(sentence: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// A journal line of how the round asked from the picture alone ended
+/// (`LAMP_LOOK_FIGURES_SEEN`), numbers only; kept for tests too
+/// ([`READING_JOURNAL`]).
+fn journal_reading(line: String) {
+    #[cfg(test)]
+    READING_JOURNAL.with(|lines| lines.borrow_mut().push(line.clone()));
+    eprintln!("{line}");
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: each journal line of a picture-only round's end written on
+    /// this thread ([`journal_reading`]).
+    pub(crate) static READING_JOURNAL: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// Live and market markers a printed tag or sign says right before its
 /// figure ("Now $9.99", "marked down to $9.99", "up to $15"): there, never
 /// a lookup's mark in [`needs_lookup`] (the review's P2 on #9900);
@@ -1328,10 +1345,10 @@ impl Hold {
         } else {
             "nothing said: can't read"
         };
-        eprintln!(
+        journal_reading(format!(
             "lamp-voice second: request {}: the picture-only ask again ended in {ms} ms: {outcome}, {} figure(s) (LAMP_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
-        );
+        ));
         !said_any
     }
 
@@ -1351,12 +1368,12 @@ impl Hold {
         let Some(at) = self.reading_at.take() else {
             return;
         };
-        eprintln!(
+        journal_reading(format!(
             "lamp-voice second: request {}: the picture-only ask again ended in {} ms: {held} sentence(s) held for a lookup, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
             self.request,
             at.elapsed().as_millis(),
             self.reading_figures
-        );
+        ));
     }
 
     /// The round asked from the picture alone called `calls` function(s):
@@ -1367,10 +1384,10 @@ impl Hold {
             return;
         }
         let ms = self.reading_ms();
-        eprintln!(
+        journal_reading(format!(
             "lamp-voice second: request {}: the picture-only ask again called {calls} function(s) after {ms} ms, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
-        );
+        ));
     }
 
     /// The round asked from the picture alone failed, or had not begun in
@@ -1389,10 +1406,10 @@ impl Hold {
         } else {
             "can't read"
         };
-        eprintln!(
+        journal_reading(format!(
             "lamp-voice second: request {}: the picture-only ask again {how} {ms} ms: {outcome}, {} figure(s) (LAMP_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
-        );
+        ));
     }
 
     /// The milliseconds since the turn was asked again from the picture

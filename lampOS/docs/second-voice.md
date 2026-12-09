@@ -5046,7 +5046,7 @@ after a take-over, but now for every turn:
   said, asked again to read only what the picture shows`) and its outcome,
   numbers only (`the picture-only ask again ended in N ms: a figure said /
   no figure said, its own words / nothing said: can't read, K figure(s)`,
-  `… called N function(s) …`, `… failed after N ms: can't read / its words
+  `… called N function(s) …`, a take_a_look's call too, `… failed after N ms: can't read / its words
   said stand, K figure(s)`, `… had not begun in N ms: can't read`, `…
   ended in N ms: H sentence(s) held for a lookup, K figure(s) said`, each
   timed from the ask again). A held
