@@ -5331,7 +5331,7 @@ mod tests {
     /// the owner's app lists them with `{"clients": true}`, and lamp-cloud
     /// reads that answer's line only up to `cloud::control::ANSWER_MOST` (256 KiB
     /// since 128 computers; 64 KiB held only 16): past it the list would be cut
-    /// and the app would show none. The longest case is 65 KB, so a quarter of it.
+    /// and the app would show none. The longest case is 65 KB, a quarter of what is read.
     #[test]
     fn the_computers_list_of_128_fits_what_the_app_reads() {
         assert_eq!(crate::pairing::CLIENTS_MAX, 128);
