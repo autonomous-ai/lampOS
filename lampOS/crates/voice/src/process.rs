@@ -3669,6 +3669,8 @@ fn second_route_worker_environment(
         // A live figure said with no lookup behind it (#7605).
         crate::live_fact::ENVIRONMENT,
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
+        // A plain due reminder said as a fixed line (#9784).
+        crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
         crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
         // A light or volume turn answered with the call's own line (#2877).
         crate::second_provider::SHORT_DONE_ENVIRONMENT,
@@ -4167,6 +4169,7 @@ mod tests {
             crate::action_claim::NUDGE_ENVIRONMENT,
             crate::live_fact::ENVIRONMENT,
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
+            crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
             crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
@@ -5686,6 +5689,7 @@ mod tests {
                     || name == crate::action_claim::NUDGE_ENVIRONMENT
                     || name == crate::live_fact::ENVIRONMENT
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
+                    || name == crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_TAGS_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT
@@ -6111,6 +6115,7 @@ mod tests {
                     "LAMP_RELAY_ROUTES=on",
                     "LAMP_REMARK_ABOUT_IT=on",
                     "LAMP_REMINDERS_ASKED=on",
+                    "LAMP_REMINDER_SAID_FIXED=on",
                     "LAMP_RENAME_SHORT_YES=on",
                     "LAMP_REST_THROUGH_SOUNDS=on",
                     "LAMP_ROOM_HELD_TALK=on",
