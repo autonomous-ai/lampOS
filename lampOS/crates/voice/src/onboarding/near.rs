@@ -72,6 +72,9 @@ use std::time::Duration;
 /// though under the busy-near rule's bar (`lamp_near_call::SCORE`): the
 /// detector heard "Hey Lamp", and the step only needs that it was called.
 pub(crate) const STEP_CALL_SCORE: f32 = 0.8;
+/// How much longer a try with no hearing yet waits for the detector's word,
+/// which may reach the bus after the person's line.
+pub(crate) const HIT_LATE_MS: u64 = 2_000;
 
 /// Evidence is gathered to the end of the rise window of a hearing that
 /// began at the window's very end.
@@ -1434,8 +1437,10 @@ impl Onboarding {
                 .seen
                 .iter()
                 .filter_map(|seen| match seen {
+                    // Walk v1: the step's own bar ([`STEP_CALL_SCORE`]).
                     Seen::Hearing(hearing, _)
-                        if hearing.score >= SCORE && !own_hearing(hearing, listening.ended_ms) =>
+                        if hearing.score >= STEP_CALL_SCORE
+                            && !own_hearing(hearing, listening.ended_ms) =>
                     {
                         Some(hearing.began_ms)
                     }
@@ -1443,7 +1448,13 @@ impl Onboarding {
                 })
                 .filter(|began| *began <= listening.ended_ms + WINDOW_MS)
                 .max()
-                .map_or(COLLECT_MS, |began| began - listening.ended_ms + RISE_MS);
+                // None heard yet: the detector's word may come late
+                // (lamp-0c89, 9 Dec 14:20: "heard at 0.91" in the very
+                // second the try was judged unheard), so it is waited for
+                // [`HIT_LATE_MS`] more.
+                .map_or(COLLECT_MS + HIT_LATE_MS, |began| {
+                    began - listening.ended_ms + RISE_MS
+                });
             now_us >= listening.ended_us + after_ms * 1_000 + DELIVERY_GRACE_US
         });
         if !due {

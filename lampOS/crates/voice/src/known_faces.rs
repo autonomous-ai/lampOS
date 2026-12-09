@@ -2312,6 +2312,9 @@ const NAME_UNCHANGED: &str = "I cannot safely replace a saved name from this req
 /// What the model is told when the speaker's own line asked to keep their
 /// face out ([`keeps_face_out`]): nothing kept, nothing to ask.
 pub(crate) const FACE_KEPT_OUT: &str = "They asked to keep their face out: it was not kept. Don't ask them about their face, don't tell them to try again, and never say you'll know them; just say that's fine and carry on.";
+/// A face save during setup's walk before it asks for the face, with the
+/// four-angle photos on: nothing kept now.
+pub(crate) const PHOTOS_AT_WHO_YOU_ARE: &str = "Nothing was kept now: the lamp takes their face photos itself when setup comes to their name. Keep to the current setup step and say nothing about their face.";
 pub(crate) const ASK_FACE_FIRST: &str = "I have not kept their face: a name is not a yes to keeping a face. Ask them only this, with their name: \"Shall I remember your face as <their name>?\" Call this again only after their yes; if they say no, keep nothing and say that's fine.";
 /// With `LAMP_FACE_NO_ASK`: a face the eyes could not see alone (more than
 /// one face, none, too far, the eye shut) for a save the person did not ask
@@ -3652,6 +3655,19 @@ fn run_switched(
     // model says nothing meanwhile: the lamp leads it with its own lines.
     // Not a rename, and not with the required-face walk (walk v2), whose
     // runtime refuses these asks.
+    // With the photos, a face save while the walk is under way but not at
+    // "who you are" (asked before it, by the model's own name talk) keeps
+    // nothing: the photos take the face when the walk asks for it
+    // (lamp-0c89, 9 Dec 14:19: a one-look save before it skipped them).
+    if call.name == REMEMBER
+        && !switches.at_setup
+        && !replace
+        && crate::onboarding::face_angles::on()
+        && !crate::onboarding::walk_v2::on()
+        && crate::onboarding::under_way_now()
+    {
+        return (json!({"error": PHOTOS_AT_WHO_YOU_ARE}), true);
+    }
     if setup
         && !replace
         && crate::onboarding::face_angles::on()

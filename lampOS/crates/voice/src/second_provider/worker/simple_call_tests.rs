@@ -2126,3 +2126,32 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
         );
     }
 }
+
+/// lamp-0c89, 9 Dec 12:04-12:05 (Vietnamese): two answers to the walk said
+/// more than 20 s after the lamp's words were held as no call. While setup's
+/// walk is under way every line with words is its answer, with no "Hey
+/// Lamp" and no window; a line with no words is still none, and once the
+/// walk is over the one rule is as before.
+#[test]
+fn simple_call_takes_every_line_said_during_the_walk() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let none = || signs(None, Room::Unknown, vec![]);
+    let heard = "Tôi tên là Minh, bạn gọi tôi là Minh nhé.";
+    crate::onboarding::set_under_way(true);
+    let mut line = heeding(true, Some(40));
+    assert_eq!(judged(&mut line, 30, monotonic_us(), heard, none()), None);
+    let mut line = heeding(true, None);
+    assert_eq!(judged(&mut line, 31, monotonic_us(), heard, none()), None);
+    let mut line = heeding(true, Some(40));
+    assert_eq!(
+        judged(&mut line, 32, monotonic_us(), "", none()),
+        Some(crate::second_provider::SIMPLE_NO_WORDS)
+    );
+    crate::onboarding::set_under_way(false);
+    let mut line = heeding(true, Some(40));
+    assert_eq!(
+        judged(&mut line, 33, monotonic_us(), heard, none()),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+}

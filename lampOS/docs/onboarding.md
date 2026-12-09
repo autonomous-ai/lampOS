@@ -1321,6 +1321,22 @@ runtime and steer note.
 - **Still works:** a spoken stop (answered in code, `spoken_stop`), the
   volume, `redo_setup` (one step or all), and the walk's own questions
   (the name and its yes, the face, touch, how they call the lamp).
+- **Every line is the walk's answer.** While the walk is under way, a line
+  with words is let out with no "Hey Lamp" and no 20 s window
+  (`LAMP_SIMPLE_CALL`'s one rule, `worker::SIMPLE_IN_THE_WALK`; lamp-0c89,
+  9 Dec: two answers said over 20 s after the lamp's words were held).
+- **The face photos start on the name's yes.** With `LAMP_FACE_ANGLES` (walk
+  v1), a plain yes to the name said back runs the setup face save itself
+  (`second_provider::yes_save`), which starts the four angles as the
+  model's `remember_my_face` would; never twice. Before, a yes to the name
+  alone waited for the model to ask the face question and call the save.
+  A no read after the name is journalled as counts only (`who_you_are
+  read: N words, agrees, refuses, asks…`).
+- **"How you sound" takes its call.** In walk v1 the detector's hearing of
+  the name at `near::STEP_CALL_SCORE` (0.8) or more is the step's call,
+  though under the busy-near rule's 0.95; and the whole of the step's name
+  part takes a line that is only the name (in any of the lamp's languages,
+  `attention::written`) as the step's, never as a chat's call.
 - Once the walk ends (`onboarding.done`), every function and the usual chat
   are back.
 

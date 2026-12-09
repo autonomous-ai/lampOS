@@ -1863,6 +1863,13 @@ pub(crate) fn under_way_now() -> bool {
     UNDER_WAY.get()
 }
 
+/// The face question in the skill's "who you are" note, which the
+/// four-angle photos leave out ([`PHOTOS_ON_THE_NAMES_YES`]).
+pub(crate) const FACE_QUESTION_ASKED: &str = "Only after a clear yes to their name, and only if you have remember_my_face, ask exactly this: \"May I remember your face, so I know you next time?\", and only after a clear yes call remember_my_face with their name.";
+/// What the "who you are" note says instead with `LAMP_FACE_ANGLES`: the
+/// name's yes is the one yes, and the lamp takes the photos itself.
+pub(crate) const PHOTOS_ON_THE_NAMES_YES: &str = "Only after a clear yes to their name, call remember_my_face with their name at once, and ask nothing about their face: the lamp then takes their photos itself, and you say nothing until it is done.";
+
 /// The walk's focus (the owner, 9 Dec): while setup's walk is under way
 /// the lamp does not chat; it stays on the walk until it is done. On unless
 /// set to `off` exactly, in walk v1 (walk v2 has its own runtime and steer,
@@ -1897,7 +1904,7 @@ pub(crate) fn focused_now() -> bool {
 /// The model's note for every turn while the walk's focus holds
 /// ([`focused_now`]): the walk's own answers go on; anything else is not
 /// done now, said so in one short sentence, and the step asked again.
-pub(crate) const FOCUS_NOTE: &str = "(Setup is under way, and nothing else is done until it is finished. If their words answer what you last asked for setup, such as their name, a yes or a no, or that they touched you or called you, go on with setup as told. If they ask for anything else, do not do it and call no function for it: say in one short sentence, in their language, that you will get to it once setup is done, then ask your last setup question again, in the same words.)";
+pub(crate) const FOCUS_NOTE: &str = "(Setup is under way, and nothing else is done until it is finished. If their words answer what you last asked for setup, such as their name, a yes or a no, or that they touched you or called you, go on with setup as told. Never begin a setup question you were not given yourself, such as asking their name or about their face: the lamp asks each step itself. If they ask for anything else, do not do it and call no function for it: say in one short sentence, in their language, that you will get to it once setup is done, then ask your last setup question again, in the same words; if you have asked none yet, say only that setup begins in a moment.)";
 
 /// [`FOCUS_NOTE`] while the focus holds; none otherwise.
 pub(crate) fn focus_note() -> Option<String> {
@@ -6175,11 +6182,18 @@ impl Onboarding {
         if step == Step::WhoYouAre && self.face_no_ask {
             return skill::WHO_YOU_ARE_NO_ASK.to_owned();
         }
-        if visit {
+        let note = if visit {
             self.definition.visit_reoffer(step).to_owned()
         } else {
             self.definition.note(step, again).to_owned()
+        };
+        // The four-angle photos (`LAMP_FACE_ANGLES`, walk v1): one yes, the
+        // name's, and no face question (lamp-0c89, 9 Dec 14:18: the name's
+        // yes, then "May I remember your face?" and its yes, looped).
+        if step == Step::WhoYouAre && face_angles::on() && !self.walk_v2 {
+            return note.replace(FACE_QUESTION_ASKED, PHOTOS_ON_THE_NAMES_YES);
         }
+        note
     }
 
     /// "Who you are" just ended done with no face saved, on a lamp that
@@ -7112,6 +7126,13 @@ impl Onboarding {
                 {
                     self.owed_after = self.owed.replace(line.to_owned());
                 }
+            } else if by_face && step == Step::WhoYouAre && face_angles::on() && !self.walk_v2 {
+                // The four-angle photos take the face when "who you are"
+                // comes (lamp-0c89, 9 Dec 14:19: a save before it was asked
+                // ended it at once, and no photos were taken).
+                eprintln!(
+                    "lamp-voice: onboarding: a face saved before \"who you are\" was asked: not kept for it, the photos take it (LAMP_FACE_ANGLES)"
+                );
             } else if by_face && step == Step::WhoYouAre {
                 // Saved while another step was led, or before this one was
                 // asked (a tester's 7071 lamp, 27 Oct: the name told while
@@ -17299,6 +17320,56 @@ mod tests {
         room.walk.app_command(Command::Finish, room.at);
         assert_eq!(room.wait(4 * S, Some(SIDE)).len(), 1, "the closing");
         assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// lamp-0c89, 9 Dec 14:18: with the four-angle photos, the name's yes
+    /// then "May I remember your face?" and its yes looped. The shipped
+    /// skill's "who you are" note holds the face question exactly, so the
+    /// photos' note takes it out whole, and the one yes is the name's.
+    #[test]
+    fn with_the_photos_who_you_are_asks_no_face_question() {
+        let definition =
+            skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap();
+        for again in [false, true] {
+            let note = definition.note(Step::WhoYouAre, again);
+            assert!(note.contains(FACE_QUESTION_ASKED), "{note}");
+            let photos = note.replace(FACE_QUESTION_ASKED, PHOTOS_ON_THE_NAMES_YES);
+            assert!(!photos.contains("May I remember your face"), "{photos}");
+            assert!(photos.contains("call remember_my_face with their name at once"));
+            assert!(photos.contains("What should I call you?"));
+        }
+        assert!(FOCUS_NOTE.contains("Never begin a setup question you were not given"));
+    }
+
+    /// lamp-0c89, 9 Dec 12:06: "Hey Lamp" said three times during "how you
+    /// sound" was answered as a chat's call. In walk v1 the whole of the
+    /// step's name part takes a line that is only the name as the step's,
+    /// not a prompt's window alone; the sentence part and other steps do
+    /// not, nor walk v2's rule.
+    #[test]
+    fn during_how_you_sound_a_call_is_the_steps_not_a_chat() {
+        let mut room = Room::new("call-is-the-steps");
+        room.walk.definition =
+            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.set_near_available(true);
+        assert!(!room.walk.near_waits_for_call(), "not led yet");
+        for step in [Step::WhereYouSit, Step::WhoYouAre, Step::Touch] {
+            room.walk.finish(step, Outcome::Skipped, None, room.at);
+        }
+        room.walk.drain_storage_for_test(room.at);
+        room.walk.led = Some(Led {
+            step: Step::HowYouSound,
+            ..Led::default()
+        });
+        assert_eq!(room.walk.under_way(), Some(true));
+        assert!(
+            room.walk.near_waits_for_call(),
+            "led, no prompt's window open"
+        );
+        room.walk.led = None;
+        assert!(!room.walk.near_waits_for_call());
+        assert!(near::STEP_CALL_SCORE < lamp_near_call::SCORE);
+        assert!(near::STEP_CALL_SCORE >= 0.8);
     }
 
     /// Ticks for `for_us` with the lamp able to speak or not (`quiet`):

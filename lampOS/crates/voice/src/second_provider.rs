@@ -19419,8 +19419,13 @@ fn take_held_save(
         // lead, 9 Nov: the owner may not face the lamp); the eyes then
         // keep nothing and the model is told why.
         match verdict {
+            // With the four-angle photos the yes to the name said back is
+            // the one yes: the photos start on it, no face question first
+            // (lamp-0c89, 9 Dec 14:18, the read-back and face question loop).
             crate::known_faces::HeldSaveVerdict::Runs
-                if !called || crate::known_faces::face_agreed(&name, &said) =>
+                if !called
+                    || crate::known_faces::face_agreed(&name, &said)
+                    || setup_save_runs(false, angles_walk()) =>
             {
                 if save_by_face {
                     let how = if seen_speaking
@@ -19590,7 +19595,7 @@ fn yes_save(
     // model's call (lamp-0c89, 9 Dec 12:04: no save called, the photos
     // never began). The same save, gates and runner; never twice.
     let angles = crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on();
-    if !face && !angles {
+    if !setup_save_runs(face, angles) {
         return Some(Err(name));
     }
     Some(Ok(HeldSave {
@@ -19604,6 +19609,30 @@ fn yes_save(
         session: scope.map(|scope| scope.key().session),
         at: now,
     }))
+}
+
+/// Whether a setup yes runs the face save itself ([`yes_save`]): a yes to
+/// the face kept (`face`), or, with the four-angle photos in walk v1
+/// (`angles`), the yes to the name said back, whose photos open with their
+/// own privacy line. Otherwise the model asks the face question first.
+fn setup_save_runs(face: bool, angles: bool) -> bool {
+    face || angles
+}
+
+/// The four-angle face photos in walk v1 (`LAMP_FACE_ANGLES`).
+fn angles_walk() -> bool {
+    crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on()
+}
+
+#[cfg(test)]
+#[test]
+fn with_the_face_photos_the_names_yes_runs_the_save() {
+    assert!(setup_save_runs(true, false));
+    assert!(
+        setup_save_runs(false, true),
+        "the photos start on the name's yes"
+    );
+    assert!(!setup_save_runs(false, false), "the face question first");
 }
 
 /// The answer of a save a held one already ran for `name` in `request`,
