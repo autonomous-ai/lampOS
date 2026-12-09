@@ -879,6 +879,108 @@ mod tests {
         );
     }
 
+    #[test]
+    fn say_quiet_begins_at_the_observed_rest_and_includes_its_exact_boundary() {
+        for quiet in [200_000, SAY_QUIET_US] {
+            let mut watcher = crate::Watcher::default();
+            let resting = lamp_msgs::VoiceState {
+                state: lamp_msgs::Voice::Resting,
+            };
+            watcher.voice(&resting, NOW, "voice");
+            for elapsed in [quiet - 1, quiet] {
+                let at = NOW + elapsed;
+                // A fresh repeated Resting observation must not restart quiet.
+                watcher.voice(&resting, at, "voice");
+                let situation = Situation {
+                    resting_since_us: watcher.situation(at).resting_since_us,
+                    ..calm_at(at)
+                };
+                let mut judge = if quiet == SAY_QUIET_US {
+                    Judge::default()
+                } else {
+                    Judge::with_say_quiet(quiet)
+                };
+                assert_eq!(
+                    judge.judge(&say("a", 1), 0, &situation, at),
+                    if elapsed < quiet {
+                        Verdict::Dropped(Drop::TooSoon)
+                    } else {
+                        Verdict::Ask
+                    },
+                    "quiet={quiet}, elapsed={elapsed}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn zero_test_quiet_does_not_bypass_missing_or_unsafe_state() {
+        let ready = Situation {
+            resting_since_us: Some(NOW),
+            ..calm()
+        };
+        assert_eq!(
+            Judge::with_say_quiet(0).judge(&say("a", 1), 0, &ready, NOW),
+            Verdict::Ask
+        );
+        for (situation, expected) in [
+            (
+                Situation {
+                    resting_since_us: None,
+                    ..ready
+                },
+                Drop::TooSoon,
+            ),
+            (
+                Situation {
+                    voice_resting: None,
+                    ..ready
+                },
+                Drop::NotResting,
+            ),
+            (
+                Situation {
+                    voice_resting: Some(Reading::new(false, NOW)),
+                    ..ready
+                },
+                Drop::NotResting,
+            ),
+            (
+                Situation {
+                    room_quiet: Some(Reading::new(false, NOW)),
+                    ..ready
+                },
+                Drop::BusyRoom,
+            ),
+            (
+                Situation {
+                    privacy_closed: None,
+                    ..ready
+                },
+                Drop::PrivacyClosed,
+            ),
+            (
+                Situation {
+                    privacy_closed: Some(Reading::new(true, NOW)),
+                    ..ready
+                },
+                Drop::PrivacyClosed,
+            ),
+            (
+                Situation {
+                    privacy_closed: Some(Reading::new(false, NOW - PRIVACY_FRESH_US - 1)),
+                    ..ready
+                },
+                Drop::PrivacyClosed,
+            ),
+        ] {
+            assert_eq!(
+                Judge::with_say_quiet(0).judge(&say("a", 1), 0, &situation, NOW),
+                Verdict::Dropped(expected)
+            );
+        }
+    }
+
     /// The policy's answer: only `say_now`, acting, with the rules still
     /// holding, keeps it; and only a kept one counts.
     #[test]
