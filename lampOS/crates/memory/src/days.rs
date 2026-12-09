@@ -13,7 +13,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -1638,8 +1638,9 @@ impl Days {
 
     /// [`Self::enable_correction_pull`] over `result`: the person's later
     /// exchanges that change a found line ([`search::follows_up`]), the
-    /// newest first, each just before that line, then `limit` and `room`
-    /// cut from the tail. Whether the cut left any out.
+    /// newest first, each just before that line (one already in `result`
+    /// below it moved there), then `limit` and `room` cut from the tail.
+    /// Whether the cut left any out.
     fn pull_corrections(
         &self,
         person: &Person,
@@ -1673,32 +1674,68 @@ impl Days {
         if later.is_empty() {
             return Ok(false);
         }
-        let mut taken: BTreeSet<u64> = result.iter().map(|record| record.id).collect();
-        let picks: Vec<Vec<u64>> = person_lines(result)
+        // A change already found below its line (so cut from the model's
+        // top few) moves to just before it, as a pulled one does; one
+        // already above it stays where it is (#9813).
+        let found: BTreeMap<u64, usize> = result
+            .iter()
+            .enumerate()
+            .map(|(rank, record)| (record.id, rank))
+            .collect();
+        let mut taken: BTreeSet<u64> = found.keys().copied().collect();
+        let mut moved = BTreeSet::new();
+        let picks: BTreeMap<u64, Vec<u64>> = person_lines(result)
             .into_iter()
-            .map(|(at, _, words)| {
-                later
+            .enumerate()
+            .map(|(rank, (at, line, words))| {
+                let ids = later
                     .iter()
                     .filter(|(id, later_at, heard)| {
                         *later_at > at
                             && *later_at <= at.saturating_add(PULL_WITHIN_MS)
                             && search::follows_up(words, heard)
-                            && taken.insert(*id)
+                            && match found.get(id) {
+                                Some(&below) => below > rank && moved.insert(*id),
+                                None => taken.insert(*id),
+                            }
                     })
                     .take(PULL_PER_LINE)
                     .map(|(id, _, _)| *id)
-                    .collect()
+                    .collect();
+                (line, ids)
             })
             .collect();
-        let mut pulled = Vec::with_capacity(result.len());
-        for (line, ids) in std::mem::take(result).into_iter().zip(picks) {
-            for id in ids {
-                pulled.push(
+        let order: Vec<u64> = result.iter().map(|record| record.id).collect();
+        let mut records: BTreeMap<u64, Record> = std::mem::take(result)
+            .into_iter()
+            .map(|record| (record.id, record))
+            .collect();
+        for &id in picks.values().flatten() {
+            if let std::collections::btree_map::Entry::Vacant(slot) = records.entry(id) {
+                slot.insert(
                     self.record(person, id)?
                         .ok_or_else(|| bad("a search record is missing"))?,
                 );
             }
-            pulled.push(line);
+        }
+        // A line after its picks, and a moved pick after its own picks; a
+        // pick is always later than its line, so this ends.
+        fn put(
+            id: u64,
+            picks: &BTreeMap<u64, Vec<u64>>,
+            records: &mut BTreeMap<u64, Record>,
+            pulled: &mut Vec<Record>,
+        ) {
+            for &pick in picks.get(&id).into_iter().flatten() {
+                put(pick, picks, records, pulled);
+            }
+            pulled.extend(records.remove(&id));
+        }
+        let mut pulled = Vec::with_capacity(records.len());
+        for id in order {
+            if !moved.contains(&id) {
+                put(id, &picks, &mut records, &mut pulled);
+            }
         }
         let given = pulled.len();
         let mut used = 0;
@@ -5054,6 +5091,89 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// #9813 (the 9 Dec replay, class R3): a change the search already
+    /// found, ranked below the line it changes, moves to just before that
+    /// line; one ranked above it stays. Off, the index's order. Moving adds
+    /// nothing: the same lines, so the limit and bytes still hold.
+    #[test]
+    fn correction_pull_moves_a_found_change_up_to_its_old_line() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-move-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 21 * DAY_MS,
+                "Reg says the dinner is Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        for day in [12, 11, 10] {
+            store
+                .append(
+                    &reg,
+                    now - day * DAY_MS,
+                    "the Fox put a new dinner menu up at the Fox",
+                    "Nice.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let search = |store: &mut Days, query: &str, limit: usize, max_bytes: usize| {
+            let ask = Ask {
+                query: Some(query),
+                day: None,
+                limit,
+                max_bytes,
+            };
+            store.search(&reg, &ask, false).unwrap()
+        };
+        let ids = |records: &[Record]| records.iter().map(|r| r.id).collect::<Vec<_>>();
+        let at = |records: &[Record], id: u64| records.iter().position(|r| r.id == id).unwrap();
+        // Below: the old line ranks above its change.
+        let below = "when is the Wednesday dinner at the Fox?";
+        let off = search(&mut store, below, 8, 4096);
+        let (old_at, change_at) = (at(&off, old), at(&off, change));
+        assert!(old_at < change_at, "the setup: {:?}", ids(&off));
+        store.enable_correction_pull();
+        let mut want = ids(&off);
+        want.remove(change_at);
+        want.insert(old_at, change);
+        assert_eq!(ids(&search(&mut store, below, 8, 4096)), want, "moved");
+        // The limit and bytes: the same lines, so the same cut.
+        let room = off.iter().map(Record::bytes).sum::<usize>();
+        let on = search(&mut store, below, off.len(), room);
+        assert_eq!(ids(&on), want, "limit and bytes");
+        // Above: the change already ranks above the old line, as off.
+        let above = "is it Saturday instead for dinner with Reg?";
+        let on = search(&mut store, above, 8, 4096);
+        assert!(at(&on, change) < at(&on, old), "the setup: {:?}", ids(&on));
+        store.correction_pull = false;
+        assert_eq!(ids(&on), ids(&search(&mut store, above, 8, 4096)), "above");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// #9813 (RL's P2): a change in `not_ids`, the conversation going on,
