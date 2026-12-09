@@ -1,6 +1,6 @@
 """Run the operator's SSH command strings through a local inert shell."""
+from dataclasses import replace
 import importlib.util
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -27,7 +27,8 @@ class OperatorTest(unittest.TestCase):
             "import os, subprocess, sys\n"
             "assert sys.argv[1] == 'lamp-dbda'\n"
             "cmd = sys.argv[2].replace('/var/lib/', os.environ['FAKE_ROOT'] + '/')\n"
-            "if '&& cat results/rows.txt' in cmd and os.environ.get('FAIL_COPY'):\n"
+            "cmd=cmd.replace('/proc/$pid/exe', os.environ['FAKE_ROOT'] + '/installed-voice')\n"
+            "if any(x in cmd for x in ('&& cat results/rows.txt','&& cat results/2.rows')) and os.environ.get('FAIL_COPY'):\n"
             "    print('partial')\n    sys.exit(2)\n"
             "p = subprocess.run(['sh', '-c', cmd], stdout=subprocess.PIPE)\n"
             "data=p.stdout\n"
@@ -50,8 +51,7 @@ class OperatorTest(unittest.TestCase):
         with tarfile.open(self.kit, "w") as tar:
             tar.add(holder, arcname="holder.py")
         sha = op.digest(self.kit.read_bytes())
-        self.patch(mock.patch.object(op, "RUN", op.RUN.replace(op.KIT, sha)))
-        self.patch(mock.patch.object(op, "KIT", sha))
+        self.probe = replace(op.SPEECH, digest=sha)
 
     def patch(self, patcher):
         patcher.start()
@@ -59,7 +59,7 @@ class OperatorTest(unittest.TestCase):
 
     def run_probe(self, status):
         with mock.patch.dict(os.environ, FAKE_RC=str(status)):
-            op.run(self.kit, self.out)
+            op.run(self.kit, self.out, self.probe)
         self.stage = (self.out / "stage.txt").read_text().strip()
         self.remote = self.root / Path(self.stage).name
         self.assertTrue((self.remote / "results/rows.txt").exists())
@@ -68,14 +68,14 @@ class OperatorTest(unittest.TestCase):
         self.run_probe(status)
         with mock.patch.dict(os.environ, FAIL_COPY="1"):
             with self.assertRaises(subprocess.CalledProcessError):
-                op.collect(self.stage, self.out)
+                op.collect(self.stage, self.out, self.probe)
         self.assertTrue((self.remote / "results/rows.txt").exists())
         self.assertFalse((self.out / "verified.json").exists())
         with self.assertRaises(FileNotFoundError):
-            op.finish(self.stage, self.out)
-        self.assertEqual(op.collect(self.stage, self.out), status)
+            op.finish(self.stage, self.out, self.probe)
+        self.assertEqual(op.collect(self.stage, self.out, self.probe), status)
         self.assertTrue(self.remote.exists())
-        self.assertEqual(op.finish(self.stage, self.out), status)
+        self.assertEqual(op.finish(self.stage, self.out, self.probe), status)
         self.assertFalse(self.remote.exists())
         self.assertTrue((self.out / "results/rows.txt").exists())
 
@@ -87,26 +87,77 @@ class OperatorTest(unittest.TestCase):
 
     def test_changed_local_copy_prevents_cleanup(self):
         self.run_probe(0)
-        op.collect(self.stage, self.out)
+        op.collect(self.stage, self.out, self.probe)
         (self.out / "results/rows.txt").write_text("truncated")
         with self.assertRaises(ValueError):
-            op.finish(self.stage, self.out)
+            op.finish(self.stage, self.out, self.probe)
         self.assertTrue((self.remote / "results/rows.txt").exists())
 
     def test_changed_remote_copy_prevents_cleanup(self):
         self.run_probe(2)
-        op.collect(self.stage, self.out)
+        op.collect(self.stage, self.out, self.probe)
         (self.remote / "results/rows.txt").write_text("additional rows")
         with self.assertRaises(ValueError):
-            op.finish(self.stage, self.out)
+            op.finish(self.stage, self.out, self.probe)
         self.assertTrue((self.remote / "results/rows.txt").exists())
 
     def test_disconnect_before_terminal_status_preserves_partial(self):
         self.run_probe(2)
         (self.remote / "probe.exit").unlink()
         with self.assertRaises(subprocess.CalledProcessError):
-            op.collect(self.stage, self.out)
+            op.collect(self.stage, self.out, self.probe)
         self.assertTrue((self.remote / "results/rows.txt").exists())
+
+    def setup_chat(self):
+        # Exercise the exact chat invocation and cleanup command. Only the
+        # stand-in kit, systemctl and the installed-executable path are local.
+        wrapper = self.root / "http-tail-probe.sh"
+        wrapper.write_text("""#!/bin/sh
+set -eu
+test "$1" = /etc/lampOS/voice/second.json
+mkdir "$2"
+cd "$2"
+echo active > service.before
+cp service.before service.after
+for n in 1 2 3 4; do
+  : > "$n.stderr"; : > "$n.log"
+  i=0; while test "$i" -lt 26; do echo 'http_tail_row fixture'; i=$((i+1)); done > "$n.rows"
+done
+test "${FAKE_RC:-0}" = 0 || exit "$FAKE_RC"
+printf 'enabled=0 scored=50 done\nenabled=1 scored=50 done\n' > report.txt
+""")
+        wrapper.chmod(0o700)
+        ctl = self.root / "systemctl"
+        ctl.write_text("#!/bin/sh\necho 99\n")
+        ctl.chmod(0o700)
+        self.patch(mock.patch.dict(os.environ, PATH=str(self.root) + ":" + os.environ["PATH"]))
+        (self.root / "installed-voice").write_bytes(b"installed")
+        with tarfile.open(self.kit, "w") as tar:
+            tar.add(wrapper, arcname=wrapper.name)
+        self.probe = replace(op.CHAT, digest=op.digest(self.kit.read_bytes()))
+
+    def test_chat_transfer_failure_does_not_repeat_requests_or_clear_results(self):
+        self.setup_chat()
+        op.run(self.kit, self.out, self.probe)
+        stage = (self.out / "stage.txt").read_text().strip()
+        with mock.patch.dict(os.environ, FAIL_COPY="1"), self.assertRaises(subprocess.CalledProcessError):
+            op.collect(stage, self.out, self.probe)
+        self.assertTrue((self.root / Path(stage).name / "results/2.rows").is_file())
+        self.assertEqual(op.collect(stage, self.out, self.probe), 0)
+        self.assertEqual(op.finish(stage, self.out, self.probe), 0)
+        self.assertTrue((self.out / "results/installed-voice.sha256").is_file())
+
+    def test_chat_partial_retains_diagnostics_and_refuses_wrong_profile(self):
+        self.setup_chat()
+        with mock.patch.dict(os.environ, FAKE_RC="2"):
+            op.run(self.kit, self.out, self.probe)
+        stage = (self.out / "stage.txt").read_text().strip()
+        with self.assertRaises(ValueError):
+            op.collect(stage, self.out, op.SPEECH)
+        self.assertEqual(op.collect(stage, self.out, self.probe), 2)
+        self.assertFalse((self.out / "results/report.txt").exists())
+        self.assertTrue((self.out / "results/2.stderr").exists())
+        self.assertEqual(op.finish(stage, self.out, self.probe), 2)
 
 
 if __name__ == "__main__":
