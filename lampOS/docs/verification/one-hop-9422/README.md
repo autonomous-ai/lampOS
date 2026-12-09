@@ -64,7 +64,10 @@ microphone position, and relay settings the same. Backend3 verified speech on
 run. Record the actual serving release and speech configuration for each
 arm from the holder and backend receipts. Compare matched questions served
 by the same release and configuration. Retain cross-release and unknown
-pairs in assigned-arm coverage and show their counts. If the regular route
+pairs in assigned-arm coverage and show their counts. A changed or unknown
+serving release or speech configuration leaves the planned single-release
+comparison inconclusive. Report any verified within-release subset separately.
+If the regular route
 has only a time-window deployment record, use it only when it identifies
 one serving release throughout the request. [Backend release reporting](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539851321)
 
@@ -100,6 +103,7 @@ dùng cùng bản chạy, giọng và máy chủ. Đối chiếu cả mã yêu c
 để biết lượt nào thực sự dùng one-hop. Các lượt thiếu hoặc bị ngắt vẫn tính
 vào tổng số lượt đã định.
 Ghi phiên bản máy chủ thực sự phục vụ từng lượt ở cả hai nhánh. Chỉ so
-sánh các cặp cùng phiên bản và cấu hình. Chạy
+sánh các cặp cùng phiên bản và cấu hình. Nếu phiên bản hoặc cấu hình đổi
+hay chưa xác minh được, phép so sánh chính chưa đủ căn cứ. Chạy
 `block_settings.py` với tám bản ghi theo thứ tự thời gian để kiểm tra
 cùng lần khởi động và cùng cấu hình trong suốt phép đo.
