@@ -3632,6 +3632,14 @@ pub fn serve(
         crate::tools::skill_asked::force(offered)
     });
     let set = first_force(set, skill);
+    // A line that plainly asks about something in front of the lamp must
+    // call take_a_look, whatever picture the conversation holds already
+    // (`LAMP_LOOK_ASKED_FORCED`): only where the model looks by its call.
+    // Whether the request asked now is a person's spoken line: the look's
+    // force reads only those (the review's P3 on #9903).
+    let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let look = look_force(crate::look_asked::on(), look_by_call, look_spoken.clone());
+    let set = first_force(set, look);
     // A line that plainly asks the lamp to make a skill must call
     // make_skill, so a script skill is never refused in the model's own
     // words (`LAMP_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
@@ -5018,6 +5026,11 @@ pub fn serve(
     }
     if look_by_call {
         engine = engine.looking_by_call();
+        // The look's force reads only a person's spoken line
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if crate::look_asked::on() {
+            engine = engine.telling_spoken_turns(look_spoken.clone());
+        }
         // What the person asked and told it goes beside the look's picture
         // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the
         // asker's scope (`LAMP_LOOK_KEPT_WITH_ASK`).
@@ -6590,6 +6603,16 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_fired_for(request))
             }));
         }
+        // And as it began, for the look's force alone
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if crate::look_asked::on() {
+            let heeding = heeding.clone();
+            engine = engine.knowing_the_name_led(Arc::new(move |request| {
+                heeding
+                    .lock()
+                    .is_ok_and(|heeding| heeding.name_led_for(request))
+            }));
+        }
         // The name heard in a wordless piece counts for the line going on from
         // it without its sound sent again (#1712).
         {
@@ -7791,6 +7814,33 @@ pub(crate) fn rename_asks(
             only: None,
             fields: None,
         })
+    })
+}
+
+/// The look's force for spoken turns' chat (`LAMP_LOOK_ASKED_FORCED`,
+/// `on`): a line that plainly asks about something in front of the lamp
+/// must call take_a_look, whatever picture the conversation holds already
+/// ([`crate::look_asked::force`]), read only while `spoken` says the route
+/// asks a person's line. Only where the model looks by its call
+/// (`look_by_call`); without it the journal says so and nothing is forced.
+pub(crate) fn look_force(
+    on: bool,
+    look_by_call: bool,
+    spoken: Arc<std::sync::atomic::AtomicBool>,
+) -> Option<crate::second_provider::net::Force> {
+    if on && !look_by_call {
+        eprintln!(
+            "lamp-voice second: {} does nothing without the full look the model calls",
+            crate::look_asked::ENVIRONMENT
+        );
+    }
+    (on && look_by_call).then(|| {
+        eprintln!(
+            "lamp-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
+            crate::second_provider::LOOK_CALL,
+            crate::look_asked::ENVIRONMENT
+        );
+        crate::look_asked::force(spoken)
     })
 }
 
@@ -9501,6 +9551,10 @@ pub(crate) struct Heeding {
     /// the name note counts a hearing, whether or not a note was given
     /// (#3504 finding N4, [`Self::name_fired_for`]).
     fired: Option<u64>,
+    /// The request judged last whose line lamp-name heard the name in as it
+    /// began: from [`crate::called::BEFORE_US`] before its start to
+    /// [`NAME_STARTS_WITHIN_US`] into it ([`Self::name_led_for`]).
+    led: Option<u64>,
     /// The request last let out only as the conversation going on.
     alone: Option<u64>,
     /// The request last let out as the first thing said after the lamp's
@@ -11205,6 +11259,7 @@ impl Heeding {
             name_note: None,
             noted: None,
             fired: None,
+            led: None,
             alone: None,
             after_news: None,
             unasked: None,
@@ -13591,6 +13646,14 @@ impl Heeding {
         self.fired == Some(request)
     }
 
+    /// Whether lamp-name heard the name in `request`'s line as it began
+    /// ([`NAME_STARTS_WITHIN_US`] into it at most), with or without a note:
+    /// the look's force passes over a leading word heard as another
+    /// (`LAMP_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
+    pub(crate) fn name_led_for(&self, request: u64) -> bool {
+        self.led == Some(request)
+    }
+
     /// The note `request` earned when it was judged, if any.
     pub(crate) fn name_note_for(&self, request: u64) -> Option<&'static str> {
         self.noted
@@ -13610,6 +13673,12 @@ impl Heeding {
                 && *at <= ended_us
         });
         self.fired = heard.then_some(request);
+        let led = signs.names.iter().any(|(at, score)| {
+            *score >= crate::called::LEAST_SCORE
+                && at.saturating_add(crate::called::BEFORE_US) >= began_us
+                && *at <= began_us.saturating_add(NAME_STARTS_WITHIN_US)
+        });
+        self.led = led.then_some(request);
         let Some((needs_face, heard_as)) = self.name_note else {
             return;
         };
@@ -36075,6 +36144,13 @@ mod tests {
         assert!(!heeding.name_fired_for(1), "the last request judged only");
         heeding.note_the_name(3, line, &signs(Vec::new()));
         assert!(!heeding.name_fired_for(3), "not heard");
+        // As the line began (`LAMP_LOOK_ASKED_FORCED`'s skip): within a
+        // second of its start, not later in it.
+        heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
+        assert!(heeding.name_led_for(4), "heard as it began");
+        heeding.note_the_name(5, line, &signs(vec![(11_500_000, heard)]));
+        assert!(heeding.name_fired_for(5), "heard in its line");
+        assert!(!heeding.name_led_for(5), "not as it began");
         let spoken = super::spoken_character("CHARACTER", false, true);
         assert!(
             spoken.contains("never by a word heard at the start of what they said"),
@@ -39722,6 +39798,45 @@ mod memory_observer {
             assert_eq!(plain.wire(messages).2, forcing.wire(messages).2);
         }
         crate::agent_tasks::tests::forget_staff();
+    }
+
+    /// `LAMP_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
+    /// chat with its functions declared as the worker declares them with
+    /// the full look ([`crate::second_provider::worker::chat_tools`]) and
+    /// the look's force built as the worker builds it
+    /// ([`crate::second_provider::worker::look_force`]) sends `take_a_look`
+    /// as the `tool_choice` of a person's plain visual question. A line that
+    /// asks nothing, a round after a call, a note the lamp wrote, and a
+    /// worker without the look by call or the switch send none.
+    #[test]
+    fn the_workers_spoken_chat_sends_the_look_forced_for_a_plain_visual_question() {
+        use super::super::net::{Chat, Declare, Message};
+        let settings = crate::tools::Settings::default();
+        let looked: Declare =
+            Arc::new(move || crate::second_provider::worker::chat_tools(&settings, &[], true));
+        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let chat = Chat::deepseek("deepseek-chat", "k", looked, false).unwrap();
+        chat.forcing(
+            crate::second_provider::worker::look_force(true, true, spoken.clone())
+                .expect("forced with the look by call"),
+        );
+        let choice =
+            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
+        let asked = |said: &str| vec![Message::system("You are a lamp."), Message::user(said)];
+        let look = Some(serde_json::json!({
+            "type": "function",
+            "function": {"name": crate::second_provider::LOOK_CALL}
+        }));
+        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), look);
+        assert_eq!(choice(&chat, &asked("Hey Lamp, how much is this?")), look);
+        assert_eq!(choice(&chat, &asked("Hey Lamp, what time is it?")), None);
+        let mut after = asked("Hey Lamp, what is this?");
+        after.push(Message::tool("1", "{\"ok\": true}"));
+        assert_eq!(choice(&chat, &after), None);
+        spoken.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), None);
+        assert!(crate::second_provider::worker::look_force(true, false, spoken.clone()).is_none());
+        assert!(crate::second_provider::worker::look_force(false, true, spoken).is_none());
     }
 
     /// `LAMP_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only
