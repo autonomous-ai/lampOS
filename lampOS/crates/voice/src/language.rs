@@ -319,6 +319,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "我已经打开设置了。请在应用里重新设置我的 Wi-Fi。",
             "설정을 열었어요. 앱에서 제 Wi-Fi를 다시 설정해 주세요.",
             "La configuration est ouverte. Reconfigurez mon Wi-Fi dans l'application.",
+            "Opsætningen er åben. Indstil mit Wi-Fi igen i appen.",
         ],
     ),
     (
