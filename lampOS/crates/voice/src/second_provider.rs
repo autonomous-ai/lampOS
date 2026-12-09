@@ -23248,6 +23248,16 @@ async fn answer(
         }
         (None, None) => (None, false, None, None),
     };
+    // A line that carries a parked look's still is answered from that still:
+    // the look's force never reads it (`LAMP_LOOK_ASKED_FORCED` with
+    // `LAMP_LOOK_CARRIES_STILL`), whatever its words, not only because the
+    // carry note's own words take an ask back (the integration review of
+    // #9903 and #9756).
+    if carried.is_some()
+        && let Some(spoken) = &shared.look_spoken
+    {
+        spoken.store(false, Ordering::SeqCst);
+    }
     let carrying = carrying.or_else(|| {
         stopped.map(|((ask, since, still), session)| {
             Carrying::new(shared, request, session, ask, since, still, true)
