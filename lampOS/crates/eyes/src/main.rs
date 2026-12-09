@@ -3204,14 +3204,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     }
                     Ok(None) => break,
                     Err(error) => {
-                        failed = Some(error);
+                        // Diagnostic (#9157, not for review): how long the
+                        // failing read took, from its ask.
+                        failed = Some((error, lamp_ipc::monotonic_us().saturating_sub(asked_us)));
                         break;
                     }
                 }
             }
         }
-        if let Some(error) = failed {
-            eprintln!("lamp-eyes: camera failed: {error:?}; closing it");
+        if let Some((error, took_us)) = failed {
+            eprintln!(
+                "lamp-eyes: camera failed: {error:?}; closing it (diagnostic: {:?}, the read {took_us} us)",
+                port.as_ref().map(|open| open.diagnostics().fault)
+            );
             camera = lamp_eyes::bus_out::Camera::Failed;
             if let Some(mut open) = port.take() {
                 receipt.stopped(open.stop(budget(STOP)));
