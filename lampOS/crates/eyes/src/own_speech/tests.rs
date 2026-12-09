@@ -428,6 +428,92 @@ fn the_lamps_own_voice_holds_the_sound_unread_and_a_while_after() {
     assert!(!voice.held(1_000_000 + OWN_VOICE_TAIL_US));
 }
 
+/// No look for 5 s (the camera closed) or the lamp speaking and 0.3 s after:
+/// the sound is held unread; otherwise read.
+#[test]
+fn no_look_or_the_lamps_own_voice_holds_the_sound() {
+    let shared = Shared::default();
+    let mut voice = OwnVoice {
+        bus: None,
+        read_at_us: 0,
+        speaking_until_us: 0,
+    };
+    let t = 10_000_000;
+    // No look made yet.
+    assert!(held_now(&shared, &mut voice, t));
+    shared.looked(t);
+    assert!(!held_now(&shared, &mut voice, t + 1));
+    // The lamp speaks.
+    voice.heard(true, t + 1_000);
+    assert!(held_now(&shared, &mut voice, t + 2_000));
+    assert!(held_now(
+        &shared,
+        &mut voice,
+        t + 1_000 + OWN_VOICE_TAIL_US - 1
+    ));
+    assert!(!held_now(
+        &shared,
+        &mut voice,
+        t + 1_000 + OWN_VOICE_TAIL_US
+    ));
+    // The looks stop.
+    assert!(!held_now(&shared, &mut voice, t + LOOKS_GONE_US - 1));
+    assert!(held_now(&shared, &mut voice, t + LOOKS_GONE_US));
+}
+
+/// A held block ends the open span at once and reads nothing; read again
+/// after, the talk opens a new span, timed afresh.
+#[test]
+fn a_held_block_ends_the_span_and_reads_nothing() {
+    let mut feed = feed();
+    let mut spans = Spans::default();
+    let t0 = 1_000_000_000;
+    for k in 0..30u64 {
+        assert!(feed.take(
+            &block(true),
+            k,
+            t0 + (k + 1) * 20_000,
+            false,
+            false,
+            false,
+            &mut spans
+        ));
+    }
+    assert!(spans.is_open());
+    let windows = feed.windows;
+    // The lamp speaks for 2 s: its echo is never read.
+    for k in 30..130u64 {
+        assert!(!feed.take(
+            &block(true),
+            k,
+            t0 + (k + 1) * 20_000,
+            false,
+            false,
+            true,
+            &mut spans
+        ));
+        assert!(!spans.is_open());
+    }
+    assert_eq!(feed.windows, windows);
+    assert_eq!(spans.opened, 1);
+    // Someone talks after it: a new span, from its own time.
+    let t1 = t0 + 131 * 20_000;
+    for k in 0..10u64 {
+        feed.take(
+            &block(true),
+            130 + k,
+            t1 + (k + 1) * 20_000,
+            false,
+            false,
+            false,
+            &mut spans,
+        );
+    }
+    assert!(spans.is_open());
+    assert_eq!(spans.opened, 2);
+    assert_eq!(spans.open_from_us().unwrap(), t1 - PRE_US);
+}
+
 #[test]
 fn a_restarted_voice_starts_the_timing_over() {
     let mut feed = feed();

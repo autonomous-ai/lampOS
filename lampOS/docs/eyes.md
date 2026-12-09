@@ -4271,7 +4271,13 @@ with the known face's id the eyes keep beside the known file
   has them). No sound is read while no look has been made for 5 s (the
   camera closed) or while the lamp itself speaks (`voice/state`) and
   0.3 s after: what is left of its voice after the echo canceller opens
-  nothing. At each look the spans at its frame's time are the line
+  nothing. **Its limit: someone who cuts in while the lamp speaks is not
+  read speaking until 0.3 s after the lamp stops.** On the take-a-look
+  runs a new line cut the lamp's audible answer 7 times in 141 answers
+  (4 Dec) and 17 times in the 48 the rotated journal kept (7 Dec, a
+  played slideshow in a busier room). Whether a strong span could be let
+  through over the lamp's voice is unmeasured: no microphone recording
+  of the lamp speaking exists yet. At each look the spans at its frame's time are the line
   (`own_speech::feed_heard` into `mesh::Heard`): an open span covers its
   start to its end so far and, while its newest window is speech, every
   later time, so a look asked while the talk goes on is in the line and

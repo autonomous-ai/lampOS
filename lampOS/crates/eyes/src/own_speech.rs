@@ -545,6 +545,32 @@ impl<P: Probability> Feed<P> {
         }
     }
 
+    /// One block as the detector's thread takes it: with `held` (no look
+    /// made for [`LOOKS_GONE_US`], or the lamp speaking) it is not read and
+    /// an open span ends; otherwise as [`Feed::block`], after a restart if
+    /// the voice began again. Whether it was read.
+    #[allow(clippy::too_many_arguments)]
+    pub fn take(
+        &mut self,
+        pcm: &[i16],
+        sequence: u64,
+        at_us: u64,
+        gap: bool,
+        restarted: bool,
+        held: bool,
+        spans: &mut Spans,
+    ) -> bool {
+        if held {
+            self.broke(spans);
+            return false;
+        }
+        if restarted {
+            self.restarted(spans);
+        }
+        self.block(pcm, sequence, at_us, gap, spans);
+        true
+    }
+
     /// No sound has come since `now_us - GAP_US` or longer: the sound broke,
     /// once for any block since the last break, a window read or not.
     pub fn quiet_since(&mut self, last_block_us: u64, now_us: u64, spans: &mut Spans) {
@@ -592,6 +618,12 @@ impl OwnVoice {
     }
 }
 
+/// Whether the sound is to be left unread now: no look made for
+/// [`LOOKS_GONE_US`] (the camera closed), or the lamp speaking itself.
+fn held_now(spans: &Shared, voice: &mut OwnVoice, now_us: u64) -> bool {
+    !spans.looking(now_us) || voice.held(now_us)
+}
+
 /// Starts the detector: loads the model at `model` and subscribes to
 /// [`TOPIC`] before it returns, so a missing model or bus is said at start,
 /// then reads the sound on a thread of its own: only while looks are made
@@ -620,39 +652,37 @@ pub fn start(model: &Path) -> Result<Shared> {
                 // Taken after the wait, so a block is never stamped early.
                 let now_us = lamp_ipc::monotonic_us();
                 match received {
-                    Ok(Some(message)) => {
+                    // Labelled so a block refused or held goes on to the
+                    // break check and the minute's line below.
+                    Ok(Some(message)) => 'block: {
                         let restarted = message.publisher_restarted;
                         let gap = message.gap > 0;
                         let at_us = message.header.at_us.min(now_us);
                         let Ok((head, bytes)) = lamp_msgs::Audio::split(&message.payload) else {
                             refused += 1;
-                            continue;
+                            break 'block;
                         };
                         if head.sample_rate != RATE
                             || head.channels != 1
                             || head.sample_format != lamp_msgs::Audio::S16LE
                         {
                             refused += 1;
-                            continue;
-                        }
-                        // The camera closed, or the lamp speaking: unread.
-                        if !spans.looking(now_us) || own_voice.held(now_us) {
-                            spans.with(|spans| feed.broke(spans));
-                            held += 1;
-                            continue;
+                            break 'block;
                         }
                         let pcm: Vec<i16> = bytes
                             .chunks_exact(2)
                             .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                             .collect();
-                        spans.with(|spans| {
-                            if restarted {
-                                feed.restarted(spans);
-                            }
-                            feed.block(&pcm, head.sequence, at_us, gap, spans);
+                        let resting = held_now(&spans, &mut own_voice, now_us);
+                        let read = spans.with(|spans| {
+                            feed.take(&pcm, head.sequence, at_us, gap, restarted, resting, spans)
                         });
-                        last_block_us = now_us;
-                        blocks += 1;
+                        if read == Some(true) {
+                            last_block_us = now_us;
+                            blocks += 1;
+                        } else {
+                            held += 1;
+                        }
                     }
                     Ok(None) => {}
                     Err(error) => {
