@@ -921,7 +921,8 @@ stays off: nothing writes to it yet, and the installer doesn't make
   started as `linked_dropped` in the voice's health (a fact beside its
   report, its level unchanged, shown once any went) and said in one
   journal line with its key, kind and the count, never a word of the
-  summary.
+  summary. The paired computers' notes counts (below) put no more than the
+  room left less 4 places, so they never push out a task or reminder row.
 - **Never waits.** A put takes only the queue's lock; a writer thread of
   its own (`linked-records`, apart from the connector records' writer, so
   neither waits on the other's backlog) sends with the lock free, 2 s a
@@ -1075,15 +1076,22 @@ name or a value.
   owner's memory id (`person::owner_ids`, the first `p-` id); with no known
   owner nothing is kept.
 - **The voice's side** (`service_records::sdk_counts`, the second route).
-  Every 5 minutes, a thread of its own asks lamp-control (1 s each way) and
-  puts, through the linked outbox, a row for each computer whose count went
-  above the one it last put: key `s-<client>-<YYYYMMDD>` (the lamp's local
+  Every 5 minutes, a thread of its own asks lamp-control (1 s each way; the
+  answer is read up to 64 KiB, which holds the 128 computers a lamp keeps,
+  and no more than 128 are read) and puts, through the linked outbox, a row
+  for each computer whose count went above the one it last put: key `s-<client>-<YYYYMMDD>` (the lamp's local
   day), `source_ref` `{service: "sdk", id: <client>, computer: <its name,
   control characters dropped, at most 64 bytes>}`, deed the last change
   counted. It counts from the later of the local midnight, the voice's start
   and the owner's last forget everything, so a count never reaches back past
   a forget; a restart of either part starts the day again (it may count low,
-  never high).
+  never high). The outbox holds 16, so an ask puts only as many rows as the
+  outbox has room for, less 4 places left to task and reminder news: at most
+  12 an ask. With more computers changing than that, the ones not put yet
+  today go first, then the one put longest ago, and the rest wait for the
+  next ask: 128 computers take about an hour (11 asks) for their first rows.
+  A count is remembered only for a row that was queued, so no row is
+  dropped for want of room, only put later.
 - **Off.** Unless `LAMP_SERVICE_RECORDS_SDK=on` beside
   `LAMP_SERVICE_RECORDS=on`, nothing is asked, kept or written.
 - **On in the product** (lamp-voice's unit, beside `LAMP_SERVICE_RECORDS=on`):

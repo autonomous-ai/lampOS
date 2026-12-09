@@ -679,7 +679,9 @@ tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lam
   cho cái đang chờ. Khi đầy, cái cũ nhất bị bỏ, được đếm từ lúc voice khởi
   động là `linked_dropped` trong health của voice (một dữ kiện cạnh báo cáo,
   mức không đổi, hiện khi đã có cái bị bỏ) và nói trong một dòng journal với
-  khóa, loại và số đếm, không một chữ nào của tóm tắt.
+  khóa, loại và số đếm, không một chữ nào của tóm tắt. Số đếm ghi chú của
+  các máy tính đã ghép đôi (bên dưới) chỉ đưa vào tối đa bằng chỗ còn trống
+  trừ 4 chỗ, nên không bao giờ đẩy mất dòng tin việc hay lời nhắc.
 - **Không bao giờ chờ.** Một lần đưa vào chỉ lấy khóa của hàng chờ; một
   luồng ghi riêng (`linked-records`, tách khỏi luồng ghi bản ghi connector,
   để không bên nào chờ việc tồn của bên kia) gửi khi khóa đã nhả, 2 s mỗi lần
@@ -829,15 +831,23 @@ khóa của ghi chú, tên khóa hay giá trị.
   được giữ dưới id bộ nhớ của chủ nhân (`person::owner_ids`, id `p-` đầu
   tiên); không biết chủ nhân thì không giữ gì.
 - **Phía voice** (`service_records::sdk_counts`, tuyến thứ hai). Cứ 5 phút
-  một luồng riêng hỏi lamp-control (mỗi chiều tối đa 1 giây) và đưa qua hộp
-  chờ liên kết một dòng cho mỗi máy tính có con số cao hơn lần đưa trước:
+  một luồng riêng hỏi lamp-control (mỗi chiều tối đa 1 giây; câu trả lời được
+  đọc tối đa 64 KiB, đủ cho 128 máy tính mà một chiếc đèn giữ, và không đọc
+  quá 128) và đưa qua hộp chờ liên kết một dòng cho mỗi máy tính có con số
+  cao hơn lần đưa trước:
   khóa `s-<client>-<YYYYMMDD>` (ngày địa phương của đèn), `source_ref`
   `{service: "sdk", id: <client>, computer: <tên máy, bỏ ký tự điều khiển,
   tối đa 64 byte>}`, thời điểm việc làm là lần đổi cuối được đếm. Nó đếm từ
   mốc muộn nhất trong nửa đêm địa phương, lúc voice khởi động và lần quên
   hết gần nhất của chủ nhân, nên con số không bao giờ tính lùi qua một lần
   quên; khởi động lại một trong hai phần thì đếm lại từ đầu ngày (có thể
-  đếm thiếu, không bao giờ đếm thừa).
+  đếm thiếu, không bao giờ đếm thừa). Hộp chờ chứa 16, nên mỗi lần hỏi chỉ
+  đưa vào bấy nhiêu dòng bằng chỗ còn trống, trừ 4 chỗ dành cho tin việc và
+  lời nhắc: tối đa 12 dòng mỗi lần. Khi có nhiều máy tính đổi hơn thế, máy
+  chưa được đưa trong ngày đi trước, rồi đến máy được đưa lâu nhất, phần còn
+  lại chờ lần hỏi sau: 128 máy tính cần khoảng một giờ (11 lần hỏi) cho các
+  dòng đầu tiên. Số đếm chỉ được ghi nhớ cho dòng đã vào hàng chờ, nên không
+  dòng nào bị bỏ vì thiếu chỗ, chỉ được đưa muộn hơn.
 - **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_SDK=on` cùng
   `LAMP_SERVICE_RECORDS=on`, không hỏi, không giữ và không ghi gì.
 - **Bật trong bản sản phẩm** (unit của lamp-voice, cùng
