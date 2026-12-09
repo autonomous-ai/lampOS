@@ -3005,6 +3005,9 @@ struct Shared {
     /// `LAMP_LOOK_KEPT_WITH_ASK=on`: the look's turn is the asker's, and is
     /// kept with the question ([`Engine::keeping_looks_with_their_ask`]).
     look_kept: bool,
+    /// `LAMP_LOOK_SAYS_CANT_TELL=on`: a look turn of the route's own with its
+    /// picture ends with the can't-tell note ([`Engine::saying_cant_tell_on_looks`]).
+    look_cant_tell: bool,
     /// The spoken request being answered and its words, until any of its
     /// answer is heard or its turn ends.
     in_flight: Mutex<Option<Carried>>,
@@ -6508,6 +6511,7 @@ impl Engine {
                 look_answer_outlasts: false,
                 look_told: false,
                 look_kept: false,
+                look_cant_tell: false,
                 in_flight: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
@@ -8367,6 +8371,18 @@ impl Engine {
                 since: Instant::now(),
             });
         }
+    }
+
+    /// `LAMP_LOOK_SAYS_CANT_TELL=on` ([`crate::look_told::CANT_TELL_ENVIRONMENT`]):
+    /// a look turn of the route's own (a look call's, or one the words
+    /// began; never a skill's search) that has its picture ends with the
+    /// can't-tell note ([`with_cant_tell`]); with what they told the lamp,
+    /// its told variant. Before any turn only.
+    pub fn saying_cant_tell_on_looks(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_cant_tell = on;
+        }
+        self
     }
 
     /// `LAMP_SECOND_LOOK_WALK=on` ([`LOOK_WALK_ENVIRONMENT`]), with
@@ -10881,6 +10897,20 @@ impl Engine {
                     }
                     None => text,
                 };
+                // The can't-tell note after everything else, for a look of
+                // the route's own with its picture, a call's or one the words
+                // began (`LAMP_LOOK_SAYS_CANT_TELL`): told what it is, the
+                // variant that keeps "it may be what they mean".
+                let told_given = look_turn
+                    .as_ref()
+                    .is_some_and(|turn| turn.told && turn.ask.args.told.is_some());
+                let text = with_cant_tell(
+                    text,
+                    look && !search,
+                    picture.is_some(),
+                    told_given,
+                    self.shared.look_cant_tell,
+                );
                 // An add-on's quoted line is never the person's: no one's
                 // memory is read or written with it (#2530 part 2).
                 let memory_scope = if quoted {
@@ -18751,12 +18781,33 @@ pub(crate) fn picture_note(answer: &Value) -> Option<String> {
 /// What goes after a look turn's question: a skill's `note` for its
 /// picture, wrapped; for the route's own look (`search` false) with no note,
 /// [`HEAD_STILL_NOTE`]; for a skill's look with no note, nothing, since a
-/// skill's look (`look_for`) may have moved the head.
+/// skill's look (`look_for`) may have moved the head. The can't-tell note
+/// (`LAMP_LOOK_SAYS_CANT_TELL`) is added in the look turn itself
+/// ([`with_cant_tell`]), so a look the words began gets it too.
 pub(crate) fn look_turn_note(search: bool, note: Option<String>) -> Option<String> {
     match note {
         Some(note) => Some(format!("{PICTURE_NOTE_BEFORE}{note}{PICTURE_NOTE_AFTER}")),
         None if !search => Some(HEAD_STILL_NOTE.to_owned()),
         None => None,
+    }
+}
+
+/// The look turn's words with the can't-tell note (`LAMP_LOOK_SAYS_CANT_TELL`,
+/// `on`) after everything else: only for a look of the route's own (not a
+/// skill's search, `search` false) that has its picture, whether a look call
+/// or the words began it (the reviewer's P3 on #9823). `told`: they told the
+/// lamp what it is, so [`crate::look_told::CANT_TELL_NOTE_TOLD`].
+pub(crate) fn with_cant_tell(
+    text: String,
+    own_look: bool,
+    picture: bool,
+    told: bool,
+    on: bool,
+) -> String {
+    if on && own_look && picture {
+        format!("{text}\n\n{}", crate::look_told::cant_tell_note(told))
+    } else {
+        text
     }
 }
 
