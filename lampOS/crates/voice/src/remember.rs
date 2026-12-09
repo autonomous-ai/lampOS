@@ -11402,8 +11402,9 @@ pub(crate) fn set_told_said_day_for_test(on: bool) {
 /// memory's search ranked in the turn's lookup is told even when neither
 /// side shares a word with what was heard ([`journal_told`]): the search
 /// matched it (a stem, an alias, a fused rank) where the told filter's
-/// word check did not, as long as a side holds the root of a content word
-/// asked ([`shares_a_root`]), never on small words alone. Every other rule stays: the conversation going on,
+/// word check did not, as long as a side holds a content word asked or
+/// its own form by spelling ([`shares_a_root`]: "get" for "getting"),
+/// never on small words alone, and that side is the one told. Every other rule stays: the conversation going on,
 /// the window, [`private_line`], a told kept thing's words, the asker's
 /// and the room's scope, and the cap. On 8 Dec (eamon, cor16) "what am I
 /// getting Roisin now?" ranked "...I'll get her a wetsuit." 10th and told
@@ -12171,6 +12172,17 @@ fn journal_told(
                     .count()
             });
             let lamp = shared[1] > shared[0];
+            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
+            // when a side holds a content word asked or its own form ("get"
+            // for "getting"), never on small words alone, and that side is
+            // the one told (RL P2s on #9921).
+            let lamp = if shared[usize::from(lamp)] > 0 {
+                lamp
+            } else if told_on && told_ranked_on() {
+                shares_a_root(&sides, heard)? == 1
+            } else {
+                return None;
+            };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
             // Its relative days dated from the day it was said, as recall
             // reads a told line back (`LAMP_TOLD_DATES`, [`told_dated`]):
@@ -12183,12 +12195,7 @@ fn journal_told(
                 (false, Some(_)) => "they said",
                 (false, None) => "someone here said",
             };
-            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
-            // when a side holds a root of a content word asked ("get" for
-            // "getting"), never on small words alone (RL P3 on #9921).
-            (shared[usize::from(lamp)] > 0
-                || (told_on && told_ranked_on() && shares_a_root(&sides, &wanted)))
-            .then_some((false, id, text, who, day, private))
+            Some((false, id, text, who, day, private))
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order).
@@ -12216,84 +12223,127 @@ fn journal_told(
 /// and private, to be used discreetly (RL P3 on #9921).
 const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
 
-/// Whether a side holds a content word asked or its root:
-/// [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only small words
-/// with the ask is never told (RL P2s on #9921). Both are read as
-/// [`hit_words`] reads them (folded, a plural's `s` off, small and common
-/// words left out), and an asked word that folds to one of those ("likes"
-/// as "like", "cans" as "can", "chó" as "cho") is left out too. Then:
-/// - the same word, or for a shorter word of four letters or more
-///   [`same_root`]'s prefix or four-letter rule ("garden" for "gardening",
-///   "study" for "studied");
-/// - for a shorter word of three letters, only -s or -ing, or -ing or -ed
-///   after its last letter doubled ("run" for "running"), never -er or a
-///   bare prefix ("kid" is not "kidney", "met" not "meter", "hat" not
-///   "hated");
-/// - a small word only when it is one of [`ROOT_VERBS`] and the word asked
-///   is its -ing or -ed form ("get" for "getting", the 8 Dec eamon line),
-///   so "the" is not "theatre", "yes" not "yesterday", "let" not "letter",
-///   "off" not "offer", "but" not "butter".
-fn shares_a_root(sides: &[&str; 2], wanted: &[String]) -> bool {
-    let (accented, bare) = hit_stop_words();
-    let wanted: Vec<&str> = wanted
-        .iter()
-        .map(String::as_str)
-        .filter(|asked| !accented.contains(*asked) && !bare.contains(*asked))
-        .collect();
-    let three = |root: &str, word: &str| {
-        word.strip_prefix(root).is_some_and(|rest| {
-            ["s", "ing"].contains(&rest)
-                || root
-                    .chars()
-                    .last()
-                    .and_then(|last| rest.strip_prefix(last))
-                    .is_some_and(|rest| ["ing", "ed"].contains(&rest))
-        })
-    };
-    let verb_form = |verb: &str, asked: &str| {
-        let ending = |rest: &str| ["ing", "ed"].contains(&rest);
-        let last = verb.chars().last();
-        // "make" as "mak" for "making"; "see" stays whole ("seed" is not one).
-        let stem = verb.strip_suffix('e').filter(|stem| !stem.ends_with('e'));
-        [verb, stem.unwrap_or(verb)].iter().any(|root| {
-            asked.strip_prefix(*root).is_some_and(|rest| {
-                ending(rest)
-                    || last
-                        .and_then(|last| rest.strip_prefix(last))
-                        .is_some_and(ending)
-            })
-        })
-    };
-    sides.iter().any(|side| {
-        let words = hit_words(side);
-        let text = search_text(side);
-        let verbs: Vec<&str> = text
+/// Which side, heard (0) or said (1), holds a content word of `heard`, or
+/// its -ing or -ed form or plural, or the root it is one of: the first
+/// that does. [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only
+/// small words with the ask is never told (RL P2s on #9921). Both texts
+/// are read by one rule ([`root_words`]): as [`hit_words`] reads them,
+/// then any word that is small or common after its plural's `s` came off
+/// left out ("likes" as "like", "needs" as "need", "cans" as "can", "chó"
+/// as "cho"). Two words match when they are the same, or, for words
+/// heard without accents only, when one is [`inflected`] from the other;
+/// a Vietnamese word, heard with accents, only when the same ("trường" is
+/// not "trước"). A small word counts only when it is one of
+/// [`ROOT_VERBS`] on the line's side and the word asked is its -ing or
+/// -ed form ("get" for "getting", the 8 Dec eamon line). No bare prefix,
+/// no shared first letters, no -er: "the" is not "theatre", "need" not
+/// "needle", "show" not "shower", "plan" not "planet", "met" not "meter",
+/// and "paint" for "painter" is missed (the safe side).
+fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
+    let wanted = root_words(heard);
+    sides.iter().position(|side| {
+        let words = root_words(side);
+        let verbs: Vec<&str> = search_text(side)
             .split(|c: char| !c.is_alphanumeric())
-            .filter(|word| ROOT_VERBS.contains(word))
+            .map(plural_off)
+            .filter_map(|word| ROOT_VERBS.iter().find(|verb| **verb == word).copied())
             .collect();
-        wanted.iter().any(|&asked| {
-            words.iter().any(|word| {
-                let (short, long) = if asked.chars().count() <= word.chars().count() {
-                    (asked, word.as_str())
-                } else {
-                    (word.as_str(), asked)
-                };
-                short == long
-                    || if short.chars().count() >= 4 {
-                        same_root(short, long)
-                    } else {
-                        three(short, long)
-                    }
-            }) || verbs.iter().any(|&verb| verb_form(verb, asked))
+        wanted.iter().any(|(asked, plain)| {
+            words.iter().any(|(word, its_plain)| {
+                word == asked
+                    || (*plain && *its_plain && (inflected(word, asked) || inflected(asked, word)))
+            }) || (*plain && verbs.iter().any(|verb| inflected(verb, asked)))
         })
     })
 }
 
-/// Small words that count in [`shares_a_root`] as the root of a word
-/// asked, by its -ing or -ed form only ("get" for "getting"): verbs, so
-/// their forms are theirs ("not" is no root of "noted").
+/// [`hit_words`] of `text`, without any that is small or common after its
+/// plural's `s` came off ([`hit_stop_words`]), each with whether it was
+/// heard without accents, so that it may match by [`inflected`]
+/// ([`shares_a_root`]).
+fn root_words(text: &str) -> Vec<(String, bool)> {
+    let (accented, bare) = hit_stop_words();
+    let text = search_text(text).replace('\u{2019}', "'");
+    let plain: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|word| word.trim_matches('\''))
+        .map(|word| word.strip_suffix("'s").unwrap_or(word))
+        .filter(|word| word.is_ascii())
+        .map(plural_off)
+        .collect();
+    hit_words(&text)
+        .into_iter()
+        .filter(|word| !accented.contains(word) && !bare.contains(word))
+        .map(|word| {
+            let plain = plain.contains(&word.as_str());
+            (word, plain)
+        })
+        .collect()
+}
+
+/// Whether `word` is `root`'s -ing or -ed form or its plural, by English
+/// spelling ([`shares_a_root`]), for a root of three letters or more, as
+/// [`hit_words`] gives both (a plural's `s` off):
+/// - ending in s, x, z, ch or sh: its -es plural ("tax", "taxes");
+/// - ending in a consonant and `e`: -ing or -ed with the `e` dropped
+///   ("ride", "riding"; "bake", "baked"; "seed" is no form of "see");
+/// - ending in a consonant and `y`: -ing, -ied or -ies ("study",
+///   "studying", "studied"; "baby", "babies");
+/// - ending consonant, vowel, consonant (not w, x or y): -ing or -ed after
+///   its last letter doubled ("run", "running"; "stop", "stopped"), and
+///   plain only for a root of more than one syllable ("garden",
+///   "gardening"; "visit", "visited"), so "rat" is not "rating", "hat" not
+///   "hated", "star" not "staring";
+/// - any other: -ing or -ed plain ("ask", "asked"; "fix", "fixed";
+///   "paint", "painting"; "box", "boxing"; "ear" is not "earring").
+///
+/// ponytail: spelling, not a dictionary: a word that is a root's form by
+/// spelling only still counts ("even", "evening"; "kid", "kidding";
+/// "bar", "barring"; "wick", "wicked"; "stock", "stocking"), and an
+/// irregular form never does ("buy", "bought"); a word list if the corpus
+/// shows one.
+fn inflected(root: &str, word: &str) -> bool {
+    let chars: Vec<char> = root.chars().collect();
+    let &[.., third, second, last] = chars.as_slice() else {
+        return false;
+    };
+    let vowel = |c: char| "aeiou".contains(c);
+    let ending = |rest: &str| rest == "ing" || rest == "ed";
+    let after = |stem: &str| word.strip_prefix(stem);
+    let syllables = chars
+        .iter()
+        .enumerate()
+        .filter(|(at, c)| vowel(**c) && (*at == 0 || !vowel(chars[at - 1])))
+        .count();
+    if ["s", "x", "z", "ch", "sh"]
+        .iter()
+        .any(|end| root.ends_with(end))
+        && after(root) == Some("e")
+    {
+        true
+    } else if last == 'e' && second != 'e' {
+        after(&root[..root.len() - 1]).is_some_and(ending)
+    } else if last == 'y' && !vowel(second) {
+        after(root).is_some_and(|rest| rest == "ing")
+            || after(&root[..root.len() - 1]).is_some_and(|rest| rest == "ied" || rest == "ie")
+    } else if !vowel(last) && !"wxy".contains(last) && vowel(second) && !vowel(third) {
+        after(root)
+            .and_then(|rest| rest.strip_prefix(last))
+            .is_some_and(ending)
+            || (syllables > 1 && after(root).is_some_and(ending))
+    } else {
+        after(root).is_some_and(ending)
+    }
+}
+
+/// Small words that count in [`shares_a_root`] on the line's side, its
+/// plural's `s` off ("gets"), as the root of a word asked that is its -ing
+/// or -ed form only ([`inflected`]: "get" for "getting"): verbs, so their
+/// forms are theirs ("not" is no root of "noted", "need" none of "needle").
+/// ponytail: "like" also takes a filler "like" as the verb ("it looks like
+/// rain" for "who liked my post?"); drop it if the corpus shows that.
 const ROOT_VERBS: &[&str] = &[
-    "get", "give", "go", "make", "say", "see", "tell", "know", "think", "want", "need", "like",
+    "get", "give", "make", "say", "see", "tell", "know", "think", "want", "need", "like",
 ];
 
 /// The day a told line was said, as [`when_said`] names it without how
@@ -12439,10 +12489,13 @@ const SECRET_WORDS: &[&str] = &[
     "username",
     "code",
     "codes",
+    "mã",
 ];
-/// Digits said as words, for a PIN or code said aloud ("four four one nine").
+/// Digits said as words, English and Vietnamese, for a PIN or code said
+/// aloud ("four four one nine", "bốn bốn một chín").
 const DIGIT_WORDS: &[&str] = &[
-    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "không",
+    "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín",
 ];
 /// Two-word secrets ("card number"), whole words.
 const SECRET_PHRASES: &[&str] = &[
@@ -34539,56 +34592,365 @@ mod tests {
         // A line sharing only small words with the ask (50) stays out:
         // no root of "getting" or "roisin" in it (RL P3 on #9921).
         assert_eq!(told(true, true), Some(vec![58, 114]));
-        assert!(!shares_a_root(
-            &["what now, and then what?", "Okay."],
-            &hit_words("what am I getting Roisin now?")
-        ));
-        // RL P2 on #9921: a small word is no prefix root ("the" is not
-        // "theatre", "for" not "forest", "yes" not "yesterday")...
-        assert!(!shares_a_root(
-            &["Yes, the bags go in the car for me.", "Okay."],
-            &hit_words("what did I book at the theatre in the forest yesterday?")
-        ));
-        assert!(!shares_a_root(
-            &["what a day, the kids were wild", "Okay."],
-            &hit_words("what did I say about the theatre?")
-        ));
-        // RL's second P2 on #9921: an asked word that folds to a small one,
-        // and a small or short word's -er, -es or -ed, are no root either.
-        for (ask, line) in [
-            ("who likes jazz?", "I'd like a coffee"),
-            ("what were the cans for?", "Can you turn the light on?"),
-            ("con chó tên gì?", "cho tôi cái này với"),
-            ("what did the letter say?", "Let me see what the day brings"),
-            ("what was the job offer?", "Turn it off"),
-            ("what did she say about the butter?", "Okay, but what a day"),
-            ("how is the kid?", "my kidney is sore"),
-            ("what did the meter read?", "we met at noon"),
-        ] {
-            assert!(
-                !shares_a_root(&[line, "Okay."], &hit_words(ask)),
-                "{ask} / {line}"
-            );
-        }
-        // ...while a real root still is, and a small word's own ending.
-        assert!(shares_a_root(
-            &["I was running late.", "Okay."],
-            &hit_words("how did the run go?")
-        ));
-        assert!(shares_a_root(
-            &["I spent the morning gardening.", "Lovely."],
-            &hit_words("how is my garden?")
-        ));
-        assert!(shares_a_root(
-            &["I studied late again.", "Okay."],
-            &hit_words("what did I study?")
-        ));
-        assert!(shares_a_root(
-            &["I'll get her a wetsuit.", "Okay."],
-            &hit_words("what am I getting Roisin?")
-        ));
+        assert_eq!(
+            shares_a_root(
+                &["what now, and then what?", "Okay."],
+                "what am I getting Roisin now?"
+            ),
+            None
+        );
+        // A line whose root is only on the lamp's side is told by that side
+        // (the pre-review's P3 on #9921).
+        let answer = json!({"ok":true,"entries":[
+            {"id":115,"kind":"exchange","at_unix_ms":NOW,"heard":"Okay.","said":"Then I'll get her a scarf."}
+        ]});
+        set_hits_told_for_test(true);
+        set_told_ranked_for_test(true);
+        let lamp_side = journal_told(
+            &answer,
+            "what am I getting Roisin now?",
+            Some("p-1"),
+            today,
+            None,
+            &[],
+            &[],
+            HITS_JOURNAL,
+        );
+        set_hits_told_for_test(false);
+        set_told_ranked_for_test(false);
+        let (lines, _, _) = lamp_side.unwrap();
+        assert!(
+            lines.starts_with("- Then I'll get her a scarf. (you said"),
+            "{lines}"
+        );
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
+    }
+
+    /// [`shares_a_root`]'s floor, word by word and line by line (RL's third
+    /// P2 on #9921 and its Python port's pairs, the pre-review's cases, then
+    /// the builder's own): `(line, asked)`. A small word, a bare prefix,
+    /// -er, a spelling a root never takes, and an accented word's prefix
+    /// never match, either way round; a root's own -ing or -ed form, a
+    /// plural, and a [`ROOT_VERBS`] verb's own form on the line do. The
+    /// last five roots match by spelling only, the documented limit
+    /// ([`inflected`]).
+    #[test]
+    fn the_ranked_floor_matches_a_words_own_forms_only() {
+        let matches = |line: &str, asked: &str| shares_a_root(&[line, "Okay."], asked).is_some();
+        for (line, asked) in [
+            ("the", "theatre"),
+            ("for", "forest"),
+            ("yes", "yesterday"),
+            ("like", "likes"),
+            ("can", "cans"),
+            ("cho", "chó"),
+            ("let", "letter"),
+            ("off", "offer"),
+            ("but", "butter"),
+            ("kid", "kidney"),
+            ("met", "meter"),
+            ("not", "notes"),
+            ("not", "noted"),
+            ("bit", "bits"),
+            ("way", "ways"),
+            ("pet", "peter"),
+            ("ham", "hammer"),
+            ("hat", "hated"),
+            ("rat", "rates"),
+            ("win", "wines"),
+            ("car", "carer"),
+            ("off", "office"),
+            ("out", "outside"),
+            ("and", "andrew"),
+            ("can", "cancel"),
+            ("can", "canal"),
+            ("đi", "di"),
+            ("bus", "business"),
+            ("car", "career"),
+            ("arm", "army"),
+            ("ten", "tennis"),
+            ("art", "artist"),
+            ("man", "manage"),
+            ("pen", "penny"),
+            ("war", "warm"),
+            ("run", "runner"),
+            ("the car needs a wash", "needle"),
+            ("she likes cats", "likely"),
+            ("it makes sense", "makeup"),
+            ("she tells me", "teller"),
+            ("who knows", "knowledge"),
+            ("a bit cold, bits of ice", "biting"),
+            ("she backs the plan", "backpack"),
+            ("din", "dining"),
+            ("ear", "earring"),
+            ("party", "partner"),
+            ("show", "shower"),
+            ("plan", "planet"),
+            ("pain", "painting"),
+            ("past", "pasta"),
+            ("paint", "painter"),
+            ("read", "reader"),
+            ("sing", "singer"),
+            ("plan", "planet"),
+            ("part", "party"),
+            ("card", "cardigan"),
+            ("port", "portrait"),
+            ("mark", "market"),
+            ("flow", "flower"),
+            ("corn", "corner"),
+            ("numb", "number"),
+            ("temp", "temper"),
+            ("prop", "proper"),
+            ("star", "staring"),
+            ("scar", "scaring"),
+            ("shin", "shining"),
+            ("hop", "hoping"),
+            ("rid", "riding"),
+            ("tap", "taping"),
+            ("cop", "coping"),
+            ("dot", "doting"),
+            ("pin", "pining"),
+            ("plan", "planing"),
+            ("cap", "capital"),
+            ("pass", "passport"),
+            ("sea", "season"),
+            ("son", "song"),
+            ("can", "candle"),
+            ("pan", "panic"),
+            ("tea", "teach"),
+            ("hand", "handsome"),
+            ("cart", "cartoon"),
+            ("list", "listen"),
+            ("rest", "restaurant"),
+            ("ball", "ballet"),
+            ("bull", "bullet"),
+            ("fort", "fortune"),
+            ("pass", "passenger"),
+            ("car", "carpet"),
+            ("ear", "early"),
+            ("bee", "beef"),
+            ("cow", "coward"),
+            ("fan", "fancy"),
+            ("ham", "hamster"),
+            ("pot", "potato"),
+            ("mat", "matter"),
+            ("kit", "kitten"),
+            ("tea", "team"),
+            ("ant", "antique"),
+            ("pea", "peace"),
+            ("cab", "cabin"),
+            ("bat", "bath"),
+            ("ban", "banana"),
+            ("rob", "robin"),
+            ("war", "ward"),
+            ("tin", "tiny"),
+            ("cat", "catalog"),
+            ("butt", "butter"),
+            ("summ", "summer"),
+            ("sing", "single"),
+            ("spin", "spine"),
+            ("cook", "cookie"),
+            ("rat", "rating"),
+            ("car", "caring"),
+            ("hop", "hoping"),
+            ("cop", "coping"),
+            ("hat", "hating"),
+            ("tim", "timing"),
+            ("ear", "earrings"),
+            ("see", "seeded"),
+            ("trước", "trường"),
+            ("nghiêm", "nghỉ"),
+            ("nguồn", "người"),
+            ("Glasgow", "glasses"),
+            ("partner", "party"),
+            ("where's the needle?", "who needs a lift?"),
+        ] {
+            assert!(!matches(line, asked), "{line} / {asked}");
+            assert!(!matches(asked, line), "{asked} / {line}");
+        }
+        for (line, asked) in [
+            ("kid", "kids"),
+            ("dog", "dogs"),
+            ("run", "running"),
+            ("garden", "gardening"),
+            ("study", "studied"),
+            ("get", "getting"),
+            ("make", "making"),
+            ("tell", "telling"),
+            ("sit", "sitting"),
+            ("swim", "swimming"),
+            ("box", "boxing"),
+            ("kid", "kidding"),
+            ("bar", "barring"),
+            ("it looks like rain", "liked"),
+            ("box", "boxes"),
+            ("bus", "buses"),
+            ("walk", "walked"),
+            ("walk", "walking"),
+            ("cook", "cooking"),
+            ("cook", "cooked"),
+            ("paint", "painted"),
+            ("bake", "baking"),
+            ("bake", "baked"),
+            ("ride", "riding"),
+            ("hope", "hoped"),
+            ("stop", "stopped"),
+            ("plan", "planned"),
+            ("shop", "shopping"),
+            ("carry", "carried"),
+            ("study", "studying"),
+            ("visit", "visited"),
+            ("open", "opening"),
+            ("fix", "fixed"),
+            ("play", "played"),
+            ("play", "playing"),
+            ("enjoy", "enjoyed"),
+            ("travel", "traveled"),
+            ("travel", "travelled"),
+            ("dance", "dancing"),
+            ("jog", "jogging"),
+            ("hike", "hiking"),
+            ("knit", "knitting"),
+            ("paint", "painting"),
+            ("clean", "cleaning"),
+            ("move", "moving"),
+            ("rain", "raining"),
+            ("the kids get a cake", "getting"),
+            ("he gets her a wetsuit", "getting"),
+            ("I need a nap", "needed"),
+            ("we see it", "seeing"),
+            ("think", "thinking"),
+            ("wing", "winged"),
+            ("tax", "taxes"),
+            ("baby", "babies"),
+            ("city", "cities"),
+            ("ask", "asked"),
+            ("fix", "fixed"),
+            ("end", "ended"),
+            ("add", "added"),
+            ("I'll make a cake", "making"),
+            ("I want a bike", "wanted"),
+            ("I say we go now", "saying"),
+            ("trường", "trường"),
+            ("even", "evening"),
+            ("wick", "wicked"),
+            ("rug", "rugged"),
+            ("stock", "stocking"),
+            ("cloth", "clothing"),
+        ] {
+            assert!(matches(line, asked), "{line} / {asked}");
+        }
+        // Whole asks and lines: `(asked, line, told)`.
+        for (asked, line, told) in [
+            ("who likes jazz?", "I'd like a coffee", false),
+            ("what am I getting Roisin?", "I'll get her a wetsuit.", true),
+            ("how did the run go?", "I was running late.", true),
+            ("how is my garden?", "I spent the morning gardening.", true),
+            ("what did I study?", "I studied late again.", true),
+            ("how is the kid?", "my kidney is sore", false),
+            ("what did the meter read?", "we met at noon", false),
+            (
+                "what was the hotel's rating?",
+                "there's a rat in the shed",
+                false,
+            ),
+            ("who was caring for mum?", "the car is in the garage", false),
+            ("what was I hoping for?", "hop on the bus", false),
+            ("how is she coping?", "a cop came by", false),
+            ("who hated the film?", "I lost my hat", false),
+            ("who is hating on me?", "I lost my hat", false),
+            (
+                "what's the timing for the trip?",
+                "Tim called earlier",
+                false,
+            ),
+            (
+                "what are we doing on Boxing Day?",
+                "the box is in the van",
+                true,
+            ),
+            ("where did I put my earrings?", "my ear is sore", false),
+            ("where's the needle?", "he needs a lift tomorrow", false),
+            ("where's my makeup?", "she makes tea every morning", false),
+            (
+                "how likely is rain tomorrow?",
+                "she likes cats a lot",
+                false,
+            ),
+            ("whose knowledge was it?", "she knows him well", false),
+            ("what did the bank teller say?", "she tells jokes", false),
+            (
+                "trường của con thế nào?",
+                "trước khi đi ngủ con đọc sách",
+                true,
+            ),
+            ("tôi nghỉ ngày nào?", "anh ấy rất nghiêm túc", false),
+            ("người đó là ai?", "nguồn điện bị hỏng", false),
+            (
+                "what did I say about my taxes?",
+                "the tax form is due Friday",
+                true,
+            ),
+            ("how are the babies?", "the baby slept well", true),
+            ("where are the cities we liked?", "the city was loud", true),
+            ("what did I fix?", "I fixed the shelf", true),
+            ("what did I ask Tom?", "I asked him about it", true),
+            ("where am I going on Friday?", "I'll go to Hanoi", false),
+            ("what was I making?", "I'll make a cake", true),
+            ("what have I wanted?", "I want a bike", true),
+            ("where did I put my glasses?", "we went to Glasgow", false),
+            (
+                "what did I say about the party?",
+                "my partner called",
+                false,
+            ),
+            (
+                "trường học thế nào?",
+                "trước khi đi ngủ tôi đọc sách",
+                false,
+            ),
+            (
+                "mã thẻ ngân hàng của tôi là gì?",
+                "mã thẻ ngân hàng của tôi là bốn bốn một chín",
+                true,
+            ),
+            ("what was the saying about rain?", "I say we go now", true),
+            ("who liked my post?", "I'd like a coffee", true),
+            ("what was seeded?", "I see it now", false),
+            ("where's the needle?", "the car needs a wash", false),
+            ("is it likely to rain?", "she likes cats", false),
+            ("where is my makeup?", "it makes sense", false),
+            ("who was the bank teller?", "she tells me", false),
+            ("what about knowledge?", "who knows", false),
+            ("what were they biting?", "a bit cold, bits of ice", false),
+            ("where's my backpack?", "she backs the plan", false),
+            ("who likes jazz?", "I liked the band", false),
+            (
+                "what did I say about the theatre?",
+                "what a day, the kids were wild",
+                false,
+            ),
+            (
+                "what did I book at the theatre in the forest yesterday?",
+                "Yes, the bags go in the car for me.",
+                false,
+            ),
+            (
+                "what did the letter say?",
+                "Let me see what the day brings",
+                false,
+            ),
+            ("what was the job offer?", "Turn it off", false),
+            (
+                "what did she say about the butter?",
+                "Okay, but what a day",
+                false,
+            ),
+            ("con chó tên gì?", "cho tôi cái này với", false),
+        ] {
+            assert_eq!(matches(line, asked), told, "{asked} / {line}");
+        }
     }
 
     /// `LAMP_MEMORY_TOLD_OWN_PRIVATE` (8 Dec, june cor16 r35): the owner's
@@ -34654,6 +35016,8 @@ mod tests {
             "it's 4 4 1 9, the door",
             "pin 12-34",
             "four four one nine, the doctor said",
+            "mã cửa nhà là gì nhỉ",
+            "số của tôi là bốn bốn một chín",
         ] {
             assert!(secret_line(secret), "{secret}");
         }
@@ -34661,6 +35025,7 @@ mod tests {
             "my doctor visit is at 7 on Friday",
             "Doctor Brandt wants 3 chapters by the 20th",
             "I take one pill at nine",
+            "con chó tên là Mít, năm nay hai tuổi",
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
