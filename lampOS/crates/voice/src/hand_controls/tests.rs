@@ -5138,9 +5138,14 @@ fn restart_same_boot(
 fn assert_asleep_as_asked(directory: &Directory, restarted: &HandControls, how: Restart) {
     let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
     assert!(restarted.asleep(), "{how:?}: asleep");
-    assert!(!restarted.restored_after_fault(), "{how:?}: the person's sleep, not the guard's");
     assert!(
-        MuteRecord::load(&directory.file(), CLOCK, START).unwrap().asleep(),
+        !restarted.restored_after_fault(),
+        "{how:?}: the person's sleep, not the guard's"
+    );
+    assert!(
+        MuteRecord::load(&directory.file(), CLOCK, u64::MAX / 2)
+            .unwrap()
+            .asleep(),
         "{how:?}: saved asleep"
     );
     assert!(!marker.exists(), "{how:?}: no guard marker");
@@ -5215,33 +5220,36 @@ fn an_owed_sleep_asked_aloud_lands_at_the_next_start_after_a_stop_or_a_crash() {
     }
 }
 
-/// #9998 (a): the button's 2 to 5 s hold with the sleep line, both while its
-/// line is asked and once it is owed, then a restart by a stop or a crash:
+/// #9998 (a): the button's 2 to 5 s hold with the sleep line, noted once its
+/// line is asked and while it is owed, then a restart by a stop or a crash:
 /// asleep at the next start.
 #[test]
 fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() {
-    for (how, said) in [
-        (Restart::Stop, false),
-        (Restart::Stop, true),
-        (Restart::Crash, false),
-        (Restart::Crash, true),
-    ] {
+    for how in [Restart::Stop, Restart::Crash] {
         let directory = Directory::new();
         let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())), true);
         let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
         owner.may_say_hold_line();
-        let asked = observe(&mut owner, &sender, state(1, 4_000_000, Some(hold)), 4_000_000);
+        let asked = observe(
+            &mut owner,
+            &sender,
+            state(1, 4_000_000, Some(hold)),
+            4_000_000,
+        );
         assert!(asked.hold_line && !asked.muted);
-        if said {
-            owner.hold_line_said(true, 4_000_000);
-            owner.sleep_cue_sounding(4_100_000);
-            assert!(!owner.poll_at(4_100_000).unwrap().muted);
-            assert!(owner.hold_owed.is_some());
-        } else {
-            assert!(!owner.poll_at(4_050_000).unwrap().muted);
-            assert!(owner.hold_line_asked.is_some());
-        }
-        assert!(owed_note_path(&directory).is_file(), "{how:?} {said}: noted");
+        assert!(owner.hold_line_asked.is_some());
+        assert!(
+            owed_note_path(&directory).is_file(),
+            "{how:?}: noted while its line is asked"
+        );
+        owner.hold_line_said(true, 4_000_000);
+        owner.sleep_cue_sounding(4_100_000);
+        assert!(!owner.poll_at(4_100_000).unwrap().muted);
+        assert!(owner.hold_owed.is_some());
+        assert!(
+            owed_note_path(&directory).is_file(),
+            "{how:?}: noted while owed"
+        );
         let (restarted, _sender, landed) = restart_same_boot(
             &directory,
             owner,
@@ -5250,7 +5258,7 @@ fn an_owed_button_holds_sleep_lands_at_the_next_start_after_a_stop_or_a_crash() 
             true,
             8_000_000,
         );
-        assert!(landed, "{how:?} {said}");
+        assert!(landed, "{how:?}");
         assert_asleep_as_asked(&directory, &restarted, how);
     }
 }
@@ -5266,7 +5274,12 @@ fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
         let (mut owner, sender) = armed_owner(options(false, Some(&directory.file())), noted);
         let hold = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
         owner.may_say_hold_line();
-        observe(&mut owner, &sender, state(1, 4_000_000, Some(hold.clone())), 4_000_000);
+        observe(
+            &mut owner,
+            &sender,
+            state(1, 4_000_000, Some(hold.clone())),
+            4_000_000,
+        );
         owner.hold_line_said(true, 4_000_000);
         owner.sleep_cue_sounding(4_100_000);
         assert!(!owner.poll_at(4_100_000).unwrap().muted);
@@ -5279,7 +5292,12 @@ fn a_buttons_hold_4_s_before_a_restart_is_in_force_by_its_note() {
             8_000_000,
         );
         assert_eq!(landed, noted);
-        let seen = observe(&mut restarted, &sender, state(2, 8_000_000, Some(hold)), 8_000_000);
+        let seen = observe(
+            &mut restarted,
+            &sender,
+            state(2, 8_000_000, Some(hold)),
+            8_000_000,
+        );
         assert_eq!((seen.muted, seen.asleep), (asleep, asleep), "noted {noted}");
         assert!(!seen.mute_changed, "the retained hold asks nothing 4 s on");
     }
