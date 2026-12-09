@@ -222,3 +222,49 @@ fn not_ready_until_installed() {
     assert!(matches!(s.send(&turn("t1")), Err(Error::NotReady(_))));
     assert!(!Path::new("/usr/local/bin/codex-not-here").exists());
 }
+
+/// #9646, #9647: a skill's run reaches the program with its kind's
+/// arguments (Claude Code: the launcher alone allowed), the words last.
+#[test]
+fn a_skill_turn_reaches_the_program_with_its_kinds_arguments() {
+    let (dir, cfg) = fake(CLAUDE, "");
+    let mut s = quiet(crate::claude::session(cfg));
+    let mut skill = turn("t1");
+    skill.kind = TurnKind::SkillTask;
+    let run = s.send(&skill).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Answered { .. }
+    ));
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        crate::claude::args("New task t1: say hi", TurnKind::SkillTask)
+    );
+    assert!(args.contains("Bash(/usr/local/lib/lampos/skill-start:*)\n-p\n"));
+}
+
+/// #9646, #9647: the lamp's work folder is the home the tap install makes
+/// (`lamp_update::codex_install::HOME`, `claude_install::HOME`), so a
+/// session is ready once that home is there, never on a folder no install
+/// makes.
+#[test]
+fn the_lamps_work_folder_is_the_tap_installs_home() {
+    assert_eq!(
+        Config::lamp("codex").work_dir,
+        Path::new("/var/lib/lampos-codex/home")
+    );
+    assert_eq!(
+        Config::lamp("claude").work_dir,
+        Path::new("/var/lib/lampos-claude/home")
+    );
+    let (dir, mut cfg) = fake(CODEX, "");
+    cfg.work_dir = dir.path().join("home");
+    let mut s = quiet(crate::codex::session(cfg));
+    let Err(Error::NotReady(why)) = s.ready(Duration::ZERO) else {
+        panic!("ready with no home")
+    };
+    assert!(why.contains("no work folder"), "{why}");
+    std::fs::create_dir(dir.path().join("home")).unwrap();
+    s.ready(Duration::ZERO).unwrap();
+}

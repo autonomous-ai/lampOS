@@ -15,17 +15,28 @@
 
 use serde_json::{Value, json};
 
-use crate::Engine;
 use crate::process::{self, Config, Seen};
+use crate::{Engine, TurnKind};
 
 /// The program's name (`/usr/local/bin/codex`, lamp-update's wrapper).
 pub const NAME: &str = "codex";
 
-/// `codex exec`'s arguments for one task's words.
-pub fn args(words: &str) -> Vec<String> {
-    ["exec", "--json", "--skip-git-repo-check", words]
-        .map(str::to_owned)
-        .to_vec()
+/// `codex exec`'s arguments for one task's words, by its kind. A skill's
+/// run or a make runs with Codex's own sandbox off: the launcher's fence
+/// and a make's checks need their own namespaces, which Codex's sandbox
+/// doesn't allow, and lamp-tasks hands either over only while Codex's
+/// program is lamp-update's namespaced one (`lamp_tasks::direct::takes_runs`).
+pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
+    let unboxed: &[&str] = match kind {
+        TurnKind::Spoken => &[],
+        TurnKind::SkillTask | TurnKind::Make => &["--dangerously-bypass-approvals-and-sandbox"],
+    };
+    ["exec", "--json", "--skip-git-repo-check"]
+        .iter()
+        .chain(unboxed)
+        .chain(&[words])
+        .map(|arg| (*arg).to_owned())
+        .collect()
 }
 
 /// The lamp's Codex session ([`Config::lamp`]).
@@ -157,8 +168,20 @@ mod tests {
     #[test]
     fn args_are_one_exec_with_the_words_last() {
         assert_eq!(
-            args("New task t1: hi"),
+            args("New task t1: hi", TurnKind::Spoken),
             ["exec", "--json", "--skip-git-repo-check", "New task t1: hi"]
         );
+        for kind in [TurnKind::SkillTask, TurnKind::Make] {
+            assert_eq!(
+                args("New task t1: hi", kind),
+                [
+                    "exec",
+                    "--json",
+                    "--skip-git-repo-check",
+                    "--dangerously-bypass-approvals-and-sandbox",
+                    "New task t1: hi"
+                ]
+            );
+        }
     }
 }
