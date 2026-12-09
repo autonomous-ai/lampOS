@@ -18,7 +18,7 @@ format probe refuses an app package in words ("format 2 is not one this lamp
 reads (1)"); an older lamp refuses it with its parser's "unknown field". Either
 way nothing is installed.
 
-**App tools: built, off** ([app-tools.md](app-tools.md), #8386). An
+**App tools: built, on in the product** ([app-tools.md](app-tools.md), #8386). An
 app's actions become functions Lamp's model calls, as it calls a skill's:
 a `tools` file in the skills' format in the manifest, offered by the voice
 in a section of its own while the app runs, and called through lamp-control's

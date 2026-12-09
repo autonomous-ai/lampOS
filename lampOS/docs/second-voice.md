@@ -10020,7 +10020,7 @@ Not shown on the host: the real second worker behind the switch (the
 tests' second route is a peer). On a lamp: a switch mid-line and Gemini's
 return, and the latency targets, which lamp-52e6 did not meet (above).
 
-## An installed app's tools (#8406, `LAMP_APP_TOOLS`, off)
+## An installed app's tools (#8406, `LAMP_APP_TOOLS`, on in the product)
 
 The voice's side of #8406's design (`docs/app-tools.md`), on the second route only
 (its functions are declared at each request; Live's are fixed when its
