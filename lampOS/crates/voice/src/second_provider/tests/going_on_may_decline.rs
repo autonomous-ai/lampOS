@@ -31,6 +31,24 @@ async fn answered(
         piece_gap: Some(Duration::from_millis(40)),
         ..Script::default()
     });
+    let (mut engine, told, declined) = switched(&script, said, note);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let labels = turn(&mut engine).await;
+    let told = told.lock().unwrap().clone();
+    let declined = declined.lock().unwrap().clone();
+    let asked = script.asked.lock().unwrap().clone();
+    (labels, told, declined, asked)
+}
+
+/// The engine on `script`, with the hooks as [`answered`] says; the verdicts
+/// told and the requests told declined, as they come.
+fn switched(
+    script: &Arc<Script>,
+    said: Option<bool>,
+    note: &'static str,
+) -> (Engine, TurnsTold, Arc<Mutex<Vec<u64>>>) {
     let (engine, _, _) = scripted(script.clone());
     let declined: Arc<Mutex<Vec<u64>>> = Arc::default();
     let seen = declined.clone();
@@ -54,15 +72,8 @@ async fn answered(
             seen.lock().unwrap().push(request);
         }
     }));
-    let (mut engine, told) = telling(engine);
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    let labels = turn(&mut engine).await;
-    let told = told.lock().unwrap().clone();
-    let declined = declined.lock().unwrap().clone();
-    let asked = script.asked.lock().unwrap().clone();
-    (labels, told, declined, asked)
+    let (engine, told) = telling(engine);
+    (engine, told, declined)
 }
 
 /// A round streaming `words`, a word a piece, then `not_for_me` if
@@ -216,4 +227,93 @@ async fn without_the_switch_an_answer_is_told_as_today() {
         vec![(1, lamp_msgs::TurnVerdict::Answered)],
         "{labels:?}"
     );
+}
+
+/// A failed first round keeps one `Answered`, with the switch as without it
+/// (the Team Lead's ruling on #9922, c7534954098: the switch changes
+/// declines only): the chat refused before any words (HTTP 429), and an
+/// empty round. Never `HeldBack`.
+#[tokio::test(start_paused = true)]
+async fn a_failed_first_round_is_answered_once_on_and_off() {
+    for said in [Some(false), None] {
+        for rounds in [
+            vec![vec![Err(net::Error::Status(429))]],
+            vec![round("", false)],
+        ] {
+            let (labels, told, declined, _) =
+                answered(said, worker::CONVERSATION_ALONE, rounds).await;
+            assert_eq!(spoken(&labels), "", "{said:?} {labels:?}");
+            assert_eq!(
+                told,
+                vec![(1, lamp_msgs::TurnVerdict::Answered)],
+                "{said:?} {labels:?}"
+            );
+            assert!(declined.is_empty(), "{said:?} {labels:?}");
+        }
+    }
+}
+
+/// The line going on, its words said and then a later round declined: its
+/// one verdict stays answered, as the lamp spoke.
+#[tokio::test(start_paused = true)]
+async fn a_going_on_line_that_spoke_then_declined_stays_answered_once() {
+    let (labels, told, _, _) = answered(
+        Some(false),
+        worker::CONVERSATION_ALONE,
+        vec![
+            vec![
+                text("Let me see. "),
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c0",
+                    "get_time",
+                    json!({}),
+                )])),
+                Ok(ChatEvent::Done),
+            ],
+            round("", true),
+        ],
+    )
+    .await;
+    assert!(spoken(&labels).contains("Let me see."), "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::Answered)],
+        "{labels:?}"
+    );
+}
+
+/// The line going on, its turn cut (retired) while its chat still runs and
+/// before any words: its one verdict `Answered`, with the switch exactly as
+/// without it (the cancellation path; the Team Lead's ruling on #9922).
+#[tokio::test(start_paused = true)]
+async fn a_going_on_line_cut_before_its_words_is_answered_once_on_and_off() {
+    for said in [Some(false), None] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(TALK.to_owned())].into()),
+            chats: Mutex::new([vec![text("Well, ")]].into()),
+            hold_chat: true,
+            ..Script::default()
+        });
+        let (mut engine, told, _) = switched(&script, said, worker::CONVERSATION_ALONE);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let mut labels = Vec::new();
+        while let Some(output) = engine.try_output() {
+            labels.push(format!("{output:?}"));
+        }
+        engine.retire_through(1);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // With the switch its words wait for the round's end: none said.
+        assert!(
+            said.is_none() || !labels.iter().any(|l| l.contains("spoken: true")),
+            "{said:?} {labels:?}"
+        );
+        assert_eq!(
+            told.lock().unwrap().clone(),
+            vec![(1, lamp_msgs::TurnVerdict::Answered)],
+            "{said:?}"
+        );
+    }
 }

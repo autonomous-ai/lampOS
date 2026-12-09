@@ -1718,10 +1718,14 @@ fn said_to_it(shared: &Shared, request: u64) -> bool {
 /// `LAMP_GOING_ON_MAY_DECLINE`: whether `request`'s verdict waits for its
 /// model's first round, because it may yet be declined (Reviewer 3's HOLD
 /// on #9922): a line the hook says was not said to the lamp, whose round
-/// one is held. Its one verdict is then `Answered` when the round is not a
-/// decline ([`told_answered_later`]) and `HeldBack` when it is. Every
-/// other line, and every line with the switch off, is told at admission as
-/// before.
+/// one is held. Its one verdict is then `Answered` when its first speakable
+/// piece goes to the voice ([`told_answered_later`], from [`Queue`]), or
+/// `HeldBack` alone when it is declined (`Answered` if a tool ran for it,
+/// as without the switch). Anything else that ends it unsaid (an error
+/// before its words, an empty round, a cut) is `Answered` at its end, as
+/// without the switch: the switch changes declines only (the Team Lead's
+/// ruling on #9922). Every other line, and every line with the switch off,
+/// is told at admission as before.
 fn answer_told_later(shared: &Shared, request: u64) -> bool {
     shared.declines_silent
         && shared.said_to_it.is_some()
@@ -1739,7 +1743,19 @@ fn told_answered_later(shared: &Shared, request: u64) {
         && let Some(told) = shared.verdicts.as_ref()
     {
         told(request, lamp_msgs::TurnVerdict::Answered);
+        if let Ok(mut told) = shared.answer_told.lock() {
+            told.insert(request);
+        }
     }
+}
+
+/// Whether `request`'s verdict waited and was told `Answered` as its words
+/// were said: its one verdict, so a later decline tells no `HeldBack`.
+fn answered_after_waiting(shared: &Shared, request: u64) -> bool {
+    shared
+        .answer_told
+        .lock()
+        .is_ok_and(|mut told| told.remove(&request))
 }
 
 /// Whether `request`'s verdict waited and is still untold; it is told no
@@ -2703,6 +2719,9 @@ struct Shared {
     /// Requests whose verdict waits for their model's first round
     /// ([`answer_told_later`], `LAMP_GOING_ON_MAY_DECLINE`).
     answer_later: Mutex<std::collections::HashSet<u64>>,
+    /// Of those, the ones told `Answered` as their words were said
+    /// ([`told_answered_later`]), until their turn ends.
+    answer_told: Mutex<std::collections::HashSet<u64>>,
     /// The Policy's decision for a line that waits for it
     /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
     policy_now: Option<PolicyNow>,
@@ -6095,6 +6114,7 @@ impl Engine {
                 named_to_a_face: None,
                 said_to_it: None,
                 answer_later: Mutex::new(std::collections::HashSet::new()),
+                answer_told: Mutex::new(std::collections::HashSet::new()),
                 policy_now: None,
                 call_note: None,
                 name_sounded: None,
@@ -10322,6 +10342,14 @@ impl Engine {
             .is_some_and(|turn| turn.request <= self.retired_through)
             && !self.keep_a_coming_name()
         {
+            // `LAMP_GOING_ON_MAY_DECLINE`: a turn dropped before its words
+            // were said, its verdict still waiting, is told `Answered`, its
+            // one verdict, as a cut line is without the switch (the Team
+            // Lead's ruling on #9922: the switch changes declines only).
+            if let Some(request) = self.turn.as_ref().map(|turn| turn.request) {
+                told_answered_later(&self.shared, request);
+                answered_after_waiting(&self.shared, request);
+            }
             self.turn = None;
         }
         let retired = self.retired_through;
@@ -24277,11 +24305,8 @@ async fn answer(
                     );
                     return Err(Stop::Declined);
                 } else if let Some(dont_know) = dont_know_held.as_mut() {
-                    told_answered_later(shared, request);
                     dont_know.push_str(&held);
                 } else {
-                    // Not declined: its one verdict, before its words are said.
-                    told_answered_later(shared, request);
                     let piece = match claim_held.as_mut() {
                         None => held,
                         Some(claim) => {
@@ -27460,11 +27485,15 @@ async fn answer(
     // The voice's line on the turn's pieces (#1712).
     shared.services.spoken(request);
     let gave_up = matches!(ended, Err(Stop::GaveUp));
-    // A verdict that waited and was not told on its round (an error, a turn
-    // ended before it): `Answered`, as at admission without the switch; a
-    // decline is told below.
+    // A verdict that waited and was not told as words were said (an error
+    // before its words, an empty round, a turn given up): `Answered`, its
+    // one verdict, as without the switch (the Team Lead's ruling on #9922,
+    // c7534954098: the switch changes declines only); a decline is told
+    // below.
     if !matches!(ended, Err(Stop::Declined)) {
+        answered_after_waiting(shared, request);
         told_answered_later(shared, request);
+        answered_after_waiting(shared, request);
     }
     let last = match ended {
         Ok(_) => {
@@ -27503,7 +27532,9 @@ async fn answer(
             // now, once: held back, or answered if a tool ran for it, as at
             // admission without the switch.
             let waited = waited_for_its_round(shared, request);
-            if let Some(told) = shared.verdicts.as_ref() {
+            let answered = answered_after_waiting(shared, request);
+            // Its words said and told `Answered`: that stays its one verdict.
+            if let Some(told) = shared.verdicts.as_ref().filter(|_| !answered) {
                 if !ran.load(Ordering::Relaxed) {
                     told(request, lamp_msgs::TurnVerdict::HeldBack);
                 } else if waited {
@@ -27807,6 +27838,9 @@ impl Queue<'_> {
             &format!(" {text}"),
             self.heard_line.as_deref(),
         );
+        // `LAMP_GOING_ON_MAY_DECLINE`: a verdict that waited is told
+        // `Answered` here, as its first speakable piece goes to the voice.
+        told_answered_later(self.shared, self.request);
         self.announce().await?;
         if !self.started {
             eprintln!(
@@ -27848,6 +27882,7 @@ impl Queue<'_> {
     /// A fixed line (`line`) said from its clip rendered ahead, as the
     /// answer's piece: the same as [`Self::push`], but the voice not asked.
     async fn push_clip(&mut self, line: &str, clip: Vec<i16>) -> Result<(), Stop> {
+        told_answered_later(self.shared, self.request);
         self.announce().await?;
         if !self.started {
             eprintln!(

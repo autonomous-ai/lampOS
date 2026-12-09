@@ -6542,14 +6542,17 @@ after a take-over, but now for every turn:
       asked once more with `SAID_TO_IT_ANSWER` (`Engine::never_declining`,
       fed by `Heeding::never_declined`), as `LAMP_NAMED_ALWAYS` answers a line
       said by name; a second `not_for_me` in that turn is taken.
-      Each such line gets one `voice/turn` verdict, matching what the lamp
-      does (Reviewer 3's HOLD on #9922): not `answered` at admission, but
-      `answered` when its first round is known not to be a decline (just
-      before its held words are said), or `held_back` alone when it is
-      declined (`answer_told_later`, `told_answered_later`). The journal
-      says `its verdict waits for its first round: it may be declined
-      (LAMP_GOING_ON_MAY_DECLINE)`. A call and every line with the switch
-      off are told at admission, as before.
+      Only a model decline changes a line's outcome (the Team Lead's
+      ruling on #9922, c7534954098): a declined line says nothing and its
+      one `voice/turn` verdict is `held_back` (`answered` if a tool ran for
+      it, as today). Anything else, a failed round included (an error
+      before its words, an empty round, a cut), is as today: one
+      `answered`. So such a line's verdict is not told at admission but
+      waits (`answer_told_later`): `answered` as its first words go to the
+      voice (`told_answered_later`, from `Queue`), or at its end if none
+      were said. The journal says `its verdict waits for its first round:
+      it may be declined (LAMP_GOING_ON_MAY_DECLINE)`. A call and every
+      line with the switch off are told at admission, as before.
       - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the
         model could not decline a line let out only as the conversation
         going on, though it may be people's talk.
