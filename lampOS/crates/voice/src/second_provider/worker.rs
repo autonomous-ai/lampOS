@@ -32843,7 +32843,16 @@ mod tests {
     #[test]
     fn the_rule_s_switches_each_turn_on_only_their_own_part() {
         for (named_always, strict) in [(false, false), (true, false), (false, true), (true, true)] {
-            let heeding = Arc::new(Mutex::new(super::Heeding::new(true, false, None, None)));
+            // The rule's part by the switches, as the worker's start sets it
+            // (`heeding_by_switches`, #9963), the engine's by `heeding_switches`.
+            let mut rule = super::Heeding::new(true, false, None, None);
+            let on = |yes: bool| yes.then(|| "on".to_owned());
+            super::heeding_by_switches(&mut rule, &|name| match name {
+                crate::second_provider::NAMED_ALWAYS_ENVIRONMENT => on(named_always),
+                crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT => on(strict),
+                _ => None,
+            });
+            let heeding = Arc::new(Mutex::new(rule));
             let engine = super::heeding_switches(
                 Engine::new(
                     Arc::new(Silent),
