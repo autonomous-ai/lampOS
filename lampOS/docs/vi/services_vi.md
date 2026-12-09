@@ -2654,7 +2654,7 @@ lẫn lượt chạy đều không giữ token nào.
   quen mà mắt nhận ra là của chủ đèn, chỉ một khuôn mặt trong tầm nhìn,
   `services::owner_sees_alone`, như một lần đọc đầy đủ; nếu không thì không
   nói và việc giữ lặng lẽ hết hạn); không bao giờ trong giờ yên lặng của đèn (`lamp_local_time::quiet_hours`; giờ
-  địa phương không biết thì coi là yên lặng, như với kỹ năng). Mô hình được
+  địa phương không biết thì coi là yên lặng khi chủ đèn đã đặt giờ yên lặng, như với kỹ năng). Mô hình được
   bảo nói nguyên văn lời đọc lại của chương trình này sau tên kỹ năng:
   "Your <skill> skill wants to send: …. Shall I send it?", và không gọi gì.
   Câu nói nằm trong ghi chú như một chuỗi JSON sau phần đầu mà worker đọc
