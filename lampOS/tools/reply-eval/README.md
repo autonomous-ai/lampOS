@@ -110,13 +110,46 @@ sampling or generalisation. Candidate and baseline runs stay separately labelled
 
 ## Human page
 
-Start on loopback for a host check:
+Before opening a real panel, create a private screening ledger bound to the exact
+bundle. This command makes **pending** rows, never automatic clearance:
 
 ```sh
-node lampOS/tools/reply-eval/human.mjs serve /tmp/blind-run/private.json /tmp/panel-ratings
+node lampOS/tools/reply-eval/privacy.mjs template /tmp/blind-run/private.json /tmp/privacy.json
 ```
 
-For the agreed office session, the operator may bind `0.0.0.0` as the fourth
+For each of the 200 pairs, read both unchanged replies against the public or
+synthetic question and context, locally. Mark `disposition: "clear"` with
+`reason_code: "public_synthetic"`, or withhold the **whole pair** with reason
+`personal` or `ambiguous`. Never redact into a better answer, replace a reply,
+call an external model to screen it, or treat a keyword check as clearance.
+Record `reviewer`, UTC `reviewed_at`, a different `confirmer`,
+`confirmer_non_author: true`, UTC `confirmed_at` and `approval_ref`. The holder or
+other non-author confirms the actual export; these fields record an attestation,
+not authenticated identities or proof that a person inspected the words.
+
+All 200 decisions and confirmations must be present. Changed bundle/pair hashes,
+pending decisions, missing confirmations and reuse of a ratings directory under
+a different privacy receipt are refused. The receipt and original private bundle
+stay local and unchanged during a session. Do not give the original packet to a
+rater; only the screened HTTP session is this export boundary. Separate judge
+packet exports still need their own privacy clearance.
+
+Withholding removes both replies and their prompt from the assigned session. It
+never moves another pair into their place, reveals a reason, accepts a vote for
+the pair, or changes the 200-request denominator. Reports show `withheld_pairs`
+and include those pairs in `missing`; they cannot satisfy the existing complete
+coverage requirement. An unrun attempt still blocks opening the panel, even if
+marked withheld. Receipt hashes bind saved votes as well as the original packet.
+This does not authorize mixed-build collection or establish two physical lamps.
+
+Start on loopback for a host check after completing the synthetic fixture's
+privacy receipt (never mark real replies clear just to test the page):
+
+```sh
+node lampOS/tools/reply-eval/human.mjs serve /tmp/blind-run/private.json /tmp/panel-ratings /tmp/privacy.json
+```
+
+For the agreed office session, the operator may bind `0.0.0.0` after the privacy receipt
 argument and give the phone the host's LAN address, port 8895. No public hosting,
 accounts, names, analytics or third-party scripts. The office panel organiser
 assigns seven distinct people links `/?rater=1` through `/?rater=7`, records that
@@ -132,7 +165,7 @@ wins or secondary agreement. Random IDs, order and the page timer carry no model
 identity or generation timing. Unchanged replies may still identify their source;
 raters must flag that.
 
-The form shows 30 pairs, saves each choice before advancing, and resumes saved
+The form shows up to 30 assigned pairs after withholding, saves each choice before advancing, and resumes saved
 votes after reload. Duplicate submissions cannot overwrite a vote. The API
 serves only anonymous fields and assigned saved votes, never the private key.
 Only a same-origin JSON POST can submit. Ratings are written to separate 0600
@@ -142,7 +175,7 @@ measured result yet. Browser rendering and phone interaction remain unverified
 when the computer-use browser host is unavailable. Stop the server after the session.
 
 ```sh
-node lampOS/tools/reply-eval/human.mjs report /tmp/blind-run/private.json /tmp/panel-ratings
+node lampOS/tools/reply-eval/human.mjs report /tmp/blind-run/private.json /tmp/panel-ratings /tmp/privacy.json
 ```
 
 ## Host gate and limits

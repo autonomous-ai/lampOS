@@ -10112,14 +10112,16 @@ fn conversation_with_gate_inner(
                     cue_ms,
                     chat_ms,
                     audio_ms,
+                    provider_clocks,
                 } => {
-                    record(
-                        trace,
-                        json!({"kind":"answer_stages","turn":request,"at_us":monotonic_us(),
+                    let mut event = json!({"kind":"answer_stages","turn":request,"at_us":monotonic_us(),
                         "from":"line_end","decided_at_us":answer_audio.decided_at(request),
                         "words_ms":words_ms,"cue_ms":cue_ms,"chat_first_ms":chat_ms,
-                        "first_answer_audio_ms":audio_ms}),
-                    )?;
+                        "first_answer_audio_ms":audio_ms});
+                    if let Some(clocks) = provider_clocks {
+                        event["provider_clocks"] = json!(clocks);
+                    }
+                    record(trace, event)?;
                 }
                 // The second route's words so far end unfinished, or no
                 // longer do: a due end of the line in hand waits a little

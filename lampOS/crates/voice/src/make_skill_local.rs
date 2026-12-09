@@ -278,15 +278,107 @@ pub(crate) fn net_code_by(engine: &str) -> bool {
         && crate::make_no_cannot::net_by_agent()
 }
 
+/// On a lamp whose agent writes a web make as code ([`net_code_by`]),
+/// DeepSeek's answer held as a watch on the web (#8079's [`web_watch`]) is
+/// made the middle form's clock watch as on Hermes (#9798): the clock
+/// trigger with [`made_skill::LEAST_WATCH_SECS`], granted `net`, its
+/// `do.task` told once while it holds; never handed to the agent to write
+/// as code. So is its `internet:` line for a request DeepSeek judges a
+/// watch on the web by its meaning ([`watch_judged`]). Every other web
+/// make goes to it as before (#7742). `on`, and
+/// nothing else; off unless set.
+pub const WATCH_ON_OPENCLAW_ENVIRONMENT: &str = "LAMP_MAKE_WATCH_ON_OPENCLAW";
+
+thread_local! {
+    /// [`WATCH_ON_OPENCLAW_ENVIRONMENT`] as a test of this thread sets it.
+    static WATCH_ON_OPENCLAW_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`WATCH_ON_OPENCLAW_ENVIRONMENT`] is on in this process.
+fn watch_on_openclaw() -> bool {
+    WATCH_ON_OPENCLAW_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| {
+            std::env::var(WATCH_ON_OPENCLAW_ENVIRONMENT).ok().as_deref() == Some("on")
+        })
+}
+
+/// What DeepSeek is asked, with [`WATCH_ON_OPENCLAW_ENVIRONMENT`] on, of a
+/// request it answered with its `internet:` line on a lamp whose agent
+/// writes a web make as code ([`net_code_by`]): whether the request is a
+/// watch on the web, by its meaning (#9798, Kai 8 Dec 20:5x, 2 of 2 at
+/// 6a4a3d57a4: told a watch stays a clock skill, DeepSeek still answered
+/// "tell me when Bitcoin drops under ..." with the bare line, held as no
+/// watch, and OpenClaw wrote it as code). The lamp reads no word of the
+/// request for it.
+const WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by what \
+the request means, in any language. A watch is a skill that checks, again and again on its own, \
+a value only the internet tells (a price, the weather, a web page, a count on a service) and \
+tells the person once it passes a mark or a condition they named holds. Anything else is not \
+one: a lookup said each time it runs, a report at a time or every while whatever the value, or \
+anything the lamp's own sensors tell. Answer only one line of JSON and nothing else: \
+{\"watch\": true or false}.";
+
+/// DeepSeek's judgement of whether `request` is a watch on the web
+/// ([`WATCH_JUDGE`]) from the make's own chat, within
+/// [`REACTION_JUDGE_WITHIN`]: no when it says no, is unsure, late or
+/// failed, so the make goes on as before. Journaled with its time and
+/// outcome alone.
+fn watch_judged(
+    chat: Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
+    request: &str,
+) -> bool {
+    let began = std::time::Instant::now();
+    let judged = judge_text(
+        chat,
+        WATCH_JUDGE,
+        made_skill::reaction_brief(request),
+        REACTION_JUDGE_WITHIN,
+    )
+    .ok()
+    .and_then(|text| {
+        let json = text.get(text.find('{')?..=text.rfind('}')?)?;
+        serde_json::from_str::<serde_json::Value>(json)
+            .ok()?
+            .get("watch")?
+            .as_bool()
+    });
+    let ms = began.elapsed().as_millis();
+    match judged {
+        Some(true) => eprintln!(
+            "lamp-voice: a skill made here: DeepSeek's answer is a watch on the web by the \
+             request's meaning (its internet: line alone, judged in {ms} ms): held as its watch \
+             for the middle form, not OpenClaw's code (#9798)"
+        ),
+        Some(false) => eprintln!(
+            "lamp-voice: a skill made here: DeepSeek's internet: line: the request is no watch \
+             on the web by its meaning (judged in {ms} ms): as before (#9798)"
+        ),
+        None => eprintln!(
+            "lamp-voice: a skill made here: DeepSeek's internet: line: whether the request is a \
+             watch on the web unsure or no answer in {ms} ms: as before (#9798)"
+        ),
+    }
+    judged == Some(true)
+}
+
 /// What DeepSeek is told after [`net_told`] for a make on a lamp whose
 /// agent writes a web make as code granted `net` ([`net_code_by`], #7742;
 /// lamp-c0a4, 18 Nov 20:06: a bitcoin price every 3 minutes made as a
-/// task for the agent with the services example's script).
+/// task for the agent with the services example's script). With
+/// [`WATCH_ON_OPENCLAW_ENVIRONMENT`] on, a watch on it stays the clock
+/// skill [`net_told`] teaches (#9798, Kai 8 Dec 19:1x: told "anything from
+/// the internet is the line", DeepSeek answered a Bitcoin watch with the
+/// line alone, no watch, so it went to OpenClaw as code).
 fn net_not_agent_task_told() -> String {
     format!(
         "A task for the lamp's agent is only for a linked service; anything from the internet \
-         is the {needs_net} line, never such a task.",
+         is the {needs_net} line, never such a task.{watch}",
         needs_net = crate::make_no_cannot::NEEDS_NET,
+        watch = match watch_on_openclaw() {
+            true => " A watch on it is still the skill on a clock trigger told above.",
+            false => "",
+        },
     )
 }
 
@@ -4988,6 +5080,21 @@ fn made_and_journaled_by(
                         not_a_web_watch(text)
                     );
                 }
+                // #9798: on a lamp whose agent writes a web make as code,
+                // with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, DeepSeek's
+                // `internet:` line (its bare line or #7742's web task) for
+                // a request it judges a watch on the web by its meaning
+                // ([`watch_judged`]) is held as its watch: the guard below
+                // then makes it the middle form's watch, never OpenClaw's
+                // code. Its shape alone never showed it: the bare line has
+                // no trigger (Kai 8 Dec 20:5x, 2 of 2). Off, never asked.
+                let watch = watch
+                    || (line
+                        && web_watch_held.get()
+                        && asked.made_with == made_skill::MadeWith::DeepSeek
+                        && net_code_lamp.get()
+                        && watch_on_openclaw()
+                        && watch_judged(Arc::clone(&chat), asked.request));
                 (line, watch)
             }
             _ => (false, false),
@@ -5370,8 +5477,14 @@ fn made_and_journaled_by(
         // task for it below ([`net_made`]).
         // On a gateway agent whose run granted `net` reaches the web from
         // its own skill-start fence (#7742): handed to it to write as code
-        // of the skill's own, granted `net`.
-        Some((agent, engine)) if needs_net.get() && net_code_by(engine) => {
+        // of the skill's own, granted `net`; but for a watch on the web with
+        // `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798), made the middle form's
+        // watch below as on Hermes.
+        Some((agent, engine))
+            if needs_net.get()
+                && net_code_by(engine)
+                && !(needs_net_watch.get() && watch_on_openclaw()) =>
+        {
             eprintln!(
                 "lamp-voice: a skill made here: DeepSeek said it needs the internet: handed to \
                  the agent ({engine}) to write as code granted net"
@@ -17978,8 +18091,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// is held as its `internet:` line all the same, and #7742's arm takes
     /// it: handed to OpenClaw to write as code granted `net`, with no more
     /// repairs and no middle form. OpenClaw's code is kept, waiting for the
-    /// yes to its code, never said "Every 90 minutes". Whether the rule
-    /// should hold there too is asked of #8706's readers.
+    /// yes to its code, never said "Every 90 minutes". With
+    /// `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798) the rule holds there too
+    /// ([`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`]);
+    /// off, as here, this stands.
     #[test]
     fn on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today() {
         if made_skill::a_python_here().is_none() {
@@ -18065,6 +18180,248 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             let _ = std::fs::remove_dir_all(&root);
         }
         made_skill::set_code_at_once_here(None);
+        lamp_c0a4_here(None);
+    }
+
+    /// #9798: with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, the same web watch on
+    /// an OpenClaw lamp writing web makes as code, first or in a repair, is
+    /// made the middle form's watch as on Hermes: never handed to OpenClaw,
+    /// the middle form asked once, its clock watch kept every 90 minutes,
+    /// granted `net`, told once while it holds.
+    #[test]
+    fn with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
+        assert!(net_code_by("OpenClaw"));
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, deepseeks) in [
+            vec![watch.clone()],
+            vec![untriggered(&watch), watch.clone()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (root, keeping, copy) =
+                keeping_copied_needing_a_trigger(&format!("web-watch-openclaw-on-{at}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some("openclaw"),
+                std::sync::Arc::new(|_: &str| None),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let mut replies: Vec<(u16, String)> =
+                deepseeks.into_iter().map(|answer| (200, answer)).collect();
+            replies.push((200, the_watch_answer()));
+            let calls = replies.len();
+            let (url, served) = service_sent(replies);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 0), "{at}: {told}");
+            assert!(
+                sent[calls - 1]
+                    .contains("You choose, for a lamp, when a skill runs and what it needs"),
+                "{at}: the middle form's call: {sent:?}"
+            );
+            assert_eq!(told["made"], "bitcoin-watch", "{at}: {told}");
+            assert!(
+                told.to_string().contains("Every 90 minutes"),
+                "{at}: {told}"
+            );
+            the_clock_watch_kept_at(&copy);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+    }
+
+    /// #9798's guard: with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, a web make that
+    /// is no watch (DeepSeek's `internet:` line) still goes to OpenClaw to
+    /// write as code granted `net` (#7742), never the middle form.
+    #[test]
+    fn with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code() {
+        if made_skill::a_python_here().is_none() {
+            eprintln!("skipped: no python3 here to parse a made script with");
+            return;
+        }
+        lamp_c0a4_here(Some(true));
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
+        made_skill::set_code_at_once_here(Some(false));
+        let (root, keeping) = keeping("web-make-openclaw-on");
+        let toml = CODE_TOML
+            .replace("grants = [\"camera\"]", "grants = [\"net\"]")
+            .replace("take a photo", "fetch the Bitcoin price from the web");
+        let code = format!(
+            "```skill.toml\n{toml}```\n\n```SKILL.md\n{AGENT_CODE_CARD}```\n\n\
+             ```scripts/main.py\n{}```\n",
+            net_code_main()
+        );
+        let tasks = crate::make_skill_agent::tests::stub(
+            Some("openclaw"),
+            std::sync::Arc::new(move |_: &str| Some(code.clone())),
+        );
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![
+            (200, "internet: the Bitcoin price".to_owned()),
+            (200, "{\"watch\": false}".to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BITCOIN,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 1), "{told}");
+        assert!(asked_watch_judge(&sent[1]), "judged by meaning: {sent:?}");
+        assert_eq!(told["made"], "photo-booth", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        made_skill::set_code_at_once_here(None);
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Whether a chat `body` sent asks [`WATCH_JUDGE`]. The body is JSON:
+    /// its quotes escaped.
+    fn asked_watch_judge(body: &str) -> bool {
+        body.contains(
+            serde_json::to_string(WATCH_JUDGE)
+                .unwrap()
+                .trim_matches('"'),
+        )
+    }
+
+    /// #9798's row on Kai at 6a4a3d57a4, 8 Dec 20:5x, 2 of 2 ("Hey Lamp,
+    /// tell me if Bitcoin drops under one million."; "Tell me when Chainlink
+    /// drops under ten dollars."): told a watch stays a clock skill,
+    /// DeepSeek still answered with its bare `internet:` line (10 and 11
+    /// completion tokens, "not both of a skill's files"; its words are
+    /// never journaled, so the line here is net_told's own for the mark),
+    /// held as no watch, and handed to OpenClaw as code. With the switch
+    /// on, DeepSeek judges the request a watch by its meaning and the make
+    /// is the middle form's watch, told it runs on its own, never handed
+    /// to OpenClaw. Off, never judged: handed to OpenClaw as before.
+    #[test]
+    fn with_the_switch_on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        for on in [true, false] {
+            WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(on)));
+            let (root, keeping, copy) =
+                keeping_copied_needing_a_trigger(&format!("bare-line-watch-openclaw-{on}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some("openclaw"),
+                std::sync::Arc::new(|_: &str| None),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let bare = "internet: the Bitcoin price, under 90000".to_owned();
+            let replies = match on {
+                true => vec![
+                    (200, bare),
+                    (200, "{\"watch\": true}".to_owned()),
+                    (200, the_watch_answer()),
+                ],
+                false => vec![(200, bare), (200, the_watch_answer())],
+            };
+            let (url, served) = service_sent(replies);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(
+                sent.iter().any(|body| asked_watch_judge(body)),
+                on,
+                "{on}: judged only with the switch on: {sent:?}"
+            );
+            assert_eq!(tasks.hand_overs(), usize::from(!on), "{on}: {told}");
+            if on {
+                assert_eq!(sent.len(), 3, "{sent:?}");
+                assert!(
+                    sent[2].contains(crate::make_no_cannot::ON_ITS_OWN),
+                    "the middle form told it runs on its own: {}",
+                    sent[2]
+                );
+                assert_eq!(told["made"], "bitcoin-watch", "{told}");
+                assert!(told.to_string().contains("Every 90 minutes"), "{told}");
+                the_clock_watch_kept_at(&copy);
+            }
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+    }
+
+    /// #9798's row on Kai, 8 Dec 19:1x: with the switch on, an OpenClaw
+    /// lamp's DeepSeek is told a web watch is still the clock skill, never
+    /// "anything from the internet is the line" alone (it answered the
+    /// Bitcoin watch with the bare line, held as no watch, so OpenClaw wrote
+    /// it as code). Off, its prompt is as before.
+    #[test]
+    fn with_the_switch_on_openclaw_deepseek_is_told_a_web_watch_stays_a_watch() {
+        lamp_c0a4_here(Some(true));
+        for on in [true, false] {
+            WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(on)));
+            let (root, keeping) = keeping(&format!("web-watch-told-openclaw-{on}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some("openclaw"),
+                std::sync::Arc::new(|_: &str| None),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let (url, served) = service_sent(vec![(200, "internet: the Bitcoin price".to_owned())]);
+            make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(
+                sent[0].contains("A watch on it is still the skill on a clock trigger told above."),
+                on,
+                "{on}: {}",
+                sent[0]
+            );
+            assert!(sent[0].contains(&net_not_agent_task_told()), "{on}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
         lamp_c0a4_here(None);
     }
 

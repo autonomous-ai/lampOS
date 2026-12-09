@@ -539,6 +539,30 @@ fallback line (#7814).
   channel and stable releases only, after a verified switch ("The channel
   release stays under GitHub's cap", in the same section).
 
+### Publication queue
+
+The `publish` job uses the shared `lampos-publish-lamp-voice` concurrency
+group with `cancel-in-progress: false` and `queue: max` (#9925). Only one
+publisher runs at a time. Up to 100 publishers can wait without a later
+arrival replacing an already waiting job. The default single pending slot
+previously let the later-arriving older build 18736 cancel the waiting tip
+18737 while 18735 was publishing.
+
+[GitHub processes this queue by arrival at the concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+not commit order. The publisher's existing signed-sequence check still
+refuses an older build that runs after a newer one; it cannot move the
+channel backward. That stale job remains a failure, not a successful publish.
+Signing, release verification and the shared writer remain unchanged.
+
+This is a bounded queue, not a guarantee against every missing release:
+GitHub cancels a new arrival when 100 jobs are already waiting. A tip that
+arrives at that limit, a failed build or a failed publish still needs
+operator investigation. Existing waiting jobs are not evicted on overflow.
+The offline publisher suite models the reported arrival order and all six
+orders of those three builds using the real publisher with simulated GitHub
+and signing commands. It also keeps the queue-capacity boundary explicit.
+It does not measure hosted queue delay or prove a hosted publication.
+
 ### Cadence, storage and retention
 
 Once enabled, each successful eligible `lamp-voice` push attempts a new
@@ -3118,16 +3142,19 @@ path it doesn't know, and ignores a field it doesn't know.
   with that variant's, and a difference fails the check.
 
 Off, or absent: none of the image's files is written, except the journal's
-(below); neither they nor `/etc/autonomous/hardware-profile` is read, and
-the round says so (`build N's image files are not written:
+(below); neither they nor `/etc/autonomous/hardware-profile` is read (a
+build carrying a journal file has the profile read for it), and the round
+says so (a build with both says `image files but the journal's are not
+written`) (`build N's image files are not written:
 LAMP_UPDATE_IMAGE=on is not set`). On, a profile or image file that can't be
 read is said, and the rest of the build goes on without the image's files.
 
 **The journal's files, with the switch off (#7254).** A lamp in a home gets
 the journal's size and the clean-shutdown keep from a round, without the
 whole image: `manifest::JOURNAL_FILES`, today journald's
-`zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf` and
-`/usr/local/libexec/lamp-journal-keep`, each one of `IMAGE_FILES`. When a
+`zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf`,
+`/usr/local/libexec/lamp-journal-keep` and the voice's fault keep
+`lamp-fault-keep.conf` (#8713), each one of `IMAGE_FILES`. When a
 build carries any of them and the switch is off, the round asks
 `lamp-update-apply` for them alone (`image_journal` in `request.json`,
 `image` off), and the writer takes the build's image files that are in that
@@ -3136,11 +3163,7 @@ the lamp has a version the image shipped, so a hand edit is kept and said.
 No new manifest field, so no `min_updater`: a writer older than
 `image_journal` ignores it and writes no image file at all, and the round
 finds them not written as it does for any file the writer left. journald is
-never restarted or signalled: its drop-in is read at the next boot, and the
-round says so. A second round finds them as written and changes nothing.
-The fault keep's drop-in (`lamp-fault-keep.conf`, #8713) is not in the list
-yet: it joins it, with its test, after #8717 adds it to `IMAGE_FILES`, so until
-then the keep script reaches a lamp but nothing calls it on a fault.
+never restarted or signalled: its drop-in is read at the next boot. A second round finds them as written and changes nothing.
 
 ## What was measured, and where
 

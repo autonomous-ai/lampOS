@@ -514,6 +514,32 @@ dependency had to be found by hand. Decided: yes, but as follows.
   the builder posts a close-ask with its evidence, and the PM closes the
   issue at the promote that carries it, naming the stable build and what
   was and was not delivered; the Queue gives the next task.
+- **A redo stays on the same pull request** (Leo, 9 Dec). A rework or a
+  rebase is pushed to the same branch (`--force-with-lease`); a new pull
+  request is never opened for the same change. When one cannot be avoided
+  (a new base, a split), the old one is closed in the same turn with
+  `Superseded by #N` and the reason.
+- **At the promote that closes an issue, its other pull requests close
+  too.** Whoever closes the issue checks it for pull requests still open
+  and closes each with the reason (`Superseded by #N`, or not taken), so
+  none outlives its issue.
+- **Code reaches `lamp-voice` by its own pull request only** (Leo, 9 Dec).
+  When its change has already landed through another pull request (a
+  train, a combined or profile pull request), the original is closed in
+  the same turn, naming the pull request that carried it.
+- **A test build is not a pull request.** For an art or a test build, run
+  "lampOS on ARM64" by hand on the branch (Actions, "Run workflow") and
+  pin the kit to that run. Never open a pull request only to get a build.
+- **A draft lives at most 3 days.** Then it is marked ready or closed with
+  the reason.
+- **A conflicting pull request is rebased the same day,** on the same
+  branch, not left for the train cut.
+- **A pull request with no push and no comment for 7 days** is closed by
+  its builder, or gets one line saying why it is kept and what it waits
+  for. The Lead sweeps open pull requests daily at 16:30 and asks.
+- **When a builder leaves the project,** the Lead closes its open pull
+  requests the same day with the reason, keeping the branches; whoever
+  takes a change over reopens it or opens a new one from that branch.
 
 Pieces marked ready on a `lamp-<name>` branch before this was decided are
 taken once more as before. A builder never pushes to `lamp-voice` or to

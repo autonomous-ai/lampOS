@@ -325,7 +325,7 @@ must not leave a step silently undone)*.
 | `version` | no, but a package needs it | The skill's own version, `MAJOR.MINOR.PATCH`, three whole numbers without leading zeros (`"1.0.0"`) |
 | `format` | no | `1` (as when left out) or `2` ([skill-format.md](skill-format.md), "The format"): in format 2 `look` is presence alone, with the presence topics, and `camera` the only picture. Any other is refused by name |
 | `[permissions]` | no, but without it a skill may do nothing | What it may read and use, and nothing else (below, "Permissions"): `topics`, the topics it reads; `actions`, the actions part's functions it may call by name beyond the light's own; and `speak`, `light`, `body`, `look`, `camera`, `messages`, `known_faces`, `who`, `output_limits`, each `true` or left out; for an add-on alone, `propose`, the acts it may propose ([addons.md](addons.md)); `services`, the one linked service a `read` step reads, as `{ <service> = "read" }` (`do.read`), or with `LAMP_SKILL_WRITES=on` the one a `write` step writes to, as `{ <service> = "write" }` (`do.write`); and for a core skill alone, `core`, its core-only grants (below, "Permissions"). A key not listed refuses the skill, and so does a read or a step it does not give |
-| `grants` | only beside a `do.task` | What a `do.task`'s script may reach through lamp-control (#6305): a list of lamp-control's grants (`body`, `light`, `speak`, `look`, `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`, `speech`), once each, never `skills`; an unknown one refuses the skill. Said back in plain words, and the owner's yes covers exactly these (below, "A skill's task") |
+| `grants` | only beside a `do.task` | What a `do.task`'s script may reach through lamp-control (#6305): a list of lamp-control's grants (`body`, `light`, `speak`, `look`, `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`, `speech`), once each, never `skills`; an unknown one refuses the skill. Said back in plain words. With `LAMP_TASK_NO_YES` off, the owner's yes covers exactly these; on, as in the product, no folder yes is asked (#8475; below, "A skill's task", "No folder yes") |
 | `[watch]` | no | The skill is a watch (below, "A watch"): `every`, `asked_within`, `if_heard`, `most` and `mark`, and `[watch.words]`, every line it says or tells the model, in its own words (#940): `on`, `on_unknown`, `already_on`, `on_again`, `off`, `was_off`, `not_asked`, `no_mark`, `closed`, `paused_from_app`, `blind`, `paused`, `off_guard`, `stopped` (with `{hours}`, from `an_hour` or `hours` with `{hours}`), and a visit's text, `visit` or `came_in` with `{who}`, `{at}` and `{long}` from `known`, `unknown`, `someone`, `at` (with `{time}`), `under_a_minute`, `a_minute` and `minutes` (with `{minutes}`). Each is words of 1 to 900 bytes with only its own slots, each once. A watch with no `[watch.words]`, a file from before them, says the words lamp-skills said before, for this release only, and the journal says so. Then it has a `tool` whose `[choice]` is exactly `on` and `off` with no default, and no trigger, `[[do]]`, `[flag]`, `[again]`, `still`, `[quiet]`, `[[while]]` or `[ask]` |
 | `[trigger]` or `[[trigger]]` | yes, unless it has a `tool` | When the skill runs: one table, or several, each checked on its own |
 | `tool` | no | A function the model may call, which runs the steps (below, "Tools for the model"). A lowercase letter, then at most 47 lowercase letters, digits and `_`. It is described to the model with `SKILL.md`'s description, which is then at most 1,024 bytes and says when to call it |
@@ -2516,7 +2516,8 @@ run = "scripts/main.py"
   own script", what the owner's yes read-back names), so every gate of a
   `do.task` holds as above: the switch, first kind only, its `grants`
   beside it, the owner's yes to them and the folder's SHA-256 (asked aloud
-  when there is none), off, paused or removed skills, one at a time a
+  when there is none; with `LAMP_TASK_NO_YES=on`, as in the product, none,
+  below, "No folder yes", #8475), off, paused or removed skills, one at a time a
   skill, 20 a skill and 100 in all in any 24 hours.
 - **The hand-over**: the task's line with `"op": "skill_run"`
   (`task::HandOver::line`), on lamp-tasks' socket, waited for at most 60 s
@@ -7991,14 +7992,31 @@ the same code for both writers.
   again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
   lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
-  on, as in the product), the watch rule doesn't hold today (Twelve's P3
-  on #8706): #7742's route stands, the held answer handed to OpenClaw to
+  on, as in the product), the watch rule did not hold before #9798
+  (Twelve's P3 on #8706) and does not with its switch off: #7742's route stands, the held answer handed to OpenClaw to
   write as code granted `net`, with no DeepSeek repair after it (only
   OpenClaw's own) and no middle-form watch, pinned by
   `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
   (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
-  and `net_made` takes it to the middle form, told it runs on its own);
-  whether the rule should hold there too is asked of #8706's readers.
+  and `net_made` takes it to the middle form, told it runs on its own).
+  With `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798; off unless set, and on
+  in the product since its ROW PASS on #9851, 9 Dec), the rule holds there too: an answer held as a watch on
+  the web (`needs_net_watch`, the same `web_watch` read as on Hermes) is
+  not handed to OpenClaw but goes to `net_made`, so the middle form keeps
+  its clock watch (every 90 minutes, `LEAST_WATCH_SECS`; granted `net`;
+  its `do.task` told once while it holds), the agent fetching the value
+  each run. DeepSeek's `internet:` line (its bare line or #7742's web
+  task) is held so too when DeepSeek, asked once more (`WATCH_JUDGE`,
+  `watch_judged`, within `REACTION_JUDGE_WITHIN`), judges the request a
+  watch on the web by its meaning: the shape of a bare line shows no
+  trigger (Kai, 8 Dec 20:5x, 2 of 2: told a watch stays a clock skill,
+  DeepSeek still answered "tell me if Bitcoin drops under one million"
+  with the bare line, and OpenClaw wrote it as code). Every other web
+  make, or one judged no watch, unsure or late, still goes to OpenClaw as
+  code
+  (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
   its missing trigger, repaired into a `room/presence` skill whose script

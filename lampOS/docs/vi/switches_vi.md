@@ -66,6 +66,19 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
+`LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
+luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng** (đến mẫu âm
+cuối mà giọng nói gửi cho chính dòng đó, không phải đến lúc quyết), không chỉ
+2,5 giây đầu; và khi không đường nào đạt, một dòng mà chính chữ của nó mở đầu
+bằng lời chào và **một tên khác** là lời gọi từ điểm 0.95 (đường
+`line_another`), trừ khi lần đọc thứ hai mở đầu bằng "OK Lamp". Mọi quyết định
+khác vẫn theo thứ tự cũ của luật. `shadow`: mỗi dòng
+vẫn được quyết như cũ, và nhật ký ghi thêm một dòng nói hai bước này sẽ quyết
+gì (chỉ lớp và điểm, không có chữ). `on`: hai bước này quyết. Trên bản ghi
+của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ lại nghe được
+192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
+nào trong cuộc họp.
+
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
 gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
@@ -130,6 +143,33 @@ chiếc đèn của người xây đầu tiên (#9697); sau đó được bật 
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Câu tiếp lời có thể bị từ chối (#9697, `LAMP_GOING_ON_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_SIMPLE_CALL=on`, trên
+tuyến thứ hai; không nằm trong unit sản phẩm. Một câu được cho qua chỉ vì
+bắt đầu trong 20 s sau lời cuối của đèn (`SIMPLE_GOING_ON`) được báo ghi chú
+hội thoại (`conversation_note_for`) thay cho `SIMPLE_NOTE`, và mô hình được
+phép từ chối nó (`not_for_me`). Ngoại lệ giữ nguyên: câu nhờ đèn làm việc của
+nó, hoặc bắt đầu khi đèn đang trả lời, vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
+thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
+(`said_until_us` như trước) và không mở hội thoại, như `LAMP_DECLINE_SILENT`.
+Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
+chính đèn) giữ `SIMPLE_NOTE` và không bao giờ bị từ chối: `not_for_me` của
+chúng không được nhận và mô hình được hỏi lại một lần (`SAID_TO_IT_ANSWER`),
+như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Mỗi câu
+có thể bị từ chối chỉ nhận một kết quả `voice/turn`. Chỉ lời từ chối của mô
+hình thay đổi kết quả: câu bị từ chối thì đèn im lặng và chỉ báo `held_back`
+(hoặc `answered` nếu một công cụ đã chạy, như hiện nay). Mọi trường hợp khác,
+kể cả vòng đầu lỗi (lỗi trước khi có chữ, vòng rỗng, bị cắt), vẫn như hiện
+nay: một `answered`, báo khi chữ đầu tiên được nói, hoặc lúc kết thúc nếu
+không có chữ nào; lượt bị bỏ trước đó (bị cắt, bị dừng, bị lượt mới thay, bị
+lỗi) được báo một `answered` ngay khi bị bỏ. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho
+qua như cũ.
+Tắt thì ghi chú, công cụ và việc từ chối như trước.
+
+Người dùng nhận thấy: ngay sau một câu trả lời, đèn có thể im lặng bỏ qua lời
+không nói với nó; mọi thứ khác như trước.
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
@@ -251,3 +291,23 @@ thường. Và ghi chú được kể cùng với lần tìm của lượt đó,
 của lần tìm, không bao giờ thay cho nó. Tắt thì như
 `LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. Corpus ban ngày 1208h quyết
 định có giữ bật hay không.
+
+## Đo thời gian trả lời của tuyến thoại thứ hai (#9658)
+
+`LAMP_SECOND_STAGE_CLOCKS=on` bật thêm các mốc số trong sự kiện `answer_stages`
+của tuyến thoại thứ hai. Mặc định công tắc tắt. Bốn mốc dùng cùng một đồng hồ
+đơn điệu, tính bằng microgiây.
+
+| Trường | Thời điểm được ghi |
+|---|---|
+| `stt_final_ready_us` | Tuyến thoại nhận xong kết quả nhận dạng cuối cùng. |
+| `post_poll_us` | Máy khách bắt đầu chờ yêu cầu HTTP POST của lượt gọi mô hình đầu tiên được chọn. |
+| `success_headers_us` | Máy khách nhận phần đầu của phản hồi HTTP thành công. |
+| `first_text_delta_us` | Luồng trả về đoạn văn bản đầu tiên có nội dung ngoài khoảng trắng. |
+
+Nếu dùng được câu trả lời đã chuẩn bị, các mốc của lượt đó có thể đến trước kết
+quả nhận dạng cuối cùng. Nếu phải hỏi lại vì lời nhận dạng thay đổi, chỉ các mốc
+của lượt được chọn mới đi cùng câu trả lời. Khi máy khách gửi nhiều POST trong
+lượt đầu tiên được chọn, bản ghi giữ số lần gửi và mốc nhận dạng nếu có, đồng
+thời bỏ các mốc HTTP dễ nhầm lẫn. Muốn đo lúc người nghe thực sự nghe thấy câu
+trả lời, cần đối chiếu với âm thanh ghi trong phòng.

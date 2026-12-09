@@ -547,6 +547,9 @@ Environment=LAMP_SKILL_SECRETS=on
 Environment=LAMP_TASK_NET=on
 # On OpenClaw too (#7742): a make may write its own code granted net; passed to the provider and second routes.
 Environment=LAMP_TASK_NET_GATEWAY=on
+# On OpenClaw, a web watch made by voice keeps the lamp's watch rule (#9798): judged a watch by meaning, it is the
+# middle form's clock watch (90 minutes at least, told once while it holds), not the agent's own net code.
+Environment=LAMP_MAKE_WATCH_ON_OPENCLAW=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in lamp-skills and lamp-skills-manage@.
@@ -663,7 +666,7 @@ Environment=LAMP_MEMORY_REOPEN_QUIET=on
 # pass above saw nothing more until the voice restarted (lamp-06c1, 27 Oct, Friday's N13 on #3504). The next
 # session opened fresh, with no resumption, starts the journal again and so the next conversation's pass.
 Environment=LAMP_MEMORY_JOURNAL_RESUMES=on
-# #9797 (a recall turn's exchange kept): rows in docs/switches.md.
+# Memory switch-ons (#9797 #9774 #9921 #9773 #9706 #9814 #9388 #9681 #9390): rows in docs/switches.md.
 Environment=LAMP_MEMORY_EXCHANGE_WAIT=on
 Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on
 # A long conversation's exchanges about to leave the chat's view are folded, after the reply and off its path, by
@@ -720,10 +723,8 @@ Environment=LAMP_MEMORY_STABLE_ID=on
 Environment=LAMP_MEMORY_KEEP_HEARD=on
 # LAMP_MEMORY_DONT_KNOW_RECALLS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on
-# #9774 (about-me told, narrowed): rows in docs/switches.md.
 Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on
 Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on
-# Told lines (act only beside LAMP_MEMORY_HITS_TOLD): rows in docs/switches.md.
 Environment=LAMP_MEMORY_TOLD_RANKED=on
 Environment=LAMP_MEMORY_TOLD_OWN_PRIVATE=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
@@ -737,8 +738,8 @@ Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on
 # Recall's second version (#2176), with lamp-memory from the same build: on lamp-06c1 on 4 Nov (build 10012) "my"
 # alone found nothing (5 before), the drink order was found, and "last week" got a span answer (span=true).
 Environment=LAMP_MEMORY_RECALL_V2=on
-# #9773 (recall's other words; needs the same build's lamp-memory): row in docs/switches.md.
 Environment=LAMP_MEMORY_RECALL_ALSO=on
+Environment=LAMP_MEMORY_DAY_LINES_NO_WORD=on
 # A keep the round right after it doubts is taken back and held for the person's yes (C37, docs/memory.md): the
 # memory owner's call A on 11 Nov, after lamp-06c1 kept "renunctinus" twice on 10 Nov and then asked "is that
 # ranunculus?". A round asking whether a kept word was another keeps the asked word on their yes. Needs
@@ -774,7 +775,6 @@ Environment=LAMP_MEMORY_NOTE_RICH=on
 Environment=LAMP_MEMORY_NIGHTLY=on
 Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
 Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
-# LAMP_MEMORY_NIGHTLY_KEEP_DETAILS: its why and rules are its row in docs/switches.md (#9814).
 Environment=LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on
 # The tiered store's night (LAMP_MEMORY_TIERS, docs/second-voice.md "The memory's night"): 03:00 to 06:00, after 20 min
 # quiet with the privacy slide open, the voice takes lamp-memory's queued sleep jobs and asks the relay's DeepSeek, at
@@ -783,14 +783,12 @@ Environment=LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on
 # owner's call of 27 Nov; a row on lamp-06c1 follows. `shadow`, as lamp-memory.service sets it: needs the memory socket
 # and the second route's relay, both above.
 Environment=LAMP_MEMORY_TIERS=shadow
-# #9388 meaning search (needs it on in lamp-memory.service too): row in docs/switches.md.
 Environment=LAMP_MEMORY_SEMANTIC=on
 # Weekly chapters (B2, C109, docs/memory-days.md): the first night after a week ends, one short chapter of each known
 # person's week from the items the nightly pass kept, grounded in them; told only to that person's own recall of a
 # day or span, never in the session note. The owner's yes on 16 Nov; a row on lamp-06c1 comes before it trains. Needs
 # LAMP_MEMORY_NIGHTLY above and lamp-memory's weekly ops from the same build, which a product install ships.
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
-# The new memory stack (#9390): each switch, its prerequisites and its lamp check in docs/switches.md.
 Environment=LAMP_DESK_OWNER_HOLD=on
 Environment=LAMP_LAMP_LINES_OWNER=on
 Environment=LAMP_KEEP_DATES=on
@@ -806,9 +804,6 @@ Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 # whose. Private-room mode above does not hold names back; outside that mode a held-back name suppresses this note.
 # Second route and Days only; needs same-build lamp-memory (role_set_session, role_end_session), which a product install ships.
 Environment=LAMP_MEMORY_ROLE=on
-# LAMP_MEMORY_RECALL_FUSED: a recall with words asks the memory to rank keyword, meaning and names together, and asks
-# meaning search no second time (#9681); the Lead's call of 9 Dec. Needs lamp-memory.service's same switch, from the same
-# build, which a product install ships. Its row in docs/switches.md.
 Environment=LAMP_MEMORY_RECALL_FUSED=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
