@@ -61,7 +61,7 @@ import statistics
 
 
 VERSION = "bad-moments/1"
-SCENES = ("A", "B", "C", "E")
+SCENES = ("A", "B", "C", "E", "F")   # F: #9861's recall questions (scored like A; outside the ACE latency guard)
 ROWS = ("calls_not_answered", "wrong_answers", "late_answers",
         "speaking_over_person", "unprompted_room_answers", "reminder",
         "false_wake", "repeat")

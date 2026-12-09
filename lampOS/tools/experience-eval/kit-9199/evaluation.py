@@ -296,7 +296,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
                 exclusion = "before_play_end"
             elif p["scene"] == "B" and not question_timed:
                 exclusion = "missing_question_start"
-            elif p["scene"] in ("A", "C", "E") or question_timed:
+            elif p["scene"] in ("A", "C", "E", "F") or question_timed:
                 latency = round(value, 3)
         overlap = None if legacy_b else any(start < b and end > a for start, end, _ in intervals)
         yield_ms = yielded = None
@@ -333,7 +333,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
     room_seconds = max((p["b"] for p in room_plays), default=0) - min((p["a"] for p in room_plays), default=0)
     call_count = sum(r["direct"] and r["why"] in ("call", "heard-call", "other") for r in room)
     rows = {"calls_answered": rate("A"), "call_then_pause_answered": rate("B"),
-            "follow_ups_answered": rate("C"), "room_questions_answered": rate("E"), "room_talk": rate("D"),
+            "follow_ups_answered": rate("C"), "room_questions_answered": rate("E"), "recall_questions_answered": rate("F"), "room_talk": rate("D"),
             "room_talk_unprompted_answers_per_hour": round(call_count * 3600 / room_seconds, 2) if room_seconds > 0 else None,
             "room_talk_window_answers_after_lamp_spoke": sum(r["direct"] and r["why"] == "window" for r in room),
             "room_talk_nonwindow_answers": call_count, "room_talk_lines": len(room),
@@ -343,7 +343,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
             "over_person_talked_on": sum(r["lamp_yielded"] is False for r in lines),
             "latency_s_p50": pct(ace, .5), "latency_s_p90": pct(ace, .9), "latency_n": len(ace),
             "B_latency_s_p50": pct(b_lats, .5), "B_latency_s_p90": pct(b_lats, .9), "B_latency_n": len(b_lats),
-            "answered_late": sum(r["outcome"] == "late" for r in lines if r["scene"] in ("A", "B", "C", "E"))}
+            "answered_late": sum(r["outcome"] == "late" for r in lines if r["scene"] in ("A", "B", "C", "E", "F"))}
     rows["B_early_calls"] = {name: sum(r.get("early_call") == name for r in lines if r["scene"] == "B")
                              for name in ("answered", "late", "held", "not heard", "unknown")}
     return {"scoring_version": VERSION, "lines": lines, "unscored_utterances": unscored, "rows": rows,

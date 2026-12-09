@@ -24,10 +24,16 @@ out = os.environ["EVAL_RESULTS"]
 os.makedirs(out, exist_ok=True)
 base = os.path.join(out, f"18407-{args.label}-{datetime.datetime.now():%Y%m%d-%H%M}")
 plan = [("A", 1.2), ("A", 1.4), ("B", 1.6), ("C", 1.1), ("E", 1.3)]
+# #9861's arm adds scene F: one recall ask, request 9; B says the recall line first (1.6 s), its answer 2.5 s later.
+recall = "F" in (args.scenes or "").split(",")
+if recall:
+    plan.append(("F", 3.5 if arm == "A" else 1.6))
 lines = [{"utterance_id": i, "scene": s, "outcome": "held" if arm == "A" and i == 1 else "answered",
           "latency_s": None if arm == "A" and i == 1 else lat, "lamp_spoke_over_it": False} for i, (s, lat) in enumerate(plan)]
 for line in lines:
     line["direct"] = line["outcome"] == "answered"
+    if line["scene"] == "F":
+        line["request_id"] = 9
 result = {"mode": "played", "build": "18407", "label": args.label, "switches": args.switches, "lines": lines,
           "measurement": {"duration_s": 1800, "complete": True},
           "answer_correctness": {"qualification": "qualified", "lines": [
@@ -36,9 +42,10 @@ result = {"mode": "played", "build": "18407", "label": args.label, "switches": a
           "rows": {k: {"n": sum(l["scene"] == s for l in lines), "ok": sum(l["scene"] == s and l["direct"] for l in lines),
                        "held": sum(l["scene"] == s and l["outcome"] == "held" for l in lines)}
                    for s, k in (("A", "calls_answered"), ("B", "call_then_pause_answered"), ("C", "follow_ups_answered"),
-                                ("E", "room_questions_answered"))},
+                                ("E", "room_questions_answered"), ("F", "recall_questions_answered"))},
           "implicit": {"wakes": {"count": 3}, "turns": {"count": 3}, "stray_turns": {"count": 0},
-                       "cut_ins": {"count": 0}, "yields": {"count": 1 if arm == "B" else 0}}}
+                       "cut_ins": {"count": 0}, "yields": {"count": 1 if arm == "B" else 0},
+                       "recall_lines": {"count": 1 if arm == "B" and recall else 0}}}
 result["bad_moments"] = bad_moments.score(result)
 with open(base + ".json", "w") as f:
     json.dump(result, f)
@@ -75,4 +82,12 @@ with open(base + ".journal", "w") as f:
                                              "hold=talking by=rule shadow=false"))
         f.write(kept("lamp-policy", t + 99, "lamp-policy: moment decision ask=9 about=moment act=reminder choice=wait "
                                              "hold=talking by=rule shadow=false after 2 alike"))
+    if recall:
+        if arm == "B":
+            f.write(kept("lamp-voice", t + 120, 'lamp-voice second: request 9: a recall is unanswered 1500 ms after the '
+                                               'line with nothing said; said "Let me check." (LAMP_RECALL_CHECKING_LINE)'))
+        for k, at in enumerate((0.0, 2.5) if arm == "B" else (0.0,)):
+            f.write(kept("lamp-voice", t + 121 + at, f"lamp-voice second: request 9 piece {k} handed to the speaker: "
+                                                    f"900 ms of audio"))
+print(f"scenes {args.scenes}")
 print(f"written {base}.json")

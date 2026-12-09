@@ -321,6 +321,17 @@ def play(args, offset, plays):
     voices = scenes.VOICES
     rnd = random.Random(1130)
     want = set(args.scenes.split(","))
+    if "F" in want:
+        log("SCENE F: 4 facts told (asked back at the block's end)")
+        for i, text in enumerate(scenes.RECALL_TELLS):
+            quiet_gap(last_end, offset)
+            m = mark(); v = voices[(i + 7) % len(voices)]
+            t0, t1 = say(text, v)
+            record_play(plays, "F", i, text, t0, t1, role="tell", scored=False)
+            ev = outcome_after(m)
+            log(f"F tell {i}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')}")
+            if ev and "played" in ev[2]:
+                last_end = speech_end_after(m) or last_end
     if "A" in want:
         log("SCENE A: 20 calls")
         for i, text in enumerate(scenes.CALLS):
@@ -425,6 +436,18 @@ def play(args, offset, plays):
             record_play(plays, "E", i, q, t0, t1)
             ev = outcome_after(m)
             log(f"E{i}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')} "
+                f"(right or wrong needs a human check)")
+            if ev and "played" in ev[2]:
+                last_end = speech_end_after(m) or last_end
+    if "F" in want:
+        log("SCENE F: 4 recall questions")
+        for i, q in enumerate(scenes.RECALL_ASKS):
+            quiet_gap(last_end, offset)
+            m = mark(); v = voices[(i + 7) % len(voices)]
+            t0, t1 = say(q, v)
+            record_play(plays, "F", i, q, t0, t1)
+            ev = outcome_after(m)
+            log(f"F{i}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')} "
                 f"(right or wrong needs a human check)")
             if ev and "played" in ev[2]:
                 last_end = speech_end_after(m) or last_end

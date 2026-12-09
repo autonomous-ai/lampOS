@@ -28,8 +28,8 @@ from evaluation import pct, requests  # noqa: E402
 PERK_CAP_S = 3.0
 BLOCK = re.compile(r"^(\w+)-ab-([AB])(\d+)-\d{8}-\d{4}\.json$")
 SCENE_ROWS = (("A", "calls_answered"), ("B", "call_then_pause_answered"), ("C", "follow_ups_answered"),
-              ("E", "room_questions_answered"), ("D", "room_talk"))
-IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields")
+              ("E", "room_questions_answered"), ("D", "room_talk"), ("F", "recall_questions_answered"))
+IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines")
 
 
 # #9820 c80b650f4f: with LAMP_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.
@@ -109,9 +109,26 @@ def blocks(folder):
     return sorted(found)
 
 
+def recall_times(result, events):
+    """#9861, scene F's answered asks: (first sound s, real answer s) each, from play end. With the recall line said
+    for the request, its first piece is the line and the real answer is the next piece; else both are the first sound."""
+    said = {int(m[1]) for e in events if (m := score.RX["recall_line"].search(e[2]))}
+    audio = {q["id"]: sorted(q["audio"]) for q in requests(events).values() if q["audio"]}
+    out = []
+    for l in result.get("lines", []):
+        first, rid = l.get("latency_s"), l.get("request_id")
+        if l.get("scene") != "F" or first is None:
+            continue
+        a = audio.get(rid, [])   # ponytail: keyed by request number only; a pid restart mid-block could alias one
+        real = first + (a[1][0] - a[0][0]) if rid in said and len(a) > 1 else None if rid in said else first
+        out.append((first, real, rid in said))
+    return out
+
+
 def arm_summary(items):
     out = {"blocks": [], "rows": {}, "scenes": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
-           "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {}}
+           "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {},
+           "recall_first_s": [], "recall_real_s": [], "recall_asks": 0, "recall_said": 0}
     for _, label, result, events in items:
         out["blocks"].append(label)
         for name, row in result["bad_moments"]["rows"].items():
@@ -130,10 +147,16 @@ def arm_summary(items):
                                  if l.get("scene") in ("A", "C", "E") and l.get("latency_s") is not None]
         out["perk_up_s"] += perk_ups(events)
         out["held_ms"] += held_ms(events)
+        for first, real, said in recall_times(result, events):
+            out["recall_asks"] += 1
+            out["recall_said"] += said
+            out["recall_first_s"].append(first)
+            if real is not None:
+                out["recall_real_s"].append(real)
         for k, v in skill_runs(events).items():
             out["skills"][k] = out["skills"].get(k, 0) + v
         out["wakes"] += sum(1 for e in events if score.RX["wake"].search(e[2]))
-    for k in ("first_audio_ms", "ace_latency_s", "perk_up_s", "held_ms"):
+    for k in ("first_audio_ms", "ace_latency_s", "perk_up_s", "held_ms", "recall_first_s", "recall_real_s"):
         xs = out.pop(k)
         out[k] = {"n": len(xs), "p50": pct(xs, .5), "p90": pct(xs, .9)}
     return out
@@ -172,7 +195,7 @@ def text(r):
         lines.append(f"arm {arm} blocks {' '.join(a['blocks']) or 'none'}")
         lines += [f"  bad {name:<26} known {v['known']}, unknown {v['unknown']}" for name, v in a["rows"].items()]
         lines += [f"  scene {s}: answered {v['ok']}/{v['n']}, late {v['late']}, held {v['held']}, not heard {v['not_heard']},"
-                  f" unknown {v['unknown']}" for s, v in a["scenes"].items()]
+                  f" unknown {v['unknown']}" for s, v in a["scenes"].items() if s != "F" or v["n"]]
         lines.append("  implicit: " + ", ".join(f"{k} {v}" for k, v in a["implicit"].items()))
         f, l, p = a["first_audio_ms"], a["ace_latency_s"], a["perk_up_s"]
         lines.append(f"  first answer audio p50 {f['p50']} ms, p90 {f['p90']} ms (n={f['n']});"
@@ -182,6 +205,11 @@ def text(r):
                      f" (n={p['n']} of {a['wakes']} wakes)")
         lines.append(f"  body turns without a line: stray turns {a['implicit']['stray_turns']}, not turned (B's hold let go)"
                      f" {a['implicit']['not_turned']}; held for the line p50 {h['p50']} ms, p90 {h['p90']} ms (n={h['n']})")
+        if a["recall_asks"]:
+            rf, rr = a["recall_first_s"], a["recall_real_s"]
+            lines.append(f"  recall asks (F, answered {a['recall_asks']}, recall line on {a['recall_said']}): first sound p50"
+                         f" {rf['p50']} s, p90 {rf['p90']} s (n={rf['n']}); real answer p50 {rr['p50']} s, p90 {rr['p90']} s"
+                         f" (n={rr['n']})")
         lines.append("  self-started skill runs: " + (", ".join(f"{k} {v}" for k, v in sorted(a["skills"].items())) or "none"))
         lines.append(f"  lamp-body exe {', '.join(a.get('body_exe') or []) or 'unread'}")
     c = r["compare"]

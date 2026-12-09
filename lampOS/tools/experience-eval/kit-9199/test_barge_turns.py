@@ -42,6 +42,13 @@ PRODUCT = [
      "shadow=false after 3 alike", "lamp-policy: moment decision ask=42 about=moment act=reminder choice=wait "
      "hold=talking by=rule shadow=false after 3 alike"),
     ("lamp-skills", "lamp-skills: skill:stretch: say: dropped (the asker stopped)", "lamp-skills: skill:-: say: dropped"),
+    # #9861 (second_provider.rs said_while_recalls + the round after): the recall line, its phrase not kept.
+    ("lamp-voice", 'lamp-voice second: request 12: a recall is unanswered 1500 ms after the line with nothing said; '
+     'said "Let me check." (LAMP_RECALL_CHECKING_LINE)', "lamp-voice second: request 12: a recall is unanswered 1500 ms "
+     "after the line with nothing said; said the line (LAMP_RECALL_CHECKING_LINE)"),
+    ("lamp-voice", 'lamp-voice second: request 13: chat round 2 after a recall had not begun 1500 ms after the line with '
+     'nothing said; said "Let me think." (LAMP_RECALL_CHECKING_LINE)', "lamp-voice second: request 13: chat round 2 after "
+     "a recall had not begun 1500 ms after the line with nothing said; said the line (LAMP_RECALL_CHECKING_LINE)"),
 ]
 
 
@@ -138,6 +145,13 @@ class YieldTests(unittest.TestCase):
         self.assertEqual((out["lines"][0]["lamp_yielded"], out["lines"][0]["lamp_yield_ms"]), (False, None))
         self.assertEqual(out["rows"]["over_person_talked_on"], 1)
         self.assertIn("lamp yielded / talked on", score.table(out))
+
+
+class RecallLineTests(unittest.TestCase):
+    def test_recall_lines_are_counted_per_run(self):
+        kept = [journal_counts.sanitize(raw(1796000000 + i, unit, message)) for i, (unit, message, _) in enumerate(PRODUCT)]
+        events = score.parse(kept)
+        self.assertEqual(score.implicit(events, ev.requests(events), 1796000000, 1796000100)["recall_lines"]["count"], 2)
 
 
 class ReportTests(unittest.TestCase):

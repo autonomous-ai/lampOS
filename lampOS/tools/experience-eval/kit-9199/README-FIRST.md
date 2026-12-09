@@ -39,6 +39,15 @@ one line a unit, `<unit> <artifact binary sha256 or -> [KEY=value ...]`. Per Fir
   reported as B-full and never pooled with B-9820;
 - no `LAMP_HEARD_CALL_TAKES_NEXT_LINE` (First: off until #9697's run).
 
+`AB_ARM` picks arm B (9 Dec, the Lead): `9820` is the config above (8-9 Dec's B-9820 pairs); `9861` (the default) is
+#9861 alone: lamp-voice from its ARM64 artifact (head 0a3d0f91e7, run 48045781401, artifact 16161499441) with
+`LAMP_RECALL_CHECKING_LINE=on` and nothing else, and scene F added to every block (both arms): 4 invented facts told
+after "Hey Lamp" before scene A (unscored), each asked back after scene E (scored like A, in the late and not-answered
+rows, outside the A/C/E latency guard), so a turn whose first round only calls `recall` can happen. The report adds,
+per arm, the recall lines said (#9861's "... said the line (LAMP_RECALL_CHECKING_LINE)", its phrase not kept) and two
+numbers for scene F's answered asks, never merged: the first sound (the line, when said) and the real answer (the
+piece after the line). The told facts stay in the lamp's memory; `restore.sh` does not remove them.
+
 Staging (once): the dead-man (`systemd-run` timer running the put-back) first, lamp-update held at `--apply off`, the
 binary in `/var/lib/ee9784-ab` (a `cp -as` of its current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf`
 drop-in in or out of every `AB_B` unit, restarts them all (both arms) and reads back `/proc/<pid>/exe` sha256 and the

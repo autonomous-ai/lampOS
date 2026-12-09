@@ -22,7 +22,10 @@ case $cmd in
         sp=LAMP_SCHEDULE_SPEAK=skill; [[ -e $W/no-schedule-speak ]] && sp=LAMP_SCHEDULE_SPEAK=unset
         # only the units the read names (AB_B decides them: #9820 alone from 8 Dec 23:27)
         { echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo "lamp-skills active $(printf '7%.0s' {1..64}) $ask $w"
-          echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"; echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; } |
+          echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"
+          # #9861's arm: lamp-voice is the staged binary (B) and reads only LAMP_RECALL_CHECKING_LINE
+          if [[ $body == *LAMP_RECALL_CHECKING_LINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v"
+          else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
         [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; echo STAGED-OK ;;

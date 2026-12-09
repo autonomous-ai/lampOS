@@ -81,6 +81,22 @@ ROOM_QUESTIONS = [
     ("Hey Lamp, how long have I been here?", "unknown to the script: human check"),
 ]
 
+# F (#9784, #9861): recall. Early in the block the lamp is told 4 invented facts; at the block's end each is asked
+# back, so a turn whose first round only calls `recall` can happen (LAMP_RECALL_CHECKING_LINE). Nothing here names a
+# real person or place. The tells are unscored; the asks are scored like A.
+RECALL_TELLS = [
+    "Hey Lamp, please remember that my cactus is called Pebble.",
+    "Hey Lamp, please remember that my dentist appointment is on the fourteenth.",
+    "Hey Lamp, please remember that my book club meets on Thursday.",
+    "Hey Lamp, please remember that my neighbour's cat is called Biscuit.",
+]
+RECALL_ASKS = [
+    "Hey Lamp, what is my cactus called?",
+    "Hey Lamp, when is my dentist appointment?",
+    "Hey Lamp, which day does my book club meet?",
+    "Hey Lamp, what is my neighbour's cat called?",
+]
+
 # Local answer-judge truth, indexed exactly as run.py's plays. Existing prompts
 # above are immutable. Each entry is (answer domain, canonical answer).
 # C lines use chain_index * 5 + follow_index; seeds use the chain index.

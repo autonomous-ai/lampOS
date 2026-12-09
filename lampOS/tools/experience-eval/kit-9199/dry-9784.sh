@@ -90,13 +90,14 @@ check dry-without-stubs-refused 'has "REFUSED: DRY with the real ssh"' '[[ ! -e 
 # ---- AB=1 (#9784, Wed 9 Dec): the #9820-only config as pinned (lamp-body + LAMP_BODY_CALL_NEEDS_LINE=on), a stub
 # artifact (its zip digest and lamp-body sha stand in for ART_PIN and the pinned sha: DRY_ART_PIN / DRY_AB_SHA, DRY
 # only), dry/bin/gh answering the reads, dry/run-stub.py for run.py (arm A one held call, arm B none).
-AB_HEAD=$(sed -n 's/^AB_PR=[0-9]* AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p' "$K/row-9784.sh")
-abart() { local d=$TOP/$1/art; mkdir -p "$d"; printf 'stub lamp-body, reads LAMP_BODY_CALL_NEEDS_LINE\n' >"$d/lamp-body"; echo "$AB_HEAD" >"$d/TREE"
-  (cd "$d" && shasum -a 256 lamp-body >SHA256SUMS && zip -q -X art.zip SHA256SUMS TREE lamp-body)
-  ABSHA=$(shasum -a 256 "$d/lamp-body" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
+# The cases below are the AB_ARM=9820 arm (8-9 Dec) unless ARM=9861 (#9861's lamp-voice + scene F) is given.
+abhead() { sed -n "s/^ *$1) AB_PR=$1 AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p" "$K/row-9784.sh"; }
+abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
+  (cd "$d" && shasum -a 256 "$u" >SHA256SUMS && zip -q -X art.zip SHA256SUMS TREE "$u")
+  ABSHA=$(shasum -a 256 "$d/$u" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
   cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
   printf 'completed\tsuccess\t%s\n' "$AB_HEAD" >"$W/gh-run"; printf 'lampos-arm64-%s\tfalse\tsha256:%s\n' "$AB_HEAD" "$ZSHA" >"$W/gh-art"; }
-kab() { local l=$1; shift; kit "$l" AB=1 DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
+kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
@@ -164,6 +165,22 @@ check ab-kai-refused 'has "GUARD ab-lamp: lamp-52e6 (Kai) -> REFUSE"' 'has "RESU
 world abpin lamp-0001; abart abpin; PIN=0000000000000000000000000000000000000000000000000000000000000000 kab lamp-0001
 check ab-artifact-digest-not-pinned-refused 'has "GUARD ab-art: artifact .* not a live lampos-arm64-.* of ART_PIN 000000000000 -> REFUSE"' 'has "RESULT: REFUSED"' \
   '! logs lock.log " try "' '[[ ! -e $W/upload-lamp-body ]]'
+
+# #9861 alone (9 Dec, the Lead): lamp-voice's artifact binary + LAMP_RECALL_CHECKING_LINE=on, nothing else; scene F
+# (facts told, asked back) added to every block; staged and put back like lamp-body.
+world ab9861 lamp-b028; ARM=9861 abart ab9861 lamp-voice; ARM=9861 DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-9861-stages-lamp-voice-only 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-voice exe/values as found"' \
+  'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_BODY_CALL_NEEDS_LINE\|LAMP_REMINDER" "$W/stage-body.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' \
+  'grep -q "systemctl restart lamp-voice; echo ARM-OK" "$W/ab-arm-A.sh"' 'grep -q "^scenes F,A,B,C,D,E$" "$O/run.txt"' \
+  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2$" "$O/ab-report.txt"' \
+  'grep -q "recall asks (F, answered 2, recall line on 0): first sound p50 3.5 s, p90 3.5 s (n=2); real answer p50 3.5 s" "$O/ab-report.txt"' \
+  'grep -q "recall asks (F, answered 2, recall line on 2): first sound p50 1.6 s, p90 1.6 s (n=2); real answer p50 4.1 s, p90 4.1 s (n=2)" "$O/ab-report.txt"' \
+  'grep -q " START lamp-b028: #9784 experience-eval A/B .* B = + #9861 0a3d0f91e7 (lamp-voice artifact binary LAMP_RECALL_CHECKING_LINE=on), scenes F,A,B,C,D,E" "$H/posts.txt"' \
+  'logs lock.log "release seventh row-9784"' '[[ -z $(sed -n 1p "$T") ]]'
+
+world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
+check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820 or 9861"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]

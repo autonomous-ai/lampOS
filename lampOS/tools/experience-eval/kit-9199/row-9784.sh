@@ -45,12 +45,20 @@ LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + 
 # fix 0a5ecb456d (6.5 s line window). Pairs 1-2 that night also had the reminder policy (B-full) and are reported apart.
 # No LAMP_HEARD_CALL_TAKES_NEXT_LINE: First's NO until #9697's run. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
 # run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
-AB_PR=9820 AB_HEAD=0a5ecb456d03ba62da6cfe9052176ba27eb21313
-AB_RUN=48091592287 AB_ART_ID=16182828610
-ART_PIN=5d0c4a5f372bda893c9a41247fe4207439305fcd82ce83d2d85cc6ee8b9d6abe
-AB_B=(
-  "lamp-body a26298a90a4e3f3ffe3ef4e605c81a8cbd32756906218c361234dcc87e993a65 LAMP_BODY_CALL_NEEDS_LINE=on"
-)
+# AB_ARM picks the arm (9 Dec, the Lead): 9861 (default) = #9861 alone at 0a3d0f91e7, LAMP_RECALL_CHECKING_LINE on its
+# lamp-voice, with scene F (facts told, asked back) added so a recall turn can happen; 9820 = 8-9 Dec's B-9820 arm.
+case ${AB_ARM:-9861} in
+  9820) AB_PR=9820 AB_HEAD=0a5ecb456d03ba62da6cfe9052176ba27eb21313
+    AB_RUN=48091592287 AB_ART_ID=16182828610
+    ART_PIN=5d0c4a5f372bda893c9a41247fe4207439305fcd82ce83d2d85cc6ee8b9d6abe
+    AB_B=( "lamp-body a26298a90a4e3f3ffe3ef4e605c81a8cbd32756906218c361234dcc87e993a65 LAMP_BODY_CALL_NEEDS_LINE=on" ) ;;
+  9861) AB_PR=9861 AB_HEAD=0a3d0f91e7bdcad26c58ef2ed5f5eaff061123a9
+    AB_RUN=48045781401 AB_ART_ID=16161499441
+    ART_PIN=92c084f04e44fb2f9afe45ba91918009f5b012e60ce857f9af687969b4b4a59b
+    AB_B=( "lamp-voice 2d1e5145ea051ab41ec3e417e4d2a0a089000dc0e391bc20e40596130168f2c5 LAMP_RECALL_CHECKING_LINE=on" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
+  *) echo "REFUSED: AB_ARM is 9820 or 9861, not '${AB_ARM:-}'"; exit 64 ;;
+esac
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
 SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman
 
@@ -132,7 +140,7 @@ hour() { echo $((10#${DRY_HOUR:-$(date +%H)})); }
 post() { echo "$(date '+%Y-%m-%d %H:%M') seventh $NAME $1 $LAMP: $2" >>"$POSTS"; log "POST $1: $2"; }
 
 # ---- AB=1: the artifact on this Mac, and the lamp side (scripts sent to `sudo -n bash -s`, each tagged on line 1)
-[[ -n $AB ]] && WHAT="#$ISSUE experience-eval A/B on $LAMP ($LNAME), $PAIRS pairs A,B: A = installed build as is, B = + #$AB_PR ${AB_HEAD:0:10} ($(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')), scenes A-E from $SPK (say, Mac $MACVOL), kit $KSHA"
+[[ -n $AB ]] && WHAT="#$ISSUE experience-eval A/B on $LAMP ($LNAME), $PAIRS pairs A,B: A = installed build as is, B = + #$AB_PR ${AB_HEAD:0:10} ($(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')), scenes ${SCENES:-A-E} from $SPK (say, Mac $MACVOL), kit $KSHA"
 art() { local A=$KIT_HOME/art-${AB_HEAD:0:10} r st co hs nm ex dg l u w k s sums n
   r=$(gh api "repos/autonomous-ai/lampOS/actions/runs/$AB_RUN" --jq '[.status, (.conclusion // "none"), .head_sha] | @tsv' 2>/dev/null)
   IFS=$'\t' read -r st co hs <<<"$r"

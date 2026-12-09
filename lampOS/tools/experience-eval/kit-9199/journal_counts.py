@@ -13,7 +13,7 @@ VOICE = r'lamp-voice(?: second| provider)?: '
 # keep_heard "... words were played, ... before it was cut", second_provider.rs "it began over the lamp's answer",
 # name main.rs "passed over a hearing that began while the lamp spoke", body bus_out.rs tell_told "step N gesture
 # called" (the CALLED clip), body name_in.rs (#9820) "a name hearing with no line within 1000 ms: not turned" and (c80b650f4f) "a name hearing
-# taken as a call N ms after it, on the voice's line".
+# taken as a call N ms after it, on the voice's line"; #9861 the recall line ("... said the line").
 EVENTS = {
     'lamp-voice': [
         (re.compile(r"lamp-voice: a yield's words came(?:: \d+ words?, (?:held as a yield with no words|a stop phrase"
@@ -27,6 +27,12 @@ EVENTS = {
         (re.compile(VOICE + r"request (\d+): it began over the lamp's answer(?:, but has no tie to it: the model is told it "
                     r"may be people's talk, not that it cut in \(LAMP_UNTIED_GOING_ON\)|, and the model is told so "
                     r"\((?:ASKED_MORE|NOTE)\))?"), lambda m: f"lamp-voice second: request {int(m[1])}: it began over the lamp's answer"),
+        # #9861 (LAMP_RECALL_CHECKING_LINE, second_provider.rs said_while_recalls + the round-after branch): the line
+        # said over a slow recall; its words (a fixed product phrase, in the owner's language) are not kept.
+        (re.compile(VOICE + r'request (\d+): (a recall is unanswered|chat round \d+ after a recall had not begun) (\d+) ms '
+                    r'after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
+         lambda m: (f"lamp-voice second: request {int(m[1])}: {m[2]} {int(m[3])} ms after the line with nothing said; "
+                    f"said the line (LAMP_RECALL_CHECKING_LINE)")),
     ],
     'lamp-name': [
         (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '

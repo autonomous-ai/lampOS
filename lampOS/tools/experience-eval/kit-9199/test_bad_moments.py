@@ -66,12 +66,13 @@ class ScoreTests(unittest.TestCase):
 
     def test_all_call_scenes_misses_and_late_eventual_answers(self):
         lines = [line(i, scene, "held", None) for i, scene in enumerate(bm.SCENES)]
-        lines += [line(4, "A", "not heard", None), line(5, "B", "late", 3.5)]
+        n = len(bm.SCENES)   # A, B, C, E and #9861's F
+        lines += [line(n, "A", "not heard", None), line(n + 1, "B", "late", 3.5)]
         scored = bm.score(result(lines))
-        self.assertEqual(scored["rows"]["calls_not_answered"]["known_count"], 5)
+        self.assertEqual(scored["rows"]["calls_not_answered"]["known_count"], n + 1)
         self.assertEqual(scored["rows"]["late_answers"]["known_count"], 0)
         self.assertEqual(scored["late_seconds_past_1_5"], 2)
-        self.assertEqual(scored["total"], 5)
+        self.assertEqual(scored["total"], n + 1)
         self.assertEqual(scored["guards"]["direct"]["B"]["direct"], 0)
 
     def test_fractional_latency_boundaries(self):
