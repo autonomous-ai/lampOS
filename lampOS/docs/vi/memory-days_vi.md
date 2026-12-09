@@ -2717,8 +2717,9 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   trao đổi viết trước khi bật, cùng phạm vi (của chính người đó, chỉ mục còn
   hiệu lực; không bao giờ của căn phòng hay người khác) và cùng cascade khi
   quên. Khi bật, một lần tìm không bao giờ ghi: mỗi lượt làm ra một dòng, và
-  commit `synchronous=EXTRA`/`fullfsync` để ghi nó ở lần tìm kế tiếp làm lần
-  tìm đầu tiên của lượt chậm thêm ~70 ms trên Mac (bench, 8/12); một vector
+  ghi vector của nó ở lần tìm kế tiếp sẽ đặt một commit
+  `synchronous=EXTRA`/`fullfsync` (`days.rs` `open`) lên lần tìm đầu tiên
+  của lượt; một vector
   đã làm được giữ trong bộ nhớ, các lần tìm đọc nó, và lần giữ hay lượt trao
   đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused (`LAMP_MEMORY_RECALL_FUSED`), danh sách
   theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của

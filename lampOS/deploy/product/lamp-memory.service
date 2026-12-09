@@ -49,7 +49,7 @@ Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f746
 # _FUSED_INTERLEAVE gives the 2nd and 4th places of a fused, match-ranked recall to its 2 best lines only meaning
 # found, when its fused list holds one (else fusion's order stands). Both act only in a fused recall, which the
 # RECALL_FUSED and RANK_MATCH_FIRST lines above and lamp-voice.service's RECALL_FUSED already turn on (#9771), so both
-# are live with this unit. On until tonight's 1208j corpus row says whether they stay.
+# are live with this unit. On until a memory corpus row on this code says whether they stay.
 Environment=LAMP_MEMORY_SEMANTIC=on
 Environment=LAMP_MEMORY_SEMANTIC_EXCHANGES=on
 Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on

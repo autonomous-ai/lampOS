@@ -2108,9 +2108,9 @@ words).
   same `FILL_PER_FIND` for exchanges written before the switch, the same
   scope (the person's own, active only; never the room's or another
   person's) and the same cascade on forget. With it on, a find never
-  writes: a line is made every turn, and the `synchronous=EXTRA`/`fullfsync`
-  commit of writing it at the next find cost the turn's first search ~70 ms
-  on a Mac (the bench, 8 Dec); a made vector is held in memory, read by
+  writes: a line is made every turn, and writing its vector at the next find would
+  put a `synchronous=EXTRA`/`fullfsync` commit (`days.rs` `open`) on the
+  turn's first search; a made vector is held in memory, read by
   finds, and written by the next keep or exchange in its own transaction.
   In a recall fused search
   (`LAMP_MEMORY_RECALL_FUSED`) the meaning list then holds the person's
