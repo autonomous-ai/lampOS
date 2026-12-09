@@ -80,6 +80,19 @@ class Report(unittest.TestCase):
         w["rows"] = word_rows([-150] * 34 + [150] * 6)
         self.assertIn("goal row's arm is **pause**", fr.render(s, l, c, w, None))
 
+    def test_an_even_count_uses_the_tables_median_and_none_judged_keeps_end(self):
+        # Reviewer 1's case: 20 clips 90 ms faster, 20 clips 110 ms faster.
+        # The table's nearest-rank median of end - pause is 90, under 100.
+        s, l, c, w = inputs(pause_requests=2)
+        w["rows"] = word_rows([-90] * 20 + [-110] * 20)
+        text = fr.render(s, l, c, w, None)
+        self.assertIn("goal row's arm is **end**", text)
+        self.assertIn("pause saves 90 ms at the median", text)
+        w["rows"] = word_rows([-100] * 20 + [-110] * 20)
+        self.assertIn("goal row's arm is **pause**", fr.render(s, l, c, w, None))
+        none = {"end": dict(judged=0, both_pass=0), "pause": dict(judged=37, both_pass=20)}
+        self.assertIn("no judged replies", fr.render(s, l, c, w, none))
+
     def test_without_first_words_the_speaker_events_decide(self):
         s, l, c, _ = inputs(pause_requests=2)
         for r in c["rows"]:

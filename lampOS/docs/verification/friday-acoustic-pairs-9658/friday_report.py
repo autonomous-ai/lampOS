@@ -94,11 +94,15 @@ def decide(words, cases, counts, quality):
         # Rates on the clips both arms answered: pause may be at most one
         # judged reply below end's rate.
         e, p = q["end"], q["pause"]
-        if p["both_pass"] / p["judged"] < e["both_pass"] / e["judged"] - 1 / e["judged"]:
+        if not e.get("judged") or not p.get("judged"):
+            eligible = False
+            reasons.append("an arm has no judged replies on the common clips")
+        elif p["both_pass"] / p["judged"] < e["both_pass"] / e["judged"] - 1 / e["judged"]:
             eligible = False
             reasons.append("pause's both-judges pass rate is more than one reply below end's")
     slower = per_clip(words, cases)
-    saving = -nearest(slower, 0.5) if slower else None
+    # The same nearest rank on end - pause as the paired table shows.
+    saving = nearest([-d for d in slower], 0.5) if slower else None
     tail = nearest(slower, 0.9) if slower else None
     faster = saving is not None and saving >= 100 and tail <= 200
     if not faster:
