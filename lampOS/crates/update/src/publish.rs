@@ -967,4 +967,44 @@ mod tests {
         assert_eq!(hosts.get("lamp-52e6"), Some(&12), "{hosts:?}");
         assert_eq!(hosts.get("lamp-4ace"), Some(&16), "{hosts:?}");
     }
+
+    /// Every unit a build carries, made from the repository's own folders,
+    /// stays 4 KiB under [`manifest::MOST_UNIT_BYTES`]: one unit over it
+    /// refuses the whole build on every lamp. lamp-voice.service reached
+    /// 64,360 of 65,536 bytes with two open pull requests adding 1,756
+    /// (#9973). A unit inside the 4 KiB: shorten its comments, whose detail
+    /// lives in docs/switches.md, before its next line lands.
+    #[test]
+    fn every_carried_unit_stays_under_the_cap_with_room() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("lamp-update"), "update").unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let made = make(
+            folder.path(),
+            &root.join("deploy"),
+            &root.join("skills"),
+            "lamp-voice",
+            7,
+            &"c".repeat(40),
+            "https://channel.test/build-7/",
+            None,
+            Vec::new(),
+        )
+        .unwrap();
+        let room = manifest::MOST_UNIT_BYTES - 4 * 1024;
+        let over: Vec<String> = made
+            .units
+            .iter()
+            .filter(|unit| unit.size > room)
+            .map(|unit| format!("{} is {} B", unit.file_name(), unit.size))
+            .collect();
+        assert!(
+            over.is_empty(),
+            "within 4 KiB of the {} B cap; shorten the comments: {over:?}",
+            manifest::MOST_UNIT_BYTES
+        );
+        assert!(made.units.iter().any(|unit| {
+            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "lamp-voice.service"
+        }));
+    }
 }
