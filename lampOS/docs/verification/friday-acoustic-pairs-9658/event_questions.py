@@ -52,6 +52,14 @@ def measure(play, group, totals, eligible):
     if len(exchanges) != 1 or totals["voice/exchange"][req] != 1:
         return dict(row, basis="unresolved_exchange")
     x = exchanges[0]
+    # Stage marks for the bus-only table: the verdict on the play-end clock, and
+    # the exchange's own offsets from the line end.
+    row.update(
+        verdict_ms=ms(delta_ns(play, header, header["at_us"])),
+        words_ms=x.get("words_ms"),
+        chat_first_ms=x.get("chat_first_ms"),
+        first_answer_audio_ms=x.get("first_answer_audio_ms"),
+    )
     if x.get("first_answer_audio_ms") is None:
         return dict(row, basis="missing_answer_packet")
     cue = x.get("cue_ms")
