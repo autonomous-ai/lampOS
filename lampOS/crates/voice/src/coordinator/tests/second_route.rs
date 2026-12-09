@@ -137,6 +137,10 @@ struct Script {
     /// `second_looks`' look is the route's own `take_a_look`, no skill's
     /// search.
     own_look: bool,
+    /// The second route tells `ServiceCalled` for that request before its
+    /// `LookAsked`: the turn read a linked service, then called the look
+    /// (#9612).
+    second_service: bool,
     /// Alone, how the second route answers each look's turn in order, then
     /// `Other`.
     look_answers: &'static [LookAnswer],
@@ -312,6 +316,7 @@ impl Script {
             second_makes: false,
             capture_stall: None,
             own_look: false,
+            second_service: false,
             look_answers: &[],
             note_answer: LookAnswer::Other,
             first_place: None,
@@ -1403,6 +1408,11 @@ impl Peers {
                         if self.script.second_looks
                             && !std::mem::replace(&mut self.second_looked, true)
                         {
+                            if self.script.second_service {
+                                self.peers[index]
+                                    .queued
+                                    .push_back(ProviderOutput::ServiceCalled { request });
+                            }
                             self.peers[index]
                                 .queued
                                 .push_back(ProviderOutput::LookAsked {
@@ -2646,6 +2656,46 @@ fn a_look_asked_in_a_turn_that_is_no_searchs_is_still_dropped() {
         )]
     );
     assert_eq!(run.events("look_full_still").len(), 1);
+}
+
+/// #9612's re-check P3: a look the model calls in a turn that also read a
+/// linked service stands ("what's on my calendar, and what's this I'm
+/// holding?"): `ServiceCalled` then `LookAsked` with nothing dropped, and
+/// the eyes are asked. At 1e0319e10b the coordinator dropped it as "its
+/// turn called a linked service".
+#[test]
+fn a_look_called_after_a_linked_service_read_is_taken() {
+    let _one = super::pilot_faults::one_session();
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-loop-look-service-{}.jpg",
+        std::process::id()
+    ));
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+    TEST_EYES_ANSWER.set(true);
+    let run = run(Script {
+        only: true,
+        second: false,
+        second_looks: true,
+        own_look: true,
+        second_service: true,
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(1_100),
+        written: Written::Said(6),
+        ..Script::question(Live::Answer(12))
+    });
+    TEST_EYES_ANSWER.set(false);
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    let _ = std::fs::remove_file(&still);
+    run.assert_clean();
+    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
+    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
+    assert!(
+        run.events("look_dropped")
+            .iter()
+            .all(|event| event["why"] != "its turn called a linked service"),
+        "{}",
+        run.summary()
+    );
 }
 
 /// (d) The person speaks while the look's answer plays (the speaker has
