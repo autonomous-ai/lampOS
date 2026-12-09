@@ -4278,6 +4278,24 @@ with the known face's id the eyes keep beside the known file
     are of the played sound, which has no babble: its false numbers are
     likely optimistic. Without SPAN in force it is
     said once at start and nothing changes.
+  - **Faster reads (`LAMP_EYES_ASD_FAST_READS=on`, with
+    `LAMP_EYES_SPEAKING_ASD`; development only, #9157).** The lone near
+    face is read every 0.5 s over a second's window (`FAST_HOP_US`), each
+    frame read twice and its score the mean of both; two near faces each
+    stay at a second. At either hop a read is asked as soon as its window's
+    last crop is made and lands about 0.5 s after its window ends (the
+    crop's 0.2 s lookahead and the encoder's 0.3 s); the half second gives
+    the veto a fresh read twice as often. Offline on 9 Dec's quiet monitor
+    run, held out, both landing 0.5 s late: 1 s reads caught 89.6% of the
+    person's talk seconds at 6.8% silent and 6.0% TV false, half-second
+    reads 89.1%, 5.9% and 4.4% (lamp-vision-evals
+    `attention-own-vad-20261209/edges2/land05.txt`). One face at this rate
+    holds the NPU about 60% of the time, against 30%. A warm NPU lets
+    lamp-npu take one `asd_audio` a second, so half the half-second reads
+    are refused (`rate`) and the gain halves; the ASD minute line counts
+    refusals apart from failures, and says how late reads land and how long
+    the NPU was asked. A face's newer read replaces its older one still
+    waiting, so one fast face never fills both slots.
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks
     lamp-npu waits, at most 400 ms past due, the camera's frames read

@@ -218,7 +218,7 @@ impl Failure {
     /// Whether it counts toward its op's breaker: everything but lamp-npu
     /// answering that it is busy, over its heat budget or private, which
     /// shows it alive.
-    fn counts(&self) -> bool {
+    pub(crate) fn counts(&self) -> bool {
         match self {
             Self::Refused(code) => !matches!(code.as_str(), "rate" | "busy" | "private"),
             Self::Failed(_) => true,

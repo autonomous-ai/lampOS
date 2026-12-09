@@ -650,10 +650,14 @@ fn start_asd(speaking_heard: bool, bus: bool) -> Option<lamp_eyes::asd::Asd> {
             return None;
         }
     };
-    match asd::Asd::start(
+    // With LAMP_EYES_ASD_FAST_READS=on (development, #9157): the lone near
+    // face read every half second over a second's window.
+    let fast = asd::fast_on_for(std::env::var(asd::FAST_ENVIRONMENT).ok().as_deref());
+    match asd::Asd::start_smoothed(
         head,
         std::path::PathBuf::from(npu::SOCKET),
         std::path::PathBuf::from(asd::MFCC_SOCKET),
+        asd::live_smoothing(fast),
     ) {
         Ok(read) => {
             eprintln!(
@@ -663,6 +667,13 @@ fn start_asd(speaking_heard: bool, bus: bool) -> Option<lamp_eyes::asd::Asd> {
                 asd::FRESH_US / 1000,
                 asd::RING_US / 1000
             );
+            if fast {
+                eprintln!(
+                    "lamp-eyes: {}=on: the lone near face is read every {} ms over a second's window, asked as soon as its last crop is made; two near faces each every second",
+                    asd::FAST_ENVIRONMENT,
+                    asd::FAST_HOP_US / 1000
+                );
+            }
             Some(read)
         }
         Err(error) => {
@@ -1868,6 +1879,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     } else {
         None
     };
+    if asd.is_none()
+        && lamp_eyes::asd::fast_on_for(
+            std::env::var(lamp_eyes::asd::FAST_ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        )
+    {
+        eprintln!(
+            "lamp-eyes: {}=on without Light-ASD's read in force: read as without it",
+            lamp_eyes::asd::FAST_ENVIRONMENT
+        );
+    }
     if let (Some(asd), Some(bus)) = (asd.as_ref(), bus_out.as_mut()) {
         bus.set_asd(asd.verdicts.clone());
     }
