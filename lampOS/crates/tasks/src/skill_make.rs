@@ -119,6 +119,11 @@ pub const RUN_ON_MOST_WITHIN: Duration = Duration::from_secs(600);
 pub const RULES_FILE: &str = "rules.md";
 /// The one file the run writes in a make's folder.
 pub const ANSWER_FILE: &str = "answer.md";
+/// The refusal code of a make the lamp's default agent takes no make for
+/// here: Codex or Claude Code off their direct path or outside their
+/// namespace (#9646, #9647). lamp-voice makes the skill with its own model
+/// then, as before (`lamp_voice::make_skill_agent`'s not-held-off codes).
+pub const NOT_TAKEN: &str = "not_taken";
 /// How a make's folder's name begins.
 pub const FOLDER_HEAD: &str = "make-";
 /// Said when the run ended with no answer to read.
@@ -1373,6 +1378,7 @@ pub fn answer_with(
                 // A gateway's make is checked, as Hermes's own make is.
                 return answer_on_gateway(&make, work, gateway, true, started);
             }
+            Err(why) if why.starts_with(NOT_TAKEN) => return refusal(NOT_TAKEN, &why),
             Err(why) => return refusal("run_failed", &why),
         },
         _ => hermes,
@@ -1562,7 +1568,8 @@ impl MakeGateway {
 
     /// [`Self::of`], with the lamp's Hermes picked as a gateway agent while
     /// its direct session is on (`crate::direct::takes_runs`): a make goes
-    /// into its kept session.
+    /// into its kept session. A live ask keeps [`Self::of`]: on Hermes it
+    /// is not on the direct path; on Codex or Claude Code both are.
     pub fn of_direct(runner: Arc<crate::skill_task::HarnessRunner>) -> Self {
         Self::picking(runner, true)
     }
@@ -1572,22 +1579,36 @@ impl MakeGateway {
         Self {
             pick: Box::new(move || match looks.make_agent()? {
                 Some((engine, true)) => Ok(MakeAgent::Gateway(engine)),
-                // Codex and Claude Code likewise (#9646, #9647), only while
-                // their program is lamp-update's namespaced one
-                // (`crate::direct::takes_runs`).
-                Some((
-                    engine @ (crate::harness::EngineKind::Hermes
-                    | crate::harness::EngineKind::Codex
-                    | crate::harness::EngineKind::Claude),
-                    false,
-                )) if hermes_direct && crate::direct::takes_runs(engine, false) => {
+                Some((engine @ crate::harness::EngineKind::Hermes, false))
+                    if hermes_direct && crate::direct::takes_runs(engine, false) =>
+                {
                     Ok(MakeAgent::Gateway(engine))
                 }
+                // Codex and Claude Code (#9646, #9647): a make and a live
+                // ask alike, only on their direct path, only while their
+                // program is lamp-update's namespaced one
+                // (`crate::direct::takes_runs`).
+                Some((
+                    engine @ (crate::harness::EngineKind::Codex
+                    | crate::harness::EngineKind::Claude),
+                    false,
+                )) if crate::direct::takes_runs(engine, false) => Ok(MakeAgent::Gateway(engine)),
                 // Hermes lamps unchanged (#7245's done-when): the lamp's
                 // Hermes, and with Harness not set up (no gateway agent
                 // can be reached), as without the field, with no Harness
                 // check.
                 Some((crate::harness::EngineKind::Hermes, false)) | None => Ok(MakeAgent::Hermes),
+                // Codex or Claude Code not on its direct path, or its
+                // program not lamp-update's namespaced one: [`NOT_TAKEN`],
+                // so the voice makes the skill with its own model as before.
+                Some((
+                    engine @ (crate::harness::EngineKind::Codex
+                    | crate::harness::EngineKind::Claude),
+                    false,
+                )) => Err(format!(
+                    "{NOT_TAKEN}: the lamp's default agent ({}) takes no make here (its direct switch is off or its program is not lamp-update's namespaced wrapper), so nothing was started",
+                    engine.argument()
+                )),
                 Some((engine, false)) => Err(format!(
                     "the lamp's default agent ({}) is neither a gateway agent nor the lamp's Hermes, so a make is not handed to it and nothing was started",
                     engine.argument()
