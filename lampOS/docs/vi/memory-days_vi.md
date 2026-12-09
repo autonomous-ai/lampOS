@@ -451,7 +451,9 @@ nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, m�
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
 hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
 Giới hạn và số byte giữ nguyên. Không có `also` thì như trước; bản lamp-memory
-cũ từ chối trường này và giọng nói hỏi lại một lần không có nó.
+cũ từ chối trường này và giọng nói hỏi lại một lần không có nó. Mỗi lần tìm có
+`also` ghi một dòng journal chỉ có số đếm, không có từ nào: `lamp-memory: recall
+also: N other phrasings, M terms, E entries, search in K ms`.
 
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.

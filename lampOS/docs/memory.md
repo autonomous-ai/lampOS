@@ -3573,7 +3573,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   (the function and the requests, on and off) and
   `days_protocol::tests::a_searchs_other_words_find_more_of_the_same_scope_only`
   (an entry only an alternate matches, limit and bytes, another person's and
-  the room's never, none or empty as before).
+  the room's never, none or empty as before). A search with `also` writes one
+  journal line, counts only, never a word: `lamp-memory: recall also: N other
+  phrasings, M terms, E entries, search in K ms` (M the distinct content words
+  of the query and its other phrasings; none without `also`;
+  `days_protocol::tests::a_search_with_also_journals_counts_only`). The query
+  and each phrasing run as their own keyword search, one after another, on the
+  one connection; K is the whole search, so a turn's latency beyond it is not
+  the memory's.
 
 - **A newer correction first** (`LAMP_MEMORY_NEWER_FIRST=on`, the memory
   owner's Tiers-ideas plan, 3 Nov, P1; with the Days client only; off unless

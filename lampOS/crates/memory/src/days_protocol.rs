@@ -697,6 +697,30 @@ fn also_words(also: Vec<String>) -> Vec<String> {
         .take(ALSO_MOST)
         .collect()
 }
+/// A search with `also`'s journal line (#9773): counts only, never a
+/// word: how many other phrasings, the distinct content words of the query
+/// and them ([`crate::search::content_words`]), the entries given, and how long
+/// the search took. None without `also`.
+fn also_journal(
+    query: &str,
+    also: &[String],
+    entries: usize,
+    took: std::time::Duration,
+) -> Option<String> {
+    if also.is_empty() {
+        return None;
+    }
+    let terms: std::collections::BTreeSet<String> = std::iter::once(query)
+        .chain(also.iter().map(String::as_str))
+        .flat_map(crate::search::content_words)
+        .collect();
+    Some(format!(
+        "lamp-memory: recall also: {} other phrasings, {} terms, {entries} entries, search in {} ms",
+        also.len(),
+        terms.len(),
+        took.as_millis()
+    ))
+}
 fn value(response: Response) -> Value {
     serde_json::to_value(response).expect("the response contains JSON values only")
 }
@@ -1094,13 +1118,18 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
                 alias,
             };
+            let also = also_words(also);
+            let started = std::time::Instant::now();
             let (records, more) = store.search_wider_more(
                 &person,
                 &ask(Some(&query), day.as_deref(), limit, max_bytes)?,
-                &also_words(also),
+                &also,
                 history,
                 wider,
             )?;
+            if let Some(line) = also_journal(&query, &also, records.len(), started.elapsed()) {
+                eprintln!("{line}");
+            }
             let mut entries = serde_json::to_value(&records).expect("records are JSON values only");
             // A kept thing said again since it was kept says when it was
             // last said (#4753); `at_unix_ms` stays when it was kept.
@@ -2748,6 +2777,21 @@ mod tests {
         let of = |id: &Value| entries.iter().find(|entry| entry["id"] == *id).unwrap();
         assert_eq!(of(&dated["id"])["on"], "2026-10-16");
         assert!(of(&plain["id"]).get("on").is_none(), "{kept}");
+    }
+
+    /// #9773: a search with `also` journals counts only, never a word;
+    /// none without it.
+    #[test]
+    fn a_search_with_also_journals_counts_only() {
+        let took = std::time::Duration::from_millis(12);
+        assert_eq!(also_journal("breakfast", &[], 3, took), None);
+        let also = ["porridge oats".to_owned(), "breakfast".to_owned()];
+        let line = also_journal("breakfast", &also, 3, took).unwrap();
+        assert_eq!(
+            line,
+            "lamp-memory: recall also: 2 other phrasings, 3 terms, 3 entries, search in 12 ms"
+        );
+        assert!(!line.contains("porridge") && !line.contains("breakfast"));
     }
 
     /// #9773: a search's `also` finds what only another word for it
