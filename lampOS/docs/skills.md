@@ -7674,7 +7674,9 @@ the same code for both writers.
   The app's MAKE IT takes it too (`Agent::for_app`), so a make typed in the app on an
   OpenClaw lamp goes to OpenClaw as a spoken one does; before, the app's
   make went to Hermes only. The make is handed to the lamp's agent whenever lamp-tasks says
-  it takes runs, Hermes or OpenClaw (`make_skill_agent::ONE_PATH_ENGINES`),
+  it takes runs, Hermes, OpenClaw, Codex or Claude Code
+  (`make_skill_agent::ONE_PATH_ENGINES`; Codex and Claude Code on their
+  direct path, only through lamp-update's namespaced wrapper, docs/tasks.md),
   and its line carries `"one_path":true`. lamp-tasks keeps Hermes's
   namespace runner for Hermes; for OpenClaw it sends the rules as one turn
   through `harness new <engine>` in a fresh make folder (#7133's one run
@@ -8247,7 +8249,7 @@ the same code for both writers.
   skill on a presence or person topic (`made_skill::BEHAVIOUR_TOPICS`)
   keeps the lamp's manners even with `LAMP_MADE_SKILL_LOOSE` on (marked
   `limits: asked`). Who made it is the lamp's line alone: `made_with:
-  deepseek`, `hermes` or `openclaw` on the card after `made_by`, and
+  deepseek`, `hermes`, `openclaw`, `codex` or `claude` on the card after `made_by`, and
   `"made_with"` in its `made.json` entry; one the model wrote is dropped, as
   `made_by` is, switch on or off. Off, every make is byte for byte as
   before. Tests: `a_quick_reaction_is_a_persons_act_with_only_light_body_or_words`,
@@ -8940,8 +8942,9 @@ forces one), a skill it makes is made whole, with everything a run needs:
   voice with no tasks folder at all (`LAMP_TASKS_DIR` unset, no tasks
   part) keeps it untried. Not for a skill added from a file.
 - **Who wrote it** is always on its card and in its `made.json` entry:
-  `made_with: openclaw`, `hermes` (the engine the tasks part named for the
-  make) or `deepseek` (the lamp's own model), whatever
+  `made_with: openclaw`, `hermes`, `codex`, `claude` (the engine the tasks
+  part named for the make; Codex and Claude Code #9646, #9647) or `deepseek`
+  (the lamp's own model), whatever
   `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` says; `made_by` stays who asked
   (`voice`, `app`).
 

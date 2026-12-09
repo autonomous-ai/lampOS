@@ -2231,8 +2231,11 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     declared with the lamp's words goes to the lamp even when the `lamp`
     target went away since (the lamp's reading went stale): it is said not
     set up, never sent to a computer. A finished task's news adds that it was
-    done here on the lamp ("I did it here on the lamp"); a session joined
-    on a computer is told as that computer's. The lamp's own engine is never
+    done here on the lamp ("I did it here on the lamp"), for Hermes,
+    OpenClaw, or another of the lamp's own engines as the tasks part last
+    said them (Codex, Claude Code run directly, #9646, #9647; so a computer
+    someone named `lamp` stays a computer); a session joined on a computer
+    is told as that computer's. The lamp's own engine is never
     named to the person (#7930, the owner): its read-back, `where` and
     hand-over say "the lamp", its news says "the lamp" and adds "Never tell
     the person which agent runs their work; say what is being done or what

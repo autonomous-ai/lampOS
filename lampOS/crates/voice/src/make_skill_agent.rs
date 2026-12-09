@@ -58,7 +58,7 @@
 //!
 //! The one run path is always on (#7245): a make goes to the lamp's agent
 //! when it is one the
-//! one run path takes ([`ONE_PATH_ENGINES`]: Hermes or OpenClaw), and its
+//! one run path takes ([`ONE_PATH_ENGINES`]: Hermes, OpenClaw, Codex or Claude Code), and its
 //! line carries `"one_path":true` so lamp-tasks' make socket picks its
 //! runner by `default_agent_takes_runs` (#7133's `HarnessRunner` for a
 //! gateway agent). A `cannot:` answer is passed on verbatim, as before (#7234). It is
@@ -488,8 +488,10 @@ pub const MAKE_ENGINE: &str = "Hermes";
 /// 11 Dec), kept as the name the coordinator passes on.
 pub const ONE_PATH_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_ONE_PATH";
 /// The engines a make is handed to on the one run path:
-/// lamp-tasks takes each through the one run path (#7133).
-pub const ONE_PATH_ENGINES: [&str; 2] = [MAKE_ENGINE, "OpenClaw"];
+/// lamp-tasks takes each through the one run path (#7133), Codex and Claude
+/// Code on their direct path only while their program is lamp-update's
+/// namespaced one, refused there otherwise (#9646, #9647).
+pub const ONE_PATH_ENGINES: [&str; 4] = [MAKE_ENGINE, "OpenClaw", "Codex", "Claude Code"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
 /// where lamp-tasks merges the lamp's provider in at its start
@@ -1889,6 +1891,36 @@ pub(crate) mod tests {
         assert_eq!(make["engine"], json!("OpenClaw"));
     }
 
+    /// #9646, #9647: on the one run path, a make on a Codex or Claude
+    /// Code lamp is handed over on it as OpenClaw's (lamp-tasks takes it on
+    /// the agent's direct path only through its namespaced wrapper), its
+    /// card marked as that agent's; a test's own agent without it is not.
+    #[test]
+    fn with_the_one_path_on_a_make_on_codex_or_claude_is_handed_over_on_it() {
+        for (engine, name, with) in [
+            ("codex", "Codex", crate::made_skill::MadeWith::Codex),
+            (
+                "claude",
+                "Claude Code",
+                crate::made_skill::MadeWith::ClaudeCode,
+            ),
+        ] {
+            let tasks = stub(Some(engine), Arc::new(|_: &str| Some("x".to_owned())));
+            assert_eq!(tasks.agent().hermes(), None, "{engine}");
+            let agent = Agent {
+                one_path: true,
+                ..tasks.agent()
+            };
+            assert_eq!(agent.hermes(), Some(name));
+            assert_eq!(agent.write("S", "B", false).unwrap(), "x");
+            let sent = tasks.sent.lock().unwrap().clone();
+            let make = sent.iter().find(|line| line["op"] == "skill_make").unwrap();
+            assert_eq!(make["one_path"], json!(true));
+            assert_eq!(make["engine"], json!(name));
+            assert_eq!(crate::made_skill::MadeWith::of_engine(name), with);
+        }
+    }
+
     /// #7245: an agent without the one run path (a test's own) on an
     /// OpenClaw lamp: not handed over, and a line sent anyway has no
     /// `one_path`.
@@ -1928,7 +1960,10 @@ pub(crate) mod tests {
     #[test]
     fn the_one_path_switch_is_on_only_when_set_on() {
         assert_eq!(ONE_PATH_ENVIRONMENT, "LAMP_MAKE_AGENT_ONE_PATH");
-        assert_eq!(ONE_PATH_ENGINES, ["Hermes", "OpenClaw"]);
+        assert_eq!(
+            ONE_PATH_ENGINES,
+            ["Hermes", "OpenClaw", "Codex", "Claude Code"]
+        );
     }
 
     /// #7371: off, the waiting line is today's, byte for byte; with the one

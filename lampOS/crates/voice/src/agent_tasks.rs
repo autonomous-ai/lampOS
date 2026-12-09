@@ -627,7 +627,7 @@ static LAMP_ENGINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The lamp's engines, the default first: as last read; a test sets its
 /// own, on its own thread.
-fn lamp_engines() -> Vec<String> {
+pub(crate) fn lamp_engines() -> Vec<String> {
     #[cfg(test)]
     if let Some(engines) = tests::LAMP_ENGINES_HERE.with(|here| here.borrow().clone()) {
         return engines;
