@@ -5697,7 +5697,7 @@ const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached
 /// P2 on #7738) and a line with any other sign it was said to the lamp (no
 /// note) are never held.
 fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
+    level.sheds() && someone_elses && note.is_some_and(worker::may_be_peoples_talk)
 }
 
 /// Why the answer to the lamp's name alone is held back in the night's
@@ -14228,11 +14228,11 @@ async fn spoken(
         && began_clear
         && carried.is_none()
         && !lamp_awaits_an_answer(&shared, request)
-        && shared
+        && !shared
             .conversation_alone
             .as_ref()
             .and_then(|note| note(request))
-            != Some(worker::CONVERSATION_ALONE)
+            .is_some_and(worker::may_be_peoples_talk)
     {
         let (take, words) = (take.clone(), text.clone());
         let taken = tokio::task::spawn_blocking(move || take(request, &words))
@@ -14624,7 +14624,7 @@ async fn spoken(
                 .conversation_alone
                 .as_ref()
                 .and_then(|note| note(request))
-                == Some(worker::CONVERSATION_ALONE)
+                .is_some_and(worker::may_be_peoples_talk)
                 || shared
                     .unasked_follow_up
                     .as_ref()
@@ -21724,7 +21724,7 @@ async fn answer(
     let limit_addressed = named
         || !notes
             .iter()
-            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE);
+            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE);
     // Each round's prompt journaled for a cut-in (`LAMP_CUT_IN_PROMPT_LOG`).
     let logs_prompt = heard && shared.logs_prompt_of(request);
     let looking = matches!(asked, Asker::Written { looking: true, .. });
@@ -22222,7 +22222,7 @@ async fn answer(
     let mut opening = (shared.declines_in_words
         && notes
             .iter()
-            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE))
+            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE))
     .then(String::new);
     // `LAMP_DECLINE_SILENT`: on a spoken line told it may not be for the
     // lamp, round 1's words are held to its end, when its calls say whether
@@ -22235,7 +22235,7 @@ async fn answer(
         && heard
         && notes.iter().any(|note| {
             note == worker::DECLINE_NOTE
-                || note == worker::CONVERSATION_ALONE
+                || worker::may_be_peoples_talk(note)
                 || note == worker::FOLLOW_UP_NOTE
         });
     let round_one_held = may_be_declined
@@ -26212,7 +26212,7 @@ async fn answer(
                         .conversation_alone
                         .as_ref()
                         .and_then(|note| note(request))
-                        == Some(worker::CONVERSATION_ALONE)
+                        .is_some_and(worker::may_be_peoples_talk)
                         || lamp_awaits_an_answer(shared, request)
                         // A care turn (#7689 part 2): no app takes it.
                         || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));

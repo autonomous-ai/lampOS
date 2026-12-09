@@ -6578,7 +6578,13 @@ after a take-over, but now for every turn:
       cut-in note (`LAMP_CUT_IN_TOLD`) told beside it holds only for a line
       said to it. Declined, it says nothing and renews nothing: the lamp's
       words end where the line cut them (`words_cut_now`), so the talk's
-      next line more than 20 s after the cut is held. A line asking for the
+      next line more than 20 s after the cut is held. The engine reads the
+      note as `CONVERSATION_ALONE` at every gate that treats a line as maybe
+      people's talk (`worker::may_be_peoples_talk`): round one's words held
+      for the decline (`LAMP_DECLINE_SILENT`), "not for me" in words taken
+      as the decline (`LAMP_NOT_FOR_ME_WORDS`), no app trigger, app start or
+      local fast path taken on it, no app tools offered, and shed near the
+      day's end when surely someone else's. A line asking for the
       lamp's own work, and every line that is not `SIMPLE_GOING_ON` (a call
       over the answer included), is as with `LAMP_GOING_ON_MAY_DECLINE`
       alone.

@@ -186,7 +186,11 @@ lời (`began_over`): nó được báo `CUT_IN_GOING_ON_NOTE` thay cho ghi chú
 thoại. Ghi chú này nói rằng câu bảo đèn dừng, chờ, nói lại, hoặc đáp lại hay
 hỏi về điều đèn đang nói là dành cho đèn, và ghi chú chen lời
 (`LAMP_CUT_IN_TOLD`) chỉ áp dụng cho câu nói với đèn. Câu bị từ chối thì đèn
-im lặng và không gia hạn gì: lời của đèn kết thúc ở chỗ câu đó cắt ngang. Câu
+im lặng và không gia hạn gì: lời của đèn kết thúc ở chỗ câu đó cắt ngang.
+Bộ máy coi ghi chú này như `CONVERSATION_ALONE` ở mọi cổng xem một câu có thể
+là chuyện của người khác (`worker::may_be_peoples_talk`): giữ lời vòng đầu,
+"not for me" bằng lời, các đường tắt của ứng dụng và cục bộ, công cụ ứng dụng,
+và việc cắt bớt gần cuối ngày. Câu
 nhờ đèn làm việc của nó vẫn được nói với đèn; mọi câu khác như khi chỉ bật
 `LAMP_GOING_ON_MAY_DECLINE`. Tắt thì như hiện nay.
 
