@@ -59,10 +59,14 @@ reviewed voice executable, in a separate holder-booked slot. The staged switch
 is `LAMP_VOICE_ONE_HOP`. The ordinary arm unsets it and the candidate sets
 it to `on`. Simple-call is on and pause-chat is unset in both arms.
 Keep listening endpoint, speech voice/model, volume, playback level,
-microphone position, and relay deployment the same. Use `staging-d067ab6` for both arms. Backend3 confirmed three staging
-turns produced speech and all pieces finished on that release at 03:56 UTC
-9 December. Record the effective relay and speech configuration at the lamp
-run. [Staging receipt](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539792309)
+microphone position, and relay settings the same. Backend3 verified speech on
+`staging-d067ab6` on 9 December. Staging can change before or during the
+run. Record the actual serving release and speech configuration for each
+arm from the holder and backend receipts. Compare matched questions served
+by the same release and configuration. Retain cross-release and unknown
+pairs in assigned-arm coverage and show their counts. If the regular route
+has only a time-window deployment record, use it only when it identifies
+one serving release throughout the request. [Backend release reporting](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539851321)
 
 Use `arm_settings.py` from the sibling `friday-acoustic-pairs-9658` directory
 with `--one-hop`. The observer reads the active voice digest, boot,
@@ -95,6 +99,7 @@ Ghi trạng thái trước và sau từng khối bằng tùy chọn `--one-hop`.
 dùng cùng bản chạy, giọng và máy chủ. Đối chiếu cả mã yêu cầu và cửa sổ phát
 để biết lượt nào thực sự dùng one-hop. Các lượt thiếu hoặc bị ngắt vẫn tính
 vào tổng số lượt đã định.
-Dùng bản chuyển tiếp `staging-d067ab6` cho cả bốn khối. Chạy
+Ghi phiên bản máy chủ thực sự phục vụ từng lượt ở cả hai nhánh. Chỉ so
+sánh các cặp cùng phiên bản và cấu hình. Chạy
 `block_settings.py` với tám bản ghi theo thứ tự thời gian để kiểm tra
 cùng lần khởi động và cùng cấu hình trong suốt phép đo.
