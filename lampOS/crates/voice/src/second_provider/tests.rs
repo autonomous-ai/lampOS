@@ -7299,6 +7299,88 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
     );
 }
 
+/// A look's turn whose chat's first event comes after `first_event_after`,
+/// with `LAMP_LOOK_WAITS_LONGER` `on` or not: what it said, and when it
+/// ended.
+async fn look_said(on: bool, first_event_after: Duration) -> (Vec<String>, Duration) {
+    let script = Arc::new(Script {
+        chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(first_event_after),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine
+        .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
+        .waiting_longer_for_looks(on);
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 1,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+    });
+    let begun = tokio::time::Instant::now();
+    let mut said = Vec::new();
+    loop {
+        match engine.next().await {
+            ProviderOutput::Transcript {
+                request: Some(_),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
+            ProviderOutput::TurnFailed { .. } => panic!("failed"),
+            _ => {}
+        }
+    }
+}
+
+/// `LAMP_LOOK_WAITS_LONGER` (lamp-6baf, 9 Dec 07:17: 12 looks of the quiet
+/// run ended at 5 s with "I couldn't get a good look.", the chat's first
+/// token p90 3.9 s and 12 past 5 s). With it, a look not begun in 5 s says
+/// "Still looking." once; begun at 6 s, its answer follows that line, and
+/// begun in 4 s it has no holding line.
+#[tokio::test(start_paused = true)]
+async fn a_look_begun_at_six_seconds_says_it_is_still_looking_once_then_answers() {
+    let (late, after) = look_said(true, Duration::from_secs(6)).await;
+    assert_eq!(late, [STILL_LOOKING, " A blue mug."]);
+    assert!(
+        after >= Duration::from_secs(6) && after < Duration::from_millis(6_100),
+        "{after:?}"
+    );
+    let (soon, _) = look_said(true, Duration::from_secs(4)).await;
+    assert_eq!(soon, ["A blue mug."]);
+}
+
+/// `LAMP_LOOK_WAITS_LONGER`: a look never begun says "Still looking." at
+/// 5 s and "I couldn't get a good look." at 12 s, from the same start.
+#[tokio::test(start_paused = true)]
+async fn a_look_never_begun_says_it_could_not_look_at_twelve_seconds() {
+    let (never, after) = look_said(true, Duration::from_secs(60)).await;
+    assert_eq!(
+        never,
+        [STILL_LOOKING.to_owned(), format!(" {COULD_NOT_LOOK}")]
+    );
+    assert!(
+        after >= LOOK_WAITS_WITHIN && after < LOOK_WAITS_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
+/// `LAMP_LOOK_WAITS_LONGER` off: a look not begun in 5 s says it could not
+/// look at 5 s, with no holding line, as before.
+#[tokio::test(start_paused = true)]
+async fn a_look_without_the_longer_wait_ends_at_five_seconds_as_before() {
+    let (off, after) = look_said(false, Duration::from_secs(6)).await;
+    assert_eq!(off, [COULD_NOT_LOOK]);
+    assert!(
+        after >= LOOK_BEGIN_WITHIN && after < LOOK_BEGIN_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
 /// A full look whose still never came arrives as the no-look note without
 /// `look`: it is a look all the same, with 5 s and the line, never a silent
 /// end at 3 s (the reviewer on #1154).

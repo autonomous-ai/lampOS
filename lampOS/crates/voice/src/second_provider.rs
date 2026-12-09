@@ -276,6 +276,21 @@ pub const WRITTEN_BEGIN_WITHIN: Duration = Duration::from_secs(7);
 /// What the lamp says when a look's first round has not begun within
 /// [`LOOK_BEGIN_WITHIN`]: after "Let me look.", silence reads as broken.
 pub const COULD_NOT_LOOK: &str = "I couldn't get a good look.";
+/// With `LAMP_LOOK_WAITS_LONGER=on` ([`LOOK_WAITS_ENVIRONMENT`]): how long,
+/// from the same start as [`LOOK_BEGIN_WITHIN`], a first round that carries
+/// a picture may take to begin once [`STILL_LOOKING`] was said; past it the
+/// lamp says [`COULD_NOT_LOOK`]. On lamp-6baf on 9 Dec at 07:17 the look
+/// set's quiet run ended 12 looks at 5 s ("look round had not begun in
+/// 5000 ms"): the chat's first token on picture turns was p50 2.18 s, p90
+/// 3.90 s, max 4.75 s and 12 past 5 s, against p50 1.83 s, p90 2.46 s, max
+/// 3.26 s and none past 5 s the night before. The chat's own watchdog
+/// (`net::STALL`, 30 s between a response's chunks, `CONNECT` + `STALL` to
+/// its head) never cuts first.
+pub const LOOK_WAITS_WITHIN: Duration = Duration::from_secs(12);
+/// What the lamp says once, at [`LOOK_BEGIN_WITHIN`], when a first round
+/// that carries a picture has not begun (`LAMP_LOOK_WAITS_LONGER`): it is
+/// still on it, never "Let me look." again.
+pub const STILL_LOOKING: &str = "Still looking.";
 /// A spoken request's words cut short before any of its answer was heard
 /// are answered in the next line's place when that line is held, within
 /// this ([`Shared::cut`], #1712).
@@ -1684,6 +1699,13 @@ pub const SKILL_LOOK_ENVIRONMENT: &str = "LAMP_SECOND_SKILL_LOOK";
 /// nothing else (#1854's follow-up, the first builder at 18:28 on #1722).
 pub const WRITTEN_WAIT_ENVIRONMENT: &str = "LAMP_SECOND_WRITTEN_WAIT";
 
+/// The second route's first round that carries a picture (a look's turn, a
+/// line with a still or a photo) waits up to [`LOOK_WAITS_WITHIN`], saying
+/// [`STILL_LOOKING`] once at [`LOOK_BEGIN_WITHIN`]
+/// ([`Engine::waiting_longer_for_looks`]): `on`, and nothing else; off, a
+/// look ends at 5 s as before.
+pub const LOOK_WAITS_ENVIRONMENT: &str = "LAMP_LOOK_WAITS_LONGER";
+
 /// Where the worker and the coordinator read whether a look's turn whose
 /// answer called nothing is told so (`LookNoCall`), so that a skill's
 /// search the model left after one look gets one note to go on
@@ -2415,6 +2437,9 @@ struct Shared {
     /// The lamp's own written turns may begin as late as
     /// [`WRITTEN_BEGIN_WITHIN`] ([`Engine::waiting_for_written`]).
     written_wait: bool,
+    /// A first round that carries a picture waits up to
+    /// [`LOOK_WAITS_WITHIN`] ([`Engine::waiting_longer_for_looks`]).
+    look_waits_longer: bool,
     /// A first round's bounds, without and with the wait's sound
     /// ([`begin_limits`], [`Engine::in_china`]).
     begin: (Duration, Duration),
@@ -5937,6 +5962,7 @@ impl Engine {
                 cut_told_apart: Mutex::new(None),
                 asked_person: None,
                 written_wait: false,
+                look_waits_longer: false,
                 begin: begin_limits(false),
                 second_try: None,
                 #[cfg(test)]
@@ -7964,6 +7990,18 @@ impl Engine {
     pub fn waiting_for_written(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.written_wait = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_WAITS_LONGER=on` ([`LOOK_WAITS_ENVIRONMENT`]): a first
+    /// round that carries a picture and has not begun within
+    /// [`LOOK_BEGIN_WITHIN`] says [`STILL_LOOKING`] once and waits up to
+    /// [`LOOK_WAITS_WITHIN`] before [`COULD_NOT_LOOK`]. Before any turn
+    /// only.
+    pub fn waiting_longer_for_looks(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_waits_longer = on;
         }
         self
     }
@@ -23170,9 +23208,41 @@ async fn answer(
                         };
                         next = tokio::time::timeout_at(at(bound), stream.next()).await;
                     }
+                    // `LAMP_LOOK_WAITS_LONGER`: a round that carries a
+                    // picture is given a look's bound at least, then says
+                    // it is still looking, once, and waits to
+                    // [`LOOK_WAITS_WITHIN`] from the same start. Not after a
+                    // newer line began; a stop, a privacy close or a newer
+                    // line ending the turn drops this wait with it.
+                    let mut still_said = false;
+                    if next.is_err() && shared.look_waits_longer && seeing {
+                        next = tokio::time::timeout_at(at(LOOK_BEGIN_WITHIN), stream.next()).await;
+                        if next.is_err() && !shared.newer_line_began(request) {
+                            let held_at = began.elapsed().as_millis();
+                            eprintln!(
+                                "lamp-voice second: request {request} picture round had not begun in {held_at} ms; said it is still looking, waits to {} ms (LAMP_LOOK_WAITS_LONGER)",
+                                LOOK_WAITS_WITHIN.as_millis()
+                            );
+                            queue.push(shared.fixed(STILL_LOOKING).to_owned()).await?;
+                            still_said = true;
+                            next =
+                                tokio::time::timeout_at(at(LOOK_WAITS_WITHIN), stream.next()).await;
+                            let ms = began.elapsed().as_millis();
+                            if next.is_ok() {
+                                eprintln!(
+                                    "lamp-voice second: request {request} picture round began in {ms} ms, {} ms after it said it is still looking (LAMP_LOOK_WAITS_LONGER)",
+                                    ms.saturating_sub(held_at)
+                                );
+                            } else {
+                                eprintln!(
+                                    "lamp-voice second: request {request} picture round had not begun in {ms} ms either; the lamp says it could not look (LAMP_LOOK_WAITS_LONGER)"
+                                );
+                            }
+                        }
+                    }
                     match next {
                         Ok(next) => next,
-                        Err(_) if looking => {
+                        Err(_) if looking || still_said => {
                             eprintln!(
                                 "lamp-voice second: request {request} look round had not begun in {} ms; the lamp says it could not look",
                                 began.elapsed().as_millis()

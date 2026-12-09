@@ -470,6 +470,18 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Jeg kunne ikke se det ordentligt.",
         ],
     ),
+    // A picture round still on its way (`LAMP_LOOK_WAITS_LONGER`).
+    (
+        crate::second_provider::STILL_LOOKING,
+        [
+            "Mình vẫn đang nhìn.",
+            "まだ見てるよ。",
+            "还在看。",
+            "아직 보고 있어요.",
+            "Je regarde encore.",
+            "Jeg kigger stadig.",
+        ],
+    ),
     // Its answer to a decline said over it that dropped a make (#7912).
     (
         crate::make_skill_local::WONT_MAKE_LINE,
