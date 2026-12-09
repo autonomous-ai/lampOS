@@ -1099,4 +1099,52 @@ mod tests {
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
+
+    /// #9771, RL: a run of late embeds never piles up threads. While a cut
+    /// question's embed still runs, the next bounded find starts none and
+    /// answers none at once; once it ends, a bounded find embeds again.
+    #[test]
+    fn a_bounded_find_while_a_cut_embed_runs_starts_none() {
+        use std::time::{Duration, Instant};
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let slow = move |text: &str| {
+            if text.contains("slow") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = gate.recv_timeout(Duration::from_secs(10));
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-busy");
+        store
+            .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
+            .unwrap();
+        let first =
+            store.semantic_find_within(&olivia(), "slow one", 5, Some(Duration::from_millis(20)));
+        assert!(first.unwrap().is_none());
+        // Without the guard this one would spawn and wait its whole 5 s.
+        let started = Instant::now();
+        let second =
+            store.semantic_find_within(&olivia(), "slow two", 5, Some(Duration::from_secs(5)));
+        assert!(second.unwrap().is_none());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        release.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while store
+            .semantic_find_within(&olivia(), "quick", 5, Some(Duration::from_secs(5)))
+            .unwrap()
+            .is_none()
+        {
+            assert!(Instant::now() < until, "the guard was never let go");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

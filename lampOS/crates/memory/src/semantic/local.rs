@@ -64,6 +64,9 @@ pub struct Local {
     /// A question is waiting for the model: the embedding thread starts no
     /// new line until it has had it, so it waits one line at most.
     asking: Arc<AtomicBool>,
+    /// A [`Self::vector_within`] thread is running: a run of late embeds
+    /// never piles up threads.
+    within_running: Arc<AtomicBool>,
     /// To the embedding thread, bounded: `index` never waits on it.
     queue: SyncSender<(i64, String)>,
     /// Its vectors, written by the request's own thread ([`Self::settle`]).
@@ -107,6 +110,7 @@ impl Local {
             model: model.into(),
             embed,
             asking,
+            within_running: Arc::new(AtomicBool::new(false)),
             queue,
             made,
             dropped: 0,
@@ -182,15 +186,22 @@ impl Local {
 
     /// [`Self::vector`] waited on at most `within` (a turn's hits): the
     /// question is embedded on its own thread, none when it is not done by
-    /// then. ponytail: a cut one runs on to its end holding the model, so
-    /// the next find waits for it; a way to stop tract mid-run if a lamp's
-    /// cuts pile up.
+    /// then. One such thread at a time: while a cut one still runs, none
+    /// is started and the answer is none at once, as a cut.
+    /// ponytail: a cut one runs on to its end holding the model, so the
+    /// next full find waits for it; a way to stop tract mid-run if that
+    /// wait shows on a lamp.
     fn vector_within(
         &mut self,
         text: &str,
         within: std::time::Duration,
     ) -> Result<Option<Vec<f32>>> {
+        if self.within_running.swap(true, Ordering::AcqRel) {
+            eprintln!("lamp-memory: hits meaning embed busy, none started");
+            return Ok(None);
+        }
         let (embed, asking, text) = (self.embed.clone(), self.asking.clone(), text.to_owned());
+        let running = self.within_running.clone();
         let (done, vector) = sync_channel(1);
         asking.store(true, Ordering::Release);
         std::thread::spawn(move || {
@@ -199,6 +210,7 @@ impl Local {
                 Err(_) => Err("the model is gone"),
             };
             asking.store(false, Ordering::Release);
+            running.store(false, Ordering::Release);
             let _ = done.send(vector);
         });
         match vector.recv_timeout(within) {

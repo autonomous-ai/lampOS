@@ -2603,7 +2603,10 @@ trong unit sản phẩm.
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
   hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
   `lamp-memory: hits meaning cut at N ms, keywords told`. Lần nhúng bị cắt vẫn
-  chạy đến hết và giữ mô hình; lần tìm sau chờ nó. Không có
+  chạy đến hết và giữ mô hình; lần tìm sau chờ nó. Mỗi lúc chỉ một lần nhúng
+  như vậy: khi lần bị cắt còn chạy, lần tìm có hạn tiếp theo không mở luồng
+  mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
+  embed busy, none started` trước dòng cắt. Không có
   `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
 - **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
   backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.

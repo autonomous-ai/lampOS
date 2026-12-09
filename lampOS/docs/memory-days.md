@@ -2032,7 +2032,10 @@ product unit.
   backend embeds it on its own thread). Later, the keyword hits alone, as
   without `fused`, and the journal says `lamp-memory: hits meaning cut at N
   ms, keywords told`. A cut embedding runs on to its end holding the model;
-  the next find waits for it. Without `meaning_within_ms` (a recall), the
+  the next find waits for it. One such embedding at a time: while a cut one
+  still runs, the next bounded search starts none and answers its keyword
+  hits at once, journalling `lamp-memory: hits meaning embed busy, none
+  started` before the cut line. Without `meaning_within_ms` (a recall), the
   meaning search is waited on whole, as before.
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
   the unit, and the cloud backend. Done when, per #9388: a corpus row with
