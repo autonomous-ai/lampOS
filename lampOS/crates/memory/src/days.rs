@@ -22,6 +22,11 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub const DATABASE: &str = "memory-days.sqlite3";
+/// #9681: `on` (the exact value) ranks a known person's own search by
+/// keyword, meaning and names together ([`Days::enable_recall_fused`]);
+/// anything else leaves the search as before. lamp-voice reads the same
+/// name to stop asking meaning search a second time after it.
+pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
 /// A follow-up's observation is at least this old: not the same conversation.
 pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
 /// And at most this old: a wedding three weeks ago isn't asked about.
@@ -232,6 +237,11 @@ pub struct Wider<'a> {
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
+    /// A recall's own search (`fused`, #9681): with
+    /// [`Days::enable_recall_fused`], a known person's own search ranks
+    /// keyword, meaning and names together. A turn's hits never ask it,
+    /// so they never wait on meaning search or the names' scan.
+    pub fused: bool,
 }
 
 /// The switch lamp-memory reads from its own environment (#9762).
@@ -301,6 +311,8 @@ pub struct Days {
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
+    /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
+    recall_fused: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -434,6 +446,7 @@ impl Days {
             rank_match_first: false,
             epoch: String::new(),
             taste_rules: false,
+            recall_fused: false,
             semantic: None,
             _held: held,
         };
@@ -580,6 +593,13 @@ impl Days {
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
+    }
+
+    /// A known person's own `search` ranks its keyword hits, their
+    /// meaning search's ([`crate::semantic`], when on) and the lines naming
+    /// the names and places it names together ([`search::fused`], #9681).
+    pub fn enable_recall_fused(&mut self) {
+        self.recall_fused = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1372,7 +1392,29 @@ impl Days {
         {
             return Ok((Vec::new(), false));
         }
-        let (records, more) = self.find_more(person, ask, true, history, wider)?;
+        // #9681: a known person's own lines, by meaning too. Meaning search
+        // off or failing gives none: keyword and names still rank.
+        let fused =
+            wider.fused && self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
+        let meant = fused.then(|| {
+            if self.semantic.is_none() {
+                return Vec::new();
+            }
+            // ponytail: any likeness counts; a floor score if a corpus shows
+            // far-off lines crowding the answer.
+            let query = ask.query.unwrap_or_default();
+            self.semantic_find(person, query, crate::semantic::MOST_FOUND)
+                .map(|found| {
+                    found
+                        .into_iter()
+                        .filter(|&(_, score)| score > 0.0)
+                        .map(|(id, _)| id)
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        let (records, more) =
+            self.find_more_fused(person, ask, true, history, wider, meant.as_deref())?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
@@ -1489,6 +1531,24 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
+        self.find_more_fused(person, ask, observations, history, wider, None)
+    }
+
+    /// [`Self::find_more`]; with `meant` (#9681, a known person's meaning
+    /// search ids, closest first, maybe none) and words asked, its keyword
+    /// hits, `meant` and the lines naming the query's names
+    /// ([`search::names`]) ranked together ([`search::fused`]). Each list
+    /// holds only lines the keyword search could give: this person's, in
+    /// the same days, kinds and activeness.
+    fn find_more_fused(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        observations: bool,
+        history: bool,
+        wider: Wider,
+        meant: Option<&[u64]>,
+    ) -> Result<(Vec<Record>, bool)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
         let expression = query.and_then(|query| {
             if wider.stem {
@@ -1525,7 +1585,16 @@ impl Days {
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
         let by_match = self.rank_match_first && expression.is_some();
-        let asked = if by_match { RANK_POOL } else { limit + 1 };
+        let fused = meant.filter(|_| expression.is_some());
+        let asked = if by_match {
+            RANK_POOL
+        } else if fused.is_some() {
+            // Fused, more keyword hits to rank against the others, and one
+            // past the most a search gives, so `more` still says so.
+            51
+        } else {
+            limit + 1
+        };
         let mut statement = self.db.prepare(sql)?;
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let mut find = |expression: &Option<String>| {
@@ -1556,7 +1625,9 @@ impl Days {
             found = find(&Some(prefix))?;
         }
         let mut more = found.len() > limit;
-        let records: Vec<Record> = if by_match {
+        // The keyword order: the index's, or by match count (#9762).
+        let mut ranked: Option<Vec<Record>> = None;
+        let mut ids: Vec<u64> = if by_match {
             let pool = found
                 .into_iter()
                 .map(|(id, day)| {
@@ -1566,16 +1637,67 @@ impl Days {
                     Ok((record, day))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            rank_match_first(query.unwrap_or_default(), pool)
+            let records = rank_match_first(query.unwrap_or_default(), pool);
+            let ids = records.iter().map(|record| record.id).collect();
+            ranked = Some(records);
+            ids
         } else {
-            found
+            found.into_iter().map(|(id, _)| id).collect()
+        };
+        let names = search::names(query.unwrap_or_default());
+        if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
+            // The keyword search's own filter, without its words. ponytail:
+            // reads every such line of the person's to match names, a few
+            // ms for thousands; an index of names if a store grows past it.
+            let mut lines = self.db.prepare(
+                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
+            )?;
+            let mut eligible = std::collections::HashSet::new();
+            let mut named = Vec::new();
+            for line in lines.query_map(
+                params![
+                    person.as_str(),
+                    day,
+                    observations,
+                    history,
+                    last,
+                    wider.second,
+                    not_ids
+                ],
+                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
+            )? {
+                let (id, text) = line?;
+                eligible.insert(id);
+                let count = search::names_in(&names, &text);
+                if count > 0 {
+                    named.push((id, count));
+                }
+            }
+            named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            let meant: Vec<u64> = meant
+                .iter()
+                .copied()
+                .filter(|id| eligible.contains(id))
+                .collect();
+            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
+            ids = search::fused(&[&ids, &meant, &named]);
+            // Fusion's order replaces the keyword one.
+            ranked = None;
+        }
+        if fused.is_some() {
+            ids.truncate(limit + 1);
+            more = ids.len() > limit;
+        }
+        let records: Vec<Record> = match ranked {
+            Some(records) => records,
+            None => ids
                 .into_iter()
                 .take(limit)
-                .map(|(id, _)| {
+                .map(|id| {
                     self.record(person, id)?
                         .ok_or_else(|| bad("a search record is missing"))
                 })
-                .collect::<Result<Vec<_>>>()?
+                .collect::<Result<Vec<_>>>()?,
         };
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
