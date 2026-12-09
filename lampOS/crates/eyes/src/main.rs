@@ -1487,7 +1487,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         == Some("on");
     // SPAN's line comes only from voice/activity: without it the switch is
     // dropped (below, once the bus is up), never `no` for every face.
-    let span_lost = span_asked && !(speaking_heard && activity_lines.is_some());
+    // Its line: the eyes' own spans (LAMP_EYES_SPEECH_OWN), else voice/activity's.
+    let span_lost =
+        span_asked && !(speaking_heard && (activity_lines.is_some() || own_speech.is_some()));
     let span_on = span_asked && !span_lost;
     if span_on {
         eprintln!(

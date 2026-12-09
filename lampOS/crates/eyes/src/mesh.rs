@@ -226,6 +226,9 @@ pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "LAMP_EYES_HEARD_ACTIVITY";
 /// the voice's marks (about every 80 ms while it hears speech) and a short
 /// breath keep it; a longer pause closes it until the line's next speech.
 pub const SPAN_HOLD_US: u64 = 500_000;
+/// [`Heard::own_span`]'s stand-in for a request number: the eyes' own spans
+/// are not the voice's requests.
+const OWN_SPAN: u64 = u64::MAX;
 
 impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
@@ -319,6 +322,13 @@ impl Heard {
         } else {
             self.speech_until_us = None;
         }
+    }
+
+    /// With `LAMP_EYES_SPEECH_OWN`, at each look: the start of the eyes' own
+    /// span at its frame, if one covers it, is [`Heard::span`]'s line at this
+    /// look (`LAMP_EYES_SPEAKING_SPAN`'s); none, no line.
+    pub fn own_span(&mut self, began: Option<u64>, now_us: u64) {
+        self.span = began.map(|began| (OWN_SPAN, began, now_us));
     }
 }
 
@@ -784,6 +794,15 @@ mod tests {
         assert_eq!(heard.span(12_000_000), None);
         heard.clear();
         assert_eq!(heard.span(9_000_000), None);
+    }
+
+    #[test]
+    fn the_eyes_own_span_is_the_span_at_each_look() {
+        let mut heard = Heard::default();
+        heard.own_span(Some(1_000_000), 2_000_000);
+        assert_eq!(heard.span(2_000_000), Some(1_000_000));
+        heard.own_span(None, 2_300_000);
+        assert_eq!(heard.span(2_300_000), None);
     }
 
     #[test]

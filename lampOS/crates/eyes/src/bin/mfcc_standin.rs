@@ -61,6 +61,11 @@ const AFTER_US: u64 = 3_200_000;
 /// sound reaching the microphone to the voice publishing its block (ALSA's own
 /// delay, which the bus's stamp does not carry), once it is measured.
 const LAG_ENVIRONMENT: &str = "LAMP_MFCC_STANDIN_LAG_US";
+/// Development: `on`, the sound is served all the time, not only around the
+/// voice's lines: with `LAMP_EYES_SPEECH_OWN` the eyes' line is their own
+/// spans, which the voice's lines don't cover (still only to lamp-eyes, in
+/// memory, never kept).
+const ALWAYS_ENVIRONMENT: &str = "LAMP_MFCC_STANDIN_ALWAYS";
 const BLOCK_FRAMES: usize = 10;
 /// Blocks whose publish delay is kept for the timing: 5 s.
 const DELAYS_KEPT: usize = 250;
@@ -341,6 +346,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     eprintln!("lamp-eyes-mfcc-standin: serving {SOCKET} from mic2/audio and voice/activity");
     let mut framer = Framer::new();
+    let always = std::env::var(ALWAYS_ENVIRONMENT).ok().as_deref() == Some("on");
+    if always {
+        eprintln!(
+            "lamp-eyes-mfcc-standin: {ALWAYS_ENVIRONMENT}=on: the sound is served all the time"
+        );
+    }
     let lag_us: u64 = std::env::var(LAG_ENVIRONMENT)
         .ok()
         .and_then(|value| value.parse().ok())
@@ -426,6 +437,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let newest = kept.back().map_or(0, |(at, _)| *at);
+        if always && newest > 0 {
+            line = Some((line.map_or(0, |(request, _)| request), newest));
+        }
         if let Some((request, last)) = line {
             if newest > last + AFTER_US {
                 line = None;
