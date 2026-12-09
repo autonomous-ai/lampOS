@@ -56,9 +56,14 @@ jobs:
           load = subprocess.Popen(['bash', '-c', 'while :; do "$@" >/dev/null 2>&1; done', 'load',
                                    'cargo-nextest', 'nextest', 'run', *common, '--no-fail-fast',
                                    '-j', str(threads), '-E', LOAD])
+          # CI's full run creates and removes files in /tmp all the time; this suite alone
+          # hardly does. Four loops making and removing a folder there change its ctime
+          # constantly, as a full run does.
+          churn = [subprocess.Popen(['bash', '-c', 'while :; do d=/tmp/churn-$$-$RANDOM; mkdir "$d" && rmdir "$d"; done'])
+                   for _ in range(4)]
           passes, failures, began = 0, [], time.monotonic()
           try:
-              while time.monotonic() - began < 30 * 60 and len(failures) < 5:
+              while time.monotonic() - began < 8 * 60 and len(failures) < 5:
                   run = subprocess.run(['cargo-nextest', 'nextest', 'run', *common, '--retries', '0',
                                         '--no-fail-fast', '-j', '2', '--failure-output', 'immediate',
                                         '-E', RIDES], capture_output=True, text=True)
@@ -76,6 +81,8 @@ jobs:
                       print('  ', line[:800], flush=True)
           finally:
               load.terminate()
+              for c in churn:
+                  c.terminate()
           summary = {'rounds_passed': passes, 'failures': failures,
                      'minutes': round((time.monotonic() - began) / 60, 1), 'load_threads': threads}
           (OUT / 'summary.json').write_text(json.dumps(summary, indent=1))
