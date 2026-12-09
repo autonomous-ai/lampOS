@@ -34797,6 +34797,22 @@ mod tests {
             told(&span, 6, true, TOLD_MEANING_MOST)
         );
         assert_eq!(told(&span, 2, true, TOLD_MEANING_MOST), Some(vec![1, 2]));
+        // `journal_told` passes `every` on.
+        assert_eq!(
+            journal_told(
+                &span,
+                "the wedding",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                6,
+                true
+            )
+            .map(|(_, _, ids)| ids),
+            Some(vec![1, 2, 4])
+        );
         set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);
     }
@@ -34960,6 +34976,7 @@ mod tests {
                 "day_to":day_name(today),"limit":50,
                 "max_bytes":16_384,"not_ids":[],"person":"p-1"})
         );
+        assert_eq!(asked.len(), 2, "kept, then the span's recall; no room's");
     }
 
     /// #9996's TOLD_MEANING block under #9972's cap (#9999 pre-review P2-1):
@@ -34993,7 +35010,7 @@ mod tests {
             }
         };
         let told = |name: &str, meaning: bool| {
-            let (socket, served) = memory(name, 3, answer);
+            let (socket, served) = memory_within(name, 3, answer);
             set_hits_told_for_test(true);
             set_lookup_focus_for_test(true);
             set_told_meaning_for_test(meaning);
@@ -35009,13 +35026,14 @@ mod tests {
             set_told_meaning_for_test(false);
             set_lookup_focus_for_test(false);
             set_hits_told_for_test(false);
-            served.join().unwrap();
+            let asked = served.join().unwrap();
             let _ = std::fs::remove_file(&socket);
+            assert_eq!(asked.len(), 3, "kept, theirs, the room's");
             ids.journal
         };
-        assert_eq!(told("told-meaning-focus-off", false), [1, 2, 3, 4, 5]);
+        assert_eq!(told("told-meaning-off", false), [1, 2, 3, 4, 5]);
         assert_eq!(
-            told("told-meaning-focus-on", true),
+            told("told-meaning-on", true),
             [6, 1, 2, 3, 4, 5],
             "all five sharing, the marked line in the sixth place"
         );
