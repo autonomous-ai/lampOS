@@ -12064,8 +12064,8 @@ fn recall_entries() -> usize {
 }
 
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
-/// its `stem`, `not_ids` or `meant` sends it once more without them, as
-/// before the switch ([`send_with_selective`]'s way).
+/// its `stem`, `not_ids`, `alias` or `meant` sends it once more without
+/// them, as before the switch ([`send_with_selective`]'s way).
 fn send_with_stem(
     line: &Value,
     current: &Current,
@@ -12513,10 +12513,10 @@ fn hits_with_journal_told(
 /// none is not told, unless `every` (an overall ask's span,
 /// [`overall_span`]): then each is told but a question or a secret, its
 /// person's side whatever it shares, the lamp's only when the person said
-/// nothing; and but for a `person`'s line marked found only by meaning
-/// with [`TOLD_MEANING_ENVIRONMENT`], in a place left free. Nothing when
-/// none is left. With [`lookup_focus_on`], the words asked are `heard`'s
-/// [`focus_words`], as its search asked them.
+/// nothing. A `person`'s line marked found only by meaning with
+/// [`TOLD_MEANING_ENVIRONMENT`] is told too, in a place left free. Nothing
+/// when none is left. With [`lookup_focus_on`], the words asked are
+/// `heard`'s [`focus_words`], as its search asked them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told(
     answer: &Value,
@@ -12695,12 +12695,12 @@ fn journal_told_up_to(
                 // the one told (RL P2s on #9921). Else, with
                 // [`TOLD_MEANING_ENVIRONMENT`], a line the memory marks found
                 // only by meaning, on its heard side, in a place left free.
-                let root = (told_on && told_ranked_on())
-                    .then(|| shares_a_root(&sides, floor.as_deref().unwrap_or(heard)))
-                    .flatten();
                 if shared[usize::from(lamp)] > 0 {
                     (lamp, true)
-                } else if let Some(side) = root {
+                } else if let Some(side) = (told_on && told_ranked_on())
+                    .then(|| shares_a_root(&sides, floor.as_deref().unwrap_or(heard)))
+                    .flatten()
+                {
                     (side == 1, true)
                 } else if meant_on && entry["meant"] == true {
                     (false, false)
@@ -12741,12 +12741,8 @@ fn journal_told_up_to(
     }
     // [`TOLD_MEANING_ENVIRONMENT`]: a meant line only in a place the lines
     // sharing a word leave free under `most`; noticed things count as
-    // sharing, and an overall ask's lines (`every`) are never dropped nor
-    // counted.
-    let sharing = found
-        .iter()
-        .filter(|line| line.6 && (line.0 || !every))
-        .count();
+    // sharing, and an overall ask's lines all share, so none is dropped.
+    let sharing = found.iter().filter(|line| line.6).count();
     let mut free = meant.min(most.saturating_sub(sharing));
     let lines: Vec<String> = found
         .into_iter()
@@ -34771,9 +34767,9 @@ mod tests {
         let noticed = json!({"ok":true,"entries":[
             {"id":9,"kind":"observation","at_unix_ms":NOW - DAY,
                 "text":"Prefers the wedding in spring.","category":"preference","active":true},
+            line(3, 1, "We booked the old mill by the river", true),
             line(1, 1, "The wedding is in June", false),
-            line(2, 2, "Our wedding song is old", false),
-            line(3, 1, "We booked the old mill by the river", true)
+            line(2, 2, "Our wedding song is old", false)
         ]});
         assert_eq!(
             told(&noticed, 3, false, TOLD_MEANING_MOST),
@@ -34782,7 +34778,7 @@ mod tests {
         );
         assert_eq!(
             told(&noticed, 4, false, TOLD_MEANING_MOST),
-            Some(vec![9, 1, 2, 3]),
+            Some(vec![9, 3, 1, 2]),
             "one place left: the marked line"
         );
         let span = json!({"ok":true,"entries":[
@@ -34892,6 +34888,188 @@ mod tests {
         set_told_ranked_for_test(false);
         set_told_meaning_for_test(false);
         set_hits_told_for_test(false);
+    }
+
+    /// lamp-voice's LOOKUP_FOCUS `alias` (#9390, 0fa63c7c5b) beside #9996's
+    /// `meant` in [`send_with_stem`] (#9999 pre-review P1-1): an older
+    /// memory's `bad_request` to a recall carrying `alias` sends it once more
+    /// without it.
+    #[test]
+    fn a_recall_with_alias_an_older_memory_refuses_is_asked_again_without_it() {
+        let sent = std::cell::RefCell::new(vec![]);
+        let line = json!({"op":"recall","query":"brother","person":"p-1","alias":true});
+        let answer = send_with_stem(&line, &(None, vec![]), |line| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("alias").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        });
+        assert_eq!(answer, Some(json!({"ok":true,"entries":[]})));
+        assert_eq!(
+            sent.into_inner(),
+            [
+                line,
+                json!({"op":"recall","query":"brother","person":"p-1"})
+            ]
+        );
+    }
+
+    /// #9972's overall ask with #9771's `LAMP_MEMORY_HITS_MEANING` and
+    /// #9996's `LAMP_MEMORY_TOLD_MEANING` on (#9999 pre-review P1-2): the
+    /// span's recall is never fused nor marked (a memory's `recall` takes
+    /// neither), and its lines are told. Made-up lines.
+    #[test]
+    fn an_overall_ask_is_never_fused_with_the_meaning_switches_on() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let heard = "Hey Lamp, how has my week been?";
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"id":31,"kind":"exchange","at_unix_ms":NOW-3*DAY,
+                        "heard":"We came third in the regatta.","said":"Well rowed."},
+                    {"id":32,"kind":"exchange","at_unix_ms":NOW-DAY,
+                        "heard":"Gatsby went into his hibernation box.","said":"Sleep well, Gatsby."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        }
+        let (socket, served) = memory_within("overall-meaning", 3, answer);
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_overall_span_for_test(true);
+        set_hits_meaning_for_test(true);
+        set_told_meaning_for_test(true);
+        let (note, _, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
+        set_told_meaning_for_test(false);
+        set_hits_meaning_for_test(false);
+        set_overall_span_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        assert!(note.is_some());
+        assert_eq!(ids.journal, vec![32, 31]);
+        let asked = served.join().unwrap();
+        let today = local_day(NOW, None);
+        assert_eq!(
+            asked[1],
+            json!({"op":"recall","day_from":day_name(today - OVERALL_WEEK),
+                "day_to":day_name(today),"limit":50,
+                "max_bytes":16_384,"not_ids":[],"person":"p-1"})
+        );
+    }
+
+    /// #9996's TOLD_MEANING block under #9972's cap (#9999 pre-review P2-1):
+    /// with `LAMP_MEMORY_LOOKUP_FOCUS` the turn's cap is [`FOCUS_JOURNAL`],
+    /// so five of their own lines sharing a word all stay with
+    /// `LAMP_MEMORY_TOLD_MEANING` on and a marked line takes the one place
+    /// left; never cut to three.
+    #[test]
+    fn told_meaning_keeps_the_focus_cap_for_their_own_lines() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = |request: &Value| {
+            let line = |id: u64, heard: &str, meant: bool| {
+                let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
+                    "heard":heard,"said":"Okay."});
+                if meant {
+                    entry["meant"] = json!(true);
+                }
+                entry
+            };
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) => json!({"ok":true,"entries":[
+                    line(6, "We booked the old mill by the river", true),
+                    line(1, "The wedding is in June", false),
+                    line(2, "Our wedding song is old", false),
+                    line(3, "The wedding cake is lemon", false),
+                    line(4, "The wedding band plays jazz", false),
+                    line(5, "The wedding venue is lovely", false)
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        };
+        let told = |name: &str, meaning: bool| {
+            let (socket, served) = memory(name, 3, answer);
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_meaning_for_test(meaning);
+            let (_, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "what did I say about the wedding?",
+                NOW,
+                None,
+                &[11],
+                Some(&[30]),
+            );
+            set_told_meaning_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            ids.journal
+        };
+        assert_eq!(told("told-meaning-focus-off", false), [1, 2, 3, 4, 5]);
+        assert_eq!(
+            told("told-meaning-focus-on", true),
+            [6, 1, 2, 3, 4, 5],
+            "all five sharing, the marked line in the sixth place"
+        );
+    }
+
+    /// #9921's `LAMP_MEMORY_TOLD_RANKED` with #9996's
+    /// `LAMP_MEMORY_TOLD_MEANING` (#9999 pre-review P2-2): a line sharing
+    /// only a root holds a sharing place, marked or not; a marked line with
+    /// neither a word nor a root takes only a place left free. Made-up lines.
+    #[test]
+    fn a_root_line_holds_its_place_and_a_marked_line_takes_a_free_one() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let line = |id: u64, heard: &str, meant: bool| {
+            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
+                "heard":heard,"said":"Okay."});
+            if meant {
+                entry["meant"] = json!(true);
+            }
+            entry
+        };
+        let answer = json!({"ok":true,"entries":[
+            line(1, "Roisin loves the sea", false),
+            line(2, "I'll get her a wetsuit.", false),
+            line(3, "The kayak trip was cancelled", true),
+            line(4, "I could get a kayak", true)
+        ]});
+        set_hits_told_for_test(true);
+        set_told_ranked_for_test(true);
+        let told = |most: usize| {
+            journal_told_up_to(
+                &answer,
+                "what am I getting Roisin now?",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                most,
+                false,
+                TOLD_MEANING_MOST,
+            )
+            .map(|(_, _, ids)| ids)
+        };
+        let four = told(4);
+        let three = told(3);
+        set_told_ranked_for_test(false);
+        set_hits_told_for_test(false);
+        assert_eq!(
+            four,
+            Some(vec![1, 2, 3, 4]),
+            "one place left: the marked line"
+        );
+        assert_eq!(three, Some(vec![1, 2, 4]), "the root lines hold all three");
     }
 
     /// #9388's `LAMP_MEMORY_TOLD_MEANING` across scopes: the room's lines
