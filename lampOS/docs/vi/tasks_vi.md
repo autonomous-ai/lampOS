@@ -3989,8 +3989,8 @@ ngoài namespace; và mặc định của đèn không bao giờ là engine chư
 công tắc không đổi gì trên đèn không có agent. Khi công tắc bật, agent là một
 engine của đèn (app có thể đặt nó làm mặc định) ngay khi wrapper có namespace
 của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay không, và
-không bao giờ khi wrapper là bản khác, kể cả wrapper thường khi bấm cài của
-lamp-update (#9646, #9647).
+không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu tiên của
+#9671 (#9646, #9647).
 
 `do.task` của một skill, một make và một câu hỏi trực tiếp trên Codex hoặc
 Claude Code, agent mặc định của đèn, đi cùng đường như skill run hay make trên

@@ -7341,8 +7341,8 @@ default is never an engine not installed (`lamp_order`), so the switch
 changes nothing on a lamp without the agent. With the switch on, the agent is
 one of the lamp's engines (the app may make it the default) as soon as
 lamp-update's namespaced wrapper is there, whether or not Harness's last look
-reported it, and never while its wrapper is any other, plain or lamp-update's
-plain tap wrapper included (#9646, #9647).
+reported it, and never while its wrapper is any other, plain or #9671's
+first, plain tap wrapper included (#9646, #9647).
 
 A skill's `do.task`, a make and a live ask on Codex or Claude Code, the
 lamp's default, take the same path as a skill run or make on Hermes's direct

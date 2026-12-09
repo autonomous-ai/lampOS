@@ -3455,8 +3455,9 @@ fn a_person_stops_a_running_codex_or_claude_task() {
     }
 }
 
-/// Today's plain tap wrapper for Codex (`lamp_update::codex_install::WRAPPER_TEXT`
-/// at #9671's a3d4a70c31): no namespace, so never one that takes runs.
+/// #9671's first, plain tap wrapper for Codex (`lamp_update::codex_install::WRAPPER_TEXT`
+/// at a3d4a70c31, now its `OLD_WRAPPER_TEXT`, which a round rewrites): no
+/// namespace, so never one that takes runs.
 pub(crate) const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
 # lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
@@ -3496,7 +3497,7 @@ pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script:
 
 /// #9646, #9647: Codex and Claude Code take a skill's run or a make only
 /// with their direct session on AND their program lamp-update's namespaced
-/// one: today's plain tap wrapper, a wrapper with anything after its
+/// one: #9671's first, plain tap wrapper, a wrapper with anything after its
 /// `exec`, one lacking a line, another engine's, or a namespace script
 /// that doesn't show the skill-start folder are each refused, so the
 /// switch never puts an agent outside a namespace on a skill's run.
@@ -3678,7 +3679,7 @@ pub(crate) fn codex_runner(
 /// goes the direct path (its CLI, no Harness pane) with the run's
 /// skill-start grant, and its answer is kept only when the launcher
 /// claimed the start and the fence said the script started; unclaimed, it
-/// fails [`crate::gateway::NEVER_STARTED`]. With today's plain tap wrapper
+/// fails [`crate::gateway::NEVER_STARTED`]. With #9671's first, plain wrapper
 /// the same run is refused in words and nothing reaches the agent.
 #[test]
 fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrapper() {
@@ -3757,7 +3758,7 @@ fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrappe
             set_test_lamp(None);
             set_test_root(None);
         }
-        // Today's plain tap wrapper: refused, nothing handed to the agent.
+        // #9671's first, plain tap wrapper: refused, nothing handed to the agent.
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
         set_test_root(Some(root.clone()));
@@ -3779,7 +3780,7 @@ fn a_skill_run_on_codex_or_claude_goes_direct_only_through_the_namespaced_wrappe
 
 /// #9646, #9647 (P2-2 on #9947): the gate every Codex or Claude Code turn
 /// (a spoken one too) passes in `lamp_session`: open only with
-/// lamp-update's namespaced wrapper; today's plain tap wrapper, or none,
+/// lamp-update's namespaced wrapper; #9671's first, plain wrapper, or none,
 /// keeps it closed, in words naming the wrapper.
 #[test]
 fn the_fence_gate_closes_on_the_plain_tap_wrapper() {
@@ -3814,7 +3815,7 @@ impl crate::skill_task::Tokens for NoTokens {
 /// #9646, #9647 (P2-1 on #9947): a live ask on a Codex or Claude Code
 /// default with lamp-update's namespaced wrapper is taken: one make turn of
 /// its CLI in the ask's own `make-...` folder, its `answer.md` the answer,
-/// held to the owner alone as a gateway agent's. With the plain tap
+/// held to the owner alone as a gateway agent's. With #9671's first, plain
 /// wrapper it is refused and nothing is started.
 #[test]
 fn a_live_ask_on_codex_or_claude_is_taken_only_through_the_namespaced_wrapper() {

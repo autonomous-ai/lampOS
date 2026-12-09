@@ -13,8 +13,9 @@
 //! (`LAMP_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
 //! one process of the agent's CLI per turn
 //! ([`lamp_agent_gateway::process`]) and is ready only once lamp-update
-//! installed the agent; they take spoken tasks only, never a skill's run
-//! or a make ([`takes_runs`]).
+//! installed the agent, and every turn only while that program is
+//! lamp-update's namespaced wrapper ([`fence_gate`]): spoken tasks, a
+//! skill's run, a make and a live ask alike ([`takes_runs`]).
 //!
 //! # The plan
 //!
@@ -276,9 +277,11 @@ impl DirectSession for lamp_agent_gateway::hermes::Session {
 }
 
 /// Codex and Claude Code have no gateway and no kept conversation: each
-/// turn is its own process ([`lamp_agent_gateway::process`]). No
-/// allow-list (a skill's run never comes here, [`takes_runs`]) and no size
-/// to read, so a rotation's reset is a no-op.
+/// turn is its own process ([`lamp_agent_gateway::process`]). No exec
+/// allow-list to read or put back (a skill's run, [`takes_runs`], gets its
+/// rules in its arguments, Claude Code's `--allowedTools` naming the
+/// launcher alone, inside the agent's namespace) and no size to read, so a
+/// rotation's reset is a no-op.
 impl DirectSession for lamp_agent_gateway::process::Session {
     fn skill_start_allowed(&mut self) -> Result<bool, Error> {
         Ok(true)
