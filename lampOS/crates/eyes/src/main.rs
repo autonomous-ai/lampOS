@@ -1481,6 +1481,32 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         None
     };
     let mut heard = lamp_eyes::mesh::Heard::default();
+    if std::env::var(lamp_eyes::speaking::SPAN_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on")
+    {
+        if speaking_heard && activity_lines.is_some() {
+            eprintln!(
+                "lamp-eyes: {}=on: while the voice's line is open by its speech marks (until {} ms past the last), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
+                lamp_eyes::speaking::SPAN_ENVIRONMENT,
+                lamp_eyes::mesh::SPAN_HOLD_US / 1_000,
+                lamp_eyes::speaking::SPAN_ASD_VETO
+            );
+        } else {
+            eprintln!(
+                "lamp-eyes: {}=on needs LAMP_EYES_SPEAKING_HEARD and LAMP_EYES_HEARD_ACTIVITY on: its line never opens",
+                lamp_eyes::speaking::SPAN_ENVIRONMENT
+            );
+        }
+    }
+    // With LAMP_EYES_ASD_LOOK_WAITS=on (development, #9157): a look due while
+    // Light-ASD asks lamp-npu waits for it, at most ASD_LOOK_WAIT, instead of
+    // falling to the CPU: a slow CPU look stops the frames being read and
+    // the camera drops them (9 Dec: 22.5 of 25 a second, gaps a second apart).
+    let asd_look_waits = std::env::var("LAMP_EYES_ASD_LOOK_WAITS").ok().as_deref() == Some("on");
+    const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
+    let mut asd_look_waited: u64 = 0;
     // With LAMP_EYES_YAWN=on (#3709): the largest face's yawns, from the
     // look's own mesh and, while its mouth is open wide, a Blendshape V2 read
     // of its points on a thread of its own, so the look never waits (the
@@ -2012,7 +2038,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         // With LAMP_EYES_SPEAKING_ASD, every minute: what the read did.
         if let Some(said) = asd.as_mut().and_then(|asd| asd.report(Instant::now())) {
-            eprintln!("lamp-eyes: {said}");
+            if asd_look_waits {
+                eprintln!("lamp-eyes: {said}; {asd_look_waited} turns a due look waited for it");
+                asd_look_waited = 0;
+            } else {
+                eprintln!("lamp-eyes: {said}");
+            }
         }
         // On every turn, whatever the camera is doing: that the eyes are
         // there, and how they are.
@@ -3333,8 +3364,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         } else {
             GLANCE_EVERY
         };
+        // LAMP_EYES_ASD_LOOK_WAITS: while lamp-npu reads for Light-ASD, a due
+        // look waits (frames keep being read), up to ASD_LOOK_WAIT past due.
+        let look_waits = asd_look_waits
+            && latest.is_some()
+            && looked_at.elapsed() >= every
+            && looked_at.elapsed() < every + ASD_LOOK_WAIT
+            && asd.as_ref().is_some_and(|asd| asd.asking());
+        if look_waits {
+            asd_look_waited += 1;
+        }
         if let Some(used) = latest
             && looked_at.elapsed() >= every
+            && !look_waits
         {
             latest = None;
             let frame_us = latest_us;
@@ -3669,6 +3711,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             let now = lamp_ipc::monotonic_us();
                             bus.set_mesh_scale(mesh_scale);
                             bus.set_line_heard(heard.speech(now_us));
+                            bus.set_span(heard.span(now_us));
                             if let Some((moved, age_ms)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                             }

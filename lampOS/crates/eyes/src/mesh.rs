@@ -196,6 +196,9 @@ pub fn more_faces(spent: std::time::Duration, last: std::time::Duration) -> bool
 pub struct Heard {
     until_us: Option<u64>,
     speech_until_us: Option<u64>,
+    /// The voice's own line by its speech marks ([`Heard::span`]): its
+    /// request, when its first speech mark came, and its last.
+    span: Option<(u64, u64, u64)>,
     /// The requests whose line has finished, the last few, each with when it
     /// finished: a piece of one that comes late is not a new line.
     finished: std::collections::VecDeque<(u64, u64)>,
@@ -219,6 +222,10 @@ const FINISHED_KEPT: usize = 16;
 /// a line on `voice/heard` only once it is finished, so without it the
 /// speaking read's gate opens after the words, not while they come.
 pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "LAMP_EYES_HEARD_ACTIVITY";
+/// [`Heard::span`]: a line stays open this long past its last speech mark, so
+/// the voice's marks (about every 80 ms while it hears speech) and a short
+/// breath keep it; a longer pause closes it until the line's next speech.
+pub const SPAN_HOLD_US: u64 = 500_000;
 
 impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
@@ -262,6 +269,23 @@ impl Heard {
         let until = now_us + SPEECH_AFTER_PIECE_US;
         self.until_us = Some(self.until_us.map_or(until, |held| held.max(until)));
         self.speech_until_us = Some(self.speech_until_us.map_or(until, |held| held.max(until)));
+        // The line by its speech marks: a new request is a new line; the same
+        // one's speech after a pause goes on the same line.
+        self.span = match self.span {
+            Some((held, began, _)) if held == request => Some((request, began, now_us)),
+            _ => Some((request, now_us, now_us)),
+        };
+    }
+
+    /// The voice's own line by its speech marks (`LAMP_EYES_SPEAKING_SPAN`):
+    /// when the line began, while it is open: from its request's first
+    /// speech mark until [`SPAN_HOLD_US`] past its last. The live form of
+    /// the climb's HEARD_SPAN (lamp-vision-evals `attention-climb-20261208`),
+    /// whose line ran from a request's first speech to its last.
+    pub fn span(&self, now_us: u64) -> Option<u64> {
+        self.span
+            .filter(|(_, _, last)| now_us <= last + SPAN_HOLD_US)
+            .map(|(_, began, _)| began)
     }
 
     /// The voice restarted or its topic has no source: no line is heard, and
@@ -269,6 +293,7 @@ impl Heard {
     pub fn clear(&mut self) {
         self.until_us = None;
         self.speech_until_us = None;
+        self.span = None;
         self.finished.clear();
     }
 
@@ -730,6 +755,35 @@ mod tests {
         heard.clear();
         heard.words(false, Some(5), 31_000_000);
         assert!(heard.speech(31_000_000));
+    }
+
+    #[test]
+    fn the_span_runs_from_a_lines_first_speech_mark_to_just_past_its_last() {
+        let mut heard = Heard::default();
+        assert_eq!(heard.span(0), None);
+        // Speech marks of request 7 from 1 s to 3 s.
+        for at in (1_000_000..=3_000_000).step_by(80_000) {
+            heard.activity(true, 7, at);
+        }
+        let last = 1_000_000 + 25 * 80_000;
+        assert_eq!(heard.span(2_000_000), Some(1_000_000));
+        assert_eq!(heard.span(last + SPAN_HOLD_US), Some(1_000_000));
+        // A pause longer than the hold closes it; the same line's next speech
+        // opens it again from the line's own start.
+        assert_eq!(heard.span(last + SPAN_HOLD_US + 1), None);
+        heard.activity(false, 7, last + 400_000);
+        assert_eq!(heard.span(last + SPAN_HOLD_US + 1), None);
+        heard.activity(true, 7, 5_000_000);
+        assert_eq!(heard.span(5_000_000), Some(1_000_000));
+        // A new request is a new line.
+        heard.activity(true, 8, 9_000_000);
+        assert_eq!(heard.span(9_000_000), Some(9_000_000));
+        // A mark made before its request's finish opens nothing.
+        heard.words(true, Some(9), 12_000_000);
+        heard.activity(true, 9, 11_900_000);
+        assert_eq!(heard.span(12_000_000), None);
+        heard.clear();
+        assert_eq!(heard.span(9_000_000), None);
     }
 
     #[test]

@@ -1093,13 +1093,59 @@ pub struct Verdict {
 #[derive(Debug, Default)]
 pub struct Verdicts {
     by_face: Mutex<HashMap<u32, Verdict>>,
+    /// Each face's reads of the last [`HISTORY_US`]: when each second ended,
+    /// the sum of its frames' scores and how many there were, for the
+    /// running mean since a line began ([`Verdicts::running_mean`]).
+    history: Mutex<HashMap<u32, Reads>>,
 }
+
+/// One face's reads: when each second ended, its frames' summed score and
+/// their count.
+type Reads = VecDeque<(u64, f32, u32)>;
+
+/// How long a face's reads are kept for [`Verdicts::running_mean`]: a line
+/// longer than this is judged on its last minute.
+pub const HISTORY_US: u64 = 60_000_000;
 
 impl Verdicts {
     pub fn set(&self, id: u32, verdict: Verdict) {
         let mut by_face = self.by_face.lock().expect("verdicts");
         by_face.retain(|_, v| verdict.at_us.saturating_sub(v.at_us) <= FORGET_US);
         by_face.insert(id, verdict);
+    }
+
+    /// One read of face `id`: the second ending at `end_us` and its frames'
+    /// scores (`LAMP_EYES_SPEAKING_SPAN`'s veto reads their running mean).
+    pub fn record(&self, id: u32, end_us: u64, scores: &[f32]) {
+        if scores.is_empty() {
+            return;
+        }
+        let mut history = self.history.lock().expect("history");
+        history.retain(|_, reads| {
+            reads
+                .back()
+                .is_some_and(|(at, _, _)| end_us.saturating_sub(*at) <= HISTORY_US)
+        });
+        let reads = history.entry(id).or_default();
+        while reads
+            .front()
+            .is_some_and(|(at, _, _)| end_us.saturating_sub(*at) > HISTORY_US)
+        {
+            reads.pop_front();
+        }
+        reads.push_back((end_us, scores.iter().sum(), scores.len() as u32));
+    }
+
+    /// The mean score of every frame of face `id`'s reads whose second ended
+    /// after `since_us` and by `until_us`; none without one.
+    pub fn running_mean(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        let (sum, n) = history
+            .get(&id)?
+            .iter()
+            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
+            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
+        (n > 0).then(|| sum / n as f32)
     }
 
     /// Face `id`'s verdict, if it is fresh at `now_us` ([`FRESH_US`]).
@@ -1115,6 +1161,7 @@ impl Verdicts {
     /// Every verdict goes (the camera closed, privacy).
     pub fn clear(&self) {
         self.by_face.lock().expect("verdicts").clear();
+        self.history.lock().expect("history").clear();
     }
 }
 
@@ -1772,6 +1819,7 @@ impl<E: Encoders> Asker<E> {
             }
         }
         self.verdicts.set(ask.id, v);
+        self.verdicts.record(ask.id, ask.end_us, &scores);
         Some((ask.id, v, scores))
     }
 
@@ -2011,6 +2059,8 @@ pub struct Asd {
     oldest: Arc<std::sync::atomic::AtomicU64>,
     /// The reads waiting for the NPU's thread.
     asks: Arc<AskQueue>,
+    /// Whether the NPU's thread is asking lamp-npu now ([`Asd::asking`]).
+    asking: Arc<std::sync::atomic::AtomicBool>,
     reported_at: Instant,
 }
 
@@ -2041,6 +2091,8 @@ impl Asd {
         let ask_generation = generation.clone();
         let ask_counts = counts.clone();
         let ask_queue = asks.clone();
+        let asking = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ask_asking = asking.clone();
         std::thread::Builder::new()
             .name("asd-npu".to_owned())
             .spawn(move || {
@@ -2066,7 +2118,9 @@ impl Asd {
                         }
                         continue;
                     }
+                    ask_asking.store(true, Ordering::SeqCst);
                     asker.ask_while(&ask, &go_on);
+                    ask_asking.store(false, Ordering::SeqCst);
                     // A clear while it was asked: its verdict goes too.
                     if ask_generation.load(Ordering::SeqCst) != ask.generation {
                         asker.forget();
@@ -2176,8 +2230,15 @@ impl Asd {
             held,
             oldest,
             asks,
+            asking,
             reported_at: Instant::now(),
         })
+    }
+
+    /// Whether lamp-npu is being asked for a read now: a look then would find
+    /// the NPU busy and fall to the CPU (`LAMP_EYES_ASD_LOOK_WAITS`).
+    pub fn asking(&self) -> bool {
+        self.asking.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The generation a job offered now carries.
