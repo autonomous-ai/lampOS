@@ -1,10 +1,11 @@
-//! Phonon in the native virtual lamp: `LAMP_PHONON=on lamp-sim run DIR --kit` starts the `lamp-phonon` beside lamp-sim and the stand-in voice
-//! speaks through it (phonon_say.rs), on this computer's speaker or the browser page's (`--page-audio`). The container does the same in its
+//! Phonon in the native virtual lamp: `lamp-sim run DIR --kit` starts the `lamp-phonon` beside lamp-sim (`LAMP_PHONON=off` does not) and the
+//! stand-in voice speaks through it (phonon_say.rs), on this computer's speaker or the browser page's (`--page-audio`). The container does the same in its
 //! entrypoint (tools/virtual-lamp/entrypoint.sh) and never passes `--kit`.
 //!
 //! As the unit holds it on a lamp: one tensor thread, a ceiling of 600 MB (MemoryMax), and at most five starts (StartLimitBurst), after which
 //! `phonon.failed` is left beside the socket and the stand-in speaks as before. The model (about 65 MB, every file checked against its pinned
-//! SHA-256 by lamp-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. Off unless asked.
+//! SHA-256 by lamp-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. A fetch that fails
+//! leaves the stand-in voice, and one line says so.
 use std::{
     fs,
     io::{self, Write},
@@ -40,8 +41,14 @@ pub(crate) fn started() -> Option<(PathBuf, &'static str)> {
     STARTED.get().cloned()
 }
 
+/// On unless `LAMP_PHONON=off`.
 pub fn wanted() -> bool {
-    std::env::var(SWITCH).is_ok_and(|value| value == "on")
+    std::env::var(SWITCH).map_or(true, |value| value != "off")
+}
+
+/// Whether the model is already kept in `state` (its largest file, the last of the fetch to matter here).
+fn kept(state: &Path) -> bool {
+    state.join("phonon-31m-en").join("model.q8.gguf").is_file()
 }
 
 /// A program on `PATH` that can play the sound (voice.rs's players).
@@ -67,15 +74,18 @@ fn private(folder: &Path) -> io::Result<()> {
 pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
     let program = bin.join(PROGRAM);
     if !program.is_file() {
-        eprintln!(
-            "lamp-sim: {SWITCH}=on, but there is no {PROGRAM} beside lamp-sim: the stand-in voice speaks as before"
-        );
+        // A build from source with no lamp-phonon is as it was; said only to one who asked for it.
+        if std::env::var(SWITCH).is_ok_and(|value| value == "on") {
+            eprintln!(
+                "lamp-sim: {SWITCH}=on, but there is no {PROGRAM} beside lamp-sim: the stand-in voice speaks as before"
+            );
+        }
         return Ok(false);
     }
     let silent = std::env::var("LAMP_SIM_SPEAKER").is_ok_and(|value| value == "silent");
     if !page && !silent && !player() {
         eprintln!(
-            "lamp-sim: {SWITCH}=on, but there is no paplay, aplay or ffplay to play it (macOS: brew install ffmpeg): the stand-in voice speaks as before"
+            "lamp-sim: the lamp's own voice (Phonon) needs paplay, aplay or ffplay to be heard here (macOS: brew install ffmpeg): the stand-in voice speaks as before"
         );
         return Ok(false);
     }
@@ -92,11 +102,12 @@ pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
     let socket = prepare(dir, &state, voice)?;
     let _ = STARTED.set((socket.clone(), voice));
     let log = dir.join("phonon.log");
-    eprintln!(
-        "lamp-sim: Phonon is on: the stand-in voice speaks through {PROGRAM} once it serves (its first start fetches the model, about 65 MB, kept in {}; log: {})",
-        state.display(),
-        log.display()
-    );
+    if !kept(&state) {
+        eprintln!(
+            "lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into {} ({SWITCH}=off to skip); the stand-in voice speaks until it serves",
+            state.display()
+        );
+    }
     thread::Builder::new()
         .name("phonon".to_owned())
         .spawn(move || keep(&program, &socket, &state, &log, AGAIN))?;
@@ -157,7 +168,7 @@ fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration
     }
     let _ = fs::write(socket.with_extension("failed"), "");
     eprintln!(
-        "lamp-sim: {PROGRAM} stopped five times in a row (log: {}); the stand-in voice speaks as before",
+        "lamp-sim: the lamp's own voice (Phonon) did not start (no network for its model? log: {}): the stand-in voice speaks as before",
         log.display()
     );
 }

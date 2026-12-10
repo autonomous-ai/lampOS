@@ -44,10 +44,11 @@ x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in
 bundle you already have: `lampOS/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`. Not in it: the 3D
 body, the try-it page, the real voice, an agent, memory, and the container's think stand-in.
 
-The lamp's own voice, with no key: `curl ... | LAMP_PHONON=on bash`. The first start fetches its
-model (about 65 MB) into `~/.lampsim/phonon`; until it serves, the stand-in speaks as before. It
-plays on this computer through `paplay`, `aplay` or `ffplay` (macOS: `brew install ffmpeg`), or on
-the browser page with `--page-audio`. `LAMP_PHONON_VOICE=Name` picks another voice.
+It talks with the lamp's own voice, no key needed. The first start fetches the voice (about 65 MB)
+into `~/.lampsim/phonon`; until it serves, or if that fails, the stand-in speaks. It plays on this
+computer through `paplay`, `aplay` or `ffplay` (macOS: `brew install ffmpeg`), or on the browser
+page with `--page-audio`. `LAMP_PHONON=off` leaves it out; `LAMP_PHONON_VOICE=Name` picks another
+voice.
 
 ## Run it
 

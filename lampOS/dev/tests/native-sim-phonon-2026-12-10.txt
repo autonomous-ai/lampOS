@@ -41,3 +41,27 @@ lamp-control: the speaker stream is on (--speaker on), played through the voice
 lamp-sim: speaker stream on; camera off (start with --camera to turn it on); microphone off (start with --microphone to turn it on)
 lamp-sim: the voice's speaker played 2240 ms in 224 blocks
 lamp-sim: LAMP_PHONON=on, but there is no paplay, aplay or ffplay to play it (macOS: brew install ffmpeg): the stand-in voice speaks as before
+
+
+Then Phonon on by default (no switch), same server, the bundle rebuilt:
+
+lamp-sim-linux-x64: 76 MB unpacked, 28 MB to download, up with the kit in 1.1 s
+model fetched by the bundle check: 0 files
+== no switch, first start
+outcome: spoken
+lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into ~/.lampsim/phonon (LAMP_PHONON=off to skip); the stand-in voice speaks until it serves
+lamp-sim: the voice's speaker played 2080 ms in 208 blocks
+== no switch, model kept
+outcome: spoken
+lamp-sim: the voice's speaker played 1280 ms in 128 blocks
+== LAMP_PHONON=off
+outcome: spoken
+lamp-phonon running: 0
+== no switch, the model host unreachable (the bundle in an ubuntu:24.04 container, huggingface.co at 127.0.0.1, an ordinary user)
+lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into ~/.lampsim/phonon (LAMP_PHONON=off to skip); the stand-in voice speaks until it serves
+lamp-sim: up on 127.0.0.1:7798; pair with: lamp-sim code ~/.lampsim/p
+lamp-sim: the lamp's own voice (Phonon) did not start (no network for its model? log: ~/.lampsim/p/phonon.log): the stand-in voice speaks as before
+lines naming Phonon: 2
+phonon.failed
+      5 lamp-update: the channel cannot be reached: 127.0.0.1:443: Connection refused (os error 111); asking again in 5 s
+      5 lamp-update: the channel cannot be reached: 127.0.0.1:443: Connection refused (os error 111); asking again in 2 s
