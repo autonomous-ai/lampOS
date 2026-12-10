@@ -174,7 +174,7 @@ fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration
         thread::sleep(again);
     }
     eprintln!(
-        "lamp-sim: the lamp's own voice (Phonon) did not start (no network for its model? log: {}): the stand-in voice speaks as before",
+        "lamp-sim: the lamp's own voice (Phonon) ended five times in a row (no network for its model? log: {}): the stand-in voice speaks as before",
         log.display()
     );
 }
@@ -182,13 +182,32 @@ fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("phonon-run-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         private(&dir).unwrap();
         dir
+    }
+
+    /// An executable `lamp-phonon` holding `text`, written by a process of its own: were it written here, a child another test forks
+    /// meanwhile would hold the file open for writing, and running it would fail with "Text file busy".
+    fn script(dir: &Path, text: &str) -> PathBuf {
+        let program = dir.join(PROGRAM);
+        let mut writer = std::process::Command::new("sh")
+            .args(["-c", "cat > \"$1\" && chmod 700 \"$1\"", "sh"])
+            .arg(&program)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writer
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(text.as_bytes())
+            .unwrap();
+        assert!(writer.wait().unwrap().success());
+        program
     }
 
     #[test]
@@ -214,13 +233,10 @@ mod tests {
     #[test]
     fn it_is_started_five_times_with_the_unit_s_settings_and_then_given_up() {
         let dir = folder("five");
-        let program = dir.join(PROGRAM);
-        fs::write(
-            &program,
+        let program = script(
+            &dir,
             "#!/bin/sh\necho \"$* $LAMP_PHONON_THREADS $LAMP_PHONON_PIN $(cat \"$CREDENTIALS_DIRECTORY/own_phonon.voice\")\"\n",
-        )
-        .unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        );
         let state = dir.join("state");
         let socket = prepare(&dir, &state, "Freya").unwrap();
         let log = dir.join("phonon.log");
