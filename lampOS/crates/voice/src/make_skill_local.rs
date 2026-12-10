@@ -1063,8 +1063,7 @@ fn system_of(
          true in [permissions], {cooldown}, and one [[do]] step say = {{ text = \
          \"Welcome back!\" }}: the exact words, at most 300 characters, no quotes, in the \
          language the person asked in, said as written. {CHANGING_LINE} Its one sound is a soft hum: a [[do]] \
-         step cue = \"hum\", paced as a say, in place of a say; it has no other sound and no \
-         sound file. When it runs is one \
+         step cue = \"hum\", paced as and in place of a say; no sound file. When it runs is one \
          [trigger] table (never [[trigger]]; coming to the desk is room/presence, never the \
          faces): {triggers} A [trigger], its sooner or a [[while]] reads one of these \
          topics alone, and only the fields it carries: {topics}; the lamp sends no other. \
@@ -12785,7 +12784,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         for reads in [true, false] {
             let system = system_with(reads);
             assert!(system.contains("a [[do]] step cue = \"hum\""), "{system}");
-            assert!(system.contains("no other sound and no sound file"));
+            // Said in fewer bytes since #10046, to make room for the tap
+            // within the agent's make rules.
+            assert!(
+                system.contains("Its one sound is a soft hum: a [[do]] step cue = \"hum\", paced as and in place of a say; no sound file."),
+                "{system}"
+            );
         }
     }
 

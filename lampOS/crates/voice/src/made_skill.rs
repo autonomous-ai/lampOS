@@ -4440,8 +4440,11 @@ pub fn asks_lifted(text: &str) -> String {
 /// hum, which [`capped`] refuses ([`HUM_DROPPED`]: the lamp plays one line
 /// or hum a run), the say kept, or with no say the first hum (a product
 /// lamp, 11 Nov: three repairs on it, the model writing the hum back each
-/// time). Each only removes: the skill keeps every trigger and grant it
-/// uses, every step but a hum the lamp would never play, and gains
+/// time); `sound` in `[permissions]`, a key `lamp-skills` has none of,
+/// written for the hum (#10046); and a `level` or a `for` beside a light's
+/// `dim`, which takes neither (#10046). Each only removes: the skill keeps
+/// every trigger and grant it uses, every step but a hum the lamp would
+/// never play, and gains
 /// nothing. Each removal is a line or an entry of a one-line table taken
 /// out, or a lone hum's `[[do]]` block ([`step_taken_out`]), taken only
 /// when the text then reads as the same skill without that one field or
@@ -4581,6 +4584,63 @@ pub fn tidied(text: &str) -> String {
         );
         text = tidied;
         table = expected;
+    }
+    // (h) `sound` in `[permissions]`, a key `lamp-skills` has none of (its
+    // permissions take no unknown field; `sound` is a code grant, the
+    // kinds of sound heard): #10046, the lamp's model wrote `sound = true`
+    // for every hum, beside `speak` or in its place, and the beside one
+    // cost a repair on `lamp-skills`' refusal. Taken out; a hum then left
+    // with no `speak` is refused for its voice ([`VOICE_NOT_ASKED`]).
+    if table
+        .get("permissions")
+        .and_then(|permissions| permissions.get("sound"))
+        .is_some()
+    {
+        tidy(
+            &mut text,
+            &mut table,
+            &|table| table.get_mut("permissions")?.as_table_mut(),
+            "sound",
+            "[permissions] sound, a key lamp-skills has none of".to_owned(),
+        );
+    }
+    // (i) A dim with a level or a for beside it, which `lamp-skills`' dim
+    // takes neither of (`light_call`): #10046, "dim the light low" was
+    // written { level = 1, dim = 4 } and { dim = 4, for = "5m" }, and the
+    // loosening after the refusal took the dim out, leaving a level or a
+    // for alone, no light step at all. The dim is kept, they are taken out.
+    let beside_dims: Vec<(usize, &str)> = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, step)| {
+            let light = step.get("light")?.as_table()?;
+            light.contains_key("dim").then_some((index, light))
+        })
+        .flat_map(|(index, light)| {
+            ["level", "for"]
+                .into_iter()
+                .filter(|key| light.contains_key(*key))
+                .map(move |key| (index, key))
+        })
+        .collect();
+    for (index, key) in beside_dims {
+        tidy(
+            &mut text,
+            &mut table,
+            &|table| {
+                table
+                    .get_mut("do")?
+                    .as_array_mut()?
+                    .get_mut(index)?
+                    .get_mut("light")?
+                    .as_table_mut()
+            },
+            key,
+            format!("[[do]] step {}, a dim's {key}", index + 1),
+        );
     }
     // (d) Its voice asked with nothing to say: no say step, no sound and
     // no read, as [`capped`] holds it.
@@ -6315,9 +6375,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
             return Err(Refused::new(HUM_DROPPED));
         }
         if (!says.is_empty() || !cues.is_empty()) && !uses.speak {
-            return Err(Refused::new(
-                "it would say something without asking for its voice (speak = true)",
-            ));
+            return Err(Refused::new(VOICE_NOT_ASKED));
         }
         if uses.speak && says.is_empty() && cues.is_empty() && uses.reads.is_empty() {
             return Err(Refused::new(
@@ -7105,6 +7163,14 @@ impl Unsaid {
 pub const UNSAID: &str = "when it would run and what it would do didn't come out in plain \
                           words; try saying when it should run, like 'when I come to my desk', \
                           and what it should do, like 'glow green'";
+
+/// Why [`capped`] refuses a say or the hum with no `speak = true`: the hum
+/// named, and the permission the lamp's model wrote for it, `sound = true`,
+/// which `lamp-skills` has no such key for (#10046: every "hum at noon"
+/// was refused on "say something", its repairs keeping `sound`).
+const VOICE_NOT_ASKED: &str = "it would say something or hum without asking for its voice: \
+                               speak = true in [permissions], for the hum too (no permission \
+                               is named sound)";
 
 /// What a repair is told after a say step [`plainly`] couldn't say.
 const SAY_TEXT_PART: &str =
@@ -8009,6 +8075,14 @@ const NOTHING_READS_HEAD: &str = "The lamp has nothing that reads that: ";
 
 /// A hand on the head's pads (`controls/pet`).
 const PET_TOPIC: &str = lamp_msgs::HeadPet::TOPIC;
+/// A touch on the lamp, a tap on its head among them (`controls/touch`).
+const TOUCH_TOPIC: &str = lamp_msgs::TouchEvent::TOPIC;
+/// The one test of [`TOUCH_TOPIC`] a made skill's trigger has (#10046): a
+/// head tap, the one touch lamp-controls says with `when_speaking =
+/// "attend"` (`TouchEngine`); the button's Stop tap says "stop" (it starts
+/// no run, #8651), a strip touch or a head contact before it is a tap
+/// "stop" too.
+const TAP_TEST: (&str, &str) = ("when_speaking", "attend");
 /// The air at the desk.
 const AIR_TOPIC: &str = lamp_msgs::AirState::TOPIC;
 /// What someone at the desk is doing, as the eyes see it.
@@ -8027,7 +8101,7 @@ fn topic_cant_yet(topic: &str) -> Option<&'static str> {
         "ears/classes" => "starting on a sound it hears",
         "schedule/due" => "starting when a reminder comes due",
         "tasks/status" => "starting on the news of your work",
-        "controls/touch" | "controls/state" => "starting on a touch",
+        "controls/state" => "starting on a touch",
         "mood/state" => "starting on its own mood",
         "lamp/health" => "starting on how its parts are",
         "lamp/pause" => "starting on a pause",
@@ -8331,6 +8405,15 @@ fn trigger_plainly(
                 return Err(its("field and equals: ended, equals false"));
             }
             "When someone pats its head".to_owned()
+        }
+        // A tap on the head (#10046, [`TAP_TEST`]), once a tap with `rearm`.
+        (None, None) if topic.0 == Some(TOUCH_TOPIC) => {
+            if topic.1 != Some(TAP_TEST.0)
+                || topic.2.as_ref().and_then(toml::Value::as_str) != Some(TAP_TEST.1)
+            {
+                return Err(its("field and equals: when_speaking, equals attend"));
+            }
+            "When someone taps its head".to_owned()
         }
         // Stuffy air (#6066): CO2 above a line, as Stuffy air reads it.
         (lasting, None) if topic.0 == Some(AIR_TOPIC) => {
@@ -8706,7 +8789,8 @@ const PLAIN_ONLY: &str = "Write only kind, version, needs, format, permissions, 
 /// [`SAYABLE_TRIGGERS`] for a repair, which has no room for them whole.
 macro_rules! more_trigger_meanings {
     () => {
-        " Also: a pat on the head: \"controls/pet\", \"ended\", equals false, rearm = \"ends\"; \
+        " Also: a pat on the head: \"controls/pet\", \"ended\", equals false; a tap: \
+         \"controls/touch\", \"when_speaking\", equals \"attend\", both rearm = \"ends\"; \
          stuffy air: \"air/state\", \"co2_ppm\", above = 1200; someone head down, at the desk \
          or leaning in: \"room/activity\", \"state\", equals \"head_down\", \"at_desk\" or \
          \"leaning_in\"."
@@ -15651,6 +15735,19 @@ say = { text = "Welcome back!" }
                 .0
                 .contains("without asking for its voice")
         );
+        // #10046: a hum written with `sound = true` in place of its voice,
+        // as the lamp's model wrote every hum on a clock: the refusal its
+        // repair is told names the hum, speak and that no sound key is.
+        let sounded = hum.replace("speak = true\n", "sound = true\n");
+        assert_eq!(capped(&sounded).unwrap_err().0, VOICE_NOT_ASKED);
+        // Tidied, `sound` is taken out, beside `speak` or in its place:
+        // `lamp-skills` has no such permission.
+        let both = hum.replace("speak = true\n", "speak = true\nsound = true\n");
+        assert_eq!(tidied(&both), hum);
+        assert_eq!(tidied(&sounded), hum.replace("speak = true\n", ""));
+        for named in ["or hum", "speak = true", "for the hum too", "named sound"] {
+            assert!(VOICE_NOT_ASKED.contains(named), "{named}");
+        }
     }
 
     /// The card's name, `made: here` and its maker in its front matter,
@@ -17343,6 +17440,122 @@ light = { colour = "green", level = 3, for = "20s" }
             "}. On some days only, add days = [\"wed\", \"fri\"] (mon to sun, \"weekdays\", \
              \"weekend\"). Also: a pat"
         ));
+    }
+
+    /// #10046: "dim the light low" was written with a level or a for
+    /// beside its dim, which `lamp-skills`' dim takes neither of, and the
+    /// loosening took the dim out. Tidied, they are taken out and the dim
+    /// kept; a colour's level and for stay.
+    #[test]
+    fn a_dims_level_and_for_are_tidied_out_and_the_dim_kept() {
+        let pet = "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"\n";
+        let read = |text: &str| toml::from_str::<toml::Table>(text).unwrap();
+        let want = tidied(&made_with(pet, "light = { dim = 4 }"));
+        for step in [
+            "light = { level = 1, dim = 4 }",
+            "light = { dim = 4, for = \"5m\" }",
+            "light = { dim = 4, level = 1, for = \"10m\" }",
+        ] {
+            let tidy = tidied(&made_with(pet, step));
+            assert_eq!(read(&tidy), read(&want), "{step}: {tidy}");
+            capped(&tidy).unwrap();
+        }
+        let colour = made_with(
+            pet,
+            "light = { colour = \"warm\", level = 1, for = \"10m\" }",
+        );
+        assert!(tidied(&colour).contains("level = 1, for = \"10m\""));
+    }
+
+    /// #10046: "when I tap you, turn the light blue" was made on a pat
+    /// (`controls/pet`), the one hand trigger the making model was told. A
+    /// head tap is said on `controls/touch`, the one touch with
+    /// `when_speaking = "attend"` (lamp-controls' `TouchEngine`); the
+    /// button's Stop tap and a strip touch say "stop". The tap is told,
+    /// kept and said, a hand's alone; any other test of the touch is
+    /// repaired to it, never "can't yet".
+    #[test]
+    fn a_tap_is_a_touch_trigger_never_a_pat() {
+        let tap = "topic = \"controls/touch\"\nfield = \"when_speaking\"\nequals = \"attend\"\n\
+                   rearm = \"ends\"\n";
+        let text = made_with(
+            tap,
+            "light = { colour = \"blue\", level = 3, for = \"5s\" }",
+        );
+        capped_with(&text, false).unwrap();
+        assert_eq!(
+            plainly_with(&text, false).unwrap(),
+            "When someone taps its head, it glows blue at level 3 for 5 seconds. It starts on \
+             its own."
+        );
+        let table: toml::Table = toml::from_str(&text).unwrap();
+        assert!(unread(&table).is_none());
+        assert!(!trigger_starts(&table), "a hand's trigger");
+        // A test of the gesture, which the button's Stop tap says too, or
+        // of the Stop: repaired to the head's tap.
+        for test in [
+            "field = \"gesture\"\nequals = \"tap\"\n",
+            "field = \"when_speaking\"\nequals = \"stop\"\n",
+        ] {
+            let made = made_with(
+                &format!("topic = \"controls/touch\"\n{test}"),
+                "light = { out = true }",
+            );
+            match plainly_with(&made, false) {
+                Err(Refused(_, Some(lines))) => {
+                    assert!(lines.contains("when_speaking, equals attend"), "{lines}")
+                }
+                other => panic!("{test}: {other:?}"),
+            }
+        }
+        // The making model is told the tap beside the pat.
+        assert!(TRIGGER_MEANINGS.contains(
+            "a tap: \"controls/touch\", \"when_speaking\", equals \"attend\", both rearm = \
+             \"ends\""
+        ));
+        // The field and its value are the message's own, as serialized, for
+        // a head tap only.
+        let touch = |source, gesture, speaking| {
+            serde_json::to_value(lamp_msgs::TouchEvent {
+                stamp: lamp_msgs::ClockStamp {
+                    clock_id: "c".into(),
+                    at_us: 1,
+                    sequence: 1,
+                },
+                session_id: "s".into(),
+                reader_session_id: "r".into(),
+                enabled: true,
+                source,
+                name: "head".into(),
+                contact_id: 1,
+                gesture,
+                when_speaking: speaking,
+                when_quiet: lamp_msgs::TouchIntent::Attend,
+                when_asleep: Some(lamp_msgs::TouchIntent::Wake),
+                began_us: 1,
+                observed_us: 1,
+                released_us: Some(1),
+                active_mask: 1,
+                active_names: Vec::new(),
+                position: None,
+                toward_pad: None,
+                distance: 0.0,
+                speed: 0.0,
+            })
+            .unwrap()
+        };
+        let head_tap = touch(
+            lamp_msgs::TouchSource::Head,
+            lamp_msgs::TouchGesture::Tap,
+            lamp_msgs::TouchIntent::Attend,
+        );
+        assert_eq!(head_tap[TAP_TEST.0], TAP_TEST.1);
+        let stop_press = touch(
+            lamp_msgs::TouchSource::Primary,
+            lamp_msgs::TouchGesture::Tap,
+            lamp_msgs::TouchIntent::Stop,
+        );
+        assert_ne!(stop_press[TAP_TEST.0], TAP_TEST.1);
     }
 
     /// The person hears why a make failed in plain words, with what to try:
@@ -20359,7 +20572,7 @@ light = { colour = "green", level = 3, for = "20s" }
             WRITE_NOT_FIXED.to_owned(),
             WRITTEN_UNSAID.to_owned(),
             EXAMPLE_GIVEN_BACK_WHY.to_owned(),
-            "it would say something without asking for its voice (speak = true)".to_owned(),
+            VOICE_NOT_ASKED.to_owned(),
             "Can't be said plainly: [[do]] step 1, body (gesture, for)".to_owned(),
             "trigger topic room/stood_up, its when".to_owned(),
             "not packed: lamp-skills refused skill.toml".to_owned(),

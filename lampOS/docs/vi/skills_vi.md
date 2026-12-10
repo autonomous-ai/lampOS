@@ -273,7 +273,16 @@ sau:
      kiểm tra của lamp-skills chỉ nhận trong kỹ năng người dùng gọi bằng
      hàm, nên từ chối chúng trong kỹ năng tạo ra; hello, reminder, news và
      warning của `[ask]`; và các trigger theo cái vỗ đầu (`controls/pet`),
-     không khí ngột ngạt (`air/state` `co2_ppm` trên một mức) và việc người
+     cú chạm nhẹ lên đầu (#10046: `controls/touch` với `when_speaking =
+     "attend"`, `made_skill::TAP_TEST`, cú chạm duy nhất lamp-controls nói
+     như vậy; cú bấm Stop của nút và cú chạm lên dải cảm ứng nói "stop";
+     được nói là "When someone taps its head", được kể cho mô hình tạo kỹ
+     năng cạnh cái vỗ đầu, và mọi phép thử khác trên `controls/touch` được
+     sửa về nó, kiểm thử `a_tap_is_a_touch_trigger_never_a_pat`; trước đó
+     trigger trên `controls/touch` là "can't yet: starting on a touch" và
+     "when I tap you" bị tạo thành cái vỗ đầu, trigger bàn tay duy nhất mô
+     hình được nghe), không khí ngột ngạt (`air/state` `co2_ppm` trên một
+     mức) và việc người
      ở bàn đang làm (`room/activity`: cúi đầu, ở bàn, nghiêng lại gần). Câu
      nói lại được dài 240 ký tự (trước là 200), và với một bước say thì
      thêm chính lời của nó, 540 (`MOST_SAY_PLAIN_CHARS`, #7245), nên lời dài
@@ -326,7 +335,8 @@ sau:
      từ chối ("what it would say isn't its exact words; try saying the words
      themselves, like 'Welcome back!'"), cũng như hai bước `say` ("it would
      say more than one line"), bước `say` không có `speak = true` ("it would
-     say something without asking for its voice") và `speak = true` không có
+     say something or hum without asking for its voice",
+     `made_skill::VOICE_NOT_ASKED`) và `speak = true` không có
      bước `say` nào và không đọc dịch vụ ("it asks for its voice but never
      says anything"). Mỗi cái được sửa như lỗi của giới hạn.
      - **Bước `say` ở dạng `pack` nhận được làm gọn trước** (#8514: trên
@@ -410,7 +420,13 @@ sau:
      được dặn bỏ tiếng ngân thừa và giữ câu nói (`made_skill::HUM_DROPPED`,
      "the lamp plays one line or hum a run, so leave out the extra cue =
      "hum" step, keeping its say or one hum"). Cue không có `speak = true`
-     bị từ chối như `say`, và được giãn nhịp như `say` (`made_skill::paced`:
+     bị từ chối như `say` (`made_skill::VOICE_NOT_ASKED`, "it would say
+     something or hum without asking for its voice: speak = true in
+     [permissions], for the hum too (no permission is named sound)":
+     #10046, mọi tiếng ngân theo giờ đều được viết với `sound = true`, một
+     khóa `lamp-skills` không có, và các lần sửa, chỉ được nghe "say
+     something", vẫn giữ nó; (h) của `tidied` bên dưới bỏ `sound` ra), và
+     được giãn nhịp như `say` (`made_skill::paced`:
      cooldown từ một giờ trở lên, và khi đèn nghỉ chỉ từ 07:00 đến 22:00). Mọi
      cue khác, đường dẫn hay tên tệp, hoặc bất kỳ bước `sound` nào là điều
      đèn chưa làm được ("I can't do that yet: a sound other than its soft
@@ -514,7 +530,17 @@ sau:
      mỗi lần chạy): giữ câu say, hoặc khi không có say thì giữ tiếng ngân
      đầu (một đèn sản phẩm, 11/11, gõ trong ứng dụng: ba lần sửa vì "leave
      out the extra cue = "hum" step", mô hình lần nào cũng viết lại tiếng
-     ngân). Mỗi việc chỉ bỏ ra: một dòng, hoặc một mục của bảng một dòng
+     ngân); (h) `sound` trong `[permissions]`, một khóa `lamp-skills` không
+     có (`sound` là quyền của code, các loại âm thanh nghe được), mà mô
+     hình của đèn viết cho mọi tiếng ngân, cạnh `speak` hay thay chỗ nó
+     (#10046): bị bỏ ra, và tiếng ngân khi đó không còn `speak` bị từ chối
+     vì thiếu giọng (`VOICE_NOT_ASKED`), nên lần sửa thêm nó vào; (i)
+     `level` hay `for` cạnh `dim` của đèn, thứ mà `dim` của `lamp-skills`
+     không nhận ("dim takes no level and no for"; #10046: "dim the light
+     low" được viết `{ level = 1, dim = 4 }` và `{ dim = 4, for = "5m" }`,
+     và việc nới lỏng sau lời từ chối bỏ `dim` ra, không còn bước đèn nào):
+     bị bỏ ra, giữ `dim`. Mỗi việc chỉ bỏ ra: một dòng, hoặc một mục của
+     bảng một dòng
      cùng dấu phẩy của nó, hoặc với (e) và (f) khối `[[do]]` của một bước
      (`made_skill::step_taken_out`), chỉ nhận khi văn bản sau đó đọc ra
      đúng kỹ năng đó trừ đúng trường hay bước ấy; kỹ năng giữ mọi trigger

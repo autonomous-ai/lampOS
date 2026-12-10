@@ -4023,7 +4023,15 @@ gone ([switches.md](switches.md)). What happens:
      a person asks for by its function, so it refuses them in a made one;
      `[ask]`'s
      hello, reminder, news and warning; and the triggers on a pat
-     (`controls/pet`), stuffy air (`air/state` `co2_ppm` above a level)
+     (`controls/pet`), a tap on the head (#10046: `controls/touch` with
+     `when_speaking = "attend"`, `made_skill::TAP_TEST`, the one touch
+     lamp-controls says so; the button's Stop tap and a strip touch say
+     "stop"; said "When someone taps its head", told to the making model
+     beside the pat, and any other test of `controls/touch` repaired to
+     it, test `a_tap_is_a_touch_trigger_never_a_pat`; before, a trigger on
+     `controls/touch` was "can't yet: starting on a touch" and "when I tap
+     you" was made on a pat, the one hand trigger the model was told),
+     stuffy air (`air/state` `co2_ppm` above a level)
      and what someone at the desk is doing (`room/activity`: head down,
      at the desk, leaning in). The said-back line may be 240 characters
      (200 before), and with a say step that and the say's own words, 540
@@ -4076,8 +4084,9 @@ gone ([switches.md](switches.md)). What happens:
      `{ note }`, a list or `{ from = ... }` is refused ("what it would say
      isn't its exact words; try saying the words themselves, like 'Welcome
      back!'"), as are two say steps ("it would say more than one line"), a
-     say step without `speak = true` ("it would say something without
-     asking for its voice") and `speak = true` with no say step and no
+     say step without `speak = true` ("it would say something or hum
+     without asking for its voice", `made_skill::VOICE_NOT_ASKED`) and
+     `speak = true` with no say step and no
      read ("it asks for its voice but never says anything"). Each is
      repaired as the cap's refusal is.
      - **A say in `pack`'s form is made plain first** (#8514: on lamp-ee17,
@@ -4159,7 +4168,13 @@ gone ([switches.md](switches.md)). What happens:
      the extra hum out and keep the line (`made_skill::HUM_DROPPED`, "the
      lamp plays one line or hum a run, so leave out the extra cue = "hum"
      step, keeping its say or one hum"). A cue without `speak = true` is
-     refused as a say is, and it is paced as a say is (`made_skill::paced`:
+     refused as a say is (`made_skill::VOICE_NOT_ASKED`, "it would say
+     something or hum without asking for its voice: speak = true in
+     [permissions], for the hum too (no permission is named sound)":
+     #10046, every hum on a clock was written with `sound = true`, a key
+     `lamp-skills` doesn't have, and its repairs, told only "say
+     something", kept it; `tidied` (h) below takes `sound` out), and it
+     is paced as a say is (`made_skill::paced`:
      a cooldown of an hour or more, and on the lamp's resting only between
      07:00 and 22:00). Any
      other cue, a path or file name, or a `sound` step at all is what the
@@ -4262,7 +4277,17 @@ gone ([switches.md](switches.md)). What happens:
      line or hum a run): the say kept, or with no say the first hum (a
      product lamp, 11 Nov, typed in the app: three repairs on "leave out
      the extra cue = "hum" step", the model writing the hum back each
-     time). Each only removes: a line, or one entry of a one-line table
+     time); (h) `sound` in `[permissions]`, a key `lamp-skills` has none
+     of (`sound` is a code grant, the kinds of sound heard), which the
+     lamp's model wrote for every hum, beside `speak` or in its place
+     (#10046): taken out, a hum then left with no `speak` refused for its
+     voice (`VOICE_NOT_ASKED`), so the repair adds it; (i) a `level` or a
+     `for` beside a light's `dim`, which `lamp-skills`' dim takes neither
+     of ("dim takes no level and no for"; #10046: "dim the light low" was
+     written `{ level = 1, dim = 4 }` and `{ dim = 4, for = "5m" }`, and
+     the loosening after the refusal took the dim out, leaving no light
+     step): taken out, the dim kept. Each only removes: a line, or one
+     entry of a one-line table
      with its comma, or for (e) and (f) one step's `[[do]]` block
      (`made_skill::step_taken_out`), taken only when the text then reads as
      the same skill without that one field or step; the skill keeps every
