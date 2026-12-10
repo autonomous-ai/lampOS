@@ -917,7 +917,7 @@ fn system_of(
     // didn't ask for. Off, an hour apart, and the lamp sets the limits.
     let (cooldown, limits) = if made_skill::loose_on() {
         (
-            "a cooldown of \"1m\" or longer, as often as the request asks",
+            "cooldown = \"1m\" or longer, as often as asked",
             "for limits in its own words.",
         )
     } else {
@@ -1063,8 +1063,7 @@ fn system_of(
          true in [permissions], {cooldown}, and one [[do]] step say = {{ text = \
          \"Welcome back!\" }}: the exact words, at most 300 characters, no quotes, in the \
          language the person asked in, said as written. {CHANGING_LINE} Its one sound is a soft hum: a [[do]] \
-         step cue = \"hum\", paced as a say, in place of a say; it has no other sound and no \
-         sound file. When it runs is one \
+         step cue = \"hum\", paced as and in place of a say; no sound file. When it runs is one \
          [trigger] table (never [[trigger]]; coming to the desk is room/presence, never the \
          faces): {triggers} A [trigger], its sooner or a [[while]] reads one of these \
          topics alone, and only the fields it carries: {topics}; the lamp sends no other. \
@@ -12785,7 +12784,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         for reads in [true, false] {
             let system = system_with(reads);
             assert!(system.contains("a [[do]] step cue = \"hum\""), "{system}");
-            assert!(system.contains("no other sound and no sound file"));
+            // Said in fewer bytes since #10046, to make room for the tap
+            // within the agent's make rules.
+            assert!(
+                system.contains("Its one sound is a soft hum: a [[do]] step cue = \"hum\", paced as and in place of a say; no sound file."),
+                "{system}"
+            );
         }
     }
 
@@ -13540,6 +13544,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_writes_here(Some(true));
         made_skill::set_said_here(Some(true));
         made_skill::set_asks_here(Some(true));
+        // As the product runs it (`LAMP_MADE_SKILL_LOOSE=on`, #10046's read).
+        made_skill::set_loose_here(Some(true));
         for scripts in [false, true] {
             made_skill::set_scripts_here(Some(scripts));
             for (reads, agent, net) in [
@@ -13583,6 +13589,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_asks_here(None);
         made_skill::set_said_here(None);
         made_skill::set_writes_here(None);
+        made_skill::set_loose_here(None);
     }
 
     /// #6526 with the person's own words on too: with `LAMP_MADE_SKILL_SAID`
