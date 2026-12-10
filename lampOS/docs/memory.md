@@ -2036,8 +2036,7 @@ query, not two.
 `LAMP_MEMORY_HITS_MEANING` (#9771, off unless `on`; on in the product's
 lamp-voice unit with `LAMP_MEMORY_TOLD_MEANING`, #9388; the voice's, passed
 to the second route's worker) brings meaning back to a turn's
-hits, bounded: a known person's own search of the turn (never an overall
-ask's recall, `LAMP_MEMORY_OVERALL_SPAN`, which has no words to rank) also sends
+hits, bounded: a known person's own search of the turn also sends
 `"fused":true` with `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`,
 20 to 1,000, else 250). The room's search is never fused, nor, since #9972,
 an overall ask's `recall` (`LAMP_MEMORY_OVERALL_SPAN`), which a memory's
@@ -2101,7 +2100,12 @@ before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
 `told_meaning_asks_marks_on_their_own_fused_search_only`,
 `told_meaning_keeps_the_rooms_places_and_tells_meant_lines_last`,
 `told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor`,
-`an_older_memory_refusing_meant_still_tells_their_lines`;
+`an_older_memory_refusing_meant_still_tells_their_lines`,
+`told_meaning_counts_noticed_things_and_keeps_an_overall_asks_lines`,
+`told_meaning_keeps_the_focus_cap_for_their_own_lines`,
+`a_root_line_holds_its_place_and_a_marked_line_takes_a_free_one`,
+`an_overall_ask_is_never_fused_with_the_meaning_switches_on`,
+`a_recall_with_alias_an_older_memory_refuses_is_asked_again_without_it`;
 `semantic::tests::hits_meant_marks_only_the_line_meaning_alone_found`).
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
