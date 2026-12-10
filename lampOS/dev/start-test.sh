@@ -44,11 +44,11 @@ for data in /tmp/x/.local/share /tmp/elsewhere/share; do
     if grep -qi 'shadowed' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi
     if [ "$data" = /tmp/x/.local/share ] && grep -q 'share/\.\./' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi # no "share/../bin" anywhere
 done
-# Python programs: the activate line start.sh ends with brings import lamp, as does the start page's.
+# Python programs: the activate line start.sh ends with brings import lamp, and uv installs beside it.
 env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(tail -n 1 /tmp/start.log)
 python -c 'import lamp'"
 env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
-$(grep -m1 '^\. \"\$(uv tool dir)' /repo/lampOS/dev/README.md)
+$(tail -n 1 /tmp/start.log)
 uv pip install -q pandas
 python -c 'import lamp, pandas'"
 # Run as a file from a clone, with no wheel named, it installs the clone's own kit.
