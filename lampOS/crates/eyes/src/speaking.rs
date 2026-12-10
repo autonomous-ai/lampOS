@@ -208,32 +208,37 @@ pub const LONG_SPAN_AFTER_US: u64 = 10_000_000;
 pub const LONG_SPAN_ASD_VETO: f32 = -1.0;
 /// `on` exactly, with [`SPAN_ENVIRONMENT`] (development, the live attention
 /// check, #9157): while a line has no Light-ASD read of its own yet (a read
-/// lands 0.5 to 1.5 s after its second), the one near face is judged on its
-/// running mean as it stood at its last look judged on reads, when that look
-/// was at most [`CARRY_US`] ago and the mean was over at least
-/// [`CARRY_READS`] reads: under [`SPAN_ASD_VETO`], a `yes` is `no` (reason
-/// `asd_carried_veto`) until the line's own first read lands. Speech the
-/// face was just vetoed for (a TV, a call on speaker, someone else in the
-/// room) pauses and comes back as a new line, which without this reads
-/// speaking until its first read lands. Re-scored offline on 9 Dec's three
-/// monitor runs with the lamp's own microphone, the reads landing 1.0 s
-/// after their second (lamp-vision-evals `attention-next-20261210/`): in the
-/// quiet room the silent face read speaking while others talk 3 of 183
-/// seconds against 12, talk caught 199 of 221 and the person's silent
-/// seconds 24 of 324, both as without it; in the two office runs others'
-/// talk 13 of 187 and 14 of 178 seconds against 22 and 17, the person's
-/// silent seconds 16 and 52 against 16 and 60, talk caught 169 and 189
-/// against 169 and 190. On 10 Dec's quiet run, held out (scored after these
-/// settings were fixed): others' talk 5 of 196 against 11, the person's
-/// silent seconds 32 of 332 against 33, talk caught 208 of 228 against 209.
-/// Off: as before.
+/// lands 0.5 to 1.5 s after its second), the one near face is judged on the
+/// evidence of its own reads as it stood at its last look judged on reads
+/// ([`crate::asd::Verdicts::evidence`]): when the newest of those reads ended
+/// at most [`CARRY_US`] ago and they read at least [`CARRY_SOUND_US`] of its
+/// sound, a mean under [`SPAN_ASD_VETO`] makes a `yes` `no` (reason
+/// `asd_carried_veto`) until the line's own first read lands. Only that face's:
+/// the evidence goes when the lone face changes, a second near face comes or
+/// none is near, and when the camera closes (Light-ASD's verdicts cleared).
+/// Speech the face was just vetoed for (a TV, a call on speaker, someone else
+/// in the room) pauses and comes back as a new line, which without this reads
+/// speaking until its first read lands. Re-scored offline on the monitor runs
+/// with the lamp's own microphone (lamp-vision-evals
+/// `attention-next-20261210/`), reads landing 1.0 s after their second: in
+/// 9 Dec's quiet room the silent face read speaking while others talk 4 of
+/// 183 seconds against 12, talk caught 199 of 221 and the person's silent
+/// seconds 24 of 324, both as without it; in the two office runs others' talk
+/// 16 of 187 and 15 of 178 against 22 and 17, talk caught 169 and 189 against
+/// 169 and 190; on 10 Dec's quiet run, held out, others' talk 5 of 196 against
+/// 11, talk caught 208 of 228 against 209. With `LAMP_EYES_ASD_FAST_READS`:
+/// others' talk 4, 16, 9 and 7 seconds against 8, 17, 11 and 9, talk caught
+/// as without it but 205 of 228 against 206 on 10 Dec. Off: as before.
 pub const CARRY_ENVIRONMENT: &str = "LAMP_EYES_ASD_CARRY";
-/// [`CARRY_ENVIRONMENT`]: how long after the face's last look judged on
-/// reads its mean still stands for a line with none.
+/// [`CARRY_ENVIRONMENT`]: how long after the end of the newest read behind
+/// the face's evidence it still stands for a line with none; reads that
+/// stop (lamp-npu gone) let it lapse, however many looks are made.
 pub const CARRY_US: u64 = 8_000_000;
-/// [`CARRY_ENVIRONMENT`]: the reads a carried mean must be over: one read is
-/// a second, and a short line of the person's own is often vetoed on one.
-pub const CARRY_READS: u32 = 2;
+/// [`CARRY_ENVIRONMENT`]: how much of the face's sound the carried evidence
+/// must have read: two seconds, from 1 s reads a second apart or 0.5 s ones
+/// (`LAMP_EYES_ASD_FAST_READS`) alike; a short line of the person's own is
+/// often vetoed on its one second.
+pub const CARRY_SOUND_US: u64 = 2_000_000;
 /// With [`ONE_FACE_ENVIRONMENT`], a mouth that moved less than this over its
 /// window (the root mean square of its `mouth_open` steps between looks
 /// whose eye distance did not jump past [`MOST_EYES_STEP`]) is not read
@@ -502,9 +507,10 @@ pub struct Mouths {
     long_span: bool,
     /// [`CARRY_ENVIRONMENT`], read only with `span`.
     carry: bool,
-    /// With `span`: the one near face's last look judged on Light-ASD reads:
-    /// when, the running mean since its line began, and how many reads.
-    judged: Option<(u64, f32, u32)>,
+    /// With [`CARRY_ENVIRONMENT`]: the lone face's own Light-ASD evidence at
+    /// its last look judged on reads, with its id and how many times the
+    /// verdicts had been cleared then ([`crate::asd::Verdicts::cleared`]).
+    judged: Option<(u32, crate::asd::Evidence, u64)>,
     /// [`Mouths::set_span`]: when the voice's line open at this look began.
     span_began: Option<u64>,
     /// [`Mouths::set_head_moved`].
@@ -690,6 +696,11 @@ impl Mouths {
     }
 
     pub fn set_alone(&mut self, id: Option<u32>) {
+        // CARRY's evidence is the lone face's only: it goes when that face
+        // changes, a second near face comes or none is near.
+        if id.is_none() || id != self.alone {
+            self.judged = None;
+        }
         self.alone = id;
     }
 
@@ -873,17 +884,13 @@ impl Mouths {
         // mean, as the climb's mirror read one near face whatever its id);
         // with two or more, the face's own.
         let alone = self.alone == Some(id);
-        let counted = self.asd.as_ref().and_then(|asd| {
+        let mean = self.asd.as_ref().and_then(|asd| {
             if alone {
-                asd.running_mean_counted_any(began, now_us)
+                asd.running_mean_any(began, now_us)
             } else {
-                asd.running_mean(id, began, now_us).map(|mean| (mean, 0))
+                asd.running_mean(id, began, now_us)
             }
         });
-        let mean = counted.map(|(mean, _)| mean);
-        if alone && let Some((mean, reads)) = counted {
-            self.judged = Some((now_us, mean, reads));
-        }
         if said.state == SpeakingState::Yes
             && let Some(mean) = mean
             && mean < SPAN_ASD_VETO
@@ -892,19 +899,31 @@ impl Mouths {
             said.state = SpeakingState::No;
         }
         // With CARRY: a line with no read of its own yet (others' speech that
-        // paused and came back) is judged on the one near face's mean at its
-        // last look judged on reads, if that is recent and over enough reads.
+        // paused and came back) is judged on the lone face's own evidence at
+        // its last look judged on reads, if its newest read is recent, it read
+        // enough of the face's sound, and nothing was cleared since.
         if self.carry
             && alone
-            && mean.is_none()
-            && said.state == SpeakingState::Yes
-            && let Some((at, carried, reads)) = self.judged
-            && now_us.saturating_sub(at) <= CARRY_US
-            && reads >= CARRY_READS
-            && carried < SPAN_ASD_VETO
+            && let Some(asd) = self.asd.as_ref()
         {
-            detail.reason = Reason::AsdCarriedVeto;
-            said.state = SpeakingState::No;
+            let cleared = asd.cleared();
+            if self.judged.is_some_and(|(_, _, then)| then != cleared) {
+                self.judged = None;
+            }
+            if mean.is_some() {
+                self.judged = asd
+                    .evidence(id, began, now_us)
+                    .map(|evidence| (id, evidence, cleared));
+            } else if said.state == SpeakingState::Yes
+                && let Some((face, evidence, _)) = self.judged
+                && face == id
+                && now_us.saturating_sub(evidence.newest_us) <= CARRY_US
+                && evidence.sound_us >= CARRY_SOUND_US
+                && evidence.mean < SPAN_ASD_VETO
+            {
+                detail.reason = Reason::AsdCarriedVeto;
+                said.state = SpeakingState::No;
+            }
         }
         // With LONG_SPAN: a line held open past 10 s (babble keeps it open,
         // and the mean since it began then stops vetoing) is also judged on
@@ -3481,12 +3500,15 @@ mod span_tests {
         mouths
     }
 
-    /// Face 1 judged at `now_us` in a line open since `began`, `alone` the one
-    /// near face, on `mouths` kept from look to look: its state and reason.
-    fn look_in_line(
+    /// Face `id` judged at `now_us` in a line open since `began`, `alone` the
+    /// one near face, its mouth `open`, on `mouths` kept from look to look:
+    /// its state and reason.
+    fn look_at(
         mouths: &mut Mouths,
+        id: u32,
         began: u64,
         alone: Option<u32>,
+        open: f32,
         now_us: u64,
     ) -> (SpeakingState, Reason) {
         mouths.set_head_moved(Some(false), 0);
@@ -3494,12 +3516,17 @@ mod span_tests {
         mouths.set_span(Some(began));
         mouths.set_alone(alone);
         let (said, detail) =
-            mouths.judge_with_diagnostics(1, &marks(20.0), Some(5.0), Some(0.004), now_us);
+            mouths.judge_with_diagnostics(id, &marks(20.0), Some(5.0), Some(open), now_us);
         (said.state, detail.reason)
     }
 
+    /// Face 1, the one near face, its mouth still: [`look_at`].
+    fn look_in_line(mouths: &mut Mouths, began: u64, now_us: u64) -> (SpeakingState, Reason) {
+        look_at(mouths, 1, began, Some(1), 0.004, now_us)
+    }
+
     /// Others talk in a line open from 0 while face 1 is silent: two reads
-    /// far under the bar, ending at 1 s and 2 s.
+    /// far under the bar, ending at 1 s and 2 s (two seconds of its sound).
     fn others_talking() -> std::sync::Arc<crate::asd::Verdicts> {
         let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
         verdicts.record(1, 1_000_000, &[-3.0; 25]);
@@ -3507,93 +3534,194 @@ mod span_tests {
         verdicts
     }
 
-    #[test]
-    fn a_new_line_with_no_read_yet_keeps_the_faces_last_veto_until_its_own_read_lands() {
+    /// Mouths with CARRY on that judged face 1 vetoed in the line from 0 at
+    /// 2.25 s, on [`others_talking`]'s reads.
+    fn vetoed_once() -> (Mouths, std::sync::Arc<crate::asd::Verdicts>) {
         let verdicts = others_talking();
         let mut mouths = carrying(true, verdicts.clone());
         assert_eq!(
-            look_in_line(&mut mouths, 0, Some(1), 2_250_000),
+            look_in_line(&mut mouths, 0, 2_250_000),
             (SpeakingState::No, Reason::AsdVeto)
         );
+        (mouths, verdicts)
+    }
+
+    #[test]
+    fn a_new_line_with_no_read_yet_keeps_the_faces_last_veto_until_its_own_read_lands() {
+        let (mut mouths, verdicts) = vetoed_once();
         // The talk pauses and comes back as a new line at 4 s, with no read
         // of its own yet: the face's last veto stands.
         assert_eq!(
-            look_in_line(&mut mouths, 4_000_000, Some(1), 4_250_000),
+            look_in_line(&mut mouths, 4_000_000, 4_250_000),
             (SpeakingState::No, Reason::AsdCarriedVeto)
         );
         // Its own first read lands, the face talking: the line's own mean
         // decides.
         verdicts.record(1, 5_000_000, &[1.0; 25]);
         assert_eq!(
-            look_in_line(&mut mouths, 4_000_000, Some(1), 5_250_000),
+            look_in_line(&mut mouths, 4_000_000, 5_250_000),
             (SpeakingState::Yes, Reason::Span)
         );
         // Off, the new line reads speaking until its own read lands.
         let mut mouths = carrying(false, others_talking());
         assert_eq!(
-            look_in_line(&mut mouths, 0, Some(1), 2_250_000),
+            look_in_line(&mut mouths, 0, 2_250_000),
             (SpeakingState::No, Reason::AsdVeto)
         );
         assert_eq!(
-            look_in_line(&mut mouths, 4_000_000, Some(1), 4_250_000),
+            look_in_line(&mut mouths, 4_000_000, 4_250_000),
             (SpeakingState::Yes, Reason::Span)
         );
     }
 
+    /// Review P3 1: the carry lapses CARRY_US after its newest read's second
+    /// ended, however many looks judge the line meanwhile (lamp-npu gone).
     #[test]
-    fn only_a_recent_mean_under_the_bar_over_two_reads_is_carried() {
-        // Judged at 2.25 s: carried up to CARRY_US after, not past it.
-        let mut mouths = carrying(true, others_talking());
-        look_in_line(&mut mouths, 0, Some(1), 2_250_000);
+    fn a_carry_lapses_after_its_newest_read_however_many_looks_are_made() {
+        let (mut mouths, _verdicts) = vetoed_once();
+        // No read lands after 2 s; the line goes on, a look every 250 ms.
+        for look in 0..30u64 {
+            assert_eq!(
+                look_in_line(&mut mouths, 0, 2_500_000 + look * 250_000),
+                (SpeakingState::No, Reason::AsdVeto)
+            );
+        }
+        // A new line at 9.9 s: up to CARRY_US after the newest read's end,
+        // carried...
         assert_eq!(
-            look_in_line(&mut mouths, 9_000_000, Some(1), 2_250_000 + CARRY_US),
+            look_in_line(&mut mouths, 9_900_000, 2_000_000 + CARRY_US),
             (SpeakingState::No, Reason::AsdCarriedVeto)
         );
+        // ...and not past it, though a look judged on reads came at 9.75 s.
         assert_eq!(
-            look_in_line(&mut mouths, 9_000_000, Some(1), 2_250_001 + CARRY_US),
+            look_in_line(&mut mouths, 9_900_000, 2_000_001 + CARRY_US),
             (SpeakingState::Yes, Reason::Span)
         );
-        // A mean over one read (a short line of the person's own, vetoed on
-        // its one second) is not carried.
+    }
+
+    /// Review P3 2: the evidence is the lone face's: it goes when that face
+    /// changes, a second near face comes, none is near, or the camera closes.
+    #[test]
+    fn the_carry_is_the_lone_faces_and_goes_with_it_or_a_closed_camera() {
+        // Another face alone for a look: face 1's evidence is gone.
+        let (mut mouths, _verdicts) = vetoed_once();
+        look_at(&mut mouths, 2, 3_000_000, Some(2), 0.004, 3_000_000);
+        assert_eq!(
+            look_in_line(&mut mouths, 4_000_000, 4_250_000),
+            (SpeakingState::Yes, Reason::Span)
+        );
+        // A second near face comes and goes: gone too.
+        let (mut mouths, _verdicts) = vetoed_once();
+        look_at(&mut mouths, 1, 3_000_000, None, 0.004, 3_000_000);
+        assert_eq!(
+            look_in_line(&mut mouths, 4_000_000, 4_250_000),
+            (SpeakingState::Yes, Reason::Span)
+        );
+        // The camera closes (Light-ASD's verdicts cleared): nothing kept.
+        let (mut mouths, verdicts) = vetoed_once();
+        verdicts.clear();
+        assert_eq!(
+            look_in_line(&mut mouths, 4_000_000, 4_250_000),
+            (SpeakingState::Yes, Reason::Span)
+        );
+        assert!(mouths.judged.is_none());
+        // A face the line has no read of its own for keeps nothing either:
+        // the one near face's evidence is its own reads.
         let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
-        verdicts.record(1, 1_000_000, &[-3.0; 25]);
+        verdicts.record(2, 1_000_000, &[-3.0; 25]);
+        verdicts.record(2, 2_000_000, &[-3.0; 25]);
         let mut mouths = carrying(true, verdicts);
         assert_eq!(
-            look_in_line(&mut mouths, 0, Some(1), 1_250_000),
+            look_in_line(&mut mouths, 0, 2_250_000),
             (SpeakingState::No, Reason::AsdVeto)
         );
         assert_eq!(
-            look_in_line(&mut mouths, 3_000_000, Some(1), 3_250_000),
+            look_in_line(&mut mouths, 4_000_000, 4_250_000),
             (SpeakingState::Yes, Reason::Span)
         );
-        // A face that was talking carries nothing.
-        let mut mouths = carrying(true, talking_reads());
-        look_in_line(&mut mouths, 0, Some(1), 9_250_000);
-        assert_eq!(
-            look_in_line(&mut mouths, 11_000_000, Some(1), 11_250_000),
-            (SpeakingState::Yes, Reason::Span)
+    }
+
+    /// Review P3 3: the evidence must have read CARRY_SOUND_US of the face's
+    /// sound, the same with half-second reads: three of them, not two.
+    #[test]
+    fn a_carry_needs_two_seconds_of_sound_from_one_second_or_half_second_reads() {
+        for (ends, carried) in [
+            (&[2_000_000u64][..], false),
+            (&[1_500_000, 2_000_000][..], false),
+            (&[1_000_000, 1_500_000, 2_000_000][..], true),
+            (&[1_000_000, 2_000_000][..], true),
+        ] {
+            let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+            for end in ends {
+                verdicts.record(1, *end, &[-3.0; 25]);
+            }
+            let mut mouths = carrying(true, verdicts);
+            look_in_line(&mut mouths, 0, 2_250_000);
+            let said = look_in_line(&mut mouths, 4_000_000, 4_250_000);
+            assert_eq!(
+                said.1 == Reason::AsdCarriedVeto,
+                carried,
+                "{ends:?}: {said:?}"
+            );
+        }
+    }
+
+    /// Review P3 4: with two near faces nothing is carried, the face's own
+    /// window reading yes (its mouth opening and shutting) as without CARRY.
+    #[test]
+    fn with_two_near_faces_nothing_is_carried() {
+        let (mut mouths, _verdicts) = vetoed_once();
+        let said: Vec<(SpeakingState, Reason)> = (0..12u64)
+            .map(|look| {
+                let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
+                look_at(
+                    &mut mouths,
+                    1,
+                    4_000_000,
+                    None,
+                    open,
+                    4_000_000 + look * 250_000,
+                )
+            })
+            .collect();
+        assert!(
+            said.iter()
+                .all(|(_, reason)| *reason != Reason::AsdCarriedVeto),
+            "{said:?}"
         );
-        // With two near faces nothing is carried: HEARD's reading stands.
-        let mut mouths = carrying(true, others_talking());
-        look_in_line(&mut mouths, 0, Some(1), 2_250_000);
-        assert_ne!(
-            look_in_line(&mut mouths, 4_000_000, None, 4_250_000).1,
-            Reason::AsdCarriedVeto
+        assert!(
+            said[4..]
+                .iter()
+                .all(|(state, _)| *state == SpeakingState::Yes),
+            "{said:?}"
         );
     }
 
     #[test]
-    fn the_counted_running_mean_says_how_many_reads_it_is_over() {
+    fn the_evidence_is_the_faces_own_reads_each_second_of_sound_once() {
         let verdicts = crate::asd::Verdicts::default();
-        assert_eq!(verdicts.running_mean_counted_any(0, 10), None);
-        verdicts.record(1, 1_000, &[1.0, 3.0]);
-        verdicts.record(2, 2_000, &[-1.0]);
-        assert_eq!(verdicts.running_mean_counted_any(0, 2_000), Some((1.0, 2)));
+        assert_eq!(verdicts.evidence(1, 0, 10), None);
+        verdicts.record(1, 1_000_000, &[1.0, 3.0]);
+        verdicts.record(1, 1_500_000, &[-1.0]);
+        verdicts.record(2, 2_000_000, &[9.0]);
+        let evidence = verdicts.evidence(1, 0, 2_000_000).unwrap();
+        assert_eq!(evidence.mean, 1.0);
+        assert_eq!(evidence.sound_us, 1_500_000);
+        assert_eq!(evidence.newest_us, 1_500_000);
+        // Since 1 s: the half-second read alone, a whole second of sound.
+        let evidence = verdicts.evidence(1, 1_000_000, 2_000_000).unwrap();
+        assert_eq!((evidence.mean, evidence.sound_us), (-1.0, 1_000_000));
+        // Reads a gap apart count each its own second.
+        verdicts.record(1, 4_000_000, &[0.0]);
         assert_eq!(
-            verdicts.running_mean_counted_any(1_000, 2_000),
-            Some((-1.0, 1))
+            verdicts.evidence(1, 0, 4_000_000).unwrap().sound_us,
+            2_500_000
         );
-        assert_eq!(verdicts.running_mean_any(0, 2_000), Some(1.0));
+        // The verdicts cleared: none, and counted.
+        assert_eq!(verdicts.cleared(), 0);
+        verdicts.clear();
+        assert_eq!(verdicts.evidence(1, 0, 4_000_000), None);
+        assert_eq!(verdicts.cleared(), 1);
     }
 }
 
