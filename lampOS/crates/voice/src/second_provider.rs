@@ -7738,7 +7738,8 @@ impl Engine {
     /// the lamp only looks, as lamp-body turns to the name. A line begun
     /// within the stir's hold ([`NIGHT_NAME_CARRIES_FOR`]) is said by it
     /// and answered. Answered at 2.5 s, the name's reply landed on the
-    /// question said after a pause (Finn, 9 Dec: 10 of B's 44 talk-overs).
+    /// question said after a pause (Finn, 9 Dec: 10 of B's 102 known bad
+    /// moments in 2.792 scene-hours, #9784 c7537861290).
     /// Needs [`Engine::carrying_the_name`]. Before any turn only.
     pub fn looking_at_its_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {

@@ -45,9 +45,10 @@ trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo t
 đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
 được trả lời; tên không bao giờ được trả lời thay cho một câu bị giữ lại. Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi lamp-name nghe thấy) cũng chỉ được nhìn, không trả lời, và giữ thêm 5 s mới. Mỗi
 tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
-name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), 10
-trong 44 lần nói đè của nhánh B-9820 là câu trả lời cho tên ở giây 2,5 rơi
-đúng lúc người hỏi tiếp sau một quãng ngừng.
+name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), câu trả lời cho tên ở giây 2,5
+rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ
+đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
+c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
 
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
