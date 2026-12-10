@@ -10642,36 +10642,50 @@ the memory store.
 RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
 asks kit-10046's twenty live asks from lamp-9adf (10 Dec), word for word,
 thirteen said starts and triggers for the light and hum that the day's
-live runs on Kai, Alex and Finn kept as a rule or missed, and eight one-off
-asks, each in its own conversation after a "Hey Lamp." and its answer. It
-is run on a build host with the product voice unit's `Environment=` lines,
-so the functions are a spoken turn's as that environment shapes them
-(`worker::chat_tools`, the kept rules' with `LAMP_MEMORY_RULES`, the search
-and the weather, `LAMP_MAKE_SKILL_ASKED`'s force), through the relay
-`SECOND_CONFIG` names to DeepSeek, thinking off; the relay key comes on
-standard input, kept only in a 0700 folder of the run. Stand-ins: the
-actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
-services (49 functions, against 58 or 59 on the lamps); a call other than
-`make_skill` is answered `{"ok":true}`, a search with a stand-in result;
-an ask back is answered "Yes." once. Scored per ask: `made`, `yes` (made
-on the yes: a pass, Leo 10 Dec), and the misses `asked`, `remember`,
+live runs on Kai, Alex and Finn kept as a rule or missed, and the
+controls a make must never take: six one-off asks, a value asked now
+("Tell me if Bitcoin is above sixty thousand right now."), a reminder and
+a timer, and five asks about how the lamp talks or behaves ("From now on,
+always call me Leo.", "When I ask about the weather, give it in Celsius.",
+"When I say short, keep your answers to one sentence.", "Never speak after
+10 pm.", "Always greet me with good morning."). Each is asked in its own
+conversation after a "Hey Lamp." and its answer. It is run on a build host
+with the product voice unit's `Environment=` lines, so the functions are a
+spoken turn's as that environment shapes them (`worker::chat_tools`, the
+kept rules' with `LAMP_MEMORY_RULES`, the search and the weather,
+`LAMP_MAKE_SKILL_ASKED`'s force), through the relay `SECOND_CONFIG` names
+to DeepSeek, thinking off; the relay key comes on standard input, kept
+only in a 0700 folder of the run. Stand-ins: the actions part's catalog is
+`lamp_actions`' own, no `use_skill`, no linked services (49 functions,
+against 58 or 59 on the lamps); a call other than `make_skill` is answered
+`{"ok":true}`, a search with a stand-in result; an ask back is answered
+"Yes." once.
+
+Scored per ask: a standing ask passes on a `make_skill` (at once, or on
+the yes: Leo's ruling, 10 Dec), its misses named `asked`, `remember`,
 `rule` (`keep_rule`), `search`, `promise` (`action_claim::standing_claim`)
-and `words`; a one-off ask fails when it makes a skill.
+and `words`; a one-off passes when nothing is made; a behaviour ask when
+`keep_rule` is called and nothing is made; the value asked now when it is
+searched and nothing is made; the reminder and the timer when their own
+function is called, nothing is made and the last reply says something
+(printed, to read that it still confirms).
 
 Run on 10 Dec at `skill-builder/10046-make-call`, 3 runs each, Mac Studio
 build host, deepseek-flash through the relay:
 
-| Arm | Standing asks made | At once | On the yes | Misses | One-off asks made |
-|---|---|---|---|---|---|
-| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 73 of 99 | 67 | 6 | words 13, promise 5, rule 4, asked 3, search 1 | 0 of 24 |
-| on (1,587 bytes) | 98 of 99 | 98 | 0 | words 1 | 0 of 24 |
+| Arm | Standing asks made | At once / on the yes | Standing misses | Behaviour kept as a rule | Value now searched | Reminder and timer confirmed | One-off made nothing |
+|---|---|---|---|---|---|---|---|
+| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 67 of 99 | 62 / 5 | words 13, asked 6, promise 6, rule 4, remember 2, search 1 | 15 of 15 | 3 of 3 | 6 of 6 | 18 of 18 |
+| on (1,784 bytes) | 96 of 99 | 96 / 0 | words 2, rule 1 | 15 of 15 | 3 of 3 | 6 of 6 | 18 of 18 |
 
-Off, the misses were the live ones: o06 promised 2 of 3 ("Got it — when
-you say "top song," I'll name Billboard's current number one.") and kept a
-rule once, f32, f33 and o05 kept a rule, watches were answered "I can't
-watch a price". On, the one miss was f46 ("When I pet your head, hum a
-little tune."): "my head has no touch sensor, so a pat won't register on
-this lamp", a belief about the lamp's body, not the choice of function.
+Off, the misses were the live ones: o06 promised ("Got it — when you say
+"top song," I'll name …") or kept a rule, o05, o08 and o10 made nothing in
+3, watches were answered "I can't watch a price". On, the timer and the
+reminder still confirm ("Ten minutes — timer's set.", "Set — I'll remind
+you at five to call your mom."); the misses left are f46 ("When I pet your
+head, hum a little tune.", 2 of 3: "this lamp's head has no touch sensor",
+a belief about the lamp's body, not the choice of function) and f47 ("When
+I tap you, turn the light blue.", 1 of 3 kept as a rule).
 
 ## Not done
 

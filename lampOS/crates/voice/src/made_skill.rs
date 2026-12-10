@@ -1835,6 +1835,36 @@ pub fn words_taken(why: &str) -> bool {
     why.starts_with(TAKEN_HEAD) && why.contains(TAKEN_BOTH) && why.contains(TAKEN_NEITHER)
 }
 
+/// Whether `phrase` (lower case, its words one space apart) is one a
+/// skill on the lamp starts on: an installed or pushed skill's `asks`, its
+/// tools file's, or a made skill's ([`other_skills`] with no name left
+/// out). A reply telling what such a skill does is true (#10046's P2: a
+/// promise on a phrase is never held when a skill has it).
+pub fn phrase_taken_in(installed: &Path, kept: &Path, phrase: &str) -> bool {
+    let words = |text: &str| -> String {
+        text.to_lowercase()
+            .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let phrase = words(phrase);
+    !phrase.is_empty()
+        && other_skills(installed, kept, "")
+            .iter()
+            .flat_map(|(_, _, asks)| asks)
+            .any(|ask| words(ask) == phrase)
+}
+
+/// [`phrase_taken_in`] on the lamp's own folders.
+pub fn phrase_taken(phrase: &str) -> bool {
+    phrase_taken_in(
+        Path::new(crate::skill_words::INSTALLED),
+        Path::new(DIRECTORY),
+        phrase,
+    )
+}
+
 /// The skills on the lamp but `name` ([`Others`]): installed in
 /// `installed`, pushed beside it, in its tools file, and the made skills
 /// kept in `kept`'s index and not on, with their asks ([`note_asks`]).
@@ -14144,6 +14174,27 @@ fn cut_chars(text: &str, most: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10046's P2: a phrase an installed skill's `asks` give is taken,
+    /// by its words whatever their case or marks; any other is not.
+    #[test]
+    fn a_phrase_a_skill_starts_on_is_taken() {
+        let root = std::env::temp_dir().join(format!("phrase-taken-{}", std::process::id()));
+        let installed = root.join("skills");
+        let kept = root.join("made");
+        fs::create_dir_all(installed.join("space-news")).unwrap();
+        fs::create_dir_all(&kept).unwrap();
+        fs::write(
+            installed.join("space-news").join("skill.toml"),
+            "name = \"space-news\"\nasks = [\"Space news\"]\n",
+        )
+        .unwrap();
+        assert!(phrase_taken_in(&installed, &kept, "space news"));
+        assert!(phrase_taken_in(&installed, &kept, "Space, News"));
+        assert!(!phrase_taken_in(&installed, &kept, "top song"));
+        assert!(!phrase_taken_in(&installed, &kept, ""));
+        let _ = fs::remove_dir_all(&root);
+    }
 
     /// #7874: a kept, on skill named `my-day` is found by its name as
     /// written and by "my day", never looked up as `day`; `desk-check`

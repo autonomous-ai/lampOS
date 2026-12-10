@@ -3710,9 +3710,11 @@ pub fn admitted(tools: Vec<Tool>) -> (Vec<Tool>, Vec<String>) {
 /// [`admitted`] with a description of at most `described` bytes, a route's
 /// own bound and not Gemini Live's: the second route's
 /// ([`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756), which the
-/// product's chat requests are held to.
+/// product's chat requests are held to. No count past Live's: a route's
+/// list is cut to its own count as it is made
+/// (`second_provider::worker::chat_tools`).
 pub fn admitted_described(tools: Vec<Tool>, described: usize) -> (Vec<Tool>, Vec<String>) {
-    admitted_within(tools, lamp_gemini::MAX_TOOLS, described)
+    admitted_within(tools, usize::MAX, described)
 }
 
 /// [`admitted`], keeping at most `most`, each description within

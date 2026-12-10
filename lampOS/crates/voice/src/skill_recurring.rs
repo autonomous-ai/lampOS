@@ -138,25 +138,30 @@ pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, w
      read me the top headline\"), when a web value passes a mark (\"tell me if Bitcoin goes above \
      sixty thousand\") or each time they say a phrase (\"when I say space news, tell me the latest \
      launch\": a skill hears its phrase, and may read the web). Call this for it now: never \
-     remember it, search it once or answer it now in its place. Never say you will do something \
-     later, again or on their phrase unless this call made it.";
+     remember it, search it once or answer it now in its place. How you talk or behave with them \
+     (units, answer length, what to call them, greetings, quiet hours), even on a phrase, stays \
+     keep_rule's. Never say a standing skill will act later, on a repeat or on their phrase unless \
+     this call made it; a reminder or timer its own function set is none.";
 
 /// What `remember`'s description adds with [`STANDING_ENVIRONMENT`] on.
-pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself do something later, \
-     again or each time they say a phrase (\"when I say space news, tell me the latest launch\"): \
-     that is make_skill's.";
+pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself act later, on a repeat, \
+     when a web value passes a mark, or do something each time they say a phrase (\"when I say \
+     space news, tell me the latest launch\"): that is make_skill's.";
 
 /// What `keep_rule`'s description adds with [`STANDING_ENVIRONMENT`] on:
 /// its "how you should behave from now on" fit "when I say X, do Y" (the
 /// coordinator's count of kit-10046's live runs, 10 Dec 16:3x: `keep_rule`
 /// 10 of 35 words-no-call on Alex, Kai and Finn, the most of any).
-pub const RULE_TOLD: &str = " Never for an ask that the lamp itself do something later, again \
-     or each time they say a phrase (\"when I say movie time, dim the light\", \"every morning at \
-     eight, read me the headline\"): that is make_skill's.";
+pub const RULE_TOLD: &str = " How you talk or behave with them stays a rule, even on a phrase \
+     (units, answer length, what to call them, greetings, not speaking after 10 pm). The lamp acting \
+     on its own later, on a repeat, when a web value passes a mark, or doing something each time \
+     they say a phrase (\"when I say movie time, dim the light\", \"every morning at eight, read \
+     me the headline\") is make_skill's, never this.";
 
 /// What `web_search`'s description adds with [`STANDING_ENVIRONMENT`] on.
 pub const SEARCH_TOLD: &str = " An ask to be told when or if a value passes a mark, on a repeat, \
-     or each time they say a phrase is make_skill's: call it, never this alone.";
+     or each time they say a phrase is make_skill's: call it, never this alone. A value asked as \
+     it is now (\"is Bitcoin above sixty thousand right now?\") stays a search.";
 
 /// Each of `tools` named `name` told `told` after its own words, once, when
 /// the two still fit `most`, the route's bound for a description; one that
@@ -295,13 +300,21 @@ mod tests {
             "tell me if Bitcoin goes above sixty thousand",
             "every morning at eight",
             "never remember it, search it once or answer it now",
-            "Never say you will do something later",
+            "Never say a standing skill will act later",
+            "stays keep_rule's",
         ] {
             assert!(STANDING_TOLD.contains(shape), "{shape}");
         }
         assert!(SEARCH_TOLD.contains("make_skill's"));
         assert!(REMEMBER_TOLD.contains("make_skill's"));
         assert!(RULE_TOLD.contains("make_skill's"));
+        // #10046's P2: how the lamp talks or behaves stays a rule; no told
+        // text sends a repeat to a make by "again".
+        assert!(RULE_TOLD.starts_with(" How you talk or behave with them stays a rule"));
+        for told in [STANDING_TOLD, REMEMBER_TOLD, RULE_TOLD, SEARCH_TOLD] {
+            assert!(!told.contains(" again"), "{told}");
+        }
+        assert!(SEARCH_TOLD.ends_with("stays a search."));
     }
 
     #[test]

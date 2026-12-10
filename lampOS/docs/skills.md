@@ -7886,13 +7886,24 @@ the same code for both writers.
   `REMEMBER_TOLD`, `keep_rule` `RULE_TOLD` (its "how you should behave
   from now on … 'always'" fit "when I say X, do Y": `keep_rule` was the
   most-called function in place of a make across kit-10046's live runs on
-  Alex, Kai and Finn) and `web_search` `SEARCH_TOLD`. With
+  Alex, Kai and Finn) and `web_search` `SEARCH_TOLD`. The line between
+  them: how the lamp talks or behaves (units, answer length, what to call
+  them, greetings, not speaking after 10 pm), even on a phrase, stays a
+  `keep_rule`; the lamp acting on its own later, on a repeat, when a web
+  value passes a mark, or doing something on a phrase is a make; a value
+  asked as it is now stays a search; a reminder or a timer its own
+  function set is no standing skill. With
   `LAMP_ACTION_CLAIM_CHECKED`, a reply that opens (bare or after "Got it",
   "Okay" …) with "when you say" and says "I'll" in that sentence, with no
   '?', is a claim (`action_claim::standing_claim`): with no `make_skill`
-  in the turn, and the person's line not a question, it is not said and the
-  round is asked again with `STANDING_NOTE`; a second one is the not-done
-  line. An ask back ("Want me to set that up?") is the model's, and a make
+  in the turn it is not said and the round is asked again with
+  `STANDING_NOTE`; a second one is the not-done line. It stands on a line
+  asking about a skill, read narrowly (`standing_asked`: a '?' at its end,
+  or what, how, does or which first; never "when", which opens the standing
+  asks themselves), and when a skill on the lamp already starts on that
+  phrase (one the person made, by its name, or any skill's asks:
+  `made_skill::phrase_taken`), so telling what it does is said and the
+  note never says a skill that exists won't work. An ask back ("Want me to set that up?") is the model's, and a make
   on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
   On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand

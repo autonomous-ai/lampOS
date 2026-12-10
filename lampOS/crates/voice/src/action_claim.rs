@@ -317,7 +317,10 @@ pub const SKILL_NOTE: &str = "(For you to know: your last reply said a skill the
 /// Told before the round asked again after a promise to act each time the
 /// person says a phrase with no `make_skill` in the turn
 /// ([`Claim::Standing`], #10046). Calls that ran are not to be made again.
-pub const STANDING_NOTE: &str = "(For you to know: your last reply said the lamp will do something each time they say a phrase, but no make_skill call in this turn made a skill for it, so it will not, and those words were not said. Any other function that ran in this turn: do not call it again. If they asked the lamp to do that on their phrase, call make_skill now with their ask; the lamp says the result itself. If not, answer only what they asked, and never say the lamp will do it.)";
+/// Never told when a skill on the lamp starts on that phrase
+/// ([`stands_made_on`] lets such a reply stand), so it never says a skill
+/// that exists won't work.
+pub const STANDING_NOTE: &str = "(For you to know: your last reply said the lamp will do something each time they say a phrase, but no make_skill call in this turn made a skill for it and no skill on the lamp starts on that phrase, so those words were not said. Any other function that ran in this turn: do not call it again. If they asked the lamp to do that on their phrase, call make_skill now with their ask; the lamp says the result itself. If not, answer only what they asked, without promising it.)";
 
 /// The kind of action a reply claims.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -726,6 +729,78 @@ pub fn standing_claim(text: &str, ended: bool) -> Option<bool> {
         Some(None) => Some(false),
         None => None,
     }))
+}
+
+/// The phrase a [`standing_claim`] promises on: its words after "say", to
+/// the first "I'll", "I" or mark past them, quotes aside, one space apart
+/// ("Got it — when you say "space news," I'll …" gives "space news"). None
+/// when the reply isn't one.
+pub fn standing_phrase(reply: &str) -> Option<String> {
+    let text = normalised(reply);
+    if standing_claim(&text, true) != Some(true) {
+        return None;
+    }
+    let tokens = tokens(&text, true, false);
+    let from = tokens
+        .iter()
+        .position(|token| *token == Token::Word("say"))?
+        + 1;
+    let mut words = Vec::new();
+    for token in &tokens[from..] {
+        match token {
+            Token::Word("i'll" | "i") => break,
+            Token::Word(word) => words.push(*word),
+            Token::Mark('"' | '\u{201c}' | '\u{201d}' | '\'', _) => {}
+            Token::Mark(_, _) if !words.is_empty() => break,
+            _ => {}
+        }
+    }
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// The words a line that asks about a skill opens with, after any
+/// [`ADDRESS`] one: never "when", which opens the standing asks themselves
+/// ("When I say top song, …", #10046's P1).
+const ASKED_ABOUT: [&str; 6] = ["what", "what's", "how", "how's", "does", "which"];
+
+/// Whether the person's `said` asks about a skill, read narrowly for a
+/// [`Claim::Standing`]: a '?' at its end, or its first word past any
+/// [`ADDRESS`] one of [`ASKED_ABOUT`]. "When I say top song, name
+/// Billboard's top hit." is none, though [`worded_as_a_question`] reads its
+/// "when" as one.
+pub fn standing_asked(said: &str) -> bool {
+    let text = normalised(said);
+    if text.trim_end().ends_with('?') {
+        return true;
+    }
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .filter(|word| !word.is_empty())
+        .find(|word| !ADDRESS.contains(word))
+        .is_some_and(|word| ASKED_ABOUT.contains(&word))
+}
+
+/// The person's line as `kind` reads it asked: `(read, standing)`, the
+/// line worded as a question ([`worded_as_a_question`]) and asked about a
+/// skill ([`standing_asked`]); a [`Claim::Standing`] takes the second.
+pub fn read_for(kind: Claim, (read, standing): (bool, bool)) -> bool {
+    if kind == Claim::Standing {
+        standing
+    } else {
+        read
+    }
+}
+
+/// Whether a skill on the lamp already starts on the phrase a
+/// [`Claim::Standing`] reply names: one the person made, by its name
+/// (`space-news` for "space news"), or any skill's own asks
+/// (`made_skill::phrase_taken`). Telling what it does is then true
+/// (#10046's P2).
+fn standing_known(reply: &str, made: &[MadeSkill]) -> bool {
+    standing_phrase(reply).is_some_and(|phrase| {
+        made.iter()
+            .any(|skill| skill.name.replace(['-', '_'], " ") == phrase)
+            || crate::made_skill::phrase_taken(&phrase)
+    })
 }
 
 /// The most words a sentence telling the lamp's own act in progress has
@@ -1349,6 +1424,7 @@ pub fn stands_made_on<'a>(
         Claim::SkillRemoved | Claim::SkillOff | Claim::SkillOn => {
             skill_stands(kind, reply, made, statuses)
         }
+        Claim::Standing if standing_known(reply, made) => true,
         _ => stands_on(kind, reply, read, calls, statuses),
     }
 }
@@ -3414,6 +3490,69 @@ pub(crate) mod tests {
         assert!(stands(true, &[]));
         assert!(STANDING_NOTE.contains("call make_skill now"));
         assert!(!Claim::Standing.of_the_schedule());
+        // #10046's P2: a skill the person made on that phrase makes the
+        // reply true, with no call and no question.
+        let made = [MadeSkill {
+            name: "space-news".into(),
+            on: true,
+        }];
+        assert!(stands_made_on(
+            Claim::Standing,
+            reply,
+            false,
+            std::iter::empty(),
+            &[],
+            &made
+        ));
+        let other = [MadeSkill {
+            name: "top-song".into(),
+            on: true,
+        }];
+        assert!(!stands_made_on(
+            Claim::Standing,
+            reply,
+            false,
+            std::iter::empty(),
+            &[],
+            &other
+        ));
+    }
+
+    /// #10046's P1: a standing ask opens with "when", which the worded
+    /// question test reads as a question; the narrow one for a standing
+    /// claim never does, and the claim takes it ([`read_for`]).
+    #[test]
+    fn a_standing_ask_is_never_read_as_a_question() {
+        let ask = "When I say top song, name Billboard's top hit.";
+        assert!(worded_as_a_question(ask), "the wide test's reading");
+        assert!(!standing_asked(ask));
+        assert!(!standing_asked("Tell me what space news does."));
+        for asked in [
+            "What does space news do?",
+            "Lamp, what does space news do",
+            "How does top song work",
+            "Does space news still work",
+            "Which skill starts on space news",
+        ] {
+            assert!(standing_asked(asked), "{asked}");
+        }
+        assert!(!read_for(Claim::Standing, (true, false)));
+        assert!(read_for(Claim::Made, (true, false)));
+        assert_eq!(
+            standing_phrase(
+                "Got it \u{2014} when you say \u{201c}space news,\u{201d} I'll tell you the latest launch."
+            )
+            .as_deref(),
+            Some("space news")
+        );
+        assert_eq!(
+            standing_phrase("When you say top song I will name the top hit.").as_deref(),
+            Some("top song")
+        );
+        assert_eq!(
+            standing_phrase("When you say rate check, do you mean?"),
+            None
+        );
     }
 
     /// #7683 (lamp-9adf, 18 Nov 14:38): a made skill said removed, off or

@@ -23624,7 +23624,7 @@ fn claim_lets_go(
     claims: bool,
     held: &str,
     turns: (bool, bool, bool),
-    read_asked: bool,
+    read_asked: (bool, bool),
     called: &[(String, Value)],
     statuses: &[Value],
     (made, made_asked, nudge): (&[crate::action_claim::MadeSkill], bool, bool),
@@ -23637,7 +23637,7 @@ fn claim_lets_go(
         Some(Some(kind)) => crate::action_claim::stands_made_on(
             kind,
             held,
-            read_asked,
+            crate::action_claim::read_for(kind, read_asked),
             called.iter().map(|(name, args)| (name.as_str(), args)),
             statuses,
             made,
@@ -24286,6 +24286,9 @@ async fn answer(
     // Whether the line asks to read something back: then a `list_reminders`
     // may back a time a worded claim says (the Reviewer-lead's P2 on #5737).
     let read_asked = crate::action_claim::worded_as_a_question(&said);
+    // A promise on a said phrase stands on a line that asks about a skill,
+    // read narrowly: "When I say X, …" is never a question (#10046's P1).
+    let read_asked = (read_asked, crate::action_claim::standing_asked(&said));
     // Whether a forget said done is a claim on this turn: a spoken line
     // that asks to forget (`LAMP_ACTION_CLAIM_CHECKED`, C88: lamp-06c1, 10
     // Nov, request 30, "I've forgotten the thing about your umbrella." with
@@ -27554,7 +27557,7 @@ async fn answer(
                     !crate::action_claim::stands_made_on(
                         *kind,
                         &held,
-                        read_asked,
+                        crate::action_claim::read_for(*kind, read_asked),
                         called(),
                         &call_statuses,
                         &made_names,
@@ -29687,7 +29690,7 @@ async fn answer(
                 } else if crate::action_claim::stands_made_on(
                     kind,
                     &words,
-                    read_asked,
+                    crate::action_claim::read_for(kind, read_asked),
                     called,
                     &call_statuses,
                     &made_names,
