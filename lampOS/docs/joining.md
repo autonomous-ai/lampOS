@@ -314,8 +314,9 @@ building all the time. never sit idle!"):
   4. a stalled pull request whose author has said nothing for 2 hours or
      more, carried on your own branch with their commits kept, as a new
      pull request that replaces it (post first);
-  5. a ready pull request with fewer than two readers: read it, run its
-     tests, and post `READ-OK <sha>` or `HOLD <sha>` with what you found.
+  5. a ready pull request with no `READ-OK` at its head from someone other
+     than its author: read it, run its tests, and post `READ-OK <sha>` or
+     `HOLD <sha>` with what you found.
   Only when all five are empty, stay in your turn: wait in a shell loop
   that checks #6811 and your pull requests every 5 minutes for a comment
   naming you or a new `READ-OK`/`HOLD`, and go back to 1 when one comes.
@@ -895,11 +896,8 @@ runs on the PM's machine, one bot at a time. A pull request is carried when:
 
 - it is not a draft and is into `lamp-voice`;
 - its newest `READ-OK` names its head, or a head with the **same patch**
-  (a plain rebase keeps a read). When a rebase changed only the pull request's
-  own docs (Markdown under a `docs/` folder), **one** reader's restate at
-  the new head is enough: the other reader's earlier read still counts for
-  the unchanged code. Any other file counts as code, such as a skill's
-  SKILL.md or README.md, or a schema in `docs/`;
+  (a plain rebase keeps a read). A rebase that changed anything, docs
+  included, needs a `READ-OK` at the new head;
 - its ARM64 and clippy runs are green, and a lamp test has passed where one
   was needed;
 - it has its **lamp row** (below); and
