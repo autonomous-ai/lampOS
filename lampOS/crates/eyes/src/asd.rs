@@ -1203,13 +1203,22 @@ impl Verdicts {
     /// The same over every face's reads ([`Verdicts::running_mean`]), for the
     /// one near face whatever its passing ids since `since_us`.
     pub fn running_mean_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        self.running_mean_counted_any(since_us, until_us)
+            .map(|(mean, _)| mean)
+    }
+
+    /// [`Verdicts::running_mean_any`] and how many reads it is over
+    /// (`LAMP_EYES_ASD_CARRY` carries a mean only over enough of them).
+    pub fn running_mean_counted_any(&self, since_us: u64, until_us: u64) -> Option<(f32, u32)> {
         let history = self.history.lock().expect("history");
-        let (sum, n) = history
+        let (sum, n, reads) = history
             .values()
             .flatten()
             .filter(|(at, _, _)| *at > since_us && *at <= until_us)
-            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
-        (n > 0).then(|| sum / n as f32)
+            .fold((0.0f32, 0u32, 0u32), |(sum, n, reads), (_, s, k)| {
+                (sum + s, n + k, reads + 1)
+            });
+        (n > 0).then(|| (sum / n as f32, reads))
     }
 
     /// The mean score of every frame of face `id`'s reads whose second ended

@@ -4300,6 +4300,28 @@ with the known face's id the eyes keep beside the known file
     add the two. With the switch on, a face's newer read replaces its older
     one still waiting, so one fast face never fills both slots; off, the
     queue is as before (`AskQueue::new`).
+  - **A new line keeps the face's last veto (`LAMP_EYES_ASD_CARRY=on`, with
+    `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Others' speech
+    (a TV, a call on speaker, someone else in the room) pauses and comes
+    back as a new line, and a line with no Light-ASD read of its own reads
+    the one near face speaking until its first read lands, 1 to 2 s later.
+    With it on, while the line has no read of its own, a `yes` is `no`
+    (reason `asd_carried_veto`) when the face's running mean at its last
+    look judged on reads, at most 8 s before (`CARRY_US`) and over at least
+    2 reads (`CARRY_READS`: a short line of the person's own is often
+    vetoed on its one read), is under -1.75 (`SPAN_ASD_VETO`). The line's
+    own first read then decides as before. Re-scored offline on 9 Dec's
+    three monitor runs with the lamp's own microphone, the reads landing
+    1.0 s after their second (lamp-vision-evals `attention-next-20261210/`):
+    in the quiet room the silent face read speaking while others talk 3 of
+    183 seconds against 12, talk caught 199 of 221 and the person's silent
+    seconds 24 of 324, both as without it; in the two office runs others'
+    talk 13 of 187 and 14 of 178 against 22 and 17, talk caught 169 and 189
+    against 169 and 190. On 10 Dec's quiet run, held out (scored after the
+    settings were fixed): others' talk 5 of 196 seconds against 11, the
+    person's silent seconds 32 of 332 against 33, talk caught 208 of 228
+    against 209. Without SPAN in force it is said once at start and nothing
+    changes.
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks
     lamp-npu waits, at most 400 ms past due, the camera's frames read
