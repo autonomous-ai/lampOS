@@ -370,3 +370,19 @@ this change (180 questions, two blind agent judges) is
 sha256 `6c5df883b88ccb62…`; its figures and limits are on #9695. Copies of both, with the
 experiment and both arms' instruction files, are in
 [verification/9695-v9-vs-product-20261210](verification/9695-v9-vs-product-20261210/) (`SHA256SUMS`).
+
+## A swapped name in a passage question (#9695, December 2026)
+
+Before answering from a supplied passage, the shared wording asks Lamp to check whether
+the question swaps one of the passage's names, abbreviations or numbers for a different
+one, or reverses a relation. If it does, Lamp says which in one sentence and doesn't
+answer the changed question. A paraphrase, synonym or shortened wording is not a swap:
+Lamp answers it plainly in one sentence, with no hedge or definition. The example in the
+wording (the Rovers for the Rangers) appears in none of the evaluation's questions.
+
+Why: in the host comparisons of 10-11 December (two blind agent judges), v9's misses on
+passage questions with a changed name or term were the largest single class (10 of 47
+misses in 180 questions). A first wording (v13) fixed them, with 9 questions good only
+with it and 0 only without (paired sign test p = 0.004), but cost 7 answerable passage
+questions that it hedged or refused. This narrower wording (v14) is its pre-registered
+successor, judged by the same rule (experiment `f56dcd87`).

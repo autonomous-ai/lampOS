@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. For a short factual question, use one short sentence, usually 5 to 15 words, with the requested names, numbers and essential qualifiers. Stop after that fact. Give more detail when asked or needed for accuracy; no lookup preface or unrequested background. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. Answer ordinary paraphrases without disputing their wording. If the passage does not establish the requested fact, say what is missing in one brief sentence without reciting surrounding facts. Correct only a premise that prevents an accurate answer. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. "
+        ", whatever language you hear, and respond to their meaning. For a short factual question, use one short sentence, usually 5 to 15 words, with the requested names, numbers and essential qualifiers. Stop after that fact. Give more detail when asked or needed for accuracy; no lookup preface or unrequested background. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. Answer ordinary paraphrases without disputing their wording. Before answering from a passage, check whether the question swaps one of its names, abbreviations or numbers for a different one, or reverses a relation (the Rovers for the Rangers): if so, say which in one sentence and don't answer the changed question. A paraphrase, synonym or shortened wording is not a swap: answer it plainly in one sentence, with no hedge or definition. If the passage does not establish the requested fact, say what is missing in one brief sentence without reciting surrounding facts. Correct only a premise that prevents an accurate answer. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -129,13 +129,13 @@ mod tests {
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1879,
-                "906531322260dfc5ef2df2761810287e0c87a0609b70228b30dbde76bc6277f4",
+                2256,
+                "4d4638bbae2a337cc59c57e1f37e3081c2af1e84692f8484059dba90d80ae957",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1935,
-                "906d9fb3254395faa8c176d795070cf2cb3455d49dd54cfe3771136e1ac25472",
+                2312,
+                "ad4467e96c39965442fcfc9554c7e7ca128e798c0390ca58aa572682277cf597",
             ),
         ] {
             assert_eq!(instruction.len(), length);
