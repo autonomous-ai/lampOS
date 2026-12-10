@@ -759,7 +759,7 @@ Số liệu (lamp-6baf, 10/12 21:26, 10 phút, mắt đọc mỗi 1 s,
 `LAMP_EYES_ASD_LOOK_WAITS` tắt): 99,79% thao tác của lần nhìn chạy trên NPU
 (faces 1.591 trên NPU và 0 trên CPU, mesh 1.412 và 0, print 258 và 7);
 Light-ASD 55,2 lần đọc mỗi phút, 7 bị từ chối, 0 lỗi; 545 phần chia, 544 được
-dùng; bo mạch tối đa 80,8 °C. Trong lần chạy đó tiếng phát tới đèn nhỏ hơn
+dùng (khi đó đếm mọi lượt chạy hình trong 640 ms sau một phần chia); bo mạch tối đa 80,8 °C. Trong lần chạy đó tiếng phát tới đèn nhỏ hơn
 khoảng 12 dB (nắp Mac đóng), nên đèn nghe được ít câu hơn. Lần chạy chỉ ưu
 tiên lần nhìn mà chưa có phần chia (10/12 12:30) giữ 100% lần nhìn trên NPU
 nhưng Light-ASD đọc 0 lần mỗi phút; đó là lý do có phần chia.

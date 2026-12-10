@@ -508,7 +508,8 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     1 s reads, `LAMP_EYES_ASD_LOOK_WAITS` off): faces 1,591 on the NPU and
     0 on the CPU, mesh 1,412 and 0, print 258 and 7 (99.79 % of all ops);
     Light-ASD 55.2 reads a minute, 7 refused, 0 failed, landing 872 ms in
-    the mean; 545 shares, 544 used; 544 of 1,095 encoder runs waited for
+    the mean; 545 shares, 544 used (counted then as any visual run within
+    640 ms of a share); 544 of 1,095 encoder runs waited for
     the looks, 270 ms in the mean; no look held; the board at most
     80.8 °C. The played speech reached the lamp about 12 dB quieter than
     usual (the Mac's lid shut), so fewer lines were heard.
