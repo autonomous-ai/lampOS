@@ -7479,7 +7479,16 @@ the same code for both writers.
   skill's own code may be granted `net`.** Such a run's script reaches the
   public web from its own skill-start fence, so an `internet:` make is
   handed to OpenClaw to write as code granted `net`
-  (`make_skill_local::net_code_by`). By the owner's ruling of 18 Nov,
+  (`make_skill_local::net_code_by`). **Codex and Claude Code the same
+  (#9646, #9647, Finn 10 Dec):** lamp-tasks takes their makes only on their
+  direct path, where a run granted `net` goes through that same fence
+  (`skill_task`'s `gateway_way_out`), so they are told `net_code_told` too
+  and their web watch is kept as their own (`made_with` codex or claude),
+  never held by #8079 as an `internet:` line for DeepSeek to remake
+  (before, Claude Code was told `net_told`, printed the line, `the agent's
+  (Claude Code) wasn't kept`, and DeepSeek remade it). Hermes stays as
+  before. Test:
+  `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`. By the owner's ruling of 18 Nov,
   `made_skill::code_held` and `put_on_scripts` then allow `net` beside a
   made skill's own code whoever wrote it, as it is kept and as lamp-skills'
   manage helper puts it on after the person's yes; so
@@ -7991,7 +8000,7 @@ the same code for both writers.
   again for a trigger (`ASKED_ONLY`): read as before. The exception is a
   line held as a watch by the #9798 judge, including #8079's asked task
   since #10238. On an OpenClaw
-  lamp whose agent does write a web make
+  lamp (or Codex or Claude Code, #9646, #9647) whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule did not hold before #9798
   (Twelve's P3 on #8706). Since #9798 (always on; its ROW PASS on #9851,
@@ -8040,8 +8049,8 @@ the same code for both writers.
   the internet's route to the middle form's watch (clock/local known,
   90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
   on a lamp whose agent writes a web make as code (`net_code_by`,
-  OpenClaw with `LAMP_TASK_NET_GATEWAY`), where such a skill is what it is
-  told to write and is kept as before. m4's own comment says its script
+  OpenClaw, Codex or Claude Code with `LAMP_TASK_NET_GATEWAY`), where such
+  a skill is what it is told to write and is kept as before. m4's own comment says its script
   "only prints the line with the mark", so it likely never fetched: an
   agent's answer is also held when it hands its task back on the clock
   (`agent_hands_back`: a `clock/local` trigger, a `[[do]]` task, no grants,
