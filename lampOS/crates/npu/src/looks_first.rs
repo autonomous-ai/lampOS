@@ -94,8 +94,9 @@ pub const MOST_NEXT_MS: u64 = 10_000;
 pub struct LooksFirst {
     /// The longest a look waits behind an encoder, from its arrival: the
     /// eyes give the whole ask 150 ms, and its own run, its frame and its
-    /// answer fit in the rest (the eyes' NPU time for a look was at most
-    /// 15.7 ms at p95 in each of 10 Dec 23:28's 85 ten-second lines).
+    /// answer fit in the rest (a look's detection on the NPU took at most
+    /// 15.7 ms at p95, as the eyes timed it, in each of 10 Dec 23:28's 85
+    /// ten-second lines, `docs/verification/npu-share-lamp-6baf-20261210/`).
     pub hold: Duration,
     /// After a look's op is answered, how long the same look's next op may
     /// still follow it: the eyes decode, crop and run a CPU print between
