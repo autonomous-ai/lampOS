@@ -282,7 +282,11 @@ fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
             "lamp-sim: nobody in view; person.arrived comes from `people 1` only after person.left, which needs 5 s of nobody (arrival itself wants 3 s since the last face; watch.rs)"
         );
     }
-    Some(std::fs::write(Path::new(dir).join(file), text))
+    // Whole or not there: the running lamp reads and removes the file, and one
+    // read half written is a lost word.
+    let path = Path::new(dir).join(file);
+    let part = Path::new(dir).join(format!(".{file}.{}", std::process::id()));
+    Some(std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path)))
 }
 
 /// The servo bus alone, on a pty linked at `DIR/servo`.
