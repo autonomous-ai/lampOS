@@ -154,13 +154,21 @@ keeps. Besides each step's result it records:
 - `HEAD_PADS`, `HEAD_PAD_DROPOUT`: the head pads and how lamp-controls reads
   each (`level` or `pulses`), and any pad that drops out under a held hand
   longer than lamp-controls bridges (0.15 s). `input-check.py` writes `pulses`
-  only when a pad's touches came as fast pulses, every gap under 0.25 s;
-  otherwise `level`. Before 1 Dec it chose `pulses` for any quick tapper, and a
+  only when a held hand came as fast pulses: 1.5 s or more, every gap under
+  0.25 s, the line changing every 0.12 s or faster; otherwise `level`. Before
+  1 Dec it chose `pulses` for any quick tapper, and a
   pad dropping out 0.3-0.4 s under a hand then read a held hand as taps: no
   stroke and no 3 s hold to sleep (lamp-7271, #1700). In the touch window,
-  hold one pad still for 3 s as well as tapping. A lamp already through the
+  hold each pad still for 3 s: one tapped only is recorded as `not held`. When
+  the touches were counted during servo calibration there is no touch window,
+  so the dropouts are `not measured` and every pad reads `level`. A lamp
+  already through the
   factory shows its mode with `jq .head_rest
   /etc/lampOS/controls/controls-pins.json`; `pulses` there is worth a re-run.
+
+- `RESULT_UNSET`, `RESULT_SELFTEST`: `RUNNING` from the run's start, then
+  `PASS` or `FAIL: <why>`. A run stopped before its end stays `RUNNING`, and is
+  sent as a fail.
 
 At the end of every `unset` and `selftest` run, pass or fail (and before a
 reset, while the lamp is still online), `device-tests.sh` sends the whole
