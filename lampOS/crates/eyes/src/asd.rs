@@ -918,6 +918,12 @@ pub fn take_records(buffer: &mut Vec<u8>) -> Result<Vec<MfccRecord>, String> {
 #[derive(Debug, Default)]
 pub struct Sound {
     frames: VecDeque<(u64, [f32; MFCC])>,
+    /// Whether the voice's MFCC socket is connected now
+    /// ([`spawn_sound_reader`]). It sends the sound of heard lines only, so
+    /// while it is connected a due second with none is silence between its
+    /// lines, not a read that failed ([`Cropper`]). The connection's, not
+    /// sound: a clear keeps it.
+    voice_connected: bool,
 }
 
 impl Sound {
@@ -947,6 +953,19 @@ impl Sound {
     /// while it crops.
     pub fn copy_from(&mut self, other: &Sound) {
         self.frames.clone_from(&other.frames);
+        self.voice_connected = other.voice_connected;
+    }
+
+    /// The voice's MFCC socket connected or gone ([`Sound::voice_connected`]).
+    pub fn set_voice_connected(&mut self, connected: bool) {
+        self.voice_connected = connected;
+    }
+
+    /// Whether the voice's MFCC socket is connected now: a second with no
+    /// sound is then silence between its lines. Never with
+    /// `LAMP_EYES_ASD_MFCC=own`, whose sound is made whatever the line.
+    pub fn voice_connected(&self) -> bool {
+        self.voice_connected
     }
 
     /// When the newest frame began, if any.
@@ -1026,6 +1045,7 @@ pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc
                 match connect_mfcc(&socket) {
                     Ok(mut stream) => {
                         said_missing = false;
+                        sound.lock().expect("sound").set_voice_connected(true);
                         eprintln!("lamp-eyes: {ENVIRONMENT}: the voice's MFCCs connected at {}", socket.display());
                         let mut buffer = Vec::new();
                         let mut chunk = vec![0u8; 16 * 1024];
@@ -1051,7 +1071,9 @@ pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc
                             }
                         }
                         // The line's sound is not kept past its connection.
-                        sound.lock().expect("sound").clear();
+                        let mut sound = sound.lock().expect("sound");
+                        sound.clear();
+                        sound.set_voice_connected(false);
                     }
                     Err(error) => {
                         if !said_missing {
@@ -1126,7 +1148,11 @@ pub struct Verdicts {
 /// and `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading
 /// until one lands. A failure is lamp-npu refusing or failing a read
 /// (`asd_visual` or `asd_audio` not loaded, its breaker open, the head's
-/// numbers refused) or a due second with no sound for it; a second with too
+/// numbers refused) or a due second with no sound for it, unless the
+/// voice's MFCC socket is connected ([`Sound::voice_connected`]: it sends
+/// heard lines' sound only, so a second with none is silence); with
+/// `LAMP_EYES_ASD_MFCC=own` the sound is made whatever the line, so a second
+/// with none counts. A second with too
 /// few frames of a face says nothing of the reads. Counted across lines: on
 /// a lamp without the models every line's reads fail, and a line half a
 /// minute after the first failure is read without SPAN.
@@ -1905,10 +1931,19 @@ impl Cropper {
             let start = at_us - WINDOW_US;
             let Some(mfcc) = sound.second(start) else {
                 self.counts.lock().expect("counts").no_sound += 1;
-                if self
-                    .verdicts
-                    .as_ref()
-                    .is_some_and(|verdicts| verdicts.read_failed(at_us))
+                // With the voice's socket connected, a second with no sound
+                // is silence between its lines (it sends heard lines' sound
+                // only), not a failed read: counted as one, half a minute of
+                // a face in a quiet room would lose the reads, and the next
+                // line, however short, would read without SPAN until one
+                // landed (#10092's HOLD P2). With the socket gone, or the
+                // eyes' own sound (made whatever the line), it is the sound's
+                // source missing.
+                if !sound.voice_connected()
+                    && self
+                        .verdicts
+                        .as_ref()
+                        .is_some_and(|verdicts| verdicts.read_failed(at_us))
                 {
                     say_reads(true);
                 }
