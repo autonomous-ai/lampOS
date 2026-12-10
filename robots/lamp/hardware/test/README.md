@@ -152,6 +152,8 @@ tools/factory-lamp.sh collect 3e83 29e7 75c9   # one table: factory-records.csv
 5. **Step 3, the key.**
 6. **4d:** `--gaze`.
 
+**The servos are let go** whenever the run has stopped lamp-body, which leaves them holding: before the inputs are read, and when the run ends with lamp-body stopped (a failure). `servo-calibrate.py release` turns torque off on all five and reads it back, recorded as `SERVO_RELEASED`; an arm that is not folded is left holding, so that it does not drop.
+
 The person answers nothing: each question is said, then "Starting in five seconds", then answered (`factory-voice.py --auto`).
 
 **The self-test (step 4)** runs on set-up lamps in parallel.

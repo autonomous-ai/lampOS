@@ -173,8 +173,18 @@ quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl s
 quiet_voice
 amp_pid=""                                  # HAT v2: the amp's holder
 V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of v2's lines
+# lamp-body leaves all five servos holding when it is stopped, by design: the
+# person at the pads fought the motors (lamp-fd08, 10 Dec), and a base held
+# after a failed run went from 38 to 53 C in 2 min (lamp-1dd6, 9 Dec).
+release_servos() {
+  local out
+  [[ $(systemctl is-active lamp-body) =~ ^(inactive|failed)$ ]] || return 0
+  out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
+  say "$out"
+}
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
+  release_servos
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
   # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
@@ -198,6 +208,7 @@ speak factory_run_start
 if [[ -e /var/lib/lampos-setup/done ]]; then
   [[ ${SET_UP_OK:-} == yes ]] || fail "already set up: the unset run is for a lamp before the app setup (SET_UP_OK=yes runs it anyway)"
   systemctl stop lamp-body; systemctl reset-failed lamp-body 2>/dev/null
+  release_servos
   rec "SET_UP_BEFORE_STEPS=yes"
 fi
 grep -q ^country_code /etc/hostapd/hostapd.conf && fail "old image (country_code in hostapd.conf)"
@@ -459,6 +470,7 @@ speak factory_checks_done
 # calibration moves lamp.env aside so the stand is measured afresh.
 status "RUNNING servo check"
 systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
+release_servos
 out=$(python3 "$HOME_DIR/servo-calibrate.py" check 2>&1); rc=$?; echo "$out"
 mapfile -t sv < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${sv[@]}"
 [[ $rc == 0 || $rc == 3 ]] || fail "servo check: $(tail -1 <<<"$out")"

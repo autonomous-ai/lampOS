@@ -4,6 +4,10 @@
 # joints by hand while the lamp tells them what to do on its own speaker.
 #
 #   servo-calibrate.py check            exit 0 calibrated, 3 needs calibrating
+#   servo-calibrate.py release          torque off on all five, read back; exit 4
+#                                       (left on) when the arm is not folded, so
+#                                       that it does not drop, 5 when a servo
+#                                       does not read off
 #   servo-calibrate.py run [SECONDS]    spoken: 10 s warning, 5 s at rest, then
 #                                       the joints moved, and the head pads and
 #                                       buttons pressed, until the person
@@ -30,7 +34,7 @@
 # Prints RECORD KEY=value lines for factory-run.sh (check also records each
 # servo's register 85 and firmware). Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
-import importlib.util, json, os, select, subprocess, sys, termios, time
+import importlib.util, json, os, re, select, subprocess, sys, termios, time
 
 PROMPTS = os.environ.get("PROMPTS", "/var/lib/lamp-test/prompts")
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
@@ -266,6 +270,36 @@ def calibrate(secs):
     return 0
 
 
+BODY_ENV = os.environ.get("BODY_ENV", "/etc/lampOS/body/lamp.env")
+FOLD_NEAR = 150                                # counts (13 degrees) from folded
+
+
+def release():
+    """lamp-body, stopped, leaves all five holding by design."""
+    if [read(i, 40, 1) for i in range(1, 6)] == [0] * 5:
+        print("servo-calibrate: torque off already on all five")
+        return 0
+    fold = (TARGET[2], TARGET[3])
+    if os.path.exists(BODY_ENV):
+        with open(BODY_ENV) as f:
+            m = re.search(r"--folded-arm (\d+),(\d+)", f.read())
+        if m:
+            fold = int(m[1]), int(m[2])
+    arm = read(2, 56, 2), read(3, 56, 2)
+    if None in arm or any(abs(a - b) > FOLD_NEAR for a, b in zip(arm, fold)):
+        print(f"servo-calibrate: the arm is not folded (shoulder, elbow at {arm}, folded at {fold}): torque left on so it does not drop")
+        return 4
+    for _ in range(3):
+        for i in range(1, 6):
+            xfer(i, 3, [40, 0], 0)
+        left = [NAMES[i] for i in range(1, 6) if read(i, 40, 1) != 0]
+        if not left:
+            print("servo-calibrate: torque off on all five")
+            return 0
+    print("servo-calibrate: torque not read off on " + ", ".join(left))
+    return 5
+
+
 def fail(why):
     print(f"RECORD SERVO_CAL=FAIL {why}")
     speak("factory_cal_fail")
@@ -275,6 +309,8 @@ def fail(why):
 cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
 if cmd == "check":
     sys.exit(check())
+if cmd == "release":
+    sys.exit(release())
 if cmd == "run":
     sys.exit(run(float(sys.argv[2]) if len(sys.argv) > 2 else 300))
-sys.exit(f"usage: {sys.argv[0]} check | run [SECONDS]")
+sys.exit(f"usage: {sys.argv[0]} check | release | run [SECONDS]")
