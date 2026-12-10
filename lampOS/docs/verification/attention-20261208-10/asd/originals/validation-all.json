@@ -1,0 +1,1 @@
+{"half-ungated": {"bar": 0.65, "caught": 64.7, "false": 1.86}, "half-gated": {"bar": 0.4, "caught": 69.4, "false": 1.94}, "mean-ungated": {"bar": 0.6, "caught": 65.5, "false": 2.0}, "mean-gated": {"bar": 0.4, "caught": 69.1, "false": 1.95}, "windows": {"speaking": 2055, "silent": 8603, "gated_open": 8718}}

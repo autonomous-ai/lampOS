@@ -1,0 +1,6 @@
+recordings: ES2004a-A ES2004a-B ES2004a-C ES2004a-D  W 1.0
+test  9796                   caught  88.4% (274/310)  false  24.0% (336/1398)  listener false  30.6% (322/1052)
+test  asd>0.0                caught  96.1% (298/310)  false   4.4% (61/1398)  listener false   5.8% (61/1052)
+test  asd>0.0 AND 9796       caught  86.1% (267/310)  false   2.0% (28/1398)  listener false   2.7% (28/1052)
+test  asd>0.4                caught  94.5% (293/310)  false   2.1% (29/1398)  listener false   2.8% (29/1052)
+test  asd>0.4 AND 9796       caught  85.5% (265/310)  false   1.0% (14/1398)  listener false   1.3% (14/1052)
