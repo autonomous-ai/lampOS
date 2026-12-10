@@ -962,6 +962,12 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let dir = crate::process::SessionDirectory::create().unwrap();
         let base = dir.path.canonicalize().unwrap();
+        // The reader's ancestor walk pinned at this fixture's root, as the
+        // session reader's own grant tests are: unpinned, it re-inspects the
+        // shared temp folder, whose ctime other tests change mid-check, and
+        // the grant rolls back (#9674: ARM64 run 48504666474, 10 Dec).
+        #[cfg(target_os = "linux")]
+        let _root = crate::session_reader::tests::FixtureRoot::enter(&base);
         let voice = base.join("voice");
         let sessions = voice.join("sessions");
         let output = sessions.join("new");
