@@ -367,4 +367,6 @@ judges): `~/lamp-voice-data/reply-eval-9695/preference-loss-audit-1209/REPORT.tx
 on the builder's Mac, sha256 `8257cc24c6c5bc93…`. The host comparison behind
 this change (180 questions, two blind agent judges) is
 `~/lamp-voice-data/reply-eval-9695/v9-vs-product-1210/judge/RESULT.json` there,
-sha256 `6c5df883b88ccb62…`; its figures and limits are on #9695.
+sha256 `6c5df883b88ccb62…`; its figures and limits are on #9695. Copies of both, with the
+experiment and both arms' instruction files, are in
+[verification/9695-v9-vs-product-20261210](verification/9695-v9-vs-product-20261210/) (`SHA256SUMS`).
