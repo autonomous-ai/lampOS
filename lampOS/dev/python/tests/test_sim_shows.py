@@ -51,7 +51,7 @@ def test_what_the_lamp_does_is_written(sim):
         "sim: says: Hi [2J there",
         "sim: nods (3.1 s)",
         'sim: does not play "moonwalk": not a gesture this body has',
-        "sim: light red, level 2",
+        "sim: light red, level 1",
         "sim: light off",
     ]
 

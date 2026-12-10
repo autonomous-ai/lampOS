@@ -1119,10 +1119,11 @@ class FakeBody:
         self.told.set()
 
 
-# The person's own light, the ring's base setting (light/state), as the reference's example says it;
+# The person's own light, the ring's base setting (light/state): its level the one a lamp begins with
+# before anyone has asked for a light (crates/voice ring_light.rs `first`);
 # what the ring shows said every RING_TICK s (1.2 a second on a lamp), light/reached again every
 # RING_REPEAT of them (about 4 s).
-BASE_LIGHT = {"on": True, "colour": "orange", "level": 2}
+BASE_LIGHT = {"on": True, "colour": "orange", "level": 1}
 RING_TICK, RING_REPEAT = 0.8, 5
 # The executive's functions the simulated lamp serves, its light's seven, as actions/tools says
 # them on a lamp with a light (crates/actions lib.rs): their names, and what the voice's model is
