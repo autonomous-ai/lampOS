@@ -1544,10 +1544,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         span_asked && !(speaking_heard && (activity_lines.is_some() || own_speech.is_some()));
     let span_on = span_asked && !span_lost;
     if span_on {
+        // Its line as read here: the voice's speech marks (voice/activity),
+        // the eyes' own spans (LAMP_EYES_SPEECH_OWN), or both joined.
+        let marks = format!(
+            "the voice's speech marks until {} ms past the last",
+            lamp_eyes::mesh::SPAN_HOLD_US / 1_000
+        );
+        let line = match (activity_lines.is_some(), own_speech.is_some()) {
+            (true, true) => format!("{marks}, joined with the eyes' own spans"),
+            (true, false) => marks,
+            _ => "the eyes' own spans; voice/activity is not read".to_owned(),
+        };
         eprintln!(
-            "lamp-eyes: {}=on: while its line is open (the voice's speech marks until {} ms past the last, with LAMP_EYES_SPEECH_OWN joined with the eyes' own spans), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
+            "lamp-eyes: {}=on: while its line is open ({line}), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
             lamp_eyes::speaking::SPAN_ENVIRONMENT,
-            lamp_eyes::mesh::SPAN_HOLD_US / 1_000,
             lamp_eyes::speaking::SPAN_ASD_VETO
         );
         if std::env::var(lamp_eyes::asd::ENVIRONMENT).ok().as_deref() != Some("on") {
