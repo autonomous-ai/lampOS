@@ -1386,11 +1386,14 @@ impl Faces {
         };
         // With looks first, an encoder waits for its turn (or is `busy`),
         // and its budget's clock moves on by the time it waited.
+        // An encoder its heat budget would refuse is told so first: it
+        // neither waits for the looks nor is given a share.
         let mut now = now;
         let mut turn = None;
         if let Some(looks) = self.config.looks_first
             && !slot.spec.first
         {
+            budget(slot, now, each, false)?;
             let (waited, expected) = self.wait_turn(looks, slot, arrived)?;
             now += waited;
             turn = Some(RunTurn {
@@ -1398,31 +1401,7 @@ impl Faces {
                 expected,
             });
         }
-        {
-            let mut last = slot.last.lock().expect("last");
-            if last.len() >= slot.spec.per_window
-                && let Some(&oldest) = last.front()
-                && now < oldest + each
-            {
-                return Err(Refused::new(
-                    "rate",
-                    if slot.spec.per_window == 1 {
-                        format!("at most one frame each {} ms now", each.as_millis())
-                    } else {
-                        format!(
-                            "at most {} each {} ms now",
-                            slot.spec.per_window,
-                            each.as_millis()
-                        )
-                    },
-                    Some(oldest + each - now),
-                ));
-            }
-            last.push_back(now);
-            while last.len() > slot.spec.per_window {
-                last.pop_front();
-            }
-        }
+        budget(slot, now, each, true)?;
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
         // milliseconds.
@@ -1581,11 +1560,18 @@ impl Faces {
         let deadline = looks.run_deadline(arrived, expected);
         let from = Instant::now();
         let mut turns = self.turns.lock().expect("turns");
-        // Waiting, for a look's answer to give it a share.
+        // Waiting, for a look's answer to give it a share in its turn.
+        let visual = slot.spec.op == ASD_VISUAL_OP;
+        let place = if visual {
+            turns.cycle.ask(arrived, looks.share_every)
+        } else {
+            0
+        };
         turns.waiting = Some(Waiting {
             since: arrived,
             run: expected,
-            visual: slot.spec.op == ASD_VISUAL_OP,
+            visual,
+            place,
         });
         loop {
             let now = Instant::now();
@@ -1774,6 +1760,38 @@ impl Drop for RunTurn<'_> {
             .run = None;
         self.faces.turned.notify_all();
     }
+}
+
+/// Whether `slot`'s heat budget lets a run through at `now`, one each
+/// `each` per its window: refused `rate` otherwise; with `spend`, the run is
+/// counted.
+fn budget(slot: &Slot, now: Instant, each: Duration, spend: bool) -> Result<(), Refused> {
+    let mut last = slot.last.lock().expect("last");
+    if last.len() >= slot.spec.per_window
+        && let Some(&oldest) = last.front()
+        && now < oldest + each
+    {
+        return Err(Refused::new(
+            "rate",
+            if slot.spec.per_window == 1 {
+                format!("at most one frame each {} ms now", each.as_millis())
+            } else {
+                format!(
+                    "at most {} each {} ms now",
+                    slot.spec.per_window,
+                    each.as_millis()
+                )
+            },
+            Some(oldest + each - now),
+        ));
+    }
+    if spend {
+        last.push_back(now);
+        while last.len() > slot.spec.per_window {
+            last.pop_front();
+        }
+    }
+    Ok(())
 }
 
 /// A look told `busy` behind Light-ASD's encoder, never queued behind it.

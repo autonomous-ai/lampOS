@@ -40,19 +40,21 @@
 //! stand-in's talk10) the looks stayed all on the NPU and Light-ASD read
 //! nothing. So eyes that say their due and take a share (`"shares":true`
 //! on their `faces` ask) are given one: at a look's answer, with a visual
-//! encoder's ask waiting that cannot fit before the due look, and none
-//! given for [`LooksFirst::share_every`], the answer says the next look
-//! comes no sooner than the look's tail ([`LooksFirst::share_tail`]: its
-//! mesh and its burst), the run and [`LooksFirst::share_margin`] on
-//! (`next_after_ms`), and the run starts after the look's last op and its
-//! burst. The eyes put their next look there: it waits for the run instead
-//! of finding the NPU held, so no look is done on the CPU for it; after a
-//! look that also printed (its print up to 85 ms after its mesh) the next
-//! one may be held for the rest of the run, at most 81 ms, within the
-//! hold. The look after one share comes at most the window less the
-//! cadence later than it would have. A run expected past [`LooksFirst::share_run_most`]
-//! is given none. Outside a line there is no encoder's ask, so nothing of
-//! it happens.
+//! encoder's ask waiting that cannot fit before the due look and whose turn
+//! it is in its read cycle ([`Cycle`]: one share each
+//! [`LooksFirst::share_every`], going round the faces read in it), the
+//! answer says the next look comes no sooner than the look's tail
+//! ([`LooksFirst::share_tail`]: its mesh's lead and the burst), the run and
+//! [`LooksFirst::share_margin`] on (`next_after_ms`), and the run starts
+//! after the look's last op and its burst. The eyes put their next look
+//! there: it waits for the run instead of finding the NPU held, so no look
+//! is done on the CPU for it; after a look that also printed (its print up
+//! to 85 ms after its mesh) the next one may be held for the rest of the
+//! run, within the hold. The look after one share comes at most the window
+//! less the cadence later than it would have. A run expected past
+//! [`LooksFirst::share_run_most`] is given none, and so is one the encoder's
+//! heat budget would refuse (`faces`, before it waits). Outside a line
+//! there is no encoder's ask, so nothing of it happens.
 //!
 //! An encoder's expected run is the longest of its runs in the last
 //! [`LooksFirst::runs_for`] (at most [`RUNS_KEPT`]), so one slow run ages
@@ -106,20 +108,28 @@ pub struct LooksFirst {
     pub asd_margin: Duration,
     /// How long a run counts toward the expected length.
     pub runs_for: Duration,
-    /// A share only for an ask that arrived this long or more after the
-    /// last ask given one: Light-ASD reads the lone face each second, so one
-    /// visual window a second, in step with its reads (shares timed from
+    /// One share in a read cycle this long, begun by the first visual ask
+    /// after the last cycle: Light-ASD reads the lone face each second, so
+    /// one visual window a second, in step with its reads (shares timed from
     /// each other would drift behind the reads by the looks' own steps); a
     /// little under a second for the reads' own jitter.
     pub share_every: Duration,
-    /// After a `faces` answer, how long the look's own tail lasts before a
-    /// shared run starts: its mesh (asked about 20 ms on, 7 ms) and the
-    /// burst after it.
-    pub share_tail: Duration,
+    /// At least this long between two shares: so the looks are put off at
+    /// most about once a second, and shares still follow the reads each
+    /// second (a share comes only at a look's answer, and the looks after
+    /// one come at 0.57 s and 0.82 s: a longer floor would push each share
+    /// past the next read's).
+    pub share_apart: Duration,
+    /// After a `faces` answer, how long before the look's mesh is answered:
+    /// asked about 20 ms on, run about 7 ms. A shared run starts the burst
+    /// after it ([`LooksFirst::share_tail`]).
+    pub share_lead: Duration,
     /// A visual run expected longer than this is given no share, so a look
-    /// is never put off by more than the burst, this and the margin.
+    /// is never put off by more than [`LooksFirst::longest_share`].
     pub share_run_most: Duration,
-    /// What a share keeps past the burst and the expected run.
+    /// What a share keeps past the tail and the expected run: a run a
+    /// little longer than expected (the visual run's spread, 354 to 397 ms)
+    /// still ends before the next look.
     pub share_margin: Duration,
 }
 
@@ -128,20 +138,38 @@ impl Default for LooksFirst {
         Self {
             hold: Duration::from_millis(100),
             // 10 Dec 12:30 on lamp-6baf: a look's next op came at most 65
-            // and 85 ms after the one before (two runs of 10 min).
-            burst: Duration::from_millis(100),
+            // and 85 ms after the one before (two runs of 10 min); with
+            // room, as a share starts its run at the burst's end.
+            burst: Duration::from_millis(120),
             stopped: Duration::from_secs(1),
             early: Duration::from_millis(5),
             asd_wait: Duration::from_millis(1200),
             asd_margin: Duration::from_millis(150),
             runs_for: Duration::from_secs(30),
             share_every: Duration::from_millis(900),
-            share_tail: Duration::from_millis(130),
+            share_apart: Duration::from_millis(750),
+            share_lead: Duration::from_millis(30),
             // The visual run's p95 was 354 to 392 ms (8 and 9 Dec), its
             // most 397 ms.
             share_run_most: Duration::from_millis(450),
-            share_margin: Duration::from_millis(10),
+            share_margin: Duration::from_millis(40),
         }
+    }
+}
+
+impl LooksFirst {
+    /// After a `faces` answer, how long the look's own tail lasts before a
+    /// shared run starts: the mesh's lead and the burst after it.
+    pub fn share_tail(&self) -> Duration {
+        self.share_lead + self.burst
+    }
+
+    /// The longest a share puts the next look off after a look's answer:
+    /// the tail, the longest run given one and the margin (640 ms). The
+    /// eyes take no more (`lamp_eyes::npu::MOST_PUT_OFF_MS`, held to this by
+    /// a test).
+    pub fn longest_share(&self) -> Duration {
+        self.share_tail() + self.share_run_most + self.share_margin
     }
 }
 
@@ -182,9 +210,10 @@ pub struct Turns {
     /// An encoder's ask waiting for its turn: since when, its expected run,
     /// and whether it is the visual encoder's.
     pub waiting: Option<Waiting>,
-    /// When the last share was given, and when the ask it was for arrived.
+    /// The visual asks' read cycle, for whose turn the share is, and when
+    /// the last share was given.
+    pub cycle: Cycle,
     pub last_share: Option<Instant>,
-    pub last_shared_ask: Option<Instant>,
 }
 
 /// An encoder's ask waiting for its turn.
@@ -194,6 +223,57 @@ pub struct Waiting {
     pub since: Instant,
     pub run: Duration,
     pub visual: bool,
+    /// A visual ask's place in its read cycle ([`Cycle::ask`]).
+    pub place: u32,
+}
+
+/// The visual asks of one read cycle, about a second
+/// ([`LooksFirst::share_every`]): the share goes to one of them, in turn,
+/// so with two faces read in the same order each second the second is not
+/// left without. The turn goes round only after two cycles in a row of two
+/// asks or more: one read pushed into the next cycle (by a read before it
+/// that waited) does not take the lone face's turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cycle {
+    /// When this cycle began, with its first visual ask.
+    pub start: Option<Instant>,
+    /// Visual asks in it so far, and in the cycle before.
+    pub asks: u32,
+    pub asks_before: u32,
+    /// Cycles in a row, before this one, with two asks or more.
+    pub paired: u32,
+    /// The place whose turn this cycle's share is, and whether it was
+    /// given.
+    pub turn: u32,
+    pub shared: bool,
+}
+
+impl Cycle {
+    /// A visual ask arrived at `at`: its place in its cycle, a cycle begun
+    /// by the first ask `every` or more after the last one began. Each
+    /// cycle's turn is the next place round the asks of the one before.
+    pub fn ask(&mut self, at: Instant, every: Duration) -> u32 {
+        if self.start.is_none_or(|start| at >= start + every) {
+            self.paired = if self.asks > 1 { self.paired + 1 } else { 0 };
+            self.asks_before = self.asks;
+            self.turn = if self.paired > 1 {
+                (self.turn + 1) % self.asks_before
+            } else {
+                0
+            };
+            self.start = Some(at);
+            self.asks = 0;
+            self.shared = false;
+        }
+        let place = self.asks;
+        self.asks += 1;
+        place
+    }
+
+    /// Whether the ask at `place` has this cycle's share, still to give.
+    pub fn turn_of(&self, place: u32) -> bool {
+        !self.shared && place == self.turn
+    }
 }
 
 impl Turns {
@@ -217,8 +297,8 @@ impl Turns {
     /// than `after` on.
     pub fn shared(&mut self, at: Instant, after: Duration) {
         self.due = Some(self.due.map_or(at + after, |due| due.max(at + after)));
+        self.cycle.shared = true;
         self.last_share = Some(at);
-        self.last_shared_ask = self.waiting.map(|waiting| waiting.since);
     }
 
     /// How long after the last look op's answer a `mesh` or `print` of the
@@ -255,14 +335,14 @@ impl LooksFirst {
                 Plan::Wait(until)
             }
         };
-        // From eyes that take a share: a visual ask that gets none (one
-        // half a second after the shared one, with fast reads) and cannot
-        // fit between looks at the cadence the eyes said is told so at
-        // once, leaving Light-ASD's thread to the next read.
+        // From eyes that take a share: a visual ask whose turn it is not
+        // (fast reads' other ask, a second face's) and that cannot fit
+        // between looks at the cadence the eyes said is told so at once,
+        // leaving Light-ASD's thread to the next read.
         if let Some(waiting) = turns.waiting
             && waiting.visual
             && turns.shares
-            && !self.share_due(turns, waiting)
+            && !turns.cycle.turn_of(waiting.place)
             && let Some(faces_at) = turns.faces_at
             && self.burst + run + self.early > due.saturating_duration_since(faces_at) + self.hold
         {
@@ -316,10 +396,15 @@ impl LooksFirst {
             return None;
         }
         let waiting = turns.waiting.filter(|waiting| waiting.visual)?;
-        if waiting.run > self.share_run_most || !self.share_due(turns, waiting) {
+        if waiting.run > self.share_run_most
+            || !turns.cycle.turn_of(waiting.place)
+            || turns
+                .last_share
+                .is_some_and(|at| answered < at + self.share_apart)
+        {
             return None;
         }
-        let start = answered + self.share_tail;
+        let start = answered + self.share_tail();
         // It fits before the due look as it is: no share needed.
         if turns
             .due
@@ -327,15 +412,7 @@ impl LooksFirst {
         {
             return None;
         }
-        Some(self.share_tail + waiting.run + self.share_margin)
-    }
-
-    /// Whether `waiting` may have a share: it arrived
-    /// [`LooksFirst::share_every`] or more after the last ask given one.
-    fn share_due(&self, turns: &Turns, waiting: Waiting) -> bool {
-        turns
-            .last_shared_ask
-            .is_none_or(|at| waiting.since >= at + self.share_every)
+        Some(self.share_tail() + waiting.run + self.share_margin)
     }
 
     /// When an encoder's ask that arrived at `arrived`, expected to run
@@ -436,14 +513,14 @@ mod tests {
         // Under way: a short audio run waits too, woken at its answer.
         assert_eq!(
             first.plan_run(&turns, t0 + ms(2), ms(5), far),
-            Plan::Wait(t0 + ms(102))
+            Plan::Wait(t0 + ms(122))
         );
         turns.look_done(t0 + ms(6));
         assert_eq!(
             first.plan_run(&turns, t0 + ms(10), ms(5), far),
-            Plan::Wait(t0 + ms(106))
+            Plan::Wait(t0 + ms(126))
         );
-        assert_eq!(first.plan_run(&turns, t0 + ms(106), ms(5), far), Plan::Go);
+        assert_eq!(first.plan_run(&turns, t0 + ms(126), ms(5), far), Plan::Go);
     }
 
     #[test]
@@ -594,107 +671,193 @@ mod tests {
     }
 
     #[test]
-    fn a_share_is_given_for_a_waiting_visual_run_that_cannot_fit_one_ask_a_second() {
+    fn the_share_window_is_the_tail_from_the_burst_the_run_and_its_margin() {
+        let first = LooksFirst::default();
+        assert_eq!(first.burst, ms(120));
+        assert_eq!(first.share_tail(), ms(150));
+        assert_eq!(first.longest_share(), ms(640));
+    }
+
+    #[test]
+    fn a_share_is_given_for_a_waiting_visual_run_that_cannot_fit_in_its_turn() {
         let first = LooksFirst::default();
         let t0 = Instant::now();
         let mut turns = Turns::default();
         turns.look_arrived(t0);
         turns.faces_asked(t0, Some(250), true);
+        let since = t0 - ms(100);
+        let place = turns.cycle.ask(since, first.share_every);
         let waiting = Waiting {
-            since: t0 - ms(100),
+            since,
             run: ms(380),
             visual: true,
+            place,
         };
         // Nothing waiting: none.
         assert_eq!(first.plan_share(&turns, t0 + ms(8)), None);
         // A visual run waiting, which cannot fit before the look due at
-        // 250: the next look 130 + 380 + 10 ms after the answer.
+        // 250: the next look 150 + 380 + 40 ms after the answer.
         turns.waiting = Some(waiting);
-        assert_eq!(first.plan_share(&turns, t0 + ms(8)), Some(ms(520)));
-        turns.shared(t0 + ms(8), ms(520));
-        assert_eq!(turns.due, Some(t0 + ms(528)));
+        assert_eq!(first.plan_share(&turns, t0 + ms(8)), Some(ms(570)));
+        turns.shared(t0 + ms(8), ms(570));
+        assert_eq!(turns.due, Some(t0 + ms(578)));
         turns.look_done(t0 + ms(8));
         // The run then goes after the burst.
         assert_eq!(
-            first.plan_run(&turns, t0 + ms(108), ms(380), t0 + ms(10_000)),
+            first.plan_run(&turns, t0 + ms(128), ms(380), t0 + ms(10_000)),
             Plan::Go
         );
-        // One for each ask a second apart: none for an ask 0.5 s after the
-        // shared one (fast reads), one for the ask a second after it.
-        assert_eq!(turns.last_shared_ask, Some(t0 - ms(100)));
-        let mut next = turns.clone();
-        next.look_arrived(t0 + ms(528));
-        next.faces_asked(t0 + ms(528), Some(250), true);
-        next.waiting = Some(Waiting {
-            since: t0 + ms(400),
-            ..waiting
-        });
-        assert_eq!(first.plan_share(&next, t0 + ms(536)), None);
-        next.waiting = Some(Waiting {
-            since: t0 + ms(900),
-            ..waiting
-        });
-        assert_eq!(first.plan_share(&next, t0 + ms(1036)), Some(ms(520)));
-        // A fast read half a second after the shared one gets none, and at
-        // four looks a second can never fit: told busy at once. At two
-        // looks a second it waits for its gap as before.
+        // One a cycle: a fast read half a second on gets none, and at four
+        // looks a second can never fit: told busy at once. At two looks a
+        // second it waits for its gap as before.
         let mut fast = turns.clone();
-        fast.look_done(t0 + ms(536));
-        fast.faces_asked(t0 + ms(528), Some(250), true);
+        let place = fast.cycle.ask(t0 + ms(400), first.share_every);
+        assert_eq!(place, 1);
         fast.waiting = Some(Waiting {
             since: t0 + ms(400),
+            place,
             ..waiting
         });
+        fast.look_arrived(t0 + ms(578));
+        fast.faces_asked(t0 + ms(578), Some(250), true);
+        fast.look_done(t0 + ms(586));
+        assert_eq!(first.plan_share(&fast, t0 + ms(586)), None);
         assert_eq!(
-            first.plan_run(&fast, t0 + ms(640), ms(380), t0 + ms(10_000)),
+            first.plan_run(&fast, t0 + ms(710), ms(380), t0 + ms(10_000)),
             Plan::Busy
         );
-        fast.faces_asked(t0 + ms(528), Some(500), true);
+        fast.faces_asked(t0 + ms(578), Some(500), true);
         assert_eq!(
-            first.plan_run(&fast, t0 + ms(640), ms(380), t0 + ms(10_000)),
+            first.plan_run(&fast, t0 + ms(710), ms(380), t0 + ms(10_000)),
             Plan::Go
         );
+        // The next cycle (0.9 s on) has a share again, for its first ask
+        // (one cycle of two is not yet two faces), and at least 0.75 s
+        // after the last share.
+        let mut next = fast.clone();
+        let first_place = next.cycle.ask(t0 + ms(900), first.share_every);
+        assert_eq!((first_place, next.cycle.turn), (0, 0));
+        next.faces_asked(t0 + ms(578), Some(250), true);
+        next.waiting = Some(Waiting {
+            since: t0 + ms(900),
+            place: first_place,
+            ..waiting
+        });
+        assert_eq!(first.plan_share(&next, t0 + ms(757)), None);
+        assert_eq!(first.plan_share(&next, t0 + ms(1036)), Some(ms(570)));
         // Not for eyes that take no share, the audio run, a run expected
         // past 450 ms, or one that fits as it is (the look due in 500 ms).
-        let mut no = turns.clone();
-        no.last_shared_ask = None;
+        let fresh = |turns: &Turns| {
+            let mut turns = turns.clone();
+            turns.cycle = Cycle::default();
+            let place = turns.cycle.ask(since, first.share_every);
+            turns.waiting = Some(Waiting { place, ..waiting });
+            turns
+        };
+        let mut no = fresh(&turns);
         no.faces_asked(t0, Some(250), false);
         assert_eq!(first.plan_share(&no, t0 + ms(8)), None);
-        let mut audio = turns.clone();
-        audio.last_shared_ask = None;
+        let mut audio = fresh(&turns);
         audio.waiting = Some(Waiting {
             visual: false,
             run: ms(7),
-            ..waiting
+            ..audio.waiting.unwrap()
         });
         assert_eq!(first.plan_share(&audio, t0 + ms(8)), None);
-        let mut slow = turns.clone();
-        slow.last_shared_ask = None;
+        let mut slow = fresh(&turns);
         slow.faces_asked(t0, Some(250), true);
         slow.waiting = Some(Waiting {
             run: ms(451),
-            ..waiting
+            ..slow.waiting.unwrap()
         });
         assert_eq!(first.plan_share(&slow, t0 + ms(8)), None);
-        let mut fits = turns.clone();
-        fits.last_shared_ask = None;
+        let mut fits = fresh(&turns);
         fits.faces_asked(t0, Some(500), true);
         assert_eq!(first.plan_share(&fits, t0 + ms(8)), None);
         // No due said (eyes before it): none.
-        let mut old = turns;
-        old.last_shared_ask = None;
+        let mut old = fresh(&turns);
         old.faces_asked(t0, None, true);
         assert!(!old.shares);
         assert_eq!(first.plan_share(&old, t0 + ms(8)), None);
     }
 
+    #[test]
+    fn the_share_goes_round_the_asks_of_a_cycle() {
+        let every = ms(900);
+        let t0 = Instant::now();
+        let mut cycle = Cycle::default();
+        // One face a second: always its turn.
+        for second in 0..3 {
+            let at = t0 + ms(1000 * second);
+            assert_eq!(cycle.ask(at, every), 0);
+            assert!(cycle.turn_of(0));
+        }
+        // Two faces a second, asked in the same order: the turn goes round.
+        let mut turns = Vec::new();
+        for second in 3..9 {
+            let at = t0 + ms(1000 * second);
+            let a = cycle.ask(at, every);
+            let b = cycle.ask(at + ms(600), every);
+            assert_eq!((a, b), (0, 1));
+            turns.push(cycle.turn);
+        }
+        // After two cycles of two in a row they alternate.
+        assert_eq!(turns, [0, 0, 1, 0, 1, 0]);
+        // One cycle of two among single ones (a read pushed late) keeps
+        // the turn on the first.
+        let mut lone = Cycle::default();
+        for second in 0..4 {
+            let at = t0 + ms(1000 * second);
+            assert_eq!(lone.ask(at, every), 0);
+            assert_eq!(lone.turn, 0);
+            if second == 1 {
+                assert_eq!(lone.ask(at + ms(700), every), 1);
+            }
+        }
+        // A share given ends the cycle's turn.
+        cycle.shared = true;
+        assert!(!cycle.turn_of(cycle.turn));
+    }
+
     /// One look's op on the simulated NPU.
     #[derive(Clone, Copy, Debug)]
     struct Op {
-        /// When it is asked, and how long it runs.
-        at: Instant,
+        /// How long after the op before it is answered it is asked, and how
+        /// long it runs.
+        gap: Duration,
         run: Duration,
         faces: bool,
+    }
+
+    /// A heard line to simulate.
+    #[derive(Clone, Copy, Debug)]
+    struct Line {
+        /// The eyes' cadence, Light-ASD's hop and the visual run expected.
+        every: Duration,
+        hop: Duration,
+        visual: Duration,
+        /// How much longer than expected each visual run really takes.
+        over: Duration,
+        /// The mesh's gap after the faces answer, the print's after the
+        /// mesh's (in one look of eight).
+        mesh_gap: Duration,
+        print_gap: Duration,
+        /// Faces read each hop, one after another.
+        faces: usize,
+    }
+
+    impl Line {
+        fn of(every: u64, hop: u64, visual: u64) -> Self {
+            Self {
+                every: ms(every),
+                hop: ms(hop),
+                visual: ms(visual),
+                over: Duration::ZERO,
+                mesh_gap: ms(20),
+                print_gap: ms(85),
+                faces: 1,
+            }
+        }
     }
 
     /// What the simulation counted.
@@ -704,7 +867,7 @@ mod tests {
         held: u32,
         held_most: Duration,
         on_cpu: u32,
-        reads: u32,
+        reads: [u32; 2],
         refused: u32,
         put_off_most: Duration,
         shares: u32,
@@ -712,45 +875,61 @@ mod tests {
 
     /// A minute of a heard line on lamp-6baf, simulated millisecond by
     /// millisecond on one NPU with the planner itself: the eyes look every
-    /// `every` and never before the due they said or were given (a faces
-    /// run of 8 ms, its mesh 20 ms after its answer for 7 ms, and every
-    /// eighth look a print 85 ms after the mesh's answer for 9 ms: the
-    /// longest gap seen, 10 Dec); Light-ASD asks a visual run of `visual`
-    /// every `hop`, then the audio run of 7 ms, each with the eyes' 1.2 s.
-    fn heard_line(first: &LooksFirst, every: Duration, hop: Duration, visual: Duration) -> Counted {
+    /// `every`, never before the due they said or were given (a faces run
+    /// of 8 ms, its mesh `mesh_gap` after its answer for 7 ms, and in one
+    /// look of eight a print `print_gap` after the mesh's answer for 9 ms:
+    /// the longest gap seen, 10 Dec); Light-ASD reads each face every
+    /// `hop`, one after another, a visual run then the audio run of 7 ms,
+    /// each with the eyes' 1.2 s.
+    fn heard_line(first: &LooksFirst, line: Line) -> Counted {
         let t0 = Instant::now();
         let end = t0 + ms(60_000);
         let mut turns = Turns::default();
         let mut counted = Counted::default();
         let mut npu_free = t0;
         let mut ops: VecDeque<Op> = VecDeque::new();
+        let mut op_at = t0;
         let mut next_look = t0;
         let mut natural = t0;
         let mut looks = 0u32;
-        // The encoder's ask under way: visual first, then audio.
-        let mut asd: Option<(Instant, Duration, bool, Instant)> = None;
+        // Reads to make: (face, when asked); the read under way: its face,
+        // when its ask arrived, its run, whether visual, its deadline.
+        let mut reads: VecDeque<usize> = VecDeque::new();
+        let mut asd: Option<(usize, Instant, Duration, bool, Instant)> = None;
         let mut next_hop = t0 + ms(30);
         let mut t = t0;
         while t < end {
             // A look begins when it is due.
-            if ops.is_empty() && turns.look.is_none() && t >= next_look {
+            if ops.is_empty() && t >= next_look {
                 counted.put_off_most = counted
                     .put_off_most
                     .max(t.saturating_duration_since(natural));
                 looks += 1;
                 counted.looks += 1;
                 ops.push_back(Op {
-                    at: t,
+                    gap: ms(0),
                     run: ms(8),
                     faces: true,
                 });
-                natural = t + every;
+                ops.push_back(Op {
+                    gap: line.mesh_gap,
+                    run: ms(7),
+                    faces: false,
+                });
+                if looks.is_multiple_of(8) {
+                    ops.push_back(Op {
+                        gap: line.print_gap,
+                        run: ms(9),
+                        faces: false,
+                    });
+                }
+                op_at = t;
+                natural = t + line.every;
                 next_look = natural;
             }
             // The look's next op, once asked.
             if let Some(op) = ops.front().copied()
-                && t >= op.at
-                && turns.look.is_none()
+                && t >= op_at
             {
                 turns.look_arrived(t);
                 if op.faces {
@@ -771,57 +950,66 @@ mod tests {
                 }
                 let answered = start + op.run;
                 npu_free = npu_free.max(answered);
-                if op.faces {
-                    if let Some(after) = first.plan_share(&turns, answered) {
-                        turns.shared(answered, after);
-                        counted.shares += 1;
-                        next_look = next_look.max(answered + after);
-                    }
-                    ops.pop_front();
-                    ops.push_back(Op {
-                        at: answered + ms(20),
-                        run: ms(7),
-                        faces: false,
-                    });
-                    if looks.is_multiple_of(8) {
-                        ops.push_back(Op {
-                            at: Instant::now(),
-                            run: ms(9),
-                            faces: false,
-                        });
-                    }
-                } else {
-                    ops.pop_front();
-                    if let Some(print) = ops.front_mut() {
-                        print.at = answered + ms(85);
-                    }
+                if op.faces
+                    && let Some(after) = first.plan_share(&turns, answered)
+                {
+                    turns.shared(answered, after);
+                    counted.shares += 1;
+                    next_look = next_look.max(answered + after);
+                }
+                ops.pop_front();
+                if let Some(next) = ops.front() {
+                    op_at = answered + next.gap;
                 }
                 turns.look_done(answered);
                 t = answered;
                 continue;
             }
-            // Light-ASD's next read.
-            if asd.is_none() && t >= next_hop {
-                asd = Some((t, visual, true, first.run_deadline(t, visual)));
-                next_hop += hop;
+            // Light-ASD's reads: each face every hop, one after another.
+            if t >= next_hop {
+                reads.extend(0..line.faces);
+                next_hop += line.hop;
             }
-            if let Some((since, run, is_visual, deadline)) = asd {
-                // Expected as long as it runs: the longest of its recent runs.
-                let expected = if is_visual { run } else { ms(20) };
+            if asd.is_none()
+                && let Some(face) = reads.pop_front()
+            {
+                let place = turns.cycle.ask(t, first.share_every);
                 turns.waiting = Some(Waiting {
-                    since,
-                    run: expected,
-                    visual: is_visual,
+                    since: t,
+                    run: line.visual,
+                    visual: true,
+                    place,
                 });
+                asd = Some((
+                    face,
+                    t,
+                    line.visual,
+                    true,
+                    first.run_deadline(t, line.visual),
+                ));
+            }
+            if let Some((face, since, expected, is_visual, deadline)) = asd {
                 match first.plan_run(&turns, t, expected, deadline) {
                     Plan::Go if npu_free <= t => {
                         turns.waiting = None;
                         turns.run = Some((t, expected));
-                        npu_free = t + run;
-                        asd = if is_visual {
-                            Some((t + run, ms(7), false, first.run_deadline(t + run, ms(20))))
+                        let took = if is_visual {
+                            expected + line.over
                         } else {
-                            counted.reads += 1;
+                            ms(7)
+                        };
+                        npu_free = t + took;
+                        asd = if is_visual {
+                            let at = t + took;
+                            turns.waiting = Some(Waiting {
+                                since: at,
+                                run: ms(20),
+                                visual: false,
+                                place: 0,
+                            });
+                            Some((face, at, ms(20), false, first.run_deadline(at, ms(20))))
+                        } else {
+                            counted.reads[face] += 1;
                             None
                         };
                     }
@@ -832,6 +1020,7 @@ mod tests {
                     }
                     _ => {}
                 }
+                let _ = since;
             }
             if turns
                 .run
@@ -846,42 +1035,97 @@ mod tests {
 
     #[test]
     fn a_heard_lines_minute_keeps_every_look_on_the_npu_and_reads_once_a_second() {
-        // Looking four times a second at a face that moves, a 380 ms
-        // visual run once a second (1 s reads): one share each second.
         let first = LooksFirst::default();
-        let counted = heard_line(&first, ms(250), ms(1000), ms(380));
+        // Looking four times a second at a face that moves, a 380 ms
+        // visual run asked each second (1 s reads): one share each second.
+        let counted = heard_line(&first, Line::of(250, 1000, 380));
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
-        // Only a look after one that also printed waits, for the rest of
-        // the run: within the hold, on the NPU.
-        assert!(counted.held_most <= ms(82), "{counted:?}");
-        assert!(counted.reads >= 59, "{counted:?}");
-        assert!(counted.shares >= 59, "{counted:?}");
+        assert!(counted.held_most <= first.hold, "{counted:?}");
+        assert!(counted.reads[0] >= 59, "{counted:?}");
         // The look after a share comes at most its own 8 ms faces run and
-        // 130 + 380 + 10 ms after it: 278 ms later than it would have.
-        assert!(counted.put_off_most <= ms(278), "{counted:?}");
+        // 150 + 380 + 40 ms after it: 328 ms later than it would have.
+        assert!(counted.put_off_most <= ms(328), "{counted:?}");
         // Each second one look comes that much later: about three looks a
         // second while a line is heard, against four.
-        assert!(counted.looks >= 170, "{counted:?}");
-        // Fast reads (one each 0.5 s): still one share a second, so one
-        // read a second; the other ask is told busy, never a look.
-        let counted = heard_line(&first, ms(250), ms(500), ms(380));
+        assert!(counted.looks >= 160, "{counted:?}");
+        // Fast reads (one each 0.5 s): two asks each cycle, so the turn
+        // goes round them as for two faces, about 50 reads a minute; the
+        // other ask is told busy, never a look.
+        let counted = heard_line(&first, Line::of(250, 500, 380));
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
-        assert!(counted.held_most <= ms(82), "{counted:?}");
-        assert!(counted.reads >= 59, "{counted:?}");
-        assert!(counted.put_off_most <= ms(278), "{counted:?}");
+        assert!(counted.held_most <= first.hold, "{counted:?}");
+        assert!(counted.reads[0] >= 48, "{counted:?}");
         // At the worst run given a share (450 ms): put off at most
-        // 8 + 130 + 450 + 10 - 250 = 348 ms, once a second.
-        let counted = heard_line(&first, ms(250), ms(1000), ms(450));
+        // 8 + 150 + 450 + 40 - 250 = 398 ms, once a second.
+        let counted = heard_line(&first, Line::of(250, 1000, 450));
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
-        assert!(counted.held_most <= ms(82), "{counted:?}");
-        assert!(counted.reads >= 59, "{counted:?}");
-        assert!(counted.put_off_most <= ms(348), "{counted:?}");
+        assert!(counted.reads[0] >= 58, "{counted:?}");
+        assert!(counted.put_off_most <= ms(398), "{counted:?}");
         // Past it (a board holding the NPU back): no share, every look on
         // time and on the NPU, and the reads told busy.
-        let counted = heard_line(&first, ms(250), ms(1000), ms(460));
+        let counted = heard_line(&first, Line::of(250, 1000, 460));
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
         assert_eq!(counted.shares, 0, "{counted:?}");
         assert_eq!(counted.put_off_most, ms(0), "{counted:?}");
+    }
+
+    #[test]
+    fn a_run_longer_than_expected_and_late_mesh_and_print_put_no_look_on_the_cpu() {
+        // The review's cases on de11d6d8aa: every visual run 25 ms over its
+        // expected length, the mesh 110 ms after its faces answer, the
+        // print 85 ms after the mesh. A look waits within its hold, or the
+        // read waits for the next cycle; none goes to the CPU.
+        let first = LooksFirst::default();
+        let line = Line {
+            over: ms(25),
+            mesh_gap: ms(110),
+            ..Line::of(250, 1000, 380)
+        };
+        let counted = heard_line(&first, line);
+        assert_eq!(counted.on_cpu, 0, "{counted:?}");
+        assert!(counted.held_most <= first.hold, "{counted:?}");
+        // A look's tail past the share's (the mesh 110 ms on, then a print
+        // 85 ms after it) leaves its run no room before the next look:
+        // that read waits for the next second, about 35 a minute made.
+        assert!(counted.reads[0] >= 30, "{counted:?}");
+        // Over by 25 ms alone: the margin holds it, every read made.
+        let over = heard_line(
+            &first,
+            Line {
+                over: ms(25),
+                ..Line::of(250, 1000, 380)
+            },
+        );
+        assert_eq!(over.on_cpu, 0, "{over:?}");
+        assert!(over.held_most <= first.hold, "{over:?}");
+        assert!(over.reads[0] >= 59, "{over:?}");
+        // A late mesh alone: no look on the CPU either.
+        let late = heard_line(
+            &first,
+            Line {
+                mesh_gap: ms(110),
+                ..Line::of(250, 1000, 380)
+            },
+        );
+        assert_eq!(late.on_cpu, 0, "{late:?}");
+        assert!(late.held_most <= first.hold, "{late:?}");
+        assert!(late.reads[0] >= 30, "{late:?}");
+    }
+
+    #[test]
+    fn two_faces_read_in_the_same_order_share_the_window_in_turn() {
+        // Two faces read each second, A then B: after two such seconds the
+        // share goes to A one second and B the next, so each is read about
+        // every other second.
+        let first = LooksFirst::default();
+        let line = Line {
+            faces: 2,
+            ..Line::of(250, 1000, 380)
+        };
+        let counted = heard_line(&first, line);
+        assert_eq!(counted.on_cpu, 0, "{counted:?}");
+        assert!(counted.reads[0] >= 27, "{counted:?}");
+        assert!(counted.reads[1] >= 27, "{counted:?}");
     }
 
     #[test]

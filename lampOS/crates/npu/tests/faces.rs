@@ -2512,8 +2512,9 @@ fn with_looks_first_a_heard_line_shares_one_visual_window_with_the_looks() {
     let lines = LooksFirst {
         hold: Duration::from_millis(30),
         burst: Duration::from_millis(20),
-        share_tail: Duration::from_millis(30),
+        share_lead: Duration::from_millis(10),
         share_every: Duration::from_millis(400),
+        share_apart: Duration::from_millis(300),
         share_run_most: Duration::from_millis(200),
         share_margin: Duration::from_millis(10),
         ..LooksFirst::default()
@@ -2541,12 +2542,83 @@ fn with_looks_first_a_heard_line_shares_one_visual_window_with_the_looks() {
     for look in &looks {
         assert_eq!(look["ok"], true, "{look}");
     }
-    // Its own tail, the run and the margin past the answer, less the
-    // cadence: about 90 ms here.
+    // Its own tail (10 + 20), the run and the margin past the answer, less
+    // the cadence: about 90 ms here.
     assert!(put_off <= Duration::from_millis(150), "{put_off:?}");
     let line = faces.looks_first_line().unwrap();
     assert!(line.contains(" 0 told busy behind it"), "{line}");
     assert!(!line.contains("; 0 shares"), "{line}");
+}
+
+#[test]
+fn the_eyes_take_every_share_lamp_npu_can_give_and_no_more() {
+    // lamp-eyes keeps its own copy of the longest share it takes
+    // (`npu::MOST_PUT_OFF_MS`; the eyes never depend on lamp-npu): it must
+    // cover lamp-npu's longest share, and not by much.
+    let eyes =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../eyes/src/npu.rs"))
+            .unwrap();
+    let most: u64 = eyes
+        .lines()
+        .find_map(|line| line.strip_prefix("pub const MOST_PUT_OFF_MS: u64 = "))
+        .and_then(|rest| rest.trim_end_matches(';').parse().ok())
+        .expect("MOST_PUT_OFF_MS in lamp-eyes' npu.rs");
+    let longest = LooksFirst::default().longest_share().as_millis() as u64;
+    assert!(
+        most >= longest,
+        "the eyes take {most} ms, a share is up to {longest}"
+    );
+    assert!(
+        most <= longest + 50,
+        "the eyes take {most} ms, a share is up to {longest}"
+    );
+}
+
+#[test]
+fn with_looks_first_an_encoder_its_heat_budget_refuses_is_told_rate_at_once_and_given_no_share() {
+    // Hot: the visual encoder runs twice in 5 s. A third ask is told
+    // `rate` before it waits for a look, and no look's answer gives it a
+    // share.
+    let dir = tempfile::tempdir().unwrap();
+    let lines = LooksFirst {
+        hold: Duration::from_millis(30),
+        burst: Duration::from_millis(20),
+        share_lead: Duration::from_millis(10),
+        share_apart: Duration::from_millis(0),
+        ..LooksFirst::default()
+    };
+    let (faces, _, _) =
+        with_slow_asd_and(dir.path(), Duration::from_millis(150), |config| Config {
+            each: [Duration::ZERO; 3],
+            asd_each: [Duration::ZERO, Duration::ZERO, Duration::from_secs(5)],
+            looks_first: Some(lines),
+            ..config
+        });
+    let hot = Conditions {
+        private: false,
+        heat: HeatLevel::Hot,
+    };
+    let socket = served(dir.path(), faces.clone(), Arc::new(move || hot), anyone());
+    for _ in 0..2 {
+        let (visual, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+        assert_eq!(visual["ok"], true, "{visual}");
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let looks = looking_shares(&socket, Duration::from_millis(100), stop.clone());
+    std::thread::sleep(Duration::from_millis(250));
+    let (visual, took) = visual_on_its_own(&socket).join().unwrap();
+    assert_eq!(visual["code"], "rate", "{visual}");
+    assert!(took < Duration::from_millis(100), "{took:?}");
+    std::thread::sleep(Duration::from_millis(300));
+    stop.store(true, Ordering::SeqCst);
+    let (looks, put_off) = looks.join().unwrap();
+    for look in &looks {
+        assert_eq!(look["ok"], true, "{look}");
+        assert!(look.get(faces::NEXT_AFTER_MS).is_none(), "{look}");
+    }
+    assert_eq!(put_off, Duration::ZERO);
+    let line = faces.looks_first_line().unwrap();
+    assert!(line.contains("; 0 shares"), "{line}");
 }
 
 #[test]
