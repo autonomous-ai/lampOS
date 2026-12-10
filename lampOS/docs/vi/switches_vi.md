@@ -395,6 +395,21 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Dòng nói sau là dòng còn đúng (#9674, `LAMP_MEMORY_TOLD_LATER_HOLDS`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; bộ điều phối chỉ chuyển nó
+cho worker của tuyến thoại thứ hai. Cùng với `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, ghi chú đứng trước các dòng đã nói (cả bốn dạng: cửa
+sổ lưu hoặc tuần, có hay không `LAMP_MEMORY_TOLD_SAID_DAY`) nói thêm, ngay trước
+câu kết: nếu hai dòng nói về cùng một việc thì dòng nói vào ngày sau là dòng còn
+đúng (đổi kế hoạch hoặc đính chính), bất kể mỗi dòng nhắc đến ngày nào. Chỉ là
+ghi chú: dòng nào được kể, thứ tự và giới hạn không đổi. Tắt thì mọi ghi chú giống
+hệt trước. Số liệu (đêm 1208j/1208k, nhánh ON): 5 trong 16 câu hỏi có dòng trả
+lời đã được kể mà câu trả lời vẫn bỏ sót là một thay đổi được kể cạnh dòng cũ
+về cùng việc, và mô hình trả lời theo dòng kia.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
 ## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với

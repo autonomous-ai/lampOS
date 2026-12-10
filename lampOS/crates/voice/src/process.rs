@@ -3702,6 +3702,8 @@ fn second_route_worker_environment(
         crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
         // And a noticed thing told only in its ranked place (10 Dec).
         crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
+        // And of two told lines on one thing, the later one holds (10 Dec).
+        crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
@@ -4338,6 +4340,7 @@ mod tests {
             crate::remember::TOLD_RANKED_ENVIRONMENT,
             crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
             crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
+            crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
@@ -5893,6 +5896,7 @@ mod tests {
                     || name == crate::remember::TOLD_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
+                    || name == crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
@@ -6195,6 +6199,7 @@ mod tests {
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
+                    "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
                     "LAMP_MEMORY_TOLD_MEANING=on",
                     "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
                     "LAMP_MEMORY_TOLD_RANKED=on",
