@@ -15899,18 +15899,15 @@ async fn said_by_the_name(
             // Asleep for the night, resting through sounds (#4285): the
             // name is not answered in the held line's place either, as the
             // name alone is not: that answer would wake the lamp for a line
-            // not shown to be its caller's.
-            if (called || name_alone(&words))
-                && let Some(why) = name_alone_held(shared)
-            {
+            // not shown to be its caller's. By day, with
+            // `LAMP_NAME_ALONE_LOOKS`, a line did come after the name: the
+            // look holds only a name nothing came after, so this one is
+            // answered as without the switch (Seventh's ROW FAIL on Finn,
+            // #9784, 10 Dec: a voice with no face seen, 6 of 40 answered).
+            if (called || name_alone(&words)) && name_alone_held(shared) == Some(NIGHT_REST_HELD) {
                 eprintln!(
-                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: {}",
-                    name.request,
-                    if why == NIGHT_REST_HELD {
-                        "the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)"
-                    } else {
-                        "the lamp only looked at its name (LAMP_NAME_ALONE_LOOKS)"
-                    }
+                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)",
+                    name.request
                 );
                 return None;
             }
