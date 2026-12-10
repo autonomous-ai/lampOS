@@ -3195,6 +3195,17 @@ impl Says {
     /// ([`Request::answers`]) while that run now by the owner's voice is
     /// within [`crate::made_run::ANSWERS_WITHIN`] (#7363: "Fig facts is
     /// running now.", then its failure held for the conversation and lost).
+    /// Whether the next exact line is one of the setup face photos' (the
+    /// owner, 10 Dec): it plays over room talk, never waiting for someone
+    /// heard; only the lamp's own speech in flight holds it. Talk beside
+    /// the lamp held the right angle's cue 15 s on lamp-0c89.
+    pub fn exact_face_photos(&self) -> bool {
+        crate::onboarding::face_angles::on()
+            && self.next_exact().is_some_and(|index| {
+                self.waiting[index].request.skill == crate::onboarding::face_angles::SKILL
+            })
+    }
+
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;

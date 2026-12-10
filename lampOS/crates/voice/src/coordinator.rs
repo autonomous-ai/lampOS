@@ -17404,7 +17404,12 @@ fn play_exact_line(
         conversing: now_is.conversing && !answers,
         ..*now_is
     };
-    let quiet = says.exact_quiet_us().or(answers.then_some(0));
+    // The face photos' lines wait for no one heard (the owner, 10 Dec).
+    let quiet = if says.exact_face_photos() {
+        None
+    } else {
+        says.exact_quiet_us().or(answers.then_some(0))
+    };
     let decided = crate::say::may_play_exact_after(&gate, quiet);
     match decided {
         crate::say::ExactNow::Wait(_) => return Ok(None),

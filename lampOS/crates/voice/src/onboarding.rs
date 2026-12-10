@@ -5403,6 +5403,22 @@ impl Onboarding {
             None => {
                 led.held_since = None;
                 led.held_at = None;
+                // Why the seat is not taken yet, every 5 s (lamp-0c89, 10
+                // Dec: 31 s from the ask's end to the photos, a face there).
+                static LAST_SEAT_LOG_US: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                let last = LAST_SEAT_LOG_US.load(std::sync::atomic::Ordering::Relaxed);
+                if now_us.saturating_sub(last) >= 5_000_000 {
+                    LAST_SEAT_LOG_US.store(now_us, std::sync::atomic::Ordering::Relaxed);
+                    eprintln!(
+                        "lamp-voice: onboarding: where_you_sit: no seat yet {} ms after the ask: face {}, still {still}, hand off {released}, settled {settled}",
+                        now_us.saturating_sub(asked_us) / 1_000,
+                        face.map_or("none".to_owned(), |face| format!(
+                            "size {:.2} at {:.2},{:.2}",
+                            face.size, face.x, face.y
+                        )),
+                    );
+                }
             }
         }
         if now_us.saturating_sub(asked_us) >= SIT_GIVE_UP_US {

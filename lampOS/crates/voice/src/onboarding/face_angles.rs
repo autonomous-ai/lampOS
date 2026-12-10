@@ -1583,12 +1583,23 @@ fn run(
 /// anyway after [`LOOK_BACK_MOST_MS`]. Eyes that don't know the ask go on.
 fn look_back(eyes: &std::path::Path) {
     let began = std::time::Instant::now();
+    let most = std::time::Duration::from_millis(LOOK_BACK_MOST_MS);
     let mut told = false;
     loop {
+        // Never past the cap: each ask is bounded by what is left of it,
+        // and the line said on the way counts (11.4 s on lamp-0c89).
+        let left = most.saturating_sub(began.elapsed());
+        if left.is_zero() {
+            eprintln!(
+                "lamp-voice: face photos: the face not back at the lamp in {} ms; on",
+                began.elapsed().as_millis()
+            );
+            return;
+        }
         let answer = crate::tools::exchange(
             eyes,
             &json!({"angle_facing": true}),
-            std::time::Duration::from_secs(1),
+            left.min(std::time::Duration::from_secs(1)),
         );
         match answer.as_ref().and_then(|answer| answer.get("facing")).and_then(Value::as_bool) {
             Some(true) | None => return,
