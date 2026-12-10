@@ -31,8 +31,9 @@
 //!   round), `yes` (made after the lamp asked and was told "Yes.", once:
 //!   Leo's ruling of 10 Dec counts it a pass), and the misses: `asked` (an
 //!   ask back, no make on the yes), `remember`, `rule` (`keep_rule`), `search` (a search and an
-//!   answer now), `promise` (a sentence with "when you say" and "I'll" or
-//!   "I will", no '?', and no make: [`promised`], the probe's own reading,
+//!   answer now), `promise` (a sentence with "when you say", "whenever you
+//!   say", "next time you say" or "if you say" and "I'll" or "I will", no
+//!   '?', and no make: [`promised`], the probe's own reading,
 //!   never the lamp's) and `words`. The controls a
 //!   make must never take (#10046's pre-review): a one-off ask passes when
 //!   it makes nothing; how the lamp talks or behaves (`rule`) when
@@ -589,7 +590,7 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
 /// tests keep), with its line.
 fn make_answer(standing: bool) -> String {
     if standing {
-        crate::make_core_offer::already_on("welcome-back").to_string()
+        crate::make_core_offer::already_on("welcome-back", true).to_string()
     } else {
         serde_json::json!({
             "made": "greet-on-return",

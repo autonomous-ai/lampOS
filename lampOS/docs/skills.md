@@ -7900,7 +7900,9 @@ the same code for both writers.
   (`make_core_offer::GREETERS`, Welcome back, #2825's one hello), with this
   switch, is never made a second time: nothing is made, the lamp names it
   once with its undo ("make my own instead" makes their ask and leaves
-  Welcome back on) (`make_core_offer::already_on`), and suggests nothing
+  Welcome back on) (`make_core_offer::already_on`), or names it without
+  the undo while another skill's turn-on undo is still pending (that undo
+  is kept, and "make my own instead" would undo it), and suggests nothing
   more, since Welcome back's note asks for "only a hello and their name …
   nothing else"; any other skill already on is made as asked; one off in its files (Light out, installed off in the product)
   is made as asked; how the lamp answers when spoken to (units, answer
@@ -7912,7 +7914,7 @@ the same code for both writers.
   reply with no `make_skill` was tried and dropped after two pre-reviews
   (an English reply-shape matcher held true say-backs of a kept rule or a
   remember, let question-shaped asks by, and kept finding new holes); the
-  words alone took `probe-tools --make`'s promises from 7 (switch off) to 0 (on), in the probe's own reading ("when", "whenever", "next time" or "if you say" with "I'll", no '?'). An ask back
+  words alone took `probe-tools --make`'s promises from 7 (switch off) to 0 (on) in its 10 Dec run ([second-voice.md](second-voice.md)), in the probe's own reading ("when you say", "whenever you say", "next time you say" or "if you say" with "I'll" or "I will", no '?'). An ask back
   ("Want me to set that up?") is the model's, and a make
   on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**

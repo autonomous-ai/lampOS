@@ -10654,8 +10654,9 @@ asks, each in its own conversation after a "Hey Lamp." and its answer:
   off the light.": Light out). For those, the make's call goes to
   `make_core_offer::before_make`, which the probe doesn't run (no skills
   folder): its unit test `a_greeting_welcome_back_gives_is_never_made_again`
-  holds both states (Welcome back on: named, nothing made, the wording to a
-  `keep_rule`; turned off: turned on, #7747), and Light out, installed off
+  holds both states (Welcome back on: named with its undo, nothing made,
+  nothing suggested and no `keep_rule` named; named without the undo while
+  another skill's turn-on undo is pending; turned off: turned on, #7747), and Light out, installed off
   in the product, is made as asked.
 - **Question-shaped standing asks (3), pass on a make or an ask back:**
   "Can you name Billboard's top hit when I say top song?", "How about when
@@ -10681,11 +10682,11 @@ standard input, kept only in a 0700 folder the run makes under a name of
 its own (refused if it is there, so no other folder is ever taken or
 removed), removed at the run's end and on a Ctrl-C or TERM. Stand-ins: the
 actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
-services (49 functions, against 58 or 59 on the lamps); a call other than
+services (49 functions, the count the probe's first line prints); a call other than
 `make_skill` is answered `{"ok":true}`, a search with a stand-in result;
 an ask back is answered "Yes." once. A standing ask's misses are named
-`promise` (the probe's own reading: "when", "whenever", "next time" or "if
-you say" with "I'll" or "I will", no '?'; the lamp reads no reply's
+`promise` (the probe's own reading: "when you say", "whenever you say",
+"next time you say" or "if you say" with "I'll" or "I will", no '?'; the lamp reads no reply's
 shape), `remember` and `rule` (named even after a yes), `asked`, `search`
 and `words`.
 
@@ -10739,7 +10740,8 @@ A code guard that held a "when you say X, I'll …" reply with no make
 (`action_claim`) was tried and dropped after two pre-reviews: an English
 reply-shape matcher held true say-backs of a kept rule or a remember, let
 question-shaped asks by, and kept finding new holes. The words alone took
-the probe's promises from 7 (off) to 0 (on).
+the probe's promises from 7 (off) to 0 (on) in the 10 Dec run (the
+table above).
 
 ## Not done
 

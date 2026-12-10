@@ -107,8 +107,10 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// ([`SEARCH_TOLD`]). The line between a make and a rule is who starts the
 /// act: a lamp act the lamp starts by itself (a time, a repeat, a sensed
 /// event, a web value, a lamp act or a fetch on a phrase) is a make, even
-/// one a built-in skill does, which `make_core_offer` turns on, or names
-/// when it is on and never makes again (#2825's one hello); how it answers
+/// one a built-in skill does, which `make_core_offer` turns on when it is
+/// off; of those on, only a core greeter (`make_core_offer::GREETERS`,
+/// Welcome back) is named and never made again (#2825's one hello), any
+/// other is made as asked; how it answers
 /// when spoken to is a rule; words at a time stay a reminder. The model judges what was
 /// meant: nothing here matches the person's words, and no code reads the
 /// reply. A guard that held a "when you say X, I'll …" reply with no make
@@ -116,7 +118,8 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// two pre-reviews): an English reply-shape matcher held true say-backs of
 /// a kept rule or a remember, let question-shaped asks by, and kept finding
 /// new holes, while the words alone took the promises in `probe-tools
-/// --make` from 7 (off) to 0 (on), in the probe's own reading of a reply.
+/// --make` from 7 (off) to 0 (on) in its 10 Dec run (docs/second-voice.md),
+/// in the probe's own reading of a reply.
 pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
 
 #[cfg(test)]

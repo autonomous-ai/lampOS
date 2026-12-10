@@ -4010,8 +4010,10 @@ cả hai người viết.
   chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
   của #2825) thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
   nêu tên nó một lần kèm cách hoàn tác ("make my own instead" tạo skill của
-  người và để Welcome back vẫn bật) (`make_core_offer::already_on`), không
-  gợi ý gì thêm; skill khác đang bật thì được tạo như yêu cầu; skill tắt trong file của
+  người và để Welcome back vẫn bật) (`make_core_offer::already_on`), hoặc
+  nêu tên mà không kèm cách hoàn tác khi cách hoàn tác của một skill khác
+  vừa được bật vẫn còn hạn (cách đó được giữ, vì "make my own instead" sẽ
+  hoàn tác skill kia), không gợi ý gì thêm; skill khác đang bật thì được tạo như yêu cầu; skill tắt trong file của
   nó (Light out, cài ở trạng thái tắt trong sản phẩm) thì được tạo như yêu
   cầu. Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
   cách gọi tên) hay giới hạn tự nói trước vẫn là `keep_rule`. Ý nghĩa của một
@@ -4024,7 +4026,7 @@ cả hai người viết.
   pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
   một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
   mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 7
-  (tắt) về 0 (bật), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  (tắt) về 0 (bật) trong lần chạy 10/12 ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
   skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
