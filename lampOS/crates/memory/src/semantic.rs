@@ -1274,6 +1274,63 @@ mod tests {
         }
     }
 
+    /// #9773 (pre-review of #9923, P3-1): with the interleave, the fused
+    /// re-rank counts an `also` word's matches as the query's, so a line only
+    /// an `also` word found ranks by its count, above lines holding fewer of
+    /// the words. Without `also` (LAMP_MEMORY_RECALL_ALSO off) it is not
+    /// found, as before.
+    #[test]
+    fn fused_interleave_counts_also_words_like_the_query_s() {
+        const SOAP: &str = "the dish soap is under the sink";
+        const SPONGE: &str = "the green sponge is by the tap";
+        const MEAL: &str = "crab salad for dinner, a lovely meal";
+        const CLASS: &str = "a cooking class on Tuesday evening";
+        for also in [vec![], vec!["sponge".to_owned(), "green".to_owned()]] {
+            let (mut store, dir) = open(&format!("fused-also-{}", also.len()));
+            on(&mut store);
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            store.enable_fused_interleave();
+            store.remember(&olivia(), NOW, SOAP).unwrap();
+            store.remember(&olivia(), NOW, SPONGE).unwrap();
+            for n in 0..12 {
+                let line = format!("dish rack number {n} by the window needs a screw");
+                store.remember(&olivia(), NOW, &line).unwrap();
+            }
+            store.remember(&olivia(), NOW, MEAL).unwrap();
+            store.remember(&olivia(), NOW, CLASS).unwrap();
+            ready(&mut store);
+            let ask = crate::store::Ask {
+                query: Some("dish soap"),
+                day: None,
+                limit: 5,
+                max_bytes: 2400,
+            };
+            let recall = crate::days::Wider {
+                fused: true,
+                ..Default::default()
+            };
+            let found: Vec<String> = store
+                .search_wider_more(&olivia(), &ask, &also, false, recall)
+                .unwrap()
+                .0
+                .into_iter()
+                .map(|record| record.text)
+                .collect();
+            assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
+            if also.is_empty() {
+                assert_eq!(found[0], SOAP, "{found:?}");
+                assert!(!found.iter().any(|text| text == SPONGE), "{found:?}");
+            } else {
+                let mut top = [found[0].as_str(), found[2].as_str()];
+                top.sort();
+                assert_eq!(top, [SOAP, SPONGE], "{found:?}");
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
     /// The product's pairing (pre-review of #9924, P2-3): with
     /// `LAMP_MEMORY_CORRECTION_PULL` on too, the pull runs after the
     /// interleave. The change goes just before its line, the lines after it
