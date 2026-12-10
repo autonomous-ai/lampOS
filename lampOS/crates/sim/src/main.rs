@@ -587,7 +587,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // is read into its file here and dropped (zeroed) at once.
     // `--page-audio`: the page is the lamp's microphone and speaker (page_audio.rs), for a laptop or a container with
     // no host microphone; one microphone only.
-    let page_audio = args.iter().any(|a| a == "--page-audio");
+    // `--page` (page.rs): the same, and lamp-sim serves the page itself, for the bundle that has no try-it page.
+    let page_port = lamp_sim::page::wanted(args).map_err(std::io::Error::other)?;
+    let page_audio = page_port.is_some() || args.iter().any(|a| a == "--page-audio");
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
@@ -854,6 +856,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    // Bound before the microphone's thread, so a taken port ends the start; the link's file goes with the lamp.
+    let page = page_port
+        .map(|port| lamp_sim::page::Page::bind(dir, port))
+        .transpose()?;
+    let _page_link = page
+        .as_ref()
+        .map(|page| lamp_sim::page::LinkGuard(page.link_file().to_owned()));
     if let (true, Some(feed)) = (page_audio, mic_feed.clone()) {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         let socket = dir.join("page-audio.sock");
@@ -862,6 +871,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 eprintln!("lamp-sim: the page's audio ended: {error}");
             }
         }));
+    }
+    if let Some(page) = &page {
+        let socket = dir.join("page-audio.sock");
+        let serving = page.server()?;
+        threads.push(spawn_named("page", move || serving.serve(&socket)));
     }
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
         threads.push(spawn_named("microphone", move || {
@@ -1080,12 +1094,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         } else {
             "off (start with --camera to turn it on)"
         },
-        if microphone_on {
+        if page_audio {
+            "the browser's, once its page turns it on"
+        } else if microphone_on {
             "on (--microphone)"
         } else {
             "off (start with --microphone to turn it on)"
         }
     );
+    // Last, so the link is the line left on the screen.
+    if let Some(page) = &page {
+        page.announce();
+    }
     // The real voice, last (it asks the bus and the door's parts): under the same watcher, with the environment
     // real_voice.rs names and none of the switches a desktop must not pass. If it ends, one line and the lamp stays up.
     let mut voice: Option<lamp_sim::real_voice::Voice<'_>> = match (&real_voice, &voice_plan) {

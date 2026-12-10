@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The virtual lamp's ears and voice</title>
+<style>
+  body { font: 16px system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; }
+  button { font: inherit; padding: .5em 1em; margin: 0 .5em .5em 0; }
+  #log { white-space: pre-wrap; color: #555; }
+</style>
+<h1>The virtual lamp</h1>
+<p id="state">Connecting…</p>
+<p><button id="speaker" disabled>Turn the speaker on</button> <button id="mic" disabled>Turn the microphone on</button></p>
+<p>The browser asks before it opens your microphone. Closing this page gives both back.</p>
+<div id="log" aria-live="polite"></div>
+<script type="module" src="/page.js"></script>
