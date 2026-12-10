@@ -64,7 +64,8 @@ def first_sound(play, group, totals):
     joined = dict(request=verdict["request"], session=None, cue_status="reported_absent",
                   route_offsets_ms={})
     basis, _, answer = pick_output(group, joined, header, totals)
-    row = dict(basis=basis, verdict_ms=ms(delta_ns(play, header, header["at_us"])))
+    row = dict(basis=basis, verdict_ms=ms(delta_ns(play, header, header["at_us"])),
+               request=verdict["request"], verdict_at_us=header["at_us"])
     scheduled = [(h, b) for h, b in group["voice/timing"]
                  if b["request"] == verdict["request"] and b["event"] == "scheduled"]
     if scheduled:
@@ -87,7 +88,8 @@ def read(pulled, endpoints):
     for p, g in zip(plays, groups):
         m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals)
         row = dict(play=p["n"], clip=p["clip"], basis=m.get("basis"),
-                   answer_start_ms=m.get("answer_start_ms"))
+                   answer_start_ms=m.get("answer_start_ms"),
+                   request=m.get("request"), verdict_at_us=m.get("verdict_at_us"))
         if p["last_word_ms"] is not None:
             tail = ms(p["mac_end"] - p["mac_start"] - p["last_word_ms"] * 1_000_000)
             for k, out in (("answer_start_ms", "last_voiced_to_answer_start_ms"),
