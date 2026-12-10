@@ -1874,7 +1874,7 @@ fn a_refused_read_is_counted_apart_from_a_failed_one() {
 #[test]
 fn a_faces_newer_read_replaces_its_older_one_waiting_so_two_slots_stay_for_two_faces() {
     let generation = std::sync::atomic::AtomicU64::new(0);
-    let queue = AskQueue::default();
+    let queue = AskQueue::new(true);
     // On the clock, so `take` finds none of them aged.
     let now = lamp_ipc::monotonic_us();
     let ask = |id: u32, end_us: u64| Ask {
@@ -1903,4 +1903,30 @@ fn a_faces_newer_read_replaces_its_older_one_waiting_so_two_slots_stay_for_two_f
     .take(2)
     .collect();
     assert_eq!(taken, vec![(1, now + 500_000), (2, now + 500_000)]);
+}
+
+/// Fast reads off, the queue is the bundle's: a face's second read waits
+/// beside its first, and a third finds it full; nothing is replaced.
+#[test]
+fn without_fast_reads_nothing_is_replaced() {
+    let generation = std::sync::atomic::AtomicU64::new(0);
+    let queue = AskQueue::new(false);
+    let now = lamp_ipc::monotonic_us();
+    let ask = |id: u32, end_us: u64| Ask {
+        id,
+        end_us,
+        crops: Vec::new(),
+        mfcc: Vec::new(),
+        generation: 0,
+    };
+    assert_eq!(queue.offer(ask(1, now), &generation), Offered::Waiting);
+    assert_eq!(
+        queue.offer(ask(1, now + 500_000), &generation),
+        Offered::Waiting
+    );
+    assert_eq!(
+        queue.offer(ask(2, now + 500_000), &generation),
+        Offered::Full
+    );
+    assert!(!AskQueue::default().replace_older);
 }

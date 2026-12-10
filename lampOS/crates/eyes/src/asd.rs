@@ -2049,6 +2049,9 @@ pub struct AskQueue {
     asks: Mutex<VecDeque<Ask>>,
     ready: Condvar,
     closed: std::sync::atomic::AtomicBool,
+    /// With [`FAST_ENVIRONMENT`] only: a face's newer read replaces its older
+    /// one waiting ([`Offered::Replaced`]). Off, the queue is the bundle's.
+    replace_older: bool,
 }
 
 /// What became of a read offered to the [`AskQueue`].
@@ -2083,6 +2086,14 @@ fn drop_unfit(asks: &mut VecDeque<Ask>, generation: u64, now_us: u64) -> (u64, u
 }
 
 impl AskQueue {
+    /// The queue for fast reads (`replace_older`) or the bundle's.
+    pub fn new(replace_older: bool) -> Self {
+        Self {
+            replace_older,
+            ..Self::default()
+        }
+    }
+
     /// Adds a read unless [`ASK_QUEUE`] already wait or a clear came since
     /// it was read. The generation is looked at under the lock
     /// [`Asd::clear`] empties the queue under after bumping it, so no read
@@ -2092,9 +2103,12 @@ impl AskQueue {
         if ask.generation != generation.load(std::sync::atomic::Ordering::SeqCst) {
             return Offered::Cleared;
         }
-        // A face's read still waiting is superseded by its newer one, so one
-        // face read every half second never fills both slots.
-        if let Some(older) = asks.iter().position(|waiting| waiting.id == ask.id) {
+        // With fast reads, a face's read still waiting is superseded by its
+        // newer one, so one face read every half second never fills both
+        // slots. Off, nothing is replaced, as in the bundle.
+        if self.replace_older
+            && let Some(older) = asks.iter().position(|waiting| waiting.id == ask.id)
+        {
             asks.remove(older);
             asks.push_back(ask);
             self.ready.notify_one();
@@ -2239,7 +2253,7 @@ impl Asd {
         let held = Arc::new(AtomicUsize::new(0));
         let oldest = Arc::new(AtomicU64::new(u64::MAX));
         let (sender, jobs) = mpsc::sync_channel::<Job>(QUEUE);
-        let asks = Arc::new(AskQueue::default());
+        let asks = Arc::new(AskQueue::new(smoothing.hop_us == FAST_HOP_US));
         // The NPU's thread: an ask at a time; an ask from before a clear, or
         // grown past the ring's span, is dropped unasked.
         let mut asker = Asker::new(head, encoders, verdicts.clone(), counts.clone());

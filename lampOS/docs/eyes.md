@@ -4294,8 +4294,12 @@ with the known face's id the eyes keep beside the known file
     lamp-npu take one `asd_audio` a second, so half the half-second reads
     are refused (`rate`) and the gain halves; the ASD minute line counts
     refusals apart from failures, and says how late reads land and how long
-    the NPU was asked. A face's newer read replaces its older one still
-    waiting, so one fast face never fills both slots.
+    the NPU was asked. That split holds with the switch off too: "the NPU N"
+    is now lamp-npu failing only, and its refusals (`rate`, `busy`,
+    `private`) are "(refused N more)"; to compare with a line from before,
+    add the two. With the switch on, a face's newer read replaces its older
+    one still waiting, so one fast face never fills both slots; off, the
+    queue is as before (`AskQueue::new`).
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks
     lamp-npu waits, at most 400 ms past due, the camera's frames read
@@ -4487,9 +4491,11 @@ with the known face's id the eyes keep beside the known file
     refused at the start with a journal line, and the hearing's reading
     stands). A frame read twice (two reads a little less
     than a second apart) scores the mean of its two reads (`asd::merged`). A
-    lone face every half second was measured (the table) and not kept: no
+    lone face every half second was first measured here (the table): no
     better at the frames that arrive, twice the NPU's time, and lamp-npu takes
-    one `asd_audio` a second.
+    one `asd_audio` a second; it came back with the veto as
+    `LAMP_EYES_ASD_FAST_READS` (below), off unless set, for fresher veto
+    reads.
   - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
     for the pinned fine-tune: 75.4 and 75.1% of the held-out meetings'
     speaking seconds at 2.6 and 2.4% false while a line is heard; bar 0
