@@ -12586,18 +12586,18 @@ fn journal_told(
             let lamp = if every {
                 sides[0].is_empty()
             } else {
-                shared[1] > shared[0]
-            };
-            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
-            // when a side holds a content word asked or its own form ("get"
-            // for "getting"), never on small words alone, and that side is
-            // the one told (RL P2s on #9921).
-            let lamp = if every || shared[usize::from(lamp)] > 0 {
-                lamp
-            } else if told_on && told_ranked_on() {
-                shares_a_root(&sides, floor.as_deref().unwrap_or(heard))? == 1
-            } else {
-                return None;
+                let lamp = shared[1] > shared[0];
+                // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
+                // when a side holds a content word asked or its own form ("get"
+                // for "getting"), never on small words alone, and that side is
+                // the one told (RL P2s on #9921).
+                if shared[usize::from(lamp)] > 0 {
+                    lamp
+                } else if told_on && told_ranked_on() {
+                    shares_a_root(&sides, floor.as_deref().unwrap_or(heard))? == 1
+                } else {
+                    return None;
+                }
             };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
             // Its relative days dated from the day it was said, as recall
@@ -35957,6 +35957,7 @@ mod tests {
                 &[7],
                 &[],
                 HITS_JOURNAL,
+                false,
             );
             set_hits_told_for_test(false);
             set_told_ranked_for_test(false);
@@ -35990,6 +35991,7 @@ mod tests {
             &[],
             &[],
             HITS_JOURNAL,
+            false,
         );
         set_hits_told_for_test(false);
         set_told_ranked_for_test(false);
@@ -36565,6 +36567,7 @@ mod tests {
                 &[],
                 &[],
                 HITS_JOURNAL,
+                false,
             );
             set_hits_told_for_test(false);
             set_told_own_private_for_test(false);
