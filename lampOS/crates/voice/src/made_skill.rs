@@ -1312,7 +1312,11 @@ fn asks_heard(toml: &str, line: &str) -> Result<(), Refused> {
     let Ok(table) = toml::from_str::<toml::Table>(toml) else {
         return Ok(());
     };
+    let one_word = one_word_ask(line);
     made_asks_of(&table, MOST_MADE_ASKS, &|ask| {
+        if one_word.as_deref() == Some(ask) {
+            return HEARD_OWN_WORDS;
+        }
         let words = crate::known_faces::lower_words(ask);
         match crate::skill_named::said_whole(ask, line) {
             Some(whole) if whole.starts_with(&words) => HEARD_OWN_WORDS,
@@ -1631,6 +1635,87 @@ pub fn asks_tidied(text: &str) -> String {
     for (ask, tidy) in changed {
         eprintln!("lamp-voice: a made skill tidied: its ask {ask:?} kept as {tidy:?}");
     }
+    out
+}
+
+/// The words the lamp puts after the person's one-word phrase for a
+/// skill's start ([`one_word_ask`]), the first that makes an ask kept.
+const ONE_WORD_AFTER: [&str; 2] = ["time", "now"];
+
+/// The two-word phrase the lamp keeps when the person named one word to
+/// start a skill (Leo's ruling, 10 Dec, #10046: "when I say party, flash
+/// the light"): their word, the first of [`ONE_WORD_AFTER`] after it that
+/// makes an ask [`made_asks`] keeps ("party time"), since every skill's ask
+/// is [`MADE_ASK_WORDS`] words (lamp-skills' rule) and one word alone was
+/// refused, repaired and handed to the agent, its word dropped. Their
+/// phrase is the whole one after their say ([`crate::skill_named::said_whole`]);
+/// none when it is more than one word, a word no such phrase keeps, or
+/// none is named.
+pub fn one_word_ask(line: &str) -> Option<String> {
+    let words = crate::known_faces::lower_words(line);
+    let word = words.iter().find(|word| {
+        crate::skill_named::said_whole(word, line).is_some_and(|whole| whole == [(*word).clone()])
+    })?;
+    ONE_WORD_AFTER
+        .iter()
+        .filter(|after| **after != word.as_str())
+        .map(|after| format!("{word} {after}"))
+        .find(|ask| ask_broken(ask, &[], HEARD_OWN_WORDS).is_none())
+}
+
+/// A made skill's `asks`, with [`ASKS_ENVIRONMENT`] on, set to the lamp's
+/// two-word phrase for the person's one-word one ([`one_word_ask`] of
+/// `line`, their own line for the make) whatever the model wrote ("sunrise",
+/// "say ocean", "flicker candle light", #10046): the skill kept, never
+/// refused for its word, never handed to the agent for it, and said back
+/// with the phrase it keeps ("When you say “party time”, ..."). Only a
+/// skill its asks start; its one `asks = [...]` line rewritten, taken only
+/// when the text then reads as the same skill with those asks alone
+/// changed, else given back as it came.
+pub fn one_word_asks_kept(text: &str, line: &str) -> String {
+    if !asks_on() {
+        return text.to_owned();
+    }
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    let Some(given) = table.get("asks") else {
+        return text.to_owned();
+    };
+    let Some(ask) = one_word_ask(line) else {
+        return text.to_owned();
+    };
+    let kept = toml::Value::Array(vec![toml::Value::String(ask.clone())]);
+    if *given == kept {
+        return text.to_owned();
+    }
+    let mut expected = table.clone();
+    expected.insert("asks".into(), kept);
+    let written: Vec<&str> = text.split_inclusive('\n').collect();
+    let at: Vec<usize> = written
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.trim_start()
+                .strip_prefix("asks")
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+        })
+        .map(|(at, _)| at)
+        .collect();
+    let [at] = at[..] else {
+        return text.to_owned();
+    };
+    let mut out: String = written[..at].concat();
+    out.push_str(&format!("asks = [\"{ask}\"]\n"));
+    out.push_str(&written[at + 1..].concat());
+    if toml::from_str::<toml::Table>(&out).ok() != Some(expected) {
+        return text.to_owned();
+    }
+    eprintln!(
+        "lamp-voice: a made skill tidied: its asks {} kept as [{ask:?}], the person's one word \
+         and one more",
+        asks_given(given)
+    );
     out
 }
 
@@ -10829,7 +10914,13 @@ pub fn keep_asked(
     let _agent_script = AgentScript::set(agent_script_only(&files.scripts));
     // A light's colour under another name of one it has, and a said start
     // beside the asks that start it (#10046): one text read from here on.
-    files.toml = said_beside_asks_taken(&colour_named(&files.toml));
+    // The person's one-word phrase kept as the lamp's two-word one (Leo,
+    // 10 Dec), its asks lifted to the top first.
+    let line = request.heard.unwrap_or(request.request);
+    files.toml = one_word_asks_kept(
+        &said_beside_asks_taken(&colour_named(&asks_lifted(&files.toml))),
+        line,
+    );
     // A start said to the lamp (#6526), only with its switch: kept as a
     // function the voice picks, never a trigger on what the room says.
     // Off, a `[said]` goes on below and is refused as any part a made
@@ -10885,7 +10976,6 @@ pub fn keep_asked(
     // found after a say or a hear, that breaks a rule no writer can change
     // is said at once, with no repair; the rest held to their line, an ask
     // that doesn't start their phrase needing two words of its own.
-    let line = request.heard.unwrap_or(request.request);
     if let Some(refused) = their_ask_refused(&files.toml, line) {
         return Err(refused);
     }
@@ -17705,6 +17795,99 @@ light = { colour = "green", level = 3, for = "20s" }
             assert_eq!(lines.contains(SAID_OR_ASKS), asked, "{lines}");
         }
         set_said_here(None);
+        set_asks_here(None);
+    }
+
+    /// Leo's ruling, 10 Dec (#10046): the person's one-word phrase ("when I
+    /// say party, flash the light") is kept as the lamp's two-word phrase,
+    /// their word and "time", whatever asks the model wrote; never refused
+    /// for its one word, and said back with the phrase kept. A phrase of
+    /// more words, or none named, is left to the check as before.
+    #[test]
+    fn a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back() {
+        for (line, kept) in [
+            ("When I say party, flash the light in colors.", "party time"),
+            (
+                "When I say sunrise, fade the light up slowly.",
+                "sunrise time",
+            ),
+            ("When I say ocean, turn the light blue.", "ocean time"),
+            (
+                "When I say candle, flicker the light orange.",
+                "candle time",
+            ),
+            (
+                "When I say agenda, read me today's calendar.",
+                "agenda time",
+            ),
+            (
+                "When I say quake, tell me the latest big earthquake.",
+                "quake time",
+            ),
+        ] {
+            assert_eq!(one_word_ask(line).as_deref(), Some(kept), "{line}");
+        }
+        for line in [
+            "When I say reading time, turn the light warm.",
+            "Glow blue when I sit down.",
+            "say good morning at eight",
+            // "time" with either word after it is still the lamp's own.
+            "whenever you hear time, glow blue",
+        ] {
+            assert_eq!(one_word_ask(line), None, "{line}");
+        }
+        let line = "When I say sunrise, fade the light up slowly.";
+        let asks = |given: &str| {
+            format!(
+                "asks = [{given}]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                 [permissions]\nlight = true\n\n[[do]]\nlight = {{ colour = \"warm\", level = \
+                 3, for = \"30s\" }}\n"
+            )
+        };
+        let want = asks("\"sunrise time\"");
+        set_asks_here(Some(true));
+        for given in [
+            "\"sunrise\"",
+            "\"say sunrise\"",
+            "\"sunrise light fade\", \"sunrise\"",
+        ] {
+            let kept = one_word_asks_kept(&asks(given), line);
+            assert_eq!(kept, want, "{given}");
+            capped(&kept).unwrap();
+            asks_heard(&kept, line).unwrap();
+            assert!(their_ask_refused(&kept, line).is_none());
+            assert!(
+                plainly(&kept)
+                    .unwrap()
+                    .starts_with("When you say “sunrise time”,"),
+                "{}",
+                plainly(&kept).unwrap()
+            );
+        }
+        // Lifted first when written under a table (`keep_asked`).
+        let under = want
+            .replace("asks = [\"sunrise time\"]\n", "")
+            .replace("light = true\n", "light = true\nasks = [\"sunrise\"]\n");
+        assert_eq!(
+            toml::from_str::<toml::Table>(&one_word_asks_kept(&asks_lifted(&under), line)).unwrap(),
+            toml::from_str::<toml::Table>(&want).unwrap()
+        );
+        assert_eq!(one_word_asks_kept(&want, line), want);
+        let more = "When I say reading time, turn the light warm.";
+        assert_eq!(
+            one_word_asks_kept(&asks("\"reading\""), more),
+            asks("\"reading\"")
+        );
+        let trigger = made_with(
+            "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n",
+            "light = { out = true }",
+        );
+        assert_eq!(one_word_asks_kept(&trigger, line), trigger);
+        set_asks_here(Some(false));
+        assert_eq!(
+            one_word_asks_kept(&asks("\"sunrise\""), line),
+            asks("\"sunrise\"")
+        );
         set_asks_here(None);
     }
 

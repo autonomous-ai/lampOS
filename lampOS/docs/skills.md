@@ -10007,7 +10007,25 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    with one, so "whenever I say pebble hello" keeps "pebble hello" on the
    first answer, with no repair. A run of their line anywhere else needs
    two (Thirteen's P3 on #8469): "jazz please" from "make a skill that
-   plays jazz please when I get home" is refused, as before. A skill's ask
+   plays jazz please when I get home" is refused, as before. **A one-word
+   phrase is kept as the lamp's two-word one** (Leo's ruling, 10 Dec,
+   #10046; `made_skill::one_word_ask`, `one_word_asks_kept`, in
+   `keep_asked` before the checks, the asks lifted first): when the
+   person's whole phrase after their say is one word ("when I say party,
+   flash the light"), the skill's `asks` are set to that word and "time"
+   ("party time"; "now" when "time" would not be kept, and none when
+   neither is, as "time" itself), whatever the model wrote ("sunrise",
+   "say ocean", "flicker candle light"), its one `asks = [...]` line
+   rewritten only when the text then reads as the same skill with those
+   asks alone changed. Two to eight words stays every skill's rule
+   (`MADE_ASK_WORDS`, lamp-skills'); before, the one word was refused,
+   repaired and handed to the agent, which dropped or changed it. The
+   skill is kept, `asks_heard` passes the phrase, and the say-back names
+   it: "When you say “party time”, ...". Journaled `a made skill tidied:
+   its asks [...] kept as ["party time"], the person's one word and one
+   more`; test
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`.
+   A skill's ask
    is matched only as the whole phrase (`skill_named`'s `named_among`), so
    "pebble" alone never starts it. The cap, the put-on's check
    (`put_on_cap`), the say-back and the clash check (`asks_taken`) read a

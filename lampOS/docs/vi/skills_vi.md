@@ -5914,7 +5914,24 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    say pebble hello" giữ "pebble hello" ngay ở câu trả lời đầu, không lần
    sửa nào. Một chuỗi từ ở chỗ khác trong câu của họ vẫn cần hai (P3 của
    Thirteen trên #8469): "jazz please" từ "make a skill that plays jazz
-   please when I get home" bị từ chối, như trước. Cụm của một kỹ năng chỉ
+   please when I get home" bị từ chối, như trước. **Cụm một từ được giữ
+   thành cụm hai từ của đèn** (quyết định của Leo, 10/12, #10046;
+   `made_skill::one_word_ask`, `one_word_asks_kept`, trong `keep_asked`
+   trước các bước kiểm tra, `asks` được nhấc lên đầu trước): khi cả cụm
+   của người dùng sau "say" của họ chỉ là một từ ("when I say party, flash
+   the light"), `asks` của kỹ năng được đặt thành từ đó cộng "time"
+   ("party time"; "now" khi "time" không được giữ, và không gì cả khi cả
+   hai đều không, như với chính "time"), bất kể mô hình viết gì
+   ("sunrise", "say ocean", "flicker candle light"), chỉ viết lại đúng
+   dòng `asks = [...]` khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó chỉ
+   khác `asks`. Hai đến tám từ vẫn là luật của mọi kỹ năng
+   (`MADE_ASK_WORDS`, của lamp-skills); trước đây một từ bị từ chối, sửa
+   rồi giao cho agent, agent bỏ hoặc đổi từ đó. Kỹ năng được giữ,
+   `asks_heard` cho cụm đó qua, và lời đọc lại nêu đúng cụm: "When you say
+   “party time”, ...". Nhật ký `a made skill tidied: its asks [...] kept
+   as ["party time"], the person's one word and one more`; test
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`.
+   Cụm của một kỹ năng chỉ
    được khớp nguyên cả cụm (`named_among` của `skill_named`), nên chỉ
    "pebble" không bao giờ khởi động nó. Cap, bước kiểm tra khi bật
    (`put_on_cap`), câu nói lại và bước kiểm tra trùng (`asks_taken`) đọc
