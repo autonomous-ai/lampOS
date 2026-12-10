@@ -4245,8 +4245,9 @@ with the known face's id the eyes keep beside the known file
     with no read yet is not vetoed. Light-ASD's own verdict is not used while
     it is on. With it on, every frame of a near face goes to Light-ASD's crops
     (a read without the voice's sound asks lamp-npu nothing), so a line's
-    first second can be read at once. Without a readable `voice/activity` it
-    is dropped, said once, and `LAMP_EYES_SPEAKING_HEARD`'s reading stands.
+    first second can be read at once. Without a readable `voice/activity`
+    and without `LAMP_EYES_SPEECH_OWN` in force it is dropped, said once,
+    and `LAMP_EYES_SPEAKING_HEARD`'s reading stands.
     **With `LAMP_EYES_SPEAKING_ASD=on` and no read to veto by, it reads as
     without it:** nothing else would stop a TV or a call reading as the one
     face. That is no Light-ASD read started (no head, a part missing; said
@@ -4391,8 +4392,15 @@ with the known face's id the eyes keep beside the known file
   0.002 leaves out about half of silent windows (the NPU mesh adds up to
   0.0036 of drift, not measured here). With two or more near faces, or none,
   `LAMP_EYES_SPEAKING_HEARD`'s reading stands. Its `yes` is a guess from the
-  voice, never counted as a face seen talking: it never anchors
-  `LAMP_REMEMBER_SPEAKER`. Why: in a person's own quiet room, a line heard is
+  voice, never counted as a face seen talking by the eyes: it never anchors
+  `LAMP_REMEMBER_SPEAKER`. The voice's readers of `speaking` take any `yes`
+  whatever its `from` (`speaking_faces`' speakers and `seen_saying`,
+  `said_scope`'s lone speaker, onboarding,
+  `known_faces::speaking_not_at_desk`): there it is a face seen speaking, so
+  a TV's line heard while the owner sits alone at the desk is seen said by
+  the owner, and `known_faces::forget_name` takes a room line asking to
+  forget them as theirs. To settle before any switch-on. Why: in a person's
+  own quiet room, a line heard is
   most often the one person at the lamp, and a soft-spoken one moves the
   mouth too little for either read. Development numbers only, offline, the
   replays as recorded (lamp-vision-evals
@@ -4434,8 +4442,10 @@ with the known face's id the eyes keep beside the known file
   and starts the model afresh, as does a hole the voice's count does not
   show (every block of the last 0.5 s 60 ms or more later than the timing
   has them). No sound is read while no look has been made for 5 s (the
-  camera closed) or while the lamp itself speaks (`voice/state`) and
-  0.3 s after: what is left of its voice after the echo canceller opens
+  camera closed) or while the lamp itself speaks (`voice/state`, read at
+  most every 100 ms, so up to about the first 0.1 s of the lamp's own
+  speech is still read) and 0.3 s after: what is left of its voice after
+  the echo canceller opens
   nothing. **Its limit: someone who cuts in while the lamp speaks is not
   read speaking until 0.3 s after the lamp stops.** On the take-a-look
   runs a new line cut the lamp's audible answer 7 times in 141 answers
@@ -4601,7 +4611,10 @@ with the known face's id the eyes keep beside the known file
     speaking seconds at 2.6 and 2.4% false while a line is heard; bar 0
     gave about 81% at 4.1 and 4.4%) reads speaking; a read with
     half its frames over it is `yes` (reason `asd`), else `no`, and stands
-    1.5 s. It comes 0.2 s after the frames it judges. Without a verdict
+    1.5 s. Its `yes` is a read of the lips against the sound (`from` none),
+    so it counts as a face seen talking: it can anchor
+    `LAMP_REMEMBER_SPEAKER` and `LAMP_TURN_TO_ANSWERED`, as a mesh `yes`
+    can. It comes 0.2 s after the frames it judges. Without a verdict
     (outside lines, no sound from the voice, too few frames, lamp-npu failing,
     each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading decides.
   - **Two threads, neither waited for:** the look loop hands each frame to
