@@ -471,9 +471,7 @@ ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9
 `recall` của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) cũng không,
 vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
-keywords told`. Lần recall của một câu hỏi tổng quát
-(`LAMP_MEMORY_OVERALL_SPAN`) không bao giờ được gộp: nó không có chữ nào để
-xếp. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
 từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
 khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
