@@ -5199,6 +5199,18 @@ pub fn serve(
             );
             engine = engine.looking_at_its_name(true);
         }
+        // The name after any greeting ("Hi Lamp.") is the name alone, as a
+        // call, in the 20 s window too (#9995).
+        if std::env::var(crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+        {
+            eprintln!(
+                "lamp-voice second: a line that is only the lamp's name after a greeting (\"Hi Lamp.\") is the name alone, as a call: it waits for the line after it (LAMP_NAME_ALONE_GREETED)"
+            );
+            engine = engine.greeting_its_name(true);
+        }
     }
     // A line the coordinator ended as only the lamp's name is a call only
     // while its heard words are none or only the name (#8073).

@@ -36,6 +36,26 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
+## Tên sau lời chào cũng là gọi tên (#9995, `LAMP_NAME_ALONE_GREETED`)
+
+Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+`LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai, được truyền cho worker của nó.
+Khi bật, một câu chỉ có tên đèn sau bất kỳ lời chào nào mà phần chú ý bỏ qua
+(`attention::GREETINGS`: "Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp"), tên nói
+hai lần hoặc nghe thành "Lamb", tối đa 4 từ (`greeted_name_alone`), được coi
+là chỉ gọi tên, như một lời gọi: nó chờ câu nói tiếp theo
+(`LAMP_SECOND_NAME_CARRIES`), và cùng `LAMP_NAME_ALONE_LOOKS` thì bị giữ lại,
+đèn chỉ nhìn sang, câu bắt đầu trong 5 s sau đó được coi là nói kèm tên. Câu có
+thêm bất kỳ từ nào khác ("Hi Lamp, what time is it?") vẫn được hỏi như trước.
+Tắt thì như hiện nay.
+
+Lý do: `name_alone` chỉ bỏ qua "hey" và "ok", nên trong cửa sổ 20 s, nơi câu
+không kết thúc bằng thời gian chờ của lời gọi và bộ điều phối không gửi
+`Called`, "Hi Lamp." được trả lời ngay và câu trả lời có thể rơi đúng lúc người
+hỏi tiếp sau một quãng ngừng. Trên Finn (cặp 1–7 của B-9941), 5 trong 11 lần trả
+lời cho tên rơi vào câu hỏi là đi qua cửa sổ 20 s, không phải lời gọi. Mặc định
+cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
+
 ## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
 
 Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng `LAMP_SECOND_NAME_CARRIES=on`
