@@ -440,8 +440,9 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   - so while the eyes look four times a second a visual run (0.3 to 0.4 s)
     never fits; twice a second (one face sitting still) leaves room for one
     after each look; the audio run (a few ms) fits almost anywhere;
-  - **never with lamp-eyes' `LAMP_EYES_ASD_LOOK_WAITS`** (only on
-    scholes/attention-live-integration): that one holds a due look while
+  - **never with lamp-eyes' `LAMP_EYES_ASD_LOOK_WAITS`**, which the
+    product's lamp-eyes unit sets on since #9157's switch-on, so a lamp
+    with looks first takes that line out: that one holds a due look while
     Light-ASD asks, up to 400 ms late, while this one holds Light-ASD for
     the look, so each would wait on the other;
   - each minute the journal says the looks' asks, those held behind an
@@ -493,9 +494,18 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     against four. Each run 25 ms longer than expected and the mesh 110 ms
     late: 60 reads, held at most 72 ms, none on the CPU. A print on every
     look 95 ms after its mesh: 60 reads, no audio run refused. Two faces
-    read each second in the same order: about 30 reads each. Fast reads:
-    about 50, the other ask each second `busy`. While one face sits still
-    (500 ms) no share, the run in the gap.
+    read each second in the same order: about 30 reads each. Fast reads
+    (a visual ask each 0.5 s, as a measurement build's eyes asked; not in
+    lamp-eyes here): about 50, the other ask each second `busy`. While one
+    face sits still (500 ms) no share, the run in the gap. On lamp-6baf
+    (10 Dec 21:26, 10 minutes of the monitor stand-in's talk10, the eyes'
+    1 s reads, `LAMP_EYES_ASD_LOOK_WAITS` off): faces 1,591 on the NPU and
+    0 on the CPU, mesh 1,412 and 0, print 258 and 7 (99.79 % of all ops);
+    Light-ASD 55.2 reads a minute, 7 refused, 0 failed, landing 872 ms in
+    the mean; 545 shares, 544 used; 544 of 1,095 encoder runs waited for
+    the looks, 270 ms in the mean; no look held; the board at most
+    80.8 °C. The played speech reached the lamp about 12 dB quieter than
+    usual (the Mac's lid shut), so fewer lines were heard.
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
   silent): against the Mac's ONNX of the same weights, features within

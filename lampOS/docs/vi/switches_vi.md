@@ -732,6 +732,37 @@ hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Lần nhìn đi trước trên NPU, có phần chia cho Light-ASD (#9157, `LAMP_NPU_LOOKS_FIRST`)
+
+Tắt trừ khi đặt đúng `on`; không unit nào đặt; chỉ để phát triển, cần `,asd`
+trong `LAMP_EYES_NPU` ở cả hai unit (lamp-npu và lamp-eyes); lamp-npu đọc từ
+môi trường của nó khi khởi động. Khi bật, các lần nhìn khuôn mặt của lamp-eyes
+được ưu tiên trên NPU duy nhất: mỗi lần hỏi `faces` của mắt nói lần nhìn kế
+tiếp đến hạn khi nào (`next_ms`), và bộ mã hóa của Light-ASD chỉ chạy ở khe mà
+lần nhìn đến hạn phải chờ nó tối đa 100 ms, không bao giờ trong lúc một lần
+nhìn đang chạy hay trong 120 ms sau câu trả lời của lần nhìn. Trong lúc đèn
+nghe một câu, mắt nhận một phần chia mỗi giây: câu trả lời của một lần nhìn
+nói lần nhìn kế tiếp đến sau lượt chạy của bộ mã hóa hình (`next_after_ms`,
+tối đa 640 ms), nên lần nhìn đó đến muộn hơn khoảng 330 ms nhưng vẫn trên NPU.
+Lượt chạy ngắn (tối đa 25 ms, của bộ mã hóa âm thanh) được chen vào giữa các
+bước của một lần nhìn. Mỗi phút journal của lamp-npu ghi một dòng đếm: lần
+nhìn, lượt chạy, phần chia đã cho và đã dùng, p95 và lâu nhất của mỗi bộ mã
+hóa. Không dùng cùng `LAMP_EYES_ASD_LOOK_WAITS` (bật trong unit lamp-eyes của
+sản phẩm): hai cái sẽ chờ nhau. Tắt thì không phần nào của nó chạy: lần nhìn
+gặp bộ mã hóa đang chạy được trả `busy` ngay và bộ mã hóa chạy khi được hỏi,
+như trước.
+
+Số liệu (lamp-6baf, 10/12 21:26, 10 phút, mắt đọc mỗi 1 s,
+`LAMP_EYES_ASD_LOOK_WAITS` tắt): 99,79% thao tác của lần nhìn chạy trên NPU
+(faces 1.591 trên NPU và 0 trên CPU, mesh 1.412 và 0, print 258 và 7);
+Light-ASD 55,2 lần đọc mỗi phút, 7 bị từ chối, 0 lỗi; 545 phần chia, 544 được
+dùng; bo mạch tối đa 80,8 °C. Trong lần chạy đó tiếng phát tới đèn nhỏ hơn
+khoảng 12 dB (nắp Mac đóng), nên đèn nghe được ít câu hơn. Lần chạy chỉ ưu
+tiên lần nhìn mà chưa có phần chia (10/12 12:30) giữ 100% lần nhìn trên NPU
+nhưng Light-ASD đọc 0 lần mỗi phút; đó là lý do có phần chia.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [npu.md](../npu.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
