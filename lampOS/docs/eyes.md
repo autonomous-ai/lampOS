@@ -4330,11 +4330,13 @@ with the known face's id the eyes keep beside the known file
     closes (`Verdicts::cleared`). The line's own first read then decides as
     before. Re-scored offline on the monitor runs with the lamp's own
     microphone, reads landing 1.0 s after their second (lamp-vision-evals
-    `attention-next-20261210/`): in 9 Dec's quiet room the silent face read
+    `attention-next-20261210/cv/carry-p3.txt`, kept with its runs in
+    [verification/attention-20261208-10/carry](verification/attention-20261208-10/carry/README.md)):
+    in 9 Dec's quiet room the silent face read
     speaking while others talk 4 of 183 seconds against 12, talk caught 199
     of 221 and the person's silent seconds 24 of 324, both as without it; in
     the two office runs others' talk 16 of 187 and 15 of 178 against 22 and
-    17, talk caught 169 and 189 against 169 and 190; on 10 Dec's quiet run,
+    17, talk caught 169 and 189 of 222 against 169 and 190; on 10 Dec's quiet run,
     held out, others' talk 5 of 196 against 11, talk caught 208 of 228
     against 209. Without SPAN in force it is said once at start and nothing
     changes. With Light-ASD's reads lost, SPAN reads as without it, so the
