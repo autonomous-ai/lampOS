@@ -97,7 +97,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Lamp orders from X Ads | 5× the baseline weekly orders whose last source is X (the lamp purchase campaign, counted in the order database; baseline the 3 weeks before 10 Dec), the owner's daily budget used in full; due Wed 16 Dec | Not yet a goal: no number. Sent back 10 Dec 20:4x for a restatement by Fri 07:00 with the baseline, the target count for 10–16 Dec, and a daily count (counts to the owner privately; percent of target here) ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) | chloe-growth | Restate with three numbers by Fri 07:00 |
+| Lamp orders from X Ads | 100% of a stated order count for 10–16 Dec: lamp orders whose last source is X (order database, counted by order), the count set at 5× the weekly baseline of the 3 weeks before 10 Dec; both numbers sent to the owner privately (21:32); due Wed 16 Dec | 0% of target on 10 Dec; spend 17% of the day's budget at 21:32, 6.5 h into the US day; progress and spend posted daily as percents ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7589383435)) | chloe-growth | Post the day's percent of target and of budget each morning; the counts to the owner privately |
 
 ## Lamps
 
