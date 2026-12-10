@@ -543,7 +543,10 @@ mod date_tests {
             text("Khám răng ngày mai (thứ Sáu 11/12)"),
             "khám răng ngày mai"
         );
-        assert_eq!(content_words("Dentist tomorrow (Fri 11 Dec)"), ["dentist", "tomorrow"]);
+        assert_eq!(
+            content_words("Dentist tomorrow (Fri 11 Dec)"),
+            ["dentist", "tomorrow"]
+        );
         assert_eq!(
             content_words("Parking spot B2 (level 3)"),
             ["parking", "spot", "level"]
