@@ -4046,7 +4046,8 @@ record is written.
   lines over a person, 20.53 scene-hours, 8-9 Dec, one lamp;
   ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). A timer alone is said
   the same way (the room-talk scene's water item is a timer: a
-  reminder-only line fired 0 times in 4 of 4 blocks, Nova 10 Dec); a late
+  reminder-only line fired 0 times in the 2 of 2 blocks with the switch
+  on, Nova 10 Dec, ~/lamp-rows/seventh-9784/out-74ff-1210-090714-live); a late
   one, joined ones and a repeat still go to the chat. Tests:
   `a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch`,
   `a_plain_due_timer_is_said_as_a_fixed_line_with_the_switch`.
