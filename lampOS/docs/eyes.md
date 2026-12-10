@@ -717,8 +717,9 @@ The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
 anything else is off and said once in the journal), `shadow` or `on`.
-The product sets `on,mesh,print` in both `lamp-eyes.service` and
-`lamp-npu.service` (since 8 Dec):
+The product sets `on,mesh,print,asd` in both `lamp-eyes.service` and
+`lamp-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
+switch-on):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
@@ -4208,7 +4209,7 @@ with the known face's id the eyes keep beside the known file
   for it, with the lines the voice heard as the truth of when someone
   spoke, is to judge it.
 - **Only while a line is heard (`LAMP_EYES_SPEAKING_HEARD=on`; off unless
-  set, off in the product, #9157).** With `LAMP_BUS=on` the eyes subscribe to
+  set, on in the product since #9157's switch-on).** With `LAMP_BUS=on` the eyes subscribe to
   the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
   read a line is heard from its first words until 2 s after it is finished,
   and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
@@ -4247,7 +4248,7 @@ with the known face's id the eyes keep beside the known file
   IS1009a, chosen-from and held-out together. Host tests
   (`speaking::heard_tests`); not played on a lamp.
   - **The voice's own detector too (`LAMP_EYES_HEARD_ACTIVITY=on`;
-    development only, the live attention check, #9157).** The product voice
+    on in the product since #9157's switch-on).** The product voice
     says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
     430 of 430 messages in two look runs, no piece), so the gate above would
     open after the words. With this on as well, each `speaking` mark of a
@@ -4260,7 +4261,7 @@ with the known face's id the eyes keep beside the known file
     `voice/activity` the eyes cannot read is said once, and the lines come
     from `voice/heard` alone.
   - **HEARD_SPAN with the Light-ASD veto (`LAMP_EYES_SPEAKING_SPAN=on`;
-    development only, #9157).** The climb's best rule so far, live. The
+    on in the product since #9157's switch-on).** The climb's best rule so far, live. The
     voice's line by its speech marks (`Heard::span`) runs from a request's
     first `speaking` mark until 0.5 s past its last (`SPAN_HOLD_US`); a new
     request is a new line. While it is open the one face near enough to be at
@@ -4364,7 +4365,7 @@ with the known face's id the eyes keep beside the known file
     likely optimistic. Without SPAN in force it is
     said once at start and nothing changes.
   - **A new line keeps the face's last veto (`LAMP_EYES_ASD_CARRY=on`, with
-    `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Others' speech
+    `LAMP_EYES_SPEAKING_SPAN`; on in the product since #9157's switch-on).** Others' speech
     (a TV, a call on speaker, someone else in the room) pauses and comes
     back as a new line, and a line with no Light-ASD read of its own reads
     the one near face speaking until its first read lands, 1 to 2 s later.
@@ -4392,7 +4393,7 @@ with the known face's id the eyes keep beside the known file
     changes. With Light-ASD's reads lost, SPAN reads as without it, so the
     carry cannot act (host test `with_light_asds_reads_lost_the_carry_cannot_act`).
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
-    development only, #9157).** A look due while the NPU thread asks
+    on in the product since #9157's switch-on).** A look due while the NPU thread asks
     lamp-npu waits, at most 400 ms past due, the camera's frames read
     meanwhile, instead of running on the CPU. A CPU look ran past the
     camera's four buffers at 25 a second, and frames were lost about once a
@@ -4403,8 +4404,8 @@ with the known face's id the eyes keep beside the known file
     test: the wait is the camera loop's own; on lamp-6baf on 9 Dec it left 0
     looks on the CPU and the frames at 23.9 a second, against 459 of 3,210
     looks on the CPU and 22.5 a second without it.
-  - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`;
-    development only, #9157).** A camera read
+  - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`; `21`
+    in the product since #9157's switch-on, with `LimitRTPRIO=21`).** A camera read
     has 10 ms; one past it fails the camera, closed and opened again about
     5 s later. On lamp-6baf on 9 Dec the failing reads ran 19 to 156 ms in
     dequeue, copy or queue alike (a failed read says its stage and time):
@@ -4470,7 +4471,9 @@ with the known face's id the eyes keep beside the known file
   `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
   not played on a lamp.
 - **The eyes' own speech detector as the line (`LAMP_EYES_SPEECH_OWN=on`;
-  off unless set, only with `LAMP_EYES_SPEAKING_HEARD` in force, #9157).**
+  off unless set, only with `LAMP_EYES_SPEAKING_HEARD` in force; on in the
+  product since #9157's switch-on, its model named at the path
+  `models.json` places it).**
   The line gate above, and `LAMP_EYES_SPEAKING_ONE_FACE`'s, open on the
   eyes' own spans of speech sound instead of `voice/heard`
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
@@ -4557,7 +4560,8 @@ with the known face's id the eyes keep beside the known file
   (`own_speech::tests`; with the model, which is not in git, tract
   against ONNX Runtime to 1e-4); not played on a lamp.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
-  set, only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** An audio-visual speaker
+  set, only with `LAMP_EYES_SPEAKING_HEARD`; on in the product since #9157's
+  switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
   model: whether a face's lips move in time with the sound heard. With it on,
   the camera opens at 25 frames a second with 4 buffers (`tap::FAST_FPS`,
   `FAST_BUFFERS`; about 21 a second arrive, sdk/GUIDE.md); a frame that comes
@@ -4610,7 +4614,8 @@ with the known face's id the eyes keep beside the known file
     better at the frames that arrive, twice the NPU's time, and lamp-npu takes
     one `asd_audio` a second.
   - **The sound made here (`LAMP_EYES_ASD_MFCC=own`; off unless set, only
-    with `LAMP_EYES_SPEECH_OWN` in force, #9157).** The MFCCs are made
+    with `LAMP_EYES_SPEECH_OWN` in force; `own` in the product since #9157's
+    switch-on).** The MFCCs are made
     inside lamp-eyes (`asd::mfcc`) and the voice's socket is not opened:
     the product voice serves none yet, and #9838 would serve only the lines
     the voice hears, not the eyes' own spans. The speech detector's thread

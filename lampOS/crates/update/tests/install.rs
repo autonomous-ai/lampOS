@@ -6540,6 +6540,20 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         assert_eq!(model.bytes, wanted, "{name}");
         assert!(model.archive.is_none());
     }
+    // On in the product since #9157's switch-on: the eyes' unit names both
+    // at the paths install places them, so a new pin restarts the eyes.
+    for (setting, name) in [
+        ("LAMP_EYES_ASD_HEAD", "asd_head_f32.bin"),
+        ("LAMP_EYES_SPEECH_OWN_MODEL", "silero_vad_16k_op15.onnx"),
+    ] {
+        assert_eq!(
+            eyes.matches(&format!("\nEnvironment={setting}={}\n", find(name).path))
+                .count(),
+            1,
+            "{setting}"
+        );
+        assert_eq!(eyes.matches(&format!("Environment={setting}=")).count(), 1);
+    }
     // FER+ stays out of the product (#2799): its training pictures are for
     // research only, so no lamp is given it or runs it, and the measure's
     // log is never on in the product.
