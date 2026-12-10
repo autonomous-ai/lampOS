@@ -142,8 +142,9 @@ def verify_cases(binary, cases):
     """Check every played case: `cases` is a list of (arm, before, after) receipts.
 
     Each case keeps one unchanged voice invocation between its two reads. Cases
-    never overlap, never reuse an invocation and share one system boot, one
-    voice binary and one other-settings hash. Each arm's flags are those in
+    never overlap and share one system boot, one voice binary and one
+    other-settings hash. Cases share an invocation only as one consecutive run
+    of one arm (a block: one guarded restart serves it), never across blocks. Each arm's flags are those in
     `ARMS`, and every flag an arm leaves out matches the off arm.
     """
     if not re.fullmatch("[0-9a-f]{64}", binary):
@@ -166,9 +167,15 @@ def verify_cases(binary, cases):
     if any(r["voice_sha256"] != binary for r in samples):
         raise ValueError("unexpected running voice")
     first = [before for _, before, _ in cases]
-    if len({r["system_boot"] for r in first}) != 1 or len(
-        {r["invocation"] for r in first}
-    ) != len(first):
+    if len({r["system_boot"] for r in first}) != 1:
+        raise ValueError("different system boot or reused invocation")
+    runs = []  # (invocation, arm) of each consecutive run of one invocation
+    for (label, before, _) in sorted(cases, key=lambda c: c[1]["begin_ns"]):
+        if not runs or runs[-1][0] != before["invocation"]:
+            runs.append((before["invocation"], label))
+        elif runs[-1][1] != label:
+            raise ValueError("one invocation served two arms")
+    if len({inv for inv, _ in runs}) != len(runs):
         raise ValueError("different system boot or reused invocation")
     if len({r["other_config_sha256"] for r in first}) != 1:
         raise ValueError("other settings differ between arms")

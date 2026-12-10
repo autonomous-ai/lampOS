@@ -29,7 +29,11 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import arm_settings  # noqa: E402
 
-ORDER_SHA = "5d24362160076693909849f91bb2815e1989ad7049d266dd30f6435b5014cdef"
+# The holder's private guard (a port of Third's row-1210-v4 guard.py, the 10 Dec
+# rule for any lamp-voice restart): staged on the lamp and checked against this.
+GUARD_SHA = "e00be21eb12beaa8ea6205c1def9455ffc555e39c8e728407224cac588368035"
+GUARD_WITHIN = 480  # the gate's 300 s, the restart's 60 s, its 30 s and 90 s
+ORDER_SHA = "0277585c53ccab42e166e4c5063cc61cb9ea532b75952f578aa6768130242f11"
 DROPIN = "/run/systemd/system/lamp-voice.service.d/zz-9658-friday.conf"
 STAGE = "/var/lib/9658-friday."
 UNIT = "lamp-voice.service"
@@ -73,8 +77,8 @@ def sha256(data):
 class Lamp:
     """The lamp, reached with `ssh` (or the dry-run fake): a fixed set of commands."""
 
-    def __init__(self, ssh, log, near=None):
-        self.ssh, self.log, self.stage, self.near = ssh, log, None, near
+    def __init__(self, ssh, log, near=None, guard=None):
+        self.ssh, self.log, self.stage, self.near, self.guard = ssh, log, None, near, guard
 
     def run(self, command, data=None, timeout=60):
         self.log(f"lamp: {command.splitlines()[0]}")
@@ -96,21 +100,29 @@ class Lamp:
         if not re.fullmatch(re.escape(STAGE) + "[A-Za-z0-9]{6}", stage):
             raise Stop("unexpected staging path")
         self.stage = stage
-        for name in ("arm_settings.py", "endpoint_tiers.py"):
-            source = (BASE / name).read_bytes()
+        sources = {name: (BASE / name).read_bytes() for name in ("arm_settings.py", "endpoint_tiers.py")}
+        if self.guard is not None:
+            guard = Path(self.guard).read_bytes()
+            if sha256(guard) != GUARD_SHA:
+                raise Stop("the guard is not the pinned one")
+            sources["guard_fri.py"] = guard
+        for name, source in sources.items():
             echoed = self.run(
                 f"cd {stage} && cat > {name} && sha256sum {name}", data=source
             ).split()[0]
             if echoed != sha256(source):
                 raise Stop(f"the staged {name} differs")
 
+    def guarded(self, command, data=b""):
+        """A restart only through the guard: GUARD OK, or a stop with its reason."""
+        out = self.run(f"cd {self.stage} && python3 -I guard_fri.py {command} || true", data=data,
+                       timeout=GUARD_WITHIN + 60).strip().splitlines()
+        last = out[-1] if out else ""
+        if not last.startswith("GUARD OK"):
+            raise Stop(f"guard: {last or 'no answer'}")
+
     def set_arm(self, arm, ready_within):
-        text = dropin(arm, self.near)
-        self.run(
-            f"mkdir -p {os.path.dirname(DROPIN)} && cat > {DROPIN} && "
-            f"systemctl daemon-reload && systemctl restart {UNIT}",
-            data=text.encode(),
-        )
+        self.guarded("arm-env", dropin(arm, self.near).encode())
         self.wait_active(ready_within)
 
     def wait_active(self, within):
@@ -183,10 +195,10 @@ class Lamp:
             raise Stop("the speech pieces could not be read")
         return [dict(connection=r[0], first_audio_ms=int(r[1])) for r in rows]
 
-    def endpoint_waits(self, invocation, timeout=10):
-        """This case's end-of-turn quiet waits, from its own session records."""
+    def endpoint_waits(self, invocation, since_s, timeout=10):
+        """This case's end-of-turn quiet waits, from its own session records since its start."""
         out = json.loads(self.run(
-            f"cd {self.stage} && python3 -I endpoint_tiers.py {invocation}", timeout=timeout
+            f"cd {self.stage} && python3 -I endpoint_tiers.py {invocation} {int(since_s)}", timeout=timeout
         ))
         waits = out["quiet_ms"]
         # A played case always has at least one end of turn: an empty read means
@@ -199,7 +211,8 @@ class Lamp:
         return json.loads(self.run(f"cd {self.stage} && python3 -I arm_settings.py observe"))
 
     def restore(self, ready_within):
-        self.run(f"rm -f {DROPIN} && systemctl daemon-reload && systemctl restart {UNIT}")
+        # The back timer's form: the gate is tried again for up to 10 min, never a bare restart.
+        self.guarded(f"back --until {int(time.time()) + 600}")
         self.wait_active(ready_within)
         if self.dropin_state() != "absent":
             raise Stop("the drop-in is still present")
@@ -266,8 +279,9 @@ def run(args):
     near = {k: v for k, v in (("chat", args.near_chat_url), ("speech", args.near_speech_url)) if v}
     for url in near.values():
         near_url(url)
-    lamp = Lamp(shlex.split(args.ssh), log, near)
+    lamp = Lamp(shlex.split(args.ssh), log, near, args.guard)
     played, outcome, changed, previous_end = [], "incomplete", False, None
+    block, ready = None, None
     # The case in progress and whether its recorder runs, for an interrupted run.
     current, recording, play_started, stop_confirmed = None, False, False, None
     stop_at = last_start_ns(args.last_start)
@@ -282,9 +296,11 @@ def run(args):
                 continue
             changed = True
             current, recording, play_started, stop_confirmed = case, False, False, None
-            restarted_s = wall_ns() // 1_000_000_000
-            lamp.set_arm(case["arm"], args.ready_within)
-            ready = time.monotonic()
+            # Journal reads count from this case's own start: a block's cases share one voice.
+            case_since_s = wall_ns() // 1_000_000_000
+            if case["block"] != block:
+                lamp.set_arm(case["arm"], args.ready_within)
+                block, ready = case["block"], time.monotonic()
             before = lamp.observe()
             if before["voice_sha256"] != args.voice_sha256:
                 raise Stop("the running voice is not the reviewed build")
@@ -320,23 +336,23 @@ def run(args):
             recording, stop_confirmed = not stopped, stopped
             after = lamp.observe()
             try:
-                routes = lamp.route_counts(restarted_s, timeout=10)
+                routes = lamp.route_counts(case_since_s, timeout=10)
             except (Stop, subprocess.SubprocessError):
                 routes = None  # a missing count never stops the measurement
             try:
-                chat_usage = lamp.chat_usage(restarted_s)
+                chat_usage = lamp.chat_usage(case_since_s)
             except (Stop, subprocess.SubprocessError):
                 chat_usage = None
             try:
-                chat_requests = lamp.chat_requests(restarted_s)
+                chat_requests = lamp.chat_requests(case_since_s)
             except (Stop, subprocess.SubprocessError):
                 chat_requests = None
             try:
-                speech_first = lamp.speech_first_pieces(restarted_s)
+                speech_first = lamp.speech_first_pieces(case_since_s)
             except (Stop, subprocess.SubprocessError):
                 speech_first = None
             try:
-                endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"])
+                endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"], case_since_s)
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
                 endpoint_quiet_ms = None
 
@@ -452,6 +468,8 @@ def main(argv=None):
     parser.add_argument("--near-chat-url", help="off unless set: the chat's near relay address, every arm")
     parser.add_argument("--near-speech-url", help="off unless set: speech's near relay address, every arm")
     parser.add_argument("--ready-within", type=float, default=60.0)
+    parser.add_argument("--guard", type=Path, required=True,
+                        help="the holder's guard_fri.py (private; checked against GUARD_SHA)")
     return run(parser.parse_args(argv))
 
 

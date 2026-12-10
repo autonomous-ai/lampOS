@@ -39,6 +39,12 @@ class DryRun(unittest.TestCase):
         self.inputs = self.dir / "inputs.json"
         self.inputs.write_text(json.dumps(inputs))
         self.order = order
+        # A stand-in for the holder's private guard: the fake lamp answers its commands.
+        self.guard = self.dir / "guard_fri.py"
+        self.guard.write_text("# stand-in\n")
+        pin = patch.object(friday_run, "GUARD_SHA", hashlib.sha256(self.guard.read_bytes()).hexdigest())
+        pin.start()
+        self.addCleanup(pin.stop)
 
     def run_kit(self, name, config=CONFIG, fault="", last=None, order=None, extra=()):
         cfg = self.dir / f"{name}.json"
@@ -47,7 +53,7 @@ class DryRun(unittest.TestCase):
         args = [str(order or self.order_path), str(self.inputs), str(cfg), VOICE,
                 str(self.dir / name), "--ssh", shlex.join([*FAKE, str(state)]),
                 "--rest", "0", "--capture", "0", "--settle", "0", "--ready-within", "5",
-                "--last-start", str(last or 2**62), *extra]
+                "--last-start", str(last or 2**62), "--guard", str(self.guard), *extra]
         with patch.dict(os.environ, {"FAKE_FAULT": fault}):
             code = friday_run.main(args)
         summary = json.loads((self.dir / name / "summary.json").read_text())
@@ -56,9 +62,16 @@ class DryRun(unittest.TestCase):
         return code, summary, ledger, calls, state
 
     def small(self, n):
-        # The first n cases of the frozen order, accepted under a patched pin.
+        # n cases of the frozen order, accepted under a patched pin. The order runs
+        # in blocks of one arm, so a short order takes one case from each of the
+        # first n blocks (n <= 3), else whole blocks in order: it spans arms.
+        blocks = sorted({c["block"] for c in self.order})
+        if n <= 3:
+            cases = [next(c for c in self.order if c["block"] == b) for b in blocks[:n]]
+        else:
+            cases = self.order[:n]
         order = self.dir / f"order-{n}.json"
-        order.write_text(json.dumps(self.order[:n]))
+        order.write_text(json.dumps(cases))
         digest = hashlib.sha256(order.read_bytes()).hexdigest()
         return order, patch.object(friday_run, "ORDER_SHA", digest)
 
@@ -79,7 +92,12 @@ class DryRun(unittest.TestCase):
         self.assertTrue(all(r["routes"] == {"chat_near": 1, "fallback": 0, "early_begun": 1, "early_kept": 1, "early_dropped": 0, "speech_near": 0} for r in ledger))
         self.assertEqual([r["arm"] for r in ledger], [c["arm"] for c in self.order])
         self.assertFalse((state / "dropin.conf").exists())
-        self.assertEqual(sum(c.startswith("mkdir -p") for c in calls), 159)
+        # One guarded restart a block, never a bare one; and one guarded restore.
+        blocks = len({c["block"] for c in self.order})
+        self.assertEqual(sum("guard_fri.py arm-env" in c for c in calls), blocks)
+        self.assertEqual(blocks, 52)
+        self.assertEqual(sum("guard_fri.py back --until" in c for c in calls), 1)
+        self.assertFalse(any("systemctl restart" in c for c in calls))
         self.assertNotIn("PRIVATE", (self.dir / "full" / "cases" / "001-before.json").read_text())
 
     def test_present_dropin_changes_nothing(self):
@@ -92,9 +110,9 @@ class DryRun(unittest.TestCase):
         self.assertTrue(all(not r["played"] for r in ledger))
 
     def test_faults_stop_and_restore(self):
-        order, pin = self.small(6)
+        order, pin = self.small(12)  # four blocks: the fake lamp fails the fourth restart
         for fault, why in (
-            ("restart_fails", "did not become active"),
+            ("restart_fails", "not active again"),
             ("wrong_binary", "not the reviewed build"),
             ("ignores_dropin", "arm was not observed"),
         ):
@@ -104,7 +122,27 @@ class DryRun(unittest.TestCase):
                 self.assertIn(why, summary["outcome"])
                 self.assertEqual(summary["product"], "PRODUCT RESTORED")
                 self.assertFalse((state / "dropin.conf").exists())
-                self.assertEqual(len(ledger), 6)
+                self.assertEqual(len(ledger), 12)
+
+    def test_a_guard_hold_stops_the_run_and_restores_through_the_guard(self):
+        order, pin = self.small(9)
+        with pin:
+            code, summary, ledger, calls, state = self.run_kit("guarded", fault="guard_hold", order=order)
+        self.assertEqual(code, 1)
+        self.assertIn("guard: GUARD HOLD: gate", summary["outcome"])
+        self.assertEqual(summary["product"], "PRODUCT RESTORED")
+        self.assertFalse((state / "dropin.conf").exists())
+        played = [r for r in ledger if r["played"]]
+        self.assertTrue(played and all(r["block"] in (1, 2) for r in played))
+
+    def test_a_pinned_guard_is_required(self):
+        order, pin = self.small(3)
+        self.guard.write_text("# changed\n")
+        with pin:
+            code, summary, ledger, calls, state = self.run_kit("unpinned", order=order)
+        self.assertEqual(code, 1)
+        self.assertIn("the guard is not the pinned one", summary["outcome"])
+        self.assertFalse(any("guard_fri.py arm-env" in c for c in calls))
 
     def test_recorder_that_never_stops_ends_the_run_after_that_case(self):
         order, pin = self.small(6)

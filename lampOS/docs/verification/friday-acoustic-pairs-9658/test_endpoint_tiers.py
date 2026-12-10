@@ -24,6 +24,20 @@ class Waits(unittest.TestCase):
             (folder / "other.jsonl").write_text(json.dumps(lines[0]) + "\n")
             self.assertEqual(t.read(folder), [400, 2000])
 
+    def test_since_keeps_only_this_cases_waits(self):
+        # A block's cases share one invocation: a case reads from its own start.
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            lines = [
+                {"kind": "local_endpoint", "at_us": 1_000_000, "includes_silence_wait_ms": 400},
+                {"kind": "local_endpoint", "at_us": 61_000_000, "includes_silence_wait_ms": 1200},
+                {"kind": "local_endpoint", "includes_silence_wait_ms": 2000},
+            ]
+            (folder / "metadata").mkdir()
+            (folder / "metadata" / "events-0.jsonl").write_text("\n".join(map(json.dumps, lines)) + "\n")
+            self.assertEqual(t.read(folder, 60_000_000), [1200])
+            self.assertEqual(t.read(folder), [400, 1200, 2000])
+
     def test_a_folder_without_metadata_reads_empty(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(t.read(Path(d)), [])

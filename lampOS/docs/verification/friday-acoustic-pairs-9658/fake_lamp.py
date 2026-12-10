@@ -3,8 +3,9 @@
 It answers only the exact commands friday_run.py sends. The voice's environment
 is a product base plus the drop-in's Environment lines; each restart gives a new
 pid and invocation. `observe` runs the real arm_settings.snapshot over a fake
-/proc. Faults are set with FAKE_FAULT: dropin_present, restart_fails,
-wrong_binary, ignores_dropin, restore_keeps_dropin.
+/proc. Restarts go only through the staged guard (`guard_fri.py arm-env` and
+`back --until`), as on the lamp. Faults are set with FAKE_FAULT: dropin_present,
+restart_fails, wrong_binary, ignores_dropin, restore_keeps_dropin, guard_hold.
 """
 
 import hashlib
@@ -35,16 +36,23 @@ def main(state, command, stdin):
         print("present" if dropin.exists() else "absent")
     elif m := re.fullmatch(r"umask 077; mktemp -d (/var/lib/9658-friday\.)XXXXXX", command):
         print(m.group(1) + "abc123")
-    elif m := re.fullmatch(r"cd (\S+) && cat > (arm_settings|endpoint_tiers)\.py && sha256sum \2\.py", command):
+    elif m := re.fullmatch(r"cd (\S+) && cat > (arm_settings|endpoint_tiers|guard_fri)\.py && sha256sum \2\.py", command):
         (state / f"{m.group(2)}.py").write_bytes(stdin)
         print(hashlib.sha256(stdin).hexdigest(), f"{m.group(2)}.py")
-    elif re.fullmatch(r"cd (\S+) && python3 -I endpoint_tiers.py [a-f0-9]{32}", command):
+    elif re.fullmatch(r"cd (\S+) && python3 -I endpoint_tiers.py [a-f0-9]{32} [0-9]+", command):
         print(json.dumps({"quiet_ms": [] if fault == "no_endpoint_records" else [400]}))
-    elif command.startswith(f"mkdir -p {os.path.dirname(DROPIN)} && cat > {DROPIN} && "):
-        dropin.write_bytes(stdin)
-        if fault == "restart_fails" and s["restarts"] >= 3:
+    elif re.fullmatch(r"cd (\S+) && python3 -I guard_fri\.py arm-env \|\| true", command):
+        if fault == "guard_hold" and s["restarts"] >= 2:
+            print("GUARD HOLD: gate: no 60 s of nobody within 300 s")
+        elif fault == "restart_fails" and s["restarts"] >= 3:
+            dropin.write_bytes(stdin)
+            s["restarts"] += 1
             s["active"] = False
-        s["restarts"] += 1
+            print("GUARD HOLD: lamp-voice not active again within 60 s")
+        else:
+            dropin.write_bytes(stdin)
+            s["restarts"] += 1
+            print("GUARD OK: running: " + "a" * 64)
     elif command == "systemctl is-active lamp-voice.service || true":
         print("active" if s["active"] else "failed")
     elif m := re.fullmatch(r"cd (\S+) && python3 -I arm_settings.py observe", command):
@@ -53,11 +61,14 @@ def main(state, command, stdin):
             status.write_text(json.dumps(s))
             return 3
         print(json.dumps(observe(state, s, dropin, fault)))
-    elif command.startswith(f"rm -f {DROPIN} && "):
-        if fault != "restore_keeps_dropin":
+    elif re.fullmatch(r"cd (\S+) && python3 -I guard_fri\.py back --until [0-9]+ \|\| true", command):
+        if fault == "restore_keeps_dropin":
+            print("GUARD HOLD: muted: no restart; the arm stays, muted, until unmuted")
+        else:
             dropin.unlink(missing_ok=True)
-        s["restarts"] += 1
-        s["active"] = True
+            s["restarts"] += 1
+            s["active"] = True
+            print("GUARD OK: running: " + "r" * 64)
     elif command.startswith("journalctl -u lamp-voice.service --since @") and "piece 1:" in command:
         print("reused|690")
     elif command.startswith("journalctl -u lamp-voice.service --since @") and "chat request" in command:

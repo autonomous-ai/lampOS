@@ -1,20 +1,28 @@
-"""Build Friday's frozen three-arm order, rotated case by case.
+"""Build Friday's frozen three-arm order, rotated in blocks of about three
+cases (the first builder, 10 Dec 12:59): the voice restarts, behind the 10 Dec
+guard, once a block, not once a case.
 
 Primary: the 37 clips of the original 74-attempt order, each played once in
-every arm. Clips go in triples (x, y, z); the nine cases of a triple are
-x-A y-B z-C, x-B y-C z-A, x-C y-A z-B, so the arm sequence runs A B C, B C A,
-C A B and each clip's three plays sit three cases apart. A triple's arm order
-starts one arm later than the previous triple's. The last, single clip plays
-in its rotation's order.
+every arm. Clips go in groups of three (the last group four). A group's
+clips play as three blocks, one per arm, each block the group rotated one
+further (x y z, then y z x, then z x y), so no clip repeats in consecutive
+cases and each clip's three plays sit about a block apart. The groups' arm
+orders cycle through all six orders of the three arms, shuffled with a fixed
+seed, and no arm's block follows a block of the same arm.
 
 Reserve: the frozen 20 candidate reserve clips plus the next 4 eligible bank
-questions, each played in both goal arms, end and pause, in pairs of clips
-(x-P y-Q x-Q y-P) with the starting arm alternating between pairs.
+questions, each played in both goal arms, end and pause: groups of three
+clips, two blocks a group (end and pause, the first arm alternating, never
+the arm just played).
+
+Every case carries its `block`; a restart comes only where the block changes.
 """
 
 import csv
 import hashlib
+import itertools
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -25,6 +33,7 @@ ORDER_SHA = "444a3be90a4daba811d4f47ddeec741a97ce8c0f4fbd3f7ee56b4ddd89f0a4ed"
 RESERVE_SHA = "b066f1385feb95b20a62c2b4894f1a62731dad0f382d921a1fef613f0bb36593"
 QUESTIONS_SHA = "1ec7cbb7cdd406c3bae8f0dd1ed5cba26184c73141d6c11a8450be46e2a403ac"
 EXTRA = 4
+SEED = 9658
 
 
 def pinned(name, digest):
@@ -62,24 +71,34 @@ def build():
     if len(extra) != EXTRA or len({r["clip"] for r in spare}) != len(spare):
         raise ValueError("reserve clips are not distinct")
 
-    cases = []
+    cases, blocks = [], []
+
+    def block(arm, phase, clips_in_order, **extra):
+        blocks.append(arm)
+        for clip in clips_in_order:
+            cases.append(dict(phase=phase, arm=arm, block=len(blocks), **extra, **clip))
+
+    rng = random.Random(SEED)
     groups = [clips[i : i + 3] for i in range(0, 33, 3)] + [clips[33:]]
-    for g, group in enumerate(groups):
-        shift = g % 3
-        for rnd in range(3):
-            for i, clip in enumerate(group):
-                arm = ARMS[(shift + rnd + i) % 3]
-                cases.append(dict(phase="primary", arm=arm, **clip))
-    for g, start in enumerate(range(0, len(spare), 2)):
-        x, y = spare[start : start + 2]
-        p, q = GOAL if g % 2 == 0 else GOAL[::-1]
-        for clip, arm in ((x, p), (y, q), (x, q), (y, p)):
-            cases.append(dict(phase="reserve", arm=arm, direct_rule=None, **clip))
+    orders = list(itertools.permutations(ARMS)) * 2  # 12 groups, each order twice
+    rng.shuffle(orders)
+    for group, arms in zip(groups, orders):
+        if blocks and arms[0] == blocks[-1]:
+            arms = arms[1:] + arms[:1]  # never the arm just played
+        for r, arm in enumerate(arms):
+            block(arm, "primary", group[r:] + group[:r])
+    spare_groups = [spare[i : i + 3] for i in range(0, len(spare), 3)]
+    for g, group in enumerate(spare_groups):
+        arms = GOAL if g % 2 == 0 else GOAL[::-1]
+        if arms[0] == blocks[-1]:
+            arms = arms[::-1]
+        for r, arm in enumerate(arms):
+            block(arm, "reserve", group[r:] + group[:r], direct_rule=None)
     for n, case in enumerate(cases, 1):
         case["attempt"] = n
     check(cases)
     return [
-        {k: c[k] for k in ("attempt", "phase", "arm", "s0_play", "clip", "direct_rule")}
+        {k: c[k] for k in ("attempt", "block", "phase", "arm", "s0_play", "clip", "direct_rule")}
         for c in cases
     ]
 
@@ -98,6 +117,13 @@ def check(cases):
     for a, b in zip(cases, cases[1:]):
         if a["clip"] == b["clip"]:
             raise ValueError("a clip repeats in consecutive cases")
+        if a["block"] == b["block"] and a["arm"] != b["arm"]:
+            raise ValueError("a block holds two arms")
+        if a["block"] != b["block"] and a["arm"] == b["arm"]:
+            raise ValueError("an arm's block follows a block of the same arm")
+    sizes = [sum(1 for c in cases if c["block"] == b) for b in {c["block"] for c in cases}]
+    if min(sizes) < 3 or max(sizes) > 4:
+        raise ValueError("a block is not three or four cases")
 
 
 if __name__ == "__main__":
