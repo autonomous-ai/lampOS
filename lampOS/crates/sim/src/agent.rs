@@ -21,6 +21,9 @@ use std::time::{Duration, Instant};
 
 /// The tools the agent has here; everything else OpenClaw offers is refused.
 pub const TOOLS: [&str; 4] = ["bundle-mcp", "web_search", "web_fetch", "session_status"];
+/// lamp-mcp's tool that reads a file of this computer by its path; its other
+/// file tools need the speaker grant, which the agent's pairing lacks.
+const DENIED: [&str; 1] = ["lamp__lamp_upload_sound"];
 /// The forwarder's and the gateway's loopback ports, as lamp-tasks and the
 /// product's settings name them.
 const PORTS: [u16; 2] = [7741, 18789];
@@ -120,7 +123,7 @@ fn settings(token: &str, workspace: &Path, lamp_mcp: Option<(&Path, &Path)>) -> 
     let mut config: Value = serde_json::from_str(PRODUCT).expect("the product's settings");
     config["agents"]["defaults"]["workspace"] = json!(workspace);
     config["gateway"]["auth"]["token"] = json!(token);
-    config["tools"] = json!({"allow": TOOLS, "elevated": {"enabled": false}});
+    config["tools"] = json!({"allow": TOOLS, "deny": DENIED, "elevated": {"enabled": false}});
     if let Some(root) = config.as_object_mut() {
         root.remove("skills");
     }
@@ -375,7 +378,7 @@ mod tests {
         let config = settings("t", Path::new("/w"), None);
         assert_eq!(
             config["tools"],
-            json!({"allow": TOOLS, "elevated": {"enabled": false}})
+            json!({"allow": TOOLS, "deny": ["lamp__lamp_upload_sound"], "elevated": {"enabled": false}})
         );
         for refused in [
             "exec", "process", "read", "write", "edit", "browser", "group:fs",
