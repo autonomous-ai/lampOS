@@ -546,11 +546,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
     // `LAMP_SOUNDS=on` (sounds.rs): the real lamp-ears and lamp-name on the host's microphone, said in words before anything starts if it cannot.
-    let sounds = lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
+    let mut sounds =
+        lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
     if sounds
         && let Some(why) = lamp_sim::sounds::refusal(args.iter().any(|a| a == "--microphone"), &bin)
     {
         return Err(std::io::Error::other(why));
+    }
+    // The weights before anything starts: the product's pins, fetched once (models.rs). Not had, the lamp starts without the sounds.
+    if sounds
+        && let Err(why) =
+            lamp_sim::sounds::ensure_weights(&lamp_sim::faces::models_folder(dir, None))
+    {
+        eprintln!("{}", lamp_sim::sounds::without_weights(&why));
+        sounds = false;
     }
     // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
     let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
@@ -828,7 +837,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
         threads.push(spawn_named("microphone", move || {
             if let Err(error) = mic::run(&feed) {
-                eprintln!("lamp-sim: the microphone ended: {error}");
+                eprintln!("{}", mic::lost(&error));
+            }
+            // No microphone is not the lamp's end: the thread stays, so the lamp goes on (a panic still ends it and is seen).
+            loop {
+                thread::park();
             }
         }));
     }
@@ -902,10 +915,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
-    // `LAMP_SOUNDS=on`: the weights are the product's pins, fetched once (models.rs); then the real lamp-ears and lamp-name, which end with the lamp.
+    // `LAMP_SOUNDS=on`, its weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
     if sounds {
         let folder = lamp_sim::faces::models_folder(dir, None);
-        lamp_sim::sounds::ensure_weights(&folder).map_err(std::io::Error::other)?;
         let yes = lamp_sim::sounds::give_yes(dir)?;
         for launch in [
             lamp_sim::sounds::ears(&bin, &bus_root, &folder, &yes),
