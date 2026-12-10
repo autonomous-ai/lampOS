@@ -310,7 +310,11 @@ dọn cho tới khi hàng đợi đã chạy hết (mọi lượt đã xếp hà
 mất không muộn hơn lượt cuối của cuộc trò chuyện đang kết thúc. Cuộc trò
 chuyện đó cũng bị bỏ dọn, rồi lần mất được bỏ đi; cuộc trò chuyện của từng
 người có lượt bị mất đó cũng bị bỏ lúc ấy, kể cả người không có lượt nào tới
-được bộ ghi. Một lần mất không bao giờ
+được bộ ghi. Trong lúc một lần mất như vậy còn chờ, không khuôn mặt nào được
+theo (`LAMP_MEMORY_FOLLOWS_FACE`) và không lời sớm nào được nhận
+(`LAMP_MEMORY_EARLY_WORDS`) để tách cuộc trò chuyện của phòng: nó kết thúc
+trọn và bị tính lần mất, nên phần được theo không bao giờ giữ ghi chú trong
+khi phần còn lại bị tính. Một lần mất không bao giờ
 chỉ tính cho cuộc trò chuyện trước trong khi cuộc sau vẫn giữ ghi chú. Trước
 đây một lần mất làm bỏ dọn và bỏ ghi chú của mọi cuộc trò chuyện cho tới khi
 lamp-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc cuộc trò
