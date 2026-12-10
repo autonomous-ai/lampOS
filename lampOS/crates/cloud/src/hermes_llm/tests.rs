@@ -209,6 +209,25 @@ async fn other_paths_and_methods_are_refused() {
     }
 }
 
+/// A refusal's journal line names the forwarder's own method and path,
+/// never a search token in the path, a query or a caller's own path.
+#[test]
+fn a_refusals_journal_line_names_only_the_forwarders_own_path() {
+    assert_eq!(asked_name("POST", CHAT_PATH), format!("POST {CHAT_PATH}"));
+    assert_eq!(
+        asked_name("POST", &format!("{}secret-token/search", search::PREFIX)),
+        "POST /v1/search/…"
+    );
+    assert_eq!(
+        asked_name("GET", "/a-callers-own/words"),
+        "GET another path"
+    );
+    assert_eq!(
+        asked_name("BREW\u{1b}", CHAT_PATH),
+        format!("another method {CHAT_PATH}")
+    );
+}
+
 #[tokio::test]
 async fn a_body_over_the_cap_is_refused_before_it_is_read() {
     let address = forwarder("http://127.0.0.1:9/none").await;
