@@ -6614,7 +6614,7 @@ after a take-over, but now for every turn:
         exemption, `, only as begun within 20 s of the lamp's words, begun
         over the lamp's answer: said to the lamp, never declined
         (LAMP_GOING_ON_MAY_DECLINE)` (`asking for the lamp's own work` for
-        the other). A decline itself is on the bus: the line's one
+        the other, which wins when a line is both). A decline itself is on the bus: the line's one
         `voice/turn` verdict is `held_back`.
       - Tests: the worker's `going_on_may_decline` (each line kind on and
         off, a decline renews nothing, `not_for_me` offered only with the
