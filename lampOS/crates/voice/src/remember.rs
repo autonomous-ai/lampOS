@@ -16785,11 +16785,12 @@ thread_local! {
 /// "phòng", "ở đây", "chúng ta", "nhóm"), a pronoun for someone else ("he",
 /// "she", "they", "his", "her", "their", "him", "them"; "anh ấy", "chị ấy",
 /// "cô ấy", "ông ấy", "bà ấy", "họ"), or a name: a word that opens with a
-/// capital letter after a sentence's first word, other than "I", "Lamp" or
-/// "Hey". It is read only for a line with no word about the asker
-/// ([`names_the_asker`]); every other recall from them asks about
-/// themself, and so does one whose words are not known (the reviewers'
-/// P2s on #4207).
+/// capital letter after a sentence's first word, other than "I", "Lamp",
+/// "Hey" or a day ([`names_a_day`]: "When is the dentist on Tuesday?" asks
+/// about no one else, #9763). It is read only for a line with no word
+/// about the asker ([`names_the_asker`]); every other recall from them
+/// asks about themself, and so does one whose words are not known (the
+/// reviewers' P2s on #4207).
 fn asks_about_room_or_other(heard: &str) -> bool {
     let words: Vec<&str> = heard
         .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
@@ -16834,20 +16835,50 @@ fn asks_about_room_or_other(heard: &str) -> bool {
     // someone else's ("Is Anna in today?").
     let mut named = false;
     for piece in heard.split_inclusive(['.', '?', '!']) {
-        for (index, word) in piece
+        let words: Vec<&str> = piece
             .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
             .filter(|word| !word.is_empty())
-            .enumerate()
-        {
+            .collect();
+        for (index, word) in words.iter().enumerate() {
             if index > 0
                 && word.chars().next().is_some_and(char::is_uppercase)
-                && !matches!(word, "I" | "I'm" | "I\u{2019}m" | "Lamp" | "Hey")
+                && !matches!(*word, "I" | "I'm" | "I\u{2019}m" | "Lamp" | "Hey")
+                && !names_a_day(&words, index)
             {
                 named = true;
             }
         }
     }
     room_or_them || named
+}
+
+/// Whether `words[at]` is part of a day's name, which is no one's name
+/// (#9763): an English weekday or its plural ("Tuesdays"), a month that is
+/// never a person's name (not "April", "May", "June" or "August"), or
+/// either word of "thứ Hai" to "thứ Bảy" (digits too) and "Chủ nhật", in
+/// any case.
+fn names_a_day(words: &[&str], at: usize) -> bool {
+    const MONTHS: [&str; 8] = [
+        "january",
+        "february",
+        "march",
+        "july",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    let lower = |at: usize| words.get(at).map(|word| word.to_lowercase());
+    let pair = |first: usize| match (lower(first).as_deref(), lower(first + 1).as_deref()) {
+        (Some("thứ"), Some(day)) => on::VI_WEEKDAYS.iter().any(|(name, _)| *name == day),
+        (Some("chủ"), Some("nhật")) => true,
+        _ => false,
+    };
+    let word = lower(at).unwrap_or_default();
+    on::WEEKDAYS.contains(&word.trim_end_matches('s'))
+        || MONTHS.contains(&word.as_str())
+        || pair(at)
+        || at.checked_sub(1).is_some_and(pair)
 }
 
 /// The `kept` op's answer as recall's found items: at most
@@ -34604,6 +34635,19 @@ mod tests {
             ("Can I ask what the Wi-Fi password is?", false),
             ("Phòng họp tên là gì?", false),
             ("Chúng ta ăn trưa lúc mấy giờ?", false),
+            // #9763: a capitalised day is no one's name, so these ask about
+            // the asker as their lower-case forms do. The Vietnamese line
+            // ("when is the dentist on Tuesday?") is deliberately non-ASCII.
+            ("When is the dentist on Tuesday?", true),
+            ("What's on in October?", true),
+            ("What do we do on Tuesdays?", false),
+            ("What do I usually do on Tuesdays?", true),
+            ("What's on Tuesdays?", true),
+            ("Nha sĩ vào Thứ Ba lúc mấy giờ?", true),
+            ("When is the dentist on tuesday?", true),
+            // A month that is also a name, or a name beside a day, still is.
+            ("Is May in today?", false),
+            ("Is Anna in on Tuesday?", false),
         ] {
             assert_eq!(
                 unplaced_self_ask(Some(1), || Some(heard.into())),

@@ -684,7 +684,11 @@ is told nothing kept either, unless it asks about the room or someone else
 "phòng", "ở đây", "chúng ta", "nhóm"), a pronoun for someone else ("he",
 "she", "they", "his", "her", "their", "him", "them"; "anh ấy", "chị ấy",
 "cô ấy", "ông ấy", "bà ấy", "họ"), or a name (a capitalised word after a
-sentence's first word, other than "I", "Lamp" or "Hey"). The line is the one
+sentence's first word, other than "I", "Lamp", "Hey" or a day:
+`remember::names_a_day`, an English weekday or its plural, a month that is
+no one's name, so not "April", "May", "June" or "August", or either word of
+"thứ Hai" to "thứ Bảy" and "Chủ nhật"; #9763: "When is the dentist on
+Tuesday?" is about the asker, as it is in lower case). The line is the one
 voice held for the spoken request; a spoken request whose line is not
 known (the thread busy, or nothing held) counts as about themself (it fails
 closed). A call with no request is no voice asking (a typed text from the

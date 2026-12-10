@@ -1532,7 +1532,12 @@ phòng («room», «office», «here», «we», «our», «us», «team», «mee
 «wifi»/«wi-fi»; «phòng», «ở đây», «chúng ta», «nhóm»), một đại từ chỉ người
 khác («he», «she», «they», «his», «her», «their», «him», «them»; «anh ấy»,
 «chị ấy», «cô ấy», «ông ấy», «bà ấy», «họ»), hoặc một cái tên (một từ viết
-hoa không đứng đầu câu, trừ «I», «Lamp», «Hey»). Câu được đọc là câu voice
+hoa không đứng đầu câu, trừ «I», «Lamp», «Hey» hay một ngày:
+`remember::names_a_day`, một thứ trong tuần tiếng Anh hay dạng số nhiều của
+nó, một tháng không phải tên người, nên không tính «April», «May», «June»,
+«August», hay một trong hai từ của «thứ Hai» đến «thứ Bảy» và «Chủ nhật»;
+#9763: «When is the dentist on Tuesday?» là hỏi về chính người hỏi, như khi
+viết thường). Câu được đọc là câu voice
 giữ cho lượt nói đó; một lượt nói mà không biết câu (luồng đang bận, hoặc
 không có câu nào được giữ) thì coi như hỏi về chính họ (an toàn khi không
 chắc). Một lệnh gọi không có lượt nói thì không có giọng nào đang hỏi (một tin
