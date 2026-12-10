@@ -10,9 +10,10 @@
 #     (the fan by SoC temperature, from the next boot)
 #   - sound, by the board's audio variant (the handoff's asound.conf.respeaker / .basic):
 #     ReSpeaker: asound.conf, lampOS's ALSA names on the ReSpeaker Lite (card Lite).
-#     Basic: a USB DAC drives the amp (the AB17X, 001f:0b23, on lamp-1baa): 90-lamp-hat-dac.rules
-#     names it lamp_dac, asound-basic.conf puts lampOS's speaker on it and the voice's mic on the
-#     USB mic (device_micro2), and lamp-amp-auto watches Lite,lamp_dac (the handoff's own note)
+#     Basic: a USB DAC drives the amp, found by dac.sh whatever its make (so far the AB17X,
+#     001f:0b23) and named lamp_dac; asound-basic.conf puts lampOS's speaker on it and the voice's
+#     mic on the USB mic (card device_micro2) or, on a lamp without one, the DAC's own input; and
+#     lamp-amp-auto watches Lite,lamp_dac (the handoff's own note)
 #   - gpiod for lamp-amp-auto and lamp-hatv2-reset: python3-libgpiod when the image has it, else
 #     the kit's stand-in py/gpiod.py on their PYTHONPATH (lamp-1baa's image has none)
 #   - lamp-controls on v2's lines (Touch 2 on line 98; no buttons and no reset: line 100 floats on
@@ -33,16 +34,16 @@ LAMP_VOLUME=${LAMP_VOLUME:-70}
 fail() { echo "RECORD HATV2_SETUP=FAIL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "not root"
 [ -e /var/lib/lampos-update/journal.json ] && fail "a lampOS update is mid-round: run it again after"
-# The audio variant: the ReSpeaker Lite, or basic (a USB DAC, named lamp_dac by the kit's rule).
-install -m 644 "$HERE/udev-90-lamp-hat-dac.rules" /etc/udev/rules.d/90-lamp-hat-dac.rules || fail "the DAC's udev rule"
+# The audio variant: the ReSpeaker Lite, or basic (a USB DAC, found and named lamp_dac by dac.sh).
+VOICE_MIC=""
 if [ -d /proc/asound/Lite ]; then
   VARIANT=respeaker; ASOUND=asound.conf; AMP_CARDS=Lite
 else
-  if [ ! -d /proc/asound/lamp_dac ]; then
-    udevadm control --reload; udevadm trigger --action=change --subsystem-match=sound; udevadm settle -t 10
-  fi
-  [ -d /proc/asound/lamp_dac ] || fail "no ReSpeaker Lite (card Lite) and no USB DAC (card lamp_dac, 90-lamp-hat-dac.rules)"
-  [ -d /proc/asound/device_micro2 ] || fail "basic audio: no USB mic (card device_micro2)"
+  dac=$(bash "$HERE/dac.sh" 2>/tmp/hatv2-dac.err) || fail "no ReSpeaker Lite (card Lite), and $(tail -1 /tmp/hatv2-dac.err)"
+  eval "$dac"
+  if [ -d /proc/asound/device_micro2 ]; then VOICE_MIC=device_micro2
+  elif compgen -G "/proc/asound/lamp_dac/pcm*c" >/dev/null; then VOICE_MIC=lamp_dac
+  else fail "basic audio: no mic for the voice (no card device_micro2, and the DAC has no input)"; fi
   VARIANT=basic; ASOUND=asound-basic.conf; AMP_CARDS=Lite,lamp_dac
 fi
 PYLIB=/usr/local/lib/lamp-hatv2/py
@@ -81,7 +82,11 @@ mkdir -p $SD/lamp-controls.service.d
 { cat "$HERE/lamp-controls-hatv2.conf.head"; echo "ExecStart="; echo "$start_line --privacy-from /run/lamp-dev/privacy"; } \
   > $SD/lamp-controls.service.d/zz-hatv2-dev.conf || fail "lamp-controls' drop-in"
 [ -f /etc/asound.conf.before-hatv2-dev ] || cp -p /etc/asound.conf /etc/asound.conf.before-hatv2-dev
-install -m 644 "$HERE/$ASOUND" /etc/asound.conf || fail "$ASOUND"
+if [ -n "$VOICE_MIC" ]; then   # basic: the voice's mic (device_micro2) on the card found above
+  sed "s/card device_micro2/card $VOICE_MIC/" "$HERE/$ASOUND" > /etc/asound.conf && chmod 644 /etc/asound.conf || fail "$ASOUND"
+else
+  install -m 644 "$HERE/$ASOUND" /etc/asound.conf || fail "$ASOUND"
+fi
 if [ "$GPIOD" = python3-libgpiod ]; then rm -rf "$PYLIB"
 else install -m 644 -D "$HERE/py/gpiod.py" "$PYLIB/gpiod.py" || fail "the gpiod stand-in"; fi
 # Written before install_amp_auto.sh first starts lamp-amp-auto: its cards, and the stand-in's path.
@@ -113,9 +118,13 @@ head -c 3840 /dev/zero | aplay -q -D device_speaker -t raw -f S16_LE -c 2 -r 240
 arecord -q -D device_micro2 -f S16_LE -c 1 -r 16000 -d 1 /dev/null 2>/tmp/hatv2-arecord.err \
   || fail "the voice's microphone does not open: $(tail -1 /tmp/hatv2-arecord.err)"
 dac_level=""
-if [ $VARIANT = basic ]; then   # the DAC's own level at 100% (the AB17X's 'Headset'); the lamp volume is the softvol
-  for c in Headset PCM Speaker; do amixer -c lamp_dac sget "$c" >/dev/null 2>&1 && { amixer -q -c lamp_dac sset "$c" 100% && dac_level="$c $(amixer -c lamp_dac sget "$c" | grep -o '\[[0-9]*%\]' | head -1)"; break; }; done
-  [ -n "$dac_level" ] || fail "the DAC (card lamp_dac) has no Headset, PCM or Speaker control"
+if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X's 'Headset') at 100%; the lamp volume is the softvol
+  if [ -n "$DAC_CTL" ]; then
+    amixer -q -c lamp_dac sset "$DAC_CTL" 100% || fail "the DAC's $DAC_CTL cannot be set to 100%"
+    dac_level="$DAC_CTL $(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1)"
+  else
+    dac_level="no level of its own"
+  fi
 fi
 amixer -q -c allwinnerhdmi cset name='Speaker Playback Volume' "$LAMP_VOLUME,$LAMP_VOLUME" && alsactl store \
   || fail "the lamp volume cannot be set to $LAMP_VOLUME"
@@ -136,7 +145,7 @@ if [ $voice_was = yes ]; then
 fi
 privacy=$(cat /run/lamp-dev/privacy 2>/dev/null)
 [[ $privacy == open || $privacy == closed ]] || fail "the privacy slide reads '${privacy:-nothing}'"
-echo "RECORD HATV2_AUDIO=$VARIANT (asound: $ASOUND; lamp-amp-auto on $AMP_CARDS${dac_level:+; DAC $(cat /proc/asound/lamp_dac/usbid) $dac_level})"
+echo "RECORD HATV2_AUDIO=$VARIANT (asound: $ASOUND; lamp-amp-auto on $AMP_CARDS${dac_level:+; DAC $DAC_NAME $DAC_USBID, $dac_level; voice mic $VOICE_MIC})"
 echo "RECORD HATV2_GPIOD=$GPIOD"
 echo "RECORD HATV2_PRIVACY_NOW=$privacy (closed = privacy ON, slide position 2)"
 echo "RECORD HATV2_FAN=$fan"

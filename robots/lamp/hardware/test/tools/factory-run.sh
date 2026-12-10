@@ -295,11 +295,12 @@ else
   # not touched. lamp-controls holds line 37 as a v1 pad on v2, so it is
   # held off for the rest of this boot (cleanup above).
   # The basic variant (the handoff's asound.conf.basic) has a USB DAC in the
-  # ReSpeaker's place, driving the same amp: the AB17X (001f:0b23, lamp-1baa,
-  # 10 Dec), named lamp_dac by the kit's hatv2/udev-90-lamp-hat-dac.rules. Its
-  # prompts play there, through a softvol on the HDMI card at LAMP_VOLUME as
-  # lampOS's speaker will (asound-basic.conf), the DAC's own level at 100%, and
-  # the amp unmuted while lamp_dac plays.
+  # ReSpeaker's place, driving the same amp. hatv2/dac.sh finds it on every run,
+  # whatever its make (the one USB card that plays and is not the camera or the
+  # voice mic; so far the AB17X, 001f:0b23), and names it lamp_dac. The prompts
+  # play there, through a softvol on the HDMI card at LAMP_VOLUME as lampOS's
+  # speaker will (asound-basic.conf), the DAC's own level (if it has one) at
+  # 100%, and the amp unmuted while lamp_dac plays.
   V2_AUDIO=$DIR/hat-v2-audio
   mkdir -p "$V2_AUDIO/bin"
   if [[ -e /proc/asound/Lite ]]; then
@@ -318,15 +319,9 @@ pcm.hat_softvol {
 ctl.!device_speaker { type hw card Lite }
 EOF
   else
-    install -m 644 "$HOME_DIR/hatv2/udev-90-lamp-hat-dac.rules" /etc/udev/rules.d/90-lamp-hat-dac.rules \
-      || fail "HAT v2: the DAC's udev rule could not be installed"
-    if [[ ! -e /proc/asound/lamp_dac ]]; then
-      udevadm control --reload; udevadm trigger --action=change --subsystem-match=sound; udevadm settle -t 10
-    fi
-    if [[ ! -e /proc/asound/lamp_dac ]]; then
-      usb=$(for c in /proc/asound/card[0-9]*; do [[ -e $c/usbid ]] && printf ' %s %s' "$(cat "$c/id")" "$(cat "$c/usbid")"; done)
-      fail "HAT v2: no ReSpeaker Lite (card Lite) and no USB DAC (AB17X 001f:0b23 as card lamp_dac); USB sound cards:${usb:- none}"
-    fi
+    dac=$(bash "$HOME_DIR/hatv2/dac.sh" 2>"$V2_AUDIO/dac.err") \
+      || fail "HAT v2: no ReSpeaker Lite (card Lite), and $(tail -1 "$V2_AUDIO/dac.err")"
+    eval "$dac"
     V2_VARIANT=basic; AMP_CARD=lamp_dac
     cat >"$V2_AUDIO/.asoundrc" <<'EOF'
 # factory-run.sh (HAT v2, basic): device_speaker on the USB DAC, as hatv2/asound-basic.conf
@@ -341,7 +336,7 @@ pcm.!device_speaker {
 ctl.!device_speaker { type hw card allwinnerhdmi }
 EOF
   fi
-  rec "HAT_V2_AUDIO=$V2_VARIANT (card $AMP_CARD$([[ $AMP_CARD == lamp_dac ]] && echo ", $(cat /proc/asound/lamp_dac/usbid)"))"
+  rec "HAT_V2_AUDIO=$V2_VARIANT (card $AMP_CARD$([[ $AMP_CARD == lamp_dac ]] && echo ", $DAC_NAME $DAC_USBID"))"
   printf '#!/bin/sh\nHOME=%s exec /usr/bin/aplay "$@"\n' "$V2_AUDIO" >"$V2_AUDIO/bin/aplay"
   chmod 0755 "$V2_AUDIO/bin/aplay"
   export PATH=$V2_AUDIO/bin:$PATH
@@ -440,14 +435,18 @@ EOF
     spk=$(amixer -c Lite sget HAT | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
     rec "SPEAKER_LEVEL=$spk (HAT v2: ReSpeaker Lite, softvol HAT Volume, this run only)" "LAMP_VOLUME=not set (HAT v2: lampOS has no v2 audio)"
   else
-    ctl=""; for c in Headset PCM Speaker; do amixer -c lamp_dac sget "$c" >/dev/null 2>&1 && { ctl=$c; break; }; done
-    [[ -n $ctl ]] || fail "HAT v2: the DAC (card lamp_dac) has no Headset, PCM or Speaker control"
-    amixer -q -c lamp_dac sset "$ctl" 100% || fail "HAT v2: the DAC's $ctl cannot be set to 100%"
+    # dac.sh waited for the renamed card to answer (lamp-879b, 10 Dec: no
+    # control found 1 s after the rename) and picked its playback level, if any.
+    if [[ -n $DAC_CTL ]]; then
+      amixer -q -c lamp_dac sset "$DAC_CTL" 100% || fail "HAT v2: the DAC's $DAC_CTL cannot be set to 100%"
+      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (HAT v2 basic: the DAC's $DAC_CTL)"
+    else
+      lvl="none (HAT v2 basic: the DAC has no level of its own)"
+    fi
     amixer -q -c allwinnerhdmi cset name="Speaker Playback Volume" "$LAMP_VOLUME,$LAMP_VOLUME" \
       || fail "the lamp volume cannot be set to $LAMP_VOLUME"
-    spk=$(amixer -c lamp_dac sget "$ctl" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
     vol=$(amixer -c allwinnerhdmi cget name="Speaker Playback Volume" | sed -n 's/.*: values=\([0-9]*\).*/\1/p')
-    rec "SPEAKER_LEVEL=$spk (HAT v2 basic: the DAC's $ctl)" "LAMP_VOLUME=$vol (asked $LAMP_VOLUME, softvol on the HDMI card)"
+    rec "SPEAKER_LEVEL=$lvl" "LAMP_VOLUME=$vol (asked $LAMP_VOLUME, softvol on the HDMI card)"
   fi
 fi
 sleep 5; quiet_voice
