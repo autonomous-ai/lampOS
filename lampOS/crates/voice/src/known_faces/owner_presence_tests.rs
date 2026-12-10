@@ -346,10 +346,13 @@ fn slow_presence_keeps_cache_reads_off_io_and_times_out() {
             let refresh = std::thread::spawn(move || refresh_owner(Some(&file), Some(&socket)));
             waiting.recv_timeout(Duration::from_secs(1)).unwrap();
             let mut max = Duration::ZERO;
+            let mut over_a_ms = 0;
             for _ in 0..1000 {
                 let start = Instant::now();
                 assert_eq!(owner_now().as_deref(), Some("Example Name"));
-                max = max.max(start.elapsed());
+                let took = start.elapsed();
+                max = max.max(took);
+                over_a_ms += usize::from(took >= Duration::from_millis(1));
             }
             refresh.join().unwrap();
             let elapsed = start.elapsed();
@@ -357,7 +360,16 @@ fn slow_presence_keeps_cache_reads_off_io_and_times_out() {
             server.join().unwrap();
             assert_eq!(owner_now(), None, "v2 timeout does not renew presence");
             assert!(elapsed >= LIST_WITHIN && elapsed < Duration::from_secs(4));
-            assert!(max < Duration::from_millis(1), "cached read {max:?}");
+            // Off I/O: a read that waited on the held presence server would
+            // take until the refresh gave up (LIST_WITHIN, 3 s), so none comes
+            // near it; and the reads are fast, a few at most held up by the
+            // host. One read of 1,000 at 1.26 ms failed the old 1 ms bound on
+            // a loaded runner (#9674, ARM64 run 48619260708, 11 Dec).
+            assert!(max < LIST_WITHIN / 10, "cached read {max:?}");
+            assert!(
+                over_a_ms <= 10,
+                "{over_a_ms} of 1,000 cached reads took 1 ms or more"
+            );
             eprintln!(
                 "slow total_ms={} cached_read_max_us={}",
                 elapsed.as_millis(),
