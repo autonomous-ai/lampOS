@@ -22,7 +22,10 @@
 //! `yes`, else `no` ([`Verdicts`]). The speaking read takes that verdict for
 //! [`FRESH_US`] (`speaking::Mouths::set_asd`); with none, outside lines, or
 //! when any part fails, #9796's reading (`LAMP_EYES_SPEAKING_HEARD`)
-//! decides, said once and counted every minute.
+//! decides, said once and counted every minute. With `LAMP_EYES_ASD_MFCC=own`
+//! and `LAMP_EYES_SPEECH_OWN` in force, the MFCCs are the eyes' own, made
+//! from `mic2/audio` on the speech detector's thread ([`mfcc`]), and no
+//! socket is read.
 //!
 //! [`Asd`] runs two threads, neither waited for: one decodes and crops
 //! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
@@ -2246,7 +2249,8 @@ pub struct Asd {
     sender: mpsc::SyncSender<Job>,
     pub verdicts: Arc<Verdicts>,
     pub counts: Arc<Mutex<Counts>>,
-    /// The MFCCs heard (the voice's socket fills it).
+    /// The MFCCs heard (the voice's socket fills it, or with
+    /// `LAMP_EYES_ASD_MFCC=own` the speech detector's thread, [`mfcc`]).
     pub sound: Arc<Mutex<Sound>>,
     /// Bumped by [`Asd::clear`]: a job, crop or ask of an earlier
     /// generation is dropped wherever it is.
@@ -2280,6 +2284,26 @@ impl Asd {
         let asd = Self::start_with_smoothing(head, Npu::new(faces_socket), smoothing)?;
         spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone());
         Ok(asd)
+    }
+
+    /// [`Asd::start_smoothed`] with the eyes' own MFCCs
+    /// (`LAMP_EYES_ASD_MFCC=own`, [`mfcc`]): no socket is read, and the
+    /// speech detector's thread fills [`Asd::sound`] once it is given it
+    /// ([`Asd::mfcc_target`]).
+    pub fn start_own_sound(
+        head: Head,
+        faces_socket: PathBuf,
+        smoothing: Smoothing,
+    ) -> std::io::Result<Self> {
+        Self::start_with_smoothing(head, Npu::new(faces_socket), smoothing)
+    }
+
+    /// Where the eyes' own MFCCs go: this read's ring and counts.
+    pub fn mfcc_target(&self) -> mfcc::Target {
+        mfcc::Target {
+            sound: self.sound.clone(),
+            counts: self.counts.clone(),
+        }
     }
 
     /// The threads with `encoders` (lamp-npu's, or a test's stand-in), the
@@ -2547,6 +2571,7 @@ impl Asd {
     }
 }
 
+pub mod mfcc;
 pub mod replay;
 
 #[cfg(test)]

@@ -4528,7 +4528,8 @@ with the known face's id the eyes keep beside the known file
     it, or its timestamp's jitter) never pushes the later ones later. A face's
     last second of crops goes to lamp-npu's `asd_visual`, the same second's
     100 MFCC frames, which the voice sends the eyes alone on
-    `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`), to
+    `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`; with
+    `LAMP_EYES_ASD_MFCC=own`, made here instead, below), to
     `asd_audio` (asked once for two faces' same second: two faces cropped
     together fall due on the same frame), and the two 25 x 128 embeddings to
     Light-ASD's two GRUs and classifier here on the CPU (`asd::Head`, its
@@ -4542,6 +4543,47 @@ with the known face's id the eyes keep beside the known file
     one `asd_audio` a second; it came back with the veto as
     `LAMP_EYES_ASD_FAST_READS` (below), off unless set, for fresher veto
     reads.
+  - **The sound made here (`LAMP_EYES_ASD_MFCC=own`; off unless set, only
+    with `LAMP_EYES_SPEECH_OWN` in force, #9157).** The MFCCs are made
+    inside lamp-eyes (`asd::mfcc`) and the voice's socket is not opened:
+    the product voice serves none yet, and #9838 would serve only the lines
+    the voice hears, not the eyes' own spans. The speech detector's thread
+    (above) already takes every `mic2/audio` block; each block it takes,
+    held or not (no look, the lamp speaking), also goes through
+    `asd::mfcc::Filler`: preemphasis, 25 ms windows every 10 ms, a 512-point
+    FFT, 26 mel filters, the log, a DCT to 13 and the lifter, the first
+    replaced by the log energy, as python_speech_features' `mfcc` with its
+    defaults, and as `lamp-eyes-mfcc-standin` made them for every measured
+    run with `LAMP_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order, a
+    filter summed over its nonzero bins only, so the frames are its bit for
+    bit. Each block is timed as the stand-in timed it: its count times 20 ms
+    after the first block's, plus the smallest publish delay of the last
+    5 s; a block lost starts the framing again (no window spans the gap), a
+    voice restart the timing too; each frame takes its first sample's time.
+    The frames go into the read's own ring (`asd::Sound`, the last 2 s: the
+    read's second and as much again) as the socket's records went, each a
+    record of its own, so nothing after the ring changes. Bounded: under a
+    window and a block of samples, the blocks they came in, 5 s of publish
+    delays and the ring, all grown in the first seconds, after which a
+    block allocates nothing (`tests/asd_mfcc_alloc.rs` counts every
+    allocation over 10 s of blocks: none). In memory only, never written,
+    logged or said on the bus; the detector's minute line says the blocks,
+    the frames and the time a block took. Without the detector in force
+    the switch is said once at start and the socket is read as without it;
+    without Light-ASD's read, said once, and nothing changes.
+    **Equivalence:** the stand-in's tests run both paths, the stand-in's
+    socket records taken into a ring as the eyes take them, over a made-up
+    sound (a chirp, tones, silence, clipping, noise) with a block lost, a
+    gap the bus counted and a voice restart: the same frame times, the same
+    rings, the coefficients equal. The two microphone recordings kept from
+    10 Dec's monitor runs (quiet `run-20261210-062055` and noisy
+    `run-20261210-102755`, 848 s each, kept off git): 84,792 and 84,782
+    frames, every time and coefficient identical (largest difference 0),
+    the same with those troubles added. **Cost** on the Mac (M1 Max, busy
+    with other builds, best of three): 465 µs of work a second of sound,
+    against 835 µs for the stand-in's own framing and MFCCs before its bus
+    read, socket and the eyes' parsing; by the Mac-to-lamp scale (×7) about
+    0.3% of a lamp core. Not run on a lamp.
   - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
     for the pinned fine-tune: 75.4 and 75.1% of the held-out meetings'
     speaking seconds at 2.6 and 2.4% false while a line is heard; bar 0

@@ -302,6 +302,82 @@ impl Framer {
     }
 }
 
+/// Records of up to BLOCK_FRAMES consecutive frames, each 10 ms after the
+/// one before, as they go to the eyes.
+fn grouped(due: &[(u64, [f32; NUMCEP])]) -> Vec<(u64, Vec<[f32; NUMCEP]>)> {
+    let mut records: Vec<(u64, Vec<[f32; NUMCEP]>)> = Vec::new();
+    for (at, frame) in due {
+        match records.last_mut() {
+            Some((first, frames))
+                if frames.len() < BLOCK_FRAMES
+                    && *at == *first + frames.len() as u64 * FRAME_US =>
+            {
+                frames.push(*frame);
+            }
+            _ => records.push((*at, vec![*frame])),
+        }
+    }
+    records
+}
+
+/// The sound as it comes, a block at a time: each block timed by the voice's
+/// count from the smallest publish delay of the last 5 s, then framed. The
+/// eyes' own `asd::mfcc::Feed` (`LAMP_EYES_ASD_MFCC=own`) does the same;
+/// the tests below compare the two.
+struct Timed {
+    framer: Framer,
+    last_sequence: Option<u64>,
+    first_block: Option<(u64, u64)>,
+    delays: VecDeque<i64>,
+}
+
+impl Timed {
+    fn new() -> Self {
+        Self {
+            framer: Framer::new(),
+            last_sequence: None,
+            first_block: None,
+            delays: VecDeque::new(),
+        }
+    }
+
+    /// The voice restarted: the timing and the framing start again.
+    fn restarted(&mut self) {
+        self.first_block = None;
+        self.delays.clear();
+        self.framer.reset();
+    }
+
+    /// One block: its samples, the voice's count for it, its publish time,
+    /// whether the bus lost any before it, and the lag taken off.
+    fn block(
+        &mut self,
+        pcm: &[i16],
+        sequence: u64,
+        at_us: u64,
+        gap: bool,
+        lag_us: u64,
+    ) -> Vec<(u64, [f32; NUMCEP])> {
+        let block_us = pcm.len() as u64 * 1_000_000 / u64::from(RATE);
+        // A block lost on the way, or skipped by the voice: no window
+        // spans the gap.
+        if gap || self.last_sequence.is_some_and(|last| sequence != last + 1) {
+            self.framer.reset();
+        }
+        self.last_sequence = Some(sequence);
+        let (seq0, _) = *self.first_block.get_or_insert((sequence, at_us));
+        let nominal_end = (sequence.saturating_sub(seq0) + 1) * block_us;
+        self.delays.push_back(at_us as i64 - nominal_end as i64);
+        if self.delays.len() > DELAYS_KEPT {
+            self.delays.pop_front();
+        }
+        let base = self.delays.iter().copied().min().unwrap_or(0);
+        let start_us = (base + (sequence.saturating_sub(seq0) * block_us) as i64).max(0) as u64;
+        let start_us = start_us.saturating_sub(lag_us);
+        self.framer.push(pcm, start_us)
+    }
+}
+
 fn main() {
     if let Err(error) = run() {
         eprintln!("lamp-eyes-mfcc-standin: {error}");
@@ -345,7 +421,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         lamp_msgs::PersonActivity::TYPE,
     )?;
     eprintln!("lamp-eyes-mfcc-standin: serving {SOCKET} from mic2/audio and voice/activity");
-    let mut framer = Framer::new();
+    let mut timed = Timed::new();
     let always = std::env::var(ALWAYS_ENVIRONMENT).ok().as_deref() == Some("on");
     if always {
         eprintln!(
@@ -356,15 +432,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
-    let mut last_sequence: Option<u64> = None;
     let mut kept: VecDeque<(u64, [f32; NUMCEP])> = VecDeque::new();
     let mut client: Option<UnixStream> = None;
     // The line being served: its request, the last speech mark, and the
     // newest frame time already sent.
     let mut line: Option<(u64, u64)> = None;
     let mut sent_until: u64 = 0;
-    let mut first_block: Option<(u64, u64)> = None;
-    let mut delays: VecDeque<i64> = VecDeque::new();
     let (mut frames_sent, mut lines_served, mut blocks) = (0u64, 0u64, 0u64);
     let mut last_said = std::time::Instant::now();
     loop {
@@ -393,9 +466,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let mut new_frames = Vec::new();
         while let Ok(Some(message)) = audio.recv(Duration::from_millis(5)) {
             if message.publisher_restarted {
-                first_block = None;
-                delays.clear();
-                framer.reset();
+                timed.restarted();
             }
             let Ok((head, bytes)) = lamp_msgs::Audio::split(&message.payload) else {
                 continue;
@@ -407,24 +478,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .chunks_exact(2)
                 .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                 .collect();
-            let block_us = pcm.len() as u64 * 1_000_000 / u64::from(RATE);
-            // A block lost on the way, or skipped by the voice: no window
-            // spans the gap.
-            if message.gap > 0 || last_sequence.is_some_and(|last| head.sequence != last + 1) {
-                framer.reset();
-            }
-            last_sequence = Some(head.sequence);
-            let (seq0, _) = *first_block.get_or_insert((head.sequence, message.header.at_us));
-            let nominal_end = (head.sequence.saturating_sub(seq0) + 1) * block_us;
-            delays.push_back(message.header.at_us as i64 - nominal_end as i64);
-            if delays.len() > DELAYS_KEPT {
-                delays.pop_front();
-            }
-            let base = delays.iter().copied().min().unwrap_or(0);
-            let start_us =
-                (base + (head.sequence.saturating_sub(seq0) * block_us) as i64).max(0) as u64;
-            let start_us = start_us.saturating_sub(lag_us);
-            new_frames.extend(framer.push(&pcm, start_us));
+            new_frames.extend(timed.block(
+                &pcm,
+                head.sequence,
+                message.header.at_us,
+                message.gap > 0,
+                lag_us,
+            ));
             blocks += 1;
             if new_frames.len() >= BLOCK_FRAMES {
                 break;
@@ -449,19 +509,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .filter(|(at, _)| *at > sent_until || sent_until == 0)
                     .copied()
                     .collect();
-                // Records of up to BLOCK_FRAMES consecutive frames.
-                let mut records: Vec<(u64, Vec<[f32; NUMCEP]>)> = Vec::new();
-                for (at, frame) in &due {
-                    match records.last_mut() {
-                        Some((first, frames))
-                            if frames.len() < BLOCK_FRAMES
-                                && *at == *first + frames.len() as u64 * FRAME_US =>
-                        {
-                            frames.push(*frame);
-                        }
-                        _ => records.push((*at, vec![*frame])),
-                    }
-                }
+                let records = grouped(&due);
                 let mut failed = false;
                 for (first, frames) in &records {
                     // Any failed write may have left part of a record: the
@@ -563,5 +611,228 @@ mod tests {
         let after = framer.push(&block, 2_020_000);
         assert_eq!(after[0].0, 2_000_000);
         assert!(all.last().unwrap().0 < after[0].0);
+    }
+
+    // The eyes' own MFCCs (`LAMP_EYES_ASD_MFCC=own`, `lamp_eyes::asd::mfcc`)
+    // against this stand-in's: the same frames, timed alike, reaching the
+    // read's ring alike.
+
+    use lamp_eyes::asd::{self, mfcc as own};
+    use std::{
+        sync::{Arc, Mutex},
+        time::Instant,
+    };
+
+    /// One block as the bus gives it.
+    struct Block {
+        pcm: Vec<i16>,
+        sequence: u64,
+        at_us: u64,
+        gap: bool,
+        restarted: bool,
+    }
+
+    /// A made-up sound, 6 s at 16 kHz, a second each: a chirp from 200 Hz to
+    /// 3.2 kHz, two tones in noise, silence, a tone clipped at full scale,
+    /// loud noise, and a whisper of a tone.
+    fn made_up() -> Vec<i16> {
+        let mut seed = 0x2545_f491_u64;
+        let mut noise = move || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((seed >> 33) % 2_001) as f64 - 1_000.0
+        };
+        let tau = 2.0 * std::f64::consts::PI;
+        (0..96_000u32)
+            .map(|n| {
+                let t = f64::from(n) / f64::from(RATE);
+                let value = match n / RATE {
+                    0 => 8_000.0 * (tau * (200.0 * t + 1_500.0 * t * t)).sin(),
+                    1 => {
+                        6_000.0 * (tau * 440.0 * t).sin()
+                            + 3_000.0 * (tau * 3_100.0 * t).sin()
+                            + 2.0 * noise()
+                    }
+                    2 => 0.0,
+                    3 => 40_000.0 * (tau * 150.0 * t).sin(),
+                    4 => 8.0 * noise(),
+                    _ => 3.0 * (tau * 1_000.0 * t).sin() + 0.01 * noise(),
+                };
+                value.round().clamp(-32_768.0, 32_767.0) as i16
+            })
+            .collect()
+    }
+
+    /// `pcm` in 20 ms blocks as the bus gives them from `t0_us`, each
+    /// published 30 to 90 ms after its end; with `troubles`, block 120 lost
+    /// (its count skipped), block 180 after a gap the bus counted, and the
+    /// voice restarted at block 240 (its count from 0, 7 ms later).
+    fn as_the_bus_gives(pcm: &[i16], t0_us: u64, troubles: bool) -> Vec<Block> {
+        let mut blocks = Vec::new();
+        for (k, chunk) in pcm.chunks(320).enumerate() {
+            let k = k as u64;
+            if troubles && k == 120 {
+                continue;
+            }
+            let after_restart = troubles && k >= 240;
+            blocks.push(Block {
+                pcm: chunk.to_vec(),
+                sequence: if after_restart { k - 240 } else { 1_000 + k },
+                at_us: t0_us
+                    + (k + 1) * 20_000
+                    + 30_000
+                    + (k * 7_919) % 60_000
+                    + if after_restart { 7_000 } else { 0 },
+                gap: troubles && k == 180,
+                restarted: troubles && k == 240,
+            });
+        }
+        blocks
+    }
+
+    /// Both paths over `blocks`, block by block: the stand-in's frames, its
+    /// socket's records taken into one read's ring as the eyes read them,
+    /// and the eyes' own frames and ring. Every frame's time and the rings'
+    /// spans must agree; the largest difference of any coefficient (frames
+    /// and the rings' seconds), and the frames made.
+    fn compare(blocks: &[Block]) -> (f32, usize) {
+        let mut timed = Timed::new();
+        let mut feed = own::Feed::new();
+        let mut filler = own::Filler::new();
+        let target = own::Target {
+            sound: Arc::new(Mutex::new(asd::Sound::default())),
+            counts: Arc::new(Mutex::new(asd::Counts::default())),
+        };
+        let mut socket = asd::Sound::default();
+        let mut bytes = Vec::new();
+        let (mut most, mut frames) = (0f32, 0usize);
+        for (k, block) in blocks.iter().enumerate() {
+            if block.restarted {
+                timed.restarted();
+                feed.restarted();
+                filler.restarted();
+            }
+            let theirs = timed.block(&block.pcm, block.sequence, block.at_us, block.gap, 0);
+            let mut ours = Vec::new();
+            feed.block(
+                &block.pcm,
+                block.sequence,
+                block.at_us,
+                block.gap,
+                &mut |at, frame| ours.push((at, frame)),
+            );
+            assert_eq!(ours.len(), theirs.len(), "block {k}");
+            for ((at, frame), (their_at, their_frame)) in ours.iter().zip(&theirs) {
+                assert_eq!(at, their_at, "block {k}");
+                for (a, b) in frame.iter().zip(their_frame) {
+                    most = most.max((a - b).abs());
+                }
+            }
+            frames += ours.len();
+            for (first, group) in grouped(&theirs) {
+                bytes.extend_from_slice(&record(first, 0, &group));
+            }
+            for taken in asd::take_records(&mut bytes).expect("in step") {
+                socket.push(&taken);
+            }
+            filler.block(&block.pcm, block.sequence, block.at_us, block.gap, &target);
+            let ring = target.sound.lock().unwrap();
+            assert_eq!(
+                (ring.oldest_us(), ring.newest_us(), ring.len()),
+                (socket.oldest_us(), socket.newest_us(), socket.len()),
+                "block {k}"
+            );
+            if k % 25 == 0
+                && let Some(newest) = ring.newest_us()
+            {
+                let start = newest.saturating_sub(asd::WINDOW_US);
+                match (ring.second(start), socket.second(start)) {
+                    (Some(a), Some(b)) => {
+                        for (x, y) in a.iter().zip(&b) {
+                            most = most.max((x - y).abs());
+                        }
+                    }
+                    (a, b) => assert_eq!(a.is_some(), b.is_some(), "block {k}"),
+                }
+            }
+        }
+        assert_eq!(target.counts.lock().unwrap().mfcc_records as usize, frames);
+        (most, frames)
+    }
+
+    #[test]
+    fn the_eyes_own_mfccs_are_the_standins_on_a_made_up_sound() {
+        let sound = made_up();
+        for troubles in [false, true] {
+            let (most, frames) = compare(&as_the_bus_gives(&sound, 5_000_000, troubles));
+            assert!(frames > 550, "{frames} frames");
+            assert!(most <= 1e-5, "differs by {most:e}");
+        }
+    }
+
+    /// A recording of the lamp's microphone (`LAMP_EYES_MFCC_WAV`: a 16-bit
+    /// mono 16 kHz WAV with a plain 44-byte header; recordings stay off git)
+    /// through both paths, as the bus would give it, with and without
+    /// troubles; then each path alone over it, timed. In release for the
+    /// times: `LAMP_EYES_MFCC_WAV=... cargo test --release -p lamp-eyes --bin
+    /// lamp-eyes-mfcc-standin -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs a recording, which is not in git"]
+    fn the_eyes_own_mfccs_are_the_standins_on_a_recording() {
+        let Some(path) = std::env::var_os("LAMP_EYES_MFCC_WAV") else {
+            eprintln!("LAMP_EYES_MFCC_WAV unset: nothing compared");
+            return;
+        };
+        let bytes = std::fs::read(&path).expect("the recording");
+        assert!(&bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE", "a WAV");
+        assert_eq!(u16::from_le_bytes([bytes[22], bytes[23]]), 1, "mono");
+        assert_eq!(
+            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]),
+            RATE,
+            "16 kHz"
+        );
+        assert_eq!(u16::from_le_bytes([bytes[34], bytes[35]]), 16, "16-bit");
+        let pcm: Vec<i16> = bytes[44..]
+            .chunks_exact(2)
+            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        let seconds = pcm.len() as f64 / f64::from(RATE);
+        let mut most = 0f32;
+        for troubles in [false, true] {
+            let (differs, frames) = compare(&as_the_bus_gives(&pcm, 497_126_775_210, troubles));
+            eprintln!(
+                "{}: {seconds:.1} s, troubles {troubles}: {frames} frames, largest difference {differs:e}",
+                path.to_string_lossy()
+            );
+            most = most.max(differs);
+        }
+        let blocks = as_the_bus_gives(&pcm, 497_126_775_210, false);
+        let began = Instant::now();
+        let mut timed = Timed::new();
+        let mut made = 0;
+        for block in &blocks {
+            made += timed
+                .block(&block.pcm, block.sequence, block.at_us, block.gap, 0)
+                .len();
+        }
+        let theirs = began.elapsed();
+        let target = own::Target {
+            sound: Arc::new(Mutex::new(asd::Sound::default())),
+            counts: Arc::new(Mutex::new(asd::Counts::default())),
+        };
+        let mut filler = own::Filler::new();
+        let began = Instant::now();
+        for block in &blocks {
+            filler.block(&block.pcm, block.sequence, block.at_us, block.gap, &target);
+        }
+        let ours = began.elapsed();
+        assert_eq!(filler.made as usize, made);
+        eprintln!(
+            "a second of sound: the eyes' own (framing, MFCCs and the ring) {:.1} us, the stand-in's framing and MFCCs {:.1} us",
+            ours.as_secs_f64() * 1e6 / seconds,
+            theirs.as_secs_f64() * 1e6 / seconds
+        );
+        assert!(most <= 1e-5, "differs by {most:e}");
     }
 }

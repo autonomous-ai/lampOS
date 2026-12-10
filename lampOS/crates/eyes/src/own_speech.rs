@@ -48,10 +48,16 @@
 //!   [`Spans::span_at`]: the eyes' own span joined with the voice's line by
 //!   its speech marks, kept here since the look's thread reads no
 //!   `voice/activity` with this switch on.
+//! - **Light-ASD's sound** (`LAMP_EYES_ASD_MFCC=own`, given by
+//!   [`Shared::send_mfcc_to`] once the read has started): every block taken,
+//!   held or not, also makes the read's MFCCs ([`crate::asd::mfcc`]), as the
+//!   stand-in served them all the time, in place of the voice's socket.
 //! - **Privacy:** the sound is in memory only, a window at a time (576
 //!   samples and the model's 256 numbers of state), and never written,
 //!   logged, sent or said on the bus. What is kept is the spans' times of
-//!   the last [`KEPT_US`]. The journal says counts once a minute.
+//!   the last [`KEPT_US`] (and with `LAMP_EYES_ASD_MFCC=own` the read's
+//!   MFCCs of the last 2 s, in its ring). The journal says counts once a
+//!   minute.
 //!
 //! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
 //! start, and only with `LAMP_EYES_SPEAKING_HEARD` in force: off, nothing
@@ -574,12 +580,24 @@ impl Spans {
     }
 }
 
-/// The spans as the detector's thread keeps them, for the looks, and when
-/// the last look was made.
+/// The spans as the detector's thread keeps them, for the looks, when the
+/// last look was made, and where Light-ASD's MFCCs go once the read is
+/// given them (`LAMP_EYES_ASD_MFCC=own`, [`Shared::send_mfcc_to`]).
 #[derive(Clone, Debug, Default)]
-pub struct Shared(Arc<Mutex<Spans>>, Arc<std::sync::atomic::AtomicU64>);
+pub struct Shared(
+    Arc<Mutex<Spans>>,
+    Arc<std::sync::atomic::AtomicU64>,
+    Arc<std::sync::OnceLock<crate::asd::mfcc::Target>>,
+);
 
 impl Shared {
+    /// With `LAMP_EYES_ASD_MFCC=own`: from the next block on, the detector's
+    /// thread makes Light-ASD's MFCCs of every block it takes, held or not,
+    /// into `target` ([`crate::asd::mfcc`]). Once; whether this call gave it.
+    pub fn send_mfcc_to(&self, target: crate::asd::mfcc::Target) -> bool {
+        self.2.set(target).is_ok()
+    }
+
     /// A look was made at `now_us`.
     pub fn looked(&self, now_us: u64) {
         self.1.store(now_us, std::sync::atomic::Ordering::Relaxed);
@@ -865,6 +883,9 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
             let mut last_mark_us = 0u64;
             let mut said = Instant::now();
             let (mut blocks, mut refused, mut unread, mut held) = (0u64, 0u64, 0u64, 0u64);
+            // Light-ASD's sound (`LAMP_EYES_ASD_MFCC=own`): made once the
+            // read is given ([`Shared::send_mfcc_to`]), none before.
+            let mut mfcc: Option<crate::asd::mfcc::Filler> = None;
             loop {
                 let received = audio.recv(Duration::from_millis(50));
                 // Taken after the wait, so a block is never stamped early.
@@ -876,6 +897,14 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         let restarted = message.publisher_restarted;
                         let gap = message.gap > 0;
                         let at_us = message.header.at_us.min(now_us);
+                        // Light-ASD's sound, once the read is given: every
+                        // block, held or not; a voice that restarted starts
+                        // its timing over first, as the stand-in did.
+                        let target = spans.2.get();
+                        if restarted && target.is_some() {
+                            mfcc.get_or_insert_with(crate::asd::mfcc::Filler::new)
+                                .restarted();
+                        }
                         let Ok((head, bytes)) = lamp_msgs::Audio::split(&message.payload) else {
                             refused += 1;
                             break 'block;
@@ -891,6 +920,12 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                             .chunks_exact(2)
                             .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                             .collect();
+                        // Timed by the bus's own stamp, as the stand-in
+                        // timed its blocks.
+                        if let Some(target) = target {
+                            mfcc.get_or_insert_with(crate::asd::mfcc::Filler::new)
+                                .block(&pcm, head.sequence, message.header.at_us, gap, target);
+                        }
                         let resting = held_now(&spans, &mut own_voice, now_us);
                         let read = spans.with(|spans| {
                             feed.take(&pcm, head.sequence, at_us, gap, restarted, resting, spans)
@@ -953,6 +988,20 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                     feed.breaks = 0;
                     feed.holes = 0;
                     feed.failed = 0;
+                    if let Some(filler) = mfcc.as_mut() {
+                        let mean_us = if filler.blocks == 0 {
+                            0.0
+                        } else {
+                            filler.spent.as_secs_f64() * 1_000_000.0 / filler.blocks as f64
+                        };
+                        eprintln!(
+                            "lamp-eyes: {}=own, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block",
+                            crate::asd::mfcc::ENVIRONMENT,
+                            filler.blocks,
+                            filler.made
+                        );
+                        filler.said();
+                    }
                     said = Instant::now();
                 }
             }

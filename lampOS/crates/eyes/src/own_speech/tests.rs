@@ -956,3 +956,21 @@ fn a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before() {
             .all(|(request, _, _)| *request >= 9)
     );
 }
+
+/// `LAMP_EYES_ASD_MFCC=own`: the read's ring is given to the detector's
+/// thread once, through any clone of the spans; none until it is given.
+#[test]
+fn the_reads_ring_is_given_to_the_detectors_thread_once() {
+    let shared = Shared::default();
+    let thread = shared.clone();
+    assert!(thread.2.get().is_none(), "no MFCCs until the read is given");
+    let target = || crate::asd::mfcc::Target {
+        sound: Default::default(),
+        counts: Default::default(),
+    };
+    let given = target();
+    assert!(shared.send_mfcc_to(given.clone()));
+    assert!(!shared.send_mfcc_to(target()), "a second is refused");
+    let seen = thread.2.get().expect("the thread's clone sees it");
+    assert!(std::sync::Arc::ptr_eq(&seen.sound, &given.sound));
+}
