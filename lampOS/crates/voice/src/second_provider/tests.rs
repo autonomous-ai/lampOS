@@ -11002,6 +11002,79 @@ fn the_look_asked_about_names_questions_about_a_thing_in_view() {
     assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "LAMP_LOOK_ASKED_ABOUT");
 }
 
+/// The sentence `LAMP_LOOK_ODD_WORDS` tells after the asked-about
+/// description, word for word as the offline replay ran it (the vision
+/// evals' `look-hillclimb-20261208/replay-desc-20261211`, its D).
+const ODD_WORDS_SENTENCE: &str = "Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
+
+/// `LAMP_LOOK_ODD_WORDS` with `LAMP_LOOK_ASKED_ABOUT` (lamp-6baf's look runs,
+/// 11 Dec: "Can you re this for me?", "how many are there?" answered
+/// without a look): the asked-about description, one space, then the
+/// sentence.
+#[test]
+fn the_look_odd_words_follow_the_asked_about_description_after_one_space() {
+    let on = super::worker::look_description_with(true, true);
+    assert!(on.ends_with(ODD_WORDS_SENTENCE), "{on}");
+    assert_eq!(
+        on,
+        format!(
+            "{} {ODD_WORDS_SENTENCE}",
+            super::worker::LOOK_DESCRIPTION_ASKED_ABOUT
+        )
+    );
+    assert_eq!(
+        super::worker::LOOK_ODD_WORDS_NOTE,
+        format!(" {ODD_WORDS_SENTENCE}")
+    );
+    assert_eq!(crate::look_told::ODD_WORDS_ENVIRONMENT, "LAMP_LOOK_ODD_WORDS");
+}
+
+/// `LAMP_LOOK_ODD_WORDS` without `LAMP_LOOK_ASKED_ABOUT` does nothing: the
+/// description as it was, byte for byte.
+#[test]
+fn the_look_odd_words_without_asked_about_leave_the_description_as_it_was() {
+    assert_eq!(
+        super::worker::look_description_with(false, true),
+        super::worker::LOOK_DESCRIPTION
+    );
+}
+
+/// `LAMP_LOOK_ODD_WORDS` off: each description byte for byte as
+/// [`super::worker::look_description`] gives it, with or without
+/// `LAMP_LOOK_ASKED_ABOUT`.
+#[test]
+fn the_look_odd_words_off_leave_each_description_as_it_was() {
+    assert_eq!(
+        super::worker::look_description_with(true, false),
+        super::worker::LOOK_DESCRIPTION_ASKED_ABOUT
+    );
+    assert_eq!(
+        super::worker::look_description_with(false, false),
+        super::worker::LOOK_DESCRIPTION
+    );
+}
+
+/// With `LAMP_LOOK_ODD_WORDS` and point-light offered, the look's
+/// description and the point-light note after it fit this route's bound
+/// for a description ([`super::MOST_DESCRIPTION_BYTES`]), and the look is
+/// taken whole.
+#[test]
+fn the_look_odd_words_with_the_point_light_note_fit_the_routes_bound() {
+    let mut look = super::worker::look_tool_with(true);
+    look.description = super::worker::look_description_with(true, true);
+    look.description.push_str(super::worker::POINT_LIGHT_NOTE);
+    assert!(
+        look.description.len() <= super::MOST_DESCRIPTION_BYTES,
+        "{}",
+        look.description.len()
+    );
+    assert!(
+        look.validate_within(super::MOST_DESCRIPTION_BYTES).is_ok(),
+        "{}",
+        look.description.len()
+    );
+}
+
 /// A skill's answer's note for its picture: the words after "When the
 /// picture comes:", bounded and cut at a character's end; none without them.
 #[test]

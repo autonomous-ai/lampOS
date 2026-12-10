@@ -8501,7 +8501,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
   looked. Offline, the look set's questions looked 90 % of the time without
   it and 98 % with it, and no question that needs no look did either way
-  (switches.md). With `LAMP_LOOK_SAYS_CANT_TELL=on`, every look turn of the route's own that has
+  (switches.md). With `LAMP_LOOK_ODD_WORDS=on` as well (off by default;
+  alone it does nothing), the description then reads a question about this
+  or these, how many there are or what something says, garbled by the
+  ears, as one about what is in front of the lamp unless what was just said
+  names what it means, and asks for the look again even after a recent one
+  (`worker::LOOK_ODD_WORDS_NOTE`, after one space;
+  `worker::look_description_with`). With `LAMP_LOOK_SAYS_CANT_TELL=on`, every look turn of the route's own that has
   its picture, a look call's or one the words began (never a skill's search), ends with the
   can't-tell note: name a thing only when it can clearly see enough of it to be sure; with
   glare, ripples, blur, a reflection or only part of it in view, say what it looks like and

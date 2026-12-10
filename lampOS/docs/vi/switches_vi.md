@@ -857,6 +857,36 @@ lượt nhìn sau riêng câu chờ đó vẫn để cái nhìn được giữ l
 qua giọng nói và được tính là đã phát. Tắt thì cái nhìn kết thúc ở 5 s như
 trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
 
+## Câu hỏi bị nghe méo vẫn là câu hỏi về vật trước mặt (#9680, `LAMP_LOOK_ODD_WORDS`)
+
+Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_ABOUT=on`
+(bật riêng thì không đổi gì); chỉ truyền cho worker của tuyến thứ hai
+(`process::second_route_worker_environment`), cùng cái nhìn của chính tuyến
+(`take_a_look`). Unit sản phẩm không đặt nó: tắt. Khi bật, mô tả của hàm nhìn
+là `worker::LOOK_DESCRIPTION_ASKED_ABOUT`, rồi một dấu cách, rồi một câu
+(`worker::LOOK_ODD_WORDS_NOTE`, `worker::look_description_with`): tai của đèn
+nghe méo chữ, nên một câu hỏi đèn về "this" hay "these", có bao nhiêu, hay một
+thứ ghi gì (biển, nhãn, mã hay mật khẩu) là hỏi về thứ trước mặt dù có một từ
+lạ, trừ khi điều vừa nói đã nêu nó là gì; khi đó gọi `take_a_look` thay vì hỏi
+lại họ muốn nói gì, và gọi lại dù vừa nhìn xong; không bao giờ nói không thấy,
+không đọc được hay không biết thứ trước mặt mà chưa gọi nó; không dùng cho
+"okay", "yeah" hay lời không hỏi gì. Mô tả dài 946 byte, 1.051 byte khi có ghi
+chú point-light theo sau, trong giới hạn 16.384 byte của tuyến
+(`second_provider::MOST_DESCRIPTION_BYTES`). Tắt, hay bật mà không có
+`LAMP_LOOK_ASKED_ABOUT`, thì mô tả giữ nguyên từng byte như trước.
+
+Lý do: trong các lần chạy thử nhìn trên lamp-6baf ngày 11 Dec, mô hình trả lời
+mà không nhìn khi bộ chuyển giọng nói thành chữ làm méo câu hỏi: "Can you re
+this for me?", "Can you count? These for me?", "Can we read this link for
+me?", "how many are there?", "what's the Wi-Fi password?". Chạy lại ngoại
+tuyến, chỉ bằng chữ, 5 lần mỗi câu qua deepseek-v4.1-flash-1017
+(`look-hillclimb-20261208/replay-desc-20261211` trong bộ đánh giá thị giác):
+tỉ lệ nhìn ở các cảnh cần nhìn từ 93,5 % lên 94,9 % (n=1055); các câu bị méo
+từng bị bỏ lỡ được nhìn 25 trên 35, so với 12; nhìn nhầm ở các cảnh không cần
+nhìn từ 1,3 % lên 1,9 % (n=155), và ở các câu trong phòng ngày 7 Dec từ 8,7 %
+lên 10,9 % (n=275). Còn nợ: một lần chạy trên đèn với công tắc bật. Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
 
 Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật chín
