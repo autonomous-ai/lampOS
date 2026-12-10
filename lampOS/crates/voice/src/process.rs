@@ -3556,6 +3556,8 @@ fn second_route_worker_environment(
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
         // A call heard that no line took: the next line is its question.
         crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
+        // One word in the 20 s window lamp-name heard its name in is held (#9995).
+        crate::second_provider::WINDOW_NAME_HEARD_ENVIRONMENT,
         // A line let out only as the conversation going on may be declined
         // (#9697 goal 2; not in the product unit).
         crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
@@ -4159,6 +4161,7 @@ mod tests {
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
+            crate::second_provider::WINDOW_NAME_HEARD_ENVIRONMENT,
             crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
@@ -5677,6 +5680,7 @@ mod tests {
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
+                    || name == crate::second_provider::WINDOW_NAME_HEARD_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
@@ -6258,6 +6262,7 @@ mod tests {
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",
+                    "LAMP_WINDOW_NAME_HEARD=on",
                 ],
             ),
             (

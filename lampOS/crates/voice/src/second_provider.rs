@@ -1256,6 +1256,15 @@ pub fn simple_call_on() -> bool {
 /// call some line was let out by, so neither set it.
 pub const HEARD_CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_LINE";
 
+/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
+/// (#9995): a one-word line let out only as begun within 20 s of the lamp's
+/// words, in which lamp-name heard its name as the name note counts a
+/// hearing ([`crate::called::LEAST_SCORE`] or more, from
+/// [`crate::called::BEFORE_US`] before its start to its end), is held: the
+/// name misheard, not a reply
+/// ([`worker::Heeding::holding_a_heard_name_in_the_window`]).
+pub const WINDOW_NAME_HEARD_ENVIRONMENT: &str = "LAMP_WINDOW_NAME_HEARD";
+
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
 /// passed through here (a sensor, a rule or a note that decides or colours

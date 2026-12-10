@@ -1,5 +1,30 @@
 # Các công tắc
 
+## Tên nghe nhầm trong cửa sổ 20 s (#9995, `LAMP_WINDOW_NAME_HEARD`)
+
+Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on` trên route thứ hai. Khi bật, một câu chỉ có một từ mà quy
+tắc chỉ cho qua vì bắt đầu trong 20 s sau lời đèn nói (`SIMPLE_GOING_ON`), và
+trong câu đó lamp-name nghe thấy tên đèn theo cách ghi chú tên tính (điểm từ 0,9,
+từ `called::BEFORE_US` trước lúc bắt đầu đến lúc kết thúc), sẽ bị giữ lại
+(`SIMPLE_WINDOW_NAME`): đó là tên bị nghe nhầm ("Lump."), không phải câu trả lời,
+nên không có câu trả lời nào rơi đúng lúc người hỏi tiếp. "Yes.", một từ mà
+lamp-name không nghe thấy tên, điểm dưới 0,9, và câu nhiều từ hơn vẫn được trả
+lời như trước; ngoài cửa sổ thì công tắc không làm gì. Câu như vậy chỉ đến được
+cửa sổ khi `LAMP_NAME_WORDS` đã bác lần nghe đó là lời gọi (từ của câu không phải
+tên); không có quy tắc đó thì lần nghe ở đầu câu đã là lời gọi, nên công tắc
+không thay đổi gì. Tắt thì như hiện nay.
+
+Lý do: theo phát hiện 08:32 của Seventh trên #9995, 5 trong 11 lần trả lời cho
+tên rơi vào câu hỏi của nhánh B-9941 trên Finn đi qua cửa sổ 20 s, mỗi lần là một
+từ nghe được, tên bị nghe nhầm mà lamp-name không gọi (thư mục cặp
+out-b028-1209-190540-live đến out-b028-1210-033453-live, overlap_causes.py O1).
+Chưa biết `LAMP_NAME_WORDS` có bật và lamp-name có nghe thấy tên trong 5 câu đó
+không (đã hỏi trên #9995).
+Mặc định cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định.
+Người dùng nhận thấy: gọi đèn giữa cuộc trò chuyện rồi ngừng một chút, đèn chờ câu
+hỏi, kể cả khi nghe nhầm tên.
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

@@ -1948,6 +1948,33 @@ pub(crate) const SIMPLE_CALLED: &str =
 pub(crate) const SIMPLE_GOING_ON: &str =
     "begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)";
 
+/// Why a line is held with `LAMP_WINDOW_NAME_HEARD`: one word begun within
+/// 20 s of the lamp's words, in which lamp-name heard its name
+/// ([`Heeding::holding_a_heard_name_in_the_window`]).
+pub(crate) const SIMPLE_WINDOW_NAME: &str = "one word begun within 20 s of the lamp's words, in which lamp-name heard its name: the name misheard, not a reply (LAMP_WINDOW_NAME_HEARD)";
+
+/// Whether lamp-name heard the name in a line begun at `began_us` and ended
+/// at `ended_us`, as the name note counts a hearing: a score of
+/// [`crate::called::LEAST_SCORE`] or more, from [`crate::called::BEFORE_US`]
+/// before its start to its end.
+fn heard_the_name_in(names: &[(u64, f32)], (began_us, ended_us): (u64, u64)) -> bool {
+    names.iter().any(|(at, score)| {
+        *score >= crate::called::LEAST_SCORE
+            && at.saturating_add(crate::called::BEFORE_US) >= began_us
+            && *at <= ended_us
+    })
+}
+
+/// Whether `heard` is one word: letters and digits, with an apostrophe
+/// inside ("Lump.", "Lam?", "Lamp's"), and nothing more.
+fn one_word(heard: &str) -> bool {
+    heard
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|word| !word.is_empty())
+        .count()
+        == 1
+}
+
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 15 s of a
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
@@ -6198,6 +6225,15 @@ pub fn serve(
                 "lamp-voice second: a call lamp-name heard that no line took (no line of its own, or the last words of a line) makes the first line with words begun within 15 s after it its question; only with LAMP_SIMPLE_CALL (LAMP_HEARD_CALL_TAKES_NEXT_LINE)"
             );
         }
+        // One word in the 20 s window lamp-name heard its name in is held
+        // (`LAMP_WINDOW_NAME_HEARD=on`, only with `LAMP_SIMPLE_CALL`, #9995).
+        if std::env::var(crate::second_provider::WINDOW_NAME_HEARD_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
+        {
+            eprintln!(
+                "lamp-voice second: one word begun within 20 s of the lamp's words, in which lamp-name heard its name, is held as the name misheard, not answered; only with LAMP_SIMPLE_CALL (LAMP_WINDOW_NAME_HEARD)"
+            );
+        }
         // The words beside the hearing at a line's start, as counts
         // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
         if crate::second_provider::name_words::on(
@@ -9368,6 +9404,11 @@ pub(crate) struct Heeding {
     unasked: Option<u64>,
     /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`Self::letting_going_on_decline`]).
     going_on_may_decline: bool,
+    /// `LAMP_WINDOW_NAME_HEARD` ([`Self::holding_a_heard_name_in_the_window`]).
+    window_name_heard: bool,
+    /// The request whose line lamp-name heard its name in, read as the line
+    /// is judged, with [`Self::window_name_heard`] only.
+    name_heard_in: Option<u64>,
     /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`
     /// ([`Self::letting_going_on_cut_ins_decline`]).
     cut_in_may_decline: bool,
@@ -10099,6 +10140,9 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     }
     if on(second::HEARD_CALL_TAKES_NEXT_ENVIRONMENT) {
         heeding.taking_the_line_after_a_heard_call();
+    }
+    if on(second::WINDOW_NAME_HEARD_ENVIRONMENT) {
+        heeding.holding_a_heard_name_in_the_window();
     }
     if on(second::SHORT_REPLIES_CARRY_ENVIRONMENT) {
         heeding.carrying_short_replies();
@@ -11299,6 +11343,8 @@ impl Heeding {
             after_news: None,
             unasked: None,
             going_on_may_decline: false,
+            window_name_heard: false,
+            name_heard_in: None,
             cut_in_may_decline: false,
             declinable: None,
             busy: None,
@@ -11436,6 +11482,23 @@ impl Heeding {
     /// [`SIMPLE_NOTE`] and is never declined ([`Self::never_declined`]).
     pub(crate) fn letting_going_on_decline(&mut self) {
         self.going_on_may_decline = true;
+    }
+
+    /// `LAMP_WINDOW_NAME_HEARD=on` (#9995), with
+    /// [`Self::taking_simple_calls`]: a line of one word let out only as
+    /// begun within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]), in which
+    /// lamp-name heard its name as the name note counts a hearing
+    /// ([`heard_the_name_in`]), is held ([`SIMPLE_WINDOW_NAME`]): the name
+    /// misheard ("Lump.", "Lam."), which lamp-name or its words rule did not
+    /// take as a call, not a reply. Answered, its reply lands on the
+    /// question the person says after it (Seventh's finding on #9995, 08:32:
+    /// 5 of B-9941's 11 name-alone talk-overs on Finn were such a word).
+    /// "Yes." and any one word lamp-name did not hear stay answered. Such a
+    /// line reaches the window only when the words rule
+    /// ([`Self::ruling_by_name_words`]) turned its hearing down as a call;
+    /// without it a hearing at a line's start is already one.
+    pub(crate) fn holding_a_heard_name_in_the_window(&mut self) {
+        self.window_name_heard = true;
     }
 
     /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697), only with
@@ -13731,11 +13794,7 @@ impl Heeding {
     /// than [`crate::called::BEFORE_US`] before the line. The note, or why
     /// none, said in the journal as the Live route says it.
     fn note_the_name(&mut self, request: u64, (began_us, ended_us): (u64, u64), signs: &Signs) {
-        let heard = signs.names.iter().any(|(at, score)| {
-            *score >= crate::called::LEAST_SCORE
-                && at.saturating_add(crate::called::BEFORE_US) >= began_us
-                && *at <= ended_us
-        });
+        let heard = heard_the_name_in(&signs.names, (began_us, ended_us));
         self.fired = heard.then_some(request);
         let Some((needs_face, heard_as)) = self.name_note else {
             return;
@@ -14799,6 +14858,11 @@ impl Heeding {
                 .question_of((began_us, ended_us), heard, names)
                 .map(|call_us| (request, call_us));
         }
+        // `LAMP_WINDOW_NAME_HEARD`: whether lamp-name heard its name in the
+        // line, read before the hearings go to the rule; only with the switch.
+        self.name_heard_in = (self.window_name_heard
+            && heard_the_name_in(&signs.names, (began_us, ended_us)))
+        .then_some(request);
         for (at_us, score) in signs.names {
             attention.name_heard_scored(at_us, score);
         }
@@ -15685,6 +15749,18 @@ impl Heeding {
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
+            // `LAMP_WINDOW_NAME_HEARD` (#9995): one word let out only by the
+            // 20 s window, in which lamp-name heard its name, is the name
+            // misheard: held, so no reply lands on the question after it.
+            if self.name_heard_in.take() == Some(request)
+                && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
+                && one_word(&seen.heard)
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: one word in the 20 s window in which lamp-name heard its name: held as the name misheard, not a reply (LAMP_WINDOW_NAME_HEARD)"
+                );
+                own = crate::attention::Verdict::Hold(SIMPLE_WINDOW_NAME);
             }
             // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
             // start beside what its words began with, as counts in the
@@ -40488,6 +40564,10 @@ mod simple_call;
 #[cfg(test)]
 #[path = "worker/going_on_may_decline_tests.rs"]
 mod going_on_may_decline;
+
+#[cfg(test)]
+#[path = "worker/window_name_heard_tests.rs"]
+mod window_name_heard;
 
 #[cfg(test)]
 mod memory_first_tests {
