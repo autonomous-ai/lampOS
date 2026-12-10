@@ -1603,7 +1603,11 @@ nhắn gõ từ ứng dụng, vốn dùng trí nhớ của căn phòng, hoặc m
 tiếp), nên quy tắc này không áp dụng. Khi đó memory không được hỏi. Ghi chú trả
 về (`remember::UNPLACED_SELF_NOTE`, 215 byte, chỉ trong câu trả lời đó) bảo
 nói rằng đèn chưa biết ai đang hỏi, xin tên hoặc cho nhìn mặt, và không bao
-giờ kể điều căn phòng hay người khác đã nói như là của người hỏi. Nhật ký ghi
+giờ kể điều căn phòng hay người khác đã nói như là của người hỏi. Với
+`LAMP_MEMORY_UNPLACED_NO_ASK` (#9695), ghi chú là
+`remember::unplaced_no_ask::NOTE` (259 byte): cùng quy tắc, nhưng mô hình nói
+ngắn gọn rằng đèn không có điều đó để kể cho họ và không hỏi gì, không xin tên
+cũng không xin nhìn mặt. Nhật ký ghi
 một dòng không có chữ nào của câu hỏi. Câu hỏi về căn phòng từ họ («what's the
 meeting room called?») vẫn được trả lời từ trí nhớ của căn phòng như trước.
 Gợi ý ở mỗi lượt không bao giờ kể nguyên văn dòng nhật ký nào cho họ, dù hỏi
