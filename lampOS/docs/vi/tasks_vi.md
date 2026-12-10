@@ -3556,9 +3556,10 @@ Khi công tắc bật và đã có phiên:
   năng chỉ được giữ khi launcher đã nhận lần khởi động và hàng rào báo script
   đã chạy (`Live::ran`); nếu không, lượt chạy thất bại đóng, như trước. Câu trả
   lời của make là `answer.md` trong thư mục của nó, nếu không có thì lấy từ
-  chat (`make_answer`); của câu hỏi trực tiếp là `answer.md`, nếu không có thì
-  bất kỳ câu trả lời chat nào (`voice_ask::run_answer`), như trên đường
-  Harness. Lượt bị hủy hoặc quá hạn được dừng trên gateway
+  chat (`make_answer`); của câu hỏi trực tiếp của Codex hoặc Claude Code là
+  `answer.md`, nếu không có thì bất kỳ câu trả lời chat nào
+  (`voice_ask::run_answer`), như trên đường Harness; câu hỏi của OpenClaw như
+  trước (`make_answer`). Lượt bị hủy hoặc quá hạn được dừng trên gateway
   (`chat.abort`).
 - **Mỗi lần một lượt.** Các lượt vào lần lượt từng cái: việc nói ra trước lượt
   kỹ năng và make, rồi cũ nhất trước. Văn bản của mỗi lượt giống của một phiên:

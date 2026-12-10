@@ -3651,6 +3651,37 @@ fn a_direct_ask_answered_only_in_chat_keeps_its_answer_a_make_does_not() {
     }
 }
 
+/// RL HOLD on #9947: the chat-only ask answer is Codex's and Claude Code's
+/// only; an OpenClaw direct live ask answered only in chat is as it was
+/// (`make_answer`: no `answer.md`, plain chat, no answer).
+#[test]
+fn an_openclaw_direct_ask_answered_only_in_chat_is_as_it_was() {
+    let lamp = started(Fake::of(Engine::Openclaw));
+    until("ready", || lamp.direct.is_ready());
+    let answerer = lamp.fake.clone();
+    std::thread::spawn(move || {
+        until("sent", || answerer.state().sent.len() == 1);
+        answerer.answer(&answerer.run_of(1), "Day one in Hue: the citadel.");
+    });
+    let mut run = skill_run("ask-oc", Duration::from_secs(5));
+    run.skill = crate::voice_ask::SKILL.into();
+    let folder = tempfile::tempdir().unwrap();
+    let began = Instant::now();
+    let ended = skill_turn(
+        &lamp.direct,
+        &run,
+        None,
+        folder.path(),
+        "plan a three-day trip to Hue",
+        true,
+        began,
+        began + run.deadline,
+        &|| false,
+    );
+    assert_eq!(ended, Ok(0));
+    assert_eq!(run.answer.get(), None);
+}
+
 /// A Harness runner on a lamp whose default is `engine` (Codex or Claude
 /// Code) under `dir`, its wrappers folder holding `wrapper`, as a skill's
 /// run would find it (`runtime::serve`'s, the default agent switch on).
