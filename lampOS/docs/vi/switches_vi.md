@@ -667,14 +667,29 @@ Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
 
 ## Hai mươi chỗ cho lần tìm của chính họ (#9388, `LAMP_MEMORY_HITS_PLACES_20`)
 
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`),
-nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`
-bật; điều phối chỉ chuyển nó cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_HITS_TOLD`
-hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`,
+hàng ON của art 1208m), nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL` bật (unit đó chưa đặt cái nào); điều phối chỉ chuyển
+nó cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
-mục trong 8.192 byte thay cho 8 (10 với `LAMP_MEMORY_RECALL_STEM`) trong 4.096.
-Các chỗ thêm chỉ lấp những chỗ kể còn trống (`remember::journal_told`): một
-dòng trong các chỗ đầu không bao giờ bị một dòng "đã để ý" từ chỗ thêm đẩy ra.
-Lần tìm của căn phòng vẫn như trước. Tắt thì từng byte như trước. Tắt cho tới
-khi một hàng corpus cho thấy tốt lên, không mất dòng nào đang được kể, và p90
-của lần tìm vẫn dưới 400 ms.
+mục trong 8.192 byte thay cho 8 (10 với `LAMP_MEMORY_RECALL_STEM`) trong 4.096;
+không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
+Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
+những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
+cùng các chỗ trống của `LAMP_MEMORY_TOLD_MEANING`, y như khi tắt; dòng ở chỗ thêm
+chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
+khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là những chỗ đầu của câu trả
+lời rộng hơn trùng với câu trả lời 10 chỗ. Lần tìm của căn phòng vẫn như trước.
+Tắt thì từng byte như trước.
+
+Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,
+`MISS-BUCKETS-1208j.md:211`): kiểm được 0 trên 340 câu hỏi của chủ đèn đổi kết
+quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng được ghi log. Chi
+phí chưa đo: khoảng 10 mục đọc thêm và tới 4 KB câu trả lời. Trên 1208j lần tìm
+hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
+của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
+không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms của
+`remember::HITS_WITHIN`, và 20 chỗ có vừa trong đó không thì chưa đo. Giữ bật
+khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
+đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
