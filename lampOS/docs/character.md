@@ -361,6 +361,10 @@ and relationships, uses only what the passage states or directly entails, and
 says in one brief sentence what is missing when the passage doesn't answer.
 It is an instruction, not an output cut: there is no word cap or truncation.
 
-Why: too-long replies were the largest reason Lamp's answers lost in the
-7 December preference comparison (54 of 91 lost pairs). The host comparison
-behind this change and its limits are on #9695.
+Why: extra length was the largest tagged class of Lamp's losses in the
+7 December preference comparison (54 of 91 lost pairs; overlapping tags, agent
+judges): `~/lamp-voice-data/reply-eval-9695/preference-loss-audit-1209/REPORT.txt`
+on the builder's Mac, sha256 `8257cc24c6c5bc93…`. The host comparison behind
+this change (180 questions, two blind agent judges) is
+`~/lamp-voice-data/reply-eval-9695/v9-vs-product-1210/judge/RESULT.json` there,
+sha256 `6c5df883b88ccb62…`; its figures and limits are on #9695.
