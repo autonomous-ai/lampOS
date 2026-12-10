@@ -437,7 +437,9 @@ them, only a development lamp runs them, by path.
     12:30: at most 65 and 85 ms, none past it; 120 ms keeps room above
     that, as a share starts its run at the burst's end), the shares with
     the longest a look's answer put the next look off and how many were
-    used (their visual run went in the window), the looks told `busy`
+    used (their visual run went in the window; a share given in one minute
+    and used in the next is counted in each, so one line may say one more
+    used than given), the looks told `busy`
     behind a short run, and each encoder's run p95 and most
     (`Faces::looks_first_line`);
   - **a share while a line is heard** (10 Dec 12:30 on lamp-6baf: looks
