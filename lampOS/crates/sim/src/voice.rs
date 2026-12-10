@@ -379,6 +379,15 @@ fn say(
     if asked["stream"].is_object() {
         return speaker_stream(stream, &asked, bus, speaker_player());
     }
+    // Phonon asked for but never yet up: say so, rather than "spoken" with no sound.
+    if asked["text"].is_string() && phonon.is_some_and(crate::phonon_say::Phonon::not_ready) {
+        writeln!(
+            stream,
+            "{}",
+            json!({"outcome": "dropped", "why": crate::phonon_say::NOT_READY})
+        )?;
+        return Ok(());
+    }
     // The cancel line, whenever it comes, on this connection.
     let cancelled = Arc::new(AtomicBool::new(false));
     {
@@ -802,6 +811,34 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(&args).unwrap().trim(),
             "-q /clips/a.wav"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_line_asked_before_phonon_first_serves_is_dropped_and_says_why() {
+        let dir = crate::test_root().join(format!("lsn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let lines = Mutex::new(
+            bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+                .unwrap(),
+        );
+        let state = Mutex::new(State {
+            publisher: bus
+                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+                .unwrap(),
+            now: Voice::Resting,
+        });
+        let phonon = crate::phonon_say::Phonon::at(&bus, dir.join("p.sock"), "Freya").unwrap();
+        let (mut asker, lamp) = UnixStream::pair().unwrap();
+        writeln!(asker, "{}", json!({"text": "Hello", "exact": true})).unwrap();
+        say(lamp, &lines, &state, &bus, Some(&phonon)).unwrap();
+        let mut reply = String::new();
+        BufReader::new(asker).read_line(&mut reply).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&reply).unwrap(),
+            json!({"outcome": "dropped", "why": "not ready: downloading the voice"})
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

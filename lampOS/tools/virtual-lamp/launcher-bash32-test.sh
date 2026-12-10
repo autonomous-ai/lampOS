@@ -25,6 +25,14 @@ grep -q -- '-p 127.0.0.1:8765:8765' "$T/docker.log" || fail "the developer kit's
 : > "$T/docker.log"
 run --no-kit >"$T/out1k" 2>&1 || fail "--no-kit launch died: $(tail -n 3 "$T/out1k")"
 grep -q -- '-e LAMP_KIT=off' "$T/docker.log" && ! grep -q -- ':8765' "$T/docker.log" && ! grep -q -- '--no-kit' "$T/docker.log" || fail "--no-kit must publish no 8765, set LAMP_KIT=off and not reach the container: $(cat "$T/docker.log")"
+# Phonon's first start is said once, before its voice is kept; not with the switch off, not once the model is there.
+grep -q 'downloading the voice' "$T/out1" && fail "no Phonon line with the switch off: $(cat "$T/out1")"
+phrun() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin -e LAMPOS_PHONON=on bash:3.2 bash /lamp/virtual-lamp-docker.sh; }
+phrun >"$T/outp1" 2>&1 || fail "a first launch with Phonon on died: $(tail -n 3 "$T/outp1")"
+[ "$(grep -c 'not ready: downloading the voice' "$T/outp1")" = 1 ] || fail "the first start must say once that the voice is downloading: $(cat "$T/outp1")"
+mkdir -p "$T/home/.lampos-virtual/phonon/phonon-31m-en" && echo x > "$T/home/.lampos-virtual/phonon/phonon-31m-en/model.q8.gguf"
+phrun >"$T/outp2" 2>&1 || fail "a later launch with Phonon on died: $(tail -n 3 "$T/outp2")"
+grep -q 'downloading the voice' "$T/outp2" && fail "with the model kept the line must not be said: $(cat "$T/outp2")"
 : > "$T/docker.log"
 run keys set relay >"$T/out2" 2>&1 || fail "keys path died under Bash $v: $(tail -n 3 "$T/out2")"
 grep -q -- ' keys set relay' "$T/docker.log" || fail "keys path did not hand 'keys set relay' to docker: $(cat "$T/docker.log")"
