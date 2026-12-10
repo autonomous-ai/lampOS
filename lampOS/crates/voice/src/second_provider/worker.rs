@@ -2066,11 +2066,11 @@ pub(crate) fn look_description(about: bool) -> &'static str {
 /// ears had garbled without a look: "Can you re this for me?", "Can you
 /// count? These for me?", "Can we read this link for me?", "how many are
 /// there?", "what's the Wi-Fi password?". Replayed offline, text only, 5
-/// runs a line through the route's model (the vision evals'
-/// `look-hillclimb-20261208/replay-desc-20261211`): those garbled misses
-/// looked 25 of 35 against 12, should-look scenes 94.9 % against 93.5 %
-/// (n=1055), false looks on no-look scenes 1.9 % against 1.3 % (n=155) and
-/// on 7 Dec's room lines 10.9 % against 8.7 % (n=275).
+/// runs a line through the route's model
+/// (`docs/verification/look-odd-words-replay-20261211`): those garbled
+/// misses looked 25 of 35 against 12, should-look scenes 94.9 % against
+/// 93.5 % (n=1055), false looks on no-look scenes 1.9 % against 1.3 %
+/// (n=155) and on 7 Dec's room lines 10.9 % against 8.7 % (n=275).
 pub(crate) const LOOK_ODD_WORDS_NOTE: &str = " Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
 
 /// The look's description: [`look_description`], with
