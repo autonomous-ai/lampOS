@@ -11519,9 +11519,9 @@ pub(crate) fn set_told_own_private_for_test(on: bool) {
 /// not know. Under the cap, the same lines in the same order, except with
 /// `every` (an overall ask), which has no search rank: its recall asks no
 /// query and its lines come newest first ([`hits_with_journal_told`]), so a
-/// noticed thing keeps its own time, and on a full day [`OVERALL_PER_DAY`]
-/// keeps that day's two newest lines. Off, byte for byte as before. Read
-/// once.
+/// noticed thing is kept or cut by its own time (still told first), and on a
+/// full day [`OVERALL_PER_DAY`] keeps that day's two newest lines. Off, byte
+/// for byte as before. Read once.
 pub const NOTICED_IN_RANK_ENVIRONMENT: &str = "LAMP_MEMORY_NOTICED_IN_RANK";
 static NOTICED_IN_RANK_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
@@ -36699,11 +36699,12 @@ mod tests {
     }
 
     /// `LAMP_MEMORY_NOTICED_IN_RANK` with `every` (an overall ask): the
-    /// [`OVERALL_PER_DAY`] rule reads a day's lines in rank order, so on a
-    /// full day a noticed thing ranked last gives way though the six are
-    /// not full; off, it was put first and took one of the day's two.
+    /// [`OVERALL_PER_DAY`] rule reads a day's lines newest first, as the
+    /// overall recall gives them, so on a full day a noticed thing older
+    /// than the day's two newest lines gives way though the six are not
+    /// full; off, it was put first and took one of the day's two.
     #[test]
-    fn the_noticed_in_rank_switch_reads_an_overall_asks_days_in_rank() {
+    fn the_noticed_in_rank_switch_keeps_an_overall_asks_newest_per_day() {
         const NOW: u64 = 1_792_000_000_000;
         const DAY: u64 = 86_400_000;
         let today = local_day(NOW, None);
