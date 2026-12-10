@@ -319,9 +319,14 @@ impl Drop for Eyes {
 }
 
 /// What is said when `--faces` cannot be had: why, that the lamp runs on without it, and what to do.
-pub fn off_line(why: &str, models: &Path) -> String {
+pub fn off_line(why: &str, models: &Path, who: bool) -> String {
     format!(
-        "lamp-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face. The models are fetched on the first run: check the network and start again, or put them in {} by hand",
+        "lamp-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face{}. The models are fetched on the first run: if a fetch failed, check the network and start again, or put them in {} by hand",
+        if who {
+            ", and `who` is off too: the voice has no face to remember or forget"
+        } else {
+            ""
+        },
         models.display()
     )
 }
@@ -337,10 +342,10 @@ mod tests {
 
     #[test]
     fn faces_that_cannot_be_had_are_said_with_the_reason_and_the_folder() {
-        let line = off_line(
-            "curl could not fetch https://x/y.onnx",
-            Path::new("/d/models"),
-        );
+        let why = "curl could not fetch https://x/y.onnx";
+        let line = off_line(why, Path::new("/d/models"), false);
+        assert!(!line.contains("`who`"), "{line}");
+        assert!(off_line(why, Path::new("/d/models"), true).contains("`who` is off too"));
         for part in [
             "--faces is OFF",
             "curl could not fetch",
