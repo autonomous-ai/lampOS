@@ -80,9 +80,22 @@ func TestGatewayInterruptsTimedOutAppServerTurn(t *testing.T) {
 	if last["type"] != "bridge.error" || last["error"] != "timeout" {
 		t.Fatalf("want timeout bridge error, got %v", last)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "argv.log"))
-	if err != nil {
-		t.Fatal(err)
+	// The interrupt reaches the fake App Server on its own pipe, and it logs
+	// the request when it reads it: polled, not read once right after the
+	// timeout frame (#9674: on CI the log was read before it held the
+	// interrupt, run 48494111519, 10 Dec).
+	var data []byte
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		data, err = os.ReadFile(filepath.Join(dir, "argv.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "METHOD:turn/interrupt") || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	if !strings.Contains(string(data), "METHOD:turn/interrupt") {
 		t.Fatalf("timeout did not interrupt active App Server turn: %s", data)
