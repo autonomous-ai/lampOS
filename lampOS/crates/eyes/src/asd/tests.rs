@@ -1721,8 +1721,9 @@ fn the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands(
     assert!(!verdicts.reads_lost());
 }
 
-/// No sound for the reads (the MFCCs' source missing): a due second with
-/// none is a failed read, so a lamp without them loses its reads too.
+/// No sound for the reads (the MFCCs' source missing: the voice's socket
+/// not connected): a due second with none is a failed read, so a lamp
+/// without them loses its reads too.
 #[test]
 fn due_seconds_with_no_sound_for_half_a_minute_lose_the_reads() {
     let (width, height, bytes) = synthetic();
@@ -1774,6 +1775,70 @@ fn due_seconds_with_no_sound_for_half_a_minute_lose_the_reads() {
     }
     assert_eq!(counts.lock().unwrap().no_sound, 2);
     assert!(verdicts.reads_lost());
+}
+
+/// #10092's HOLD P2: with the voice's MFCC socket connected, a due second
+/// with no sound is silence between its lines (it sends heard lines' sound
+/// only): counted, never a failed read, so the reads are not lost.
+#[test]
+fn with_the_voices_socket_connected_seconds_with_no_sound_lose_nothing() {
+    let (width, height, bytes) = synthetic();
+    let grey = Grey {
+        width,
+        height,
+        bytes: &bytes,
+    };
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 50.0,
+            y1: 30.0,
+            x2: 110.0,
+            y2: 90.0,
+        },
+    )];
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let verdicts = Arc::new(Verdicts::default());
+    let mut reader = Reader::new(
+        see_through_head(),
+        StandIn {
+            audio: 0.0,
+            fail: false,
+            asked: 0,
+        },
+        verdicts.clone(),
+        counts.clone(),
+    )
+    .with_smoothing(past_only());
+    let mut quiet = Sound::default();
+    quiet.set_voice_connected(true);
+    let mut copy = Sound::default();
+    copy.copy_from(&quiet);
+    assert!(copy.voice_connected(), "the crop thread's copy keeps it");
+    copy.clear();
+    assert!(
+        copy.voice_connected(),
+        "a clear is the sound's, not the socket's"
+    );
+    for start in [50_000_000u64, 50_000_000 + READS_LOST_AFTER_US] {
+        for frame in 0..30u64 {
+            assert!(
+                reader
+                    .frame(
+                        start + frame * FRAME_US,
+                        &grey,
+                        (0, 0),
+                        (width, height),
+                        &faces,
+                        true,
+                        &copy,
+                    )
+                    .is_empty()
+            );
+        }
+    }
+    assert_eq!(counts.lock().unwrap().no_sound, 2);
+    assert!(!verdicts.reads_lost());
 }
 
 /// The minute line counts the looks SPAN read as without it.
