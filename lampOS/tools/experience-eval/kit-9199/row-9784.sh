@@ -81,13 +81,13 @@ case ${AB_ARM:-9861} in
     ART_PIN=6da14255d0d119dc89f83ac5af507439bf5c84277bb7cb408176976a8ffe8243
     AB_B=( "lamp-voice 8a1885e7541086a16d876a8d676526524f5b911f897443f25c8db6371a4ec67c LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
-  # 9941b (10 Dec, the Lead 13:4x): #9941 + #10037 (#9995, Builder 4: a greeted name alone waits for the line after it)
+  # 9941b (10 Dec, the Lead 13:4x; re-pinned 16:3x to #9941's 8d2d34ec3f, the called name's line carried): #9941 + #10037 (#9995, Builder 4: a greeted name alone waits for the line after it)
   # code on stable 19145's source (b202fbac8c), branch seventh/test-9941-10037-on-19145; B = LAMP_NAME_ALONE_LOOKS=on +
   # LAMP_NAME_ALONE_GREETED=on. #9941's re-ROW: scene B's window O1s; run with SCENES=B.
-  9941b) AB_PR=9941 AB_HEAD=4eae091c1aef09e136aa1bfaab89cbd549412355 AB_BUILD=19145
-    AB_RUN=48489254167 AB_ART_ID=16373448684
-    ART_PIN=bdf8683e64e52a5fd44ca9d51c721f6b0a44d41d70b616a6ae6cb47d05984d2e
-    AB_B=( "lamp-voice e8fb83e0c39ddc1bcc456ac89b6b4f907bbd0e9d808ab66753c1616b6efee71d LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
+  9941b) AB_PR=9941 AB_HEAD=d58f09412b44275a9fb62788d5b1a4eb017bc636 AB_BUILD=19145
+    AB_RUN=48513752575 AB_ART_ID=16388528784
+    ART_PIN=b2a21db3067f0905a41c4a8a337f15921b4b38dbbae7f9e8181ba1116a88ad14
+    AB_B=( "lamp-voice 0d828b276ad894c8720e1048e0694918816141d71bc72740c2ee346e98b8f56a LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
   *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
 # Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145), so a B arm on any other
@@ -202,7 +202,9 @@ back_sh() { cat <<EOF
 # ee9784-ab put-back (seventh, row-9784 AB=1 on $LAMP): only the kit's own $CONF drop-ins and $SD. Safe twice.
 # Nothing is removed on the lamp (house rule): what goes is moved aside under /var/lib/ee9784-aside (same disk as $SD, so a rename), never over a file.
 AS=/var/lib/ee9784-aside/\$(date +%s%N); install -d -m 0700 \$AS
-for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ -e \$f ] && mv -n \$f \$AS/\$u.$CONF; rmdir /run/systemd/system/\$u.service.d 2>/dev/null; done
+for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ -e \$f ] && mv -n \$f \$AS/\$u.$CONF; done
+# An emptied /run/systemd/system/<unit>.service.d is left: systemd reads nothing from it, /run is gone at boot, and the state read
+# counts files, not directories.
 systemctl daemon-reload
 systemctl restart $AB_UNITS lamp-update
 [ -e $SD ] && mv -n $SD \$AS/staged
@@ -250,7 +252,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
 arm_sh() { local a=$1 u d; echo "# ee9784-ab arm $a"; echo 'set -e'
   for u in $AB_UNITS; do d=/run/systemd/system/$u.service.d
     if [[ $a == B ]]; then echo "install -d -m 0755 $d; install -m 0644 $SD/dropins/$u.conf $d/$CONF"
-    else echo "if [ -e $d/$CONF ]; then AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n $d/$CONF \$AS/$CONF; fi; rmdir $d 2>/dev/null || true"; fi; done
+    else echo "if [ -e $d/$CONF ]; then AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n $d/$CONF \$AS/$CONF; fi"; fi; done
   echo "systemctl daemon-reload; systemctl restart $AB_UNITS; echo ARM-OK"; }
 # the readback an arm must give: A = as found (AB0); B = the pinned binary (or the found one for "-") and the values
 ab_expect() { local a=$1 l u w f s; for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2; f=$(grep "^$u " <<<"$AB0")

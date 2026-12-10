@@ -213,8 +213,8 @@ WBUILD=18765 world abg2t lamp-b028; ARM=goal2b abart abg2t lamp-voice; ARM=goal2
 check ab-goal2b-scene-d-both-switches 'has "GUARD ab-base: installed build 18765, arm B (#9784) is built on build 18765.s source: the two must match -> pass"' \
   'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "Environment=LAMP_REMINDER_SAID_FIXED=on" "$W/stage-body.txt"' \
   'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' \
-  'grep -q "^scenes D$" "$O/run.txt"' '! grep -q "rm -" "$W/back-body.txt" "$W/stage-body.txt"' 'grep -q "mv -n" "$W/back-body.txt"' \
-  'sh -n "$W/back-body.txt" && sh -n "$W/stage-body.txt"'
+  'grep -q "^scenes D$" "$O/run.txt"' '! grep -qE "(^|[;&|({ ])(rm|rmdir|unlink)( |$)" "$W/back-body.txt" "$W/stage-body.txt" "$W/arm-A-body.txt" "$W/arm-B-body.txt"' 'grep -q "mv -n" "$W/back-body.txt"' \
+  'sh -n "$W/back-body.txt" && sh -n "$W/stage-body.txt" && sh -n "$W/arm-A-body.txt" && sh -n "$W/arm-B-body.txt"'
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
 check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001

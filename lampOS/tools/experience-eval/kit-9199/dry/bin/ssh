@@ -35,7 +35,7 @@ case $cmd in
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
         [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; echo STAGED-OK ;;
-      '# ee9784-ab arm '*) a=${body#\# ee9784-ab arm }; echo "${a:0:1}" >"$W/arm"; echo ARM-OK ;;
+      '# ee9784-ab arm '*) a=${body#\# ee9784-ab arm }; printf '%s\n' "$body" >"$W/arm-${a:0:1}-body.txt"; echo "${a:0:1}" >"$W/arm"; echo ARM-OK ;;
       '# ee9784-ab back'*) printf '%s\n' "$body" >"$W/back-body.txt"; echo A >"$W/arm"; touch "$W/unstaged"; echo UNSTAGED; echo "dead-man inactive" ;;
       *'kit-9784 state'*) n=$(cat "$W/state-reads" 2>/dev/null || echo 0); echo $((n + 1)) >"$W/state-reads"
         if [[ $n -ge 1 && -f $W/putback-fail ]]; then sed 's/^run \(.*conf\) .*/run \1 0000changed/' "$W/state.txt"; else cat "$W/state.txt"; fi
