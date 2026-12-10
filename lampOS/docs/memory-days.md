@@ -718,8 +718,13 @@ than the ending conversation's last line. That conversation is skipped too,
 and the loss is let go; the talk of each person whose line it was is dropped
 then as well, a person none of whose lines reached the writer included
 (`remember::tests::a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk`)
-(`remember::tests::an_unmarked_loss_is_kept_while_the_queue_is_not_drained`). A loss is never charged to an earlier conversation
-alone while a later one keeps its note. Before, one loss skipped every
+(`remember::tests::an_unmarked_loss_is_kept_while_the_queue_is_not_drained`). While
+such a loss waits, no face followed (`LAMP_MEMORY_FOLLOWS_FACE`) and no early
+words adopted (`LAMP_MEMORY_EARLY_WORDS`) split a room's talk: it ends whole
+and is charged, so a followed part never keeps a note the rest was charged
+for (`remember::tests::with_follows_face_an_unmarked_loss_moves_nothing_and_tidies_nothing`).
+A loss is never charged to an earlier conversation alone while a later one
+keeps its note. Before, one loss skipped every
 tidy-up and talk note until lamp-voice restarted (lamp-52e6, 10 Dec: 8 of 8
 conversation ends in the journal kept from 13:16 skipped, #10058). Each loss logs one line, counts only:
 
