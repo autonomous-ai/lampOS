@@ -19,7 +19,7 @@ main() {
         shift
         if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
     done
-    version=0.1.87
+    version=0.1.89
     kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-$version/lampos_kit-$version-py3-none-any.whl}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"

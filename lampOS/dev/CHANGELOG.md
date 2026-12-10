@@ -26,8 +26,9 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.89 · not released yet
+## 0.1.89 · 10 December 2026
 
+- The released kit with 0.1.88's changes too (below; 0.1.88 itself was not released).
 - world/state's `quiet_hours` now follows the owner's quiet hours from the app, off by default (no fixed
   22:00–07:00).
 

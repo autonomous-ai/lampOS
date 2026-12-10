@@ -48,7 +48,7 @@ the network has Connect SDK on, which is by design.
 
 ### 9 December 2026, kit 0.1.87, our own lamp awake: 6.8 s, with the released kit
 
-The same steps on our own lamp (the 8 December lamp), with the kit the start script now pins, 0.1.87,
+The same steps on our own lamp (the 8 December lamp), with the kit the start script pinned that day, 0.1.87,
 not the earlier pin. The lamp was awake (`muted: false`) and nobody was in the room for the 10 minutes
 before the run (`room/presence` every 20 s: `someone: false`). The kit was turned on for the run and off
 after, and the bridge was `inactive` before and after. One `ubuntu:24.04` container, clean as above, run
