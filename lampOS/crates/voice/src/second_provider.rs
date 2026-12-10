@@ -3393,14 +3393,14 @@ fn named_near(
     let near_enough = heard.filter(|score| *score >= NAME_NEAR_LEAST);
     let named = match (like, near_enough) {
         (LikeTheName::AsHeard, Some(score)) => Some(format!(
-            "its first word, set off, is one written for the lamp's name, and lamp-name heard it near, at {score:.2}, by the line's start"
+            "its first word, set off, is one written for the lamp's name, and lamp-name heard it near, at {score:.4}, by the line's start"
         )),
         (LikeTheName::Shape, Some(score)) if turned => Some(format!(
-            "its first word, set off, has the lamp's name's shape, lamp-name heard it near, at {score:.2}, by the line's start, and a face is turned to the lamp"
+            "its first word, set off, has the lamp's name's shape, lamp-name heard it near, at {score:.4}, by the line's start, and a face is turned to the lamp"
         )),
         (LikeTheName::Shape, Some(score)) => {
             eprintln!(
-                "lamp-voice second: request {request}: its first word, set off, has the lamp's name's shape, and lamp-name heard it near, at {score:.2}, but no face is turned to the lamp: not the name (LAMP_NAME_NEAR)"
+                "lamp-voice second: request {request}: its first word, set off, has the lamp's name's shape, and lamp-name heard it near, at {score:.4}, but no face is turned to the lamp: not the name (LAMP_NAME_NEAR)"
             );
             None
         }
@@ -3408,7 +3408,7 @@ fn named_near(
             eprintln!(
                 "lamp-voice second: request {request}: its first word, set off, sounds like the lamp's name, but lamp-name heard it near by the line's start {}: not the name (LAMP_NAME_NEAR)",
                 heard.map_or("not at all".to_owned(), |score| format!(
-                    "only at {score:.2}"
+                    "only at {score:.4}"
                 ))
             );
             None
@@ -3417,12 +3417,12 @@ fn named_near(
             if as_a_sentence && a_sentence_of_its_own(&text, start, end) =>
         {
             Some(format!(
-                "its first word is a sentence of its own, more is said after it, and lamp-name heard it near, at {score:.2}, by the line's start (LAMP_NAME_AS_A_SENTENCE)"
+                "its first word is a sentence of its own, more is said after it, and lamp-name heard it near, at {score:.4}, by the line's start (LAMP_NAME_AS_A_SENTENCE)"
             ))
         }
         (LikeTheName::Not, Some(score)) => {
             eprintln!(
-                "lamp-voice second: request {request}: lamp-name heard the name near, at {score:.2}, by the line's start, but its first word, set off, doesn't sound like it: not the name (LAMP_NAME_NEAR)"
+                "lamp-voice second: request {request}: lamp-name heard the name near, at {score:.4}, by the line's start, but its first word, set off, doesn't sound like it: not the name (LAMP_NAME_NEAR)"
             );
             None
         }

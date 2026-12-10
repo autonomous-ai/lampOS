@@ -2497,6 +2497,15 @@ impl Attention {
         self.name_near_dropped
     }
 
+    /// The score `LAMP_NAME_NEAR` ruled the current line not the name at,
+    /// and whether the room was busy: what the sure-hearing bar
+    /// ([`SURE_SCORE`]) was weighed against (#8092).
+    pub fn near_ruling(&self) -> Option<(f32, bool)> {
+        self.near_not_the_name_of
+            .filter(|(of, _)| *of == self.request)
+            .map(|(_, score)| (score, self.room_busy))
+    }
+
     /// Whether the name heard for the line last weighed was dropped as a
     /// short line without the name in its words
     /// ([`short_line_without_the_name`], #7891).
