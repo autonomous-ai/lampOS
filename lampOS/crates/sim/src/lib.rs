@@ -75,6 +75,7 @@ pub mod mic;
 pub mod mic_feed;
 pub mod models;
 pub mod mujoco;
+pub mod page;
 pub mod page_audio;
 pub mod people;
 pub mod phonon_say;
