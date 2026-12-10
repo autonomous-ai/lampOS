@@ -1613,6 +1613,7 @@ fn closed_by_service(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
 
     /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
     /// third time; without it, two at most (#9658).
@@ -1638,7 +1639,6 @@ mod tests {
         assert_eq!(offers(PauseChat::default()), 2);
         assert_eq!(offers(PauseChat::soon()), 3);
     }
-    use super::*;
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\
         &language=en&smart_format=true&interim_results=true&endpointing=300&vad_events=true\
