@@ -1,0 +1,118 @@
+"""#9422's rule, set before the run (one-hop-9422/README.md, "Measure and
+decision rule"), applied to the trial's outputs. Numbers and codes only.
+
+Input: a manifest JSON naming, for each block b1..b4, its reply_time.py
+output, its route_marks.py output (the block's voice invocation), the serving
+release Backend's receipt names for it, and how many near-route reads
+(`routes: chat near` or `speech near`) its invocation's journal holds:
+
+    {"b1": {"reply": "reply-b1.json", "routes": "routes-b1.json",
+            "release": "...", "near_reads": 0}, ... "b4": {...}}
+
+Blocks are off, on, on, off. Pair k is scene k (clip A{k-1}) in b1 and b2 for
+k <= 20, and in b3 and b4 for k > 20. A pair counts only if both plays are
+timed, both blocks name one known release, neither block read a near route,
+the on play's route row is `all_relay`, and the off play has no route row or
+`no_line_socket`. A play's route row is the one with its request whose
+first mark is nearest its verdict, within 30 s (the same monotonic clock).
+
+Saving s = ordinary - one hop, slowdown d = one hop - ordinary, each read at
+the nearest rank (the lower middle for an even count): the median on s, the
+90th percentile on d. One hop is better only with >= 20 counted pairs,
+median s >= 100 ms, p90 d <= 200 ms, and one hop answering no more than one
+fewer of its 40 plays than ordinary. Under 20 counted pairs: inconclusive.
+
+    python3.12 -I onehop_rule.py manifest.json > onehop-rule.json
+"""
+
+import json
+import math
+import sys
+from pathlib import Path
+
+ARMS = {"b1": "off", "b2": "on", "b3": "on", "b4": "off"}
+MATCH_US = 30_000_000
+TIMED = "last_voiced_to_answer_start_ms"
+NOT_ANSWERED = ("no_answer", "no_run")
+
+
+def nearest(values, q):
+    values = sorted(values)
+    return values[math.ceil(q * len(values)) - 1] if values else None
+
+
+def route_of(row, routes):
+    if row.get("request") is None or row.get("verdict_at_us") is None:
+        return None
+    near = [r for r in routes["rows"] if r["request"] == row["request"]
+            and abs(r["first_us"] - row["verdict_at_us"]) <= MATCH_US]
+    return min(near, key=lambda r: abs(r["first_us"] - row["verdict_at_us"]))["basis"] if near else None
+
+
+def plays(block):
+    reply = json.loads(Path(block["reply"]).read_text())
+    routes = json.loads(Path(block["routes"]).read_text())
+    by_clip = {}
+    for row in reply["rows"]:
+        if row["clip"] in by_clip:
+            raise ValueError(f"clip {row['clip']} played twice in one block")
+        by_clip[row["clip"]] = dict(row, route=route_of(row, routes))
+    return by_clip
+
+
+def decide(manifest):
+    if set(manifest) != set(ARMS):
+        raise ValueError("the manifest needs b1, b2, b3 and b4")
+    blocks = {b: plays(manifest[b]) for b in ARMS}
+    pairs = []
+    for k in range(1, 41):
+        off_b, on_b = ("b1", "b2") if k <= 20 else ("b4", "b3")
+        clip = f"A{(k - 1) % 20}"
+        off, on = blocks[off_b].get(clip), blocks[on_b].get(clip)
+        why = None
+        rel_off, rel_on = manifest[off_b].get("release"), manifest[on_b].get("release")
+        if off is None or on is None:
+            why = "not_played"
+        elif off.get(TIMED) is None or on.get(TIMED) is None:
+            why = "not_timed"
+        elif not rel_off or rel_off != rel_on:
+            why = "release"
+        elif manifest[off_b].get("near_reads") != 0 or manifest[on_b].get("near_reads") != 0:
+            why = "near_route"
+        elif on["route"] != "all_relay":
+            why = "on_route"
+        elif off["route"] not in (None, "no_line_socket"):
+            why = "off_route"
+        pair = dict(pair=k, clip=clip, counted=why is None, why=why)
+        if why is None:
+            pair["saving_ms"] = round(off[TIMED] - on[TIMED], 3)
+        pairs.append(pair)
+    counted = [p for p in pairs if p["counted"]]
+    s = [p["saving_ms"] for p in counted]
+    d = [-x for x in s]
+    answered = {arm: sum(1 for b, a in ARMS.items() if a == arm for row in blocks[b].values()
+                         if row.get("basis") not in NOT_ANSWERED) for arm in ("off", "on")}
+    median_s, p90_d = nearest(s, 0.5), nearest(d, 0.9)
+    if len(counted) < 20:
+        verdict = "inconclusive"
+    elif median_s >= 100 and p90_d <= 200 and answered["on"] >= answered["off"] - 1:
+        verdict = "one hop better"
+    else:
+        verdict = "ordinary stands"
+    arms = {}
+    for arm in ("off", "on"):
+        timed = [row[TIMED] for b, a in ARMS.items() if a == arm for row in blocks[b].values()
+                 if row.get(TIMED) is not None]
+        arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
+                         answered=answered[arm], at_least_30=len(timed) >= 30)
+    reasons = {}
+    for p in pairs:
+        if not p["counted"]:
+            reasons[p["why"]] = reasons.get(p["why"], 0) + 1
+    return dict(verdict=verdict, counted_pairs=len(counted), not_counted=reasons,
+                median_saving_ms=median_s, p90_slowdown_ms=p90_d, arms=arms, pairs=pairs)
+
+
+if __name__ == "__main__":
+    json.dump(decide(json.loads(Path(sys.argv[1]).read_text())), sys.stdout, indent=1)
+    sys.stdout.write("\n")
