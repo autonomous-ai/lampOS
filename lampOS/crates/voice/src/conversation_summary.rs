@@ -250,7 +250,8 @@ pub static EMPTY: AtomicU64 = AtomicU64::new(0);
 pub static DROPPED: AtomicU64 = AtomicU64::new(0);
 
 /// Talk notes kept at a conversation's end, and those not kept: the store
-/// refused, or a forget came first.
+/// refused, a forget came first, or its tidy-up was skipped
+/// ([`conversation_dropped`], #10058).
 pub static TALK_KEPT: AtomicU64 = AtomicU64::new(0);
 pub static TALK_NOT_KEPT: AtomicU64 = AtomicU64::new(0);
 
@@ -645,8 +646,9 @@ pub fn conversation_ended(ended: Ended) {
     }
 }
 
-/// A conversation of `whose` that lost a line ended, its tidy-up skipped
-/// (#10058, [`crate::remember`]'s Days writer): its scope's note goes, any
+/// A conversation of `whose` ended with its tidy-up skipped (#10058,
+/// [`crate::remember`]'s Days writer: a line lost or a write failed in it, a
+/// loss no marker carried, or the source bound): its scope's note goes, any
 /// fold of the scope under way is never kept, and the thread's exchanges of
 /// the scope made by now and in no note yet are let go from the summary,
 /// so none of that talk reaches the scope's next talk note or observation.
@@ -656,19 +658,37 @@ pub fn conversation_dropped(whose: Option<&str>) {
     if !on() {
         return;
     }
-    let note = SUMMARIES
+    let (note, rest) = dropped_from(whose, &SUMMARIES, &crate::thread::THREAD, now(), || {});
+    TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
+    eprintln!(
+        "lamp-voice second: talk note: a conversation whose tidy-up was skipped keeps none (note={note} exchanges={rest})"
+    );
+}
+
+/// [`conversation_dropped`] in `summaries` and `thread`: whether the scope
+/// had a note, and how many exchanges were let go. The exchanges are taken
+/// first, then the drop counted (`between`, for tests, runs between), as a
+/// forget from the app does ([`memory_forgotten_from`]): a turn's end that
+/// reads the count before the drop finds none of them left, and one whose
+/// job took them before is never kept.
+fn dropped_from(
+    whose: Option<&str>,
+    summaries: &Mutex<Summaries>,
+    thread: &Mutex<crate::thread::Thread>,
+    now: Instant,
+    between: impl FnOnce(),
+) -> (bool, usize) {
+    let rest = thread
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .summary_rest(whose, now)
+        .len();
+    between();
+    let note = summaries
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .drop_scope(whose);
-    let rest = crate::thread::THREAD
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .summary_rest(whose, now())
-        .len();
-    TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
-    eprintln!(
-        "lamp-voice second: talk note: a conversation that lost a line keeps none (note={note} exchanges={rest})"
-    );
+    (note, rest)
 }
 
 /// The scope's note for its conversation's observation pass, with the

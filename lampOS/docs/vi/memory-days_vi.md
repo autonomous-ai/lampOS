@@ -282,8 +282,10 @@ dài quá 60.000 byte, hoặc hàng đợi đã đầy) để lại một dấu 
 nó kết thúc đúng những gì lượt ấy lẽ ra kết thúc, và chỉ đánh dấu cuộc trò
 chuyện chứa nó là không trọn. Cuộc trò chuyện đó không được dọn, không có
 lượt quan sát và không có ghi chú cuộc trò chuyện, các lần gộp của nó bị để
-lại. Ghi chú chạy của nó cũng bị bỏ, cùng các lượt chưa vào ghi chú nào, và
-một lần gộp đang chạy của nó không được giữ
+lại. Ở mọi lần kết thúc bị bỏ dọn (một lượt bị mất hay một lượt ghi bị lỗi
+trong đó, một lần mất không có dấu bị tính cho nó, hoặc giới hạn nguồn), ghi
+chú chạy của nó cũng bị bỏ, cùng các lượt chưa vào ghi chú nào, và một lần
+gộp đang chạy của nó không được giữ
 (`conversation_summary::conversation_dropped`), nên không gì của cuộc trò
 chuyện đó vào ghi chú hay lượt quan sát của cuộc trò chuyện kế tiếp của cùng
 người; các lượt vẫn ở lịch sử trò chuyện. Cuộc trò chuyện kế tiếp được dọn
@@ -291,11 +293,13 @@ như trước. Khi hàng đợi đầy thì dấu
 cũng không vào được: thời điểm mất được giữ lại, và mọi lần kết thúc đều bỏ
 dọn cho tới khi hàng đợi đã chạy hết (mọi lượt đã xếp hàng đều xong) và lần
 mất không muộn hơn lượt cuối của cuộc trò chuyện đang kết thúc. Cuộc trò
-chuyện đó cũng bị bỏ dọn, rồi lần mất được bỏ đi. Một lần mất không bao giờ
+chuyện đó cũng bị bỏ dọn, rồi lần mất được bỏ đi; cuộc trò chuyện của từng
+người có lượt bị mất đó cũng bị bỏ lúc ấy, kể cả người không có lượt nào tới
+được bộ ghi. Một lần mất không bao giờ
 chỉ tính cho cuộc trò chuyện trước trong khi cuộc sau vẫn giữ ghi chú. Trước
 đây một lần mất làm bỏ dọn và bỏ ghi chú của mọi cuộc trò chuyện cho tới khi
 lamp-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc cuộc trò
-chuyện trong nhật ký còn giữ từ 13:16 đến 14:25 bị bỏ, #10058).
+chuyện trong nhật ký còn giữ từ 13:16 bị bỏ, #10058).
 Mỗi lần mất ghi một dòng, chỉ có số đếm:
 `exchange not journalled (why=busy marked=true lost=1)`, với `why` là
 `busy`, `poisoned`, `held`, `too_long` hoặc `queue_full`.
