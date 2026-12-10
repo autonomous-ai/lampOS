@@ -69,6 +69,29 @@ def make_app(root: Path, name: str = "gym-coach", **manifest) -> Path:
     return folder
 
 
+@pytest.mark.parametrize("source,line", [
+    ("import lamp\n", 1),
+    ("import os\nimport lamp.store as s\n", 2),
+    ("def go():\n    from lamp import connect\n", 2),
+    ("from lampos import Lamp\nimport lamplight\nfrom . import lamp\n", None),
+])
+def test_check_warns_of_an_app_that_imports_the_kit(tmp_path, source, line):
+    folder = make_app(tmp_path)
+    (folder / "src" / "gym_coach" / "app.py").write_text(source)
+    report = apps.check(folder)
+    assert report.ok, report.errors  # a warning: the package itself is sound
+    said = [w for w in report.warnings if "apps run with `lampos`" in w]
+    assert said == ([] if line is None else
+                    [f"src/gym_coach/app.py: line {line}: apps run with `lampos`, not `lamp` (the developer kit): use `from lampos import Lamp`"])
+
+
+def test_an_app_with_a_lamp_module_of_its_own_is_not_warned(tmp_path):
+    folder = make_app(tmp_path)
+    (folder / "src" / "lamp.py").write_text("x = 1\n")
+    (folder / "src" / "gym_coach" / "app.py").write_text("import lamp\n")
+    assert not [w for w in apps.check(folder).warnings if "lampos" in w]
+
+
 class FakeStore:
     """The account's sign-in and the Store's developer API on one port."""
 

@@ -26,6 +26,7 @@ says its own reason for anything this misses.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import json
@@ -373,6 +374,21 @@ def asset_error(data: bytes) -> str | None:
     return None
 
 
+def _imports_lamp(data: bytes) -> int | None:
+    """The first line of a source file that imports the module `lamp`, or None."""
+    lines = []
+    for node in ast.walk(ast.parse(data)):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            names = [node.module or ""]
+        else:
+            continue
+        if any(name == "lamp" or name.startswith("lamp.") for name in names):
+            lines.append(node.lineno)
+    return min(lines, default=None)
+
+
 def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) -> None:
     """The files against the manifest, as the reader checks them after the
     manifest's own rules: paths, sizes, entry module, assets, skills."""
@@ -395,6 +411,12 @@ def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) 
                 line = getattr(error, "lineno", None)
                 where = f" line {line}:" if line else ""
                 report.warnings.append(f"{path}:{where} this computer's Python cannot read it, so the lamp may not start it: {getattr(error, 'msg', error)}")
+            else:
+                # The kit's `lamp` is on a developer's computer, not beside an app on the lamp (docs/apps.md,
+                # runtime): an app that imports it passes here and fails there. Its own `lamp` is its own.
+                if "src/lamp.py" not in files and not any(p.startswith("src/lamp/") for p in files):
+                    if line := _imports_lamp(data):
+                        report.warnings.append(f"{path}: line {line}: apps run with `lampos`, not `lamp` (the developer kit): use `from lampos import Lamp`")
     under = {p for p in files if p.startswith("assets/")}
     named = set(map(str, manifest.get("assets", []) or []))
     if under != named:

@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.90 · not released yet
+
+- `lm app check` (and the SDK's `lamp app check`) warns of an app whose code imports `lamp`, the developer kit: on the lamp an app runs with `lampos`.
+
 ## 0.1.89 · not released yet
 
 - world/state's `quiet_hours` now follows the owner's quiet hours from the app, off by default (no fixed

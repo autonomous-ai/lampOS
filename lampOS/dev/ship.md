@@ -33,7 +33,9 @@ a folder, the errors name `app.json`. Checking a packed `.tar`, or in an answer 
 lamp, `lamp-skill.json` means your `app.json` as it was packed: fix `app.json` and pack again.
 
 **What `check` does not check.** It reads the package as the Store does. A Python file it cannot
-parse is a warning; it does not judge what your code does (an `os.system` call passes; on the lamp
+parse is a warning, and so is `import lamp`: on the lamp an app runs with its own `src/` and `lampos`,
+not this guide's kit, so use `from lampos import Lamp` (a `lamp` module of your own in `src/` is not
+warned). Beyond that it does not judge what your code does (an `os.system` call passes; on the lamp
 your app runs as its own unprivileged user). Nothing is `pip install`ed for your app: put the pure
 Python code it needs in `src/`.
 

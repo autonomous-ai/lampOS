@@ -84,6 +84,9 @@ def _cases(root: Path) -> list[Path]:
     wav(loud / "assets" / "ok.wav", level=30_000)
     (loud / "skills" / "gym-tips" / "SKILL.md").write_text("no front matter\n")
     cases.append(loud)
+    kit_code = make_app(root / "kitcode")
+    (kit_code / "src" / "gym_coach" / "app.py").write_text("import lamp\n")
+    cases.append(kit_code)
     changed = root / "changed.tar"
     changed.write_bytes(kit_app.pack(good).data.replace(b"print('hi')", b"print('HI')"))
     cases.append(changed)

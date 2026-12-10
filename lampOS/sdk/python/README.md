@@ -467,7 +467,9 @@ lamp app studio                     # the same, as a page on this computer
   `lamp logout` forgets it. Sign in as yourself: a lamp's key is refused.
 - **`lamp app check FOLDER|TAR`** checks a folder or a packed tar as the
   Store's reader does, less the signature, with no network. It prints each
-  error and warning; exit 1 if any is refused.
+  error and warning; exit 1 if any is refused. Code in `src/` that imports
+  `lamp` (the developer kit, not on an app's path on the lamp) is a warning:
+  an app uses `from lampos import Lamp`.
 - **`lamp app pack FOLDER [-o TAR]`** writes the unsigned tar,
   `NAME-VERSION.tar` by default, and prints its size and sha256.
 - **`lamp app submit FOLDER|TAR`** runs the check first, packs a folder for
