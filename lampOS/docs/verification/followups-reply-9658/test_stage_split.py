@@ -20,7 +20,7 @@ class StageSplit(unittest.TestCase):
             {"a": dict(turn=4, decided_at_us=10_001_000, words_ms=320, chat_first_ms=1000,
                        first_answer_audio_ms=1530, provider_clocks=dict(post_poll_us=10_041_000))},
             {"a": dict(turn=5, decided_at_us=40_009_000, words_ms=300)},
-            {"b": dict(request=4, connection="reused", first_audio_byte_ms=290)},
+            {"b": dict(request=4, connection="reused", first_audio_byte_ms=290, sent_after_words_ms=700)},
             {"b": dict(request=4, connection="new", first_audio_byte_ms=500)},
         )]
         got = s.split(reply, lines)
@@ -28,6 +28,9 @@ class StageSplit(unittest.TestCase):
         self.assertEqual((r1["wait"], r1["words"], r1["posted"], r1["model"], r1["speech"], r1["sound"]),
                          (750, 320, 40.0, 960.0, 530, 620))
         self.assertEqual((r1["tts"], r1["connection"]), (290, "reused"))
+        # Final words at 320 ms, the piece sent 700 ms later, first content at 1,000 ms.
+        self.assertEqual(r1["piece"], 20)
+        self.assertEqual(got["stages"]["first content -> first piece sent (lamp)"]["timed"], 1)
         self.assertFalse(r2["joined"])
         self.assertEqual((got["timed"], got["joined"], got["connections"]["reused"]), (2, 1, 1))
 

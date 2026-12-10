@@ -27,6 +27,7 @@ STAGES = (
     ("line end -> chat posted (lamp)", "posted"),
     ("chat posted -> first content (relay and model)", "model"),
     ("first content -> first answer audio packet", "speech"),
+    ("first content -> first piece sent (lamp)", "piece"),
     ("first speech piece: first audio byte", "tts"),
     ("first answer audio packet -> first reply sound", "sound"),
 )
@@ -72,6 +73,11 @@ def split(reply, lines):
             if piece:
                 got["tts"] = piece["first_audio_byte_ms"]
                 got["connection"] = piece["connection"]
+                sent = piece.get("sent_after_words_ms")
+                if sent is not None and x.get("words_ms") is not None and x.get("chat_first_ms") is not None:
+                    # Both answer_stages offsets are from the line end; the
+                    # piece was sent this long after the final words.
+                    got["piece"] = x["words_ms"] + sent - x["chat_first_ms"]
         out.append(got)
     table = {name: stats([g[k] for g in out if g.get(k) is not None]) for name, k in STAGES}
     return dict(timed=len(out), joined=sum(g["joined"] for g in out), total=stats([g["total"] for g in out]),
