@@ -132,6 +132,7 @@
     },
     "pro-respeaker-lite": {
       "/etc/asound.conf": [
+        "0eca5d499934205c06157f0f43df50a592976a0c1dfc6a799a98a7eba84d7530",
         "25aef1f691b8e8b62a67a30520e3fbff950bbeee898e2e16be6b8d8b3584b643",
         "2d9b9bcb8c2473c6c749f2a6d1a598f5a7e65aba0c82026a5aa6a163db42b38f",
         "40f51fdb077038b57981deeee12434b0769c2b6681a967565a08e9778d47f507",
@@ -150,6 +151,7 @@
         "7bf733815231c54f465f3afde245c0d4feda3582d3fcda68def185314d4eb706"
       ],
       "/etc/systemd/system/respeaker-lite-softvol.service": [
+        "30e34add5c84f3df121b1b239fba0ac6607dfac410fc2d37cf56736c6d3c2963",
         "8f86970535d8c80140597afdfd021b6e70180215a49ceb43f965ebb90033d348"
       ],
       "/etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf": [
