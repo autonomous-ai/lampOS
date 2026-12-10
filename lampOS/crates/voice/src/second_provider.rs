@@ -10146,7 +10146,8 @@ impl Engine {
                 // on time, alone and not again, said as the lamp's own line,
                 // a timer with the ring's timer words (the room-talk scene's
                 // water item is a timer, so it never hit the reminder-only
-                // line: reminder_fixed 0 in 4 of 4 blocks, Nova 10 Dec).
+                // line: reminder_fixed 0 in the 2 of 2 blocks with the switch
+                // on, Nova 10 Dec).
                 let fixed = (self.reminders_fixed
                     && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
                 .then(|| {
