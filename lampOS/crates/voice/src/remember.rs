@@ -72,6 +72,7 @@ pub mod on;
 pub mod probe;
 pub mod role;
 pub mod sole_owner;
+pub mod unplaced_no_ask;
 
 /// Where the coordinator reads the memory's socket: an absolute path.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_SOCKET";
@@ -14606,7 +14607,8 @@ impl DaysClient {
         {
             eprintln!("{UNPLACED_SELF_LINE}");
             (
-                json!({"found":[],"untrusted":true,"note":UNPLACED_SELF_NOTE}),
+                // Asking nothing with `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695).
+                json!({"found":[],"untrusted":true,"note":unplaced_no_ask::note()}),
                 vec![],
             )
         } else if call.name == RECALL {
@@ -36087,6 +36089,51 @@ mod tests {
         );
         assert!(answered, "{told}");
         assert!(told.to_string().contains("green tea"), "{told}");
+        assert_eq!(served.join().unwrap().len(), 1);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695's reason 3, B): the same guard
+    /// with the switch on still tells nothing kept as the unplaced asker's,
+    /// and its note asks nothing of them; the room's ask still reaches the
+    /// memory as before.
+    #[test]
+    fn an_unplaced_asker_about_themself_is_asked_nothing_with_the_switch() {
+        let (socket, served) = memory("unplaced-no-ask", 1, |request| {
+            assert!(request["person"].is_null(), "{request}");
+            json!({"ok":true,"entries":[
+                {"kind":"kept","id":7,"at_unix_ms":NOW,"text":"takes it green tea"}
+            ]})
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let ask = |heard: Option<&str>, about: &str| {
+            TEST_HEARD.with(|told| *told.borrow_mut() = Some(heard.map(str::to_owned)));
+            let asked = client.run_at_guarded(
+                &call(RECALL, json!({"about": about})),
+                FIRST_READ,
+                (NOW, Some(&EAST)),
+                None,
+                (None, Some(9_695_002)),
+            );
+            TEST_HEARD.with(|told| *told.borrow_mut() = None);
+            asked
+        };
+        unplaced_no_ask::set_on_for_test(Some(true));
+        for heard in [Some("Lamp, how do I take my coffee?"), None] {
+            let (told, answered) = ask(heard, "coffee");
+            assert!(answered, "{told}");
+            assert_eq!(told["found"], json!([]), "{told}");
+            assert_eq!(told["note"], unplaced_no_ask::NOTE, "{told}");
+            assert!(!told.to_string().contains("green"), "{told}");
+            assert!(!told.to_string().contains("their name or"), "{told}");
+        }
+        let (told, answered) = ask(
+            Some("Lamp, what's the meeting room called?"),
+            "meeting room",
+        );
+        assert!(answered, "{told}");
+        assert!(told.to_string().contains("green tea"), "{told}");
+        unplaced_no_ask::set_on_for_test(None);
         assert_eq!(served.join().unwrap().len(), 1);
         std::fs::remove_file(&socket).unwrap();
     }
