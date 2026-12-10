@@ -1545,7 +1545,9 @@ pub fn serve_within(
             .spawn(move || {
                 let _ = worker.preload_asd(Instant::now());
                 for pending in receive {
-                    pending.finish(&worker, worker_conditions.as_ref());
+                    // Its frame's wait starts now, after the asks before it.
+                    let until = Instant::now() + pending.wait;
+                    pending.finish(&worker, worker_conditions.as_ref(), until);
                 }
             })
             .expect("Light-ASD's thread");
@@ -1598,10 +1600,12 @@ fn one(
     asd: Option<&SyncSender<Pending>>,
 ) {
     let _ = stream.set_write_timeout(Some(wait));
+    // A look's whole ask, its line and its frame, has `wait` from now.
+    let until = Instant::now() + wait;
     let (line, leftover) = {
         let mut reader = BufReader::new(Within {
             stream: &stream,
-            until: Instant::now() + wait,
+            until,
         });
         let mut line = String::new();
         if (&mut reader)
@@ -1668,7 +1672,7 @@ fn one(
                 }
             }
         }
-        _ => pending.finish(faces, conditions),
+        _ => pending.finish(faces, conditions, until),
     }
 }
 
@@ -1679,20 +1683,22 @@ struct Pending {
     asked: Value,
     /// The frame's bytes already read with the line.
     leftover: Vec<u8>,
-    /// How long the asker has for the rest of its frame, from when it is
-    /// read (on Light-ASD's thread, after the asks before it).
+    /// How long a Light-ASD asker has for the rest of its frame, from when
+    /// its thread takes it (after the asks before it); a look's frame has
+    /// what is left of its line's.
     wait: Duration,
 }
 
 impl Pending {
-    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions) {
+    /// Its frame read by `until`, then run and answered.
+    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions, until: Instant) {
         let answered = match faces.frame_bytes(&self.asked) {
             Err(refused) => Err(refused),
             Ok(bytes) => {
                 let mut frame = vec![0u8; bytes];
                 let mut reader = std::io::Cursor::new(self.leftover).chain(Within {
                     stream: &self.stream,
-                    until: Instant::now() + self.wait,
+                    until,
                 });
                 if reader.read_exact(&mut frame).is_err() {
                     return;
