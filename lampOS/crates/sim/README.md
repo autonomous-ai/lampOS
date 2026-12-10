@@ -34,14 +34,20 @@ Linux x86_64 or macOS arm64. In a second terminal, with the kit installed:
 `export LAMP=127.0.0.1:8765`, then `lm hello`. Options of `lamp-sim run` go after `bash -s --`.
 
 CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
-`lamp-bridge`, `lamp-skills` and `lamp-actions` and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
+`lamp-bridge`, `lamp-skills`, `lamp-actions` and `lamp-phonon` and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
 is published, it builds the two bundles from the release's commit, which must be on lamp-voice, and
 attaches them with their `.sha256`; run by hand with a tag, it attaches lamp-voice's to that kit
 release. The script takes the bundle of the highest kit version that has one and checks it against
 that checksum. A release published before this has none: until one does, the script says so. Linux
-x86_64 measured on 8 Dec: 38 MB unpacked, 15 MB to download, up with the kit in about 1.1 s. A
+x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in about 1.1 s
+(lampOS/dev/tests/native-sim-phonon-2026-12-10.txt). A
 bundle you already have: `lampOS/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`. Not in it: the 3D
 body, the try-it page, the real voice, an agent, memory, and the container's think stand-in.
+
+The lamp's own voice, with no key: `curl ... | LAMP_PHONON=on bash`. The first start fetches its
+model (about 65 MB) into `~/.lampsim/phonon`; until it serves, the stand-in speaks as before. It
+plays on this computer through `paplay`, `aplay` or `ffplay` (macOS: `brew install ffmpeg`), or on
+the browser page with `--page-audio`. `LAMP_PHONON_VOICE=Name` picks another voice.
 
 ## Run it
 
