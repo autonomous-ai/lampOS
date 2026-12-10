@@ -77,6 +77,7 @@ pub mod models;
 pub mod mujoco;
 pub mod page_audio;
 pub mod people;
+pub mod phonon_run;
 pub mod phonon_say;
 pub mod pose;
 pub mod pty;

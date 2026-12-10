@@ -5,10 +5,14 @@
 //! that topic, so a keyless virtual lamp in a container really talks in the browser.
 //!
 //! Off unless `LAMP_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
-//! `LAMP_PHONON=on`). Phonon not up YET (it has never served: the model is still being fetched): a line is not
-//! said and the asker is told so ([`NOT_READY`]), never a silent "spoken". Phonon given up (the container leaves
-//! `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound: the
-//! stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
+//! `LAMP_PHONON=on`) or lamp-sim started its own `lamp-phonon` (phonon_run.rs: the native bundle, on by default).
+//! `LAMP_SIM_SPEAKER=silent` leaves it out: none of its sound goes to this computer or a page.
+//!
+//! In the container, where the stand-in is not heard, a line asked while Phonon is not up YET (it has never
+//! served: the model is still being fetched) is not said and the asker is told so ([`NOT_READY`]), never a silent
+//! "spoken". Natively the stand-in is heard, so it speaks until Phonon serves. Phonon given up (the container
+//! leaves `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound:
+//! the stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
     Audio,
@@ -40,24 +44,58 @@ const FIRST_WITHIN: Duration = Duration::from_secs(5);
 /// How long one read of its answer may stall after that.
 const STALL: Duration = Duration::from_secs(4);
 
+/// The socket and voice to speak through: the container's, as its environment names them, else the one lamp-sim started. None when silent.
+fn chosen(
+    silent: bool,
+    socket: Option<std::ffi::OsString>,
+    voice: Option<String>,
+    started: Option<(PathBuf, &'static str)>,
+) -> Option<(PathBuf, &'static str)> {
+    if silent {
+        return None;
+    }
+    let Some(socket) = socket.filter(|value| !value.is_empty()) else {
+        return started;
+    };
+    let voice = voice
+        .and_then(|name| lamp_msgs::phonon::voice(&name))
+        .unwrap_or(lamp_msgs::phonon::VOICES[0])
+        .name;
+    Some((socket.into(), voice))
+}
+
 pub struct Phonon {
     socket: PathBuf,
     voice: &'static str,
     out: Mutex<Publisher>,
     sequence: AtomicU64,
     served: AtomicBool,
+    /// Whether a line is held back (`NOT_READY`) until Phonon first serves: the container's.
+    waits: bool,
 }
 
 impl Phonon {
     /// Phonon as the environment asks, with its speaker topic declared; none when it is not asked for.
     pub fn from_environment(bus: &Bus) -> Option<Self> {
-        let socket = std::env::var_os(SOCKET_ENVIRONMENT).filter(|value| !value.is_empty())?;
-        let voice = std::env::var(VOICE_ENVIRONMENT)
-            .ok()
-            .and_then(|name| lamp_msgs::phonon::voice(&name))
-            .unwrap_or(lamp_msgs::phonon::VOICES[0])
-            .name;
-        Self::at(bus, socket.into(), voice)
+        let (socket, voice) = chosen(
+            crate::voice::silent(),
+            std::env::var_os(SOCKET_ENVIRONMENT),
+            std::env::var(VOICE_ENVIRONMENT).ok(),
+            crate::phonon_run::started(),
+        )?;
+        let native = crate::phonon_run::started().is_some_and(|(own, _)| own == socket);
+        let phonon = Self::at(bus, socket, voice)?;
+        Some(if native {
+            phonon.heard_stand_in()
+        } else {
+            phonon
+        })
+    }
+
+    /// The native bundle's: the stand-in is heard there, so no line is held back for Phonon.
+    fn heard_stand_in(mut self) -> Self {
+        self.waits = false;
+        self
     }
 
     pub(crate) fn at(bus: &Bus, socket: PathBuf, voice: &'static str) -> Option<Self> {
@@ -72,6 +110,7 @@ impl Phonon {
                 out: Mutex::new(out),
                 sequence: AtomicU64::new(0),
                 served: AtomicBool::new(false),
+                waits: true,
             }),
             Err(error) => {
                 eprintln!(
@@ -84,7 +123,7 @@ impl Phonon {
 
     /// Whether the voice is still on its way: `lamp-phonon` has never served, and the container has not given it up.
     pub fn not_ready(&self) -> bool {
-        if self.served.load(Ordering::Relaxed) {
+        if !self.waits || self.served.load(Ordering::Relaxed) {
             return false;
         }
         if self.socket.exists() {
@@ -210,6 +249,29 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(dir.join("bus")).unwrap();
         (dir, bus)
+    }
+
+    #[test]
+    fn natively_no_line_waits_for_the_voice() {
+        let (dir, bus) = scratch("native");
+        let phonon = Phonon::at(&bus, dir.join("phonon.sock"), "Freya").unwrap();
+        assert!(phonon.not_ready());
+        assert!(!phonon.heard_stand_in().not_ready());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn silent_there_is_no_phonon_to_speak_through() {
+        let socket = || Some(std::ffi::OsString::from("/c/phonon.sock"));
+        let own = || Some((PathBuf::from("/d/phonon.sock"), "Freya"));
+        assert_eq!(chosen(true, socket(), None, own()), None);
+        assert_eq!(chosen(true, None, None, own()), None);
+        assert_eq!(
+            chosen(false, socket(), None, own()).unwrap().0,
+            PathBuf::from("/c/phonon.sock")
+        );
+        assert_eq!(chosen(false, None, None, own()), own());
+        assert_eq!(chosen(false, None, None, None), None);
     }
 
     /// A stand-in for `lamp-phonon`: reads the request line, answers `reply`.

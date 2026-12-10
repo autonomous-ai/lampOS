@@ -1,0 +1,94 @@
+The native bundle with Phonon (LAMP_PHONON=on), 10 Dec, built and run on an x86_64 Linux server with no sound device.
+The scripts sent `lm say` to the unpacked bundle; sound is counted (LAMP_SIM_SPEAKER=silent), read from the page-audio socket, or
+taken by a stand-in paplay that keeps what it is given. The number under the file list is lamp-phonon's size in bytes.
+
+lamp-sim-linux-x64: 76 MB unpacked, 29 MB to download, up with the kit in 1.1 s
+lamp-actions lamp-body lamp-bridge lamp-control lamp-phonon lamp-sim lamp-skills 
+10913352
+== first start
+say -> outcome: spoken  (2.87 s)
+serving after about 30 s
+say -> outcome: spoken  (2.47 s)
+say -> outcome: spoken  (4.44 s)
+lamp-sim: Phonon is on: the stand-in voice speaks through lamp-phonon once it serves (its first start fetches the model, about 65 MB, kept in ~/.lampsim/phonon; log: ~
+lamp-sim: the voice's speaker played 6160 ms in 616 blocks
+lamp-phonon: on every core (LAMP_PHONON_PIN=all), 1 tensor thread(s)
+lamp-phonon: the model kept (27 fetched, 0 checked) in 28218 ms
+lamp-phonon: loaded and warm in 2064 ms, 1 threads, 24 voices, chosen Freya
+== restart after it is ended
+rss KiB 164092
+serving again after about 9 s
+say -> outcome: spoken  (1.75 s)
+== end
+lamp-phonon left: 0
+== second run, model kept
+serving after about 2 s
+lamp-phonon: the model kept (0 fetched, 27 checked) in 53 ms
+== page as the speaker
+say -> outcome: spoken  (2.70 s)
+page got 2.40 s of sound
+lamp-phonon left: 0
+== switch off
+say -> outcome: spoken  (1.82 s)
+phonon lines: 0, running: 0
+
+== played on the computer (a stand-in paplay on PATH), lamp-phonon gzipped (bytes), and with no player on PATH
+outcome: spoken
+the player got 2.24 s of sound
+3783368
+lamp-sim: Phonon is on: the stand-in voice speaks through lamp-phonon once it serves (its first start fetches the model, about 65 MB, kept in ~/.lampsim/phonon; log: ~
+lamp-control: the speaker stream is on (--speaker on), played through the voice
+lamp-sim: speaker stream on; camera off (start with --camera to turn it on); microphone off (start with --microphone to turn it on)
+lamp-sim: the voice's speaker played 2240 ms in 224 blocks
+lamp-sim: LAMP_PHONON=on, but there is no paplay, aplay or ffplay to play it (macOS: brew install ffmpeg): the stand-in voice speaks as before
+
+
+Then Phonon on by default (no switch), same server, the bundle rebuilt:
+
+lamp-sim-linux-x64: 76 MB unpacked, 28 MB to download, up with the kit in 1.1 s
+model fetched by the bundle check: 0 files
+== no switch, first start
+outcome: spoken
+lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into ~/.lampsim/phonon (LAMP_PHONON=off to skip); the stand-in voice speaks until it serves
+lamp-sim: the voice's speaker played 2080 ms in 208 blocks
+== no switch, model kept
+outcome: spoken
+lamp-sim: the voice's speaker played 1280 ms in 128 blocks
+== LAMP_PHONON=off
+outcome: spoken
+lamp-phonon running: 0
+== no switch, the model host unreachable (the bundle in an ubuntu:24.04 container, huggingface.co at 127.0.0.1, an ordinary user)
+lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into ~/.lampsim/phonon (LAMP_PHONON=off to skip); the stand-in voice speaks until it serves
+lamp-sim: up on 127.0.0.1:7798; pair with: lamp-sim code ~/.lampsim/p
+lamp-sim: the lamp's own voice (Phonon) did not start (no network for its model? log: ~/.lampsim/p/phonon.log): the stand-in voice speaks as before
+lines naming Phonon: 2
+phonon.failed
+      5 lamp-update: the channel cannot be reached: 127.0.0.1:443: Connection refused (os error 111); asking again in 5 s
+      5 lamp-update: the channel cannot be reached: 127.0.0.1:443: Connection refused (os error 111); asking again in 2 s
+
+
+11 Dec: LAMP_SIM_SPEAKER=silent now leaves Phonon out (the runs above that set it were made before that). Release binaries on the same server, no-op players first on PATH:
+
+== LAMP_SIM_SPEAKER=silent, the page connected
+outcome: spoken
+the page got 0.00 s of sound
+lamp-phonon running: 0; model folder: none; lines naming Phonon: 0
+== not silent (the page's sound counted, no sound device)
+outcome: spoken
+the page got 2.00 s of sound
+lamp-phonon running: 1; model folder: there; lines naming Phonon: 1
+
+
+11 Dec, rebased on lamp-voice; natively no line is held back as "not ready" (the container only):
+
+== first start, no model yet: a line asked at once
+outcome: spoken
+phonon serving yet: no
+== LAMP_SIM_SPEAKER=silent, the page connected
+outcome: spoken
+the page got 0.00 s of sound
+lamp-phonon running: 0; model folder: none; lines naming Phonon: 0
+== not silent (the page's sound counted, no sound device)
+outcome: spoken
+the page got 2.00 s of sound
+lamp-phonon running: 1; model folder: there; lines naming Phonon: 1
