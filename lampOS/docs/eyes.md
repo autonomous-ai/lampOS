@@ -4312,6 +4312,32 @@ with the known face's id the eyes keep beside the known file
     are of the played sound, which has no babble: its false numbers are
     likely optimistic. Without SPAN in force it is
     said once at start and nothing changes.
+  - **A new line keeps the face's last veto (`LAMP_EYES_ASD_CARRY=on`, with
+    `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Others' speech
+    (a TV, a call on speaker, someone else in the room) pauses and comes
+    back as a new line, and a line with no Light-ASD read of its own reads
+    the one near face speaking until its first read lands, 1 to 2 s later.
+    With it on, while the line has no read of its own, a `yes` is `no`
+    (reason `asd_carried_veto`) when the lone face's own reads at its last
+    look judged on reads (`asd::Verdicts::evidence`) average under -1.75
+    (`SPAN_ASD_VETO`), the newest of them ended at most 8 s before
+    (`CARRY_US`: reads that stop let it lapse, however many looks are made)
+    and they read at least 2 s of its sound (`CARRY_SOUND_US`, the union of
+    their seconds; a short line of the person's own is often vetoed on its
+    one second). The evidence goes when the lone face
+    changes, a second near face comes or none is near, and when the camera
+    closes (`Verdicts::cleared`). The line's own first read then decides as
+    before. Re-scored offline on the monitor runs with the lamp's own
+    microphone, reads landing 1.0 s after their second (lamp-vision-evals
+    `attention-next-20261210/`): in 9 Dec's quiet room the silent face read
+    speaking while others talk 4 of 183 seconds against 12, talk caught 199
+    of 221 and the person's silent seconds 24 of 324, both as without it; in
+    the two office runs others' talk 16 of 187 and 15 of 178 against 22 and
+    17, talk caught 169 and 189 against 169 and 190; on 10 Dec's quiet run,
+    held out, others' talk 5 of 196 against 11, talk caught 208 of 228
+    against 209. Without SPAN in force it is said once at start and nothing
+    changes. With Light-ASD's reads lost, SPAN reads as without it, so the
+    carry cannot act (host test `with_light_asds_reads_lost_the_carry_cannot_act`).
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks
     lamp-npu waits, at most 400 ms past due, the camera's frames read

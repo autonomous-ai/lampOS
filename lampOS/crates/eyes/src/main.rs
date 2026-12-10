@@ -1554,6 +1554,29 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             );
         }
     }
+    // With LAMP_EYES_ASD_CARRY=on (development, #9157): a SPAN line with no
+    // Light-ASD read of its own yet takes the one near face's last veto.
+    if std::env::var(lamp_eyes::speaking::CARRY_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on")
+    {
+        if span_on {
+            eprintln!(
+                "lamp-eyes: {}=on: a SPAN line with no Light-ASD read of its own yet is no while the lone face's own reads at its last look judged on them, the newest at most {} s old and {} s of its sound or more, average under {}",
+                lamp_eyes::speaking::CARRY_ENVIRONMENT,
+                lamp_eyes::speaking::CARRY_US / 1_000_000,
+                lamp_eyes::speaking::CARRY_SOUND_US / 1_000_000,
+                lamp_eyes::speaking::SPAN_ASD_VETO
+            );
+        } else {
+            eprintln!(
+                "lamp-eyes: {}=on without {} in force: read as without it",
+                lamp_eyes::speaking::CARRY_ENVIRONMENT,
+                lamp_eyes::speaking::SPAN_ENVIRONMENT
+            );
+        }
+    }
     if span_lost {
         eprintln!(
             "lamp-eyes: {}=on needs LAMP_EYES_SPEAKING_HEARD and a readable LAMP_EYES_HEARD_ACTIVITY: dropped, read as without it",

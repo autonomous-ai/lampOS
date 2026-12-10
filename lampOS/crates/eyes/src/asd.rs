@@ -1101,6 +1101,8 @@ pub struct Verdicts {
     /// the sum of its frames' scores and how many there were, for the
     /// running mean since a line began ([`Verdicts::running_mean`]).
     history: Mutex<HashMap<u32, Reads>>,
+    /// [`Verdicts::cleared`].
+    cleared: std::sync::atomic::AtomicU64,
     /// The reads failing since the last one landed ([`Verdicts::reads_lost`]).
     /// Not a face's: a clear keeps it.
     failing: Mutex<Option<Failing>>,
@@ -1146,6 +1148,17 @@ fn say_reads(lost: bool) {
 /// One face's reads: when each second ended, its frames' summed score and
 /// their count.
 type Reads = VecDeque<(u64, f32, u32)>;
+
+/// [`Verdicts::evidence`]: a face's reads over part of a line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Evidence {
+    /// The mean score of all their frames.
+    pub mean: f32,
+    /// How much of the face's sound they read, the union of their seconds.
+    pub sound_us: u64,
+    /// When the newest one's second ended.
+    pub newest_us: u64,
+}
 
 /// How old a face's last read may be for `LAMP_EYES_ASD_LONG_SPAN`'s veto
 /// ([`Verdicts::last_read`]), counted from the end of its second: a read is
@@ -1217,6 +1230,34 @@ impl Verdicts {
             .filter(|(at, _, _)| *at > since_us && *at <= until_us)
             .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
         (n > 0).then(|| sum / n as f32)
+    }
+
+    /// Face `id`'s own reads whose second ended after `since_us` and by
+    /// `until_us` (`LAMP_EYES_ASD_CARRY`): their running mean, how much of
+    /// the face's sound they read (the union of their seconds, so reads
+    /// that overlap count each second once) and when the newest one's second
+    /// ended; none without one.
+    pub fn evidence(&self, id: u32, since_us: u64, until_us: u64) -> Option<Evidence> {
+        let history = self.history.lock().expect("history");
+        let (mut sum, mut n, mut sound_us, mut newest_us) = (0.0f32, 0u32, 0u64, None::<u64>);
+        // The face's reads come in the order their seconds ended; one that
+        // landed out of it adds only the sound past the newest so far.
+        for (at, s, k) in history.get(&id)?.iter() {
+            if *at <= since_us || *at > until_us {
+                continue;
+            }
+            sum += s;
+            n += k;
+            let from = at.saturating_sub(WINDOW_US);
+            sound_us += at.saturating_sub(newest_us.map_or(from, |newest| newest.max(from)));
+            newest_us = Some(newest_us.map_or(*at, |newest| newest.max(*at)));
+        }
+        let newest_us = newest_us?;
+        (n > 0).then(|| Evidence {
+            mean: sum / n as f32,
+            sound_us,
+            newest_us,
+        })
     }
 
     /// The mean score of every frame of face `id`'s reads whose second ended
@@ -1308,6 +1349,14 @@ impl Verdicts {
     pub fn clear(&self) {
         self.by_face.lock().expect("verdicts").clear();
         self.history.lock().expect("history").clear();
+        self.cleared
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// How many times every verdict went ([`Verdicts::clear`]): what was
+    /// taken from them before is of a closed camera.
+    pub fn cleared(&self) -> u64 {
+        self.cleared.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
