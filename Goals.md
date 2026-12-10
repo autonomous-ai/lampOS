@@ -44,7 +44,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Every topic and service reachable from the SDK | 100% of 143 topics and 24 services: Python, JavaScript, CLI, ROS 2 | 71% of topics (101 of 142) and 24 of 24 services, from Python and the CLI on a real lamp, 7 Dec; JavaScript on the virtual lamp only; ROS 2 not measured; no update 9 Dec; no update | Lead (laptop team) | Recount on kit 0.1.56 today; name the 41 unlisted topics Wed 9 Dec; ROS 2 Thu 10 Dec |
+| Every topic and service reachable from the SDK | 100% of 143 topics and 24 services: Python, JavaScript and the CLI (ROS 2 dropped 10 Dec 20:59 by the laptop team's goal-setter; #10116 removes the kit's own ROS code) | 71% of topics (101 of 142) and 24 of 24 services, from Python and the CLI on a real lamp, 7 Dec; JavaScript on the virtual lamp only; no update since 7 Dec | Lead (laptop team) | Recount on the newest kit; name the 41 unlisted topics; ROS 2 no longer part of the goal ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7590239772)) |
 | New developer to a first program moving a lamp | ≤ 2 min, one command, no account step | not measured today: the test lamp was asleep and muted last night; last figure about 25 min, 7 Dec; no update 9 Dec; no update | Lead (laptop team) | Timed run on the test lamp today, a second lamp Wed 9 Dec; due Wed 9 Dec |
 | The guide's programs act the same on the virtual lamp and a real one | 100% of the 28 programs, checked in CI | not measured; no update 9 Dec; no update | Lead (laptop team) | One pass of the 28 on the test lamp today, a second pass Wed 9 Dec, the CI job Thu 10 Dec |
 
