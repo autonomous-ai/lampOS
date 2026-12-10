@@ -461,7 +461,7 @@ hình: ở 1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính ngư
 mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
 không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
 ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
-`score-v2/R6-1208j.md`:25-27). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): 1208h corpus4 +358 ms, quá ngưỡng +300 ms, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5 khớp thời gian +237 ms, hoặc +385 ms với các cặp n≥5 (cùng file, :74-75).
+`score-v2/R6-1208j.md`:25-29). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): 1208h corpus4 +358 ms, corpus5 +224 ms (`score-v2/HEARD-P90.md`:87-88); corpus5 khớp thời gian +237 ms, hoặc +385 ms với các cặp n≥5 (cùng file, :74-75); tất cả đều dưới ngưỡng phát hành +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo 10 Dec).
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
@@ -475,7 +475,9 @@ hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ nhữ
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
 `LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
-lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ; các
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ, và
+một dòng được đánh dấu mà `LAMP_MEMORY_TOLD_RANKED` kể nhờ một gốc từ chung
+cũng vậy, ở phía chứa gốc đó; các
 dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
 bao giờ bị bỏ vì thiếu chỗ (#9996 cùng #9972 và #9921). Cửa sổ ngày, cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
@@ -487,10 +489,10 @@ cũng nhận các dòng này. Cần lamp-memory cùng bản build: bản cũ hơ
 (`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
 R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
 không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
-kể. Phát lại trên các journal đó ở giới hạn 3 kể được dòng được hỏi ở 3 trên 7
-lần trượt như vậy, không đẩy ra dòng chung từ nào ở phạm vi nào; trong 4 lần
-còn lại, 2 lần đã đầy chỗ và 2 lần có 2 chỗ đánh dấu bị các dòng chỉ tìm theo
-nghĩa đứng trước lấy mất. Tắt thì yêu cầu và các dòng
+kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm (`LAMP_MEMORY_LOOKUP_FOCUS`)
+kể được dòng được hỏi ở 5 trên 7 lần trượt như vậy, không đẩy ra dòng chung từ
+nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và 1 lần có 2 chỗ
+đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
