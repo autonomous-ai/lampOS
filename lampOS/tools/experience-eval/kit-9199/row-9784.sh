@@ -81,13 +81,13 @@ case ${AB_ARM:-9861} in
     ART_PIN=6da14255d0d119dc89f83ac5af507439bf5c84277bb7cb408176976a8ffe8243
     AB_B=( "lamp-voice 8a1885e7541086a16d876a8d676526524f5b911f897443f25c8db6371a4ec67c LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
-  # 9941b (10 Dec, the Lead 13:4x; re-pinned 16:3x to #9941's 8d2d34ec3f, the called name's line carried): #9941 + #10037 (#9995, Builder 4: a greeted name alone waits for the line after it)
+  # 9941b (10 Dec, the Lead 13:4x; re-pinned 19:2x to #9941's 61ac8d8f50: the called name's line carried, a late Start kept 3 s): #9941 + #10037 (#9995, Builder 4: a greeted name alone waits for the line after it)
   # code on stable 19145's source (b202fbac8c), branch seventh/test-9941-10037-on-19145; B = LAMP_NAME_ALONE_LOOKS=on +
   # LAMP_NAME_ALONE_GREETED=on. #9941's re-ROW: scene B's window O1s; run with SCENES=B.
-  9941b) AB_PR=9941 AB_HEAD=d58f09412b44275a9fb62788d5b1a4eb017bc636 AB_BUILD=19145
-    AB_RUN=48513752575 AB_ART_ID=16388528784
-    ART_PIN=b2a21db3067f0905a41c4a8a337f15921b4b38dbbae7f9e8181ba1116a88ad14
-    AB_B=( "lamp-voice 0d828b276ad894c8720e1048e0694918816141d71bc72740c2ee346e98b8f56a LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
+  9941b) AB_PR=9941 AB_HEAD=ef16dc593a1510f0b371818f56865f087f075ac8 AB_BUILD=19145
+    AB_RUN=48536491169 AB_ART_ID=16402042298
+    ART_PIN=d061a5e2e3140fa865349bb094f94e802ac5746f519042787159aee374b0a29d
+    AB_B=( "lamp-voice d31e6f4300a4f4a907ae9b75ecb26dacdcbecb08e557749744d32a5ad6cca1a4 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
   *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
 # Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145), so a B arm on any other
