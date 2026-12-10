@@ -13067,7 +13067,13 @@ async fn spoken(
             request,
             session: turn.session,
             privacy: turn.privacy_generation,
-            words: NameWords::Known((text.clone(), called)),
+            // A name said again inside a held call's wait keeps that call
+            // (the Reviewer-lead's P2-3 on #9941): an uncalled "Lamp?" after
+            // "Hey Lamp" must not drop it.
+            words: NameWords::Known((
+                text.clone(),
+                called || (name_again && name_of.as_ref().is_some_and(|name| name.called)),
+            )),
             until: tokio::time::Instant::now() + left,
             said_from: window.0,
             said_to: if window.1 > 0 { window.1 } else { u64::MAX },
@@ -13397,12 +13403,15 @@ async fn spoken(
         _ => None,
     };
     // `LAMP_NAME_ALONE_LOOKS` with `LAMP_SIMPLE_CALL`: a line said by a
-    // called name that was held with the look is that call's. The held name
+    // called name is that call's while the switch holds such names with the
+    // look by day (a call superseded before its words came back counts too).
+    // The held name
     // is never let out, so the rule's carry after a call (`called_at`) never
     // starts, and the question would be held as no call (Finn, 10 Dec,
     // scene B: 30 of 40 calls not answered against 13 without the switch,
     // #9941 + #10037 on 19145).
     if heeded == Some(SIMPLE_HELD)
+        && shared.name_alone_looks
         && name_of.as_ref().is_some_and(|name| name.called)
         && name_alone_held(&shared).is_some()
     {
