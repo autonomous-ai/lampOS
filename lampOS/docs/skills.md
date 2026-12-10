@@ -4027,10 +4027,21 @@ gone ([switches.md](switches.md)). What happens:
      `when_speaking = "attend"`, `made_skill::TAP_TEST`, the one touch
      lamp-controls says so; the button's Stop tap and a strip touch say
      "stop"; said "When someone taps its head", told to the making model
-     beside the pat, and any other test of `controls/touch` repaired to
-     it, test `a_tap_is_a_touch_trigger_never_a_pat`; before, a trigger on
-     `controls/touch` was "can't yet: starting on a touch" and "when I tap
-     you" was made on a pat, the one hand trigger the model was told),
+     beside the pat and named in its topic list as `controls/touch
+     (when_speaking)` (`READABLE`; that list's fields are joined by commas
+     alone, for the bytes), and any other test of `controls/touch`, or none,
+     repaired to it and refused once the repairs are used up, never kept in
+     general words ("When its moment comes") with `LAMP_MADE_SKILL_LOOSE` on
+     (`made_skill::on_touch`; the Stop tap, a stroke and a strip slide are
+     touches too); a `when` lamp-skills doesn't know on it tidied out, as on
+     a pat; a head tap also opens the lamp's call window
+     (`attention.head_tapped`), so a tap skill runs while the lamp attends,
+     the head tap's own behaviour; tests
+     `a_tap_is_a_touch_trigger_never_a_pat`,
+     `a_touch_but_the_head_tap_is_never_kept_in_general_words`; before, a
+     trigger on `controls/touch` was "can't yet: starting on a touch" and
+     "when I tap you" was made on a pat, the one hand trigger the model was
+     told),
      stuffy air (`air/state` `co2_ppm` above a level)
      and what someone at the desk is doing (`room/activity`: head down,
      at the desk, leaning in). The said-back line may be 240 characters
@@ -4252,8 +4263,8 @@ gone ([switches.md](switches.md)). What happens:
      minutes for that: it runs each time someone gets up." (App Only's P2
      on #6249: "nod when I've been up 10 minutes" was otherwise told as a
      plain nod); (c) a `when` `lamp-skills` doesn't know (only `appears`,
-     `present` and `changes`) on a `room/stood_up` or `controls/pet`
-     trigger, one message each, which none reads the same (lamp-0c89, 11
+     `present` and `changes`) on a `room/stood_up`, `controls/pet` or
+     `controls/touch` (#10046) trigger, one message each, which none reads the same (lamp-0c89, 11
      Nov 10:35: "nod when I stand up" refused on "room/stood_up, its
      when"); on any other topic it stays, and the repair is told `its
      when, which is "appears", "present" or left out`; (d) `speak = true`
@@ -4312,8 +4323,9 @@ gone ([switches.md](switches.md)). What happens:
      that, a `[[do]]` light's colour written under another name of one the
      light has is written as that one, in the text, before a said start is
      read (#10046, `made_skill::colour_named`, called by `keep_asked`: any
-     case, spaces, `_` and `-` aside, "warm white" as `warm` and "magenta"
-     as `purple`, the nearer by hue; "turn the light warm" and "fade the
+     case, spaces, `_` and `-` aside, "warm white" as `white` (the light's
+     own warm white, 1, 0.88, 0.72, never `warm`'s amber) and "magenta" as
+     `purple`, the nearer by hue; "turn the light warm" and "fade the
      light up slowly" were written "warm white", "warmwhite" and
      "warm_white" in 41 drafts of two eval runs, and "flash the light in
      colors" with "magenta", refused by `lamp-skills` and their colour
@@ -10003,10 +10015,13 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    phrase is kept as the lamp's two-word one** (Leo's ruling, 10 Dec,
    #10046; `made_skill::one_word_ask`, `one_word_asks_kept`, in
    `keep_asked` before the checks, the asks lifted first): when the
-   person's whole phrase after their say is one word ("when I say party,
-   flash the light"), the skill's `asks` are set to that word and "time"
-   ("party time"; "now" when "time" would not be kept, and none when
-   neither is, as "time" itself), whatever the model wrote ("sunrise",
+   person's whole phrase right after their "say" or "said" is one word
+   ("when I say party, flash the light"; never after "hear" or "heard":
+   "when you hear thunder" names a sound), the skill's `asks` are set to
+   that word and "time" ("party time"), or "now" when "time" would not be
+   kept or would start another skill on the lamp, a built-in one among
+   them (`ask_taken`: "sunset now" when another skill's ask is "sunset
+   time"), and none when neither is, as "time" itself, whatever the model wrote ("sunrise",
    "say ocean", "flicker candle light"), its one `asks = [...]` line
    rewritten only when the text then reads as the same skill with those
    asks alone changed. Two to eight words stays every skill's rule
@@ -10016,7 +10031,8 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    it: "When you say “party time”, ...". Journaled `a made skill tidied:
    its asks [...] kept as ["party time"], the person's one word and one
    more`; test
-   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`.
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
+   `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
    A skill's ask
    is matched only as the whole phrase (`skill_named`'s `named_among`), so
    "pebble" alone never starts it. The cap, the put-on's check

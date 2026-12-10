@@ -277,8 +277,19 @@ sau:
      "attend"`, `made_skill::TAP_TEST`, cú chạm duy nhất lamp-controls nói
      như vậy; cú bấm Stop của nút và cú chạm lên dải cảm ứng nói "stop";
      được nói là "When someone taps its head", được kể cho mô hình tạo kỹ
-     năng cạnh cái vỗ đầu, và mọi phép thử khác trên `controls/touch` được
-     sửa về nó, kiểm thử `a_tap_is_a_touch_trigger_never_a_pat`; trước đó
+     năng cạnh cái vỗ đầu và có tên trong danh sách topic của nó là
+     `controls/touch (when_speaking)` (`READABLE`; các field trong danh sách
+     đó chỉ cách nhau bằng dấu phẩy, để tiết kiệm byte), và mọi phép thử
+     khác trên `controls/touch`, hay không có phép thử, được sửa về nó và bị
+     từ chối khi hết lượt sửa, không bao giờ được giữ bằng lời chung chung
+     ("When its moment comes") khi `LAMP_MADE_SKILL_LOOSE` bật
+     (`made_skill::on_touch`; cú bấm Stop, cú vuốt và cú trượt trên dải cũng
+     là chạm); một `when` lamp-skills không biết trên nó bị bỏ ra, như với
+     cái vỗ đầu; cú chạm đầu cũng mở cửa sổ trò chuyện của đèn
+     (`attention.head_tapped`), nên kỹ năng theo cú chạm chạy trong lúc đèn
+     đang chú ý, đúng hành vi vốn có của cú chạm đầu; kiểm thử
+     `a_tap_is_a_touch_trigger_never_a_pat`,
+     `a_touch_but_the_head_tap_is_never_kept_in_general_words`; trước đó
      trigger trên `controls/touch` là "can't yet: starting on a touch" và
      "when I tap you" bị tạo thành cái vỗ đầu, trigger bàn tay duy nhất mô
      hình được nghe), không khí ngột ngạt (`air/state` `co2_ppm` trên một
@@ -504,7 +515,7 @@ sau:
      Only trên #6249: "nod when I've been up 10 minutes" nếu không sẽ được
      nói như một cái gật đầu thường); (c) một `when` mà `lamp-skills` không
      biết (chỉ có `appears`, `present` và `changes`) trên trigger
-     `room/stood_up` hoặc `controls/pet`, mỗi lần một tin nhắn, nên bỏ đi
+     `room/stood_up`, `controls/pet` hoặc `controls/touch` (#10046), mỗi lần một tin nhắn, nên bỏ đi
      vẫn đọc như cũ (lamp-0c89, 10:35 ngày 11/11: "nod when I stand up" bị
      từ chối vì "room/stood_up, its when"); trên topic khác nó được giữ, và
      lần sửa được nói `its when, which is "appears", "present" or left
@@ -567,8 +578,9 @@ sau:
      một bước đèn `[[do]]` viết dưới tên khác của một màu đèn có được viết
      lại thành đúng màu đó, ngay trong văn bản, trước khi đọc khởi động
      nói (#10046, `made_skill::colour_named`, gọi trong `keep_asked`: không
-     kể hoa thường, dấu cách, `_` và `-`, "warm white" thành `warm` và
-     "magenta" thành `purple`, màu gần hơn theo sắc độ; "turn the light
+     kể hoa thường, dấu cách, `_` và `-`, "warm white" thành `white` (màu
+     trắng ấm sẵn có của đèn, 1, 0.88, 0.72, không phải màu hổ phách của
+     `warm`) và "magenta" thành `purple`, màu gần hơn theo sắc độ; "turn the light
      warm" và "fade the light up slowly" bị viết "warm white", "warmwhite"
      và "warm_white" trong 41 bản nháp của hai lần chạy eval, còn "flash
      the light in colors" với "magenta", bị `lamp-skills` từ chối rồi việc
@@ -578,17 +590,6 @@ sau:
      tên nào trong danh sách, như "teal", giữ nguyên cho
      bước kiểm tra; test
      `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
-     Một khởi động nói (`[said]`) nằm cạnh chính `asks` khởi động nó, khi
-     cả `LAMP_MADE_SKILL_ASKS` cùng bật, được bỏ ra trước, cả bảng hoặc
-     một dòng của nó, chỉ khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó
-     (`made_skill::said_beside_asks_taken`; nhật ký `a made skill tidied:
-     [said] beside its asks, which start it`; #10046: "when I say lights
-     out, turn the light off" được viết với cả hai, bị từ chối "asks beside
-     [said]", và lần sửa của khởi động nói giữ nó ở một màu, mà tắt đèn
-     hay tiếng ngân thì không phải); khởi động nói bị từ chối vì lý do khác
-     được dặn thêm, sau dạng của nó, rằng lời người dùng đặt để khởi động
-     là `asks` với bước bất kỳ (`SAID_OR_ASKS`). Test
-     `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
      Một bước không
      nói được thì được dặn cách viết, mỗi loại trong bước được xét riêng
      (`made_skill::step_hint`), không bao giờ dặn dạng của một loại vốn
@@ -5733,7 +5734,17 @@ chối khi cài.
    nêu điều đó), nên brief dài nhất vẫn trong 2.960 byte. Bất cứ gì khác
    cạnh `[said]` bị từ chối kèm các dòng cho một lần sửa
    (`made_skill::said_asked`), và người dùng nghe "I couldn't make that
-   one." nếu đã hết lượt sửa.
+   one." nếu đã hết lượt sửa. Khi `LAMP_MADE_SKILL_ASKS` cũng bật (#10046),
+   một `[said]` nằm cạnh chính `asks` khởi động nó được bỏ ra trước, cả
+   bảng hoặc một dòng của nó, chỉ khi văn bản sau đó vẫn đọc ra đúng kỹ
+   năng đó (`made_skill::said_beside_asks_taken`, trong `keep_asked`; nhật
+   ký `a made skill tidied: [said] beside its asks, which start it`): "when
+   I say lights out, turn the light off" được viết với cả hai, bị từ chối
+   ("asks beside [said]"), và lần sửa của khởi động nói giữ nó ở một màu,
+   mà tắt đèn hay tiếng ngân thì không phải. Khởi động nói bị từ chối vì
+   lý do khác được dặn thêm, sau dạng của nó, rằng lời người dùng đặt để
+   khởi động là `asks` với bước bất kỳ (`SAID_OR_ASKS`). Test
+   `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
 2. **Gói do đèn tự viết** (`made_skill::Said::toml`): hàm của kỹ năng viết
    trong ứng dụng (`tool = "written_<tên, _ thay cho ->"`, tên tối đa 40
    byte), không có trigger và không `[ask]`, nên không điều gì nói trong
@@ -5908,10 +5919,13 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    thành cụm hai từ của đèn** (quyết định của Leo, 10/12, #10046;
    `made_skill::one_word_ask`, `one_word_asks_kept`, trong `keep_asked`
    trước các bước kiểm tra, `asks` được nhấc lên đầu trước): khi cả cụm
-   của người dùng sau "say" của họ chỉ là một từ ("when I say party, flash
-   the light"), `asks` của kỹ năng được đặt thành từ đó cộng "time"
-   ("party time"; "now" khi "time" không được giữ, và không gì cả khi cả
-   hai đều không, như với chính "time"), bất kể mô hình viết gì
+   của người dùng ngay sau "say" hoặc "said" của họ chỉ là một từ ("when I
+   say party, flash the light"; không bao giờ sau "hear" hay "heard": "when
+   you hear thunder" là một âm thanh), `asks` của kỹ năng được đặt thành từ
+   đó cộng "time" ("party time"), hoặc "now" khi "time" không được giữ hay
+   sẽ khởi động một kỹ năng khác trên đèn, kể cả kỹ năng có sẵn
+   (`ask_taken`: "sunset now" khi cụm của kỹ năng khác là "sunset time"),
+   và không gì cả khi cả hai đều không, như với chính "time", bất kể mô hình viết gì
    ("sunrise", "say ocean", "flicker candle light"), chỉ viết lại đúng
    dòng `asks = [...]` khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó chỉ
    khác `asks`. Hai đến tám từ vẫn là luật của mọi kỹ năng
@@ -5920,7 +5934,8 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    `asks_heard` cho cụm đó qua, và lời đọc lại nêu đúng cụm: "When you say
    “party time”, ...". Nhật ký `a made skill tidied: its asks [...] kept
    as ["party time"], the person's one word and one more`; test
-   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`.
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
+   `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
    Cụm của một kỹ năng chỉ
    được khớp nguyên cả cụm (`named_among` của `skill_named`), nên chỉ
    "pebble" không bao giờ khởi động nó. Cap, bước kiểm tra khi bật
