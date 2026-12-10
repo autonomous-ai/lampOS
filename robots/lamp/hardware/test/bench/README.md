@@ -17,7 +17,9 @@ Mac-side scripts for the 200-lamp factory round (#1700). They find the kit in
   powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS:
   SEN63C recorded, a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
-- every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the right host, the record
+- every lamp's results are saved on this Mac and in the backend (`../tools/results.py save ID IP`) by `fenv.sh`,
+  `frun50.sh` and `burn.sh` as they end, and before every reset; `../tools/results.py` reads them back
+- every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the results saved, the right host, the record
   (`pass`, `ship` or `any`), the path unit and every lampOS part stopped first, and the reset unit's launch checked;
   if one fails, nothing is reset. `finish.sh`, `env50off.sh`, `skipoff.sh` and `rec-off.sh` reset through `rst.sh`
   (the SEN63C gate)

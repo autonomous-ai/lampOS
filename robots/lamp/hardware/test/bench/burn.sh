@@ -10,4 +10,6 @@ for i in $(seq 120); do
   s=$(sshpass -p orangepi ssh -n $O $H 'systemctl is-active lamp-burn-in' 2>/dev/null)
   case "$s" in active|activating|"") sleep 5;; *) break;; esac
 done
-sshpass -p orangepi ssh -n $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; P jq -c "{verdict,memory:.memory.status,mismatches:.memory.mismatches,storage:.storage.status,thermal:.thermal}" /var/lib/autonomous/burn-in.json; P tail -9 /var/lib/autonomous/burn-in.log; echo "usb: $(lsusb | grep -cE "01da:5875|0d8c:0014|1a86:55d3|4c4a:4155")/4"; systemctl is-active lamp-body lamp-voice lamp-eyes | tr "\n" " "; echo; rm -f /home/orangepi/burn-in.sh'
+sshpass -p orangepi ssh -n $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; P jq -c "{verdict,memory:.memory.status,mismatches:.memory.mismatches,storage:.storage.status,thermal:.thermal}" /var/lib/autonomous/burn-in.json; P tail -9 /var/lib/autonomous/burn-in.log; echo "usb: $(lsusb | grep -cE "01da:5875|0d8c:0014|1a86:55d3|4c4a:4155")/4"; systemctl is-active lamp-body lamp-voice lamp-eyes | tr "\n" " "; echo; rm -f /home/orangepi/burn-in.sh'; rc=$?
+python3 "$D/../tools/results.py" save "$1" "$2"
+exit $rc

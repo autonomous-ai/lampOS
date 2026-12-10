@@ -27,6 +27,8 @@
 # survives the 5 s reset):
 #   factory.env         the record: KEY=value, every result of every run
 #   factory-run.log     everything the steps printed
+#   history/            every run's own copy: its record, its part of the log and
+#                       the files its steps wrote (the next run writes over those)
 #   factory-run.status  RUNNING <step> | PASS <mode> | FAIL <mode>: <why>
 #
 # The ring: a colour drawn within 4 s passes (the hardware lead, 27 Oct);
@@ -96,14 +98,29 @@ for n in wlan0 end0 eth0; do
   [[ -r /sys/class/net/$n/address ]] && rec "MAC_${n^^}=$(cat /sys/class/net/$n/address)"
 done
 # The record goes to the Device Tests API when the run ends, however it ends.
-began_run=$(date +%s); reported=""
+began_run=$(date +%s); reported=""; log_from=$(wc -l < "$LOG")
 report() {
   [[ -n $reported ]] && return; reported=yes
   local overall=fail out
   [[ $(sed -n "s/^RESULT_${MODE^^}=//p" "$REC") == PASS ]] && overall=pass
-  [[ -f $HOME_DIR/device-tests.sh ]] || { rec "DEVICE_TESTS_SENT=no (no $HOME_DIR/device-tests.sh)"; return; }
-  out=$(bash "$HOME_DIR/device-tests.sh" "$MODE" "$overall" "$began_run" 2>&1)
-  say "$out"; [[ $out == DEVICE_TESTS_SENT=* ]] && rec "$(tail -1 <<<"$out")"
+  if [[ -f $HOME_DIR/device-tests.sh ]]; then
+    out=$(bash "$HOME_DIR/device-tests.sh" "$MODE" "$overall" "$began_run" 2>&1)
+    say "$out"; [[ $out == DEVICE_TESTS_SENT=* ]] && rec "$(tail -1 <<<"$out")"
+  else
+    rec "DEVICE_TESTS_SENT=no (no $HOME_DIR/device-tests.sh)"
+  fi
+  keep_run "$overall"
+}
+# This run's own copy on the lamp (kyle-aus, 10 Dec): the next run writes over
+# the record. results.py brings it to the bench Mac.
+keep_run() {
+  local f to; to=$DIR/history/$(date -d "@$began_run" +%Y%m%d-%H%M%S)-$MODE-$1
+  mkdir -p "$to" && cp -p "$REC" "$to/" && echo "$began_run" > "$to/began" || { say "WARN this run is not kept in $to"; return; }
+  tail -n +"$((log_from + 1))" "$LOG" > "$to/factory-run.log"
+  for f in input-check.out servo-stress.log cal-touch.json; do
+    [[ -f $DIR/$f ]] && (( $(stat -c %Y "$DIR/$f") >= began_run )) && cp -p "$DIR/$f" "$to/"
+  done
+  sync
 }
 trap report EXIT
 

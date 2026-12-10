@@ -170,8 +170,30 @@ The person answers nothing: each question is said, then "Starting in five second
   - each step's result, `SELFTEST_FAILED`, the build and `steps.sh`'s sha256.
 - `factory-run.log` — everything the steps printed.
 - `factory-run.status` — `RUNNING <step>`, `PASS <mode>` or `FAIL <mode>: <why>`.
+- `history/<start>-<mode>-<pass or fail>/` — each run's own copy of the record, its part of the log and the files its steps wrote, so the next run does not write over them.
 
 **The Mac:** each unset lamp is at `192.168.100.1`, so each gets its own `known_hosts` (in `STATE`, default `~/.factory-lamp`), and its hostname is read before anything runs. A re-flashed card's new host key is accepted once, and that hostname check decides. `follow` and `collect` use the bench network first, and a lamp's hotspot only when it is unset.
+
+## `tools/results.py`: every lamp's results, saved and read back
+
+Each lamp's test results are kept in three places:
+
+| Where | What | How long |
+|---|---|---|
+| The lamp | `/var/lib/lamp-test`: the record and every run's own copy | through a factory reset |
+| The bench Mac | `~/.factory-lamp/records/lamp-ID/`: the same, with the burn-in's result and the backend's entries (`device-tests.json`) | always; what changes on the lamp is kept in `before/` |
+| The backend | the Device Tests API | 90 days |
+
+```bash
+tools/results.py                          # one line a lamp: its last factory run
+tools/results.py 17f0                     # every test of one lamp, then its last record
+tools/results.py --key SERVO_STRESS       # one key of every lamp's record (more: KEY,KEY)
+tools/results.py --fail --since 2026-12-10
+tools/results.py pull                     # the backend's entries for every lamp, onto this Mac
+tools/results.py save 17f0 <ip>           # one lamp's results, off the lamp now
+```
+
+**Saving is automatic:** the bench's factory-env and burn-in scripts save when the run ends, `factory-lamp.sh` when `follow` or `collect` ends, and `bench/reset-lamp.sh` before every reset. **A lamp whose results did not reach the Mac is not reset.** A run the lamp could not send itself (on its own hotspot, or without the key) is sent by the Mac; with no internet there either, the next save sends it. A run started by hand needs `results.py save ID IP` after it. A self-test with `RESET=yes` resets the lamp by itself, so its result goes to the backend and stays on the lamp: `results.py pull` brings it to the Mac.
 
 ## `tools/input-check.py`: every input in one window
 

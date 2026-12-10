@@ -7,7 +7,8 @@
 #                                          at the end of each run (pass or fail)
 #
 # MODE unset or selftest, OVERALL pass or fail, STARTED the run's start in
-# epoch seconds. The whole of /var/lib/lamp-test/factory.env goes as the
+# epoch seconds (DEVICE_TESTS_ENDED its end, for one sent later by
+# results.py; now otherwise). The whole of /var/lib/lamp-test/factory.env goes as the
 # payload (one key per line: the build, each step, the servos' register 85 and
 # firmware, the MAC addresses); `mac` is the lamp's name (lamp-1a2b), as the
 # API asks, and device_type 13 is Lamp.
@@ -58,7 +59,7 @@ fi
 run=$(jq -n --arg mac "${DEVICE_TESTS_MAC:-$(hostname)}" --arg build "$build" \
   --arg overall "$OVERALL" --arg note "$note" \
   --arg started "$(iso "$STARTED")" \
-  --argjson dur "$(( $(date +%s) - STARTED ))" --argjson payload "$payload" \
+  --argjson dur "$(( ${DEVICE_TESTS_ENDED:-$(date +%s)} - STARTED ))" --argjson payload "$payload" \
   '{device_type: 13, mac: $mac, build: $build, started_at: $started, duration_s: $dur,
     overall: $overall, is_baseline: false, note: $note, payload: $payload}')
 # The key goes in a header read from a file descriptor, never on a command line.

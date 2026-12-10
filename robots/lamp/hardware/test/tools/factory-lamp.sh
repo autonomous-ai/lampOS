@@ -8,12 +8,14 @@
 #                                       join lamp-ID's hotspot, copy the kit,
 #                                       start its run on the lamp, leave (~20 s)
 #   factory-lamp.sh follow ID           stay on lamp-ID's hotspot and print its
-#                                       run as it goes, until PASS or FAIL
+#                                       run as it goes, until PASS or FAIL, then
+#                                       save its results (results.py)
 #   factory-lamp.sh selftest TARGET...  lamps set up from the app, on the bench
 #                                       network, all at once: step 4 on each;
 #                                       RESET=yes answers a passed one's reset
 #   factory-lamp.sh collect TARGET...   every lamp's record and status in one
-#                                       table ($STATE/factory-records.csv)
+#                                       table ($STATE/factory-records.csv), each
+#                                       lamp's results saved (results.py)
 #
 # TARGET is a bench-network IP or a lamp ID (found as lamp-ID.local; an unset
 # lamp is read over its hotspot). The unset run, on the lamp:
@@ -163,6 +165,8 @@ bench() {  # a set-up lamp on the bench network: an IP, or lamp-ID.local; HOST a
   nc -z -G 3 "$HOST" 22 2>/dev/null
 }
 name() { lamp hostname | tail -1; }
+# The results of the lamp at HOST, onto this Mac and to the backend.
+saved() { LAMP_PASS=$PASS STATE=$STATE KH=$KH PC=$PC python3 "$HERE/results.py" save "$1" "$HOST"; }
 unit() { echo "systemctl reset-failed factory-run >/dev/null 2>&1; systemctl is-active -q factory-run && { echo ALREADY RUNNING; exit 3; }; $*"; }
 
 case $MODE in
@@ -189,7 +193,7 @@ follow)
     out=$(lamp "n=\$(wc -l < /var/lib/lamp-test/factory-run.log); tail -n +$((seen + 1)) /var/lib/lamp-test/factory-run.log; echo \"FOLLOW: \$n \$(cat /var/lib/lamp-test/factory-run.status)\"")
     grep -v '^FOLLOW: ' <<<"$out" | grep -vE '^\[factory-voice\]' | cut -c1-200
     st=$(sed -n 's/^FOLLOW: [0-9]* //p' <<<"$out"); n=$(sed -n 's/^FOLLOW: \([0-9]*\) .*/\1/p' <<<"$out"); seen=${n:-$seen}
-    [[ $st == PASS* || $st == FAIL* ]] && { say "lamp-$id: $st"; break; }
+    [[ $st == PASS* || $st == FAIL* ]] && { say "lamp-$id: $st"; saved "$id"; break; }
     sleep 3
   done ;;
 selftest)
@@ -199,6 +203,7 @@ selftest)
     [[ $id =~ ^[0-9a-f]{4}$ ]] || { say "$t: not a lamp ($n)"; exit; }
     lamp "test -e /var/lib/lampos-setup/done" >/dev/null || { say "$n: not set up from the app"; exit; }
     kit || { say "$n: the kit could not be copied"; exit; }
+    saved "$id"                              # RESET=yes resets the lamp by itself: what it holds so far
     lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=RESET=${RESET:-no} /home/orangepi/factory-run.sh selftest $id && echo STARTED")" | grep -q STARTED \
       && say "$n ($HOST): self-test started (reset: ${RESET:-no})" || say "$n ($HOST): not started"
   ) & done; wait ;;
@@ -213,6 +218,7 @@ collect)
       | grep -E '^[A-Z_0-9]+=' > "$STATE/records/$n.env"
     say "$n: $(grep -c . "$STATE/records/$n.env") lines in records/$n.env"
     rows+=("$n")
+    saved "${n#lamp-}"
   done
   cols=(LAMP_ID BUILD HEAD_PAD_LINES BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH HEAD_REST FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D RESULT_UNSET RESULT_SELFTEST SELFTEST_FAILED SET_UP STATUS)
   csv=$STATE/factory-records.csv
