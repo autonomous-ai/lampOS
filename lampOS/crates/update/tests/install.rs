@@ -11009,6 +11009,7 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_MEMORY_DONE_YES_AGAIN",
         "LAMP_MEMORY_NOTICED_IN_RANK",
         "LAMP_MEMORY_TOLD_LATER_HOLDS",
+        "LAMP_MEMORY_HITS_PLACES_20",
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
