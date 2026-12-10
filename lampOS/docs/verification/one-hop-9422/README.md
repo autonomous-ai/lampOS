@@ -55,7 +55,7 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
 - **Measure.** The speaker event: the first positive playout of the answered
   request, from the played question's last voiced frame, a cue included
   (there is no `voice/exchange`). Read with `reply_time.py` from
-  `second/9658-followups-reply` at `71f2719c53`, which reads each voice run of
+  `second/9658-followups-reply` at `16ad5a8cc0`, which reads each voice run of
   the recording apart (the voice restarts between blocks). Last voiced frames
   come from `last_voiced.py` (same commit) on the 20 frozen WAVs: the c
   baseline's rule, the end of the last 10 ms frame within 35 dB of the
