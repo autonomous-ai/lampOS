@@ -588,3 +588,15 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
 `LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
+
+## `voice/mute` được nói cả khi tắt chạm đầu (#9697, `lamp-voice --controls-mute`)
+
+Có bản ghi tắt tiếng bền (`--controls-mute`) thì giọng nói nói trạng thái tắt
+tiếng của nó trên `voice/mute` mỗi giây, dù `LAMP_HEAD_TOUCH` bật hay tắt
+(`ControlsOptions::says_mute`). Trước 11/12, nó chỉ được nói khi bật chạm đầu:
+với `LAMP_HEAD_TOUCH=off` (cài đặt của một kit ban đêm), giọng nói đang chạy
+không tạo bên phát nào, nên mọi bên đọc chỉ thấy giá trị cuối của giọng nói
+trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại giữ mãi (PM trên #9697,
+11/12 02:54, Amendment 15). Kiểm thử:
+`hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
+Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
