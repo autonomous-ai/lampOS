@@ -94,11 +94,33 @@ class OneHopRule(unittest.TestCase):
             m["b5"] = dict(reply=str(Path(tmp) / "reply-b5.json"), routes=str(Path(tmp) / "routes-b5.json"),
                            release="x", speech_config="v", near_reads=0)
             got = r.decide(m)
-        self.assertEqual((got["arms"]["on"]["timed"], base["arms"]["on"]["timed"]), (60, 40))
+        self.assertEqual((got["arms"]["on"]["timed"], base["arms"]["on"]["timed"]), (40, 40))  # no all_relay rows yet
+        self.assertEqual(got["fifth_block"], "counted")
         self.assertEqual((got["counted_pairs"], got["median_saving_ms"], got["verdict"]),
                          (base["counted_pairs"], base["median_saving_ms"], base["verdict"]))
         with self.assertRaises(ValueError):
             r.decide({k: v for k, v in m.items() if k != "b2"})
+
+    def test_a_fifth_block_counts_only_on_b3s_release_and_config_with_no_near_route_and_all_relay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = manifest(tmp, [2400.0] * 40)
+            rows, routes = [], []
+            for k in range(20):
+                at = 9_000_000_000 + 60_000_000 * k
+                rows.append(dict(play=k + 1, clip=f"A{k}", basis="cue_free", request=k + 1, verdict_at_us=at, **{r.TIMED: 1800.0}))
+                routes.append(dict(pid=10, request=k + 1, first_us=at + 1_000_000, last_us=at + 5_000_000,
+                                   basis="all_relay" if k < 15 else "mixed_speech"))
+            (Path(tmp) / "reply-b5.json").write_text(json.dumps(dict(rows=rows)))
+            (Path(tmp) / "routes-b5.json").write_text(json.dumps(dict(rows=routes)))
+            b5 = dict(reply=str(Path(tmp) / "reply-b5.json"), routes=str(Path(tmp) / "routes-b5.json"),
+                      release="x", speech_config="v", near_reads=0)
+            got = r.decide(dict(m, b5=b5))
+            self.assertEqual((got["fifth_block"], got["arms"]["on"]["timed"]), ("counted", 55))
+            for change, why in ((dict(release="y"), "release"), (dict(release=None), "release"),
+                                (dict(speech_config="w"), "speech_config"), (dict(near_reads=2), "near_route"),
+                                (dict(near_reads=None), "near_route")):
+                got = r.decide(dict(m, b5=dict(b5, **change)))
+                self.assertEqual((got["fifth_block"], got["arms"]["on"]["timed"]), (why, 40), change)
 
     def test_a_replayed_clip_is_taken_at_its_first_play(self):
         with tempfile.TemporaryDirectory() as tmp:

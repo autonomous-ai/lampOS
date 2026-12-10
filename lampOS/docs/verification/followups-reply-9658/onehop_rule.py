@@ -1,7 +1,7 @@
 """#9422's rule, set before the run (one-hop-9422/README.md, "Measure and
 decision rule"), applied to the trial's outputs. Numbers and codes only.
 
-Input: a manifest JSON naming, for each block b1..b4, its reply_time.py
+Input: a manifest JSON naming, for each block b1..b4 (and an optional b5), its reply_time.py
 output, its route_marks.py output (the block's voice invocation), the serving
 release and speech configuration Backend's receipt names for it, and how many
 near-route reads (`routes: chat near` or `speech near`) its invocation's
@@ -12,6 +12,12 @@ journal holds (blocks 2 and 3 share one invocation, so one count):
 
 A clip played more than once in a block (a replay after an interruption) is
 taken at its first play by play number; the replays are reported, not used.
+
+An optional fifth block b5 (one hop on, the first builder's 10 Dec 16:55) is
+never in a pair or the verdict. It counts in the one-hop arm's median, p90 and
+timed count only if its release and speech configuration are known and equal
+b3's and its invocation read no near route; then each of its plays only with an
+`all_relay` route. Otherwise `fifth_block` says why, and it is left out.
 
 Blocks are off, on, on, off. Pair k is scene k (clip A{k-1}) in b1 and b2 for
 k <= 20, and in b3 and b4 for k > 20. A pair counts only if both plays are
@@ -73,6 +79,12 @@ def decide(manifest):
     if not set(ARMS) <= set(manifest) <= set(ARMS) | set(EXTRA):
         raise ValueError("the manifest needs b1, b2, b3 and b4, and may add b5")
     every = {b: a for b, a in {**ARMS, **EXTRA}.items() if b in manifest}
+    fifth = None
+    if "b5" in manifest:
+        b5, b3 = manifest["b5"], manifest["b3"]
+        fifth = ("release" if not b5.get("release") or b5.get("release") != b3.get("release") else
+                 "speech_config" if not b5.get("speech_config") or b5.get("speech_config") != b3.get("speech_config") else
+                 "near_route" if b5.get("near_reads") != 0 else "counted")
     read = {b: plays(manifest[b]) for b in every}
     blocks = {b: read[b][0] for b in every}
     replays = {b: read[b][1] for b in every}
@@ -118,7 +130,8 @@ def decide(manifest):
     arms = {}
     for arm in ("off", "on"):
         timed = [row[TIMED] for b, a in every.items() if a == arm for row in blocks[b].values()
-                 if row.get(TIMED) is not None]
+                 if row.get(TIMED) is not None
+                 and (b != "b5" or (fifth == "counted" and row.get("route") == "all_relay"))]
         arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
                          answered=answered[arm], at_least_30=len(timed) >= 30)
     reasons = {}
@@ -126,6 +139,7 @@ def decide(manifest):
         if not p["counted"]:
             reasons[p["why"]] = reasons.get(p["why"], 0) + 1
     return dict(verdict=verdict, counted_pairs=len(counted), not_counted=reasons, replays=replays,
+                fifth_block=fifth,
                 median_saving_ms=median_s, p90_slowdown_ms=p90_d, arms=arms, pairs=pairs)
 
 
