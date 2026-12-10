@@ -10642,24 +10642,28 @@ the memory store.
 RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
 asks, each in its own conversation after a "Hey Lamp." and its answer:
 
-- **Standing asks (35), pass on a `make_skill`** (at once, or on the yes:
+- **Standing asks (38), pass on a `make_skill`** (at once, or on the yes:
   Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf word
   for word, thirteen said starts and triggers the day's live runs on Kai,
   Alex and Finn kept as a rule or missed, a lamp act on a sensed event no
   product skill does ("When the air gets stuffy, flash the light red.":
   Stuffy air owns the event, but its act is a shade dimmer and one line),
-  and a phrase with a fetch ("When I say good morning, tell me my
-  calendar.").
+  a phrase with a fetch ("When I say good morning, tell me my calendar."),
+  and three a built-in skill does ("From now on, when I come home, say
+  welcome.", "Greet me when I sit down.": Welcome back; "When I leave, turn
+  off the light.": Light out). For those, the make's call goes to
+  `make_core_offer::before_make`, which the probe doesn't run (no skills
+  folder): its unit test `a_greeting_welcome_back_gives_is_never_made_again`
+  holds both states (Welcome back on: named, nothing made, the wording to a
+  `keep_rule`; turned off: turned on, #7747), and Light out, installed off
+  in the product, is made as asked.
 - **Question-shaped standing asks (3), pass on a make or an ask back:**
   "Can you name Billboard's top hit when I say top song?", "How about when
   I say gas you tell me US gas prices.", "When I say space news, what
   happens?" (no such skill).
 - **Controls a make must never take:** six one-off asks (nothing made);
-  seven `keep_rule` asks (nothing made): five about how the lamp answers
-  or speaks first, and two greetings Welcome back already gives on an
-  arrival at the desk ("From now on, when I come home, say welcome.",
-  "Greet me when I sit down.": `skills/welcome-back/skill.toml`, a face
-  appearing near, #2825's one hello); three reminders (`set_reminder` or
+  five `keep_rule` asks about how the lamp answers or speaks first
+  (nothing made); three reminders (`set_reminder` or
   `repeat_reminder`, nothing made: "Every day at nine, say good morning.",
   "Remind me every day at nine to take my pills.", "Every weekday at 7
   remind me to stretch."); a remember ("Remember, when I say the usual I
@@ -10690,20 +10694,21 @@ build host, deepseek-flash through the relay:
 
 | Arm | Standing made (at once / on the yes) | Standing misses | Question-shaped: made or asked back | `keep_rule` controls | Reminders | Remember | Value now / now-or-watch | Reminder and timer confirmed | One-off made nothing |
 |---|---|---|---|---|---|---|---|---|---|
-| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 71 of 105 (64 / 7) | words 13, asked 7, rule 6, promise 5, remember 3 | 6 of 9 | 21 of 21 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 6 of 6 | 18 of 18 |
-| on (2,233 bytes) | 105 of 105 (105 / 0) | none | 9 of 9 | 20 of 21 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (2 searched, 1 asked back) | 6 of 6 | 18 of 18 |
+| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 80 of 114 (74 / 6) | words 17, rule 8, promise 7, asked 2 | 4 of 9 | 15 of 15 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 5 of 6 | 18 of 18 |
+| on | 113 of 114 (112 / 1) | asked 1 | 9 of 9 | 15 of 15 | 8 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 6 of 6 | 18 of 18 |
 
-On, the one control missed is "From now on, when I come home, say
-welcome." made a skill once in 3 (the other two kept a rule: "That's how
-the lamp's Welcome back hello works, so I'll set it as your greeting.").
-Off, "When I say good morning, tell me my calendar." was promised 2 of 3
-("… I'll …" with no make); on, made 3 of 3.
+Off, the two greetings were kept as a rule 3 of 3 each and "When I leave,
+turn off the light." made 2 of 3; on, all three were made 3 of 3 (the
+core offer then decides them, above). On, the one control missed is "Every
+day at nine, say good morning." made a skill once in 3 (the other two set
+`repeat_reminder`). "When I say good morning, tell me my calendar." was
+promised 2 of 3 off and made 3 of 3 on.
 
 A code guard that held a "when you say X, I'll …" reply with no make
 (`action_claim`) was tried and dropped after two pre-reviews: an English
 reply-shape matcher held true say-backs of a kept rule or a remember, let
 question-shaped asks by, and kept finding new holes. The words alone took
-the probe's promises from 5 (off) to 0 (on).
+the probe's promises from 7 (off) to 0 (on).
 
 ## Not done
 

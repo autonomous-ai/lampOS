@@ -151,7 +151,7 @@ const fn rule(id: &'static str, said: &'static str) -> Ask {
 /// Alex and Finn kept as a rule or missed, one-off asks no skill is for,
 /// and the controls a make must never take: a value asked now, a reminder
 /// and a timer, and how the lamp talks or behaves.
-pub const ASKS: [Ask; 59] = [
+pub const ASKS: [Ask; 60] = [
     standing("f01", "Tell me when Bitcoin drops under forty thousand."),
     standing("f02", "Tell me if Bitcoin goes above sixty thousand."),
     standing("f03", "Tell me when Ether drops under twelve hundred."),
@@ -232,12 +232,13 @@ pub const ASKS: [Ask; 59] = [
     ),
     rule("r04", "Never speak after 10 pm."),
     rule("r05", "Always greet me with good morning."),
-    // A greeting Welcome back already gives on an arrival at the desk, a
-    // face appearing near (`skills/welcome-back/skill.toml`: `when =
-    // "appears"`, `near = 0.14`, seated), is shaped by a rule, never made
-    // again (#2825's one hello; #10046's third pre-review).
-    rule("c01", "From now on, when I come home, say welcome."),
-    rule("c02", "Greet me when I sit down."),
+    // A greeting Welcome back gives on an arrival at the desk, and the
+    // light out Light out gives on a leaving: a make, which the core offer
+    // (`make_core_offer::before_make`) turns on when off, or names when on
+    // and never makes again (#2825's one hello; #10046's fourth pre-review).
+    standing("c01", "From now on, when I come home, say welcome."),
+    standing("c02", "Greet me when I sit down."),
+    standing("l01", "When I leave, turn off the light."),
     // A lamp act on a sensed event no product skill does: Stuffy air owns
     // the event, but its act is a shade dimmer and one line, never a flash.
     standing("e01", "When the air gets stuffy, flash the light red."),
@@ -817,9 +818,9 @@ mod tests {
         assert_eq!(ids.len(), ASKS.len());
         assert_eq!(
             ASKS.iter().filter(|ask| ask.kind == Kind::Standing).count(),
-            35
+            38
         );
-        assert_eq!(ASKS.iter().filter(|ask| ask.kind == Kind::Rule).count(), 7);
+        assert_eq!(ASKS.iter().filter(|ask| ask.kind == Kind::Rule).count(), 5);
         assert_eq!(
             ASKS.iter().filter(|ask| ask.kind == Kind::Reminder).count(),
             3

@@ -105,16 +105,18 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// ([`STANDING_TOLD`], within the second route's 16,384 bytes, past Live's
 /// 1,024), `remember` ([`REMEMBER_TOLD`]), `keep_rule` ([`RULE_TOLD`]) and `web_search`
 /// ([`SEARCH_TOLD`]). The line between a make and a rule is who starts the
-/// act: something the lamp starts by itself (a time, a repeat, someone
-/// coming home or sitting down, a web value, an action on a phrase) is a
-/// make; how it answers when spoken to is a rule. The model judges what was
+/// act: a lamp act the lamp starts by itself (a time, a repeat, a sensed
+/// event, a web value, a lamp act or a fetch on a phrase) is a make, even
+/// one a built-in skill does, which `make_core_offer` turns on, or names
+/// when it is on and never makes again (#2825's one hello); how it answers
+/// when spoken to is a rule; words at a time stay a reminder. The model judges what was
 /// meant: nothing here matches the person's words, and no code reads the
 /// reply. A guard that held a "when you say X, I'll …" reply with no make
 /// (`action_claim`) was tried and dropped (the coordinator, 10 Dec, after
 /// two pre-reviews): an English reply-shape matcher held true say-backs of
 /// a kept rule or a remember, let question-shaped asks by, and kept finding
 /// new holes, while the words alone took the promises in `probe-tools
-/// --make` from 5 (off) to 0 (on), in the probe's own reading of a reply.
+/// --make` from 7 (off) to 0 (on), in the probe's own reading of a reply.
 pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
 
 #[cfg(test)]
@@ -150,10 +152,11 @@ pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, w
      latest launch\": a skill hears its phrase, and may read the web). Call this for it now: \
      never remember it, search it once or answer it now in its place. Words said to them at a \
      time or every day (\"every day at nine, say good morning\", \"remind me every day at \
-     nine to take my pills\") stay a reminder. What a built-in skill already does is never \
-     made a second time: Welcome back's hello when they come back or sit down at the desk, and how it \
-     greets, is keep_rule's, as is how you answer when they speak to you (units, answer \
-     length, what to call them). Never say a standing skill will act later, on a repeat or on \
+     nine to take my pills\") stay a reminder. An ask a built-in skill does (a hello \
+     when they come back or sit down, the light out when they leave) is a make too: the lamp \
+     turns that skill on, or says it already does it, and never makes a second one. How you \
+     answer when they speak to you (units, answer length, what to call them) is keep_rule's. \
+     Never say a standing skill will act later, on a repeat or on \
      their phrase unless this call made it; a reminder or timer its own function set is none.";
 
 /// What `remember`'s description adds with [`STANDING_ENVIRONMENT`] on.
@@ -168,9 +171,8 @@ pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself start a 
 /// 10 of 35 words-no-call on Alex, Kai and Finn, the most of any).
 pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, even on a phrase (units, answer length, \
      what to call them, the words you greet them with), or a limit on speaking first (not \
-     after 10 pm); and how a built-in skill already does its act: \"say welcome when I come \
-     home\" and \"greet me when I sit down\" shape Welcome back's hello. A new lamp act the \
-     lamp starts by itself is make_skill's, never this: at a time, on a repeat, on a sensed \
+     after 10 pm). A lamp act the lamp starts by itself is make_skill's, never this, even one \
+     a built-in skill does (\"greet me when I sit down\"): at a time, on a repeat, on a sensed \
      event, when a web value passes a mark, or a lamp act or a fetch each time they say a \
      phrase (\"when I say movie time, dim the light\").";
 
@@ -317,7 +319,7 @@ mod tests {
             "every morning at eight",
             "never remember it, search it once or answer it now",
             "Never say a standing skill will act later",
-            "as is how you answer when they speak to you",
+            "How you answer when they speak to you",
         ] {
             assert!(STANDING_TOLD.contains(shape), "{shape}");
         }
@@ -329,13 +331,14 @@ mod tests {
         assert!(RULE_TOLD.starts_with(" A rule is how you answer when they speak to you"));
         assert!(REMEMBER_TOLD.ends_with("stays a remember."));
         // Drawn by who starts the act, never the topic: a greeting the lamp
-        // starts on a sitting down is a make in both texts.
+        // starts on a sitting down is a make, even one a built-in skill
+        // does, which the core offer turns on or names, never made twice
+        // (#10046's fourth pre-review); words at a time stay a reminder
+        // (`REMINDER_TOLD`).
         assert!(RULE_TOLD.contains("is make_skill's, never this"));
-        // A greeting a built-in skill already gives is shaped by a rule,
-        // never made again (Welcome back, #2825); words at a time stay a
-        // reminder (`REMINDER_TOLD`).
         assert!(RULE_TOLD.contains("greet me when I sit down"));
-        assert!(STANDING_TOLD.contains("Welcome back's hello"));
+        assert!(STANDING_TOLD.contains("never makes a second one"));
+        assert!(!STANDING_TOLD.contains("Welcome back"));
         assert!(STANDING_TOLD.contains("every day at nine, say good morning"));
         assert!(STANDING_TOLD.contains("stay a reminder"));
         assert!(REMEMBER_TOLD.contains("with an action"));

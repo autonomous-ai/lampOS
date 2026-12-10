@@ -4004,12 +4004,16 @@ cả hai người viết.
   việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
   không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
   một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
-  việc (`REMINDER_TOLD`). Việc một skill có sẵn đã làm thì không tạo lần
-  nữa: lời chào của Welcome back khi người về hay ngồi xuống bàn (khuôn mặt
-  xuất hiện gần, `skills/welcome-back/skill.toml`, một lời chào của #2825)
-  do `keep_rule` định hình ("say welcome when I come home", "greet me when
-  I sit down"), cũng như cách đèn trả lời khi được nói chuyện (đơn vị, độ
-  dài câu trả lời, cách gọi tên) hay giới hạn tự nói trước. Ý nghĩa của một
+  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make,
+  và `make_core_offer::before_make` quyết định (`LAMP_MAKE_CORE_OFFER`):
+  skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
+  đang bật thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
+  nêu tên nó (`make_core_offer::already_on`) và lời riêng của người về câu
+  nó nói được giữ bằng `keep_rule` ("say welcome when I come home" khi
+  Welcome back đang bật, một lời chào của #2825); skill tắt trong file của
+  nó (Light out, cài ở trạng thái tắt trong sản phẩm) thì được tạo như yêu
+  cầu. Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
+  cách gọi tên) hay giới hạn tự nói trước vẫn là `keep_rule`. Ý nghĩa của một
   câu nói với người ("when I say the usual I mean an oat latte") vẫn là
   remember; hỏi giá trị ngay lúc này vẫn là tìm kiếm; nhắc việc hay hẹn giờ
   do hàm riêng đặt không phải skill lâu dài. Không bao giờ nói một skill
@@ -4018,7 +4022,7 @@ cả hai người viết.
   say X, I'll …" khi không có make đã được thử rồi bỏ sau hai lần
   pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
   một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
-  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 5
+  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 7
   (tắt) về 0 (bật), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
   skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc

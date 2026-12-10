@@ -7892,20 +7892,24 @@ the same code for both writers.
   sensed event such as "when the air gets stuffy, flash the light red", a
   web value passing a mark, a lamp act or a fetch on a phrase the person
   says) is a make; words said to them at a time or every day ("every day
-  at nine, say good morning") stay a reminder (`REMINDER_TOLD`); what a
-  built-in skill already does is never made a second time: Welcome back's
-  hello on coming back or sitting down at the desk (a face appearing near,
-  `skills/welcome-back/skill.toml`, #2825's one hello) is shaped by a
-  `keep_rule` ("say welcome when I come home", "greet me when I sit
-  down"), as is how the lamp answers when spoken to (units, answer length,
-  what to call them) or a limit on speaking first; what a phrase means to
+  at nine, say good morning") stay a reminder (`REMINDER_TOLD`); an ask
+  a built-in skill does is a make too, and `make_core_offer::before_make`
+  decides it (`LAMP_MAKE_CORE_OFFER`): a matching core skill turned off is
+  turned on with its undo (#7747); one already on, with this switch, is
+  never made a second time: the lamp names it (`make_core_offer::already_on`)
+  and the ask's own words for what it says go to a `keep_rule` that shapes
+  it ("say welcome when I come home" beside Welcome back on, #2825's one
+  hello); one off in its files (Light out, installed off in the product)
+  is made as asked; how the lamp answers when spoken to (units, answer
+  length, what to call them) or a limit on speaking first stays a
+  `keep_rule`; what a phrase means to
   them ("when I say the usual I mean an oat latte") stays a remember; a
   value asked as it is now stays a search; a reminder or a timer its own
   function set is no standing skill. No code reads the reply: a guard that held a "when you say X, I'll …"
   reply with no `make_skill` was tried and dropped after two pre-reviews
   (an English reply-shape matcher held true say-backs of a kept rule or a
   remember, let question-shaped asks by, and kept finding new holes); the
-  words alone took `probe-tools --make`'s promises from 5 (switch off) to 0 (on), in the probe's own reading ("when", "whenever", "next time" or "if you say" with "I'll", no '?'). An ask back
+  words alone took `probe-tools --make`'s promises from 7 (switch off) to 0 (on), in the probe's own reading ("when", "whenever", "next time" or "if you say" with "I'll", no '?'). An ask back
   ("Want me to set that up?") is the model's, and a make
   on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
