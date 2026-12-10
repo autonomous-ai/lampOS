@@ -3684,6 +3684,8 @@ fn second_route_worker_environment(
         crate::remember::HITS_TOLD_ENVIRONMENT,
         // And a told line's times counted from its own day (8 Dec).
         crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+        // A day phrase after a count of weeks left as said (#9959).
+        crate::remember::dates::WEEK_AS_SAID_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
@@ -4343,6 +4345,7 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+            crate::remember::dates::WEEK_AS_SAID_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
@@ -5913,6 +5916,7 @@ mod tests {
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
+                    || name == crate::remember::dates::WEEK_AS_SAID_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
@@ -6239,6 +6243,7 @@ mod tests {
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
+                    "LAMP_MEMORY_WEEK_AS_SAID=on",
                     "LAMP_MOM_NOT_THE_NAME=on",
                     "LAMP_NAMED_AGENT_TAKES_LINE=on",
                     "LAMP_NAMED_ALWAYS=on",

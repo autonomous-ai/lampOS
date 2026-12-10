@@ -30,7 +30,11 @@
 //!   week tomorrow", "once a week, on Friday") has no rule of its own, and
 //!   a line with a unit longer than a day (week, fortnight, month,
 //!   quarter, year, decade) is read by #9377's rules alone,
-//!   `LAMP_TOLD_DATES` on or off ([`says_other_unit`], #9959).
+//!   `LAMP_TOLD_DATES` on or off ([`says_other_unit`], #9959). With
+//!   [`WEEK_AS_SAID_ENVIRONMENT`] on, by either rules, a phrase right
+//!   after a count of weeks ("a week tomorrow", "two weeks on Friday", "a
+//!   fortnight today") is left as said, never dated as its bare day word
+//!   ([`week_led`], #9959).
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -68,6 +72,34 @@ static TOLD_ON: OnceLock<bool> = OnceLock::new();
 thread_local! {
     /// [`TOLD_ENVIRONMENT`] for one test's own thread.
     static TOLD_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A day phrase right after a count of weeks left as said ([`week_led`],
+/// #9959): only the exact value `on`; off. The coordinator passes it to
+/// the second route's worker alone.
+pub const WEEK_AS_SAID_ENVIRONMENT: &str = "LAMP_MEMORY_WEEK_AS_SAID";
+static WEEK_AS_SAID: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`WEEK_AS_SAID_ENVIRONMENT`] for one test's own thread.
+    static WEEK_AS_SAID_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`WEEK_AS_SAID_ENVIRONMENT`] is on in this process.
+pub fn week_as_said_on() -> bool {
+    #[cfg(test)]
+    if WEEK_AS_SAID_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *WEEK_AS_SAID
+        .get_or_init(|| std::env::var(WEEK_AS_SAID_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`week_as_said_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_week_as_said_for_test(on: bool) {
+    WEEK_AS_SAID_FOR_TEST.with(|cell| cell.set(on));
 }
 
 /// Whether a told line read back is dated ([`TOLD_ENVIRONMENT`]).
@@ -206,19 +238,8 @@ fn dated<'a>(
     rules: Rules,
 ) -> Cow<'a, str> {
     let today = super::local_day(now_unix_ms, zone);
-    let mut spans = Vec::new();
-    let mut start = None;
-    for (at, c) in text.char_indices() {
-        match (c.is_alphanumeric(), start) {
-            (true, None) => start = Some(at),
-            (false, Some(from)) => {
-                spans.push((from, at));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    spans.extend(start.map(|from| (from, text.len())));
+    let spans = spans(text);
+    let week_as_said = week_as_said_on();
     let raw: Vec<&str> = spans.iter().map(|&(from, to)| &text[from..to]).collect();
     let words: Vec<String> = raw.iter().map(|word| word.to_lowercase()).collect();
     // A line with a unit longer than a day is read by #9377's rules alone
@@ -236,7 +257,10 @@ fn dated<'a>(
             continue;
         };
         let end = spans[last].1;
-        if !text[end..].trim_start().starts_with('(') {
+        // Already dated, or a phrase after a count of weeks (#9959): as said.
+        let as_said = text[end..].trim_start().starts_with('(')
+            || (week_as_said && week_led(text, &spans, at));
+        if !as_said {
             let told = match meant {
                 Meant::Day(day) => day_told(day, vi),
                 Meant::Span(from, to) => {
@@ -254,6 +278,61 @@ fn dated<'a>(
     }
     kept.push_str(&text[copied..]);
     Cow::Owned(kept)
+}
+
+/// Each word of `text`, a run of letters and digits, as its byte span.
+pub(super) fn spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (at, c) in text.char_indices() {
+        match (c.is_alphanumeric(), start) {
+            (true, None) => start = Some(at),
+            (false, Some(from)) => {
+                spans.push((from, at));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    spans.extend(start.map(|from| (from, text.len())));
+    spans
+}
+
+/// Whether the phrase starting at word `at` of `text` (each word's bytes
+/// in `spans`) comes right after a count of weeks, only spaces between
+/// the three: "a week tomorrow", "two weeks on Friday", "a fortnight
+/// today", "twelve weeks next Monday" (#9959). The count is "a", a number
+/// (digits to 60, one to twelve), "few", "couple" or "several". Such a
+/// phrase mostly counts whole weeks from its day word, so its day word's
+/// date is a week or more off; with [`WEEK_AS_SAID_ENVIRONMENT`] it is
+/// left as said, which is never a wrong day (a duration from the day,
+/// "off for a week tomorrow", loses its date too). Anything else is read as
+/// before: a rate phrase across a comma ("once a week, tomorrow ..."), a
+/// week not after a count ("a whole week tomorrow", "the week after
+/// tomorrow"), "a week from tomorrow" and "tomorrow week".
+pub(super) fn week_led(text: &str, spans: &[(usize, usize)], at: usize) -> bool {
+    let word = |k: usize| text[spans[k].0..spans[k].1].to_lowercase();
+    let spaced = |k: usize| {
+        text[spans[k - 1].1..spans[k].0]
+            .chars()
+            .all(char::is_whitespace)
+    };
+    at >= 2
+        && at < spans.len()
+        && matches!(
+            word(at - 1).as_str(),
+            "week" | "weeks" | "fortnight" | "fortnights"
+        )
+        && spaced(at)
+        && spaced(at - 1)
+        && {
+            let count = word(at - 2);
+            number(&count).is_some()
+                || matches!(
+                    count.as_str(),
+                    "a" | "eleven" | "twelve" | "few" | "couple" | "several"
+                )
+        }
 }
 
 /// The phrase starting at word `at`, if one is dated: its last word's
@@ -1293,6 +1372,127 @@ mod tests {
             let read = told_text(said, true, now(), Some(&zone));
             assert_eq!(undated(&read), said, "{read}");
         }
+    }
+
+    /// The rows of [`AS_LAMP_VOICE`] whose day phrase comes right after a
+    /// count of weeks: with `LAMP_MEMORY_WEEK_AS_SAID` each is left as said,
+    /// by either rules, and names no day (#9959).
+    const WEEK_LED_AS_SAID: &[&str] = &[
+        "Eye test a week tomorrow",
+        "Review a week today",
+        "Party a week on Friday",
+        "Gig a fortnight on Friday",
+        "Visa ready 3 weeks tomorrow",
+        "Dentist a week yesterday",
+        "See you a week tonight",
+        "Dentist a week Monday",
+        "Dentist a week next Tuesday",
+        "Dinner a week this Saturday",
+        "We went to Leeds a week today",
+        "It was a week today",
+        "Mum had her op a week today",
+        "Did it a week today",
+        "She left a week on Friday",
+        "Dad fell a week today",
+        "Results a week today, booked it ages ago",
+        "I've booked the eye test for a week tomorrow",
+        "Due date twelve weeks tomorrow",
+        "Scan eleven weeks today",
+        "Results couple weeks tomorrow",
+        "Dad hurt his back a week today",
+        "We won the quiz a week on Friday",
+        "I put the deposit down a week today",
+        "Mum rang a week today",
+        "We sold the car a week today",
+        "I cut my hand a week today",
+        "Visa two weeks tomorrow",
+        "Exam two weeks today",
+        "Move two weeks on Monday",
+        "Choir a week on Wednesday",
+        "Results a fortnight today",
+        "Dinner a fortnight tonight",
+        "Gig a fortnight next Friday",
+        "Results a few weeks tomorrow",
+        "Results several weeks on Friday",
+        "It's been a week today",
+        "It's a week today since we met",
+        "A week today I started the new job",
+        "Dentist a week this weekend",
+    ];
+
+    /// `LAMP_MEMORY_WEEK_AS_SAID` (#9959): a day phrase right after a count
+    /// of weeks is left as said and names no day; every other row of
+    /// [`AS_LAMP_VOICE`] reads exactly as lamp-voice reads it, rate phrases
+    /// across a comma, "a whole week tomorrow" and "a week from tomorrow"
+    /// among them. Off, the table as it is
+    /// ([`a_week_phrase_reads_as_lamp_voice_reads_it`]).
+    #[test]
+    fn a_phrase_after_a_count_of_weeks_is_left_as_said_only_with_the_switch() {
+        let zone = zone();
+        let today = crate::local_time::day_of("2026-12-02").unwrap();
+        let named = |said: &str| -> Vec<i64> {
+            (today - 7..=today + 60)
+                .filter(|day| super::super::on::names_the_day(said, *day, today))
+                .map(|day| day - today)
+                .collect()
+        };
+        let mut extra = vec![
+            // One phrase of a line led by weeks, the other dated as before.
+            (
+                "Party on Friday, a week tomorrow is the wedding",
+                "Party on Friday (Fri 4 Dec), a week tomorrow is the wedding",
+                vec![2],
+            ),
+            // A week after no count: dated as before.
+            (
+                "Off to the coast for a whole week tomorrow",
+                "Off to the coast for a whole week tomorrow (Thu 3 Dec)",
+                vec![1],
+            ),
+        ];
+        set_week_as_said_for_test(true);
+        for &(said, kept, days) in AS_LAMP_VOICE {
+            let (kept, days) = if WEEK_LED_AS_SAID.contains(&said) {
+                (said, vec![])
+            } else if let Some(at) = extra.iter().position(|row| row.0 == said) {
+                let (_, kept, days) = extra.remove(at);
+                (kept, days)
+            } else {
+                (kept, days.to_vec())
+            };
+            for rules in [Rules::Keep, Rules::Told] {
+                assert_eq!(
+                    keep_text(said, true, now(), Some(&zone), rules),
+                    kept,
+                    "{said}"
+                );
+            }
+            assert_eq!(told_text(said, true, now(), Some(&zone)), kept, "{said}");
+            assert_eq!(named(said), days, "{said}");
+        }
+        for (said, kept, days) in extra {
+            assert_eq!(
+                keep_text(said, true, now(), Some(&zone), Rules::Keep),
+                kept,
+                "{said}"
+            );
+            assert_eq!(named(said), days, "{said}");
+        }
+        set_week_as_said_for_test(false);
+        // Every listed line is a row of the table, and off it is dated.
+        for said in WEEK_LED_AS_SAID {
+            assert!(AS_LAMP_VOICE.iter().any(|row| row.0 == *said), "{said}");
+        }
+        assert_eq!(
+            keep_text(
+                "Eye test a week tomorrow",
+                true,
+                now(),
+                Some(&zone),
+                Rules::Keep
+            ),
+            "Eye test a week tomorrow (Thu 3 Dec)"
+        );
     }
 
     /// 10:00 at UTC+7 on `date`.

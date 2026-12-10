@@ -265,6 +265,22 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Cụm tuần trước một ngày giữ nguyên (#9959, `LAMP_MEMORY_WEEK_AS_SAID`)
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; coordinator chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật, một cụm ngày đứng ngay sau một số tuần
+(«a», số đến 60, «one» đến «twelve», «few», «couple», «several», rồi «week(s)»
+hay «fortnight(s)», giữa chúng chỉ có khoảng trắng: «a week tomorrow», «two
+weeks today», «a fortnight on Friday») được giữ nguyên như đã nói, cả khi giữ
+(`LAMP_KEEP_DATES`) lẫn khi đọc lại câu đã kể (`LAMP_TOLD_DATES`), không bao giờ
+gắn ngày của riêng từ chỉ ngày đó (trước đây «a week tomorrow» bị ghi là ngày
+mai, sớm 7 ngày); `on::names_the_day` cũng coi cụm đó không chỉ ngày nào. Cụm
+chỉ tần suất cách nhau dấu phẩy («once a week, tomorrow …»), «a whole week
+tomorrow», «a week from tomorrow» và «tomorrow week» vẫn như trước. Tắt thì
+giống hệt trước.
+
 ## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với

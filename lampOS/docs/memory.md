@@ -3052,6 +3052,34 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before yesterday" two days back),
     `a_keep_dates_the_day_before_yesterday_two_days_back`,
     `undated_takes_out_only_the_dates_put_in`.
+- **A day phrase right after a count of weeks is left as said**
+  (`LAMP_MEMORY_WEEK_AS_SAID=on`, off unless set, in no product unit; the
+  coordinator passes it to the second route's worker alone; #9959). By
+  #9377's rules, and the told rules too, "a week tomorrow" dates its
+  "tomorrow" and "a fortnight on Friday" its coming Friday, a week or two
+  early, and `on::names_the_day` (`LAMP_MEMORY_EVENTS`) takes them as
+  naming those days. With the switch, a phrase whose first word comes
+  right after "week", "weeks", "fortnight" or "fortnights", itself right
+  after a count ("a", digits to 60, one to twelve, "few", "couple",
+  "several"), only spaces between the three, is left as said by
+  `keep_text` and `told_text` (either rules), and `names_the_day` reads
+  a weekday, today, tonight, tomorrow or weekend there, with or without
+  "on", "next" or "this" before it, as naming no day
+  (`remember::dates::week_led`): "a week tomorrow", "two weeks today",
+  "a fortnight on Friday", "twelve weeks next Monday", "It's been a week
+  today". As said is never a wrong day, while the day word's date is a
+  week or more off whenever the phrase counts weeks from it; a duration
+  from the day ("off for a week tomorrow") loses its right date too. Not
+  dated by it: whole weeks from a day stay for a reader sure of tense and
+  phrasing (#9959). Left as before, by either rules: a rate
+  phrase across a comma ("once a week, tomorrow is the first one"), a
+  week after no count ("a whole week tomorrow", "the week after
+  tomorrow", "a couple of weeks tomorrow"), "a week from tomorrow" (also
+  "two weeks from Monday", a duration) and the forms after the day
+  ("tomorrow week", "Friday fortnight"). Off, byte for byte as before.
+  Tested in `remember::dates::tests::a_phrase_after_a_count_of_weeks_is_left_as_said_only_with_the_switch`
+  (every row of the lamp-voice week table, both rules, told and
+  `names_the_day`).
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not

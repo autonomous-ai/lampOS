@@ -139,6 +139,10 @@ fn numeric_date(token: &str, (year, month, day): (i64, usize, i64)) -> bool {
 /// Whether the words in `heard` name the day `on`, both days since
 /// 1970-01-01, said on the lamp's local day `today`. Deterministic:
 /// lower-cased words, compared whole; one naming that agrees is enough.
+/// With [`super::dates::WEEK_AS_SAID_ENVIRONMENT`] on, a weekday, today,
+/// tonight, tomorrow or weekend right after a count of weeks, with or
+/// without "on", "next" or "this" between ("a week tomorrow", "a fortnight
+/// on Friday": [`super::dates::week_led`]), names no day (#9959).
 pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
     let ahead = on - today;
     if ahead < 0 {
@@ -156,10 +160,9 @@ pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
     {
         return true;
     }
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
+    let spans = super::dates::spans(&lower);
+    let words: Vec<&str> = spans.iter().map(|&(from, to)| &lower[from..to]).collect();
+    let week_as_said = super::dates::week_as_said_on();
     let before = |at: usize| at.checked_sub(1).map(|at| words[at]);
     let after = |at: usize| words.get(at + 1).copied();
     let day_numbers = || words.iter().filter_map(|word| day_number(word));
@@ -170,7 +173,21 @@ pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
         let named_weekday = WEEKDAYS
             .iter()
             .position(|name| *word == *name || word.strip_suffix('s') == Some(*name));
+        let led = || {
+            let start = match before(at) {
+                Some("on" | "next" | "this") => at - 1,
+                _ => at,
+            };
+            super::dates::week_led(&lower, &spans, start)
+        };
         let agrees = match *word {
+            _ if week_as_said
+                && (named_weekday.is_some()
+                    || matches!(*word, "today" | "tonight" | "tomorrow" | "weekend"))
+                && led() =>
+            {
+                false
+            }
             _ if named_weekday.is_some() => {
                 named_weekday == Some(weekday as usize)
                     && if before(at) == Some("next") {
