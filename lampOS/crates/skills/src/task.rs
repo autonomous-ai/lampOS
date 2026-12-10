@@ -1669,18 +1669,22 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
     };
     // Not holding: nothing of it to say (the third read's P2).
     let mut found = found.filter(|_| ran != Ran::Silent);
-    // Holding: a head the agent wrote in a shape not read above (a bullet
-    // the told words' marks don't drop) is still never said (the fourth
-    // read's P3).
+    // Holding: a head the agent wrote in a shape or place not read above (a
+    // bullet the told words' marks don't drop, or after a first sentence,
+    // "Checked it. holds: …") is still never said: the first told line
+    // that starts with one loses the head alone (the fourth read's P3 and
+    // the Lead's).
     if let Some(lines) = found.as_mut().filter(|_| ran == Ran::Words)
-        && let Some(first) = lines.first_mut()
-        && let Some(rest) = first
-            .find(|c: char| c.is_alphanumeric())
-            .and_then(|at| after_holds_head(&first[at..]))
+        && let Some((at, rest)) = lines.iter().enumerate().find_map(|(at, line)| {
+            line.find(|c: char| c.is_alphanumeric())
+                .and_then(|start| after_holds_head(&line[start..]))
+                .map(|rest| (at, rest.trim_start().to_owned()))
+        })
     {
-        *first = rest.trim_start().to_owned();
-        if first.is_empty() {
-            lines.remove(0);
+        if rest.is_empty() {
+            lines.remove(at);
+        } else {
+            lines[at] = rest;
         }
     }
     (ran, found)
@@ -2793,6 +2797,25 @@ mod tests {
             (Ran::Words, said.clone())
         );
         assert_eq!(after_holds_head("72. Solana"), None);
+        // A head after a first sentence (the Lead's P3): said without it,
+        // the rest kept; a word that only starts like it keeps its words.
+        assert_eq!(
+            watch_ran(&judged(
+                "Checked it. holds: Solana is at $72.10, over your $70 mark.",
+                true
+            )),
+            (
+                Ran::Words,
+                Some(vec![
+                    "Checked it.".to_owned(),
+                    "Solana is at $72.10, over your $70 mark.".to_owned()
+                ])
+            )
+        );
+        assert_eq!(
+            watch_ran(&judged("Holds steady at 72.", true)),
+            (Ran::Words, Some(vec!["Holds steady at 72.".to_owned()]))
+        );
         // Not the head: another word, or no colon after it.
         for text in ["Holdsome: x.", "holds x.", "**Holds** x."] {
             assert_eq!(after_holds_head(text), None, "{text}");
