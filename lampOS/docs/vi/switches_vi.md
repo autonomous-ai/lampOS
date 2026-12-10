@@ -268,7 +268,8 @@ Chi tiết: [danh mục tiếng Anh](../switches.md).
 
 ## Câu chờ khi tra trí nhớ, thời gian ngồi bàn hoặc danh sách nhắc chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; chạy trên tuyến thứ hai.
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (lamp-voice.service, 10/12,
+sau A/B 6 cặp trên Finn: trả lời trễ A 24 vs B 12); chạy trên tuyến thứ hai.
 Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall`, `desk_time` hoặc
 `list_reminders` (`recall_line_read`; không có `remember`, `forget`, công cụ
 ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
