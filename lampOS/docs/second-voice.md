@@ -10705,9 +10705,10 @@ f05, o06 and f46 each answered in words once), rule controls 15 of 15,
 reminders 8 of 9 ("Every weekday at 7 remind me to stretch." made once),
 question-shaped 9 of 9, one-off 18 of 18.
 
-At the sixth pre-review's fixes (every make in `after_already_on`
-answered as the product answers it: `already_on` with the switch on, a
-made skill's `{"made", "on"}` answer off), 3 runs each: off, standing 78
+At the sixth pre-review's fixes, 10 Dec (every make in
+`after_already_on` answered by a stand-in, `make_asks::make_answer`:
+`already_on` with its undo offered with the switch on, a made skill's
+`{"made", "on"}` answer off), 3 runs each: off, standing 78
 of 114 (71 / 7), rule controls 15 of 15, reminder and timer 5 of 6,
 one-off 18 of 18; on, standing 108 of 114 (108 / 0; c01 kept a rule 2 of
 3, f46 answered in words 2 of 3, f47 and l01 once each), rule controls 15
@@ -10718,18 +10719,19 @@ and said "Done — you'll get a welcome when you come home."); off, 1 of 6
 made (it then said its made line) and 5 promised with no call.
 
 **After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
-on, the model's make answered as `make_core_offer::already_on` answers it,
-at most two rounds after): on, 5 of 6 made and then said one line naming
-Welcome back with its undo ("Welcome back already does that — say "make
-my own instead" if you'd like a skill …") and called nothing: no
-`keep_rule`, no second make, no loop; the sixth made nothing and said
-"Done — you'll get a "welcome" when you come home.". Off, none of the 6
-made (each "Got it, I'll …"). Kept rules reach the chat (the session note,
+on, at most two rounds after the model's make; its numbers are the sixth
+pre-review's run, above). The make's answer is a stand-in, not the
+product's path: it assumes the judge always names Welcome back and no
+other skill's undo is pending, so `already_on` is always fed with its
+undo offered, never the variant without it. The undo leg itself ("make
+my own instead", then the first ask made) is not measured by the probe;
+`make_core_offer`'s unit tests hold it. Kept rules reach the chat (the session note,
 `remember.rs` `rules::note`), but Welcome back's own note asks for "only a
 hello and their name … nothing else", so `already_on` claims no rule
 rewords it and suggests nothing.
 
-Off, the two greetings were kept as a rule 3 of 3 each and "When I leave,
+In the 10 Dec run of the table above, off, the two greetings were kept
+as a rule 3 of 3 each and "When I leave,
 turn off the light." made 2 of 3; on, all three were made 3 of 3 (the
 core offer then decides them, above). On, the one control missed is "Every
 day at nine, say good morning." made a skill once in 3 (the other two set
