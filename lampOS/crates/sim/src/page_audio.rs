@@ -182,6 +182,10 @@ pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
 
 /// The voice's blocks (`speaker1/play`, 24 kHz) to the connected page, zeros skipped.
 fn speaker(bus: &Bus, page: &Page) {
+    // A silent lamp sends the page no sound (voice.rs `silent`): the page's microphone still works.
+    if crate::voice::silent() {
+        return;
+    }
     loop {
         let mut blocks =
             match bus.subscribe_typed(crate::bus_speaker::TOPIC, "sim_page_speaker", Audio::TYPE) {
@@ -304,6 +308,10 @@ mod tests {
 
     #[test]
     fn the_socket_takes_the_microphone_in_and_gives_the_voices_sound_out() {
+        // A developer's silent shell: the lamp rightly gives the page no sound.
+        if crate::voice::silent() {
+            return;
+        }
         let dir = crate::test_root().join(format!("lsm-page-audio-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

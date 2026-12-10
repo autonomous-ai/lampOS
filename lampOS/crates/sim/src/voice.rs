@@ -177,10 +177,16 @@ const STATS_EVERY: Duration = Duration::from_secs(1);
 /// How long the stream waits for a block before it looks at the socket again.
 const BLOCK_WAIT: Duration = Duration::from_millis(50);
 
+/// `LAMP_SIM_SPEAKER=silent`: nothing of the lamp is heard on this computer. Spoken lines and clips take the time of a lamp's with no
+/// engine, a stream's blocks are counted, the page is sent none, and the real voice plays onto the bus (main.rs).
+pub fn silent() -> bool {
+    std::env::var_os("LAMP_SIM_SPEAKER").is_some_and(|value| value == "silent")
+}
+
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
 /// that starts: `paplay`, `aplay`, `ffplay`. None (`LAMP_SIM_SPEAKER=silent`, or no player): the blocks are counted, not played.
 pub(crate) fn speaker_player() -> Option<std::process::Child> {
-    if std::env::var("LAMP_SIM_SPEAKER").is_ok_and(|v| v == "silent") {
+    if silent() {
         return None;
     }
     let players: [(&str, &[&str]); 3] = [
@@ -484,7 +490,7 @@ fn play(path: &str, cancelled: &AtomicBool) {
             &["-nodisp", "-autoexit", "-loglevel", "quiet", path],
         ),
     ];
-    if !speak_with(&engines, "", cancelled) {
+    if silent() || !speak_with(&engines, "", cancelled) {
         wait(Duration::from_millis(600), cancelled);
     }
 }
@@ -506,7 +512,7 @@ const ENGINES: &[(&str, &[&str])] = &[
 /// starts with `-` is words, not an option (`say -f FILE` would read a file
 /// aloud).
 fn speak(text: &str, cancelled: &AtomicBool) {
-    if !speak_with(ENGINES, text, cancelled) {
+    if silent() || !speak_with(ENGINES, text, cancelled) {
         wait(silent_time(text), cancelled);
     }
 }
@@ -1437,5 +1443,73 @@ mod tests {
             "the probed player was left behind"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Set for the child process the test below runs, where every player is a script that writes its name down.
+    const PLAYERS_ASKED: &str = "LAMP_SIM_TEST_PLAYERS";
+
+    #[test]
+    #[ignore = "run by silent_starts_no_player_for_a_line_a_clip_or_a_stream"]
+    fn a_line_a_clip_and_a_stream() {
+        // Only in that child: never on a developer's own players.
+        if std::env::var_os(PLAYERS_ASKED).is_none() {
+            return;
+        }
+        let cancelled = AtomicBool::new(false);
+        speak("hi", &cancelled);
+        play("/no/such/clip.wav", &cancelled);
+        if let Some(mut player) = speaker_player() {
+            let _ = player.wait();
+        }
+    }
+
+    #[test]
+    fn silent_starts_no_player_for_a_line_a_clip_or_a_stream() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_root().join(format!("lsm-silent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let spawned = dir.join("spawned");
+        for name in [
+            "say",
+            "espeak-ng",
+            "espeak",
+            "spd-say",
+            "paplay",
+            "aplay",
+            "afplay",
+            "ffplay",
+        ] {
+            let script = format!("#!/bin/sh\necho {name} >> '{}'\n", spawned.display());
+            std::fs::write(dir.join(name), script).unwrap();
+            std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+        }
+        // The players are found on PATH only: with this one, none of the computer's own can start.
+        let started = |speaker: &str| {
+            let _ = std::fs::remove_file(&spawned);
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "voice::tests::a_line_a_clip_and_a_stream",
+                    "--ignored",
+                ])
+                .env("PATH", &dir)
+                .env("LAMP_SIM_SPEAKER", speaker)
+                .env(PLAYERS_ASKED, "1")
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(status.success());
+            std::fs::read_to_string(&spawned).unwrap_or_default()
+        };
+        assert_eq!(started("silent"), "", "a player started on a silent lamp");
+        // Without it the same three start players, so the line above can fail.
+        let heard = started("");
+        assert!(
+            heard.contains("say\n") && heard.matches("paplay\n").count() >= 2,
+            "{heard}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
