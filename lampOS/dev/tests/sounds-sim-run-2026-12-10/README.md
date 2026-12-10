@@ -27,18 +27,18 @@ Command (release build, x86-64 laptop, 3 runs, files `synthetic-run-N.txt`):
 
 Read it so:
 
-- A sudden sound is told 0.30 s after its first block was given (the microphone's block, the bus, lamp-ears' own 0.3 s watch
-  window), the same in all 3 runs. This is the whole chain on a laptop, not a lamp's number.
+- A sudden sound is told 0.30 to 0.32 s after its first block was given (the microphone's block, the bus, lamp-ears' own 0.3 s
+  watch window): 0.30 in 7 of the 9 sounds, 0.32 in the other 2 (run 3). This is the whole chain on a laptop, not a lamp's number.
 - The scores are low on made-up noise (highest speech 0.04, music 0.04, door 0.02, laughter 0.02): the model finds no
   speech, music, laughter, door or footstep in noise, a tone and a click, and none is expected. `ears/body` stays 0 for the same
   reason, and `name/heard` stays 0: a synthetic room never says the name. What the run proves is that the product's own
   classifier starts on the bus microphone, scores about two windows a second from the first second, and says nothing false.
   A spoken "Hey Lamp" and real speech scores are for a run on the host microphone, counted there with its n and no sound kept.
-- "Unavailable" is the classifier's own message while its first windows fill (5 to 8 of 61 in these runs); I did not look at
+- "Unavailable" is the classifier's own message while its first windows fill (5 to 8 of the 61 to 63 `ears/classes` messages in these runs); I did not look at
   the reason it gives in each.
 - lamp-name's 28 to 30 % of a core is its product setting (`--step-ms 10`, `--wake 0.03`) on a laptop core; a lamp's own
   figure is on its own CPUs (`CPUAffinity=6 7`) and was not measured here.
-- Weights: fetched once on first use from the product's release by `models.json`'s pins (about 17 MB, 3.5 to 6.1 s here; the
+- Weights: fetched once on first use from the product's release by `models.json`'s pins (about 17 MB, 2.8 to 3.5 s here, n = 3; the
   `fetching` lines are left out of the run files), sizes and SHA-256 checked, kept whole or not at all.
 - A first run, before the yes was written into the lamp's folder, ran the same chain with the classifier off (`0 scored`, "no yes
   to room sounds"): the yes is what turns it on, and it is the switch's alone.

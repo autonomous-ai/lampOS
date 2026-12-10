@@ -55,6 +55,23 @@ pub struct Launch {
     pub program: PathBuf,
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
+    /// Variables the program must not inherit from the developer's shell.
+    pub env_remove: Vec<String>,
+}
+
+/// What neither program may inherit: `LAMP_BUS_AUDIO=on` in a developer's shell would make lamp-ears publish raw PCM on `mic1/audio`,
+/// the topic it reads (a loop, and a raw-sound publisher against "nothing is recorded or exported").
+pub const NOT_INHERITED: [&str; 1] = ["LAMP_BUS_AUDIO"];
+
+/// `launch`'s arguments, environment and removals put on `command` (whose program is already chosen).
+pub fn apply(launch: &Launch, command: &mut std::process::Command) {
+    command.args(&launch.args);
+    for name in &launch.env_remove {
+        command.env_remove(name);
+    }
+    for (name, value) in &launch.env {
+        command.env(name, value);
+    }
 }
 
 /// The said-once line: what is heard and from which microphone.
@@ -83,6 +100,7 @@ pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
         ]
         .map(|(name, value)| (name.to_owned(), value))
         .to_vec(),
+        env_remove: NOT_INHERITED.map(str::to_owned).to_vec(),
     }
 }
 
@@ -113,6 +131,7 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
         .map(str::to_owned)
         .to_vec(),
         env: Vec::new(),
+        env_remove: NOT_INHERITED.map(str::to_owned).to_vec(),
     }
 }
 
@@ -214,6 +233,46 @@ mod tests {
             None,
             "no raw sound is exported to anyone"
         );
+    }
+
+    /// The developer's shell has `LAMP_BUS_AUDIO=on`: neither program is given it (the parent's value is set on the command first,
+    /// as a child inherits it, then the launch is applied, and the child says what it sees).
+    #[test]
+    fn a_bus_audio_switch_in_the_developers_shell_reaches_neither_program() {
+        let launches = [
+            ears(
+                Path::new("/b"),
+                Path::new("/bus"),
+                Path::new("/m"),
+                Path::new("/y"),
+            ),
+            name(Path::new("/b"), Path::new("/bus"), Path::new("/m")),
+        ];
+        for launch in &launches {
+            let mut command = std::process::Command::new("/bin/sh");
+            command
+                .args(["-c", "printf %s \"${LAMP_BUS_AUDIO-unset}\""])
+                .env("LAMP_BUS_AUDIO", "on");
+            let seen = |mut command: std::process::Command| {
+                String::from_utf8(command.output().unwrap().stdout).unwrap()
+            };
+            let before = {
+                let mut again = std::process::Command::new("/bin/sh");
+                again
+                    .args(["-c", "printf %s \"${LAMP_BUS_AUDIO-unset}\""])
+                    .env("LAMP_BUS_AUDIO", "on");
+                seen(again)
+            };
+            assert_eq!(before, "on", "the test's parent value is inherited");
+            let bare = Launch {
+                program: PathBuf::new(),
+                args: Vec::new(),
+                env: launch.env.clone(),
+                env_remove: launch.env_remove.clone(),
+            };
+            apply(&bare, &mut command);
+            assert_eq!(seen(command), "unset", "{:?}", launch.program);
+        }
     }
 
     #[test]

@@ -22,6 +22,19 @@ pub fn is_bus_device(device: &str) -> bool {
     device == DEVICE
 }
 
+/// The bus microphone with raw export on would publish its own input back onto the topic it reads (a loop) and make this
+/// program a raw-sound publisher: refused, as lamp-voice refuses `bus:mic1` with `LAMP_BUS_AUDIO=on`. `audio` is the
+/// variable's value, and only the exact `on` selects export (`pcm::export_enabled`).
+pub fn refuse_with_export(device: &str, audio: Option<&str>) -> io::Result<()> {
+    if is_bus_device(device) && audio == Some("on") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--device bus:mic1 reads mic1/audio, which LAMP_BUS_AUDIO=on would publish too: leave LAMP_BUS_AUDIO off",
+        ));
+    }
+    Ok(())
+}
+
 pub struct BusInput {
     sound: Subscriber,
     held: VecDeque<i16>,
@@ -154,6 +167,18 @@ mod tests {
         input.discard().unwrap();
         assert_eq!(input.read(&mut into).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_bus_microphone_is_refused_with_raw_export_on_and_only_then() {
+        let refused = refuse_with_export("bus:mic1", Some("on")).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
+        assert!(refused.to_string().contains("LAMP_BUS_AUDIO"), "{refused}");
+        for ok in [None, Some(""), Some("off"), Some("ON")] {
+            assert!(refuse_with_export("bus:mic1", ok).is_ok(), "{ok:?}");
+        }
+        // A lamp's own microphone with export on is the product's own (export_enabled judges it).
+        assert!(refuse_with_export("plug:device_micro1", Some("on")).is_ok());
     }
 
     #[test]

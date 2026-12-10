@@ -201,6 +201,10 @@ mod serve {
 
     pub fn run(arguments: &Arguments) -> io::Result<()> {
         let privacy = std::env::var("LAMP_PRIVACY_CONTROLS").ok();
+        lamp_ears::bus_input::refuse_with_export(
+            &arguments.device,
+            std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+        )?;
         lamp_ears::pcm::export_enabled(
             std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
             privacy.as_deref(),

@@ -884,11 +884,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::sounds::ears(&bin, &bus_root, &folder, &yes),
             lamp_sim::sounds::name(&bin, &bus_root, &folder),
         ] {
-            let mut command = watched_group(launch.program);
-            command.args(&launch.args);
-            for (name, value) in &launch.env {
-                command.env(name, value);
-            }
+            let mut command = watched_group(launch.program.clone());
+            lamp_sim::sounds::apply(&launch, &mut command);
             children.push(command.spawn()?);
         }
         eprintln!("{}", lamp_sim::sounds::TOLD);
