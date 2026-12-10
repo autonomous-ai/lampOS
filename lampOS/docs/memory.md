@@ -3211,6 +3211,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     same request has no line. With no `source_id` and no `about` it is
     marked bare and takes the checks above, never their newest keep
     (`forget_last`) unasked; with either it is unclear and removes nothing.
+    With `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695), an unclear forget whose
+    heard line names a keep `LAMP_MEMORY_PERSONAL_NEEDS_FACE` refused in
+    the last 10 minutes (two content words or more, two thirds of them
+    that keep's, `remember::never_kept::names_refused`) is told it was
+    never kept, not asked which; still nothing is removed. The refused
+    keep's words are held only in the voice's memory, and any keep that
+    reaches the memory lets them go. Test: `remember::tests`
+    `a_forget_of_a_keep_refused_earlier_is_told_never_kept`.
     After a forget removes something, nothing is "given just before" any
     more, so a second "forget that" never takes the next newest keep, of
     theirs or, on a room's line, the room's. A refusal that asks which

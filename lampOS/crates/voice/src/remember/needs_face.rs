@@ -16,9 +16,25 @@ use serde_json::{Value, json};
 /// Only the exact value `on`; off unless set.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_PERSONAL_NEEDS_FACE";
 
+#[cfg(test)]
+thread_local! {
+    static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 /// Whether the switch is on.
 pub fn on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
+        return on;
+    }
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment
+/// again.
+#[cfg(test)]
+pub(crate) fn set_on_for_test(on: Option<bool>) {
+    ON_FOR_TEST.with(|cell| cell.set(on));
 }
 
 /// What the model is told for a `remember` not kept, in a refused one's
