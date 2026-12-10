@@ -10823,7 +10823,7 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
 /// voice's unit, and named by no other product unit. Among them #9304's
 /// three (`LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
 /// `LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that corpus (the lead,
-/// 5 Dec).
+/// 5 Dec). Art 1208m's ON-arm voice switches join it, each with its PR.
 #[test]
 fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
@@ -10835,6 +10835,7 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_SECOND_OWN_ECHO_CUT_END",
         "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
         "LAMP_MEMORY_DONE_YES_AGAIN",
+        "LAMP_MEMORY_NOTICED_IN_RANK",
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
