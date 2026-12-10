@@ -739,7 +739,9 @@ trên tuyến thứ hai.
 - `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
   cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
   điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
-  nhớ. Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
+  nhớ. Khi bật `LAMP_LOOK_SAYS_CANT_TELL`, ảnh tĩnh được mang theo cũng kèm lời
+  dặn chỉ gọi tên khi thấy rõ, như lượt nhìn của chính cái nhìn đó (`carry_note`).
+  Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
   200 ký tự) và dặn trả lời cả hai khi câu mới chỉ hỏi đèn việc khác: cái
   nhìn trước, rồi câu mới (lamp-6baf, 9 Dec, obj-19: "What time?" chỉ được
   trả lời giờ); câu nói với người khác (mở đầu bằng tên người đó) thì để
@@ -760,3 +762,21 @@ trên tuyến thứ hai.
   "dừng" bị cắt ngang hay bị dừng trước khi kịp báo thì bỏ
   cái nhìn và việc kết thúc được báo ngay lúc đó. Chi tiết ở
   [danh mục tiếng Anh](../switches.md) và [second-voice.md](../second-voice.md).
+
+## Cái nhìn nói rõ điều nó không chắc (#9823, `LAMP_LOOK_SAYS_CANT_TELL`)
+
+Tắt trừ khi đặt đúng `on`. Chỉ truyền cho worker của tuyến thứ hai
+(`process::second_route_worker_environment`), và chỉ có tác dụng cùng một cái
+nhìn đầy đủ (`LAMP_LOOK_FULL` và tệp ảnh); không có cái nhìn đầy đủ thì công
+tắc không làm gì. Khi bật, mỗi lượt nhìn của chính tuyến thứ hai có ảnh (do lời
+gọi `take_a_look`, hoặc do lời của đèn tự bắt đầu cái nhìn; không bao giờ là
+cái nhìn tìm kiếm của một kỹ năng) kết thúc bằng một ghi chú
+(`look_told::CANT_TELL_NOTE`): chỉ gọi tên một vật khi thấy đủ rõ để chắc
+chắn; khi bị lóa, gợn sóng, mờ, phản chiếu hay chỉ thấy một phần thì nói nó
+trông giống gì và rằng mình không chắc; và nói trước, rõ ràng, điều mình hoàn
+toàn không nhận ra. Khi người dùng đã nói vật đó là gì (`LAMP_LOOK_TOLD`), ghi
+chú là `look_told::CANT_TELL_NOTE_TOLD`: nói trước điều không nhận ra, rồi
+rằng nó có thể là thứ họ nói. Ảnh tĩnh được một câu mang theo
+(`LAMP_LOOK_CARRIES_STILL`) cũng kèm ghi chú này, sau các ghi chú của cái nhìn
+và trước ghi chú mang theo. Tắt thì lời gửi cho mô hình giữ nguyên từng chữ
+như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
