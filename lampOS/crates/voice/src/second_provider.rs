@@ -406,9 +406,10 @@ pub const LOOKING: &str = "Let me look.";
 /// on: the search, our page's price read and the next round can take 4.5 s
 /// with nothing said (lamp-4ace on 31 Oct, #4684's run, line 1).
 pub const CHECKING: &str = "Let me check.";
-/// The other line a recall may be waited over with ([`RECALL_LINES`]).
+/// The other line a slow read may be waited over with ([`RECALL_LINES`]).
 pub const THINKING: &str = "Let me think.";
-/// What the lamp says over a turn whose first round only recalls, with
+/// What the lamp says over a turn whose first round only calls
+/// [`recall_line_read`] reads (recall, desk time, reminders listed), with
 /// [`RECALL_LINE_ENVIRONMENT`] on: one of these by the request, so the same
 /// filler is not said every time (rule 8).
 pub const RECALL_LINES: [&str; 2] = [CHECKING, THINKING];
@@ -1042,12 +1043,20 @@ pub const SAY_WITH_CALL_ENVIRONMENT: &str = "LAMP_SECOND_SAY_WITH_CALL";
 pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 
 /// Where the worker reads whether a spoken turn whose first round only
-/// calls `recall`, with no words of its own, says one of [`RECALL_LINES`]
-/// once if nothing is said [`APP_WAIT_LINE_AFTER`] after the person's words
-/// ended, over the recall or the round after it ([`Engine::saying_while_recalling`]):
-/// `on`, and nothing else. Recall turns took a median 3.55 s to their first
-/// audio against 1.91 s with no tool (#9784).
+/// calls `recall`, `desk_time` or `list_reminders` ([`recall_line_read`]),
+/// with no words of its own, says one of [`RECALL_LINES`] once if nothing is
+/// said [`APP_WAIT_LINE_AFTER`] after the person's words ended, over the
+/// reads or the round after them ([`Engine::saying_while_recalling`]): `on`,
+/// and nothing else. Recall turns took a median 3.55 s to their first audio
+/// against 1.91 s with no tool; desk time 3.70 s (n=31) and the reminder ask
+/// 3.26 s (n=29) from the words heard (#9784,
+/// ~/lamp-rows/seventh-goal2/CHECKING-LINE-FIGURES-1209.md).
 pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
+
+/// Where the worker reads whether a due reminder said on time, alone and
+/// not again is said as the lamp's own line, with no chat asked
+/// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
+pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
 
 /// Where the worker reads whether the chat is told a few emotion tags its
 /// voice may read ([`speech_tags`], [`Engine::speaking_tags`]): `on`, and
@@ -5026,6 +5035,36 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
     }
 }
 
+/// `LAMP_REMINDER_SAID_FIXED` (#9784): a due reminder on time, alone and
+/// not again, said as the lamp's own line, the offline ring's words
+/// ([`crate::ring_clips::words`]: "You have a reminder." in the owner's
+/// language, and its text), streamed from the voice with no chat asked.
+/// Phrased by a chat, it came too late for a gap in room talk (gaps p50
+/// 4.1 s, n=3888): the next person's line began 0.0-1.3 s after its audio
+/// began (n=22), and it was 22 of the 23 unasked lines over a person in
+/// 20.53 scene-hours on one lamp, 8-9 Dec (#9784,
+/// ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Kept in the thread as the lamp's words, as any fixed line, so a
+/// question about what it just said is answered from them.
+async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
+    eprintln!(
+        "lamp-voice second: request {request}: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+    );
+    let most = crate::say::tts_cache::MOST_FRAMES as usize;
+    let why = "LAMP_REMINDER_SAID_FIXED";
+    if play_words(
+        shared,
+        (request, Instant::now()),
+        (&line, None, most),
+        why,
+        true,
+    )
+    .await
+    .is_some()
+    {
+        complete_fixed(shared, request).await;
+    }
+}
+
 /// A fixed answer's last events: its words are over, and its turn.
 async fn complete_fixed(shared: &Shared, request: u64) {
     if shared
@@ -6010,6 +6049,8 @@ pub struct Engine {
     kept: Option<KeptSound>,
     /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
     reminders: bool,
+    /// A plain one as a fixed line ([`Engine::saying_reminders_fixed`]).
+    reminders_fixed: bool,
     /// The room kept on this route when it is the lamp's only voice
     /// ([`Engine::keeping_room`]): told on the bus and kept in its file.
     room_tick: Option<Box<dyn FnMut(u64) + Send>>,
@@ -6326,6 +6367,7 @@ impl Engine {
             look: None,
             kept: None,
             reminders: false,
+            reminders_fixed: false,
             room_tick: None,
             memory: None,
             memory_camera_allowed: false,
@@ -7889,10 +7931,11 @@ impl Engine {
     }
 
     /// `LAMP_RECALL_CHECKING_LINE=on` ([`RECALL_LINE_ENVIRONMENT`], #9784):
-    /// a spoken turn whose round 1 only calls `recall`, with no words of its
-    /// own and nothing said yet, says one of [`RECALL_LINES`] once if still
+    /// a spoken turn whose round 1 only calls [`recall_line_read`] reads
+    /// (`recall`, `desk_time`, `list_reminders`), with no words of its own
+    /// and nothing said yet, says one of [`RECALL_LINES`] once if still
     /// nothing is said [`APP_WAIT_LINE_AFTER`] after the line ended, while
-    /// the recall or the round after it runs ([`said_while_recalls`]).
+    /// the reads or the round after them run ([`said_while_recalls`]).
     /// Before any turn only.
     pub fn saying_while_recalling(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -10308,6 +10351,12 @@ impl Engine {
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
+                // `LAMP_REMINDER_SAID_FIXED` (#9784): a reminder on time,
+                // alone and not again, said as the lamp's own line.
+                let fixed = (self.reminders_fixed
+                    && !timer
+                    && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
+                .then(|| crate::ring_clips::words(self.shared.language, &text));
                 // Deferred unless this route is the lamp's only voice and the
                 // lamp says its reminders: standing by, Gemini says them once
                 // it is back.
@@ -10345,6 +10394,9 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let task = tokio::spawn(async move {
+                    if let Some(line) = fixed {
+                        return say_reminder_fixed(&shared, request, line).await;
+                    }
                     answer(
                         &shared,
                         (request, lease),
@@ -10380,6 +10432,15 @@ impl Engine {
     /// (`LAMP_SCHEDULE_SPEAK`). Before any turn only.
     pub fn saying_reminders(mut self, on: bool) -> Self {
         self.reminders = on;
+        self
+    }
+
+    /// `LAMP_REMINDER_SAID_FIXED=on` ([`REMINDER_SAID_FIXED_ENVIRONMENT`],
+    /// #9784): a due reminder said on time, alone and not again
+    /// (`provider_worker::reminder_plain`) is said as the lamp's own line,
+    /// with no chat asked ([`say_reminder_fixed`]). Before any turn only.
+    pub fn saying_reminders_fixed(mut self, on: bool) -> Self {
+        self.reminders_fixed = on;
         self
     }
 
@@ -21237,19 +21298,33 @@ where
     Ok((answering.await, true))
 }
 
+/// Whether a call named `name` is one a slow first round may be waited
+/// over with one of [`RECALL_LINES`] (`LAMP_RECALL_CHECKING_LINE`, #9784): a
+/// recall, the desk time or the reminders listed, the reads behind most late
+/// answers on 8-9 Dec (a tool round before any word).
+fn recall_line_read(name: &str) -> bool {
+    [
+        crate::remember::RECALL,
+        crate::desk_time::NAME,
+        crate::tools::reminders_asked::LIST,
+    ]
+    .contains(&name)
+}
+
 /// One of [`RECALL_LINES`] for `request`, in the owner's language.
 fn recall_line(shared: &Shared, request: u64) -> &'static str {
     shared.fixed(RECALL_LINES[(request % RECALL_LINES.len() as u64) as usize])
 }
 
-/// A recall's answer, `answering`, in a turn whose round 1 only recalls
-/// (`due`: when the line is said, timed from the person's words' end): with
-/// nothing said by then, the line is said once and `due` cleared; what was
-/// said, for the next round's note. An answer before then says nothing,
+/// A read's answer ([`recall_line_read`]: `name`, `answering`), in a turn
+/// whose round 1 only calls such reads (`due`: when the line is said, timed
+/// from the person's words' end): with nothing said by then, the line is
+/// said once and `due` cleared; what was said, for the next round's note. An answer before then says nothing,
 /// and `due` stands for the round after it.
 async fn said_while_recalls<T>(
     queue: &mut Queue<'_>,
     request: u64,
+    name: &str,
     due: &mut Option<tokio::time::Instant>,
     answering: impl std::future::Future<Output = T>,
 ) -> Result<(T, Option<&'static str>), Stop> {
@@ -21260,7 +21335,7 @@ async fn said_while_recalls<T>(
     let after = at.saturating_duration_since(tokio::time::Instant::now());
     let (answer, said) = said_if_slow(after, answering, move || async move {
         eprintln!(
-            "lamp-voice second: request {request}: a recall is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
             APP_WAIT_LINE_AFTER.as_millis()
         );
         queue.push(line.to_owned()).await
@@ -23196,8 +23271,9 @@ async fn answer(
         let mut look_first = (shared.look_before_words && shared.look_by_call && heard)
             .then(crate::look_first::LookFirst::default);
         let mut round = 0;
-        // When a turn whose round 1 only recalls says its line if nothing
-        // is said by then (`LAMP_RECALL_CHECKING_LINE`, #9784).
+        // When a turn whose round 1 only reads ([`recall_line_read`]) says
+        // its line if nothing is said by then (`LAMP_RECALL_CHECKING_LINE`,
+        // #9784).
         let mut recall_line_due: Option<tokio::time::Instant> = None;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
@@ -23632,8 +23708,8 @@ async fn answer(
                         }
                     }
                 } else if first && let Some(due) = recall_line_due.take() {
-                    // The round after a recall-only round 1, its line not
-                    // said over the recall: said once if this round has
+                    // The round after a read-only round 1, its line not
+                    // said over the reads: said once if this round has
                     // not begun by then (`LAMP_RECALL_CHECKING_LINE`).
                     match tokio::time::timeout_at(due, stream.next()).await {
                         Ok(next) => next,
@@ -23641,7 +23717,7 @@ async fn answer(
                             if !queue.started && !shared.newer_line_began(request) {
                                 let line = recall_line(shared, request);
                                 eprintln!(
-                                    "lamp-voice second: request {request}: chat round {round} after a recall had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
                                     APP_WAIT_LINE_AFTER.as_millis()
                                 );
                                 queue.push(line.to_owned()).await?;
@@ -25873,22 +25949,20 @@ async fn answer(
             // An app tool's slow call said [`CHECKING`] in this round
             // ([`said_while_app_answers`]).
             let mut app_waited = false;
-            // A spoken round 1 that only recalls, with nothing said: its
-            // line is due if nothing is said soon after the person's words
-            // (`LAMP_RECALL_CHECKING_LINE`, #9784).
+            // A spoken round 1 that only reads ([`recall_line_read`]), with
+            // nothing said: its line is due if nothing is said soon after the
+            // person's words (`LAMP_RECALL_CHECKING_LINE`, #9784).
             if shared.recall_line
                 && heard
                 && first_calls
                 && !queue.started
                 && !text.chars().any(char::is_alphanumeric)
                 && !calls.is_empty()
-                && calls
-                    .iter()
-                    .all(|call| call.name == crate::remember::RECALL)
+                && calls.iter().all(|call| recall_line_read(&call.name))
             {
                 recall_line_due = Some(begun + APP_WAIT_LINE_AFTER);
             }
-            // What was said over the recall, for the next round's note.
+            // What was said over the reads, for the next round's note.
             let mut recall_said: Option<&'static str> = None;
             if checking {
                 eprintln!(
@@ -26623,10 +26697,15 @@ async fn answer(
                         answering,
                     )
                     .await?
-                } else if call.name == crate::remember::RECALL && recall_line_due.is_some() {
-                    let (answer, said) =
-                        said_while_recalls(&mut queue, request, &mut recall_line_due, answering)
-                            .await?;
+                } else if recall_line_read(&call.name) && recall_line_due.is_some() {
+                    let (answer, said) = said_while_recalls(
+                        &mut queue,
+                        request,
+                        &call.name,
+                        &mut recall_line_due,
+                        answering,
+                    )
+                    .await?;
                     recall_said = recall_said.or(said);
                     answer
                 } else {
