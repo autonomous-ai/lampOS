@@ -16,7 +16,7 @@
 //! on `room/presence` ([`crate::away`]): the faces of each look and the
 //! voice's lines on `voice/heard`, said once a second while the eyes look.
 use crate::{
-    activity::{Judge, Look},
+    activity::{self, Judge, Look},
     away::{Away, Seen},
     faces, facing,
     sitting::{self, Keeper, Sitting},
@@ -577,10 +577,27 @@ impl BusOut {
         out.expires_after(Some(RoomActivity::LASTS));
         let stood = bus.publisher_declared(StoodUp::TOPIC, &StoodUp::declaration(), SOURCE)?;
         let (keeper, kept) = sitting::at_start(lamp_ipc::monotonic_us());
+        let mut judge = Judge::default();
+        if let Ok(seed) = std::env::var(activity::SITTING_SEED_ENVIRONMENT) {
+            match activity::sitting_seed(&seed) {
+                Some(seed_s) => {
+                    judge.sitting_seed_us = u64::from(seed_s) * 1_000_000;
+                    eprintln!(
+                        "lamp-eyes: the sitting seeded from a test input: this run's first sitting counts from {seed_s} s before it began ({}, a test switch no product unit sets)",
+                        activity::SITTING_SEED_ENVIRONMENT
+                    );
+                }
+                None => eprintln!(
+                    "lamp-eyes: {}={seed:?} refused: whole seconds from 1 to {} only; the sitting is not seeded",
+                    activity::SITTING_SEED_ENVIRONMENT,
+                    activity::SITTING_SEED_MOST_S
+                ),
+            }
+        }
         self.activity = Some(ActivityOut {
             out,
             stood,
-            judge: Judge::default(),
+            judge,
             by,
             keeper,
             kept,
@@ -595,7 +612,9 @@ impl BusOut {
         if let Some(activity) = self.activity.as_mut()
             && activity.by == ActivityBy::Face
         {
+            let seed_us = activity.judge.sitting_seed_us;
             activity.judge = Judge::with_prints();
+            activity.judge.sitting_seed_us = seed_us;
         }
     }
 

@@ -7371,6 +7371,12 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
     earlier answer in the conversation is out of date (row-7694q on
     lamp-52e6: asked again 9 minutes later in the same thread, it called 0
     times and repeated "about six minutes").
+  - **A row need not sit 24 minutes.** The eyes' test input
+    `LAMP_EYES_SITTING_SEED_S=N` (eyes.md, "Test input: a seeded sitting";
+    set by no unit) makes the first sitting after lamp-eyes starts count
+    from N s earlier, so `sitting_s` is N plus the real time while the
+    gap, the rounding and the words above run unchanged. Unset, as
+    released.
 
   Privacy, squared with `doing_told`'s "never volunteers" (its header says
   both): only the current sitting, which the eyes begin again when someone

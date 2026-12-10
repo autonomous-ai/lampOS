@@ -6599,7 +6599,10 @@ tại của người ở bàn, lấy từ `sitting_s` của `room/activity`, ch�
 nhắc ("tôi ngồi đây bao lâu rồi?") khớp với lời nhắc thay vì đoán; luồng hội
 thoại của giọng nói giữ ghi chú viết cùng câu trả lời (300 byte đầu, nên chỗ
 trống đặt ở đầu). Hàm `desk_time` của giọng nói đi cùng công tắc này
-([second-voice.md](../second-voice.md)).
+([second-voice.md](../second-voice.md)). Một row có thể cho lần ngồi bắt
+đầu sớm hơn bằng đầu vào thử nghiệm của mắt `LAMP_EYES_SITTING_SEED_S`
+([eyes.md](../eyes.md), "Test input: a seeded sitting", không unit nào
+đặt); các lời nhắc vẫn chờ khuôn mặt ở đó đủ thời gian thật của chúng.
 
 - **Kỹ năng nào có.** Bất kỳ kỹ năng nào có `{sitting}` trong ghi chú trần:
   kỹ năng tự chọn bằng cách viết nó vào, code không có danh sách kỹ năng nào.

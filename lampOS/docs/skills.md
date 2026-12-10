@@ -1077,7 +1077,10 @@ nudge's own `[[while]]` waits on: "(Measured: at the desk 47 minutes, since
 nudge ("how long have I been here?") agrees with it instead of guessing; the
 voice's thread keeps a written note with its answer (its first 300 bytes, so
 the slot goes first). The voice's `desk_time` function goes with the same
-switch ([second-voice.md](second-voice.md)).
+switch ([second-voice.md](second-voice.md)). A row can start the sitting
+older with the eyes' test input `LAMP_EYES_SITTING_SEED_S` (eyes.md, "Test
+input: a seeded sitting", set by no unit); the nudges still wait on a face
+there for their real time.
 
 - **Who has it.** Any skill whose plain note holds `{sitting}`: a skill opts
   in by writing it, with no list of skills in the code. It is filled only for

@@ -3350,6 +3350,35 @@ Pure tests in `sitting.rs`: kept across a 10 s restart on one boot; not past
 the gap, across a boot, or without the sitter at their place; told by face,
 someone else at the place begins a new sitting.
 
+#### Test input: a seeded sitting (`LAMP_EYES_SITTING_SEED_S`, #7694)
+
+For rows on a lamp only, so a row that judges `sitting_s` at 24 minutes
+(the voice's `desk_time`, second-voice.md) need not wait 24 real minutes.
+`LAMP_EYES_SITTING_SEED_S=N`, whole seconds from 1 to 14400
+(`activity::SITTING_SEED_MOST_S`), set in the eyes' environment by a
+drop-in in `/run` that the kit removes: this run's first sitting, a new one
+or the one taken back after the restart that set it, counts from N seconds
+before it began. Only `sitting_s` (and `room/stood_up`'s, and what is kept
+across a restart) moves; everything after is the real code on real time:
+the two-minute gap, away after 20 s, the voice's rounding and wording, and
+the next sitting counts from its own first face. The nudges are not hurried
+by it: each also waits on a face there for its real time
+(`humans/faces/tracked`, `for = "30m"`). One difference from a real
+sitting: its baseline comes in after 20 looks rather than two minutes,
+since the sitting already looks older than that. A restart of the eyes with
+the drop-in still there seeds the taken-back sitting again, so a kit
+removes it before anything else restarts them.
+
+Unset, every sitting counts from its first face, as released; no product
+or lamp unit under `deploy/` sets it (`nothing_deployed_seeds_the_sitting`).
+Any other value is refused, never clamped. The journal says it once at
+start: `lamp-eyes: the sitting seeded from a test input: this run's first
+sitting counts from N s before it began (LAMP_EYES_SITTING_SEED_S, a test
+switch no product unit sets)`, or `... refused: whole seconds from 1 to
+14400 only; the sitting is not seeded`. Tests (`activity.rs`):
+`a_seeded_first_sitting_counts_from_the_seed_and_only_that_one`,
+`the_sitting_seed_is_whole_seconds_in_range_or_refused`.
+
 #### A sitting's yawns (`LAMP_EYES_YAWN=on`, #3709)
 
 With `LAMP_EYES_YAWN=on`, `--mouth-model` and `--seems-blendshapes` (as

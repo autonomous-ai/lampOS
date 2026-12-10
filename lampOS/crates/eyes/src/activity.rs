@@ -163,6 +163,26 @@ fn median(mut values: Vec<f32>) -> f32 {
     values[values.len() / 2]
 }
 
+/// A test input, for rows on a lamp only (#7694): the first sitting of this
+/// run counts from this many seconds before it began, so a row can ask "how
+/// long have I been at my desk?" at 24 minutes after 3 of real sitting. No
+/// product unit sets it (`nothing_deployed_seeds_the_sitting`); unset, every
+/// sitting counts from its first face as before ([`sitting_seed`]).
+pub const SITTING_SEED_ENVIRONMENT: &str = "LAMP_EYES_SITTING_SEED_S";
+/// The largest seed taken: four hours, past every nudge's wait.
+pub const SITTING_SEED_MOST_S: u32 = 4 * 3_600;
+
+/// [`SITTING_SEED_ENVIRONMENT`]'s value, when set: whole seconds from 1 to
+/// [`SITTING_SEED_MOST_S`]; anything else is none, refused and never
+/// clamped, so a row's mistake is said rather than run.
+pub fn sitting_seed(value: &str) -> Option<u32> {
+    value
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|seed_s| (1..=SITTING_SEED_MOST_S).contains(seed_s))
+}
+
 /// The evidence so far, and what was last said.
 #[derive(Debug, Default)]
 pub struct Judge {
@@ -195,6 +215,9 @@ pub struct Judge {
     prints: Option<Prints>,
     /// This sitting's yawns (`yawn`, #3709): a count, nothing else.
     yawns: u32,
+    /// The test input's seed ([`SITTING_SEED_ENVIRONMENT`]), until the
+    /// first sitting, new or taken back, takes it; 0 for none.
+    pub sitting_seed_us: u64,
     /// The face-expressions yes is not kept: no yawn counts, and the count
     /// is 0 ([`Judge::yawns_allowed`]).
     yawns_refused: bool,
@@ -330,7 +353,8 @@ impl Judge {
             now_us.saturating_sub(last) > u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000
         });
         if new_sitting {
-            self.sitting_from = Some(now_us);
+            self.sitting_from =
+                Some(now_us.saturating_sub(std::mem::take(&mut self.sitting_seed_us)));
             self.yawns = 0;
             self.samples.clear();
             self.baseline = None;
@@ -449,6 +473,9 @@ impl Judge {
             .state
             .filter(|(_, since)| (kept.from_us..=now_us).contains(since));
         if self.sitter_in(now_us, faces).is_some() {
+            // The test input's seed goes to this sitting, as to a new one.
+            self.sitting_from =
+                Some(kept.from_us.saturating_sub(std::mem::take(&mut self.sitting_seed_us)));
             return true;
         }
         self.sitting_from = None;
@@ -1376,5 +1403,90 @@ mod tests {
         assert!(judge.lost_journal().unwrap().ends_with(": not standing up"));
         judge.looked(133 * S, &[]);
         assert_eq!(judge.stood_up(133 * S), None);
+    }
+
+    /// #7694's test input: unset, a sitting counts from its first face as
+    /// ever; seeded, this run's first sitting counts from the seed before it,
+    /// so `sitting_s` (what `desk_time` and the nudges read) is the seed plus
+    /// the real time, and the next sitting counts from its own face again.
+    #[test]
+    fn a_seeded_first_sitting_counts_from_the_seed_and_only_that_one() {
+        let at = 10_000;
+        let mut judge = Judge::default();
+        looks(&mut judge, at, at + 180, Some(SEATED));
+        assert_eq!(judge.now((at + 180) * S).unwrap().sitting_s, 180, "unset");
+
+        let mut judge = Judge {
+            sitting_seed_us: 1_260 * S,
+            ..Judge::default()
+        };
+        looks(&mut judge, at, at + 180, Some(SEATED));
+        let now = judge.now((at + 180) * S).unwrap();
+        assert_eq!((now.state, now.sitting_s), (Activity::AtDesk, 1_440));
+        // A blank under the gap keeps it, as a real sitting.
+        looks(&mut judge, at + 180, at + 260, None);
+        looks(&mut judge, at + 260, at + 270, Some(SEATED));
+        assert_eq!(judge.now((at + 270) * S).unwrap().sitting_s, 1_530);
+        // Gone past the gap: the next sitting is not seeded.
+        looks(&mut judge, at + 270, at + 500, None);
+        looks(&mut judge, at + 500, at + 510, Some(SEATED));
+        assert_eq!(judge.now((at + 510) * S).unwrap().sitting_s, 10);
+
+        // A sitting taken back after the restart that set it takes the seed.
+        let kept = Sitting {
+            from_us: (at - 60) * S,
+            last_face_us: (at - 5) * S,
+            sitter: SEATED,
+            baseline: None,
+            state: None,
+        };
+        let mut judge = Judge {
+            sitting_seed_us: 1_260 * S,
+            ..Judge::default()
+        };
+        assert!(judge.take_back(at * S, kept, &[SEATED]));
+        judge.looked(at * S, &[SEATED]);
+        assert_eq!(judge.now(at * S).unwrap().sitting_s, 1_320);
+    }
+
+    #[test]
+    fn the_sitting_seed_is_whole_seconds_in_range_or_refused() {
+        assert_eq!(sitting_seed("1260"), Some(1_260));
+        assert_eq!(sitting_seed(" 1 "), Some(1));
+        assert_eq!(sitting_seed("14400"), Some(SITTING_SEED_MOST_S));
+        for refused in ["", "0", "-5", "12.5", "20m", "14401"] {
+            assert_eq!(sitting_seed(refused), None, "{refused:?}");
+        }
+    }
+
+    /// The seed is a test input: no product or lamp unit under `deploy/`
+    /// sets it, so a release counts every sitting from its first face.
+    #[test]
+    fn nothing_deployed_seeds_the_sitting() {
+        let deploy = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
+        let (mut folders, mut units) = (vec![deploy.clone()], 0);
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                units += usize::from(path.extension().is_some_and(|ext| ext == "service"));
+                // Text only: a binary file sets nothing.
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    assert!(
+                        !text.contains(SITTING_SEED_ENVIRONMENT),
+                        "{} sets {SITTING_SEED_ENVIRONMENT}",
+                        path.display()
+                    );
+                }
+            }
+        }
+        assert!(units > 0, "no unit found under deploy/");
+        assert!(
+            deploy.join("product/lamp-eyes.service").is_file(),
+            "the product's lamp-eyes unit moved: look for it"
+        );
     }
 }
