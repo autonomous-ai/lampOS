@@ -32,6 +32,7 @@ mod keep_at_once;
 mod keep_whole;
 mod limit_local;
 mod live_fact;
+mod look_at_once;
 mod look_first;
 mod made_line;
 mod made_not_on;
@@ -134,6 +135,10 @@ struct Script {
     endless: Option<&'static str>,
     /// Functions the chat declares none of ([`Services::declares`]).
     undeclared: &'static [&'static str],
+    /// The function a chat request whose last user words hold the first
+    /// must call ([`Services::forced`]), as a forcing chat would say; unset,
+    /// the services cannot say.
+    forced: Option<(&'static str, &'static str)>,
     /// Speech of this sentence is this many samples, in whole packets: a
     /// line as long as the lamp's voice says it.
     lasting: Option<(&'static str, usize)>,
@@ -432,6 +437,19 @@ impl Services for Script {
 
     fn declares(&self, _messages: &[Message], without: &[&str], name: &str) -> Option<bool> {
         Some(!without.contains(&name) && !self.undeclared.contains(&name))
+    }
+
+    fn forced(&self, messages: &[Message], _without: &[&str]) -> Option<Option<&'static str>> {
+        let (words, name) = self.forced?;
+        let last = messages
+            .iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .and_then(Message::words);
+        Some(
+            last.is_some_and(|last| last.contains(words))
+                .then_some(name),
+        )
     }
 
     fn measured(&self, messages: &[Message], _told: ChatTold) -> Option<(usize, usize)> {
