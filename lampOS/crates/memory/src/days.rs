@@ -1703,8 +1703,10 @@ impl Days {
     /// found the talk about it (lamp-06c1, 11 Nov: "forget the recheck
     /// party", then "what happened with the recheck party?"). The room's
     /// exchanges are everyone's in the house: never reached here. Marked
-    /// for the night first, found or not ([`Self::forget_mark`]). How many
-    /// exchanges went.
+    /// for the night first, found or not ([`Self::forget_mark`]). Their
+    /// nightly items that settle retired (#9682) with the same words go
+    /// too ([`Self::retired_about`]): the voice's listing has only current
+    /// ones, and a retired one's exchanges may be gone. How many went.
     pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<u64> {
         crate::service_records::owner_only(person)?;
         let subjects = crate::service_records::subjects_of(about);
@@ -1712,7 +1714,8 @@ impl Days {
             return Ok(0);
         }
         self.forget_mark(person)?;
-        let matching = self.exchanges_about(person, &subjects)?;
+        let mut matching = self.exchanges_about(person, &subjects)?;
+        matching.extend(self.retired_about(person, &subjects)?);
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -1762,6 +1765,25 @@ impl Days {
                 crate::service_records::about_any(subjects, &format!("{heard} {said}"))
             })
             .map(|(id, _, _)| id)
+            .collect())
+    }
+
+    /// `person`'s own nightly items that are no longer current and that no
+    /// newer item replaced, with every key word of any of `subjects`
+    /// ([`Self::exchanges_forget`]). Settle's `retire` (#9682) leaves one;
+    /// an item a newer one replaced goes with that one ([`versions`]).
+    fn retired_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
+        let mut statement = self.db.prepare(
+            "SELECT e.id,e.text FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND e.person=?1 AND e.active=0 AND e.rid NOT IN (SELECT older FROM replacements) ORDER BY e.id",
+        )?;
+        Ok(statement
+            .query_map([person.as_str()], |r| {
+                Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(_, text)| crate::service_records::about_any(subjects, text))
+            .map(|(id, _)| id)
             .collect())
     }
 
