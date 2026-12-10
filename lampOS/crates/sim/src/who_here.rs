@@ -18,6 +18,12 @@ use std::{
 /// The voice's name for the eyes' request socket (`lamp-voice`'s `known_faces::ENVIRONMENT`; the simulator does not link the voice).
 pub const ENVIRONMENT: &str = "LAMP_EYES_WHO_SOCKET";
 
+/// The voice's environment without the eyes' socket, for a run where recognition did not start: told of a socket nothing serves, the voice
+/// would offer `remember_my_face`, `forget_my_face` and "who is there" and each would fail.
+pub fn not_told(set: &mut Vec<(String, String)>) {
+    set.retain(|(name, _)| name != ENVIRONMENT);
+}
+
 /// The folder the prints, the socket and the known file are in, under the lamp's folder.
 pub fn folder(dir: &Path) -> PathBuf {
     dir.join("faces")
@@ -376,6 +382,18 @@ mod tests {
                 .contains("not_in_the_simulator")
         );
         assert!(ask(&mut recognition, &dir, r#"{"forget":"Nobody"}"#, 0.5).contains("not_known"));
+    }
+
+    #[test]
+    fn a_voice_whose_recognition_did_not_start_is_not_told_of_a_socket() {
+        let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        let mut set = vec![
+            pair("LAMP_BUS", "on"),
+            pair(ENVIRONMENT, "/d/faces/who.sock"),
+            pair("LAMP_SAY", "on"),
+        ];
+        not_told(&mut set);
+        assert_eq!(set, vec![pair("LAMP_BUS", "on"), pair("LAMP_SAY", "on")]);
     }
 
     #[test]
