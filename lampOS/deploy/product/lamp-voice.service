@@ -264,6 +264,8 @@ Environment=LAMP_CHOSEN_VOICE=on
 # Speed: the relay's near routes, the chat's connection kept, the link said for lamp/online.
 Environment=LAMP_RELAY_ROUTES=on
 Environment=LAMP_SECOND_CHAT_KEPT=on
+# One hop (#9942, #9422): each line's listening, chat and speech on one relay socket.
+Environment=LAMP_VOICE_ONE_HOP=on
 # The model service refusing every turn (#4265; lamp-52e6 30 Oct, the lead's call on #1711): said once and held,
 # a line sent each minute to find it back; a skill's fixed words are said meanwhile, a note the model words waits.
 Environment=LAMP_SECOND_REFUSED_HOLD=on
