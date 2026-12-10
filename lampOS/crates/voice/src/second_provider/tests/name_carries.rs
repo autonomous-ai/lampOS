@@ -1915,3 +1915,53 @@ fn a_greeted_name_is_the_name_alone_and_nothing_more_is() {
         assert!(!greeted_name_alone(not), "{not:?}");
     }
 }
+
+/// Seventh's ROW FAIL on Finn (#9784, 10 Dec 15:35: scene B answered 6 of 40
+/// with `LAMP_NAME_ALONE_LOOKS` against 20 of 40 without). `LAMP_SIMPLE_CALL`,
+/// "Hey Lamp." heard by lamp-name, the question 2 s after it, and nothing
+/// shows one person said both (a voice from a speaker, no face): the
+/// question is judged as its own and held, and the name is answered in its
+/// place, as with the switch off; the look holds only a name nothing came
+/// after. With one face seen speaking both, the question is said by it,
+/// either way.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_place() {
+    for (looks, one_face) in [(false, false), (true, false), (false, true), (true, true)] {
+        let played = script(&["Hey Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &judged,
+            Some(if one_face {
+                ONE_FACE
+            } else {
+                Joined::Not("no voice check, and no one face was seen speaking both".to_owned())
+            }),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .looking_at_its_name(looks)
+            .judging_kept_lines(Arc::new(|_, _, _| true));
+        say_the_name(&mut engine, true, true);
+        say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        let asked = asked(&played);
+        assert_eq!(
+            asked.len(),
+            1,
+            "looks {looks}, one face {one_face}: {asked:?}"
+        );
+        let expected = if one_face {
+            "Hey Lamp. What time is it?"
+        } else {
+            "Hey Lamp."
+        };
+        assert_eq!(
+            last_words(&asked[0]).and_then(Message::words),
+            Some(expected),
+            "looks {looks}, one face {one_face}"
+        );
+    }
+}
