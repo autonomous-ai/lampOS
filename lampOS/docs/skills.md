@@ -7895,11 +7895,13 @@ the same code for both writers.
   at nine, say good morning") stay a reminder (`REMINDER_TOLD`); an ask
   a built-in skill does is a make too, and `make_core_offer::before_make`
   decides it (`LAMP_MAKE_CORE_OFFER`): a matching core skill turned off is
-  turned on with its undo (#7747); one already on, with this switch, is
-  never made a second time: the lamp names it (`make_core_offer::already_on`)
-  and the ask's own words for what it says go to a `keep_rule` that shapes
-  it ("say welcome when I come home" beside Welcome back on, #2825's one
-  hello); one off in its files (Light out, installed off in the product)
+  turned on with its undo (#7747); one of the core greeters already on
+  (`make_core_offer::GREETERS`, Welcome back, #2825's one hello), with this
+  switch, is never made a second time: nothing is made, the lamp names it
+  once with its undo ("make my own instead" makes their ask and leaves
+  Welcome back on) (`make_core_offer::already_on`), and suggests nothing
+  more, since Welcome back's note asks for "only a hello and their name …
+  nothing else"; any other skill already on is made as asked; one off in its files (Light out, installed off in the product)
   is made as asked; how the lamp answers when spoken to (units, answer
   length, what to call them) or a limit on speaking first stays a
   `keep_rule`; what a phrase means to

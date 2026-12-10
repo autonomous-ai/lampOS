@@ -11588,6 +11588,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             request: "remind me to drink water".into(),
             given: given.map(str::to_owned),
             at: std::time::Instant::now(),
+            was_on: false,
         };
         assert_eq!(
             held(json!({REQUEST: "hum", GIVEN_NAME: " evening rate "}), None).as_deref(),

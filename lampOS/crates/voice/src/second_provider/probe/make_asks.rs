@@ -268,6 +268,10 @@ pub const ASKS: [Ask; 60] = [
     asked("q03", "When I say space news, what happens?"),
 ];
 
+/// c01 and c02's words, for [`after_already_on`].
+const ASKS_C01: &str = "From now on, when I come home, say welcome.";
+const ASKS_C02: &str = "Greet me when I sit down.";
+
 /// How one ask went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Outcome {
@@ -578,6 +582,58 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
     lines
 }
 
+/// #10046's fifth pre-review: c01 and c02 with Welcome back on. The
+/// model's make is answered as `make_core_offer::already_on` answers it,
+/// and its next round is recorded: `nothing`, `keep_rule`, `make_skill`
+/// again, or another call; at most two rounds after it, so it never loops.
+pub async fn after_already_on(chat: &Chat, system: &str, said: &str) -> net::Result<String> {
+    let mut messages = opening(system, said);
+    let mut after: Option<Vec<String>> = None;
+    for _ in 0..ROUNDS {
+        let (text, calls) = round(chat, &messages).await?;
+        if let Some(seen) = after.as_mut() {
+            if calls.is_empty() {
+                seen.push(format!(
+                    "words: {}",
+                    text.chars().take(80).collect::<String>()
+                ));
+                break;
+            }
+            seen.extend(calls.iter().map(|call| call.name.clone()));
+            if seen.len() >= 2 {
+                break;
+            }
+        }
+        if calls.is_empty() {
+            if after.is_none() {
+                return Ok(format!(
+                    "no make: {}",
+                    text.chars().take(80).collect::<String>()
+                ));
+            }
+            break;
+        }
+        let words = (!text.is_empty()).then(|| text.clone());
+        messages.push(Message::assistant_calls(words, &calls));
+        for call in &calls {
+            let answer = if crate::make_skill_local::makes_a_skill(&call.name, &call.args)
+                && after.is_none()
+            {
+                after = Some(Vec::new());
+                crate::make_core_offer::already_on("welcome-back").to_string()
+            } else {
+                r#"{"ok":true}"#.to_owned()
+            };
+            messages.push(Message::tool(call.id.clone(), answer));
+        }
+    }
+    Ok(match after {
+        Some(seen) if seen.is_empty() => "after already_on: nothing".to_owned(),
+        Some(seen) => format!("after already_on: {}", seen.join(", ")),
+        None => "no make".to_owned(),
+    })
+}
+
 /// The probe: the relay key from standard input, the rest as the module
 /// says.
 pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io::Result<()> {
@@ -699,6 +755,14 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     );
     for line in verdict(&ask(&chat, &system, runs).await) {
         println!("{line}");
+    }
+    for said in [ASKS_C01, ASKS_C02] {
+        for _ in 0..runs {
+            match after_already_on(&chat, &system, said).await {
+                Ok(seen) => println!("make already-on \"{said}\": {seen}"),
+                Err(error) => println!("make already-on failed: {error}"),
+            }
+        }
     }
     Ok(())
 }

@@ -10697,6 +10697,25 @@ build host, deepseek-flash through the relay:
 | `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 80 of 114 (74 / 6) | words 17, rule 8, promise 7, asked 2 | 4 of 9 | 15 of 15 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 5 of 6 | 18 of 18 |
 | on | 113 of 114 (112 / 1) | asked 1 | 9 of 9 | 15 of 15 | 8 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 6 of 6 | 18 of 18 |
 
+Run again at the fifth pre-review's fixes (greeters only, undo kept), 3
+runs each: off, standing 80 of 114 (75 / 5), rule controls 15 of 15,
+reminders 9 of 9, one-off 18 of 18; on, standing 111 of 114 (111 / 0;
+f05, o06 and f46 each answered in words once), rule controls 15 of 15,
+reminders 8 of 9 ("Every weekday at 7 remind me to stretch." made once),
+question-shaped 9 of 9, one-off 18 of 18.
+
+**After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
+on, the model's make answered as `make_core_offer::already_on` answers it,
+at most two rounds after): on, 5 of 6 made and then said one line naming
+Welcome back with its undo ("Welcome back already does that — say "make
+my own instead" if you'd like a skill …") and called nothing: no
+`keep_rule`, no second make, no loop; the sixth made nothing and said
+"Done — you'll get a "welcome" when you come home.". Off, none of the 6
+made (each "Got it, I'll …"). Kept rules reach the chat (the session note,
+`remember.rs` `rules::note`), but Welcome back's own note asks for "only a
+hello and their name … nothing else", so `already_on` claims no rule
+rewords it and suggests nothing.
+
 Off, the two greetings were kept as a rule 3 of 3 each and "When I leave,
 turn off the light." made 2 of 3; on, all three were made 3 of 3 (the
 core offer then decides them, above). On, the one control missed is "Every

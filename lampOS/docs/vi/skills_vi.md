@@ -4007,10 +4007,11 @@ cả hai người viết.
   việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make,
   và `make_core_offer::before_make` quyết định (`LAMP_MAKE_CORE_OFFER`):
   skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
-  đang bật thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
-  nêu tên nó (`make_core_offer::already_on`) và lời riêng của người về câu
-  nó nói được giữ bằng `keep_rule` ("say welcome when I come home" khi
-  Welcome back đang bật, một lời chào của #2825); skill tắt trong file của
+  chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
+  của #2825) thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
+  nêu tên nó một lần kèm cách hoàn tác ("make my own instead" tạo skill của
+  người và để Welcome back vẫn bật) (`make_core_offer::already_on`), không
+  gợi ý gì thêm; skill khác đang bật thì được tạo như yêu cầu; skill tắt trong file của
   nó (Light out, cài ở trạng thái tắt trong sản phẩm) thì được tạo như yêu
   cầu. Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
   cách gọi tên) hay giới hạn tự nói trước vẫn là `keep_rule`. Ý nghĩa của một
