@@ -707,27 +707,35 @@ mod tests {
         let _ = std::fs::remove_file(&clip_file);
     }
 
+    /// Runs the ignored test `name` in a process of its own. A test that makes a page the lamp's speaker must: the speaker is the
+    /// process's one, so beside the other tests their sound would reach its page, and their lines wait for it.
+    fn alone(name: &str, speaker: &str) {
+        let ran = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("page::tests::{name}")])
+            .args(["--ignored", "--test-threads=1"])
+            .env("LAMP_SIM_SPEAKER", speaker)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ran.stdout);
+        assert!(ran.status.success(), "{speaker}: {said}");
+        assert!(said.contains("1 passed"), "{speaker}: {said}");
+    }
+
     #[test]
     fn a_silent_lamp_sends_the_pages_speaker_nothing() {
         for speaker in ["silent", "on"] {
-            let ran = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "page::tests::what_the_pages_speaker_is_sent"])
-                .args(["--ignored", "--test-threads=1"])
-                .env("LAMP_SIM_SPEAKER", speaker)
-                .output()
-                .unwrap();
-            let said = String::from_utf8_lossy(&ran.stdout);
-            assert!(ran.status.success(), "{speaker}: {said}");
-            assert!(said.contains("1 passed"), "{speaker}: {said}");
+            alone("what_the_pages_speaker_is_sent", speaker);
         }
     }
 
     #[test]
     fn a_page_with_the_token_is_the_microphone_and_once_on_the_speaker() {
-        // A developer's silent shell: the page rightly gets no sound (tested above).
-        if crate::voice::silent() {
-            return;
-        }
+        alone("the_admitted_pages_part", "on");
+    }
+
+    #[test]
+    #[ignore = "run by a_page_with_the_token_is_the_microphone_and_once_on_the_speaker"]
+    fn the_admitted_pages_part() {
         let lamp = lamp("admitted");
         let mut page = open(lamp.port, &format!("http://localhost:{}", lamp.port)).unwrap();
         page.send(Message::text(json!({"t": lamp.token}).to_string()))
