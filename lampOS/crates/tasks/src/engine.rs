@@ -2155,6 +2155,17 @@ impl<P: Persistence> Engine<P> {
                             .collect::<Vec<_>>()
                             .into();
                     }
+                    // The lamp's Codex or Claude Code taking a make on its
+                    // direct path (#9646, #9647, `crate::direct::takes_runs`,
+                    // as the make socket picks it): only then does the voice
+                    // hand it a make. Absent otherwise, so every other lamp's
+                    // answer is as before.
+                    if alias == crate::runtime::LAMP_TARGET
+                        && matches!(engine, EngineKind::Codex | EngineKind::Claude)
+                        && crate::direct::takes_runs(engine, false)
+                    {
+                        told["direct"] = true.into();
+                    }
                     if self.readiness.get(alias).is_some_and(|known| known.missing(engine)) {
                         told["installed"] = false.into();
                     }
@@ -7779,6 +7790,55 @@ mod tests {
         assert_eq!(desk, Err(ENGINE_NOT_SIGNED_IN));
         assert_eq!(lamp_unfenced, Err(ENGINE_NOT_SIGNED_IN));
         assert_eq!(lamp_direct_off, Err(ENGINE_NOT_SIGNED_IN));
+    }
+
+    /// #9646, #9647 (P2 on #9947): the targets answer says `"direct":true`
+    /// on the lamp's target only while its Codex takes a make on its direct
+    /// path (session on, namespaced wrapper here), so the voice hands it a
+    /// make only then; off or not fenced, and on any other lamp, the field
+    /// is absent and the answer is as before.
+    #[test]
+    fn the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make() {
+        use EngineKind::{Codex, Openclaw};
+        let lamp_direct = |engine: &mut Engine<Memory>| {
+            let told = engine
+                .handle(&Request::Targets {}, &clock(0), false)
+                .unwrap();
+            let targets = told["targets"].as_array().unwrap().clone();
+            let lamp = targets.iter().find(|t| t["alias"] == "lamp").unwrap();
+            let desk = targets.iter().find(|t| t["alias"] == "desk").unwrap();
+            assert!(desk.get("direct").is_none(), "{told}");
+            (lamp["engine"].clone(), lamp.get("direct").cloned())
+        };
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::tests::put_fenced(
+            root.path(),
+            Codex,
+            &crate::direct::tests::fenced_wrapper(Codex),
+            crate::direct::tests::FENCED_SCRIPT,
+        );
+        let unfenced = tempfile::tempdir().unwrap();
+        let direct = std::sync::Arc::new(crate::direct::Direct::new(
+            Box::new(crate::direct::tests::Fake::of(
+                lamp_agent_gateway::Engine::Codex,
+            )),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        ));
+        let mut codex = lamp_engine_rig(vec![Codex], Some(Codex));
+        let mut openclaw = lamp_engine_rig(vec![Openclaw], None);
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let off = lamp_direct(&mut codex);
+        crate::direct::set_test_lamp(Some(direct));
+        let on = lamp_direct(&mut codex);
+        let on_openclaw = lamp_direct(&mut openclaw);
+        crate::direct::set_test_root(Some(unfenced.path().to_path_buf()));
+        let not_fenced = lamp_direct(&mut codex);
+        crate::direct::set_test_lamp(None);
+        crate::direct::set_test_root(None);
+        assert_eq!(on, (json!("codex"), Some(json!(true))));
+        assert_eq!(off, (json!("codex"), None));
+        assert_eq!(not_fenced, (json!("codex"), None));
+        assert_eq!(on_openclaw, (json!("openclaw"), None));
     }
 
     /// #8697: the person's default agent on a computer is kept in its own

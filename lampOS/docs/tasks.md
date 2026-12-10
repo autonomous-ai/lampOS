@@ -7367,7 +7367,14 @@ never puts an agent outside a namespace on a skill's run. A make the
 lamp-tasks of a Codex or Claude Code lamp takes none for (its direct switch
 off, or its wrapper not the namespaced one) is refused `not_taken`
 (`lamp_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
-it makes the skill with its own model, as before (docs/skills.md). Each turn's
+it makes the skill with its own model, as before (docs/skills.md). So that the
+voice hands such a lamp no make at all, the targets answer's `lamp` target
+carries `"direct":true` only while its Codex or Claude Code takes a make
+there (`crate::direct::takes_runs`, as the make socket picks it), absent on
+every other lamp; lamp-voice hands a make to Codex or Claude Code only with
+it (`make_skill_agent::Agent::takes`), so with the switch off the make is
+as before (test:
+`the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Each turn's
 arguments follow its kind: Claude Code's skill run may run the launcher
 alone (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, as
 OpenClaw's exec allow-list), its make edits and runs its shell

@@ -4023,7 +4023,14 @@ tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một 
 lamp-tasks của đèn Codex hay Claude Code không nhận (công tắc trực tiếp tắt,
 hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
 (`lamp_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
-nó tự làm skill bằng model riêng, như trước (docs/skills.md). Tham số mỗi
+nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
+không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
+chỉ có `"direct":true` khi Codex hoặc Claude Code của nó nhận make ở đó
+(`crate::direct::takes_runs`, đúng như socket make chọn), không có trên mọi
+đèn khác; lamp-voice chỉ giao make cho Codex hoặc Claude Code khi có trường
+này (`make_skill_agent::Agent::takes`), nên khi công tắc tắt lần tạo vẫn như
+trước (test:
+`the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Tham số mỗi
 lượt theo loại của nó: skill run của Claude Code chỉ được chạy launcher
 (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, như allow-list
 exec của OpenClaw), make của nó sửa file và chạy shell
