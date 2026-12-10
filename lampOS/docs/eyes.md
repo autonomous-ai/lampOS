@@ -4210,13 +4210,16 @@ with the known face's id the eyes keep beside the known file
   breath) is not speaking, and either read alone misses words the other
   catches. Development numbers only, offline, with the gate simulated 0.7 s
   late as the first words come (lamp-vision-evals
-  `data/attention-climb-20261208/RESULTS.md`): on the 2 to 4 Dec desk
-  recordings, talk caught 28 of 31 two-second stretches (16 today), silent
-  stretches read speaking 0 of 377 (3 today); on AMI's held-out meetings
-  86.7% caught and 16.1% of silent stretches read speaking (82.2% and 9.1%
-  today), because a listener nodding and smiling while someone else talks
-  is not told apart at the eyes' 4 looks a second (the mouth against the
-  room's loudness at that pace: AUC 0.52). Host tests
+  `data/attention-climb-20261208/`, recounted with n/N in
+  [verification/attention-20261208-10/heard-oneface](verification/attention-20261208-10/heard-oneface/README.md)):
+  on the 2 to 4 Dec desk recordings, talk caught 28 of 31 two-second
+  stretches (16 today), silent stretches read speaking 0 of 377 (3 today);
+  on AMI's held-out meetings (IS1009a and b) talk caught 1022 of 1179
+  two-second stretches (86.7%; 969, 82.2%, today) and silent stretches read
+  speaking 595 of 3687 (16.1%; 334, 9.1%, today), because a listener
+  nodding and smiling while someone else talks is not told apart at the
+  eyes' 4 looks a second (the mouth against the room's loudness at that
+  pace: AUC 0.52 over 51,728 looks). Host tests
   (`speaking::heard_tests`); not played on a lamp.
   - **The voice's own detector too (`LAMP_EYES_HEARD_ACTIVITY=on`;
     development only, the live attention check, #9157).** The product voice
@@ -4391,7 +4394,8 @@ with the known face's id the eyes keep beside the known file
   floor is **not a test of a still mouth**: the mesh's own jitter at the desk
   moves a silent face's mouth by 0.0023 at the median and 0.0138 at the 95th
   percentile, while a talking face's moves by only 0.0038 at the median, so
-  0.002 leaves out about half of silent windows (the NPU mesh adds up to
+  0.002, just under the silent median, leaves out 259 of 615 silent windows
+  and 155 of 435 talking ones (the NPU mesh adds up to
   0.0036 of drift, not measured here). With two or more near faces, or none,
   `LAMP_EYES_SPEAKING_HEARD`'s reading stands. Its `yes` is a guess from the
   voice, never counted as a face seen talking by the eyes: it never anchors
@@ -4406,14 +4410,15 @@ with the known face's id the eyes keep beside the known file
   most often the one person at the lamp, and a soft-spoken one moves the
   mouth too little for either read. Development numbers only, offline, the
   replays as recorded (lamp-vision-evals
-  `data/attention-climb-20261208/oneface-v2.txt`): on the 2 to 4 Dec desk
+  `data/attention-climb-20261208/oneface-v2.txt`, recounted with n/N in
+  [verification/attention-20261208-10/heard-oneface](verification/attention-20261208-10/heard-oneface/README.md)): on the 2 to 4 Dec desk
   recordings, talk caught 30 of 31 two-second stretches (28 with
   `LAMP_EYES_SPEAKING_HEARD` alone), and silent ones read speaking 0 of 377.
   **Its risk is speech heard that is not that face's:** a TV, a call on
   speaker, someone off camera. On AMI's held-out meetings, the stand-in for
-  that (a seated face silent while others speak), 47.7% of its silent
-  stretches read speaking, against 16.1% with `LAMP_EYES_SPEAKING_HEARD`
-  alone. An audio-visual speaker model (Light-ASD, #9827) is the route for
+  that (a seated face silent while others speak), 1759 of its 3687 silent
+  stretches (47.7%) read speaking, against 595 (16.1%) with
+  `LAMP_EYES_SPEAKING_HEARD` alone. An audio-visual speaker model (Light-ASD, #9827) is the route for
   that case. Host tests (`speaking::one_face_tests`,
   `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
   not played on a lamp.
