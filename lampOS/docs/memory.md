@@ -5510,9 +5510,11 @@ inhibit new journal writes until a fresh worker; a restart also discards the
 old thread-file recap because it carries no provenance. The voice's journal
 says when that stop begins, why, and how many exchanges it has held back
 ([memory-days.md](memory-days.md), #2176). An exchange not journalled (busy,
-held back, too long, or the queue full) skips the tidy-up, observation and
-talk note of its own conversation only, and says why in one line of counts
-(`exchange not journalled`, #10058); it used to skip every later one until
+held back or too long) skips the tidy-up, observation and talk note of its
+own conversation only, and drops that conversation's running note; one lost
+to a full queue has no place marked, so every end skips until the queue has
+drained past it. Each says why in one line of counts (`exchange not
+journalled`, #10058); before, one loss skipped every later end until
 lamp-voice restarted. These new paths
 have no task 29 lamp measurements.
 
