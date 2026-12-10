@@ -8,9 +8,10 @@ use lamp_memory::{
 use std::{
     ffi::OsString,
     io::{self, Write},
+    panic::Location,
     path::PathBuf,
     process::ExitCode,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const USAGE: &str = "usage: lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days [--taste-rules]] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
@@ -319,6 +320,17 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             }
             Err(why) => log(&format!("semantic search is off: {why}")),
         }
+        // Keyword, meaning and names ranked together (#9681), off unless
+        // the exact `on`.
+        if std::env::var(lamp_memory::days::RECALL_FUSED_ENVIRONMENT).as_deref() == Ok("on") {
+            store.enable_recall_fused();
+            log("recall fused=on");
+        }
+        // The 2nd and 4th places of a fused search for lines only meaning found, off unless exactly `on`.
+        if std::env::var(lamp_memory::days::FUSED_INTERLEAVE_SWITCH).as_deref() == Ok("on") {
+            store.enable_fused_interleave();
+            log("fused_interleave=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store
@@ -376,12 +388,38 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
     server.run_reporting(&mut store, &mut now_unix_ms, &mut log, health)
 }
 
+/// A panic's line in the journal: where, and on which thread, never what
+/// it said. A panic's message may carry a person's words (third-party code
+/// in an embed included), and the journal is no place for them.
+fn panic_line(location: Option<&Location<'_>>, thread: Option<&str>) -> String {
+    let place = location.map_or_else(
+        || "an unknown place".to_owned(),
+        |at| format!("{}:{}", at.file(), at.line()),
+    );
+    format!(
+        "lamp-memory: panicked at {place} (thread {})",
+        thread.unwrap_or("<unnamed>")
+    )
+}
+
+/// Replaces the hook `log_relay` chained onto the standard one, which
+/// prints the message: this one prints only [`panic_line`], then gives the
+/// relay the moment `log_relay`'s own hook gave it.
+fn quiet_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let line = panic_line(info.location(), std::thread::current().name());
+        let _ = writeln!(io::stderr(), "{line}");
+        lamp_ipc::log_relay::finish(Duration::from_millis(300));
+    }));
+}
+
 fn entrypoint(
     start_reporter: impl FnOnce(PathBuf, CountSource) -> io::Result<Reporter>,
 ) -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
     // journal (`lamp_ipc::log_relay`).
     let _log = lamp_ipc::log_relay::guard();
+    quiet_panics();
     let arguments = match parse(std::env::args_os().skip(1)) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {

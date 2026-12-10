@@ -368,7 +368,7 @@ một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả
 thời gian.
 
 Khi đặt `LAMP_MEMORY_RANK_MATCH_FIRST=on` trong môi trường của lamp-memory
-(#9762, tắt nếu không đặt), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
+(#9762, tắt nếu không đặt; unit sản phẩm có đặt, theo quyết định của Lead ngày 9/12), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
 kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
 khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
 trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
@@ -382,6 +382,29 @@ Tắt thì cùng truy vấn, giới hạn và thứ tự như trước, giống 
 hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên phần lớn từ tiếng
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
+
+Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
+unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
+biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa) mà danh sách gộp có một
+dòng chỉ tìm theo nghĩa mới thấy (không có trong danh sách từ khóa) thì được xếp
+theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất như vậy (theo thứ hạng
+gộp) được đưa lên chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống
+(`days::meaning_in`): chỗ thứ 1 là dòng chứa nhiều từ được hỏi nhất (không có
+từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Unit của
+sản phẩm đặt `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`
+(#9771), nên quy tắc này chạy thật khi unit có dòng của công tắc. Quy tắc
+đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
+nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
+theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
+khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
+trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
+từ của voice, #9771; gợi ý của một lượt chỉ khi có `LAMP_MEMORY_HITS_MEANING`, có
+giới hạn) mới được gộp, và công tắc này không bao giờ xếp lại gợi ý có giới hạn
+của một lượt (việc xếp lại đọc lại từng dòng, ngoài giới hạn đó). Danh sách gộp
+không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
+thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
+gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
+trước.
 
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
@@ -2334,6 +2357,118 @@ phòng. Lưới
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
+Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt; bật trong
+`lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó) cùng công tắc trên,
+một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
+khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ, được đánh dấu là
+riêng tư, chỉ dùng để trả lời họ một cách kín đáo: đèn là căn phòng
+riêng với chủ của nó (Leo 9/11). Không bao giờ là dòng của lần tìm của căn
+phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`: khóa hay
+token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
+username, code hay "mã"; một cụm card number, account number, sort, security,
+access, door, alarm hay safe code, pin number, pin code, "mật khẩu", "mã pin",
+"số pin", "số tài khoản" hay "số thẻ"; "pin" trong dòng không được đọc là
+tiếng Việt, và trong dòng được đọc là tiếng Việt khi có chữ số, có nhãn, hoặc
+không có từ chỉ pin điện tiếng Việt bên cạnh ("pin điện thoại hết" là pin điện;
+một dòng được đọc là tiếng Việt khi có đ, dấu trăng, dấu mũ, dấu móc, dấu hỏi,
+dấu nặng hay dấu ngã, nên chủ yếu là tiếng Việt: "Muñoz" hay "São" cũng được
+đọc như thế, còn tiếng Việt không dấu được đọc là tiếng Anh, nơi "pin" luôn
+tính); một dòng có nhãn account(s), acct, acc, a/c (viết đúng như thế, chữ
+thường: "A/C" và "vitamin A, C" không phải), bank(s), banking, card(s), credit,
+visa, mastercard, debit, atm, sort, security, access, door(s), gate(s), safe(s),
+lock(s), locker, padlock, keypad, unlock, vault, combination, combo, alarm(s),
+wifi, phone, iphone, laptop, garage, thẻ, tài khoản, stk, tk, ngân hàng, két, ổ
+khóa, mở khóa, khóa số, khóa cửa hay cửa nhà (không bao giờ là "khóa" trơn, vì
+còn là khóa học, hay "cửa", như "mở cửa") mà có từ bốn chữ số trở lên cộng lại,
+viết hay đọc thành từ, ngoài giờ đồng hồ ("20:00", giờ tới 23, phút tới 59,
+không bao giờ được đếm): "tài khoản 0912", "my bank card is 4, 4, 1, 9", "the
+money safe is four 4 one 9", "thẻ ngân hàng của tôi là một hai ba năm"; nên
+trong dòng có nhãn, số tiền, giờ viết bằng dấu chấm hay không có dấu hai chấm,
+chỉ số, năm, liều thuốc hay số đếm, hay bốn từ chỉ số thông dụng cũng bị giữ
+lại, phía an toàn ("I paid 1,200 by card", "ngân hàng mở cửa lúc 10.30", "set
+the alarm at 0730", "I opened my bank account in 2019", "it's safe to take 1000
+mg", "thẻ bảo hiểm y tế, hai ba năm không dùng"); bốn từ chỉ số liền nhau, tiếng
+Anh, hoặc tiếng Việt có một trong bốn, sáu, bảy, tám, chín, hoặc bất kỳ bốn từ
+nào khi có "số" trong bốn từ ngay trước ("số của tôi là không một hai ba"; "ba
+năm không một lần" và "vì số tiền vé" là lời thường); hoặc một con số
+(`remember::secret_number`): các nhóm chữ số nối bằng một dấu cách, gạch ngang,
+chấm, phẩy, hai chấm hay gạch chéo, có từ sáu chữ số ("11-05-90", "1234/5678",
+"123456"), có từ bốn nhóm một hai chữ số ("4 4 1 9"), hay các số như thế cộng
+lại tám chữ số ("1200 tháng Năm và 2400 tháng Sáu" vẫn tính, phía an toàn);
+không bao giờ là số tiền (các nhóm ba chữ số sau nhóm đầu, nhóm cuối ba chữ số
+hay một hai chữ số, hoặc một nhóm một hai chữ số sau nhóm đầu tới sáu chữ số,
+nối bằng chấm hay phẩy, không mở đầu bằng số 0: "1.500.000", "1,200",
+"$1,450.00", "1.234,56", "12.50"; "091.234.567" và "98765432.1" không phải), giờ
+("08:30"), chỉ số (hai nhóm hai ba chữ số nối bằng gạch chéo: "130/80") hay ngày
+(ngày tới 31 và tháng tới 12 theo thứ tự nào cũng được, rồi năm đúng bốn chữ số
+từ 1900 đến 2099, nối bằng gạch ngang, chấm hay gạch chéo, không bao giờ bằng
+dấu cách: "12-10-2026"; "12-10-02026" không phải); giới hạn đã biết: bốn hay năm
+chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19",
+"pin4419"), hai số cộng lại dưới tám chữ số ("1234 and 567"), một số dài chia
+nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
+nhãn hay "số" ngay trước ("không một hai ba")). Với
+`LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
+chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
+nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
+đọc từng từ theo một luật (`remember::root_tokens`): từ đánh dấu của mỗi từ
+(`remember::hit_words`, đã gập, bỏ `s` số nhiều) bị bỏ nếu sau đó là từ nhỏ hay
+từ thông dụng ("likes" thành "like", "needs" thành "need", "chó" thành "cho"),
+và hai từ có cùng từ đánh dấu thì khớp; mỗi từ còn được giữ như khi viết, chữ
+thường, chỉ khi toàn chữ ASCII trước mọi lần gập (không phải "trường", không
+phải "đan") và không viết hoa (tên người như dịch vụ nghe viết ra: "Rob",
+"Mark", "Hope", "Burns", như `known_faces` đọc tên; khác `attention` vốn bỏ qua
+từ đầu câu, một từ viết hoa ở đầu câu cũng chỉ khớp với chính nó), và chỉ với
+từ có từ đánh dấu (từ nhỏ hay từ thông dụng không có dạng, chỉ có động từ của
+nó: "the" không phải "thing", "her" không phải "herring"), và hai từ như thế
+khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
+(`remember::inflected`, gốc từ ba chữ cái: số nhiều `s` trừ khi gốc tận cùng
+`s`, -es sau s, x, z, ch, sh, "glass"/"glasses", -ies sau phụ âm và `y`,
+"baby"/"babies"; phụ âm và `y` thì -ing hay -ied, "study"/"studied"; `ie` thì
+-ying hay -d, "die"/"dying"; phụ âm hay `u` rồi `e` thì bỏ `e` trước -ing hay
+-ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe`, `ye` thì -d hay -ing,
+"dye"/"dyed", nên "dye" không phải "dying"; `ee` chỉ -ing, nên "seed" không
+phải dạng của "see"; phụ âm, nguyên âm, phụ âm (không phải w,
+x, y) thì gấp đôi chữ cuối, "run"/"running", và thêm thẳng chỉ khi nhiều hơn
+một âm tiết, "garden"/"gardening", "focus"/"focused", nên "rat" không phải
+"rating", "hat" không phải "hated"; còn lại thêm thẳng -ing hay -ed,
+"ask"/"asked", "guess"/"guessed"). Một từ tiếng Việt có dấu chỉ khớp khi giống
+hệt ("trường" không phải "trước"). Từ nhỏ chỉ tính khi nó thuộc
+`remember::ROOT_VERBS` (get, give, make, say, see, tell, know, think, want,
+need, like), hay động từ đó thêm `s`, ở phía dòng và từ hỏi là dạng -ing hay
+-ed của chính nó, "get"/"getting". Không tiền tố trơn, không chung chữ đầu,
+không -er: "the" không phải "theatre", "need" không phải "needle", "show" không
+phải "shower", "bass" không phải "base", "Carrie" không phải "carry", "Burns"
+không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), cũng như
+một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
+"even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
+"long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
+"found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
+tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
+("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
+cho câu của đèn). Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+
+Với `LAMP_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
+cùng `LAMP_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật,
+#9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
+chính một người đã biết, có nêu người hỏi (I, me, my hay myself: «how has my
+week been?», «how's my week going?», «what's happened to me over the past few
+days?», «how did my weekend go?», «catch me up on my own news», «give me a
+rundown of my fortnight») không còn được tìm bằng chữ «week» hay «weekend»:
+lượt ấy hỏi ký ức một lần `recall` các dòng của người đó trong những ngày ấy,
+không kèm chữ nào, bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
+và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu, lùi một tuần nếu
+đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
+với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
+«last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
+rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
+của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
+ghi), và không tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
+the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
+kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
+một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
+thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md, «An overall
+ask is its days' lines»; `remember::overall_span`). Tắt thì như trước.
+
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
 Tắt nếu không đặt; bật trong sản phẩm từ lần bật cả bộ ký ức (#9390; #8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
@@ -2529,13 +2664,14 @@ có số đếm. Thời gian yên lặng đặt được bằng `LAMP_MEMORY_NIG
 lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
 được báo một lần và giữ 20 phút.
 
-## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
+## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
 
 Phần 1 của #9388: tìm điều một người quen đã nhờ giữ theo nghĩa, không chỉ
 theo chữ ("tôi thích món tráng miệng nào?" tìm ra "I love apple crumble");
 phần 2: `recall` của giọng nói hỏi nó (xem dưới). Tắt trừ khi môi trường của
-lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; không có
-trong unit sản phẩm.
+lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; bật trong unit
+lamp-memory và lamp-voice của sản phẩm, đường dẫn và SHA-256 của model nằm
+trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
 
 - **Chỗ nối.** `crates/memory/src/semantic.rs`: một trait `Semantic`
   (`index`, `forget`, `find`) nhận người, id và chữ, không bao giờ nhận
@@ -2608,8 +2744,68 @@ trong unit sản phẩm.
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
   `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
-- **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
-  backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
+- **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771; unit
+  lamp-voice của sản phẩm có đặt, #9388).**
+  Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
+  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250). Khi
+  `LAMP_MEMORY_RECALL_FUSED` cũng bật ở đây, lần tìm xếp theo từ, theo nghĩa
+  và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
+  (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
+  hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
+  `lamp-memory: hits meaning cut at N ms, keywords told`. Lần nhúng bị cắt vẫn
+  chạy đến hết và giữ mô hình; lần tìm sau chờ nó. Mỗi lúc chỉ một lần nhúng
+  như vậy: khi lần bị cắt còn chạy, lần tìm có hạn tiếp theo không mở luồng
+  mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
+  embed busy, none started` trước dòng cắt. Không có
+  `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Dòng chỉ tìm thấy theo nghĩa, được đánh dấu (`meant`, tức
+  `LAMP_MEMORY_TOLD_MEANING` của giọng nói, #9388).** Một `search` gộp hỏi
+  thêm `"meant":true` thì mỗi mục mà danh sách gộp có nhờ nghĩa, không nhờ kết
+  quả theo từ, mang `"meant":true` (giá trị thứ ba của
+  `Days::search_wider_more`, theo thứ tự của danh sách gộp). Không gộp (của
+  phòng, hoặc không có `fused`) thì không mục nào được đánh dấu; không có
+  `meant` thì câu trả lời như trước, từng byte. Một trí nhớ cũ hơn từ chối
+  `meant` (`bad_request`, `deny_unknown_fields`); khi đó giọng nói gửi lại lần
+  tìm một lần nữa không có nó. Giọng nói kể tối đa 2 dòng như
+  vậy vào chỗ còn trống của các dòng đã kể (memory.md, "Recall fused").
+- **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `lamp-memory:
+  panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
+  vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
+- **Trên đèn.** all-MiniLM-L6-v2 của sentence-transformers ở bản 1110a243:
+  `model.onnx` fp32 (`6fd5d72f…`, 90.405.214 byte; bản xuất qint8 arm64
+  không nạp được trong tract) và `tokenizer.json` (`be50c362…`, 466.247
+  byte), Apache-2.0, từ release `models-2026-12-08`.
+  `deploy/product/models.json` đặt cả hai vào
+  `/opt/lampOS/memory/models/semantic` ([install.md](../install.md)), và
+  `lamp-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256, và bật
+  công tắc (#9920): đèn chưa tải về thì nói ra và tìm theo chữ. Mỗi đèn tải
+  90 MB một lần và giữ lại.
+- **Điều một người đã nói (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, bật trong sản phẩm).** Với
+  `on` (chỉ `on`; giá trị khác ngoài rỗng hay `off` được nói ra và tìm theo
+  nghĩa vẫn tắt), cùng `LAMP_MEMORY_SEMANTIC=on` với backend local, các lượt
+  trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`
+  của chúng (lời của chính người đó, không bao giờ `said` của đèn; `heard`
+  rỗng không bao giờ được lập chỉ mục): "what do I eat for breakfast" tìm
+  thấy "I have porridge every morning at seven", điều mà không mục đã giữ
+  nào chứa (RETRBENCH-1208: corpus và phần lớn các đèn chỉ giữ điều được kể
+  dưới dạng lượt trao đổi). Cùng hàng đợi, cùng `FILL_PER_FIND` cho các lượt
+  trao đổi viết trước khi bật, cùng phạm vi (của chính người đó, chỉ mục còn
+  hiệu lực; không bao giờ của căn phòng hay người khác) và cùng cascade khi
+  quên. Khi bật, một lần tìm không bao giờ ghi: mỗi lượt làm ra một dòng, và
+  ghi vector của nó ở lần tìm kế tiếp sẽ đặt một commit
+  `synchronous=EXTRA`/`fullfsync` (`days.rs` `open`) lên lần tìm đầu tiên
+  của lượt; một vector
+  đã làm được giữ trong bộ nhớ, các lần tìm đọc nó, và lần giữ hay lượt trao
+  đổi kế tiếp ghi nó trong chính giao dịch của mình. Trong tìm kiếm recall fused (`LAMP_MEMORY_RECALL_FUSED`), danh sách
+  theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của
+  tìm kiếm theo chữ như trước. Chỉ ở đó: `{"op":"semantic"}`
+  (`Days::semantic_find`), mà recall của voice hỏi khi không có
+  `LAMP_MEMORY_RECALL_FUSED` và chỉ đọc các mục đã giữ, vẫn chỉ trả về mục đã
+  giữ, nên một lượt trao đổi không bao giờ chiếm chỗ của một mục đã giữ; không
+  có recall fused thì công tắc này không đổi câu trả lời nào. Tắt: lượt trao đổi không bao giờ được lập chỉ
+  mục, và một vector làm ra lúc bật không bao giờ được so.
+- **Còn lại.** Backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
 ## Chương tuần (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
 
