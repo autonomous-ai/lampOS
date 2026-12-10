@@ -14596,7 +14596,9 @@ impl DaysClient {
         }
         let writes = matches!(call.name.as_str(), REMEMBER | FORGET | FORGET_EVERYTHING);
         if writes {
-            let Ok(mut context) = self.context.try_lock() else {
+            // Never held across I/O: waited for, so a busy context never
+            // refuses a remember or a forget (#10064); only a poisoned one.
+            let Ok(mut context) = self.context.lock() else {
                 return (gone(), false);
             };
             context.uncertain_writes = context.uncertain_writes.saturating_add(1);
@@ -15488,8 +15490,10 @@ impl DaysClient {
             // ones. Nothing heard in this conversation is journalled or
             // noticed after it, as after a forget, so a thing said earlier
             // and not yet noticed isn't noticed now (#3113, El's P2 on
-            // #3127).
-            let said = match self.context.try_lock() {
+            // #3127). Waited for, as it is never held across I/O: the model
+            // is told nothing more is kept, so a busy context never skips
+            // the stop (#10064).
+            let said = match self.context.lock() {
                 Ok(mut context) => self.forgotten(&mut context),
                 Err(_) => None,
             };
@@ -26928,6 +26932,88 @@ mod tests {
             served.iter().any(|line| line["op"] == "forget"),
             "{served:?}"
         );
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #10064: a named forget that found nothing of theirs, its listing
+    /// answered while the context is held elsewhere, still stops
+    /// journalling, as the model is told nothing more is kept.
+    #[test]
+    fn a_named_forget_finding_nothing_stops_journalling_with_a_busy_context() {
+        const MINH: &str = "p-be9688998f085098";
+        static CONTEXT: OnceLock<Arc<Mutex<DaysContext>>> = OnceLock::new();
+        let (socket, served) = memory_within("named-forget-none-busy", 3, |request| {
+            match request["op"].as_str() {
+                Some("kept") => {
+                    hold_context(CONTEXT.get().unwrap());
+                    json!({"ok":true,"entries":[
+                        {"id":1,"at_unix_ms":NOW-DAY,"text":"My bicycle is red"}
+                    ]})
+                }
+                Some("exchanges_forget") => json!({"ok":true,"removed":0}),
+                _ => json!({"ok":true}),
+            }
+        });
+        let client = resumes_test_client(socket.clone(), true);
+        client.forget_about.store(true, Ordering::Release);
+        assert!(CONTEXT.set(Arc::clone(&client.context)).is_ok());
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about":"coffee", HEARD_NAMED: true})),
+            Duration::from_secs(3),
+            NOW,
+            Some(&EAST),
+            Some(MINH),
+        );
+        assert!(answered && told["forgotten"] == false, "{told}");
+        let context = client.context.lock().unwrap();
+        assert!(context.journal_inhibited, "nothing more is kept: {told}");
+        assert_eq!(context.uncertain_writes, 0);
+        drop(context);
+        assert_eq!(served.join().unwrap()[0]["op"], "kept");
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #10064: a remember is never refused for a context another thread
+    /// holds for a moment: the lock is waited for. Before, its count of
+    /// uncertain writes was taken with `try_lock`, and a busy context
+    /// told the model the memory was not answering.
+    #[test]
+    fn a_remember_is_never_refused_for_a_busy_context() {
+        const REMEMBERS: usize = 50;
+        let (socket, served) =
+            memory_within("remember-busy", REMEMBERS, |_| json!({"ok":true,"id":5}));
+        let client = resumes_test_client(socket.clone(), false);
+        // Takes the context for a moment, again and again, until stopped.
+        let stop = Arc::new(AtomicBool::new(false));
+        let busy = {
+            let (context, stop) = (Arc::clone(&client.context), Arc::clone(&stop));
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Acquire) {
+                    if let Ok(_guard) = context.try_lock() {
+                        let held = Instant::now();
+                        while held.elapsed() < Duration::from_micros(2) {
+                            std::hint::spin_loop();
+                        }
+                    }
+                    std::thread::yield_now();
+                }
+            })
+        };
+        let remember = call(REMEMBER, json!({"text":"the umbrella is in the car"}));
+        let refused = (0..REMEMBERS)
+            .filter(|_| {
+                !client
+                    .run_at(&remember, Duration::from_secs(3), NOW, Some(&EAST), None)
+                    .1
+            })
+            .count();
+        stop.store(true, Ordering::Release);
+        busy.join().unwrap();
+        assert_eq!(refused, 0, "of {REMEMBERS}");
+        assert_eq!(client.context.lock().unwrap().uncertain_writes, 0);
+        assert_eq!(served.join().unwrap().len(), REMEMBERS);
         drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
