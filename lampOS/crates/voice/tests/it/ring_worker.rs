@@ -26,6 +26,8 @@ fn now() -> MonoTime {
 #[derive(Default)]
 struct Writes {
     frames: Vec<EncodedFrame>,
+    /// When each of `frames` was written, on the permits' monotonic clock.
+    written_us: Vec<u64>,
     fail_at: Vec<usize>,
     late_first: bool,
     /// Writes, by their place, that return over the budget, with how long
@@ -40,6 +42,7 @@ impl FrameSink for Sink {
     fn write_frame(&mut self, frame: &EncodedFrame) -> io::Result<()> {
         let mut writes = self.0.lock().unwrap();
         writes.frames.push(frame.clone());
+        writes.written_us.push(monotonic_us());
         let call = writes.frames.len();
         // Over lamp_ring::WRITE_BUDGET_US, as a bus held by SD/MMC re-tuning.
         // Said through the sink's seam, not slept, so host load cannot
@@ -1057,10 +1060,19 @@ fn dim_attempt(
     }
     let dimmed_at = Instant::now();
     renew(controller);
-    assert!(
-        !rig.writes.lock().unwrap().frames[before..].contains(&EncodedFrame::black()),
-        "a tighter cap blanked the ring"
-    );
+    // A blank before the latched frame's own end would be the cap's. The
+    // blank at that end is the permit's, which `wait_expiry` below checks
+    // by its reason and time: on a loaded runner it can already be written
+    // when the dim is first read (#9674: ARM64 run 48606557825, 11 Dec).
+    let ends = expires.min(original.snapshot.expires_at().as_micros());
+    {
+        let writes = rig.writes.lock().unwrap();
+        let blank_before_end = writes.frames[before..]
+            .iter()
+            .zip(&writes.written_us[before..])
+            .any(|(frame, &at)| *frame == EncodedFrame::black() && at < ends);
+        assert!(!blank_before_end, "a tighter cap blanked the ring");
+    }
     // Once the ease is over, a new bright frame is under the new cap: past
     // the latched frame's own end, and 250 ms after the dim began.
     wait_expiry(rig, original, "the latched turn frame");
