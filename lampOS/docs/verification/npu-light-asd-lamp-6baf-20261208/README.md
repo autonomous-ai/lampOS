@@ -9,9 +9,9 @@ a sound or a person's crop: numbers, two scripts and the lamp's own lines.
 
 | npu.md says | File here | Where in it |
 |---|---|---|
-| the held-out IS1009a and ES2004a read 75.4 and 75.1% of speaking seconds at 2.6 and 2.4% false (gated by heard lines), at the bar picked on validation | `heldout-per-second.txt` | `== all`, `sec gated bar 0.40`: 494 of 655 and 538 of 716 seconds caught, 67 of 2,535 and 79 of 3,334 false |
-| against 69.3 and 68.4% for the earlier 2-meeting fine-tune | `heldout-per-second.txt` | `== pinned`, `sec gated bar 0.25` (its own validation bar): 454 of 655 and 490 of 716 |
-| bar 0 catches about 81% at 4.1 and 4.4% false | `heldout-per-second.txt` | `== all`, `sec gated bar 0.00`: 527 of 655 (80.5%) at 105 of 2,535, and 585 of 716 (81.7%) at 148 of 3,334 |
+| the held-out IS1009a and ES2004a read 75.4 and 75.1% of speaking seconds at 2.6 and 2.4% false (gated by heard lines), at the bar picked on validation | `../attention-20261208-10/asd/per-second-counts.txt` (the attention figures' docs fix) | `all`, `sec gated bar 0.40`: 494 of 655 and 538 of 716 seconds caught, 67 of 2,535 and 79 of 3,334 false |
+| against 69.3 and 68.4% for the earlier 2-meeting fine-tune | the same file | `pinned`, `sec gated bar 0.25` (its own validation bar): 454 of 655 and 490 of 716 |
+| bar 0, gated, catches 80.5 and 81.7% at 4.1 and 4.4% false | the same file | `all`, `sec gated bar 0.00`: 527 of 655 at 105 of 2,535, and 585 of 716 at 148 of 3,334 |
 | the pinned files on lamp-6baf's NPU, 9 Dec 05:05: features within cosine 0.9999998, the score within 0.0013, the visual run 299 ms at the median (354 ms p95), the audio run 2.1 ms | `vpm-run-pinned-20261209.txt` | `worst:` (vis cos 0.99999976, aud cos 0.99999988, score max 0.00123, 0 of 300 flipped at bar 0) and the two `timing loops 200` lines (run_us p50 298,918 and p95 354,430; audio p50 2,132) |
 | 0 of 300 frames on the other side of bar 0 or of bar 0.4, the nearest scores 0.043 and 0.03 from them | `bar-check-pinned-20261209.txt` | both bars: 0 of 300; nearest ONNX score 0.043 and 0.030 (NPU 0.044 and 0.030) |
 | as the earlier weights took (298 ms and 2.1 ms) | `vpm-run-first-fine-tune-20261208.txt` | the `timing loops 200` lines: run_us p50 297,903 and 2,132 |
@@ -21,11 +21,10 @@ a sound or a person's crop: numbers, two scripts and the lamp's own lines.
 
 ## What ran
 
-- **The held-out seconds:** `asd_sec_eval.py` of the vision evals (`tools/attention_climb/`), re-run on 11 Dec on the
-  saved replays of 8 and 9 Dec. Each meeting's four people, each on their close-up camera, through the lamp's own
-  replay (`lamp-eyes-replay --asd`), one read a second; the bars are those `asd_sec_bars.py` picked on the
-  validation meetings only (`all` 0.4, `pinned` 0.25). The same figures are in the evals' `RESULTS.md` ("Results",
-  the per-second gated column), as percentages only.
+- **The held-out seconds** are counted in `docs/verification/attention-20261208-10/asd/` (its README says how),
+  the folder the attention figures' docs fix adds: `asd_sec_eval.py` of the vision evals on the saved replays of 8
+  and 9 Dec, each meeting's four people on their close-up cameras, at the bars `asd_sec_bars.py` picked on the
+  validation meetings only (`all` 0.4, `pinned` 0.25).
 - **On the NPU, 8 and 9 Dec:** `vpm_run` on lamp-6baf from `/var/tmp`, the same 12 one-second chunks of AMI's
   IS1009a (6 talking, 6 silent), compared with the Mac's ONNX by `asd_npu_compare.py`; no service touched, the pack
   and outputs removed from the lamp after. `bar-check.py` reads the same raw outputs as `asd_npu_compare.py`, with
