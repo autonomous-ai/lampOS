@@ -917,7 +917,7 @@ fn system_of(
     // didn't ask for. Off, an hour apart, and the lamp sets the limits.
     let (cooldown, limits) = if made_skill::loose_on() {
         (
-            "a cooldown of \"1m\" or longer, as often as the request asks",
+            "cooldown = \"1m\" or longer, as often as asked",
             "for limits in its own words.",
         )
     } else {
@@ -13544,6 +13544,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_writes_here(Some(true));
         made_skill::set_said_here(Some(true));
         made_skill::set_asks_here(Some(true));
+        // As the product runs it (`LAMP_MADE_SKILL_LOOSE=on`, #10046's read).
+        made_skill::set_loose_here(Some(true));
         for scripts in [false, true] {
             made_skill::set_scripts_here(Some(scripts));
             for (reads, agent, net) in [
@@ -13587,6 +13589,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_asks_here(None);
         made_skill::set_said_here(None);
         made_skill::set_writes_here(None);
+        made_skill::set_loose_here(None);
     }
 
     /// #6526 with the person's own words on too: with `LAMP_MADE_SKILL_SAID`

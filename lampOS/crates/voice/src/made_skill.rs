@@ -1680,15 +1680,18 @@ pub fn one_word_ask(line: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> 
     one_word_asks(line).into_iter().find(|ask| !taken(ask))
 }
 
-/// A made skill's `asks`, with [`ASKS_ENVIRONMENT`] on, set to the lamp's
+/// A made skill's `asks`, with [`ASKS_ENVIRONMENT`] on, with the lamp's
 /// two-word phrase for the person's one-word one ([`one_word_ask`] of
-/// `line`, their own line for the make) whatever the model wrote ("sunrise",
-/// "say ocean", "flicker candle light", #10046): the skill kept, never
-/// refused for its word, never handed to the agent for it, and said back
-/// with the phrase it keeps ("When you say “party time”, ..."). Only a
-/// skill its asks start; its one `asks = [...]` line rewritten, taken only
-/// when the text then reads as the same skill with those asks alone
-/// changed, else given back as it came.
+/// `line`, their own line for the make) in place of that word, or of an
+/// ask the model wrote that is no whole phrase of theirs ("sunrise", "say
+/// ocean", "flicker candle light", #10046), once; every other phrase they
+/// named kept ("party", "dance mode" → "party time", "dance mode"). The
+/// skill kept, never refused for its word, never handed to the agent for
+/// it, and said back with the phrase it keeps ("When you say “party
+/// time”, ..."). Only a skill its asks start, with no `[trigger]`; its one
+/// `asks = [...]` line rewritten, taken only when the text then reads as
+/// the same skill with those asks alone changed, else given back as it
+/// came.
 pub fn one_word_asks_kept(text: &str, line: &str, taken: &dyn Fn(&str) -> bool) -> String {
     if !asks_on() {
         return text.to_owned();
@@ -1696,18 +1699,42 @@ pub fn one_word_asks_kept(text: &str, line: &str, taken: &dyn Fn(&str) -> bool) 
     let Ok(table) = toml::from_str::<toml::Table>(text) else {
         return text.to_owned();
     };
-    let Some(given) = table.get("asks") else {
+    // Only a skill its asks start (#10046's read, P3): one with a trigger
+    // is left as it came.
+    if table.contains_key("trigger") {
+        return text.to_owned();
+    }
+    let Some(given) = table.get("asks").and_then(toml::Value::as_array) else {
         return text.to_owned();
     };
     let Some(ask) = one_word_ask(line, taken) else {
         return text.to_owned();
     };
-    let kept = toml::Value::Array(vec![toml::Value::String(ask.clone())]);
-    if *given == kept {
+    // The one word, or an ask that is no whole phrase of theirs ("say
+    // ocean"), is the lamp's phrase, once; every other phrase they named
+    // stays ("party", "dance mode" → "party time", "dance mode").
+    let word = ask.split(' ').next().unwrap_or_default();
+    let theirs = |named: &str| {
+        let words = crate::known_faces::lower_words(named);
+        words != [word]
+            && crate::skill_named::said_whole(named, line).is_some_and(|whole| whole == words)
+    };
+    let mut asks: Vec<String> = Vec::new();
+    for named in given.iter().filter_map(toml::Value::as_str) {
+        let named = if theirs(named) { named } else { ask.as_str() };
+        if !asks.iter().any(|kept| kept == named) {
+            asks.push(named.to_owned());
+        }
+    }
+    if !asks.contains(&ask) {
+        asks.insert(0, ask.clone());
+    }
+    let kept = toml::Value::Array(asks.iter().cloned().map(toml::Value::String).collect());
+    if *given == kept.as_array().cloned().unwrap_or_default() {
         return text.to_owned();
     }
     let mut expected = table.clone();
-    expected.insert("asks".into(), kept);
+    expected.insert("asks".into(), kept.clone());
     let written: Vec<&str> = text.split_inclusive('\n').collect();
     let at: Vec<usize> = written
         .iter()
@@ -1723,15 +1750,17 @@ pub fn one_word_asks_kept(text: &str, line: &str, taken: &dyn Fn(&str) -> bool) 
         return text.to_owned();
     };
     let mut out: String = written[..at].concat();
-    out.push_str(&format!("asks = [\"{ask}\"]\n"));
+    let listed: Vec<String> = asks.iter().map(|ask| toml_string(ask)).collect();
+    out.push_str(&format!("asks = [{}]\n", listed.join(", ")));
     out.push_str(&written[at + 1..].concat());
     if toml::from_str::<toml::Table>(&out).ok() != Some(expected) {
         return text.to_owned();
     }
     eprintln!(
-        "lamp-voice: a made skill tidied: its asks {} kept as [{ask:?}], the person's one word \
-         and one more",
-        asks_given(given)
+        "lamp-voice: a made skill tidied: its asks {} kept as {}, the person's one word and \
+         one more",
+        asks_given(&toml::Value::Array(given.clone())),
+        asks_given(&kept)
     );
     out
 }
@@ -5031,7 +5060,22 @@ pub fn said_beside_asks_taken(text: &str) -> String {
     let Ok(table) = toml::from_str::<toml::Table>(text) else {
         return text.to_owned();
     };
-    if !table.contains_key("asks") || !table.contains_key("said") {
+    // Only a said start whose told words are among its asks (#10046's
+    // read, P3): "I'm busy" beside "lights out" stays, for the check.
+    let words = crate::known_faces::lower_words;
+    let told = table
+        .get("said")
+        .and_then(|said| said.get("told"))
+        .and_then(toml::Value::as_str)
+        .map(words);
+    let among = table
+        .get("asks")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .any(|ask| Some(words(ask)) == told);
+    if !among {
         return text.to_owned();
     }
     let mut expected = table.clone();
@@ -8233,17 +8277,18 @@ const SAYABLE_TOPICS: [&str; 9] = [
     READABLE[8].0,
 ];
 
-/// [`READABLE`] named in a line, "voice/state (state); room/presence
-/// (someone,nobody_s,by); …": what the making model is told
-/// (`make_skill_local`) and a repair names. A topic's fields by commas
-/// alone (#10046's review: the bytes for the touch's line within the
-/// agent's make rules).
+/// [`READABLE`] named in a line, "voice/state (state);room/presence
+/// (someone,nobody_s,by);…": what the making model is told
+/// (`make_skill_local`) and a repair names. Its topics by `;` and a
+/// topic's fields by commas, with no space (#10046's review and read: the
+/// bytes for the touch's line within the agent's make rules, with the
+/// product's switches).
 pub fn readable_named() -> String {
     READABLE
         .iter()
         .map(|(topic, fields)| format!("{topic} ({})", fields.join(",")))
         .collect::<Vec<_>>()
-        .join("; ")
+        .join(";")
 }
 
 /// Why a make reading a topic or a field the lamp doesn't have was
@@ -16520,8 +16565,8 @@ light = { colour = "green", level = 3, for = "20s" }
                             lines.starts_with(&format!(
                                 "The lamp has nothing that reads that: {part}. Read only one \
                                  of these topics, each with the fields it carries: \
-                                 voice/state (state); room/presence (someone,nobody_s,by); \
-                                 humans/faces/tracked (faces); "
+                                 voice/state (state);room/presence (someone,nobody_s,by);\
+                                 humans/faces/tracked (faces);"
                             )),
                             "{lines}"
                         );
@@ -16599,7 +16644,7 @@ light = { colour = "green", level = 3, for = "20s" }
         let heard = made_with("topic = \"voice/heard\"\nfield = \"text\"\n", light);
         assert!(unread(&toml::from_str(&heard).unwrap()).is_none());
         // The making model is told the same list.
-        assert_eq!(readable_named().split("; ").count(), SAYABLE_TOPICS.len());
+        assert_eq!(readable_named().split(';').count(), SAYABLE_TOPICS.len());
     }
 
     /// #7357, Seventh's HOLD at d76106fea2: a topic the lamp has is one
@@ -17876,6 +17921,11 @@ light = { colour = "green", level = 3, for = "20s" }
                     assert_eq!(&taken, text);
                 }
             }
+            // #10046's read: a said start told other words than its asks
+            // stays, for the check to refuse.
+            let busy = table.replace("told = \"lights out\"", "told = \"I'm busy\"");
+            assert_eq!(said_beside_asks_taken(&busy), busy);
+            assert!(said_asked(&busy).is_err());
             let alone = table.replace("asks = [\"lights out\"]\n", "");
             assert_eq!(said_beside_asks_taken(&alone), alone);
             let Err(Refused(_, Some(lines))) = said_asked(&alone) else {
@@ -17985,6 +18035,18 @@ light = { colour = "green", level = 3, for = "20s" }
             "light = { out = true }",
         );
         assert_eq!(one_word_asks_kept(&trigger, line, &no_other), trigger);
+        // #10046's read: every other phrase the person named is kept, the
+        // one word alone rewritten, and a skill a trigger starts is left.
+        let both = "When I say party, flash the light, and when I say dance mode, do the same.";
+        let named = one_word_asks_kept(&asks("\"party\", \"dance mode\""), both, &no_other);
+        assert_eq!(named, asks("\"party time\", \"dance mode\""));
+        capped(&named).unwrap();
+        asks_heard(&named, both).unwrap();
+        let triggered = asks("\"party\"").replace(
+            "[[do]]",
+            "[trigger]\ntopic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n\n[[do]]",
+        );
+        assert_eq!(one_word_asks_kept(&triggered, both, &no_other), triggered);
         set_asks_here(Some(false));
         assert_eq!(
             one_word_asks_kept(&asks("\"sunrise\""), line, &no_other),

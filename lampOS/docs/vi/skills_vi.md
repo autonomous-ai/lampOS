@@ -278,8 +278,9 @@ sau:
      như vậy; cú bấm Stop của nút và cú chạm lên dải cảm ứng nói "stop";
      được nói là "When someone taps its head", được kể cho mô hình tạo kỹ
      năng cạnh cái vỗ đầu và có tên trong danh sách topic của nó là
-     `controls/touch (when_speaking)` (`READABLE`; các field trong danh sách
-     đó chỉ cách nhau bằng dấu phẩy, để tiết kiệm byte), và mọi phép thử
+     `controls/touch (when_speaking)` (`READABLE`; các topic trong danh sách
+     đó cách nhau bằng `;` và các field bằng dấu phẩy, không có dấu cách, để
+     tiết kiệm byte), và mọi phép thử
      khác trên `controls/touch`, hay không có phép thử, được sửa về nó và bị
      từ chối khi hết lượt sửa, không bao giờ được giữ bằng lời chung chung
      ("When its moment comes") khi `LAMP_MADE_SKILL_LOOSE` bật
@@ -5400,8 +5401,8 @@ thêm từ tệp, viết trong ứng dụng, từ Store hay đã cài giữ nguy
    ngân được chạy thường như yêu cầu, cách nhau ít nhất một phút
    (`LEAST_LOOSE_SAY_COOLDOWN_SECS`): `paced` chỉ đặt `"1m"` khi thiếu hay
    ngắn hơn, và cap (`capped`, cả của trình quản lý) từ chối dưới một phút.
-   Không khí ngột ngạt giữ một giờ. Brief nói "a cooldown of \"1m\" or
-   longer, as often as the request asks" (khi tắt: `cooldown = "1h"` hoặc
+   Không khí ngột ngạt giữ một giờ. Brief nói `cooldown = "1m" or longer,
+   as often as asked` (khi tắt: `cooldown = "1h"` hoặc
    lâu hơn).
 4. **Lời thuật lại không bao giờ từ chối** (`made_skill::plainly_as`). Bước
    không nói rõ được thì nói bằng lời chung ("changes the light", "moves its

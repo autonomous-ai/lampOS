@@ -4028,8 +4028,8 @@ gone ([switches.md](switches.md)). What happens:
      lamp-controls says so; the button's Stop tap and a strip touch say
      "stop"; said "When someone taps its head", told to the making model
      beside the pat and named in its topic list as `controls/touch
-     (when_speaking)` (`READABLE`; that list's fields are joined by commas
-     alone, for the bytes), and any other test of `controls/touch`, or none,
+     (when_speaking)` (`READABLE`; that list's topics are joined by `;` and
+     a topic's fields by commas, with no space, for the bytes), and any other test of `controls/touch`, or none,
      repaired to it and refused once the repairs are used up, never kept in
      general words ("When its moment comes") with `LAMP_MADE_SKILL_LOOSE` on
      (`made_skill::on_touch`; the Stop tap, a stroke and a strip slide are
@@ -9124,7 +9124,7 @@ today's checks.
    (`LEAST_LOOSE_SAY_COOLDOWN_SECS`): `paced` sets `"1m"` only when it is
    missing or shorter, and the cap (`capped`, also the manage helper's)
    refuses one under a minute. Stuffy air keeps its hour. The brief says
-   "a cooldown of \"1m\" or longer, as often as the request asks" (off:
+   `cooldown = "1m" or longer, as often as asked` (off:
    `cooldown = "1h"` or longer).
 4. **The say-back never refuses** (`made_skill::plainly_as`). A step it
    can't say plainly is said in general words ("changes the light", "moves
