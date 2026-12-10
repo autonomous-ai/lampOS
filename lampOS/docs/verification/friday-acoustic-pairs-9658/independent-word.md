@@ -10,14 +10,19 @@ For each single, cue-free answered question, the first positive speaker interval
 |---|---:|---:|
 | Original ten room tracks | 10/10 | −24.1 to −1.8 ms |
 | Answer moved 400 ms later | 2/10 | −11.1 ms |
-| 50 ms tone before intact speech, four distances | 37/40 | −34.1 to +5.9 ms |
-| Broadband noise, same four distances | 37/40 | −21.1 to +16.1 ms |
-| Harmonic buzz, same four distances | 11/40 | −21.1 to +13.2 ms |
+| 50 ms tone before intact speech, four distances | 0/40 | — |
+| Broadband noise, same four distances | 0/40 | — |
+| Harmonic buzz, same four distances | 2/40 | +13.2 ms |
 | Muted or wrong expected words | 0/20 | — |
 | Eight other scripted replies spoken in each of three voices, intact | 8/24 | −39.8 to −18.5 ms |
-| Those replies with a different 40 ms tone | 9/24 | −26.6 to +11.5 ms |
-| Those replies with a different 40 ms noise burst | 10/24 | −24.8 to +26.5 ms |
+| Those replies with a different 40 ms tone | 0/24 | — |
+| Those replies with a different 40 ms noise burst | 0/24 | — |
 | Other replies muted or checked against different expected words | 0/48 | — |
+
+**A sound just before the first word is refused (10 Dec, Reviewer 1's 9 Dec point, c7540366295).** With dither off, a tone, noise or buzz ending 5–100 ms before the first word still pulled all four marks together, by up to 25 ms early or 35 ms late against the same track's intact mark, which the 30 ms agreement cannot catch. A first word starts out of quiet: on the ten frozen tracks the 100 ms before it is 29.9–53.9 dB below the word's first 100 ms. The reader now refuses a mark whose 100 ms before is within 20 dB of the word's (`sound_before_word`, `BEFORE_WITHIN_DB`).
+- **Lead sounds:** 158 of 160 variants (Reviewer 1's 50 ms tone at 75, 100, 125 and 150 ms, and tone, noise and buzz at the kit's four distances) are now refused. The 2 kept are within 15 ms of their intact marks. `test_independent_word_lead.py` requires every intact track to keep its mark and any lead estimate to stay within 15 ms.
+- **Unchanged:** intact tracks 10/10 and unseen voices 8/24 with the same errors, the answer moved 400 ms later 2/10, every muted and wrong-word control at 0, and the 54 similar-word controls (still 2/18 when another source said the same phrase first, a different failure).
+- The table above is from this reader.
 
 **Dither off (9 Dec, after Reviewer 1's HOLD).** Kaldi's default dither of 1.0 added pseudo-random noise to every frame, so the same samples could decode to marks one 30 ms frame apart, and a row could flip between an estimate and an abstention. The reader now verifies the pinned model and loads it through a private copy whose `mfcc.conf` adds `--dither=0`. That copy's SHA-256 is pinned in `independent_word.py` as `DITHER0_MFCC_SHA`.
 - **The table above comes from dither-off runs.** The 160 fixture rows are byte-identical on arm64 and on x86_64 (SHA-256 of the rows `f9654dfa2cdc21ed…`), and match Reviewer 1's two runs on Intel Mac 2.

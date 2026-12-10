@@ -3,6 +3,7 @@
 from importlib.metadata import version
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 from statistics import median
@@ -17,6 +18,20 @@ RATE = 16_000
 # --dither=0, and the result is pinned too.
 DITHER0_MFCC_SHA = "0fae68884a6bd62a86d0be65a7fd6e266de9262ea2ffb395e8a4561d8bf33ec0"
 VOSK_ENTRIES = ("am", "graph", "ivector")
+# A sound just before the first word (a tone, a click, noise) can pull all four
+# marks together by up to 35 ms, which the 30 ms agreement cannot catch
+# (Reviewer 1's 9 Dec point, #9658 c7540366295). A first word starts out of
+# quiet: on the frozen tracks the 100 ms before it is 29.9-53.9 dB below the
+# word's first 100 ms. A mark whose 100 ms before is within 20 dB of the word's
+# is refused as `sound_before_word`.
+BEFORE_SAMPLES = 1_600
+BEFORE_WITHIN_DB = -20.0
+
+
+def level_db(pcm):
+    """RMS level in dB re full scale; -inf for silence."""
+    total = sum(float(x) * float(x) for x in pcm)
+    return 10 * math.log10(total / len(pcm) / 32768**2) if total > 0 else -math.inf
 
 
 def words(text):
@@ -117,4 +132,8 @@ class Reader:
         mark = round(median(marks))
         if not packet - 160 <= mark <= packet + 16000:
             return "outside_anchor", None
+        if mark < BEFORE_SAMPLES or mark + BEFORE_SAMPLES > len(pcm):
+            return "short_window", None
+        if level_db(pcm[mark - BEFORE_SAMPLES : mark]) - level_db(pcm[mark : mark + BEFORE_SAMPLES]) > BEFORE_WITHIN_DB:
+            return "sound_before_word", None
         return "aligned", mark
