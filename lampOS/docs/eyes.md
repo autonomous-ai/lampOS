@@ -4482,8 +4482,9 @@ with the known face's id the eyes keep beside the known file
   through over the lamp's voice is unmeasured: no microphone recording
   of the lamp speaking exists yet. At each look the spans at its frame's time are the line
   (`own_speech::feed_heard` into `mesh::Heard`): an open span covers its
-  start to its end so far and, while its newest window is speech, every
-  later time, so a look asked while the talk goes on is in the line and
+  start to its end so far and, while its newest window is speech, up to
+  0.2 s past that window's end (`GAP_US`, after which the detector's thread
+  ends it anyway), so a look asked while the talk goes on is in the line and
   one in a pause is not until the talk comes back. `--mouth-on-heard`
   follows the same line, and voice/heard is not read. A model or bus that
   cannot be had is said once and the gate reads `voice/heard`, as without
