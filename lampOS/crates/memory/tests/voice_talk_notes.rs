@@ -169,27 +169,36 @@ fn noted(whose: Option<&str>, said: &str) {
     }
 }
 
+/// Runs `test` again in a child with the switch and `env` set: the switch
+/// is read from the environment, which this crate's tests may not set in
+/// their own process. True in that child, which runs the test.
+fn in_child(test: &str, env: &[(&str, &str)]) -> bool {
+    if std::env::var(conversation_summary::ENVIRONMENT).as_deref() == Ok("on") {
+        return true;
+    }
+    let ran = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env(conversation_summary::ENVIRONMENT, "on")
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr),
+    );
+    assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
+    assert!(
+        stdout.contains("test result: ok. 1 passed;"),
+        "{test} did not run\n{stdout}{stderr}"
+    );
+    false
+}
+
 const TEST: &str = "a_conversations_end_keeps_its_talk_note_in_its_scope_and_recall_finds_it";
 
 #[test]
 fn a_conversations_end_keeps_its_talk_note_in_its_scope_and_recall_finds_it() {
-    // The switch is read from the environment, which this crate's tests may
-    // not set in their own process: the test runs itself again with it set.
-    if std::env::var(conversation_summary::ENVIRONMENT).as_deref() != Ok("on") {
-        let ran = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", TEST, "--nocapture"])
-            .env(conversation_summary::ENVIRONMENT, "on")
-            .output()
-            .unwrap();
-        let (stdout, stderr) = (
-            String::from_utf8_lossy(&ran.stdout),
-            String::from_utf8_lossy(&ran.stderr),
-        );
-        assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
-        assert!(
-            stdout.contains("test result: ok. 1 passed;"),
-            "{TEST} did not run\n{stdout}{stderr}"
-        );
+    if !in_child(TEST, &[]) {
         return;
     }
     assert!(lamp_voice::remember::switch_forget_all(true));
@@ -324,22 +333,7 @@ const NEEDS_FACE_TEST: &str = "with_needs_face_a_room_conversation_keeps_no_talk
 #[test]
 fn with_needs_face_a_room_conversation_keeps_no_talk_note() {
     let needs_face = lamp_voice::remember::needs_face::ENVIRONMENT;
-    if std::env::var(conversation_summary::ENVIRONMENT).as_deref() != Ok("on") {
-        let ran = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", NEEDS_FACE_TEST, "--nocapture"])
-            .env(conversation_summary::ENVIRONMENT, "on")
-            .env(needs_face, "on")
-            .output()
-            .unwrap();
-        let (stdout, stderr) = (
-            String::from_utf8_lossy(&ran.stdout),
-            String::from_utf8_lossy(&ran.stderr),
-        );
-        assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
-        assert!(
-            stdout.contains("test result: ok. 1 passed;"),
-            "{NEEDS_FACE_TEST} did not run\n{stdout}{stderr}"
-        );
+    if !in_child(NEEDS_FACE_TEST, &[(needs_face, "on")]) {
         return;
     }
     assert_eq!(std::env::var(needs_face).as_deref(), Ok("on"));
@@ -369,4 +363,50 @@ fn with_needs_face_a_room_conversation_keeps_no_talk_note() {
     );
     let (told, _) = client.run_for(&call(RECALL, json!({"about":"surgery"})), BUDGET, None);
     assert!(!told.to_string().contains("surgery"), "{told}");
+}
+
+const LOST_TEST: &str = "a_lost_line_keeps_no_talk_note_of_its_own_talk_only";
+
+/// #10058: a line lost in Ana's talk (too long to journal) keeps no talk
+/// note of that talk; Mai's talk after it keeps hers. One loss used to stop
+/// every talk note until lamp-voice restarted.
+#[test]
+fn a_lost_line_keeps_no_talk_note_of_its_own_talk_only() {
+    if !in_child(LOST_TEST, &[]) {
+        return;
+    }
+    conversation_summary::summarize_with(Box::new(folding));
+    let fixture = Fixture::new();
+    let client = DaysClient::new(fixture.socket.clone()).unwrap();
+    noted(Some(ANA), "synthetic: I am planning a trip to Hue");
+    assert!(client.finished_exchange_for(
+        fixture.now,
+        "synthetic: the quiz is about rivers",
+        "Then the first river",
+        Some(ANA)
+    ));
+    assert!(!client.finished_exchange_for(
+        fixture.now,
+        &"synthetic ".repeat(6_001),
+        "Noted",
+        Some(ANA)
+    ));
+    noted(Some(MAI), "synthetic: my bike needs a new chain");
+    assert!(client.finished_exchange_for(
+        fixture.now,
+        "synthetic: which chain fits?",
+        "A nine-speed one",
+        Some(MAI)
+    ));
+    assert!(client.end_conversation());
+    let (note, kept) = fixture.next("talk_note");
+    assert_eq!(kept["ok"], true, "{kept}");
+    assert_eq!(note["person"], MAI, "{note}");
+    assert!(note["text"].as_str().unwrap().contains("bike"), "{note}");
+    assert_eq!(
+        fixture.count(&format!(
+            "SELECT count(*) FROM entries WHERE category='talk' AND person='{ANA}'"
+        )),
+        0
+    );
 }

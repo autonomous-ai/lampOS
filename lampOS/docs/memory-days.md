@@ -734,7 +734,8 @@ by the stop, or by a write not yet acknowledged, is counted, and the 1st,
 
 With only an unacknowledged write holding exchanges back, `why` is
 `unacknowledged_write`. Exchanges lost otherwise (longer than 60,000 bytes, a
-busy context, a full queue) are not in `not_journalled`. After `poisoned` the
+busy context, a full queue) are not in `not_journalled`; every loss has its
+own line (#10058, below). After `poisoned` the
 lock stays poisoned, so every later exchange finds the context busy and none
 is counted. The lines carry no
 word said or kept and no person's id. A journal that never stopped says
@@ -776,10 +777,35 @@ memory says `conversation_end input exceeds 32768 bytes; refused with no job
 (sources=N)`,
 `days_protocol::tests::a_conversation_end_over_the_input_bound_is_refused_as_too_large`);
 and a job closed unsent with the observation queue full, `observation pass
-busy; ... (closed=... busy=N)`. An admission loss cannot be
-assigned safely to one conversation in a backlog, so it disables all
-subsequent tidy-up submissions until a fresh worker starts; successful
-linked journalling can continue. No result is retried. Each
+busy; ... (closed=... busy=N)`.
+
+An exchange that is not journalled (the context busy, the journal held back,
+longer than 60,000 bytes, or the queue full) marks its place in the queue
+with `DaysJob::Lost` (#10058). The writer takes it as an exchange whose write
+failed: it ends what that line would have ended, and marks only the
+conversation it lands in incomplete. That conversation keeps no tidy-up,
+observation or talk note, and its folds are left; the next conversation is
+tidied as before. With the queue full there is no room for the marker
+either: the loss's time is kept, and every end skips its tidy-up until the
+queue has drained (every queued exchange done) and the loss came no later
+than the ending conversation's last line. That conversation is skipped too,
+and the loss is let go. A loss is never charged to an earlier conversation
+alone while a later one keeps its note. Before, one loss skipped every
+tidy-up and talk note until lamp-voice restarted (lamp-52e6, 10 Dec: 8 of 8
+ends skipped). Each loss logs one line, counts only:
+
+    lamp-voice provider: exchange not journalled (why=busy marked=true lost=1)
+
+`why` is `busy`, `held`, `too_long` or `queue_full`; `marked` says whether
+its marker was queued; `lost` counts every loss since the worker started.
+Successful linked journalling continues
+(`remember::tests::a_busy_loss_skips_only_its_own_conversations_tidy_up`,
+`remember::tests::a_held_back_line_skips_only_its_own_conversation_after_the_journal_resumes`
+(a `sources_limit` stop, the common cause),
+`remember::tests::a_queue_full_loss_skips_every_end_until_the_queue_drains`,
+`crates/memory/tests/voice_talk_notes.rs`
+`a_lost_line_keeps_no_talk_note_of_its_own_talk_only`,
+`crates/memory/tests/voice_observe_folds.rs`). No result is retried. Each
 background socket request has a two-second budget; the live path waits for
 none of them. With no adapter, Memory validates the references and returns
 `{ok:true,submitted:false,reason:"model_unconfigured"}` without allocating a

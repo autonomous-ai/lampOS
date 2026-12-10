@@ -4359,7 +4359,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     model, 30 s, `tidy_apply` checks and forget count as the end's: a forget
     said anywhere in the talk closes the job unsent. At most one call a fold
     and 6 a conversation (`remember::OBSERVE_FOLDS_MOST`); a fold past them,
-    of an incomplete talk, of the room's under
+    of an incomplete talk (a line lost in it, #10058; the next talk's folds
+    are sent as before), of the room's under
     `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, waits for the end. A
     held or carried line is never in a fold. The writer keeps the ids
     observed with the conversation, so at its end only the rest are sent
@@ -5774,7 +5775,11 @@ response time. Source overflow, uncertain mutations and confirmed forgetting
 inhibit new journal writes until a fresh worker; a restart also discards the
 old thread-file recap because it carries no provenance. The voice's journal
 says when that stop begins, why, and how many exchanges it has held back
-([memory-days.md](memory-days.md), #2176). These new paths
+([memory-days.md](memory-days.md), #2176). An exchange not journalled (busy,
+held back, too long, or the queue full) skips the tidy-up, observation and
+talk note of its own conversation only, and says why in one line of counts
+(`exchange not journalled`, #10058); it used to skip every later one until
+lamp-voice restarted. These new paths
 have no task 29 lamp measurements.
 
 ### What a person teaches and corrects (#813)
