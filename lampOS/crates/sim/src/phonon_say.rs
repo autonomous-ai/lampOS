@@ -5,7 +5,7 @@
 //! that topic, so a keyless virtual lamp in a container really talks in the browser.
 //!
 //! Off unless `LAMP_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
-//! `LAMP_PHONON=on`). Phonon not up YET (it has never served: the model is still being fetched): a line is not
+//! `LAMP_PHONON=on`) or, in the native bundle, lamp-sim started its own `lamp-phonon` (phonon_run.rs). Phonon not up YET (it has never served: the model is still being fetched): a line is not
 //! said and the asker is told so ([`NOT_READY`]), never a silent "spoken". Phonon given up (the container leaves
 //! `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound: the
 //! stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
@@ -51,7 +51,12 @@ pub struct Phonon {
 impl Phonon {
     /// Phonon as the environment asks, with its speaker topic declared; none when it is not asked for.
     pub fn from_environment(bus: &Bus) -> Option<Self> {
-        let socket = std::env::var_os(SOCKET_ENVIRONMENT).filter(|value| !value.is_empty())?;
+        let Some(socket) = std::env::var_os(SOCKET_ENVIRONMENT).filter(|value| !value.is_empty())
+        else {
+            // The native virtual lamp's own, which lamp-sim started (phonon_run.rs).
+            let (socket, voice) = crate::phonon_run::started()?;
+            return Self::at(bus, socket, voice);
+        };
         let voice = std::env::var(VOICE_ENVIRONMENT)
             .ok()
             .and_then(|name| lamp_msgs::phonon::voice(&name))
