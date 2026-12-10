@@ -1797,8 +1797,10 @@ async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
 /// it and asked once. A greeting with a question in it is asked as it is, at
 /// once; "Lamb." and "Okay, lamb." are answered as themselves. Off, "Hi
 /// Lamp." is answered at once, before the question, as before. Seventh's
-/// 5 window cases on Finn (of B-9941's 11) were one word whose text was not
-/// kept (#9995, 08:32); this switch is not known to reach them.
+/// 5 window cases on Finn (of B-9941's 11) had heard word counts 3, 2, 2,
+/// 1, 1 (oc_dbg.py over the B1 blocks); their text was not kept. The two
+/// 1-word cases are a misheard name this switch does not catch; whether the
+/// 2-3-word ones were greeted names is not known.
 #[tokio::test(start_paused = true)]
 async fn greeting_its_name_a_greeted_name_in_the_window_waits_for_the_question() {
     let words = |ask: &[Message]| {
