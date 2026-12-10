@@ -719,7 +719,7 @@ tắt) quyết định có giữ bật hay không.
 
 ## Tới 24 dòng về chính mình (#9388, `LAMP_MEMORY_ABOUT_ME_MORE`)
 
-Tắt trừ khi đặt đúng `on`, không có trong unit sản phẩm nào; lamp-memory tự đọc
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`); lamp-memory tự đọc
 từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
 không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
 thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
