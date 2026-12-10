@@ -37,6 +37,9 @@ EVENTS = {
                     r'after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
          lambda m: (f"lamp-voice second: request {int(m[1])}: {m[2]} {int(m[3])} ms after the line with nothing said; "
                     f"said the line (LAMP_RECALL_CHECKING_LINE)")),
+        # #9992 (LAMP_REMINDER_SAID_FIXED, second_provider.rs): a due reminder said as the lamp's own fixed line.
+        (re.compile(VOICE + r"request (\d+): a due reminder is said as the lamp's own line, no chat asked \(LAMP_REMINDER_SAID_FIXED\)"),
+         lambda m: f"lamp-voice second: request {int(m[1])}: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"),
         # #9941 (ed7a2aa771 second_provider.rs name_waits + said-by): a bare name's wait, its suffix one of three fixed
         # texts (plain, the look, the night's stir), and the line said by that name; the said-by why is never kept.
         (re.compile(VOICE + r"request (\d+): only the lamp's name: its answer waits (\d+) ms for the line after it "

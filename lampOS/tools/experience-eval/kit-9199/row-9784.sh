@@ -65,9 +65,17 @@ case ${AB_ARM:-9861} in
     AB_RUN=48242661963 AB_ART_ID=16255459334
     ART_PIN=4107002aaa775730798dcb19781df3bf4d532bc20f327f003015fd6cd3c1ebde
     AB_B=( "lamp-voice 8662aa6dbb874e8f257e4be39449186ac18fab7798a08d6f8bf5f685145e1530 LAMP_NAME_ALONE_LOOKS=on" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861 or 9941, not '${AB_ARM:-}'"; exit 64 ;;
+  # goal2 (10 Dec, the Lead 08:10): #9861 + #9992 + #9991 cherry-picked onto stable 18765's source (d2b0bddbbc), branch
+  # seventh/test-goal2-on-18765, a manual "lampOS on ARM64" run; B = LAMP_RECALL_CHECKING_LINE=on (#10034's row: late
+  # on E4/E5/F) + LAMP_REMINDER_SAID_FIXED=on (#10036's row: the scene-D reminder spoken over talk). Scene F as 9861.
+  goal2) AB_PR=9784 AB_HEAD=575af310102f6e274b09d0f6f619ae9ad02c6ed4 AB_BUILD=18765
+    AB_RUN=48446091497 AB_ART_ID=16354892352
+    ART_PIN=f53986161dcadde090fbc33846ff4831dd6e067ea152af7e5ae4f3aa87365c57
+    AB_B=( "lamp-voice 11fac62a53f135d2ea2ac831cb5e63c03febd2def10c379b4f107af57585ef15 LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941 or goal2, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941: 18765), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2: 18765), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit

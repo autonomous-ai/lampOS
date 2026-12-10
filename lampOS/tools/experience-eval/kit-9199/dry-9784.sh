@@ -91,8 +91,8 @@ check dry-without-stubs-refused 'has "REFUSED: DRY with the real ssh"' '[[ ! -e 
 # artifact (its zip digest and lamp-body sha stand in for ART_PIN and the pinned sha: DRY_ART_PIN / DRY_AB_SHA, DRY
 # only), dry/bin/gh answering the reads, dry/run-stub.py for run.py (arm A one held call, arm B none).
 # The cases below are the AB_ARM=9820 arm (8-9 Dec) unless ARM=9861 (#9861's lamp-voice + scene F) is given.
-abhead() { sed -n "s/^ *$1) AB_PR=$1 AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p" "$K/row-9784.sh"; }
-abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE or LAMP_NAME_ALONE_LOOKS\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
+abhead() { sed -n "s/^ *$1) AB_PR=[0-9]* AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p" "$K/row-9784.sh"; }
+abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE or LAMP_NAME_ALONE_LOOKS or LAMP_REMINDER_SAID_FIXED\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
   (cd "$d" && shasum -a 256 "$u" >SHA256SUMS && zip -q -X art.zip SHA256SUMS TREE "$u")
   ABSHA=$(shasum -a 256 "$d/$u" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
   cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
@@ -177,7 +177,7 @@ check ab-9861-stages-lamp-voice-only 'has "RESULT: DONE: AB scored, 2 pairs, rc 
   'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_BODY_CALL_NEEDS_LINE\|LAMP_REMINDER" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' \
   'grep -q "systemctl restart lamp-voice; echo ARM-OK" "$W/ab-arm-A.sh"' 'grep -q "^scenes F,A,B,C,D,E$" "$O/run.txt"' \
-  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0, name_carried 0$" "$O/ab-report.txt"' \
+  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0, name_carried 0, reminder_fixed 0$" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 0): first sound p50 3.5 s, p90 3.5 s (n=2); real answer p50 3.5 s" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 2): first sound p50 1.6 s, p90 1.6 s (n=2); real answer p50 4.1 s, p90 4.1 s (n=2)" "$O/ab-report.txt"' \
   'grep -q " START lamp-b028: #9784 experience-eval A/B .* B = + #9861 0a3d0f91e7 (lamp-voice artifact binary LAMP_RECALL_CHECKING_LINE=on), scenes F,A,B,C,D,E" "$H/posts.txt"' \
@@ -191,8 +191,17 @@ check ab-9941-stages-lamp-voice-only 'has "GUARD ab-base: installed build 18765,
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' '! grep -q "^scenes F" "$O/run.txt"'
 WBUILD=18533 world ab9941b lamp-b028; ARM=9941 abart ab9941b lamp-voice; ARM=9941 ABB= DRY_HOUR=23 kab lamp-b028
 check ab-9941-on-18533-refused 'has "GUARD ab-base: installed build 18533, arm B (#9941) is built on build 18765.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
+# goal2 (10 Dec): #9861 + #9992 + #9991 on 18765; B stages lamp-voice only, with both switches; scene F on.
+WBUILD=18765 world abg2 lamp-b028; ARM=goal2 abart abg2 lamp-voice; ARM=goal2 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-goal2-stages-both-switches 'has "GUARD ab-base: installed build 18765, arm B (#9784) is built on build 18765.s source: the two must match -> pass"' \
+  'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' \
+  'grep -q "Environment=LAMP_REMINDER_SAID_FIXED=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_NAME_ALONE_LOOKS\|LAMP_BODY_CALL_NEEDS_LINE" "$W/stage-body.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' 'grep -q "^scenes F" "$O/run.txt"' \
+  'grep -q "reminder_fixed" "$O/ab-report.txt"'
+WBUILD=18426 world abg2b lamp-b028; ARM=goal2 abart abg2b lamp-voice; ARM=goal2 ABB= DRY_HOUR=23 kab lamp-b028
+check ab-goal2-on-18426-refused 'has "GUARD ab-base: installed build 18426, arm B (#9784) is built on build 18765.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
-check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861 or 9941"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
+check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941 or goal2"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001
 check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
 
@@ -217,6 +226,22 @@ PY
 )
 check capture-9941-name-wait-and-carry 'has "counts looked 1 carried 1"' 'has "no private text"' '! has "extra kept verbatim"' \
   '[[ $(grep -c "extra dropped" <<<"$R") == 3 ]]'
+
+# #9992 capture: the fixed reminder line survives journal_counts.sanitize as a count; extra words are dropped.
+R=$(cd "$K" && python3 - <<'PY' 2>&1
+import json, evaluation as ev, journal_counts as jc, score
+def raw(t, m): return json.dumps({"_SYSTEMD_UNIT": "lamp-voice.service", "_PID": "42", "_BOOT_ID": "a" * 32,
+                                  "__REALTIME_TIMESTAMP": str(int(t * 1e6)), "MESSAGE": "lamp-voice second: " + m}) + "\n"
+FIX = "request 21: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+kept = [jc.sanitize(raw(1796000000.0, FIX))]
+events = ev.parse(kept)
+imp = score.implicit(events, ev.requests(events), 1796000000.0 - 1, 1796000002.0)
+print("counts fixed", imp["reminder_fixed"]["count"])
+k = jc.sanitize(raw(1796000003.0, FIX + " PRIVATE_WORDS"))
+print("extra kept verbatim" if "PRIVATE" in k or "due reminder" in k else "extra dropped")
+PY
+)
+check capture-9992-reminder-fixed 'has "counts fixed 1"' 'has "extra dropped"' '! has "extra kept verbatim"'
 
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]

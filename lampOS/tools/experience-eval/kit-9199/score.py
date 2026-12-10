@@ -27,6 +27,8 @@ RX = {
     "name_looked": re.compile(r"request (\d+): (?:its answer is held back: only the lamp's name, looked at \(LAMP_NAME_ALONE_LOOKS\)"
                               r"|only the lamp's name: its answer waits \d+ ms for the line after it \(LAMP_SECOND_NAME_CARRIES, "
                               r"the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS\))"),
+    # #9992: a due reminder said as the lamp's fixed line (journal_counts keeps it count-only).
+    "reminder_fixed": re.compile(r"request \d+: a due reminder is said as the lamp's own line, no chat asked \(LAMP_REMINDER_SAID_FIXED\)"),
     "name_carried": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_SECOND_NAME_CARRIES\)"),
     "stop": re.compile(r"stop words: a held stop phrase acts"),
     "privacy_closed": re.compile(r"AuthorityLost\(PrivacyClosed\)"),
@@ -87,6 +89,7 @@ def implicit(events, reqs, t0, t1):
         # ponytail: keyed by request number only, so a restart reusing a number inside one window undercounts.
         "name_alone_looked": row(len({m[1] for e in ev for m in [RX["name_looked"].search(e[2])] if m})),
         "name_carried": row(len([e for e in ev if RX["name_carried"].search(e[2])])),
+        "reminder_fixed": row(len([e for e in ev if RX["reminder_fixed"].search(e[2])])),
         "policy_decisions": row(sum(1 for e in ev if RX["decision"].search(e[2]))),
     }
 
