@@ -1437,15 +1437,17 @@ impl Faces {
         // With looks first, the NPU is let go at once, then the looks woken.
         if let Some(turn) = turn.take() {
             let took = started.elapsed();
+            drop(gate.take());
             slot.ran(Instant::now(), took);
             self.counts.runs.fetch_add(1, Ordering::Relaxed);
-            // At most a minute's worth kept: four runs a second.
-            let mut run_us = self.run_us.lock().expect("run lengths");
-            let of = &mut run_us[usize::from(slot.spec.op == ASD_VISUAL_OP)];
-            if of.len() < 240 {
-                of.push(u32::try_from(took.as_micros()).unwrap_or(u32::MAX));
+            {
+                // At most a minute's worth kept: four runs a second.
+                let mut run_us = self.run_us.lock().expect("run lengths");
+                let of = &mut run_us[usize::from(slot.spec.op == ASD_VISUAL_OP)];
+                if of.len() < 240 {
+                    of.push(u32::try_from(took.as_micros()).unwrap_or(u32::MAX));
+                }
             }
-            drop(gate.take());
             drop(turn);
         }
         let (outputs, ms) =
