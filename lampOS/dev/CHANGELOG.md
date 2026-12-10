@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.90 · not released yet
+
+- `lm hello` with no name moves nothing: it names the lamp it finds, and nods it only once named
+  (`lm hello lamp-1a2b`). With Connect SDK on, the one lamp found may be someone else's.
+
 ## 0.1.89 · not released yet
 
 - world/state's `quiet_hours` now follows the owner's quiet hours from the app, off by default (no fixed

@@ -41,8 +41,8 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 
 3. Run the timed command a second time in the same container: the repeat case.
 
-Name the lamp (`-- lamp-1a2b`). With no name, `lm hello` moves nothing when more than one lamp on
-the network has Connect SDK on, which is by design.
+Name the lamp (`-- lamp-1a2b`). With no name, `lm hello` moves nothing (kit 0.1.87 nodded a lamp
+when it was the only one with Connect SDK on), which is by design.
 
 ## Results
 

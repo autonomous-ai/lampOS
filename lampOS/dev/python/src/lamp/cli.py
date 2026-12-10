@@ -1,7 +1,7 @@
 """lm: your lamp from a terminal, in short commands on the `lamp` library (`lampctl` is the
 same command by a longer name).
 
-    lm hello                                      find your lamp on this network, and it nods
+    lm hello lamp-1a2b                            your lamp nods; with no name, only says what is here
     lm find lamp-1a2b                             your lamp, by the name on its label
     lm doctor                                     check the way to your lamp; say how to fix it
     lm mirror                                     open Mirror in your browser
@@ -198,7 +198,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         sub.set_defaults(run=run)
         return sub
 
-    hello = command("hello", _hello, "find your lamp on this network, and it nods once: the first thing to run")
+    hello = command("hello", _hello, "your lamp, named, nods once; with no name it only says which it finds: the first thing to run")
     _lamp_argument(hello)
     find = command("find", _find, "your lamp by its name: where it is, and whether its bridge answers")
     find.add_argument("names", nargs="*", help="the lamp's name from its label, lamp-xxxx (default: --lamp, $LAMP, or the system's mDNS cache)")
@@ -460,8 +460,8 @@ def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
 
 
 def _hello(args: argparse.Namespace) -> int:
-    """The first run: the lamp named (--lamp, LAMP), else the one lamp on this network, nods once.
-    With several lamps there, none moves: which one is yours is for you to say."""
+    """The first run: the lamp named (an argument, --lamp, LAMP) nods once. With no name, the network
+    is looked along and nothing moves: which lamp is yours is for you to say, even when there is one."""
     target = (args.lamp or os.environ.get("LAMP", "")).strip()
     if target:
         name = address = _local(target)
@@ -479,6 +479,9 @@ def _hello(args: argparse.Namespace) -> int:
             return _fail(USAGE, f"{len(found)} lamps here, so none was moved: {listed}. Say which is yours, by the "
                          "name on its label: lm hello lamp-xxxx", args.json)
         name, address = found[0]
+        shown = name if name == address else f"{name} ({address})"
+        return _fail(USAGE, f"one lamp here, {shown}, and it was not moved. Is it yours (see the name on its "
+                     f"label)? lm hello {name}. Not yours, or you have none: lm sim", args.json)
     with client.connect(address, timeout=5) as lamp:
         if not args.json:
             print(f"found {name}" + ("" if name == address else f" ({address})"), flush=True)

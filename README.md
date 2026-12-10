@@ -26,9 +26,9 @@ These pages' `lampOS/…` paths start in the folder you are then in (from above 
 
 > **No lamp?** Three steps:
 > 1. Run the one command below without the lamp's name (end it at `| sh`). It installs the kit, says
->    no lamp answered, and prints an `export PATH=…` line: paste it. If it finds exactly one lamp with
->    Connect SDK on, that lamp nods, even if it is not yours; if it finds several, it lists them and
->    moves none.
+>    no lamp answered, and prints an `export PATH=…` line: paste it. With kit 0.1.87, if it finds
+>    exactly one lamp with Connect SDK on, that lamp nods, even if it is not yours (from 0.1.90 it is
+>    only named). If it finds several, it lists them and moves none.
 > 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`. (This is the one way
 >    these pages use; it works with every kit.)
 > 3. Paste the `export LAMP=…` line it prints into the first terminal. Step 1 may have printed an

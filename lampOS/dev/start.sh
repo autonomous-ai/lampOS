@@ -4,7 +4,7 @@
 # With several lamps around, name yours (from its label):
 #   curl -LsSf .../start.sh | sh -s -- lamp-1a2b
 # It installs uv if there is none (which brings its own Python: no system Python, no sudo), then the
-# lamp kit (lm), then runs `lm hello`: your lamp is found on this network and nods once. The lamp
+# lamp kit (lm), then runs `lm hello`: the lamp you name nods once (with no name, nothing moves). The lamp
 # needs Connect SDK on in its app. Run as a file from a clone (sh lampOS/dev/start.sh), it installs
 # the clone's kit, not the last release. LAMPOS_KIT names another wheel to install.
 # Writing JavaScript? Add --js (sh -s -- --js): it says whether Node is new enough. Node is never
