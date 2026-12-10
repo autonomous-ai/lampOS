@@ -52,14 +52,20 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   `voice/playout` only (the first builder's yes, 10 Dec). No microphone audio
   is kept, so the first-word reader (`independent_word.py`) does not run on
   this trial.
-- **Measure.** The speaker event: the first positive playout of the answered
-  request, from the played question's last voiced frame, a cue included
-  (there is no `voice/exchange`). Read with `reply_time.py` from
-  `second/9658-followups-reply` at `16ad5a8cc0`, which reads each voice run of
-  the recording apart (the voice restarts between blocks). Last voiced frames
-  come from `last_voiced.py` (same commit) on the 20 frozen WAVs: the c
-  baseline's rule, the end of the last 10 ms frame within 35 dB of the
-  loudest and above −60 dBFS.
+- **Measure** (the first builder, 10 Dec 14:35: the same as the three-arm kit's). The
+  speaker event to **the answer's own first sound, a wait sound skipped**, from the
+  played question's last voiced frame; cued plays stay in, and the first reply sound
+  with the cue counted is reported beside it. Read with `reply_time.py` from
+  `second/9658-followups-reply` at `d9bed9571c` (Reviewer 1's READ-OK,
+  c7579007492), which reads each voice run of the recording apart (the voice
+  restarts between blocks). Its third argument, STAGES, is the voice's own
+  `answer_stages` rows over the slot, numbers only: the first builder's
+  stage-window read (`{"a": …}` lines) or `stage_records.py`'s lines (kind
+  `answer_stages`). Not `case_stages.py`'s single `{"stages": […]}` line, which
+  `stage_rows` would read as empty and leave every play `no_answer_stages`. Last
+  voiced frames come from `last_voiced.py` (same branch) on the 20 frozen WAVs: the
+  c baseline's rule, the end of the last 10 ms frame within 35 dB of the loudest and
+  above −60 dBFS.
 - **A counted pair.** Pair *k* is scene *k* in block 1 (off) and block 2 (on)
   for *k* ≤ 20, and in block 3 (on) and block 4 (off) for *k* > 20
   (`scene_order.py`). Scene *k* is the play id `A{k−1}` (A0 is scene 1, A19
@@ -92,6 +98,8 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
 
   With fewer than 20 counted pairs the result is **inconclusive**, and is
   reported with every count. Otherwise ordinary stands.
+- **Beside the verdict:** each block's `reply_time.py` bases (for example
+  `unresolved_cue` or `no_answer_stages`), so a play that drops as `not_timed` shows why.
 - **Also reported, outside the rule:** each arm's median, p90 and timed count
   over all its timed plays, and whether that reaches 30. Whether a one-hop
   median counts toward #9658's goal is the first builder's ruling.
