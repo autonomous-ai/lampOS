@@ -8017,49 +8017,6 @@ the same code for both writers.
   (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
   `with_the_switch_on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
-  **With `LAMP_MAKE_WEB_JUDGED` on (#10046; off unless set, on in the
-  product unit), a web make is routed by the request's meaning where a
-  draft's shape misroutes it** (the host eval `make_skill_eval` of 10 Dec,
-  2 runs of the OKR's 100 asks; `make_skill_local::WEB_JUDGED_ENVIRONMENT`).
-  The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
-  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
-  value only the internet tells, checked on its own (never a skill the
-  person's words start, "when I say quake, tell me the latest big
-  earthquake"), and a mark named, however often it is checked ("hourly,
-  tell me if Aave drops under eighty"); #9798's read of a bare
-  `internet:` line above still asks its one-word `WATCH_JUDGE`, which,
-  asked of these drafts on the host eval, called "when someone comes in
-  after ten pm, dim the light" and "at six pm, tell me the day's top
-  Reddit post" watches on the web. (1) A DeepSeek draft that still
-  fails after its repairs, or is a `cannot:`, with an agent on the lamp,
-  the middle form's watch taught and `net` on, is held as its watch when
-  the request is judged a watch on the web: the middle form's clock watch
-  (90 minutes at least, told once while it holds), never handed to the
-  agent (f04, f15, f18: drafts with no trigger, a spoken number, an
-  `air-read` grant or a `cannot:` went to the agent, which kept a 15 min
-  repeat or nothing). The brief's own refusals, a value left out and the
-  person's own start words stay as they are; judged no watch, unsure or
-  late, as before (journal `DeepSeek's draft failed, and the request is a
-  watch on the web by its meaning (judged in N ms): held as its watch for
-  the middle form, not handed to the agent (#10046)`); a watch here is all
-  three parts true. (2) On an OpenClaw
-  lamp writing web makes as code, with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, a
-  DeepSeek draft held as a watch by its shape alone (`web_watch`: a clock
-  skill whose script says its `internet:` line) for a request judged no
-  watch (`internet` or `mark` false; a trigger starts it, so `own` is not
-  read) is held as its `internet:` line and handed to OpenClaw as code
-  (o02, o04, o07, o09: "every morning at seven, tell me the top BBC
-  headline" became the middle form's watch; journal `DeepSeek's watch by
-  its shape is no watch on the web by the request's meaning`); unsure or
-  late, a watch as before. (3) There, #7742's web task
-  (`web_task_for_agent`) is read in DeepSeek's first round of repairs too,
-  not only its first answer, and a service's `-read`/`-write` grant counts
-  as a linked service only for a service the request's words name
-  (`make_skill_agent::names_service`, the same word lists as
-  `service_asked`, linked or not): o01 and o02 were kept as DeepSeek's with
-  `github-read` copied from the services example for SpaceX and Hacker
-  News. A real watch stays the middle form's. Off, every make is as
-  before.
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
   its missing trigger, repaired into a `room/presence` skill whose script
@@ -8156,6 +8113,56 @@ the same code for both writers.
   of its own (Reviewer-four's P2 on #8706); a script one byte off both is
   the model's code there, refused `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **With `LAMP_MAKE_WEB_JUDGED` on (#10046; off unless set, on in the
+  product unit), a web make is routed by the request's meaning where a
+  draft's shape misroutes it** (the host eval `make_skill_eval` of 10 Dec,
+  2 runs of the OKR's 100 asks; `make_skill_local::WEB_JUDGED_ENVIRONMENT`).
+  The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
+  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
+  value only the internet tells, checked on its own (never a skill the
+  person's words start, "when I say quake, tell me the latest big
+  earthquake"), and a mark named, however often it is checked ("hourly,
+  tell me if Aave drops under eighty"); #9798's read of a bare
+  `internet:` line above still asks its one-word `WATCH_JUDGE`, which,
+  asked of these drafts on the host eval, called "when someone comes in
+  after ten pm, dim the light" and "at six pm, tell me the day's top
+  Reddit post" watches on the web. (1) A DeepSeek draft that still
+  fails after its repairs, or is a `cannot:`, with an agent on the lamp,
+  the middle form's watch taught and `net` on, is held as its watch when
+  the request is judged a watch on the web: the middle form's clock watch
+  (90 minutes at least, told once while it holds), never handed to the
+  agent (f04, f15, f18: drafts with no trigger, a spoken number, an
+  `air-read` grant or a `cannot:` went to the agent, which kept a 15 min
+  repeat or nothing). On a lamp whose agent writes a web make as code
+  (`net_code_by`), only with `LAMP_MAKE_WATCH_ON_OPENCLAW` on: off, such a
+  watch goes to OpenClaw as code anyway, so it is never judged. The
+  brief's own refusals, a value left out and the person's own start words
+  stay as they are; judged no watch, unsure or late, as before (journal
+  `DeepSeek's draft failed, and the request is a watch on the web by its
+  meaning (judged in N ms): held as its watch for the middle form, not
+  handed to the agent (#10046)`); a watch here is all three parts true.
+  (2) On an OpenClaw lamp writing web makes as code, with
+  `LAMP_MAKE_WATCH_ON_OPENCLAW` on, a DeepSeek draft held as a watch by
+  its shape alone (`web_watch`: a clock skill whose script says its
+  `internet:` line) for a request judged no watch (`internet` or `mark`
+  false; a trigger starts it, so `own` is not read) is held as its
+  `internet:` line and handed to OpenClaw as code (o02, o04, o07, o09:
+  "every morning at seven, tell me the top BBC headline" became the middle
+  form's watch; journal `DeepSeek's watch by its shape is no watch on the
+  web by the request's meaning`); unsure or late, a watch as before. (3)
+  On a lamp whose agent writes a web make as code, with or without
+  #9798's switch, #7742's web task (`web_task_for_agent`) is read in the
+  round of repairs that follows DeepSeek's first answer too, not only in
+  that answer, and a service's `-read`/`-write` grant counts as a linked
+  service only for a service the request means
+  (`make_skill_agent::service_meant`): its words name it (the same word
+  lists as `service_asked`, linked or not), or `lamp-services` tells it
+  linked now (asked at most once a make, only when no word names it), so
+  "every morning at eight, read me my schedule" granted
+  `google_calendar-read`, the calendar linked, stays a service skill; o01
+  and o02 were kept as DeepSeek's with `github-read` copied from the
+  services example for SpaceX and Hacker News, GitHub not linked. A real
+  watch stays the middle form's. Off, every make is as before.
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
   as words, silent (a lone dash or none) or failed (`task::ran`). Only a
