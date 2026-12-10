@@ -912,7 +912,9 @@ python3 tools/make-skill-eval/score.py tools/make-skill-eval/asks.txt run.jsonl
   fence, a plain `python3` with a `lampos` module that counts `say`s; no
   lamp-skills manage socket, so nothing goes on.
 - **Scored** (`score.py`, its check `test_score.py`): the path (made.json's
-  `made_with`), each EXPECT key skill.toml shows, and a script's try; per
+  `made_with`), each EXPECT key skill.toml shows (`asks1=WORD` for a
+  one-word phrase, Leo's ruling of 10 Dec: an ask of the person's word and
+  one more, "party time", named in the made line), and a script's try; per
   agent cell also its route alone (handed to that engine), the real part
   of an agent make on a host. A skill's run on its trigger, run-now and its
   phrase need a lamp: not seen. Linked services are none on a host, so a

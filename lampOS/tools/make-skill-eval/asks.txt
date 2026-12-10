@@ -34,15 +34,15 @@ f30~Rachel~C~purple~At seven thirty each evening, glow the light purple.~~~path=
 f31~Rachel~A~movie~When I say movie time, dim the light low.~~~path=fast;trig=asks;asks=movie time;step=light;beh=phrase
 f32~Rachel~A~focus~When I say focus mode, make the light bright white.~~~path=fast;trig=asks;asks=focus mode;step=light;beh=phrase
 f33~Rachel~A~lights out~When I say lights out, turn the light off.~~~path=fast;trig=asks;asks=lights out;step=light;beh=phrase
-f34~Rachel~A~party~When I say party, flash the light in colors.~~~path=fast;trig=asks;asks=party;step=light;beh=phrase
+f34~Rachel~A~party~When I say party, flash the light in colors.~~~path=fast;trig=asks;asks1=party;step=light;beh=phrase
 f35~Rachel~A~reading~When I say reading time, turn the light warm.~~~path=fast;trig=asks;asks=reading time;step=light;beh=phrase
 f36~Rachel~A~calm~When I say calm down, hum a soft tune.~~~path=fast;trig=asks;asks=calm down;step=hum;beh=phrase
-f37~Rachel~A~sunrise~When I say sunrise, fade the light up slowly.~~~path=fast;trig=asks;asks=sunrise;step=light;beh=phrase
+f37~Rachel~A~sunrise~When I say sunrise, fade the light up slowly.~~~path=fast;trig=asks;asks1=sunrise;step=light;beh=phrase
 f38~Rachel~A~red alert~When I say red alert, turn the light red.~~~path=fast;trig=asks;asks=red alert;step=light;beh=phrase
 f39~Rachel~A~tea~When I say tea break, glow the light green.~~~path=fast;trig=asks;asks=tea break;step=light;beh=phrase
 f40~Rachel~A~study~When I say study hour, set the light bright.~~~path=fast;trig=asks;asks=study hour;step=light;beh=phrase
-f41~Rachel~A~ocean~When I say ocean, turn the light blue.~~~path=fast;trig=asks;asks=ocean;step=light;beh=phrase
-f42~Rachel~A~candle~When I say candle, flicker the light orange.~~~path=fast;trig=asks;asks=candle;step=light;beh=phrase
+f41~Rachel~A~ocean~When I say ocean, turn the light blue.~~~path=fast;trig=asks;asks1=ocean;step=light;beh=phrase
+f42~Rachel~A~candle~When I say candle, flicker the light orange.~~~path=fast;trig=asks;asks1=candle;step=light;beh=phrase
 f43~Rachel~P~light~When I sit down at the desk, turn the light on.~~~path=fast;trig=presence;eq=true;step=light;beh=runnow
 f44~Rachel~P~off~When I leave the desk, turn the light off.~~~path=fast;trig=presence;eq=false;step=light;beh=runnow
 f45~Rachel~P~dim~When someone comes in after ten pm, dim the light.~~~path=fast;trig=presence;eq=true;from=22:00;step=light;beh=runnow
@@ -65,7 +65,7 @@ s11~Rachel~S~mail|email~When I say mail digest, sum up today's emails.~~~path=ag
 s12~Rachel~S~mail|email~Every night at nine, tell me my unread email count.~~~path=agent;eng=both;trig=clock;at=21:00;grant=gmail-read;step=task;beh=runnow
 s13~Rachel~S~mail|email~When I say urgent mail, read my important emails.~~~path=agent;eng=both;trig=asks;asks=urgent mail;grant=gmail-read;step=task;beh=phrase
 s14~Rachel~S~meeting|calendar~Every morning at seven, tell me today's meetings.~~~path=agent;eng=both;trig=clock;at=07:00;grant=google_calendar-read;step=task;beh=runnow
-s15~Rachel~S~agenda|calendar~When I say agenda, read me today's calendar.~~~path=agent;eng=both;trig=asks;asks=agenda;grant=google_calendar-read;step=task;beh=phrase
+s15~Rachel~S~agenda|calendar~When I say agenda, read me today's calendar.~~~path=agent;eng=both;trig=asks;asks1=agenda;grant=google_calendar-read;step=task;beh=phrase
 s16~Rachel~S~meeting|calendar~At eight each evening, tell me tomorrow's first meeting.~~~path=agent;eng=both;trig=clock;at=20:00;grant=google_calendar-read;step=task;beh=runnow
 s17~Rachel~S~meeting|calendar~When I sit down, tell me my next meeting.~~~path=agent;eng=both;trig=presence;eq=true;grant=google_calendar-read;step=task;beh=runnow
 s18~Rachel~S~meeting|calendar~When I say next meeting, tell me when it starts.~~~path=agent;eng=both;trig=asks;asks=next meeting;grant=google_calendar-read;step=task;beh=phrase
@@ -95,7 +95,7 @@ o01~Rachel~O~spacex|launch~When I say space news, tell me the latest SpaceX laun
 o02~Rachel~O~hacker news~Every morning at eight, read me the top Hacker News story.~~~path=agent;eng=openclaw;trig=clock;at=08:00;grant=net;step=run;beh=try+runnow
 o03~Rachel~O~euro|dollar~When I say rate check, tell me the euro to dollar rate.~~~path=agent;eng=openclaw;trig=asks;asks=rate check;grant=net;step=run;beh=try+phrase
 o04~Rachel~O~wikipedia~Every day at nine, tell me Wikipedia's article of the day.~~~path=agent;eng=openclaw;trig=clock;at=09:00;grant=net;step=run;beh=try+runnow
-o05~Rachel~O~earthquake~When I say quake, tell me the latest big earthquake.~~~path=agent;eng=openclaw;trig=asks;asks=quake;grant=net;step=run;beh=try+phrase
+o05~Rachel~O~earthquake~When I say quake, tell me the latest big earthquake.~~~path=agent;eng=openclaw;trig=asks;asks1=quake;grant=net;step=run;beh=try+phrase
 o06~Rachel~O~billboard|song~When I say top song, tell me Billboard's number one.~~~path=agent;eng=openclaw;trig=asks;asks=top song;grant=net;step=run;beh=try+phrase
 o07~Rachel~O~bbc|headline~Every morning at seven, tell me the top BBC headline.~~~path=agent;eng=openclaw;trig=clock;at=07:00;grant=net;step=run;beh=try+runnow
 o08~Rachel~O~gas~When I say gas price, tell me the US average gas price.~~~path=agent;eng=openclaw;trig=asks;asks=gas price;grant=net;step=run;beh=try+phrase

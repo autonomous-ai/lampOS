@@ -31,4 +31,19 @@ PRESENCE = {"words": "When I leave the desk, turn the light off.", "mark": "",
 LEAVE = '[trigger]\ntopic = "room/presence"\nfield = "someone"\nequals = %s\n[[do]]\nlight = { out = true }\n'
 assert score.judged(line(LEAVE % "false"), PRESENCE)[0] == []
 assert score.judged(line(LEAVE % "true"), PRESENCE)[0] != []
+PHRASE = {"words": "When I say party, flash the light in colors.", "mark": "",
+          "expect": {"path": "fast", "trig": "asks", "asks1": "party", "step": "light"}}
+PARTY = 'asks = [%s]\n[[do]]\nlight = { colour = "red" }\n'
+
+
+def said(toml, description):
+    made = line(toml)
+    made["told"] = {"description": description}
+    return made
+
+
+assert score.judged(said(PARTY % '"party time"', "When you say “party time”, it glows red."), PHRASE)[0] == []
+assert score.judged(said(PARTY % '"party"', "When you say “party”, it glows red."), PHRASE)[0] != []
+assert score.judged(said(PARTY % '"party time"', "It glows red."), PHRASE)[0] != []
+assert score.judged(said(PARTY % '"lets have party"', "When you say “lets have party”, it glows red."), PHRASE)[0] != []
 print("ok")

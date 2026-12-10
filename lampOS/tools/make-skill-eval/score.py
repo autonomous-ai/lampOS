@@ -14,7 +14,9 @@ What is judged, from the make's own journal and the kept package:
 - path: who made the kept skill (made.json's made_with: deepseek is the fast
   path, the middle form's watch included; hermes or openclaw the agent's);
 - every EXPECT key skill.toml can show (trig, at, days, from, for, eq, asks,
-  grant, step, the watch's mark, way and cooldown);
+  grant, step, the watch's mark, way and cooldown); asks1=WORD, a one-word
+  phrase (Leo, 10 Dec): an ask of WORD and one more word, named in the made
+  line ("When you say “party time”, ...");
 - behaviour, as far as a host shows it: a skill with a script was tried by
   lamp-tasks' own judge and passed (a run step said a line). beh=clock1,
   runnow and phrase need a lamp and are counted as not seen, never a miss.
@@ -115,7 +117,18 @@ def step_kinds(toml):
     return kinds
 
 
-def check_params(toml, scripts, expect, mark, asked=""):
+def one_word_kept(asks, word, said):
+    """Leo's ruling (10 Dec): a one-word phrase is kept as the person's word
+    and one more ("party time"), and the made line names that phrase."""
+    kept = [a for a in asks if plain(a).split() and len(plain(a).split()) == 2 and word in plain(a).split()]
+    if not kept:
+        return f"asks: {asks} (want {word!r} and one more word)"
+    if not any(f"“{a}”" in said for a in kept):
+        return f"said: {said[:80]!r} (want the phrase {kept[0]!r} named)"
+    return None
+
+
+def check_params(toml, scripts, expect, mark, asked="", said=""):
     """The EXPECT keys skill.toml breaks, each with what it holds."""
     bad = []
     trig = toml.get("trigger") or {}
@@ -128,7 +141,11 @@ def check_params(toml, scripts, expect, mark, asked=""):
         bad.append(f"trig: {topic or 'none'} (want clock/local)")
     elif want == "asks":
         asked = [plain(a) for a in toml.get("asks") or []]
-        if plain(expect.get("asks", "")) not in asked:
+        if "asks1" in expect:
+            why = one_word_kept(toml.get("asks") or [], plain(expect["asks1"]), said)
+            if why:
+                bad.append(why)
+        elif plain(expect.get("asks", "")) not in asked:
             bad.append(f"asks: {toml.get('asks')} (want {expect.get('asks')!r})")
         if topic:
             bad.append(f"trig: {topic} beside its asks (want none)")
@@ -221,7 +238,8 @@ def judged(line, ask):
     except tomllib.TOMLDecodeError as e:
         return why + [f"skill.toml unread: {e}"], got
     mark = ask["mark"] if expect.get("beh") == "clock1" else ""
-    why += check_params(toml, scripts, expect, mark, ask["words"])
+    said = str((line.get("told") or {}).get("description") or "")
+    why += check_params(toml, scripts, expect, mark, ask["words"], said)
     beh = behaviour(line, toml, scripts)
     if beh not in ("ok", "none"):
         why.append(f"behaviour: {beh}")
