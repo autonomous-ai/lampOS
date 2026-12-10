@@ -73,6 +73,17 @@ fn to_speaker(message: Message) -> bool {
         .is_some_and(|speaker| speaker.out.try_send(message).is_ok())
 }
 
+/// Set once by `lamp-sim run --page`: this lamp's speaker page is lamp-sim's own.
+static OWN: AtomicBool = AtomicBool::new(false);
+
+pub fn serving_this_lamp() {
+    OWN.store(true, Ordering::SeqCst);
+}
+
+pub fn is_this_lamps() -> bool {
+    OWN.load(Ordering::SeqCst)
+}
+
 /// Whether a page is the lamp's speaker now.
 pub fn has_speaker() -> bool {
     locked(&SPEAKER).is_some()

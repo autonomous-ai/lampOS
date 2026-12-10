@@ -370,6 +370,13 @@ fn speaker_stream(
 /// One line is spoken at a time.
 static SPEAKING: Mutex<()> = Mutex::new(());
 
+/// Phonon, if its sound would be heard. With lamp-sim's own page (`--page`) its sound goes to a tab and nowhere else, so with no tab
+/// holding the speaker it is left out and the host's engine speaks. Without that page (the container's, or this computer's speaker) it
+/// is heard as before.
+fn heard_phonon<T>(phonon: Option<T>, own_page: bool, tab: bool) -> Option<T> {
+    phonon.filter(|_| !own_page || tab)
+}
+
 fn say(
     mut stream: UnixStream,
     lines: &Mutex<Publisher>,
@@ -440,10 +447,16 @@ fn say(
     tell(lines, &asked);
     locked(state).say(Voice::Speaking);
     match (asked["text"].as_str(), asked["clip"].as_str()) {
-        // Phonon first when it is up; not up, or failing before a sound, the host's engine or the silent wait as before.
+        // Phonon first when it is up and heard; not up, or failing before a sound: the page's voice, else the host's engine or the silent
+        // wait as before.
         (Some(text), _) => {
-            if !crate::page::say(text, &cancelled, silent_time(text))
-                && !phonon.is_some_and(|phonon| phonon.say(text, &cancelled))
+            let phonon = heard_phonon(
+                phonon,
+                crate::page::is_this_lamps(),
+                crate::page::has_speaker(),
+            );
+            if !phonon.is_some_and(|phonon| phonon.say(text, &cancelled))
+                && !crate::page::say(text, &cancelled, silent_time(text))
             {
                 speak(text, &cancelled);
             }
@@ -729,6 +742,17 @@ mod tests {
     fn scratch(name: &str) -> std::path::PathBuf {
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join(format!("test-scratch-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn with_lamp_sims_own_page_phonon_speaks_only_into_a_tab() {
+        for (own_page, tab, heard) in [
+            (false, false, true),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            assert_eq!(heard_phonon(Some(()), own_page, tab).is_some(), heard);
+        }
     }
 
     #[test]

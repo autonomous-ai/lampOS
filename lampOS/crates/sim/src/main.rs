@@ -881,6 +881,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if let Some(page) = &page {
         let socket = dir.join("page-audio.sock");
         let serving = page.server()?;
+        lamp_sim::page::serving_this_lamp();
         threads.push(spawn_named("page", move || serving.serve(&socket)));
     }
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
