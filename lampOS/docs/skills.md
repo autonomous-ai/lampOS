@@ -7487,8 +7487,14 @@ the same code for both writers.
   never held by #8079 as an `internet:` line for DeepSeek to remake
   (before, Claude Code was told `net_told`, printed the line, `the agent's
   (Claude Code) wasn't kept`, and DeepSeek remade it). Hermes stays as
-  before. Test:
-  `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`. By the owner's ruling of 18 Nov,
+  before. Only with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
+  `LAMP_TASKS_CLAUDE_DIRECT`, off in the product) and their namespaced
+  wrapper here: lamp-tasks' targets answer then says `"direct":true` for
+  the lamp (`agent_tasks::lamp_direct_in`), and without it a Codex or
+  Claude Code lamp's make is as before, never handed over
+  (`make_skill_agent::Agent::takes`, `DIRECT_ONLY_ENGINES`). Tests:
+  `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`,
+  `a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before`. By the owner's ruling of 18 Nov,
   `made_skill::code_held` and `put_on_scripts` then allow `net` beside a
   made skill's own code whoever wrote it, as it is kept and as lamp-skills'
   manage helper puts it on after the person's yes; so
