@@ -34049,9 +34049,9 @@ mod tests {
 
     /// `LAMP_MEMORY_TOLD_LATER_HOLDS` (TOLD-DROP-FIX, hamish-a08: the
     /// change told third, answered "nothing newer than" an older line):
-    /// off, all four told lines' notes are as before, byte for byte; on,
-    /// each says the line said on the later day holds, just before its
-    /// closing words, which still end it.
+    /// off, all six told lines' notes (the two focus notes included) are as
+    /// before, byte for byte; on, each says the line said on the later day
+    /// holds, just before its closing words, which still end it.
     #[test]
     fn the_told_lines_notes_say_the_later_line_holds_only_with_the_switch() {
         let notes = |later: bool| {
