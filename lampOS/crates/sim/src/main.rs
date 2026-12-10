@@ -618,7 +618,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let model = std::env::var(lamp_sim::real_voice::MODEL_ENVIRONMENT)
                 .unwrap_or_else(|_| lamp_sim::real_voice::DEFAULT_MODEL.to_owned());
             // The page plays the voice's sound: it is on the bus, whatever the host's speaker variable says.
-            let speaker = if page_audio {
+            // A silent lamp's voice plays onto the bus too, where it is only counted: never straight to a device.
+            let speaker = if page_audio || lamp_sim::voice::silent() {
                 lamp_sim::bus_speaker::DEVICE.to_owned()
             } else {
                 std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT)
@@ -864,7 +865,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let voice_speaker = std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT).ok();
     if real_voice.is_some()
         && !page_audio
-        && lamp_sim::bus_speaker::wanted(voice_speaker.as_deref())
+        && (lamp_sim::voice::silent() || lamp_sim::bus_speaker::wanted(voice_speaker.as_deref()))
     {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         threads.push(spawn_named("voice speaker", move || {
