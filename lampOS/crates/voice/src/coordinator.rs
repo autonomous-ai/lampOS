@@ -8980,7 +8980,11 @@ fn conversation_with_gate_inner(
         // where there is no walk to ask.
         let under_way = onboarding
             .as_ref()
-            .map_or(Some(false), crate::onboarding::Onboarding::under_way);
+            .map_or(Some(false), crate::onboarding::Onboarding::under_way)
+            // Paused by the app (`onboarding.stop` `closed`): the lamp is
+            // itself again, no focus and no walk lines, until the app
+            // leads on.
+            .map(|on| on && !crate::onboarding::app_leads::paused_now());
         if let Some(controls) = controls.as_mut()
             && let Some(under_way) = under_way
         {

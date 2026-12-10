@@ -675,6 +675,18 @@ pub fn running() -> bool {
     RUNNING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// Asked to end the phase now (the app's `onboarding.stop`).
+static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The phase running ended at its next turn (the app stopped the walk,
+/// Mobile on #9839, 10 Dec): nothing kept, the app told `saved` false, and
+/// "where you sit" not ended by it.
+pub fn stop() {
+    if running() {
+        STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// The face phase's state for the `onboarding/pending` heartbeat: while it
 /// runs, and for a minute after it ends; none otherwise.
 pub fn heartbeat_now() -> Option<FaceCapture> {
@@ -1004,7 +1016,13 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     let mut held: Option<std::time::Instant> = None;
     let mut kept = false;
     let mut fault: Option<String> = None;
+    let mut stopped = false;
+    STOP.store(false, std::sync::atomic::Ordering::SeqCst);
     loop {
+        if STOP.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            stopped = true;
+            break;
+        }
         set_heartbeat(flow.heartbeat(), false);
         if !save.pending && held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
             crate::onboarding::face_save_held(walk);
@@ -1129,7 +1147,12 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     // Out of time: over, the face not kept, so the app is told the end
     // (`face.capture.done` with `saved` false), never left waiting.
     flow.give_up();
-    if save.pending
+    if stopped {
+        // Stopped by the app: whatever was taken is let go, nothing ends.
+        eprintln!("lamp-voice: face photos: stopped by the app");
+        discard_pending(eyes);
+        kept = false;
+    } else if save.pending
         && let Some(why) = &fault
     {
         // The camera stopped them: "where you sit" ends failed, said so.
@@ -1148,7 +1171,11 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
         if kept { "kept" } else { "not kept" }
     );
     let mut beat = flow.heartbeat();
-    if save.pending && kept {
+    if stopped {
+        beat.saved = Some(false);
+        beat.pending = None;
+        set_heartbeat(beat, true);
+    } else if save.pending && kept {
         // Taken, not yet saved: pending a name, kept on the heartbeat until
         // it comes or they are let go ([`settle_heartbeat`]).
         beat.saved = Some(false);

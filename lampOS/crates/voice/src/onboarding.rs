@@ -3301,8 +3301,10 @@ impl Onboarding {
                 under_way: self.under_way() == Some(true),
                 running,
                 app_leads: self.app.app,
+                paused: self.app.paused,
             });
             app_leads::set_leads_now(self.app.app);
+            app_leads::set_paused_now(self.app.app && self.app.paused);
             pending.app_walk = Some(lamp_msgs::AppWalk {
                 order: self
                     .definition
@@ -3317,6 +3319,8 @@ impl Onboarding {
                     .asked
                     .clone()
                     .map(|(redo, at)| lamp_msgs::RedoAsked { redo, at }),
+                paused: self.app.app && self.app.paused,
+                skipped: self.app.skipped,
             });
         }
         // The step asked while the walk is under way, in both walks: the
@@ -3402,6 +3406,18 @@ impl Onboarding {
                 })
             })
             .collect();
+        // The step the app's `stop` cut, told `stopped` (Mobile on #9839)
+        // until a step runs again; never over an end it has since had.
+        if let Some((step, at)) = self.app.stopped.filter(|_| !walk_v2)
+            && !ended.iter().any(|end| end.step == step.name())
+        {
+            ended.push(lamp_msgs::OnboardingStepEnded {
+                step: step.name().to_owned(),
+                outcome: app_leads::STOPPED.to_owned(),
+                at,
+                tries: None,
+            });
+        }
         ended.sort_by_key(|ended| ended.at);
         ended
     }
@@ -6184,8 +6200,11 @@ impl Onboarding {
         let lead_back = |app: &mut app_leads::Lead| {
             app.app = true;
             app.lamp = false;
-            app.waiting_since_us = Some(now_us);
-            app.waiting_from_us = Some(now_us);
+            app.waiting_since_us = None;
+            app.heard_us = Some(now_us);
+            app.paused = false;
+            app.stopped = None;
+            app.skipped = false;
         };
         match command {
             app_leads::Command::Lead { walk_id } => {
@@ -6221,8 +6240,6 @@ impl Onboarding {
                     self.app.by_app = false;
                 }
                 self.app.permitted = Some(step);
-                self.app.waiting_since_us = None;
-                self.app.waiting_from_us = None;
             }
             app_leads::Command::Finish => {
                 // Each finish of the app's is told it (`onboarding.done`),
@@ -6254,11 +6271,74 @@ impl Onboarding {
                     ..app_leads::Lead::default()
                 };
             }
+            app_leads::Command::Stop { skipped } => self.app_stop(skipped, now_us),
+            app_leads::Command::Seen => {
+                if self.app.app {
+                    self.app.heard_us = Some(now_us);
+                }
+                // Not a record: it comes every 10 s.
+                return;
+            }
         }
         self.records.push(
             json!({"kind":"onboarding_app","command":format!("{command:?}"),
             "at_us":now_us}),
         );
+    }
+
+    /// The app stopped the walk (`onboarding.stop`, Mobile on #9839, 10
+    /// Dec), or went quiet while it led (as `closed`): the step running is
+    /// cut and its face photos ended, the step told `stopped`. `closed`
+    /// pauses the walk with one short line, nothing more until the app's
+    /// `start` or `go`; `skipped` ends it as `finish` does, with its own
+    /// line for the closing and `onboarding.done` saying `skipped`.
+    fn app_stop(&mut self, skipped: bool, now_us: u64) {
+        let cut = self.app_running();
+        let led = self.drop_led();
+        self.app.permitted = None;
+        if self.sit_photos == SitPhotos::Running {
+            face_angles::stop();
+            self.sit_photos = SitPhotos::Idle;
+        }
+        let stopped = cut
+            .or(led.map(|led| led.step))
+            .filter(|step| !self.desired.steps.contains_key(step.name()))
+            .map(|step| (step, unix_ms()));
+        eprintln!(
+            "lamp-voice: onboarding: the app stopped the walk ({}), {} cut",
+            if skipped { "skipped" } else { "closed" },
+            stopped.map_or("no step", |(step, _)| step.name())
+        );
+        if !skipped {
+            self.app.paused = true;
+            self.app.stopped = stopped;
+            self.owed = Some(app_leads::STOPPED_CLOSED.to_owned());
+            return;
+        }
+        // Dated again once its line has played, as a finish's is.
+        if self.desired.done_at_unix_ms.is_some() {
+            self.desired.done_at_unix_ms = None;
+            self.desired.done_waits_closing = true;
+        }
+        self.closing = Some(app_leads::STOPPED_SKIPPED.to_owned());
+        let left: Vec<Step> = self
+            .definition
+            .order
+            .iter()
+            .copied()
+            .filter(|step| !self.desired.steps.contains_key(step.name()))
+            .collect();
+        for step in left {
+            self.finish(step, Outcome::Later, None, now_us);
+        }
+        self.app_closing();
+        self.app = app_leads::Lead {
+            on: self.app.on,
+            lamp: true,
+            stopped,
+            skipped: true,
+            ..app_leads::Lead::default()
+        };
     }
 
     /// The walk's closing, said once the app ends the walk (or the lamp
@@ -6294,14 +6374,13 @@ impl Onboarding {
     /// Which step the walk may lead now, with `LAMP_ONBOARDING_APP_LEADS`:
     /// the lamp's own choice ([`AppGate::Lamp`]) with the switch off or the
     /// lamp leading; while the app leads, the step running or the one its
-    /// `go` let run, else nothing until it says ([`AppGate::Hold`]), at most
-    /// [`app_leads::WAIT_US`] of quiet: counted only while the lamp says
-    /// nothing (`quiet`, the coordinator's own "the lamp may speak now"), so
-    /// from the end of the step's last line, or from `start`'s answer
-    /// (Mobile's review on #9839: the face photos' results screen took 8 s
-    /// of the 30), and never past [`app_leads::MOST_WAIT_US`] in all. A walk
-    /// not yet begun waits [`app_leads::WAIT_US`] for the app's `start`.
-    fn app_gate(&mut self, now_us: u64, quiet: bool) -> AppGate {
+    /// `go` let run, else nothing until it says ([`AppGate::Hold`]). A walk
+    /// not yet begun waits [`app_leads::WAIT_US`] for the app's `start`,
+    /// then the lamp leads it. Once an app led, the lamp never goes on by
+    /// itself (the owner, 10 Dec): no word from it for
+    /// [`app_leads::WAIT_US`] (`start`, `go`, `stop` or its `get`, `seen`)
+    /// pauses the walk as its `stop closed` would.
+    fn app_gate(&mut self, now_us: u64, _quiet: bool) -> AppGate {
         if !self.app.on || self.walk_v2 {
             return AppGate::Lamp;
         }
@@ -6321,6 +6400,18 @@ impl Onboarding {
             eprintln!("lamp-voice: onboarding: no app asked to lead the walk: the lamp leads it");
             return AppGate::Lamp;
         }
+        if self.app.paused {
+            return AppGate::Hold;
+        }
+        let heard = *self.app.heard_us.get_or_insert(now_us);
+        if now_us.saturating_sub(heard) >= app_leads::WAIT_US {
+            eprintln!("lamp-voice: onboarding: no word from the app that leads: the walk paused");
+            self.records.push(
+                json!({"kind":"onboarding_app","command":"quiet: paused","at_us":now_us}),
+            );
+            self.app_stop(false, now_us);
+            return AppGate::Hold;
+        }
         if let Some(running) = self.app_running() {
             return AppGate::Step(running);
         }
@@ -6329,31 +6420,8 @@ impl Onboarding {
                 return AppGate::Step(step);
             }
             self.app.permitted = None;
-            self.app.waiting_since_us = Some(now_us);
-            self.app.waiting_from_us = Some(now_us);
         }
-        // The lamp still speaking (the step's last line, an answer): the
-        // wait counts from its end.
-        if !quiet {
-            self.app.waiting_since_us = Some(now_us);
-        }
-        let since = *self.app.waiting_since_us.get_or_insert(now_us);
-        let from = *self.app.waiting_from_us.get_or_insert(now_us);
-        if now_us.saturating_sub(since) < app_leads::WAIT_US
-            && now_us.saturating_sub(from) < app_leads::MOST_WAIT_US
-        {
-            return AppGate::Hold;
-        }
-        // The app went quiet: the lamp goes on by itself.
-        eprintln!("lamp-voice: onboarding: no word from the app: the lamp leads the walk");
-        self.app.app = false;
-        self.app.lamp = true;
-        self.app.waiting_since_us = None;
-        self.app.waiting_from_us = None;
-        if self.walk_over() {
-            self.app_closing();
-        }
-        AppGate::Lamp
+        AppGate::Hold
     }
 
     fn walk_over(&self) -> bool {
@@ -17704,23 +17772,121 @@ mod tests {
         );
         assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
         report(&room.walk, "where_you_sit", "skipped");
-        // No word from the app for 30 s: the lamp goes on by itself.
+        // No word from the app for 30 s: never on by itself (the owner, 10
+        // Dec): the walk paused, one short line, then nothing.
         let notes = room.wait(app_leads::WAIT_US + 5 * S, Some(SIDE));
         assert_eq!(
             notes.last().map(String::as_str),
-            Some(PREFERENCES_NOTE),
+            Some(app_leads::STOPPED_CLOSED),
             "{notes:?}"
         );
-        assert_eq!(controlled_by(&room), "lamp");
-        // The app back: it leads from the next step's start; the step
-        // running goes on, and the closing waits for its finish.
+        assert!(!notes.iter().any(|note| note == PREFERENCES_NOTE));
+        assert!(room.walk.pending().app_walk.is_some_and(|walk| walk.paused));
+        assert_eq!(room.wait(60 * S, Some(SIDE)), NONE, "never on by itself");
+        assert_eq!(room.outcome(Step::Preferences), None);
+        // The app back: its start leads on, its go runs the next step, and
+        // the closing waits for its finish.
         room.walk
             .app_command(Command::Lead { walk_id: 42 }, room.at);
         assert_eq!(controlled_by(&room), "app");
+        assert!(!room.walk.pending().app_walk.is_some_and(|walk| walk.paused));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::Preferences,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [PREFERENCES_NOTE]);
         report(&room.walk, "preferences", "skipped");
         assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "the closing waits");
         room.walk.app_command(Command::Finish, room.at);
         assert_eq!(room.wait(4 * S, Some(SIDE)).len(), 1, "the closing");
+        assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// Mobile on #9839, 10 Dec: the app's `stop` `closed` cuts the step
+    /// running, says one short line, tells the step `stopped` and pauses
+    /// the walk (no fallback); its `start` and `go` lead on from that step.
+    #[test]
+    fn the_apps_stop_closed_pauses_the_walk_until_it_leads_on() {
+        use app_leads::Command;
+        let mut room = Room::new("app-stop-closed");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 50 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        room.walk
+            .app_command(Command::Stop { skipped: false }, room.at);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
+        let pending = room.walk.pending();
+        assert!(pending.app_walk.as_ref().is_some_and(|walk| walk.paused));
+        assert!(
+            pending
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "who_you_are" && end.outcome == app_leads::STOPPED),
+            "{:?}",
+            pending.steps_ended
+        );
+        assert_eq!(room.outcome(Step::WhoYouAre), None, "not ended");
+        assert_eq!(room.wait(90 * S, Some(SIDE)), NONE, "paused, no fallback");
+        // The app's `get`s keep nothing going: still paused.
+        room.walk.app_command(Command::Seen, room.at);
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE);
+        room.walk
+            .app_command(Command::Lead { walk_id: 50 }, room.at);
+        let pending = room.walk.pending();
+        assert!(!pending.app_walk.as_ref().is_some_and(|walk| walk.paused));
+        assert!(!pending.steps_ended.iter().any(|end| end.outcome == app_leads::STOPPED));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+    }
+
+    /// Mobile on #9839, 10 Dec: the app's `stop` `skipped` ends the walk:
+    /// the steps not ended left for later, its own line instead of the
+    /// closing, the walk dated, and `skipped` for `onboarding.done`.
+    #[test]
+    fn the_apps_stop_skipped_ends_the_walk_with_its_own_line() {
+        use app_leads::Command;
+        let mut room = Room::new("app-stop-skipped");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 51 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        room.walk
+            .app_command(Command::Stop { skipped: true }, room.at);
+        let notes = room.wait(6 * S, Some(SIDE));
+        assert_eq!(notes, [app_leads::STOPPED_SKIPPED], "{notes:?}");
+        for step in room.walk.definition.order.clone() {
+            assert_eq!(room.outcome(step), Some(Outcome::Later), "{step:?}");
+        }
+        let pending = room.walk.pending();
+        assert!(pending.app_walk.as_ref().is_some_and(|walk| walk.skipped));
+        assert!(
+            pending
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "where_you_sit" && end.outcome == app_leads::STOPPED),
+            "{:?}",
+            pending.steps_ended
+        );
         assert_eq!(controlled_by(&room), "lamp");
     }
 
@@ -17910,13 +18076,13 @@ mod tests {
         notes
     }
 
-    /// Mobile's review on #9839: the wait for the app's next `go` counts
-    /// from the end of the lamp's last line, not from the step's end (the
-    /// face photos' results screen took 8 s of the 30), and never past 90 s
-    /// in all. A redo asked by voice meanwhile is the app's: the lamp's own
-    /// lead goes on to the next step, never redoes.
+    /// The owner, 10 Dec: once an app led, the lamp never goes on by itself.
+    /// The app's `get` every 10 s (`seen`) keeps it the app's, however long
+    /// between its `go`s (the face photos' results screen); 30 s with no
+    /// word from it pauses the walk as `stop closed` would, one short line,
+    /// and a redo asked by voice meanwhile stays the app's.
     #[test]
-    fn the_wait_for_the_apps_go_counts_from_the_lamps_last_line() {
+    fn the_app_gone_quiet_pauses_the_walk_and_its_gets_keep_it_led() {
         use app_leads::Command;
         let mut room = Room::new("app-quiet");
         room.walk.app.on = true;
@@ -17930,29 +18096,24 @@ mod tests {
         assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
         post(&room.walk.file, &json!({"redo": true})).unwrap();
         report(&room.walk, "where_you_sit", "skipped");
-        // The lamp still speaking for 40 s: no fallback meanwhile.
-        let notes = ticks(&mut room, 40 * S, false);
-        assert!(!notes.iter().any(|note| note == WHO_NOTE), "{notes:?}");
-        assert_eq!(controlled_by(&room), "app");
-        // Then the step's own last line, and 29 s of quiet: still the
-        // app's; at 30 s, the lamp's.
+        let mut notes = Vec::new();
+        for _ in 0..6 {
+            room.walk.app_command(Command::Seen, room.at);
+            notes.extend(ticks(&mut room, 10 * S, true));
+        }
         assert_eq!(
-            ticks(&mut room, 29 * S, true),
-            [WHERE_YOU_SIT_SKIPPED, app_leads::REDO_IN_THE_APP]
+            notes,
+            [WHERE_YOU_SIT_SKIPPED, app_leads::REDO_IN_THE_APP],
+            "no next step, no pause, while the app is there"
         );
         assert_eq!(controlled_by(&room), "app");
-        let notes = ticks(&mut room, 3 * S, true);
-        assert_eq!(notes, [WHO_NOTE], "the next step, not the redo asked");
+        // Then nothing from it: 29 s still the app's, at 30 s paused.
+        assert_eq!(ticks(&mut room, 19 * S, true), NONE);
+        assert_eq!(ticks(&mut room, 3 * S, true), [app_leads::STOPPED_CLOSED]);
+        assert!(room.walk.pending().app_walk.is_some_and(|walk| walk.paused));
+        assert_eq!(room.outcome(Step::WhoYouAre), None, "never on by itself");
         assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Skipped));
-        assert_eq!(controlled_by(&room), "lamp");
-        // A lamp that never goes quiet still goes on after 90 s in all.
-        let mut loud = Room::new("app-loud");
-        loud.walk.app.on = true;
-        loud.walk.app_command(Command::Lead { walk_id: 4 }, loud.at);
-        assert_eq!(ticks(&mut loud, 85 * S, false), NONE);
-        assert_eq!(controlled_by(&loud), "app");
-        ticks(&mut loud, 10 * S, false);
-        assert_eq!(controlled_by(&loud), "lamp");
+        assert_eq!(ticks(&mut room, 60 * S, true), NONE);
     }
 
     /// The owner, 9 Dec: re-onboarding starts from the app. With the switch

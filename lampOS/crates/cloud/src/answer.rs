@@ -492,7 +492,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 102] = [
+pub const KINDS: [(&str, Switch); 103] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -568,6 +568,9 @@ pub const KINDS: [(&str, Switch); 102] = [
         lamp.onboarding_app_leads()
     }),
     (crate::onboarding_step::APP_KINDS[2], |lamp| {
+        lamp.onboarding_app_leads()
+    }),
+    (crate::onboarding_step::APP_KINDS[3], |lamp| {
         lamp.onboarding_app_leads()
     }),
     (crate::face_capture::KINDS[0], FACE_PHOTOS),
@@ -812,6 +815,12 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // Where the setup walk is now, for an app that opens or reconnects
         // mid-walk, with `onboarding.step`'s switch.
         crate::onboarding_step::GET_KIND if lamp.onboarding_done().is_some() => {
+            // The app that leads the walk is there: told to the voice, which
+            // pauses the walk once it hears nothing for 30 s (the owner, 10
+            // Dec). Its answer is not this one's.
+            if lamp.onboarding_app_leads() {
+                let _ = lamp.onboarding_app_ask(&json!({"seen": {}}));
+            }
             crate::onboarding_step::current(
                 lamp.onboarding_steps(),
                 lamp.onboarding_asking(),

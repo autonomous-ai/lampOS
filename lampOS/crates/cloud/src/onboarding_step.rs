@@ -95,9 +95,14 @@ pub const ASKED: &str = "asked";
 
 /// The app's ask for where the walk is now (Mobile, 9 Dec): `{}`.
 pub const GET_KIND: &str = "onboarding.get";
-/// The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`): `start`, `go`
-/// and `finish`, handed to the voice.
-pub const APP_KINDS: [&str; 3] = [START_KIND, "onboarding.go", "onboarding.finish"];
+/// The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`): `start`, `go`,
+/// `finish` and `stop` (Mobile on #9839, 10 Dec), handed to the voice.
+pub const APP_KINDS: [&str; 4] = [
+    START_KIND,
+    "onboarding.go",
+    "onboarding.finish",
+    "onboarding.stop",
+];
 pub const START_KIND: &str = "onboarding.start";
 /// A redo asked by voice while the app leads, pushed to it.
 pub const ASKED_KIND: &str = "onboarding.asked";
@@ -143,6 +148,9 @@ pub fn current(
     if let Some(app) = app_walk {
         answer["order"] = json!(app.order);
         answer["controlled_by"] = json!(app.controlled_by);
+        if app.paused {
+            answer["paused"] = json!(true);
+        }
     }
     Ok(answer)
 }

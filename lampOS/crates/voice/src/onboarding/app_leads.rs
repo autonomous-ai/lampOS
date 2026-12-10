@@ -12,13 +12,17 @@
 //! heartbeat) and queues the ask ([`Command`]); the runner takes the queue
 //! on its next tick.
 //!
-//! Never stranded: the app leads only while it is there. A walk not yet
-//! begun waits [`WAIT_US`] for the app's `start`, then the lamp leads
-//! itself as before; while the app leads, no `go` within [`WAIT_US`] of
-//! quiet after a step's last line (or the app's `start`), at most
-//! [`MOST_WAIT_US`] in all, and the lamp goes on by itself to the next
-//! step, never a redo the person asked by voice (`asked`, the app's). A
-//! later `start` or `go` takes the lead back from the next step's start.
+//! The app may stop the walk (`{"walk": {"stop": {"walk_id", "reason"}}}`,
+//! Mobile on #9839, 10 Dec): `closed` pauses it (the step running cut, one
+//! short line, nothing more until the app's `start` or `go`), `skipped`
+//! ends it (steps not ended left for later, its own line, `onboarding.done`
+//! with `skipped`).
+//!
+//! The lamp never acts on its own once an app led (the owner, 10 Dec): an
+//! app that led and then said nothing for [`WAIT_US`] (no `start`, `go`,
+//! `stop`, or `onboarding.get`, which lamp-cloud passes on as `seen`) is
+//! read as `stop closed`. Only a walk no app ever led goes on by itself: it
+//! waits [`WAIT_US`] for the app's `start`, then the lamp leads it.
 use super::Step;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -39,14 +43,19 @@ pub fn on() -> bool {
 /// (`in_language::LINES`), the menu names as the app has them.
 pub const REDO_IN_THE_APP: &str = "(Say only this, nothing before or after it: \"To set me up again, open the app and choose Onboarding, then Re-onboarding.\")";
 
-/// How long the lamp waits for the app before it leads itself: for the
-/// app's `start` once the walk could begin, and for the next `go` once a
-/// step ended (or the app's `start` came), counted from the end of the
-/// lamp's last line (Mobile's review on #9839).
+/// How long the lamp waits for the app: for its `start` once the walk
+/// could begin (then the lamp leads itself), and, while it leads, for any
+/// word from it (then the walk pauses, as `stop closed`).
 pub const WAIT_US: u64 = 30_000_000;
-/// The longest wait for the next `go` in all, the lamp's lines included:
-/// a lamp that never goes quiet still never strands the person.
-pub const MOST_WAIT_US: u64 = 90_000_000;
+
+/// What the lamp says when the app stops the walk to finish later
+/// (`stop` `closed`), in the owner's language (`in_language::LINES`).
+pub const STOPPED_CLOSED: &str = "(Say only this, nothing before or after it: \"Okay, let's finish later. Open the app when you're ready.\")";
+/// What the lamp says when the app skips the rest of the walk (`stop`
+/// `skipped`), instead of the closing.
+pub const STOPPED_SKIPPED: &str = "(Say only this, nothing before or after it: \"Okay, we'll skip the rest. You can set me up again from the app.\")";
+/// The outcome the step a `stop` cut is told with (`onboarding.step`).
+pub const STOPPED: &str = "stopped";
 
 /// What the app asked, for the runner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +70,10 @@ pub enum Command {
     /// End the walk: its steps not ended are left for later, and the
     /// closing is said.
     Finish,
+    /// Stop the walk: paused (`closed`) or ended (`skipped`).
+    Stop { skipped: bool },
+    /// The app is there (its `onboarding.get`, passed on by lamp-cloud).
+    Seen,
 }
 
 /// The runner's state of the walk, as the socket's thread answers from it.
@@ -71,6 +84,8 @@ pub struct View {
     pub under_way: bool,
     pub running: Option<Step>,
     pub app_leads: bool,
+    /// Paused by the app (`stop closed`) or by its silence.
+    pub paused: bool,
 }
 
 static VIEW: Mutex<Option<View>> = Mutex::new(None);
@@ -91,6 +106,18 @@ pub(crate) fn leads_now() -> bool {
     APP_LEADS_NOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the app's walk is paused now, in the runner's process: the
+/// walk's focus (no chat) is off while it is.
+static PAUSED_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_paused_now(on: bool) {
+    PAUSED_NOW.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn paused_now() -> bool {
+    PAUSED_NOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The walk's view read from its progress file (`progress`, its JSON) and
 /// `order`, for the app's asks before the walk's runner first ticks: the
 /// voice waits with the privacy slide closed, and the runner runs only once
@@ -107,6 +134,7 @@ pub fn view_from_progress(progress: Option<&Value>, order: &[Step]) -> View {
             .any(|step| !steps.is_some_and(|steps| steps.contains_key(step.name()))),
         running: None,
         app_leads: false,
+        paused: false,
     }
 }
 
@@ -141,6 +169,10 @@ pub(crate) fn take_commands() -> Vec<Command> {
 
 fn queue(command: Command) {
     if let Ok(mut waiting) = COMMANDS.lock() {
+        // The app's `get` every 10 s: one `seen` waiting is enough.
+        if command == Command::Seen && waiting.contains(&Command::Seen) {
+            return;
+        }
         if waiting.len() >= MOST_WAITING {
             waiting.pop_front();
         }
@@ -205,6 +237,23 @@ pub fn answer(ask: &Value, view: Option<&View>, now_ms: u64) -> Value {
         queue(Command::Finish);
         return json!({"taken": true, "walk_id": view.walk_id});
     }
+    if let Some(stop) = ask.get("stop") {
+        if !same_walk(walk_id(stop)) {
+            return json!({"taken": false, "walk_id": view.walk_id});
+        }
+        let skipped = match stop.get("reason").and_then(Value::as_str) {
+            Some("closed") => false,
+            Some("skipped") => true,
+            _ => return json!({"taken": false, "reasons": ["closed", "skipped"]}),
+        };
+        queue(Command::Stop { skipped });
+        return json!({"taken": true, "walk_id": view.walk_id,
+            "stopped": view.running.map(Step::name)});
+    }
+    if ask.get("seen").is_some() {
+        queue(Command::Seen);
+        return json!({"seen": true});
+    }
     json!({"error": "not_understood"})
 }
 
@@ -227,11 +276,18 @@ pub struct Lead {
     pub lamp: bool,
     /// The step the app's last `go` runs, until it ends.
     pub permitted: Option<Step>,
-    /// Since when the lamp waits for the app in quiet, by the voice's
-    /// clock: set again while the lamp speaks.
+    /// Since when the lamp waits for the app's `start`, by the voice's
+    /// clock (a walk no app led yet).
     pub waiting_since_us: Option<u64>,
-    /// Since when the lamp waits for the app at all ([`MOST_WAIT_US`]).
-    pub waiting_from_us: Option<u64>,
+    /// When the app leading last said anything, by the voice's clock.
+    pub heard_us: Option<u64>,
+    /// Paused: by the app's `stop closed`, or by its silence.
+    pub paused: bool,
+    /// The step a `stop` cut, and when (Unix ms): told the app as
+    /// `stopped` until a step runs again.
+    pub stopped: Option<(Step, u64)>,
+    /// The walk ended by `stop skipped`: `onboarding.done` says so.
+    pub skipped: bool,
     /// A redo asked by voice while the app leads: what, and when (Unix ms).
     pub asked: Option<(String, u64)>,
     /// A whole redo the app asked for is under way: not turned into an ask.
@@ -268,6 +324,7 @@ mod tests {
             under_way: true,
             running: None,
             app_leads: true,
+            paused: false,
         }
     }
 
@@ -396,5 +453,63 @@ mod tests {
             ]
         );
         assert!(answer(&json!({"start": {}}), None, 1)["error"].is_string());
+        // In the same test: the queue is the process's own.
+        the_apps_stop_names_the_step_it_cuts_and_seen_waits_once();
+    }
+
+    /// Mobile on #9839, 10 Dec: `stop` with `closed` or `skipped`, answered
+    /// with the step it cuts; another walk's or another reason refused; the
+    /// app's `get` passed on as `seen`, one waiting at most.
+    fn the_apps_stop_names_the_step_it_cuts_and_seen_waits_once() {
+        take_commands();
+        let running = View {
+            running: Some(Step::WhoYouAre),
+            ..view()
+        };
+        assert_eq!(
+            answer(
+                &json!({"stop": {"walk_id": 7, "reason": "closed"}}),
+                Some(&running),
+                1
+            ),
+            json!({"taken": true, "walk_id": 7, "stopped": "who_you_are"})
+        );
+        assert_eq!(
+            answer(
+                &json!({"stop": {"walk_id": 7, "reason": "skipped"}}),
+                Some(&view()),
+                1
+            ),
+            json!({"taken": true, "walk_id": 7, "stopped": null})
+        );
+        assert_eq!(
+            answer(
+                &json!({"stop": {"walk_id": 6, "reason": "closed"}}),
+                Some(&view()),
+                1
+            ),
+            json!({"taken": false, "walk_id": 7})
+        );
+        assert_eq!(
+            answer(
+                &json!({"stop": {"walk_id": 7, "reason": "bored"}}),
+                Some(&view()),
+                1
+            )["taken"],
+            false
+        );
+        assert_eq!(
+            answer(&json!({"seen": {}}), Some(&view()), 1),
+            json!({"seen": true})
+        );
+        answer(&json!({"seen": {}}), Some(&view()), 1);
+        assert_eq!(
+            take_commands(),
+            [
+                Command::Stop { skipped: false },
+                Command::Stop { skipped: true },
+                Command::Seen,
+            ]
+        );
     }
 }

@@ -481,6 +481,14 @@ pub struct AppWalk {
     /// A redo asked by voice while the app leads, left to the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<RedoAsked>,
+    /// Paused by the app's `onboarding.stop` `closed` (or its silence):
+    /// under way, waiting for its `start`. Absent from an older voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
+    /// Ended by the app's `onboarding.stop` `skipped`: `onboarding.done`
+    /// says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
 }
 
 /// A redo asked by voice while the app leads (`onboarding.asked`): `all`

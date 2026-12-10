@@ -1385,6 +1385,25 @@ type Line = (&'static str, [&'static str; 6]);
 /// skill.toml`) and the code's (`skill.rs`).
 #[rustfmt::skip]
 pub(super) const LINES: &[Line] = &[
+    // The app stopped the walk (`onboarding.stop`, Mobile on #9839, 10 Dec):
+    // `closed` pauses it (`app_leads::STOPPED_CLOSED`), `skipped` ends it
+    // (`app_leads::STOPPED_SKIPPED`).
+    ("Okay, let's finish later. Open the app when you're ready.", [
+        "Được rồi, mình làm tiếp sau nhé. Khi nào sẵn sàng thì bạn mở ứng dụng.",
+        "わかりました、続きはまた後で。準備ができたらアプリを開いてください。",
+        "好的，我们稍后再继续。准备好了就打开应用吧。",
+        "알겠어요, 나중에 마저 해요. 준비되면 앱을 열어 주세요.",
+        "D'accord, on terminera plus tard. Ouvrez l'application quand vous serez prêt.",
+        "Okay, vi gør det færdigt senere. Åbn appen, når du er klar.",
+    ]),
+    ("Okay, we'll skip the rest. You can set me up again from the app.", [
+        "Được rồi, mình bỏ qua phần còn lại nhé. Bạn có thể cài đặt lại cho mình trong ứng dụng.",
+        "わかりました、残りは飛ばします。アプリからいつでも設定し直せます。",
+        "好的，剩下的先跳过。你可以随时在应用里重新设置我。",
+        "알겠어요, 나머지는 건너뛸게요. 앱에서 언제든 다시 설정할 수 있어요.",
+        "D'accord, on saute le reste. Vous pourrez me configurer à nouveau depuis l'application.",
+        "Okay, vi springer resten over. Du kan sætte mig op igen fra appen.",
+    ]),
     // A redo asked by voice with the walk led from the app
     // (`app_leads::REDO_IN_THE_APP`): the menu names stay as the app has them.
     ("To set me up again, open the app and choose Onboarding, then Re-onboarding.", [

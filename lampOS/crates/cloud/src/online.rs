@@ -942,8 +942,13 @@ async fn session(
                             && let Some(done) = onboarding_done.as_mut()
                             && let Some(at) = done.due(looked, || lamp.onboarding())
                         {
+                            let mut told = crate::onboarding_done::data_with_steps(at, &lamp.onboarding_walk_steps(), &lamp.onboarding_steps().map(|(_, ended)| ended).unwrap_or_default());
+                            // Ended by the app's `stop` `skipped` (Mobile on #9839).
+                            if lamp.onboarding_app_walk().is_some_and(|walk| walk.skipped) {
+                                told["skipped"] = serde_json::json!(true);
+                            }
                             let event = me
-                                .data(&now(), crate::onboarding_done::KIND, &Ok(Some(crate::onboarding_done::data_with_steps(at, &lamp.onboarding_walk_steps(), &lamp.onboarding_steps().map(|(_, ended)| ended).unwrap_or_default()))))
+                                .data(&now(), crate::onboarding_done::KIND, &Ok(Some(told)))
                                 .to_string();
                             let tag = Tagged::OnboardingDone(at);
                             if handed.publish_tagged(&client, account.fd_channel.as_str(), event, tag) {
