@@ -12,7 +12,7 @@ dir=
 trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || true; }; rm -rf "$work" ${dir:+"$dir"}' EXIT
 
 mkdir "$work/$name"
-for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills; do
+for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done
