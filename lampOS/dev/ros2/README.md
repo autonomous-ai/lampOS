@@ -45,7 +45,7 @@ for the rest of the kit; a refusal is printed where `lm ros2` runs.
 
 ## With ROS 2 on your computer (Ubuntu 24.04)
 
-From a lampOS checkout ([the light clone](../README.md#cloning-this-repository), about 60 MB, is
+From a lampOS checkout ([the light clone](../js/README.md#set-up), about 60 MB, is
 enough). Build the one service type once:
 
 ```sh
