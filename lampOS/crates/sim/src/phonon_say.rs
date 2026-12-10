@@ -5,10 +5,14 @@
 //! that topic, so a keyless virtual lamp in a container really talks in the browser.
 //!
 //! Off unless `LAMP_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
-//! `LAMP_PHONON=on`) or, in the native bundle, lamp-sim started its own `lamp-phonon` (phonon_run.rs). Phonon not up YET (it has never served: the model is still being fetched): a line is not
-//! said and the asker is told so ([`NOT_READY`]), never a silent "spoken". Phonon given up (the container leaves
-//! `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound: the
-//! stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
+//! `LAMP_PHONON=on`) or lamp-sim started its own `lamp-phonon` (phonon_run.rs: the native bundle, on by default).
+//! `LAMP_SIM_SPEAKER=silent` leaves it out: none of its sound goes to this computer or a page.
+//!
+//! In the container, where the stand-in is not heard, a line asked while Phonon is not up YET (it has never
+//! served: the model is still being fetched) is not said and the asker is told so ([`NOT_READY`]), never a silent
+//! "spoken". Natively the stand-in is heard, so it speaks until Phonon serves. Phonon given up (the container
+//! leaves `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound:
+//! the stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
     Audio,
@@ -66,18 +70,32 @@ pub struct Phonon {
     out: Mutex<Publisher>,
     sequence: AtomicU64,
     served: AtomicBool,
+    /// Whether a line is held back (`NOT_READY`) until Phonon first serves: the container's.
+    waits: bool,
 }
 
 impl Phonon {
     /// Phonon as the environment asks, with its speaker topic declared; none when it is not asked for.
     pub fn from_environment(bus: &Bus) -> Option<Self> {
         let (socket, voice) = chosen(
-            crate::phonon_run::silent(),
+            crate::voice::silent(),
             std::env::var_os(SOCKET_ENVIRONMENT),
             std::env::var(VOICE_ENVIRONMENT).ok(),
             crate::phonon_run::started(),
         )?;
-        Self::at(bus, socket, voice)
+        let native = crate::phonon_run::started().is_some_and(|(own, _)| own == socket);
+        let phonon = Self::at(bus, socket, voice)?;
+        Some(if native {
+            phonon.heard_stand_in()
+        } else {
+            phonon
+        })
+    }
+
+    /// The native bundle's: the stand-in is heard there, so no line is held back for Phonon.
+    fn heard_stand_in(mut self) -> Self {
+        self.waits = false;
+        self
     }
 
     pub(crate) fn at(bus: &Bus, socket: PathBuf, voice: &'static str) -> Option<Self> {
@@ -92,6 +110,7 @@ impl Phonon {
                 out: Mutex::new(out),
                 sequence: AtomicU64::new(0),
                 served: AtomicBool::new(false),
+                waits: true,
             }),
             Err(error) => {
                 eprintln!(
@@ -104,7 +123,7 @@ impl Phonon {
 
     /// Whether the voice is still on its way: `lamp-phonon` has never served, and the container has not given it up.
     pub fn not_ready(&self) -> bool {
-        if self.served.load(Ordering::Relaxed) {
+        if !self.waits || self.served.load(Ordering::Relaxed) {
             return false;
         }
         if self.socket.exists() {
@@ -230,6 +249,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(dir.join("bus")).unwrap();
         (dir, bus)
+    }
+
+    #[test]
+    fn natively_no_line_waits_for_the_voice() {
+        let (dir, bus) = scratch("native");
+        let phonon = Phonon::at(&bus, dir.join("phonon.sock"), "Freya").unwrap();
+        assert!(phonon.not_ready());
+        assert!(!phonon.heard_stand_in().not_ready());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

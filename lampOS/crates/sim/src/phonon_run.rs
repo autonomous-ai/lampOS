@@ -3,7 +3,7 @@
 //! entrypoint (tools/virtual-lamp/entrypoint.sh) and never passes `--kit`.
 //!
 //! As the unit holds it on a lamp: one tensor thread, a ceiling of 600 MB (MemoryMax), and at most five starts (StartLimitBurst), after which
-//! `phonon.failed` is left beside the socket and the stand-in speaks as before. The model (about 65 MB, every file checked against its pinned
+//! the stand-in speaks as before. The model (about 65 MB, every file checked against its pinned
 //! SHA-256 by lamp-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. A fetch that fails
 //! leaves the stand-in voice, and one line says so.
 //!
@@ -64,11 +64,6 @@ fn player() -> bool {
     })
 }
 
-/// `LAMP_SIM_SPEAKER=silent` (`voice::silent()` once #10125 is in).
-pub(crate) fn silent() -> bool {
-    std::env::var_os("LAMP_SIM_SPEAKER").is_some_and(|value| value == "silent")
-}
-
 fn private(folder: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -79,7 +74,7 @@ fn private(folder: &Path) -> io::Result<()> {
 /// Starts `lamp-phonon` and keeps it started, if it is beside lamp-sim and its sound can be heard. `page`: the page is the speaker.
 /// True when the stand-in voice will speak through it.
 pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
-    start_with(bin, dir, page, silent())
+    start_with(bin, dir, page, crate::voice::silent())
 }
 
 fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bool> {
@@ -141,11 +136,10 @@ fn prepare(dir: &Path, state: &Path, voice: &str) -> io::Result<PathBuf> {
     writeln!(name, "{voice}")?;
     let socket = folder.join("phonon.sock");
     let _ = fs::remove_file(&socket);
-    let _ = fs::remove_file(socket.with_extension("failed"));
     Ok(socket)
 }
 
-/// Runs it until it has ended [`STARTS`] times, then leaves `phonon.failed`.
+/// Runs it until it has ended [`STARTS`] times, then says so once.
 fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration) {
     for _ in 0..STARTS {
         let run = || -> io::Result<()> {
@@ -179,7 +173,6 @@ fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration
         let _ = fs::remove_file(socket);
         thread::sleep(again);
     }
-    let _ = fs::write(socket.with_extension("failed"), "");
     eprintln!(
         "lamp-sim: the lamp's own voice (Phonon) did not start (no network for its model? log: {}): the stand-in voice speaks as before",
         log.display()
@@ -239,10 +232,6 @@ mod tests {
             state.display()
         );
         assert_eq!(said.lines().filter(|l| *l == line).count(), 5, "{said}");
-        assert!(socket.with_extension("failed").exists());
-        // The next run starts clean.
-        prepare(&dir, &state, "Freya").unwrap();
-        assert!(!socket.with_extension("failed").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 }
