@@ -153,15 +153,17 @@ không nói với nó; mọi thứ khác như trước.
 
 Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của
 tuyến thứ hai, và chỉ có tác dụng khi tuyến đó nói nhắc việc
-(`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc đến hạn đúng
+(`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc hoặc hẹn giờ đến hạn đúng
 giờ (biết độ trễ và trễ dưới 3 phút), một mình (không ghép cái nào) và không
 phải nói lại sau khi bị cắt (`provider_worker::reminder_plain`) được nói như
 câu của chính đèn, không hỏi chat (`second_provider::say_reminder_fixed`):
-đúng lời của chuông ngoại tuyến (`ring_clips::words`: "You have a reminder."
-theo ngôn ngữ của chủ, rồi nội dung của nó), phát dần từ giọng như một câu cố
+đúng lời của chuông ngoại tuyến (`language::ring_words`: "You have a reminder.",
+với hẹn giờ là "Your timer is done.", theo ngôn ngữ của chủ, rồi nội dung của nó), phát dần từ giọng như một câu cố
 định, giữ trong luồng hội thoại là lời của đèn, và kết thúc như một lượt đã trả
-lời, nên coordinator hoàn tất mục đó như với câu của chat. Hẹn giờ, nhắc việc
-trễ, nhắc việc ghép và lần nói lại vẫn do chat diễn đạt như trước. Journal ghi
+lời, nên coordinator hoàn tất mục đó như với câu của chat. Nhắc việc trễ, nhắc
+việc ghép và lần nói lại vẫn do chat diễn đạt như trước; hẹn giờ một mình cũng
+được nói bằng câu cố định, vì món uống nước trong cảnh nói chuyện là hẹn giờ và
+câu chỉ-cho-nhắc-việc bật 0 lần trong 4/4 block (Nova, 10/12). Journal ghi
 `request N: a due reminder is said as the lamp's own line, no chat asked
 (LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
 

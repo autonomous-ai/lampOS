@@ -4880,10 +4880,11 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
     }
 }
 
-/// `LAMP_REMINDER_SAID_FIXED` (#9784): a due reminder on time, alone and
-/// not again, said as the lamp's own line, the offline ring's words
-/// ([`crate::ring_clips::words`]: "You have a reminder." in the owner's
-/// language, and its text), streamed from the voice with no chat asked.
+/// `LAMP_REMINDER_SAID_FIXED` (#9784): a due reminder or timer on time,
+/// alone and not again, said as the lamp's own line, the offline ring's
+/// words ([`crate::language::ring_words`]: "You have a reminder." or, for a
+/// timer, "Your timer is done." in the owner's language, and its text),
+/// streamed from the voice with no chat asked.
 /// Phrased by a chat, it came too late for a gap in room talk (gaps p50
 /// 4.1 s, n=3888): the next person's line began 0.0-1.3 s after its audio
 /// began (n=22), and it was 22 of the 23 unasked lines over a person in
@@ -10141,12 +10142,17 @@ impl Engine {
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
-                // `LAMP_REMINDER_SAID_FIXED` (#9784): a reminder on time,
-                // alone and not again, said as the lamp's own line.
+                // `LAMP_REMINDER_SAID_FIXED` (#9784): a reminder or a timer
+                // on time, alone and not again, said as the lamp's own line,
+                // a timer with the ring's timer words (the room-talk scene's
+                // water item is a timer, so it never hit the reminder-only
+                // line: reminder_fixed 0 in 4 of 4 blocks, Nova 10 Dec).
                 let fixed = (self.reminders_fixed
-                    && !timer
                     && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
-                .then(|| crate::ring_clips::words(self.shared.language, &text));
+                .then(|| {
+                    let ring = crate::language::ring_words(self.shared.language, timer);
+                    format!("{ring} {}", text.trim()).trim_end().to_owned()
+                });
                 // Deferred unless this route is the lamp's only voice and the
                 // lamp says its reminders: standing by, Gemini says them once
                 // it is back.
