@@ -8048,8 +8048,10 @@ the same code for both writers.
   DeepSeek still answered "tell me if Bitcoin drops under one million"
   with the bare line, and OpenClaw wrote it as code). So is DeepSeek's
   failure, judged the same way once it would be handed to OpenClaw
-  (#10046: its `cannot:`, a form no skill's, or a draft its repairs
-  didn't mend; "tell me when Bitcoin drops under forty thousand" was
+  (#10046: its `cannot:`, a fixed say with its value left out, a form no
+  skill's, or a draft its repairs didn't mend; journaled `DeepSeek's
+  failure held as a watch on the web for the middle form, not handed to
+  OpenClaw (#10046)`; "tell me when Bitcoin drops under forty thousand" was
   answered with a `cannot:` in 3 of 4 OpenClaw misses of two eval runs,
   never judged, and OpenClaw wrote it as code; a `cannot:` the brief
   itself asks for stays DeepSeek's and is never judged; the judge adds

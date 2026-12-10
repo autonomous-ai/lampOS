@@ -3763,8 +3763,10 @@ cả hai người viết.
     web mà DeepSeek xét theo nghĩa là watch (`watch_judged`) được làm thành
     watch theo đồng hồ của dạng giữa như trên Hermes, không giao cho
     OpenClaw viết code; từ #10046 cả khi DeepSeek thất bại cũng vậy (câu
-    `cannot:` mà brief không yêu cầu, một dạng không phải kỹ năng, hay bản
-    nháp các lần sửa không cứu được): "tell me when Bitcoin drops under
+    `cannot:` mà brief không yêu cầu, một câu say cố định bỏ mất giá trị,
+    một dạng không phải kỹ năng, hay bản nháp các lần sửa không cứu được;
+    nhật ký `DeepSeek's failure held as a watch on the web for the middle
+    form, not handed to OpenClaw (#10046)`): "tell me when Bitcoin drops under
     forty thousand" bị trả lời bằng `cannot:` ở 3 trên 4 lần trượt trên
     OpenClaw của hai lần chạy eval, không được xét, và OpenClaw viết nó
     thành code. Việc xét thêm khoảng một giây cho lần tạo thất bại, chỉ
