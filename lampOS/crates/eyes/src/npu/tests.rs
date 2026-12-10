@@ -262,6 +262,24 @@ fn the_next_look_is_due_where_the_loop_said_and_no_look_comes_before_it() {
 }
 
 #[test]
+fn look_waits_stands_aside_only_while_lamp_npu_says_looks_first() {
+    // Not asked: never; asked, without `,asd` or before an answer: as asked.
+    assert!(!asd_look_waits(false, None));
+    assert!(asd_look_waits(true, None));
+    let next = NextLook::default();
+    assert!(asd_look_waits(true, Some(&next)));
+    // lamp-npu says looks first: it holds Light-ASD for the look, so the
+    // look no longer waits for Light-ASD.
+    next.answered(true);
+    assert!(next.kept());
+    assert!(!asd_look_waits(true, Some(&next)));
+    assert!(!asd_look_waits(false, Some(&next)));
+    // It stops saying so (looks first off, or a lamp-npu without it): as asked.
+    next.answered(false);
+    assert!(asd_look_waits(true, Some(&next)));
+}
+
+#[test]
 fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first() {
     let t0 = Instant::now();
     let ms = Duration::from_millis;

@@ -24,7 +24,9 @@
 //!   answer; and it is `busy` (never against the eyes' breaker) once
 //!   waiting longer would leave too little of the eyes' 1.2 s for its run
 //!   and answer. With no look for [`LooksFirst::stopped`] past the due the
-//!   eyes have stopped looking, and it runs as it comes;
+//!   eyes have stopped looking, and an ask still in time runs as it comes
+//!   (the visual one's time is shorter than that, so only one asked well
+//!   after the missed due);
 //! - **a look that finds an encoder running waits for it** while the run is
 //!   expected to end within the hold from the look's arrival, so the look's
 //!   whole ask stays inside the eyes' 150 ms; otherwise it is `busy` at
@@ -233,6 +235,12 @@ pub struct Waiting {
     pub visual: bool,
     /// A visual ask's place in its read cycle ([`Cycle::ask`]).
     pub place: u32,
+    /// When its run must start by ([`LooksFirst::run_deadline`]): no share
+    /// is given that it could not use by then.
+    pub deadline: Instant,
+    /// A share given to it: the end of its window, the next look's due.
+    /// Its run is counted as using the share only if it ends by then.
+    pub shared_until: Option<Instant>,
 }
 
 /// The visual asks of one read cycle, about a second
@@ -305,6 +313,9 @@ impl Turns {
     /// than `after` on.
     pub fn shared(&mut self, at: Instant, after: Duration) {
         self.due = Some(self.due.map_or(at + after, |due| due.max(at + after)));
+        if let Some(waiting) = self.waiting.as_mut() {
+            waiting.shared_until = Some(at + after);
+        }
         self.cycle.shared = true;
         self.last_share = Some(at);
     }
@@ -418,6 +429,11 @@ impl LooksFirst {
             return None;
         }
         let start = answered + self.share_tail();
+        // Its run could not start in the window before its deadline: the
+        // looks are not put off for nothing.
+        if start > waiting.deadline {
+            return None;
+        }
         // It fits before the due look as it is: no share needed.
         if turns
             .due
@@ -736,6 +752,8 @@ mod tests {
             run: ms(380),
             visual: true,
             place,
+            deadline: first.run_deadline(since, ms(380)),
+            shared_until: None,
         };
         // Nothing waiting: none.
         assert_eq!(first.plan_share(&turns, t0 + ms(8)), None);
@@ -760,6 +778,7 @@ mod tests {
         fast.waiting = Some(Waiting {
             since: t0 + ms(400),
             place,
+            deadline: first.run_deadline(t0 + ms(400), ms(380)),
             ..waiting
         });
         fast.look_arrived(t0 + ms(578));
@@ -785,6 +804,7 @@ mod tests {
         next.waiting = Some(Waiting {
             since: t0 + ms(900),
             place: first_place,
+            deadline: first.run_deadline(t0 + ms(900), ms(380)),
             ..waiting
         });
         assert_eq!(first.plan_share(&next, t0 + ms(757)), None);
@@ -818,6 +838,31 @@ mod tests {
         let mut fits = fresh(&turns);
         fits.faces_asked(t0, Some(500), true);
         assert_eq!(first.plan_share(&fits, t0 + ms(8)), None);
+        // One whose run could not start in the window before its deadline
+        // (asked 600 ms before the answer: it must start within 70 ms of
+        // it, the window opens 150 ms after): none, the look not put off.
+        // The same ask with time for it has its share.
+        let mut late = fresh(&turns);
+        late.faces_asked(t0, Some(250), true);
+        late.last_share = None;
+        late.waiting = Some(Waiting {
+            since: t0 - ms(600),
+            deadline: first.run_deadline(t0 - ms(600), ms(380)),
+            ..late.waiting.unwrap()
+        });
+        assert_eq!(first.plan_share(&late, t0 + ms(8)), None);
+        let mut in_time = late.clone();
+        in_time.waiting = Some(Waiting {
+            deadline: t0 + ms(8) + first.share_tail(),
+            ..late.waiting.unwrap()
+        });
+        assert_eq!(first.plan_share(&in_time, t0 + ms(8)), Some(ms(570)));
+        // The share is kept with the ask it went to: its window's end.
+        in_time.shared(t0 + ms(8), ms(570));
+        assert_eq!(
+            in_time.waiting.and_then(|waiting| waiting.shared_until),
+            Some(t0 + ms(578))
+        );
         // No due said (eyes before it): none.
         let mut old = fresh(&turns);
         old.faces_asked(t0, None, true);
@@ -1025,6 +1070,8 @@ mod tests {
                     run: ms(20),
                     visual: false,
                     place: 0,
+                    deadline: first.run_deadline(t, ms(20)),
+                    shared_until: None,
                 });
                 asd = Some((face, t, ms(20), false, first.run_deadline(t, ms(20))));
             }
@@ -1052,6 +1099,8 @@ mod tests {
                                 run: line.visual,
                                 visual: true,
                                 place,
+                                deadline: first.run_deadline(at, line.visual),
+                                shared_until: None,
                             });
                             Some((
                                 face,

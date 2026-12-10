@@ -1602,16 +1602,20 @@ impl Faces {
             run: expected,
             visual,
             place,
+            deadline,
+            shared_until: None,
         });
         loop {
             let now = Instant::now();
             match looks.plan_run(&turns, now, expected, deadline) {
                 Plan::Go => {
-                    // A visual run that goes in a share's window used it.
+                    // A visual run given a share used it when it goes so as
+                    // to end within the share's window.
                     if visual
                         && turns
-                            .last_share
-                            .is_some_and(|at| now < at + looks.longest_share())
+                            .waiting
+                            .and_then(|waiting| waiting.shared_until)
+                            .is_some_and(|until| now + expected <= until)
                     {
                         self.counts.shares_used.fetch_add(1, Ordering::Relaxed);
                     }
