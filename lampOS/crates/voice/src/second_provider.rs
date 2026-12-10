@@ -10420,11 +10420,7 @@ impl Engine {
                     if let Some(did) = &self.shared.did {
                         did(Did::Stopped);
                     }
-                    // A stop ends a held call's carry, as it ends the rule's
-                    // (the Reviewer-lead's P2 (F)).
-                    if let Ok(mut held_call) = self.shared.held_call.lock() {
-                        *held_call = None;
-                    }
+                    self.shared.end_held_call();
                 }
                 // `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cut
                 // it, as the coordinator cut the answer to take the line: its
@@ -12740,6 +12736,16 @@ impl Shared {
         self.words_end_at_the_cut();
         if let Some(did) = &self.did {
             did(Did::Stopped);
+        }
+        self.end_held_call();
+    }
+
+    /// A stop, spoken or by hand or head, ends a held call's carry
+    /// (`LAMP_NAME_ALONE_LOOKS`), as `Did::Stopped` ends the rule's own
+    /// (the Reviewer-lead's P2s on #10141).
+    fn end_held_call(&self) {
+        if let Ok(mut held_call) = self.held_call.lock() {
+            *held_call = None;
         }
     }
 
