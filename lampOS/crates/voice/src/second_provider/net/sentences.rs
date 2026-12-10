@@ -495,6 +495,46 @@ mod tests {
         }
     }
 
+    /// Replay (#9658): recorded chat pieces and their ms offsets, one JSON
+    /// object a line (`pieces`, `offsets`), through the second route's first
+    /// cut (a sentence, else the switch's mark, else a clause, else four
+    /// words); prints when the first piece goes with the switch off and on.
+    #[test]
+    #[ignore = "needs LAMP_FIRST_AT_MARK_REPLAY, recorded token timing"]
+    fn first_piece_at_mark_replay() {
+        let data =
+            std::fs::read_to_string(std::env::var("LAMP_FIRST_AT_MARK_REPLAY").unwrap()).unwrap();
+        for line in data.lines() {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            let pieces: Vec<String> = serde_json::from_value(row["pieces"].clone()).unwrap();
+            let offsets: Vec<u64> = serde_json::from_value(row["offsets"].clone()).unwrap();
+            let first = |on: bool| -> Option<(u64, String)> {
+                let mut split = Sentences::default();
+                for (piece, at) in pieces.iter().zip(&offsets) {
+                    let mut said = split.push(piece);
+                    if said.is_empty() {
+                        let marked = if on { split.at_mark() } else { None };
+                        said.extend(marked.or_else(|| split.clause()).or_else(|| split.words(4)));
+                    }
+                    if let Some(first) = said.into_iter().next() {
+                        return Some((*at, first));
+                    }
+                }
+                split
+                    .finish()
+                    .map(|rest| (*offsets.last().unwrap_or(&0), rest))
+            };
+            let (off, on) = (first(false), first(true));
+            println!(
+                "FIRST_AT_MARK {}",
+                serde_json::json!({"play": row["play"], "voice": row["voice"], "order": row["order"],
+                    "off_ms": off.as_ref().map(|f| f.0), "on_ms": on.as_ref().map(|f| f.0),
+                    "off_words": off.map(|f| f.1.split_whitespace().count()),
+                    "on_words": on.map(|f| f.1.split_whitespace().count())})
+            );
+        }
+    }
+
     #[test]
     fn nothing_left_is_nothing() {
         let mut sentences = Sentences::default();
