@@ -7344,9 +7344,13 @@ fn run_for_guarded(
         return (json!({"forgotten": false, "note": FORGET_KEPT}), true);
     }
     if call.name == FORGET && call.args.get(HEARD_UNCLEAR) == Some(&json!(true)) {
-        // A keep refused earlier, named by this line: it was never kept, so
-        // nothing is asked (`LAMP_MEMORY_FORGET_NEVER_KEPT`, #9695).
-        if never_kept::names_refused(heard_of(asked_in).as_deref(), Instant::now()) {
+        // A keep refused earlier, named by a still unplaced asker's line: it
+        // was not kept, so they are told so (`LAMP_MEMORY_FORGET_NEVER_KEPT`,
+        // #9695). A recognised person's forget asks which, as before: they
+        // may mean a keep of theirs (the Reviewer-lead's P2-1 on #10031).
+        if person.is_none()
+            && never_kept::names_refused(heard_of(asked_in).as_deref(), Instant::now())
+        {
             eprintln!("{}", never_kept::LINE);
             return (
                 json!({"forgotten": false, never_kept::FLAG: true, "note": never_kept::NOTE}),
@@ -40203,6 +40207,64 @@ mod tests {
         TEST_HEARD.with(|told| *told.borrow_mut() = None);
         never_kept::set_on_for_test(None);
         needs_face::set_on_for_test(None);
+    }
+
+    /// Pipeline's HOLD and the Reviewer-lead's P2-1 on #10031: a keep stored
+    /// before the refusal is never denied. The unplaced asker's unclear
+    /// forget is told only that what they asked to keep a moment ago was not
+    /// kept, never "none of it was kept", and the note asks which if they
+    /// meant something kept before; a recognised person's forget of the same
+    /// words asks which, as before.
+    #[test]
+    fn a_refused_keep_never_denies_an_older_keep_nor_answers_a_known_persons_forget() {
+        let (socket, served) = memory_within("never-kept-older", 1, |_| json!({"ok": true}));
+        let heard = |line: &str| {
+            TEST_HEARD.with(|told| *told.borrow_mut() = Some(Some(line.to_owned())));
+        };
+        let keep = call(
+            REMEMBER,
+            json!({"text": "The user's toy boat is called Wren (a test note)."}),
+        );
+        let unclear = call(FORGET, json!({ HEARD_UNCLEAR: true }));
+        needs_face::set_on_for_test(Some(true));
+        never_kept::set_on_for_test(Some(true));
+        never_kept::clear();
+        // Monday: kept with the owner known; it reaches the memory.
+        heard("Remember this test note: my toy boat is called Wren.");
+        let (told, _) = run_for(&socket, &keep, Duration::from_secs(1), Some("owner-test"));
+        assert!(!needs_face::refused(&told), "{told}");
+        // Tuesday: the same words while nobody is known, refused and held.
+        let (told, _) = run_for(&socket, &keep, Duration::from_secs(1), None);
+        assert!(needs_face::refused(&told), "{told}");
+        heard("Forget only the test note about my toy boat called Wren.");
+        let (told, answered) = run_for(&socket, &unclear, Duration::from_secs(1), None);
+        assert!(answered, "{told}");
+        assert_eq!(told["forgotten"], false, "{told}");
+        assert_eq!(told[never_kept::FLAG], true, "{told}");
+        let note = told["note"].as_str().unwrap();
+        assert!(!note.contains("none of it was kept"), "{note}");
+        assert!(
+            note.contains("a moment ago") && note.contains("kept before that"),
+            "{note}"
+        );
+        // The owner, known now, asks the same: asked which, their keep may be meant.
+        let (told, _) = run_for(
+            &socket,
+            &unclear,
+            Duration::from_secs(1),
+            Some("owner-test"),
+        );
+        assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+        assert_eq!(told[ASK_WHICH], true, "{told}");
+        assert!(told.get(never_kept::FLAG).is_none(), "{told}");
+        TEST_HEARD.with(|told| *told.borrow_mut() = None);
+        never_kept::set_on_for_test(None);
+        needs_face::set_on_for_test(None);
+        assert_eq!(
+            served.join().unwrap().len(),
+            1,
+            "Monday's keep reached the memory"
+        );
     }
 
     /// El's P2 on #3127: a forget runs on its own request's line. A says
