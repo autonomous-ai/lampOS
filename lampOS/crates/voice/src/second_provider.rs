@@ -21305,6 +21305,9 @@ async fn answer(
             _ => None,
         };
         let mut round = 0;
+        // Whether a cancel ran in this request, so a set after it is the
+        // swap's second half (`policy_holds::swap_finishes`, #8840).
+        let mut cancelled = false;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
         // (#5826). A round with its own words and no call ends the turn
@@ -23870,6 +23873,7 @@ async fn answer(
                         .hold
                         .as_ref()
                         .is_some_and(|hold| hold(request, &call.name))
+                        && !crate::policy_holds::swap_finishes(&call.name, cancelled)
                         || heard
                             && shared
                                 .said_hold
@@ -24466,6 +24470,9 @@ async fn answer(
                 };
                 if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
                     return Err(Stop::Gone);
+                }
+                if call.name == "cancel_reminder" && answer.told.get("error").is_none() {
+                    cancelled = true;
                 }
                 // An app the model started (`start_app`, #7415) took the
                 // line and speaks for itself: the request ends after this

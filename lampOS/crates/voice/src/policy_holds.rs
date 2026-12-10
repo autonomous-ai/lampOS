@@ -170,6 +170,16 @@ pub const SETS: [&str; 4] = [
     lamp_actions::schedule::MOVE,
 ];
 
+/// Whether a set the hold names runs anyway because a cancel already ran in
+/// the same request (#8840): the person's change is a swap, cancel then
+/// set, and a cancel said back to the lamp runs ([`SETS`]), so holding the
+/// set after it would leave nothing. On lamp-52e6 on 29 Nov at 07:01
+/// "Actually, make it ten." cancelled the five-minute timer, the ten-minute
+/// one was held, and no timer was left.
+pub fn swap_finishes(name: &str, cancelled: bool) -> bool {
+    cancelled && matches!(name, "set_timer" | "set_reminder")
+}
+
 /// Whether a call, by its route and its name, waits for the Policy's
 /// decision: every one of the executive's and the connected services'
 /// ([`crate::services`]), and the schedule's in [`SCHEDULE_HELD`].

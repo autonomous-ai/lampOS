@@ -9325,6 +9325,112 @@ async fn a_held_call_is_not_run_and_the_model_is_told_so() {
     );
 }
 
+/// The calls a swap rig's runner was asked to run, by name, and what the
+/// model was told for each held one: "Actually, make it ten." let out only
+/// as the conversation going on, the hold as `Heeding::holds_call` (a set
+/// held, a cancel not), with `first` called before `set_timer` and the
+/// cancel answered `cancel_answer`.
+async fn swap_rig(first: Option<&'static str>, cancel_answer: Value) -> (Vec<String>, bool) {
+    let mut chats = Vec::new();
+    if let Some(first) = first {
+        chats.push(vec![
+            Ok(ChatEvent::ToolCalls(vec![call(
+                "c0",
+                first,
+                json!({"text": "timer"}),
+            )])),
+            Ok(ChatEvent::Done),
+        ]);
+    }
+    chats.push(vec![
+        Ok(ChatEvent::ToolCalls(vec![call(
+            "c1",
+            "set_timer",
+            json!({"text": "timer", "seconds": 600}),
+        )])),
+        Ok(ChatEvent::Done),
+    ]);
+    chats.push(vec![Ok(ChatEvent::Done)]);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Actually, make it ten.".to_owned())].into()),
+        chats: Mutex::new(chats.into()),
+        ..Script::default()
+    });
+    let calls: Calls = Arc::default();
+    let seen = calls.clone();
+    let runner: ToolRunner = Arc::new(move |_, heard, name, args| {
+        let answer = if name == "cancel_reminder" {
+            cancel_answer.clone()
+        } else {
+            json!({"ok": true})
+        };
+        seen.lock().unwrap().push((name, args, heard));
+        Box::pin(async move { answer })
+    });
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        runner,
+        Arc::new(Instant::now),
+    )
+    .announcing(false)
+    .holding_calls(Arc::new(|request, name| {
+        request == 1 && matches!(name, "set_timer" | "set_reminder")
+    }));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let ran = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(name, _, _)| name.clone())
+        .collect();
+    let told_held = script.asked.lock().unwrap().iter().any(|asked| {
+        asked.contains(&Message::tool(
+            "c1".to_owned(),
+            crate::policy_holds::held().to_string(),
+        ))
+    });
+    (ran, told_held)
+}
+
+/// #8840: "Actually, make it ten." after a five-minute timer, let out only
+/// as the conversation going on: the cancel runs, so the set after it in
+/// the same request runs too, and a timer is left (on lamp-52e6 on 29 Nov
+/// at 07:01 the set was held and none was).
+#[tokio::test]
+async fn a_set_after_a_cancel_in_the_same_request_runs() {
+    let (ran, told_held) = swap_rig(Some("cancel_reminder"), json!({"ok": true})).await;
+    assert_eq!(ran, ["cancel_reminder", "set_timer"]);
+    assert!(!told_held);
+}
+
+/// #8840: the same line with no cancel before the set, or a cancel that
+/// failed, keeps the set held, as on 16605: nothing was taken away, so
+/// nothing is set on a line nothing shows was said to the lamp.
+#[tokio::test]
+async fn a_set_with_no_cancel_run_before_it_stays_held() {
+    for (first, cancel_answer, want) in [
+        (None, json!({"ok": true}), &[][..]),
+        (
+            Some("list_reminders"),
+            json!({"ok": true}),
+            &["list_reminders"][..],
+        ),
+        (
+            Some("cancel_reminder"),
+            json!({"error": "no such reminder"}),
+            &["cancel_reminder"][..],
+        ),
+    ] {
+        let (ran, told_held) = swap_rig(first, cancel_answer).await;
+        assert_eq!(ran, want, "{first:?}");
+        assert!(told_held, "{first:?}");
+    }
+}
+
 /// #7448: a `use_skill` call the said-start hold names, by its request,
 /// name and arguments, is not run, and the model is told it was not done,
 /// as for a held call; a call it doesn't name runs.
