@@ -2267,9 +2267,17 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     work that makes or changes something (a file, a message, a booking,
     code), as "write the plan into a note"." (`agent_tasks::ASK_AGENT_TOLD`,
     added in `tools::core_tools` before `MAKE_TOLD`, within each route's
-    bound as `MAKE_TOLD` is). `ask_agent`'s own description says the same
+    bound as `MAKE_TOLD` is). With the lamp's own target its own words say
+    so too (`agent_tasks::tell_ask_agent`, within the same bound): "what
+    takes you over 10 s (research, code, files, several steps)" reads "work
+    that makes or changes something (code, files, a message, a booking)",
+    and `where`'s "what takes you over 10 s: research, code or files, several
+    steps," reads "work that makes or changes something: code, files, a
+    message, a booking,". `ask_agent`'s own description says the same
     from its side, and the first line after the lamp's news is told
-    `worker::AFTER_NEWS_ASK_NOTE` with no forced round
+    `worker::AFTER_NEWS_ASK_NOTE` with no forced round (new work alone, as
+    before: a quick fact, small talk and the lamp's own controls stay the
+    lamp's)
     ([second-voice.md](second-voice.md)). On Finn on 10 Dec, with
     `ask_agent` offered, "Hello Lamp, plan a three-day trip to Hue." called
     `start_agent_task` on both the Codex and the Claude Code default. The

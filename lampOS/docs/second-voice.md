@@ -7563,10 +7563,12 @@ after a take-over, but now for every turn:
   thing said after the lamp's own news: the model is told a new request in
   it is handed over as any other`. While `ask_agent` is offered
   (`LAMP_HARD_ASKS_TO_AGENT=on`), the note is `worker::AFTER_NEWS_ASK_NOTE`
-  instead, with First's tie-break (#9961, 10 Dec): a new ask for an answer
-  told in words (a plan, research, working something out, finding something
-  out) goes to `ask_agent`, work that makes or changes something (a file, a
-  message, a booking, code) to `start_agent_task`. Tests:
+  instead, with First's tie-break (#9961, 10 Dec) for new work alone (to
+  plan, research, write or make something): an answer told in words (a plan,
+  research, working something out) goes to `ask_agent`, work that makes or
+  changes something (a file, a message, a booking, code) to
+  `start_agent_task`; a quick fact, small talk or the lamp's own controls
+  stay the lamp's, as always. Tests:
   `a_new_request_right_after_the_news_is_told_the_note_and_handed_over`,
   `a_reply_right_after_the_news_is_told_the_note_and_answered`,
   `the_first_line_after_the_news_earns_the_after_news_note`.

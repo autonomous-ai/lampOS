@@ -10981,9 +10981,11 @@ pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this 
 /// [`AFTER_NEWS_NOTE`] while `ask_agent` is offered beside the tasks part
 /// (`LAMP_HARD_ASKS_TO_AGENT`, `tools::core_tools_within`), with First's
 /// tie-break on #9961 (10 Dec): an answer told in words is `ask_agent`'s,
-/// work that makes or changes something `start_agent_task`'s. Off, the
-/// note is [`AFTER_NEWS_NOTE`], byte for byte.
-pub(crate) const AFTER_NEWS_ASK_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for something new, it is a new request: an answer told in words (a plan, research, working something out, finding something out) goes to ask_agent; work that makes or changes something (a file, a message, a booking, code) goes to start_agent_task.)";
+/// work that makes or changes something `start_agent_task`'s. Only new
+/// work, as [`AFTER_NEWS_NOTE`] says: a quick fact, small talk and the
+/// lamp's own controls stay the lamp's. Off, the note is
+/// [`AFTER_NEWS_NOTE`], byte for byte.
+pub(crate) const AFTER_NEWS_ASK_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for new work, to plan, research, write or make something, it is a new request: an answer told in words (a plan, research, working something out) goes to ask_agent; work that makes or changes something (a file, a message, a booking, code) goes to start_agent_task. A quick fact, small talk or your own controls stay yours, as always.)";
 
 /// How the rule saw a line when it judged it, kept for a verdict given
 /// once the Policy decides ([`Heeding::policy_now`]).
@@ -41155,6 +41157,18 @@ mod memory_observer {
                 .find(|tool| tool.name == name)
                 .map(|tool| tool.description)
         };
+        let where_said = || {
+            super::chat_tools(&settings, &[], false)
+                .into_iter()
+                .find(|tool| tool.name == crate::agent_tasks::START)
+                .and_then(|tool| tool.parameters)
+                .and_then(|parameters| {
+                    parameters
+                        .pointer("/properties/where/description")
+                        .and_then(|said| said.as_str().map(str::to_owned))
+                })
+                .unwrap_or_default()
+        };
         let tie_break = crate::agent_tasks::ASK_AGENT_TOLD;
         // The lamp's own target (Codex or Claude Code on Finn) and none.
         for there in [true, false] {
@@ -41171,11 +41185,21 @@ mod memory_observer {
             );
             assert!(!start_off.contains(tie_break.trim()), "{start_off}");
             assert_eq!(told(crate::agent_asks::TOOL), None);
+            // Off, the lamp's own target hands research over (P2 on #9947).
+            let where_off = where_said();
+            assert_eq!(start_off.contains("research"), there, "{start_off}");
+            assert_eq!(where_off.contains("research"), there, "{where_off}");
             crate::agent_asks::set_on_here(Some((false, true)));
-            assert_eq!(
-                told(crate::agent_tasks::START).unwrap(),
-                format!("{start_off}{tie_break}")
-            );
+            // On, a task makes or changes something; research is ask_agent's.
+            let start_on = told(crate::agent_tasks::START).unwrap();
+            let own = start_on.strip_suffix(tie_break).unwrap();
+            let made = "work that makes or changes something";
+            assert_eq!(own.contains(made), there, "{own}");
+            assert_eq!(where_said().contains(made), there);
+            for said in [own.to_owned(), where_said()] {
+                assert!(!said.contains("research"), "{said}");
+                assert!(!said.contains("several steps"), "{said}");
+            }
             let ask = told(crate::agent_asks::TOOL).unwrap();
             for words in [
                 "an answer told in words",
@@ -41205,9 +41229,22 @@ mod memory_observer {
         assert_eq!(body.get("tool_choice"), None);
         let offered = body["tools"].to_string();
         assert!(offered.contains(crate::agent_asks::TOOL), "{offered}");
+        // Only new work is routed, as the note it replaces (P2 on #9947):
+        // a quick fact, small talk and the lamp's own controls stay its.
+        let note = super::AFTER_NEWS_ASK_NOTE;
+        for words in [
+            "If it asks for new work, to plan, research, write or make something, it is a new request:",
+            "a plan, research",
+            "goes to ask_agent",
+            "A quick fact, small talk or your own controls stay yours",
+        ] {
+            assert!(note.contains(words), "{words}: {note}");
+        }
+        assert!(!note.contains("something new"), "{note}");
         assert!(
-            super::AFTER_NEWS_ASK_NOTE.contains("a plan, research")
-                && super::AFTER_NEWS_ASK_NOTE.contains("goes to ask_agent")
+            super::AFTER_NEWS_NOTE.contains(
+                "If it asks for new work, to plan, research, write or make something, it is a new request:"
+            )
         );
         crate::agent_asks::set_on_here(None);
     }
