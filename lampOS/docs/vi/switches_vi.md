@@ -291,6 +291,55 @@ a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
+
+## Câu bị giữ mang lời của câu tiếp lời cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CARRY_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối, bị
+cắt trước khi đèn nói chữ nào bởi một câu bị quy tắc giữ lại, rồi lời của nó
+được trả lời thay vào chỗ câu bị giữ đó (cơ chế mang lời của #1712), thì chuyển
+ghi chú và quyền từ chối của nó sang câu bị giữ
+(`Heeding::carrying_a_decline`, `Engine::carrying_declines`), trừ khi câu bị
+giữ nhờ đèn làm việc của nó; một câu mới hơn được xét thì chấm dứt việc này.
+Kết quả `voice/turn` duy nhất của câu bị cắt chờ câu trả lời đó: `held_back`
+nếu bị từ chối mà không công cụ nào chạy, `answered` nếu lời được nói hoặc kết
+thúc theo cách khác; lời không được mang tiếp thì báo `answered` ngay. Tắt thì
+như hiện nay (lamp-dbda, 9/12, p2: hai trong bốn lần đánh thức nhầm của cuộc
+gọi tại bàn là kiểu mang lời này; fw_score trên p2: 4, 4,1/giờ, #9697
+c7564666257).
+
+Người dùng nhận thấy: lời chen vào một câu mà đèn có thể bỏ qua thì cũng có thể
+bị bỏ qua; mọi thứ khác như trước.
+
+## Lời gọi tên nhận câu hỏi sau nó (#9784, `LAMP_CALLED_NAME_JOINS`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on` và `LAMP_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
+cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
+tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: lamp-name
+nghe thấy tên ở đầu câu), và không có gì phân biệt nó với tên (không thấy hai
+khuôn mặt nói hai câu, không có hai dấu giọng; không phải dấu giọng còn chờ),
+thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
+mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
+(`Engine::joining_a_called_names_line`). Tắt thì câu đó được xét như câu riêng
+và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
+`called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
+("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm
+(`LAMP_REST_THROUGH_SOUNDS`), khi có dấu hiệu hai người, hay khi câu của tên
+không phải lời gọi. Kiểm thử:
+`name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
+
+Lý do: trên Finn ngày 10/12 (14:43–15:33, cảnh B, giọng phát từ loa, không thấy
+mặt), câu hỏi sau một lời gọi được nghe thấy bị giữ ở cả hai nhánh (#9784
+c7581691071; ROW của Seventh,
+~/lamp-rows/seventh-9784/out-b028-1210-144325-live: nhánh A trả lời 20 trên 40,
+giữ 13).
+
+Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi, kể cả ngoài tầm
+camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Mặc định đề xuất cho sản
+phẩm: do A/B của #9784 quyết định; đến lúc đó vẫn tắt.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
