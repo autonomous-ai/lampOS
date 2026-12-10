@@ -352,8 +352,18 @@ one: a lookup said each time it runs, a report at a time or every while whatever
 anything the lamp's own sensors tell. Answer only one line of JSON and nothing else: \
 {\"watch\": true or false}.";
 
+/// [`WATCH_JUDGE`] in two parts, with [`WEB_JUDGED_ENVIRONMENT`] on
+/// (#10046): asked of a failed draft too, the one-word judge called "when
+/// someone comes in after ten pm, dim the light" a watch on the web (the
+/// host eval, 10 Dec, f45), and "at six pm, tell me the day's top Reddit
+/// post" one (o09, 2 of 2). What is checked and whether a mark is named
+/// are each answered; a watch is both. The lamp reads no word of the
+/// request for it.
+const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by what the request means, in any language. Answer two things. internet: whether what the skill checks is a value only the internet tells (a price, an exchange rate, the weather, a score, a web page, a count on an online service); false for anything the lamp senses itself (someone coming, sitting or leaving, a face, a sound, a touch, the room's light or air) or the time of day alone. mark: whether the person asks to be told only once that value passes a mark or a condition they named (under ninety thousand, above two dollars, when it starts to rain); false for a lookup said each time it runs or a report at a time or every while whatever the value (\"at six pm, tell me the top post\"). Answer only one line of JSON and nothing else: {\"internet\": true or false, \"mark\": true or false}.";
+
 /// DeepSeek's judgement of whether `request` is a watch on the web
-/// ([`WATCH_JUDGE`]) from the make's own chat, within
+/// ([`WATCH_JUDGE`], or [`WEB_WATCH_JUDGE`] with [`WEB_JUDGED_ENVIRONMENT`]
+/// on: a watch when both its parts are) from the make's own chat, within
 /// [`REACTION_JUDGE_WITHIN`], and its time in ms: `None` when it is unsure,
 /// late or failed. Asked once per make; each reader journals it.
 fn watch_judgement(
@@ -361,19 +371,22 @@ fn watch_judgement(
     request: &str,
 ) -> (Option<bool>, u128) {
     let began = std::time::Instant::now();
+    let parts = web_judged();
     let judged = judge_text(
         chat,
-        WATCH_JUDGE,
+        if parts { WEB_WATCH_JUDGE } else { WATCH_JUDGE },
         made_skill::reaction_brief(request),
         REACTION_JUDGE_WITHIN,
     )
     .ok()
     .and_then(|text| {
         let json = text.get(text.find('{')?..=text.rfind('}')?)?;
-        serde_json::from_str::<serde_json::Value>(json)
-            .ok()?
-            .get("watch")?
-            .as_bool()
+        let judged = serde_json::from_str::<serde_json::Value>(json).ok()?;
+        let said = |key: &str| judged.get(key)?.as_bool();
+        match parts {
+            true => Some(said("internet")? && said("mark")?),
+            false => said("watch"),
+        }
     });
     (judged, began.elapsed().as_millis())
 }
@@ -5134,7 +5147,18 @@ fn made_and_journaled_by(
                             );
                             true
                         }
-                        _ => false,
+                        (judged, ms) => {
+                            eprintln!(
+                                "lamp-voice: a skill made here: DeepSeek's watch by its shape: \
+                                 the request is {} by its meaning (judged in {ms} ms): a watch, \
+                                 as before (#10046)",
+                                match judged {
+                                    Some(_) => "a watch on the web",
+                                    None => "unsure or no answer, whether a watch on the web,",
+                                }
+                            );
+                            false
+                        }
                     };
                 let watch = shaped && !unwatched;
                 // DeepSeek's task for the agent that only its asks start
@@ -18431,14 +18455,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Whether a chat `body` sent asks [`WATCH_JUDGE`]. The body is JSON:
-    /// its quotes escaped.
+    /// Whether a chat `body` sent asks [`WATCH_JUDGE`] or, with the
+    /// switch, [`WEB_WATCH_JUDGE`]. The body is JSON: its quotes escaped.
     fn asked_watch_judge(body: &str) -> bool {
-        body.contains(
-            serde_json::to_string(WATCH_JUDGE)
-                .unwrap()
-                .trim_matches('"'),
-        )
+        [WATCH_JUDGE, WEB_WATCH_JUDGE]
+            .iter()
+            .any(|judge| body.contains(serde_json::to_string(judge).unwrap().trim_matches('"')))
     }
 
     /// #9798's row on Kai at 6a4a3d57a4, 8 Dec 20:5x, 2 of 2 ("Hey Lamp,
@@ -18511,9 +18533,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(None);
     }
 
-    /// The judge's answers, as DeepSeek gives them.
-    const JUDGED_WATCH: &str = "{\"watch\": true}";
-    const JUDGED_NO_WATCH: &str = "{\"watch\": false}";
+    /// [`WEB_WATCH_JUDGE`]'s answers, as DeepSeek gives them: a watch,
+    /// and a lookup on the web with no mark.
+    const JUDGED_WATCH: &str = "{\"internet\": true, \"mark\": true}";
+    const JUDGED_NO_WATCH: &str = "{\"internet\": true, \"mark\": false}";
+    const JUDGED_SENSED: &str = "{\"internet\": false, \"mark\": true}";
 
     /// #10046, class 1 (the host eval of 10 Dec: f04, f15, f18): a DeepSeek
     /// draft for a watch whose shape shows none, still refused after its
@@ -18521,8 +18545,9 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// a 15 min repeat or nothing. With `LAMP_MAKE_WEB_JUDGED` on and the
     /// request judged a watch, it is the middle form's clock watch, every
     /// 90 minutes, on Hermes and on OpenClaw with #9798's switch; never
-    /// handed over. Judged no watch, or the switch off (never judged), it
-    /// is handed to the agent as before.
+    /// handed over. Judged no watch (no mark, or nothing the internet
+    /// tells), or the switch off (never judged), it is handed to the agent
+    /// as before.
     #[test]
     fn with_the_switch_a_failed_draft_judged_a_watch_is_the_middle_forms_watch() {
         lamp_c0a4_here(Some(true));
@@ -18535,6 +18560,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ("openclaw", true, drafts.clone(), Some(JUDGED_WATCH)),
             ("hermes", true, vec![cannot], Some(JUDGED_WATCH)),
             ("hermes", true, drafts.clone(), Some(JUDGED_NO_WATCH)),
+            // f45 on the host eval: a mark on what the lamp senses.
+            ("hermes", true, drafts.clone(), Some(JUDGED_SENSED)),
             ("hermes", false, drafts, None),
         ]
         .into_iter()

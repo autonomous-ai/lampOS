@@ -8021,8 +8021,13 @@ the same code for both writers.
   product unit), a web make is routed by the request's meaning where a
   draft's shape misroutes it** (the host eval `make_skill_eval` of 10 Dec,
   2 runs of the OKR's 100 asks; `make_skill_local::WEB_JUDGED_ENVIRONMENT`).
-  The judgement is `WATCH_JUDGE` (`watch_judgement`), asked at most once a
-  make and shared with #9798's read above. (1) A DeepSeek draft that still
+  The judgement (`watch_judgement`) is asked at most once a make and
+  shared with #9798's read above; with the switch on it is
+  `WEB_WATCH_JUDGE`, in two parts, `{"internet": …, "mark": …}`, a watch
+  only when both are true (the one-word `WATCH_JUDGE` called "when someone
+  comes in after ten pm, dim the light" and "at six pm, tell me the day's
+  top Reddit post" watches on the web on the host eval); off, #9798 asks
+  `WATCH_JUDGE` as before. (1) A DeepSeek draft that still
   fails after its repairs, or is a `cannot:`, with an agent on the lamp,
   the middle form's watch taught and `net` on, is held as its watch when
   the request is judged a watch on the web: the middle form's clock watch
