@@ -6,7 +6,7 @@
 set -u
 U=/run/lampos-eval
 type call >/dev/null 2>&1 || { echo "RESTORE-INCOMPLETE: call() missing (send lamp/call.sh first)"; exit 9; }
-aside() { sudo -n mkdir -p $U/aside && sudo -n mv -n "$1" "$U/aside/$(basename "$1").$(date +%s)"; }
+aside() { sudo -n mkdir -p $U/aside && sudo -n mv -n "$1" "$U/aside/$(basename "$1").$(date +%s%N)"; }
 if sudo -n grep -q voice-zone-bound $U/undo.txt 2>/dev/null; then
   aside /run/systemd/system/lamp-voice.service.d/zzzz-eval-zone.conf
   sudo -n systemctl daemon-reload; sudo -n systemctl restart lamp-voice; sleep 8

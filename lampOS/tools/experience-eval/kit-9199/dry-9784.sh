@@ -101,6 +101,7 @@ kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${A
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
+# ab-pass-2-pairs: B = #9820 alone (8 Dec 23:27): no skills, policy or voice line is read or staged.
 check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body exe/values as found"' \
   '[[ $(grep -o "arm [AB] readback" "$O/log.txt" | tr -d "\n") == "arm A readbackarm B readbackarm A readbackarm B readbackarm A readback" ]]' \
   '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 4 ]]' 'grep -q "arm A blocks A1 A2" "$O/ab-report.txt"' \
@@ -109,11 +110,10 @@ check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-b
   'grep -q "held for the line p50 400.0 ms, p90 400.0 ms (n=6)" "$O/ab-report.txt"' 'grep -q "held for the line p50 None ms, p90 None ms (n=0)" "$O/ab-report.txt"' \
   'grep -q "self-started skill runs: say dropped 2$" "$O/ab-report.txt"' 'grep -q "self-started skill runs: policy reminder wait 6, policy unprompted wait 2$" "$O/ab-report.txt"' \
   'grep -q "lamp-body exe 999999999999$" "$O/ab-report.txt"' 'grep -q "lamp-body exe ${ABSHA:0:12}$" "$O/ab-report.txt"' 'grep -q "installed: build 18407" "$O/ab-report.txt"' \
-  # B = #9820 alone (8 Dec 23:27): no skills, policy or voice line is read or staged
   '! grep -q "lamp-skills\|lamp-policy\|lamp-voice active" "$O/arms.txt"' \
   '! grep -q "LAMP_SKILLS_ASK\|LAMP_REMINDER_WAITS_FOR_POLICY" "$W/stage-body.txt"' \
-  '! grep -q "STAGE-STOP lamp-skills starts\|STAGE-STOP lamp-voice starts" "$W/stage-body.txt"' 'grep -q "systemctl restart lamp-body lamp-skills lamp-policy lamp-voice" "$W/ab-arm-A.sh"' \
-  'grep -q "GUARD ab-schedule-speak: .* -> pass" "$O/log.txt"' \ \
+  '! grep -q "STAGE-STOP lamp-skills starts\|STAGE-STOP lamp-voice starts" "$W/stage-body.txt"' 'grep -q "systemctl restart lamp-body; echo ARM-OK" "$W/ab-arm-A.sh"' \
+  '! grep -q "GUARD ab-schedule-speak" "$O/log.txt"' \
   'grep -q "reason zero_events.*ratio_at_least" "$O/ab-report.txt"' 'grep -q "implicit: wakes 6, turns 6, stray_turns 0" "$O/ab-report.txt"' \
   'grep -q "first answer audio p50" "$O/ab-report.txt"' 'grep -q "scene A: answered 2/4" "$O/ab-report.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-body" | cut -d" " -f1) == "$ABSHA" ]]' \
