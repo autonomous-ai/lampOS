@@ -15610,7 +15610,11 @@ impl DaysClient {
                 "Some of it may be forgotten: {count} went before my memory stopped answering."
             ));
         }
-        let Ok(mut context) = self.context.try_lock() else {
+        // Never held across I/O: waited for, so a busy context never leaves
+        // the write counted, journalling held until a restart, and the stop
+        // after a confirmed forget skipped (#10061). Only a poisoned one
+        // gives up.
+        let Ok(mut context) = self.context.lock() else {
             told["all"] = json!(false);
             told["note"] = json!("Some of it may be forgotten.");
             return (told, true);
@@ -26842,6 +26846,88 @@ mod tests {
         assert!(told["note"].as_str().unwrap().contains("too much"));
         assert_eq!(served.join().unwrap().len(), 1);
         assert_eq!(client.context.lock().unwrap().uncertain_writes, 0);
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// How long [`hold_context`] keeps the context once it has it.
+    const CONTEXT_HELD_FOR: Duration = Duration::from_millis(300);
+
+    /// Takes `context` on another thread for [`CONTEXT_HELD_FOR`], and
+    /// returns once it is held: a fake memory's answer then reaches a voice
+    /// whose context is busy (#10061, #10064).
+    fn hold_context(context: &Arc<Mutex<DaysContext>>) {
+        let context = Arc::clone(context);
+        let (taken, held) = sync_channel(0);
+        std::thread::spawn(move || {
+            let _guard = context.lock().unwrap();
+            taken.send(()).unwrap();
+            std::thread::sleep(CONTEXT_HELD_FOR);
+        });
+        held.recv().unwrap();
+    }
+
+    /// #10061: a forget about whose last removal is answered while the
+    /// context is held elsewhere waits for it: the write is settled and
+    /// journalling stops, as after any confirmed forget, so the next fresh
+    /// session resumes it and the next exchange is journalled. Before, the
+    /// write stayed counted and every exchange was held back until a restart.
+    #[test]
+    fn a_forget_about_waits_for_a_busy_context_and_journalling_resumes() {
+        const MINH: &str = "p-be9688998f085098";
+        static CONTEXT: OnceLock<Arc<Mutex<DaysContext>>> = OnceLock::new();
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                // The person's app facts (#7415): none.
+                Some("kept") if is_app_facts_listing(request) => json!({"ok":true,"entries":[]}),
+                Some("kept") => json!({"ok":true,"entries":[
+                    {"id":1,"at_unix_ms":NOW-DAY,"text":"My bicycle is red"}
+                ]}),
+                Some("forget") => {
+                    hold_context(CONTEXT.get().unwrap());
+                    json!({"ok":true,"removed":1})
+                }
+                Some("exchanges_forget") => json!({"ok":true,"removed":0}),
+                Some("forget_mark") => json!({"ok":true}),
+                _ => {
+                    let session = request["session"].as_str().unwrap_or_default();
+                    json!({"ok":true,"snapshot":snapshot(session)})
+                }
+            }
+        }
+        let (socket, served) = memory_within("forget-about-busy", 6, answer);
+        let client = resumes_test_client(socket.clone(), true);
+        client.forget_about.store(true, Ordering::Release);
+        assert!(CONTEXT.set(Arc::clone(&client.context)).is_ok());
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about":"bicycle"})),
+            Duration::from_secs(3),
+            NOW,
+            Some(&EAST),
+            Some(MINH),
+        );
+        assert!(answered && told["forgotten"] == true, "{told}");
+        {
+            let context = client.context.lock().unwrap();
+            assert_eq!(context.uncertain_writes, 0, "the forget's write is settled");
+            assert!(
+                context.journal_inhibited,
+                "a confirmed forget stops journalling"
+            );
+        }
+        assert!(
+            client
+                .open_fresh_session_within(4, FIRST_READ, None, true)
+                .is_some()
+        );
+        assert!(!client.context.lock().unwrap().journal_inhibited);
+        assert!(client.finished_exchange(NOW, "where is my bicycle", "In the shed."));
+        let served = served.join().unwrap();
+        assert_eq!(served[0]["op"], "kept", "{served:?}");
+        assert!(
+            served.iter().any(|line| line["op"] == "forget"),
+            "{served:?}"
+        );
         drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
