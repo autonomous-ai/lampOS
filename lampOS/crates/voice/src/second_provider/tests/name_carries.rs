@@ -1979,31 +1979,62 @@ async fn looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_plac
 /// the lamp asleep for the night: as off, or nothing.
 #[tokio::test(start_paused = true)]
 async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart() {
-    let no_sign =
-        || Joined::Not("no voice check, and no one face was seen speaking both".to_owned());
-    let two_faces = || Joined::Not(crate::second_provider::TWO_FACES_SPEAKING.to_owned());
+    use crate::second_provider::{
+        NOTHING_KEPT_OF_THE_ROOM, NOTHING_TELLS_ONE_SPEAKER, ROOM_NOT_KNOWN_QUIET,
+        TWO_FACES_SPEAKING,
+    };
+    // The worker's whys (`same_speaker`, `no_second_person`): what was
+    // missing, then the last sign.
+    const MISSING: &str = "no voice check, and no one face was seen speaking both";
+    // For want of a sign: the room, with no face in view, not known to be quiet.
+    let no_sign = || {
+        Joined::Not(format!(
+            "{MISSING}; no face in view at request 1's end, no face in view at request 2's{ROOM_NOT_KNOWN_QUIET}"
+        ))
+    };
+    let no_room = || Joined::Not(format!("{MISSING}; {NOTHING_KEPT_OF_THE_ROOM} 1"));
+    let no_check = || Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned());
+    // Signs of a second person (Reviewer 3's HOLD on #10108).
+    let two_faces = || Joined::Not(TWO_FACES_SPEAKING.to_owned());
+    let another = || {
+        Joined::Not(format!(
+            "{MISSING}; another voice or two faces speaking in the conversation (request 3)"
+        ))
+    };
+    let two_in_view = || {
+        Joined::Not(format!(
+            "{MISSING}; 2 faces in view at request 1's end, 1 face in view at request 2's"
+        ))
+    };
+    let busy = || {
+        Joined::Not(format!(
+            "{MISSING}; no face in view at request 1's end, no face in view at request 2's, in a busy room"
+        ))
+    };
     let night = |asleep: bool| -> crate::second_provider::NightRest { Arc::new(move || asleep) };
+    const JOINED: Option<&str> = Some("Hey Lamp. What time is it?");
+    const NAME: Option<&str> = Some("Hey Lamp.");
     // (switch, the one-speaker verdict, the name's line let out, asleep, asked)
     type Case = (bool, fn() -> Joined, bool, bool, Option<&'static str>);
-    let cases: [Case; 6] = [
-        (false, no_sign, true, false, Some("Hey Lamp.")),
+    let cases: [Case; 12] = [
+        (false, no_sign, true, false, NAME),
+        (true, no_sign, true, false, JOINED),
+        (true, no_room, true, false, JOINED),
+        (true, no_check, true, false, JOINED),
+        (true, two_faces, true, false, NAME),
+        (true, another, true, false, NAME),
+        (true, two_in_view, true, false, NAME),
+        (true, busy, true, false, NAME),
         (
             true,
-            no_sign,
+            || Joined::Not("two voices (cosine 0.12)".to_owned()),
             true,
             false,
-            Some("Hey Lamp. What time is it?"),
+            NAME,
         ),
-        (true, two_faces, true, false, Some("Hey Lamp.")),
         (true, no_sign, false, false, None),
         (true, no_sign, true, true, None),
-        (
-            false,
-            || ONE_FACE,
-            true,
-            false,
-            Some("Hey Lamp. What time is it?"),
-        ),
+        (false, || ONE_FACE, true, false, JOINED),
     ];
     for (on, said, let_out, asleep, expected) in cases {
         let played = script(&["Hey Lamp.", "What time is it?"]);

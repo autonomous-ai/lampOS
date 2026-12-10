@@ -12954,16 +12954,18 @@ impl Heeding {
                 .find(|(line, _)| *line == of)
                 .map(|(_, room)| *room)
         };
-        let (before, now) = match (kept(cut), kept(request)) {
-            (Some(before), Some(now)) => (before, now),
-            (None, _) => return Err(format!("nothing kept of the room at request {cut}")),
-            (_, None) => return Err(format!("nothing kept of the room at request {request}")),
-        };
+        // Another person in the conversation first: a sign whatever was
+        // kept of the room (#10108: a missing room is no sign).
         if let Some(other) = self.another_person {
             return Err(format!(
                 "another voice or two faces speaking in the conversation (request {other})"
             ));
         }
+        let (before, now) = match (kept(cut), kept(request)) {
+            (Some(before), Some(now)) => (before, now),
+            (None, _) => return Err(format!("{} {cut}", super::NOTHING_KEPT_OF_THE_ROOM)),
+            (_, None) => return Err(format!("{} {request}", super::NOTHING_KEPT_OF_THE_ROOM)),
+        };
         let seen = |room: LineRoom| match room.in_view {
             Some(1) => "1 face in view".to_owned(),
             Some(0) => "no face in view".to_owned(),
@@ -12985,7 +12987,7 @@ impl Heeding {
                 return Err(format!("{looks}, in a busy room"));
             }
             if [before, now].iter().any(|line| line.room != Room::Quiet) {
-                return Err(format!("{looks}, in a room not known to be quiet"));
+                return Err(format!("{looks}{}", super::ROOM_NOT_KNOWN_QUIET));
             }
         }
         Ok(format!(
