@@ -4208,11 +4208,13 @@ with the known face's id the eyes keep beside the known file
   read a line is heard from its first words until 2 s after it is finished,
   and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
   a line whose end was lost stops counting at once, not after the mesh
-  gate's 15 s); a late piece of a line already finished changes nothing (a
-  finish closes its request only when a piece of it still coming came
-  first: the voice gives a finish written after the next line's input began
-  that next line's number, and it must not swallow that line), and
-  the voice restarting or its topic going silent clears it. It needs
+  gate's 15 s); a late piece of a line already finished is heard as any
+  piece, those 3 s at most (the voice gives a line's pieces and finish
+  written after the next line's input began that next line's number, so no
+  number tells a late piece from the next line's own, and dropping it could
+  swallow that line; the product voice says only finished lines, so it
+  sends no piece to come late), and the voice restarting or its topic going
+  silent clears it. It needs
   `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` (without either it is said once
   at start and nothing changes), and a `voice/heard` the eyes cannot read is
   said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
@@ -4906,9 +4908,10 @@ runs the mesh from a line's first words until 2 s after it is finished
 never comes (`mesh::Heard`). Otherwise the mesh is not run, and the corners
 judge as before. Since #9796 it reads the lines through the same
 `mesh::Heard` as `LAMP_EYES_SPEAKING_HEARD`, with that switch on or off: a
-late piece of a line already finished (its request finished) opens nothing,
-and the voice restarting or `voice/heard` losing its source clears the
-line. With `LAMP_EYES_SPEECH_OWN` in force the mesh follows the eyes' own
+late piece of a line already finished opens the mesh as any piece does (15 s
+at most without an end), since its number cannot tell it from the next
+line's own, and the voice restarting or `voice/heard` losing its source
+clears the line. With `LAMP_EYES_SPEECH_OWN` in force the mesh follows the eyes' own
 spans instead, and `voice/heard` is not read. A quiet room, or one with faces and nobody speaking, costs
 the mesh nothing. The first look or two of a line are judged on the corners,
 since the words reach the bus after they start; a line is timed by when
