@@ -309,6 +309,19 @@ impl Look {
         Some((id, self.side_next.take().or(self.side)))
     }
 
+    /// `turn`'s look, asked already, is to ask its still again (a still
+    /// taken long before the look goes would be too old for it,
+    /// `LAMP_LOOK_SAYS_AT_ONCE`): the next [`Self::ask`] for it asks afresh.
+    /// False, and nothing changed, when the last ask was not `turn`'s.
+    pub fn ask_afresh(&mut self, turn: u64) -> bool {
+        if self.asked.is_some_and(|(of, _)| of == turn) {
+            self.asked = None;
+            true
+        } else {
+            false
+        }
+    }
+
     /// The id the still for `turn`'s look was asked with, if it was the
     /// last asked: what `LAMP_LOOK_CARRIES_STILL` tells the second route
     /// with a line's start (`ProviderInput::LookHeld`), so only that still
