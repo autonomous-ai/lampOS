@@ -353,14 +353,21 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     assert_eq!(flag(&words, "--faces-model"), None);
     assert_eq!(flag(&words, "--faces-mesh-model"), None);
     assert_eq!(flag(&words, "--faces-print-model"), None);
+    assert_eq!(flag(&words, "--faces-asd-visual-model"), None);
+    assert_eq!(flag(&words, "--faces-asd-audio-model"), None);
     // The Store it fetches from is `pose`'s.
     assert!(flag(&words, "--models-url").is_some());
-    // On in the product since the switch-on (#9746, #8964): the same value
+    // On in the product since the switch-on (#9746, #8964), Light-ASD's two
+    // encoders with it since the attention switch-on (#9157): the same value
     // in both units, so lamp-npu serves exactly what the eyes ask of it.
-    assert_eq!(environment(&npu, SWITCH).as_deref(), Some("on,mesh,print"));
+    assert_eq!(
+        environment(&npu, SWITCH).as_deref(),
+        Some("on,mesh,print,asd")
+    );
     assert_eq!(environment(&npu, SWITCH), environment(&eyes, SWITCH));
     let wanted = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
-    // The faces, the mesh and the print, each from the Store.
+    // The faces, the mesh, the print and Light-ASD's encoders, each from the
+    // Store.
     assert_eq!(
         Settings::from_flags(socket, None, None, None, wanted),
         Ok(Some(Settings {
@@ -368,7 +375,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
             print_model: Some(Origin::Store),
-            asd_models: None,
+            asd_models: Some((Origin::Store, Origin::Store)),
         }))
     );
     // Off again (a drop-in's `off`, or the line removed): nothing of faces
