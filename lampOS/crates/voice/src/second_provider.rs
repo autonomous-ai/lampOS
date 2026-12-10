@@ -3729,7 +3729,23 @@ struct NameWait {
     /// words, not the person's (`LAMP_NAME_FACE_OR_WORDS`, #8114): the line
     /// said by it is judged by its own words only.
     put_in: bool,
+    /// With `LAMP_NAME_ALONE_LOOKS`, when a line said by it must have begun
+    /// at the latest, by `said_to`'s clock: its end and the wait's length
+    /// (`u64::MAX` when not known).
+    until_us: u64,
+    /// With `LAMP_NAME_ALONE_LOOKS`, a held name whose wait ran out is kept
+    /// this long for a line begun inside it whose Start comes late
+    /// ([`LATE_START_GRACE`]): such a line is said by it only when its first
+    /// sound began by [`Self::until_us`].
+    late_until: Option<tokio::time::Instant>,
 }
+
+/// How long a held name is kept past its wait for a line begun inside it
+/// whose Start comes late (`LAMP_NAME_ALONE_LOOKS`). Alex, 10 Dec (#9941 +
+/// #10037 on 19145, scene B): the wait ran out with no line taken 22 times
+/// while 22 of 24 questions after a held name began inside it, 0-3 s
+/// before its end; the Start of each came after it.
+const LATE_START_GRACE: Duration = Duration::from_secs(3);
 
 /// The name a line is said by, once one person is shown to have said both
 /// ([`said_by_the_name`]).
@@ -10761,6 +10777,8 @@ impl Engine {
                 .filter(|ended| *ended > 0)
                 .unwrap_or(u64::MAX),
             put_in: false,
+            until_us: u64::MAX,
+            late_until: None,
         };
         if let Ok(mut waits) = self.shared.name_waits.lock() {
             *waits = Some(wait);
@@ -10793,7 +10811,10 @@ impl Engine {
             && wait.session == session
             && wait.privacy == privacy
             && !after_stop
-            && tokio::time::Instant::now() <= wait.until;
+            && (tokio::time::Instant::now() <= wait.until
+                || wait
+                    .late_until
+                    .is_some_and(|late| tokio::time::Instant::now() <= late));
         if !carries {
             eprintln!(
                 "lamp-voice second: request {request}: request {}'s name is not carried: begun past its wait, in another session or after a stop (LAMP_SECOND_NAME_CARRIES)",
@@ -13052,19 +13073,41 @@ async fn spoken(
             request,
             session: turn.session,
             privacy: turn.privacy_generation,
-            words: NameWords::Known((text.clone(), called)),
+            // A name said again inside a held call's wait keeps that call
+            // (the Reviewer-lead's P2-3 on #9941): an uncalled "Lamp?" after
+            // "Hey Lamp" must not drop it.
+            words: NameWords::Known((
+                text.clone(),
+                called || (name_again && name_of.as_ref().is_some_and(|name| name.called)),
+            )),
             until: tokio::time::Instant::now() + left,
             said_from: window.0,
             said_to: if window.1 > 0 { window.1 } else { u64::MAX },
             put_in: wordless_call,
+            until_us: if window.1 > 0 {
+                window
+                    .1
+                    .saturating_add(u64::try_from(carries_for.as_micros()).unwrap_or(u64::MAX))
+            } else {
+                u64::MAX
+            },
+            late_until: None,
         };
         if let Ok(mut waits) = shared.name_waits.lock() {
             *waits = Some(wait);
         }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
+        // With `LAMP_NAME_ALONE_LOOKS`, a held name is kept a little longer
+        // for a line begun inside it whose Start comes late.
         if let Ok(mut waits) = shared.name_waits.lock() {
-            waits.take_if(|wait| wait.request == request);
+            if shared.name_alone_looks && held.is_some() {
+                if let Some(wait) = waits.as_mut().filter(|wait| wait.request == request) {
+                    wait.late_until = Some(tokio::time::Instant::now() + LATE_START_GRACE);
+                }
+            } else {
+                waits.take_if(|wait| wait.request == request);
+            }
         }
         eprintln!(
             "lamp-voice second: request {request}: no line came after its name: answered as {}",
@@ -13382,12 +13425,15 @@ async fn spoken(
         _ => None,
     };
     // `LAMP_NAME_ALONE_LOOKS` with `LAMP_SIMPLE_CALL`: a line said by a
-    // called name that was held with the look is that call's. The held name
+    // called name is that call's while the switch holds such names with the
+    // look by day (a call superseded before its words came back counts too).
+    // The held name
     // is never let out, so the rule's carry after a call (`called_at`) never
     // starts, and the question would be held as no call (Finn, 10 Dec,
     // scene B: 30 of 40 calls not answered against 13 without the switch,
     // #9941 + #10037 on 19145).
     if heeded == Some(SIMPLE_HELD)
+        && shared.name_alone_looks
         && name_of.as_ref().is_some_and(|name| name.called)
         && name_alone_held(&shared).is_some()
     {
@@ -16002,6 +16048,21 @@ async fn said_by_the_name(
     name: NameWait,
     own: (u64, u64),
 ) -> Option<SaidBy> {
+    // Taken past its wait (`LAMP_NAME_ALONE_LOOKS`): only a line whose first
+    // sound began inside it.
+    if name.late_until.is_some() && (own.0 == 0 || own.0 > name.until_us) {
+        eprintln!(
+            "lamp-voice second: request {request}: begun after request {}'s held name's wait, its Start late: not carried (LAMP_NAME_ALONE_LOOKS)",
+            name.request
+        );
+        return None;
+    }
+    if name.late_until.is_some() {
+        eprintln!(
+            "lamp-voice second: request {request}: begun inside request {}'s held name's wait, its Start late: carried (LAMP_NAME_ALONE_LOOKS)",
+            name.request
+        );
+    }
     let (words, called) = match name.words {
         NameWords::Known(said) => said,
         NameWords::Coming(coming) => match tokio::time::timeout_at(name.until, coming).await {
