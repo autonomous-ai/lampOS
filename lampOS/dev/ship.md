@@ -13,9 +13,9 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `lm app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
-To try your program with no lamp, run it against `lm sim` as an ordinary program.
-
-Not sure why some commands start with `lm` and others with `lamp`? See [which tool when](README.md#which-tool-when).
+**Program or app?** A program uses the kit (`import lamp`): try it on `lm sim`, then `lm deploy`.
+An app uses the [SDK](../sdk/python/README.md#install) (`lampos`): on a lamp `import lamp` fails,
+though `lm app check` passes it.
 
 ## Your app's folder
 
@@ -26,6 +26,46 @@ is the smallest `app.json` the check takes, in a folder `my-app` beside `src/my_
 {"version": "1.0.0", "title": "My app", "runtime": {"name": "python3", "entry": "my_app"},
  "grants": ["body"], "triggers": [], "min_build": 15672}
 ```
+
+`src/my_app.py` (an app uses `connect_app()`, not `connect()`):
+
+```python
+import asyncio
+
+from lampos import Lamp
+
+
+async def main():
+    async with await Lamp.connect_app() as lamp:
+        await lamp.gesture("greeting")
+        print("greeted")
+
+
+asyncio.run(main())
+```
+
+No lamp? Save as `try_app.py` beside `my-app`; `python try_app.py` (`lamp fake` runs no apps):
+
+```python
+import asyncio
+import os
+import sys
+
+from lampos.testing import FakeLamp
+
+
+async def main():
+    async with FakeLamp(app=True, app_name="my-app", app_grants=("body",)) as fake:
+        env = dict(os.environ, LAMP_APP_SOCKET=fake.app_path)
+        app = await asyncio.create_subprocess_exec(sys.executable, "my-app/src/my_app.py", env=env)
+        await app.wait()
+        print(fake.asked("gesture"))
+
+
+asyncio.run(main())
+```
+
+It prints `greeted`, then `[{'name': 'greeting'}]`.
 
 **`app.json` and `lamp-skill.json`.** You write `app.json`. `pack` writes `lamp-skill.json` into the
 `.tar` from it, adding `format`, `kind` and the list of files; never write or edit that one. Checking
