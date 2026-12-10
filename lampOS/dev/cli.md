@@ -31,14 +31,15 @@ lm 0.1.43 (lampos-kit)
 
 ## `hello` · The first thing to run (0.1.53)
 
-Finds the lamp on this network and has it nod once. The lamp needs **Connect SDK** on in its app.
+Your lamp, by the name on its label, nods once. It needs **Connect SDK** on in its app.
 
 ```sh
-lm hello
+lm hello lamp-1a2b
 ```
 
-It looks along the network this computer is on (its own subnet, a /22 at most) for a lamp's bridge on
-port 8765. With several lamps there, none moves: it lists them, and you name yours, `lm hello lamp-1a2b`.
+With no name (and no `LAMP`), `lm hello` only looks along the network this computer is on (its own
+subnet, a /22 at most) for a lamp's bridge on port 8765, says what it finds, and moves nothing. (Kit
+0.1.89 and older nodded the one lamp they found.)
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
 
 ## `find` · Find your lamp
@@ -450,6 +451,7 @@ ros2 topic echo /lamp/room/presence      # in another terminal
 Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
 It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
 To call a web API, use `urllib.request`.
+An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp app push`](ship.md).
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
 
 ```python
