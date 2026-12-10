@@ -415,7 +415,13 @@ class Server:
                     f"the person starts lm mcp with {PRIVATE_FLAG} to allow it"
                 )
         try:
-            return self.lamp().call(service, args, timeout=CALL_SECONDS)
+            lamp = self.lamp()
+            played = client._gesture_or_move(args) if service == "body/mood" else None
+            if played and any(each["topic"] == "body/gesture" for each in lamp.topics()):
+                # "sent" says only that the body has it: its word says whether it played, and a drop
+                # is a failure the agent must see (ServiceError, with the body's reason).
+                return lamp._played(args, played, CALL_SECONDS)
+            return lamp.call(service, args, timeout=CALL_SECONDS)
         except (TypeError, ValueError) as error:
             raise Refused(str(error)) from None
 
@@ -530,6 +536,43 @@ def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
             else:
                 send(_error(None, -32600, "not a request"))
     server.close()
+
+
+def try_once(target: str, words: list[str], *, actions: bool, private: bool, as_json: bool = False) -> int:
+    """`lm mcp --try`: one tool as an agent would call it, its answer laid out for a person; with
+    no tool named, the ones these flags offer. 1 when the tool says it failed."""
+    server = Server(target, actions=actions, private=private)
+    if not words:
+        for tool in server.tools():
+            print(json.dumps(tool) if as_json else tool["name"])
+        return 0
+    if len(words) > 2:
+        raise ValueError("--try takes a tool and one quoted JSON object")
+    try:
+        args = json.loads(words[1]) if len(words) == 2 else {}
+    except ValueError as error:
+        raise ValueError(f"the tool's arguments aren't JSON: {error}") from None
+    if not isinstance(args, dict):
+        raise ValueError('the tool\'s arguments are a JSON object, such as {"text": "Hello"}')
+    try:
+        result = server.result(words[0], args)
+    except NoSuchTool:
+        raise ValueError(f"no tool {words[0]}; lm mcp --try lists them") from None
+    finally:
+        server.close()
+    failed = result["isError"]
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False))
+        return int(failed)
+    said = result["content"][0]["text"]
+    try:
+        said = json.dumps(json.loads(said), ensure_ascii=False, indent=2)
+    except ValueError:
+        pass  # a failure's words, or an answer cut short
+    print(f"lm: {words[0]}: {said}" if failed else said, file=sys.stderr if failed else sys.stdout)
+    if len(result["content"]) > 1:
+        print(f"({len(result['content']) - 1} picture(s) an agent would get)", file=sys.stderr)
+    return int(failed)
 
 
 def run(target: str, *, actions: bool, private: bool) -> None:

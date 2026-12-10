@@ -1,4 +1,9 @@
-# Builder: tests
+# Builder: pipeline
+
+**Renamed back to `pipeline` on 2026-12-09 at the owner's word** (Harness pane
+`Pipeline`, until then `Tests + Etc`). It has one job: keep the automated
+test-and-release line working, so no builder waits on it. It no longer reviews
+pull requests or takes odd jobs; reviews are the reviewers'.
 
 Renamed from `pipeline` on 2026-10-15 at the owner's word, when the devops team
 took the workflow and runners and this builder's work became slow and flaky
@@ -19,20 +24,34 @@ the code side of slow and flaky tests: tests that wait on the real clock, and
 tests that fail at random. Its tasks are #823 (the 123 real-clock tests on a
 test clock) and the sweep of program tests that kill a part and read its lines
 (#783). It no longer changes `.github/workflows/` or runners; it asks the
-devops team on #788 when the workflow needs something.
+devops team on #788 when the workflow needs something. **Superseded on
+2026-12-09** (the owner): the workflow file and its scripts are this builder's
+again, changed by pull request; the runner machines and the repository's
+settings stay the devops team's.
 
-- **Name:** `tests`
+- **Name:** `pipeline` (`tests` from 15 Oct to 9 Dec 2026; both labels stay)
 - **Person:** the owner, who starts its sessions (a Codex agent)
 - **Lamp(s):** none
-- **Branches it may push:** `lamp-tests`, `tests/*` (its earlier `pipeline/*` branches may be finished as they are)
+- **Branches it may push:** `lamp-tests`, `tests/*`, `pipeline/*`
+
+## Goal
+
+One goal, set with the owner on 9 Dec 2026 ([Goals.md](https://github.com/autonomous-ai/lampOS/blob/okr/Goals.md)):
+
+**Test runs fail only for the change:** at most 1% of CI runs fail for a reason
+other than the change itself (a flaky test, a runner, publishing), counted
+9–11 Dec, by Fri 11 Dec. Its progress goes on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7) each day.
 
 ## What it owns
 
 - Test harnesses and test clocks across the workspace (not what a test
-  asserts), for #823 and #783. The workflow is the devops team's.
+  asserts), for #823 and #783.
 - Test determinism across the workspace, with the eighth (#739, #783): a
   test that fails at random gets an issue and is made deterministic. It is
   never ignored or weakened.
+- The release line's workflow, `.github/workflows/lampos-arm64.yml`, and its
+  scripts, changed by pull request (the publish race, #9925, is its fix). The
+  runner machines and the repository's settings stay the devops team's (#788).
 - Log: `lampOS/docs/work-log-tests.md` on `lamp-tests`.
 
 ## Its first task
@@ -60,6 +79,7 @@ dropped: compare the list of tests run.
 ## It may not
 
 - Change what any product code does, or what a test checks.
+- Review or merge other builders' pull requests: reviews are the reviewers'.
 - Push to `lamp-voice` or another builder's branch. Its work goes as pull
   requests, which the reviewer or the first builder merges.
 - Spend money or change the repository's settings without the owner's yes.
@@ -67,5 +87,5 @@ dropped: compare the list of tests run.
 ## Never idle
 
 Before you end any turn, schedule your own check in 10 to 15 minutes
-(`/loop` or a cron in your session) that re-reads the Queue (#1722) and
+(`/loop` or a cron in your session) that re-reads the Queue (#9075) and
 your issues and carries on.

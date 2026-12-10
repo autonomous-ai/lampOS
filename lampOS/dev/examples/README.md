@@ -1,14 +1,16 @@
 # Small programs
 
-Six programs, one idea each.
+Seven programs, one idea each.
 
 ## Run one
 
 [Set up](../README.md#1-set-up) and set `LAMP`. Run one program at a time from this folder, on an
 awake, standing lamp with clear space around it.
+Sending a program's output to a file or a pipe? Run it with `python -u`, or its lines wait until it ends.
 
 | Program | Run | What to expect |
 |---|---|---|
+| [Clap to dance](clap_dance.py) | `python clap_dance.py` | Clap once: it sways to each side, then laughs. |
 | [Look this way](turn_to_face.py) | `python turn_to_face.py` | It turns to follow one nearby face. |
 | [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second look to each side. |
 | [Light that listens](sound_light.py) | `python sound_light.py` | Room loudness sets brightness 1–3. Your colour stays. |

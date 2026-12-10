@@ -64,6 +64,12 @@ const SUBSCRIBER: &str = "voice_hand";
 /// Off unless `on`: keep the restart guard's marker, so a restored mute can be
 /// told from a chosen one (#960).
 pub const RESTORED_MUTE_ENVIRONMENT: &str = "LAMP_RESTORED_MUTE";
+/// Off unless `on` (#9998): an owed sleep (a hold's or one asked aloud,
+/// waiting for its sleep line) is noted on disk beside the mute record, and
+/// the next start of the same boot lands it.
+pub const OWED_SLEEP_NOTE_ENVIRONMENT: &str = "LAMP_OWED_SLEEP_NOTE";
+/// The owed-sleep note's suffix on the mute record's name.
+const OWED_NOTE_SUFFIX: &str = ".owed-sleep";
 const GUARD_MARKER_SUFFIX: &str = ".restart-guard";
 /// Off unless `on`: a run that fails before it heard anything, with no
 /// control input in flight, does not leave the lamp muted (#1567, B), and a
@@ -510,6 +516,13 @@ pub struct HandControls {
     touch: Option<TouchReceiver>,
     /// `LAMP_RESTORED_MUTE=on`: arming leaves the guard's marker.
     mark_guard: bool,
+    /// `LAMP_OWED_SLEEP_NOTE=on` ([`OWED_SLEEP_NOTE_ENVIRONMENT`]).
+    owed_note: bool,
+    /// The owed sleep the note on disk says, as last written: the hold's
+    /// begin and its time (#9998).
+    noted: Option<(u64, u64)>,
+    /// Writes the note off the poll; none in a test, which writes inline.
+    owed_writer: Option<OwedWriter>,
     /// `LAMP_GUARD_NEVER_LISTENED=on` (#1567).
     never_listened: bool,
     /// Runs in a row that failed before they heard anything, since the last
@@ -1151,6 +1164,14 @@ impl HandControls {
                 "lamp-voice: a sleep of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
             );
         }
+        let owed_note = std::env::var(OWED_SLEEP_NOTE_ENVIRONMENT).ok().as_deref() == Some("on");
+        if let Some(path) = &options.mute_record
+            && land_owed_note(path, owed_note, &mut restored)?
+        {
+            eprintln!(
+                "lamp-voice: a sleep owed as the last run of this boot ended lands at this start: asleep"
+            );
+        }
         let mut controls = Self::from_parts(
             options.clone(),
             clock_id,
@@ -1160,6 +1181,10 @@ impl HandControls {
             now_us,
         )?;
         controls.mark_guard = mark_guard;
+        controls.owed_note = owed_note;
+        if owed_note {
+            controls.owed_writer = Some(OwedWriter::start()?);
+        }
         controls.never_listened =
             std::env::var(NEVER_LISTENED_ENVIRONMENT).ok().as_deref() == Some("on");
         controls.sleep_line = std::env::var(SLEEP_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
@@ -1206,6 +1231,9 @@ impl HandControls {
             persistence_failed: false,
             touch,
             mark_guard: false,
+            owed_note: false,
+            noted: None,
+            owed_writer: None,
             never_listened: false,
             could_not_start: 0,
             restored_after_fault: false,
@@ -1985,7 +2013,67 @@ impl HandControls {
         {
             observation.observed_at_us = Some(now_us);
         }
+        self.sync_owed_note();
         Ok(observation)
+    }
+
+    /// The owed sleep this run holds now (#9998): a hold's, or one asked
+    /// aloud, owed while its line sounds ([`Self::land_owed_sleep`]), or the
+    /// button's hold while its line is asked. Its begin and its time.
+    fn owed_now(&self) -> Option<(u64, u64)> {
+        self.hold_owed
+            .as_ref()
+            .map(|owed| (owed.began_us, owed.held_at))
+            .or(self.hold_line_asked.map(|began_us| (began_us, began_us)))
+    }
+
+    /// `LAMP_OWED_SLEEP_NOTE=on` (#9998): the note beside the mute record
+    /// says the owed sleep this run holds. It is written when one is owed,
+    /// and goes once none is and none is waiting to be saved: a sleep that
+    /// landed keeps its note until [`Self::persist_muted`] saves it. No disk
+    /// I/O here: the writer does it, or a test inline.
+    fn sync_owed_note(&mut self) {
+        if !self.owed_note || self.options.mute_record.is_none() {
+            return;
+        }
+        let owed = self.owed_now();
+        if owed == self.noted || (owed.is_none() && self.dirty) {
+            return;
+        }
+        self.noted = owed;
+        self.write_owed_note(owed);
+    }
+
+    /// After a save that leaves nothing owed, the note goes.
+    fn owed_note_saved(&mut self) {
+        if self.owed_note && self.noted.is_some() && self.owed_now().is_none() {
+            self.noted = None;
+            self.write_owed_note(None);
+        }
+    }
+
+    fn write_owed_note(&mut self, owed: Option<(u64, u64)>) {
+        let Some(path) = self
+            .options
+            .mute_record
+            .as_ref()
+            .map(|path| owed_note_path(path))
+        else {
+            return;
+        };
+        let note = owed.map(|(began_us, at_us)| OwedNote {
+            clock_id: self.receiver.mute_record().clock_id.clone(),
+            began_us,
+            at_us,
+        });
+        match &self.owed_writer {
+            Some(writer) => writer.send(path, note),
+            None => {
+                if let Err(error) = write_owed_note_at(&path, note.as_ref()) {
+                    eprintln!("lamp-voice: the owed sleep's note: {error}");
+                }
+            }
+        }
     }
 
     /// A hold's owed sleep (`LAMP_SLEEP_LINE`, #3748), asked once its cue
@@ -2183,6 +2271,7 @@ impl HandControls {
                 return Err(error);
             }
             self.dirty = false;
+            self.owed_note_saved();
             dropped?;
         }
         Ok(())
@@ -2671,6 +2760,7 @@ impl HandControls {
             }
             self.armed = false;
             self.dirty = false;
+            self.owed_note_saved();
         }
         Ok(())
     }
@@ -2799,6 +2889,159 @@ fn ended_by_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> 
     listening.save(path)?;
     restored.record = listening;
     Ok(asleep)
+}
+
+/// At a start, after the power-cut rules: an owed sleep noted by an earlier
+/// run of this boot lands (#9998). Whether it did.
+///
+/// The note names this boot's clock and the owed hold's begin and time. The
+/// sleep lands as the person's own: on a listening record (a stop the
+/// service was asked for saved the latch as it was) it is asked as a hold
+/// asks it; on the restart guard's record (a crash; the marker names it) the
+/// guard's mute becomes that sleep and the marker goes. A mute the person
+/// chose keeps as it is, and a record already asleep needs nothing. A note
+/// of another boot is a power cut's, which ends a sleep (#9036): removed,
+/// never landed. Without the switch a note is removed unread. The record is
+/// saved before the note goes.
+fn land_owed_note(path: &Path, owed_note: bool, restored: &mut Restored) -> io::Result<bool> {
+    let note_path = owed_note_path(path);
+    if !note_path
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.is_file())
+    {
+        return Ok(false);
+    }
+    let note = owed_note
+        .then(|| std::fs::read_to_string(&note_path).ok())
+        .flatten()
+        .and_then(|text| OwedNote::parse(&text))
+        .filter(|note| note.clock_id == restored.record.clock_id);
+    let mut landed = false;
+    if let Some(note) = note {
+        let record = &mut restored.record;
+        let marker = {
+            let mut name = path.file_name().unwrap_or_default().to_os_string();
+            name.push(GUARD_MARKER_SUFFIX);
+            path.with_file_name(name)
+        };
+        let guards = record.muted
+            && record.reason.is_none()
+            && std::fs::read_to_string(&marker)
+                .ok()
+                .and_then(|text| marker_identity(&text))
+                .is_some_and(|names| restored.stored.as_ref() == Some(&names));
+        let mut asked = record.clone();
+        let changed = if guards {
+            asked.sleep_over_guard(note.at_us.max(note.began_us))
+        } else {
+            asked.request_sleep(note.at_us.max(note.began_us))
+        };
+        if changed {
+            asked.save(path)?;
+            *record = asked;
+            landed = true;
+            if guards {
+                let _ = std::fs::remove_file(&marker);
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&note_path);
+    Ok(landed)
+}
+
+/// The owed-sleep note's path beside the mute record at `record`.
+fn owed_note_path(record: &Path) -> PathBuf {
+    let mut name = record.file_name().unwrap_or_default().to_os_string();
+    name.push(OWED_NOTE_SUFFIX);
+    record.with_file_name(name)
+}
+
+/// What the owed-sleep note says (#9998): the boot's clock, the owed hold's
+/// begin and its time on that clock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OwedNote {
+    clock_id: String,
+    began_us: u64,
+    at_us: u64,
+}
+
+impl OwedNote {
+    fn parse(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        let clock_id = lines.next()?.to_owned();
+        let began_us = lines.next()?.parse().ok()?;
+        let at_us = lines.next()?.parse().ok()?;
+        (!clock_id.is_empty() && lines.next().is_none()).then_some(Self {
+            clock_id,
+            began_us,
+            at_us,
+        })
+    }
+}
+
+/// Writes `note` at `path`, synced with its folder, or removes it.
+fn write_owed_note_at(path: &Path, note: Option<&OwedNote>) -> io::Result<()> {
+    let Some(note) = note else {
+        return match std::fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    let text = format!("{}\n{}\n{}\n", note.clock_id, note.began_us, note.at_us);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    std::io::Write::write_all(&mut file, text.as_bytes())?;
+    file.sync_all()?;
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
+}
+
+/// The owed-sleep note's writer (#9998): one thread, the newest note asked
+/// written in order, so the poll does no disk I/O. Dropped, it writes what
+/// it was sent and ends.
+struct OwedWriter {
+    sender: Option<mpsc::Sender<(PathBuf, Option<OwedNote>)>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl OwedWriter {
+    fn start() -> io::Result<Self> {
+        let (sender, notes) = mpsc::channel::<(PathBuf, Option<OwedNote>)>();
+        let thread = thread::Builder::new()
+            .name("voice-owed-sleep".into())
+            .spawn(move || {
+                for (path, note) in notes {
+                    if let Err(error) = write_owed_note_at(&path, note.as_ref()) {
+                        eprintln!("lamp-voice: the owed sleep's note: {error}");
+                    }
+                }
+            })?;
+        Ok(Self {
+            sender: Some(sender),
+            thread: Some(thread),
+        })
+    }
+
+    fn send(&self, path: PathBuf, note: Option<OwedNote>) {
+        if let Some(sender) = &self.sender {
+            let _ = sender.send((path, note));
+        }
+    }
+}
+
+impl Drop for OwedWriter {
+    fn drop(&mut self) {
+        self.sender = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// What [`restored_record`] reads at a start.

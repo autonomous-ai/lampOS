@@ -52,7 +52,7 @@ A one-page cheat sheet of the calls, Python and JavaScript side by side: [cheat-
 
 From a checkout of this repository's `lamp-voice` branch, where the SDKs
 live (`git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS`;
-the default branch, `main`, has none). On Debian or Ubuntu, run
+it is the default branch; `main`, the older V1, has none). On Debian or Ubuntu, run
 `sudo apt install python3-venv` first: without it, Python 3.12's `venv`
 fails.
 

@@ -727,7 +727,12 @@ of the face, a computer's pixels and the shutdown's warning
 (`ring_worker::reset_warning`): nothing under 2 s; from 2 s the whole ring
 blinks red `(24, 0, 0)`, half a second lit and half dark by Controls' count;
 from 5 s (`RESET_HOLD_US`) steady red: let go now and the lamp resets. Red is
-no colour of the setup light, so it is not read as setup. Let go before 5 s,
+no colour of the setup light, so it is not read as setup. With
+`LAMP_RESET_OPENS_SETUP=on` (on in the product) the cue follows the short
+press's window instead (`ring_worker::setup_press_cue`): setup's soft white
+from 1 s to 4 s (let go there and setup's hotspot opens, setup.md "Setting the
+Wi-Fi again"), the red blinking from 4 s (not 2 s), and steady red from 5 s.
+Let go before 5 s,
 the red goes at the next frame (Controls' state lapses within 300 ms at
 worst). Not behind a switch: wherever the voice runs with a bus. With no voice
 there is no red, and the reset still runs (setup.md). Tests:

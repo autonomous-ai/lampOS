@@ -50,7 +50,7 @@ const OWN_DEEPGRAM_KEY: &str = "own_deepgram.key";
 /// lamp-sim: a developer's `LAMP_*` switches (the product turns many on, a desktop run none: `docs`/K3), every
 /// `LAMPOS_VOICE_*` key, and any other secret their shell holds (a `FOO_TOKEN`). If a real lamp-voice needs another
 /// name, the first real run says so.
-const PASSED_NAMES: [&str; 18] = [
+const PASSED_NAMES: [&str; 19] = [
     "PATH",
     "HOME",
     "USER",
@@ -71,6 +71,8 @@ const PASSED_NAMES: [&str; 18] = [
     "no_proxy",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
+    // The voice tells lamp-expression its timing only with this on (the virtual lamp sets it where expression runs).
+    "LAMP_EXPRESSION_OUT",
 ];
 /// And the names that start with one of these.
 const PASSED_PREFIXES: [&str; 4] = ["LC_", "PULSE_", "PIPEWIRE_", "ALSA_"];
@@ -189,8 +191,28 @@ pub struct KeyHome {
 /// The key's folder for the lamp in `dir`: `$XDG_RUNTIME_DIR/lamp-sim-voice-<name>-<hash>` when that
 /// variable names an absolute folder that is the user's own and mode 0700; else `dir/voice/keep`.
 pub fn key_home(dir: &Path, runtime: Option<&OsStr>) -> KeyHome {
+    match runtime_folder(dir, runtime, "lamp-sim-voice", 32) {
+        Some(path) => KeyHome {
+            path,
+            in_memory: true,
+        },
+        None => KeyHome {
+            path: dir.join("voice").join("keep"),
+            in_memory: false,
+        },
+    }
+}
+
+/// `$XDG_RUNTIME_DIR/<prefix>-<name>-<hash>` for the lamp in `dir`, when that variable names an absolute folder that is the
+/// user's own and mode 0700 (memory-backed storage on a lamp's computer); else none.
+fn runtime_folder(
+    dir: &Path,
+    runtime: Option<&OsStr>,
+    prefix: &str,
+    name_chars: usize,
+) -> Option<PathBuf> {
     use std::hash::{Hash, Hasher};
-    let usable = runtime
+    let runtime = runtime
         .map(Path::new)
         .filter(|path| path.is_absolute())
         .filter(|path| {
@@ -199,36 +221,56 @@ pub fn key_home(dir: &Path, runtime: Option<&OsStr>) -> KeyHome {
                     && info.uid() == rustix::process::geteuid().as_raw()
                     && info.mode() & 0o077 == 0
             })
-        });
-    match usable {
-        Some(runtime) => {
-            let name: String = dir
-                .file_name()
-                .map_or_else(|| "lamp".to_owned(), |n| n.to_string_lossy().into_owned())
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '-' {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .take(32)
-                .collect();
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            dir.hash(&mut hasher);
-            KeyHome {
-                path: runtime.join(format!(
-                    "lamp-sim-voice-{name}-{:08x}",
-                    hasher.finish() as u32
-                )),
-                in_memory: true,
+        })?;
+    let name: String = dir
+        .file_name()
+        .map_or_else(|| "lamp".to_owned(), |n| n.to_string_lossy().into_owned())
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
             }
-        }
-        None => KeyHome {
-            path: dir.join("voice").join("keep"),
-            in_memory: false,
-        },
+        })
+        .take(name_chars)
+        .collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    dir.hash(&mut hasher);
+    let name = if name.is_empty() {
+        String::new()
+    } else {
+        format!("{name}-")
+    };
+    Some(runtime.join(format!("{prefix}-{name}{:08x}", hasher.finish() as u32)))
+}
+
+/// Where the lamp's bus lives for the run: `$XDG_RUNTIME_DIR/lamp-sim-bus-<name>-<hash>` (memory) when there is one, else `DIR/bus`.
+/// A lamp's bus is on tmpfs (`/run/lampos-bus`); on a disk the bus's own filesystem work inside every publish (the presence file
+/// rewritten once a second: truncate and rename, and a scan of the subscribers) stalls for 70-120 ms when the disk is busy, which
+/// stalled lamp-controls' loop past the privacy reading's 50 ms and the real voice with it.
+pub fn bus_root(dir: &Path, runtime: Option<&OsStr>) -> PathBuf {
+    // No lamp name in it, and a runtime folder whose own path is long is not used: a Unix socket's address holds 103 bytes and the
+    // longest socket under the bus (`<topic>/subs/<subscriber>.<pid>.<n>.sock`, `policy/decisions` with `voice_policy_ask`) needs
+    // about 56 of them, so a root of up to 44 leaves room.
+    runtime_folder(dir, runtime, "lamp-sim-bus", 0)
+        .filter(|path| path.as_os_str().len() <= 44)
+        .unwrap_or_else(|| dir.join("bus"))
+}
+
+/// Removes the run's bus folder when it is dropped, on every way out of `run` (an error, a signal's end, the normal end): the bus is in
+/// the runtime folder's memory, where a run's leftovers stay until logout, not in the lamp's own folder that the caller removes.
+pub struct BusGuard(PathBuf);
+
+impl BusGuard {
+    pub fn new(path: &Path) -> Self {
+        Self(path.to_owned())
+    }
+}
+
+impl Drop for BusGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -347,15 +389,51 @@ fn mute_state(name: &std::ffi::OsStr) -> bool {
     name == "mute.json" || name.starts_with(".mute.json.")
 }
 
+/// Whether `mute.json.restart-guard` in `voice` is the guard's own and names the record beside it, as the voice takes it
+/// (`restore_guard_marker`, `hand_controls.rs`): a file of two lines, the record's `clock_id` then its `through_us`, over a record
+/// that is muted with no reason. The marker alone is not enough: a person's mute is saved with its `through_us` moved on, and if
+/// removing the marker failed at that save (`persist_muted` says so) the marker is stale, beside a mute that is the person's.
+fn guard_marker_names_the_record(voice: &Path) -> bool {
+    let marker = voice.join("mute.json.restart-guard");
+    if !marker.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+        return false;
+    }
+    let (Ok(text), Ok(record)) = (
+        fs::read_to_string(&marker),
+        fs::read(voice.join("mute.json")),
+    ) else {
+        return false;
+    };
+    let mut lines = text.lines();
+    let (Some(clock_id), Some(through_us), None) = (lines.next(), lines.next(), lines.next())
+    else {
+        return false;
+    };
+    let Ok(record) = serde_json::from_slice::<serde_json::Value>(&record) else {
+        return false;
+    };
+    !clock_id.is_empty()
+        && record["muted"] == true
+        && record.get("reason").is_none_or(serde_json::Value::is_null)
+        && record["clock_id"] == clock_id
+        && record["through_us"].as_u64() == through_us.parse().ok()
+}
+
 /// `DIR/voice` made new for an attempt: the old attempt's files go (its session, thread and language), the folder is private
 /// (0700), and the lamp's software mute stays. A retry or a restart must never bring the voice back unmuted: only the person's
 /// own request lifts a mute (`docs/control.md`), and removing the record with the folder was a forgotten mute.
 fn fresh_voice_folder(voice: &Path) -> io::Result<()> {
     match fs::symlink_metadata(voice) {
         Ok(found) if found.is_dir() => {
+            // The voice's own restart guard (`LAMP_RESTORED_MUTE=on`, see `launch`): every run saves the record MUTED with
+            // `mute.json.restart-guard` beside it and lifts both only on a verified clean stop, so a crash leaves them. That mute is
+            // the guard's, not the person's, and a virtual lamp has no hand to lift it: kept, the restarted voice found a muted
+            // record, started only its serve and privacy workers and left the lamp private for good (the person's Mac, 2 Dec).
+            // A mute the person chose has no marker (the voice removes it when one is chosen) and is kept.
+            let guards_mute = guard_marker_names_the_record(voice);
             for entry in fs::read_dir(voice)? {
                 let entry = entry?;
-                if mute_state(&entry.file_name()) {
+                if mute_state(&entry.file_name()) && !guards_mute {
                     continue;
                 }
                 let path = entry.path();
@@ -431,8 +509,9 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 }
 
 /// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
-/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_CONVERSATION_CARRIED_MEMORY`,
-/// `LAMP_TOLD_DATES`, `LAMP_KEEP_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
+/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_CONVERSATION_CARRIED_MEMORY`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`, `LAMP_KEEP_DATES`,
+/// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` and `LAMP_SECOND_OWN_ECHO_CUT_END`, and
+/// `LAMP_TOLD_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
 const MEMORY_SWITCHES: &[(&str, &str)] = &[
@@ -471,8 +550,16 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("LAMP_MEMORY_TIERS", "shadow"),
     ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
-    ("LAMP_TOLD_DATES", "on"),
+    ("LAMP_DESK_OWNER_HOLD", "on"),
+    ("LAMP_LAMP_LINES_OWNER", "on"),
     ("LAMP_KEEP_DATES", "on"),
+    ("LAMP_NIGHTLY_RETRY_ONCE", "on"),
+    ("LAMP_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
+    ("LAMP_MEMORY_OBSERVE_FOLDS", "on"),
+    ("LAMP_MEMORY_DONE_YES_AGAIN", "on"),
+    ("LAMP_MEMORY_HITS_ROOM_NOT_ASKER", "on"),
+    ("LAMP_SECOND_OWN_ECHO_CUT_END", "on"),
+    ("LAMP_TOLD_DATES", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
 ];
 
@@ -504,6 +591,56 @@ const TASKS_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_TASKS_REPLY_NAMED", "on"),
     ("LAMP_TASK_NEWS", "skill"),
 ];
+
+/// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
+/// passes it when it starts them, so `LAMP_SKILLS=off` does not): the voice's skills and schedule switches are set only then.
+pub fn services_outside(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--services-outside")
+}
+
+/// The lamp's built-in skills for the real voice, as the product unit sets them: `LAMP_USE_SKILL=on` and the folder lamp-skills writes the skills' functions to
+/// (`DIR/skills-tools`; `/run/lampos-skills` on a lamp). The skills themselves are in `DIR/skills`, served by the lamp-skills the container's entrypoint runs.
+pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
+    vec![
+        ("LAMP_USE_SKILL".to_owned(), "on".to_owned()),
+        (
+            "LAMP_SKILLS_DIR".to_owned(),
+            dir.join("skills-tools").display().to_string(),
+        ),
+        // The lamp's executive (lamp-actions): the voice's own light functions (`set_light`) are read from its folder (`DIR/actions`).
+        (
+            "LAMP_ACTIONS_DIR".to_owned(),
+            dir.join("actions").display().to_string(),
+        ),
+    ]
+}
+
+/// The switches of the product unit's voice for timers and reminders (deploy/product/lamp-voice.service), the same values; a test reads the unit.
+const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
+    ("LAMP_SCHEDULE_TOOLS", "on"),
+    ("LAMP_SCHEDULE_SPEAK", "skill"),
+    ("LAMP_SCHEDULE_ASKED", "on"),
+    ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
+    ("LAMP_REMINDERS_ASKED", "on"),
+];
+
+/// Timers and reminders for the real voice: the product's switches, the lamp-schedule socket (`DIR/schedule/call.sock`, the container runs lamp-schedule there)
+/// and the folder where a due reminder's words wait for the Reminders skill (`DIR/schedule-delivery`).
+pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
+    let mut set: Vec<(String, String)> = SCHEDULE_SWITCHES
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    set.push((
+        "LAMP_SCHEDULE_SOCKET".to_owned(),
+        dir.join("schedule").join("call.sock").display().to_string(),
+    ));
+    set.push((
+        "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+        dir.join("schedule-delivery").display().to_string(),
+    ));
+    set
+}
 
 /// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real lamp-tasks: its sockets' folder, the Harness program that makes
 /// the part count as installed, and the product's switches.
@@ -547,6 +684,15 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             setup.bus_root.display().to_string(),
         ),
         ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
+        // The stall ride-outs the product unit sets (`deploy/product/lamp-voice.service`): a virtual lamp runs the voice as a lamp
+        // does. Without them a stall of the whole voice over 50 ms (a loaded laptop, as lamp-06c1's SD flush) lapses the privacy
+        // lease and ends the voice with "privacy switch unreadable"; with them it is ridden (privacy_gap.rs).
+        ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
+        ("LAMP_PRIVACY_GAP_RIDE".to_owned(), "on".to_owned()),
+        (
+            "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
+            "on".to_owned(),
+        ),
         (
             "LAMP_LANGUAGE_FILE".to_owned(),
             language.display().to_string(),
@@ -563,6 +709,9 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             "LAMP_BODY_MOOD_SOCKET".to_owned(),
             setup.dir.join("mood.sock").display().to_string(),
         ),
+        // The restart guard leaves a marker beside the mute record, so a mute it restored can be told from one the person chose
+        // (`fresh_voice_folder` clears the first and keeps the second).
+        ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
     ];
     set.extend(extra);
     Launch {
@@ -581,9 +730,22 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             // pass it (`deploy/product/lamp-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
             // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
             // `ReferenceLate` within a minute (seen on lamp-sim: ~56 s).
-            // (`--reference-recovery bounded` needs `--turn-taking duplex` too, which is a behaviour of its own: not given here.)
+            // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
+            // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery is refused only on
+            // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`LAMP_CUT_IN_*`,
+            // `LAMP_FIRST_WORDS`, `LAMP_ASKER_FIRST`), which stay out here with the other feature switches.
+            "--turn-taking".to_owned(),
+            "duplex".to_owned(),
+            // The turn ends after 600 ms of silence, as the product's unit says: duplex without it falls back to the 1.2 s window
+            // (`V1_END_SILENCE_BLOCKS`), which made every turn here 0.6 s slower than a lamp's. The product's `--endpoint
+            // smart-turn-fast` is left out: it needs the `lamp-turn-end` worker and its pinned model beside the executable, which
+            // a laptop's binary folder does not have, and without them every pause is the silence window's anyway.
+            "--end-silence-ms".to_owned(),
+            "600".to_owned(),
             "--reference-clock".to_owned(),
             "capture".to_owned(),
+            "--reference-recovery".to_owned(),
+            "bounded".to_owned(),
             "--controls-stop".to_owned(),
             "--controls-mute".to_owned(),
             path("mute.json"),
@@ -1591,6 +1753,75 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// The bus is in memory when the user has a private runtime folder (as a lamp's is), on the disk beside the lamp otherwise, when
+    /// the folder is not private, or when its path is so long that a socket under the bus would not fit a Unix address (103 bytes);
+    /// it is the same folder for the same lamp, carries no lamp name, and is not the key's.
+    /// The run's bus in the runtime folder goes when the run's guard is dropped, whichever way the run ends, and only that folder.
+    #[test]
+    fn the_runs_bus_is_removed_when_its_guard_is_dropped() {
+        let dir = folder("bus-guard");
+        let run = PathBuf::from(format!("/tmp/lsg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir_all(&run).unwrap();
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o700)).unwrap();
+        let root = bus_root(&dir, Some(run.as_os_str()));
+        assert!(root.starts_with(&run), "{}", root.display());
+        fs::create_dir_all(root.join("presence")).unwrap();
+        fs::write(root.join("presence").join("a"), "x").unwrap();
+        let other = run.join("other-lamp-bus");
+        fs::create_dir_all(&other).unwrap();
+        let guard = BusGuard::new(&root);
+        assert!(root.exists());
+        drop(guard);
+        assert!(!root.exists(), "the bus is left in the runtime folder");
+        assert!(other.exists(), "another run's folder is not touched");
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn the_bus_is_in_memory_when_there_is_a_short_private_runtime_folder() {
+        let dir = folder("bus-root");
+        let run = PathBuf::from(format!("/tmp/lsb-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir_all(&run).unwrap();
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o700)).unwrap();
+        let here = bus_root(&dir, Some(run.as_os_str()));
+        assert!(here.starts_with(&run), "{}", here.display());
+        assert!(
+            here.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("lamp-sim-bus-"),
+            "{}",
+            here.display()
+        );
+        assert!(
+            !here.to_string_lossy().contains("bus-root"),
+            "no lamp name in it"
+        );
+        assert!(
+            here.as_os_str().len() + "/speaker1/play/subs/sim_page_speaker.4194304.99.sock".len()
+                < 103
+        );
+        assert_eq!(here, bus_root(&dir, Some(run.as_os_str())));
+        assert_ne!(here, key_home(&dir, Some(run.as_os_str())).path);
+        assert_eq!(bus_root(&dir, None), dir.join("bus"));
+        assert_eq!(
+            bus_root(&dir, Some(OsStr::new("relative"))),
+            dir.join("bus")
+        );
+        // A runtime folder with a long path is not used.
+        let long = runtime("bus-root-a-long-runtime-folder-name-that-does-not-fit");
+        assert_eq!(bus_root(&dir, Some(long.as_os_str())), dir.join("bus"));
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(bus_root(&dir, Some(run.as_os_str())), dir.join("bus"));
+        let _ = (
+            fs::remove_dir_all(&dir),
+            fs::remove_dir_all(&run),
+            fs::remove_dir_all(&long),
+        );
+    }
+
     #[test]
     fn the_key_is_in_one_private_file_in_memory_storage_and_gone_when_it_is_removed() {
         let dir = folder("files");
@@ -1685,6 +1916,63 @@ mod tests {
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
 
+    /// A virtual lamp runs the voice the way a lamp does for these keys: the stall ride-outs and the duplex turn-taking with bounded
+    /// reference recovery are the product unit's own lines (`deploy/product/lamp-voice.service`), read here so the two cannot part.
+    #[test]
+    fn the_voice_gets_the_product_units_stall_rides_and_recovery() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let dir = folder("unit-parity");
+        let run = runtime("unit-parity-runtime");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let launch = prep(
+            &dir,
+            Path::new("/bin-dir"),
+            Path::new("/lamp/bus"),
+            &a_key(FAKE_KEY),
+            DEFAULT_MODEL,
+            "default",
+            7,
+            &home,
+        )
+        .unwrap();
+        for key in [
+            "LAMP_PRIVACY_RIDES_STALL",
+            "LAMP_PRIVACY_GAP_RIDE",
+            "LAMP_VOICE_UNSTARTED_FRAME_DROP",
+        ] {
+            let line = unit
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("Environment={key}=")))
+                .unwrap_or_else(|| panic!("{key} is not in the product unit"));
+            let ours = launch.set.iter().find(|(name, _)| name == key);
+            assert_eq!(ours.map(|(_, value)| value.as_str()), Some(line), "{key}");
+        }
+        let exec = unit
+            .lines()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        let words: Vec<&str> = exec.split_whitespace().collect();
+        for flag in [
+            "--turn-taking",
+            "--end-silence-ms",
+            "--reference-clock",
+            "--reference-recovery",
+        ] {
+            let theirs = words
+                .iter()
+                .position(|w| *w == flag)
+                .map(|at| words[at + 1]);
+            let at = launch
+                .args
+                .iter()
+                .position(|a| a == flag)
+                .unwrap_or_else(|| panic!("{flag} not passed"));
+            assert_eq!(theirs, Some(launch.args[at + 1].as_str()), "{flag}");
+        }
+        remove_key_home(&launch.key_home);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
     #[test]
     fn the_argv_is_the_least_that_starts_and_the_environment_is_exactly_what_a_desktop_run_needs() {
         let dir = folder("argv");
@@ -1716,8 +2004,14 @@ mod tests {
                 "bus:mic1".to_owned(),
                 "--speaker-device".to_owned(),
                 "plug:test_dev".to_owned(),
+                "--turn-taking".to_owned(),
+                "duplex".to_owned(),
+                "--end-silence-ms".to_owned(),
+                "600".to_owned(),
                 "--reference-clock".to_owned(),
                 "capture".to_owned(),
+                "--reference-recovery".to_owned(),
+                "bounded".to_owned(),
                 "--controls-stop".to_owned(),
                 "--controls-mute".to_owned(),
                 v("mute.json"),
@@ -1729,6 +2023,12 @@ mod tests {
                 ("LAMP_BUS".to_owned(), "on".to_owned()),
                 ("LAMP_BUS_ROOT".to_owned(), "/lamp/bus".to_owned()),
                 ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
+                ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
+                ("LAMP_PRIVACY_GAP_RIDE".to_owned(), "on".to_owned()),
+                (
+                    "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
+                    "on".to_owned()
+                ),
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
@@ -1736,20 +2036,25 @@ mod tests {
                     "LAMP_BODY_MOOD_SOCKET".to_owned(),
                     dir.join("mood.sock").display().to_string()
                 ),
+                ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
         for left_out in [
             "--noise-suppression",
-            "--turn-taking",
             "--endpoint",
             "--playout-start-ms",
-            "--end-silence-ms",
             "--failure-notice-dir",
             "--pins",
+            // Never: the voice's ring worker would open the ring's SPI device, real hardware on a machine that has one.
+            "--ring-channel-ceiling",
         ] {
             assert!(!launch.args.iter().any(|a| a == left_out), "{left_out}");
         }
+        assert!(
+            !launch.set.iter().any(|(name, _)| name == "LAMP_RING_EYE"),
+            "LAMP_RING_EYE does nothing without the ring worker"
+        );
         let names: Vec<&str> = launch.set.iter().map(|(n, _)| n.as_str()).collect();
         for switch in [
             "LAMP_SAY",
@@ -1848,6 +2153,7 @@ mod tests {
             ("XDG_RUNTIME_DIR", "/run/user/1"),
             ("PULSE_SERVER", "unix:/p"),
             ("LAMP_BUS", "off"),
+            ("LAMP_EXPRESSION_OUT", "on"),
             ("LC_CLEAN_PROBE", home.path.to_str().unwrap()),
         ]
         .iter()
@@ -1862,6 +2168,12 @@ mod tests {
             OsString::from("name"),
         ));
         let given = environment(&launch, inherited.into_iter());
+        assert!(
+            given
+                .iter()
+                .any(|(n, v)| n == "LAMP_EXPRESSION_OUT" && v == "on"),
+            "the switch expression's timing needs reaches the voice"
+        );
         assert!(
             given
                 .iter()
@@ -2983,6 +3295,92 @@ mod tests {
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
 
+    #[test]
+    fn a_mute_the_restart_guard_left_is_not_the_persons_and_does_not_outlive_the_voice_that_crashed()
+     {
+        // A crash leaves the voice's own guard: the record muted, with `mute.json.restart-guard` beside it (LAMP_RESTORED_MUTE=on).
+        // That mute was not chosen, and nothing in a virtual lamp lifts it (no hand): a restart that kept it came up deaf and
+        // private for good (the person's Mac, 2 Dec: the voice never started its capture, second and speaker workers).
+        let dir = folder("retry-guard");
+        let run = runtime("retry-guard-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let key = a_key(FAKE_KEY);
+        let bin = Path::new("/bin-dir");
+        let bus = Path::new("/lamp/bus");
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 1, &home).unwrap();
+        mute_the_lamp(&dir);
+        let voice = dir.join("voice");
+        // The marker names the record it was written with (its `clock_id`, then its `through_us`), as the voice reads it.
+        let guard_record =
+            "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":100}";
+        fs::write(voice.join("mute.json"), guard_record).unwrap();
+        fs::write(voice.join("mute.json.restart-guard"), "boot-1\n100\n").unwrap();
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 2, &home).unwrap();
+        for name in [
+            "mute.json",
+            "mute.json.restart-guard",
+            ".mute.json.pending",
+            ".mute.json.replacement",
+        ] {
+            assert!(
+                !voice.join(name).exists(),
+                "{name} outlived the crashed voice"
+            );
+        }
+        // A mute the person chose has no guard marker: it stays (the three routes' tests above).
+        mute_the_lamp(&dir);
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 3, &home).unwrap();
+        assert_still_muted(&dir);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_marker_that_does_not_name_the_record_beside_it_leaves_the_persons_mute() {
+        // `persist_muted` saves a person's mute with `through_us` moved on and returns the error when it could not remove the marker:
+        // the stale marker then sits beside a mute that is the person's, which the voice does not take for its guard's (it checks
+        // the identity) and this must not clear either. Nor a mute with a reason, nor a marker that is not two lines.
+        let key = a_key(FAKE_KEY);
+        let bin = Path::new("/bin-dir");
+        let bus = Path::new("/lamp/bus");
+        for (case, record, marker) in [
+            (
+                "a person's mute, through_us moved on",
+                "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":200}",
+                "boot-1\n100\n",
+            ),
+            (
+                "another boot's clock",
+                "{\"version\":1,\"clock_id\":\"boot-2\",\"muted\":true,\"through_us\":100}",
+                "boot-1\n100\n",
+            ),
+            (
+                "a mute with a reason",
+                "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":100,\"reason\":\"sleep\"}",
+                "boot-1\n100\n",
+            ),
+            (
+                "a marker that is not the guard's two lines",
+                "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":100}",
+                "guard",
+            ),
+        ] {
+            let dir = folder("retry-stale-marker");
+            let run = runtime("retry-stale-marker-run");
+            let home = key_home(&dir, Some(run.as_os_str()));
+            prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 1, &home).unwrap();
+            let voice = dir.join("voice");
+            fs::write(voice.join("mute.json"), record).unwrap();
+            fs::write(voice.join("mute.json.restart-guard"), marker).unwrap();
+            prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 2, &home).unwrap();
+            assert_eq!(
+                fs::read_to_string(voice.join("mute.json")).ok().as_deref(),
+                Some(record),
+                "{case}: the mute was cleared"
+            );
+            let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+        }
+    }
+
     /// Whether `pid` is a process that still runs: `kill(pid, 0)`, portable (no `/proc`, so it runs on a Mac too). A zombie still
     /// answers it, but these tests ask after the whole group is confirmed gone (`end_group`), which has no zombie in it.
     fn runs(pid: i32) -> bool {
@@ -3242,8 +3640,13 @@ mod tests {
                         "LAMP_SESSION_PERSON",
                         "LAMP_SECOND_MEMORY_HITS",
                         "LAMP_CONVERSATION_CARRIED_MEMORY",
-                        "LAMP_TOLD_DATES",
+                        "LAMP_DESK_OWNER_HOLD",
+                        "LAMP_LAMP_LINES_OWNER",
                         "LAMP_KEEP_DATES",
+                        "LAMP_NIGHTLY_RETRY_ONCE",
+                        "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
+                        "LAMP_SECOND_OWN_ECHO_CUT_END",
+                        "LAMP_TOLD_DATES",
                     ]
                     .contains(name)
             })
@@ -3273,6 +3676,58 @@ mod tests {
         assert!(set.contains(&(
             "LAMP_SAY_SOCKET".to_owned(),
             "/lamp/dir/say.sock".to_owned()
+        )));
+    }
+
+    #[test]
+    fn the_skills_and_schedule_switches_wait_for_the_services_outside() {
+        let none: Vec<String> = vec!["run".into(), "--real-voice=second".into()];
+        let outside: Vec<String> = vec!["run".into(), "--services-outside".into()];
+        assert!(
+            !services_outside(&none),
+            "a plain real-voice run has no lamp-skills behind it"
+        );
+        assert!(services_outside(&outside));
+    }
+
+    #[test]
+    fn the_built_in_skills_are_offered_through_the_product_units_switch_and_folder() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        assert!(
+            unit.lines()
+                .any(|line| line == "Environment=LAMP_USE_SKILL=on"),
+            "the product unit's line"
+        );
+        let set = skills_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&("LAMP_USE_SKILL".to_owned(), "on".to_owned())));
+        assert!(set.contains(&(
+            "LAMP_SKILLS_DIR".to_owned(),
+            "/lamp/dir/skills-tools".to_owned()
+        )));
+        assert!(set.contains(&(
+            "LAMP_ACTIONS_DIR".to_owned(),
+            "/lamp/dir/actions".to_owned()
+        )));
+    }
+
+    #[test]
+    fn the_schedule_switches_are_the_product_units_lines() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        for (name, value) in SCHEDULE_SWITCHES {
+            assert!(
+                unit.lines()
+                    .any(|line| line == format!("Environment={name}={value}")),
+                "{name}={value} is not a line of the product unit"
+            );
+        }
+        let set = schedule_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&(
+            "LAMP_SCHEDULE_SOCKET".to_owned(),
+            "/lamp/dir/schedule/call.sock".to_owned()
+        )));
+        assert!(set.contains(&(
+            "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+            "/lamp/dir/schedule-delivery".to_owned()
         )));
     }
 

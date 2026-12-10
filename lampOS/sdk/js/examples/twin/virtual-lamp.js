@@ -55,7 +55,7 @@ export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--tasks-outside' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--tasks-outside' || arg === '--services-outside' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -80,6 +80,15 @@ export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
 }
 /** The lamp folder's own note of where its door is and which lamp-sim minted it (no secret in it): what `pair` reads. */
 export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
+
+// Whether the real voice has the keys its route needs, from `lamp-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
+// `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
+// `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
+export function voiceKeySet(text, route = 'second') {
+  const set = (name) => new RegExp(`^${name.replace('.', '\\.')}: set`, 'm').test(String(text));
+  if (route === 'live') return set('main.gemini');
+  return set('relay.key') || (set('own.deepseek') && set('own.deepgram') && (set('own.elevenlabs') || set('own.openai')));
+}
 
 // The pairing code and pin, from what `lamp-sim code` printed.
 export function pairingFrom(text) {
@@ -161,6 +170,9 @@ export async function start(options, log = console.log) {
   const cad = options.glb ?? fileURLToPath(new URL('../../../../../robots/lamp/hardware/cad/glb/lamp.glb', import.meta.url));
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
   const lampSim = options['lamp-sim'] ?? 'lamp-sim';
+  // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else lamp-sim says it needs one and goes on without): the page is told so.
+  const voiceRoute = options.flags.includes('--real-voice=second') ? 'second' : options.flags.includes('--real-voice') ? 'live' : null;
+  const realVoice = voiceRoute !== null && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => ''), voiceRoute); // a failed call is no voice
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
@@ -212,17 +224,41 @@ export async function start(options, log = console.log) {
       } finally { clearTimeout(late); }
       mujoco = ['--mujoco', join(dir, 'world.sock')];
     }
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
+    // The lamp's journal (lamp-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
+    // line on its standard input, to show in the corner what a program asked of the lamp (agent-feed.js). Lines before the twin is up are not kept.
+    let toTwin = null;
+    if (tryApp) {
+      let partial = '';
+      lamp.stderr.on('data', (chunk) => {
+        process.stderr.write(chunk);
+        partial += chunk;
+        const lines = partial.split('\n');
+        partial = lines.pop().slice(-4096);
+        if (toTwin) for (const line of lines) if (line.startsWith('lamp-control: c_')) toTwin.write(`${line}\n`, () => {});
+      });
+    }
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
     await Promise.race([listening(port, 60_000), ended, bodyEnded]);
     // lamp-control answers on its admin socket a moment after its door opens.
-    const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grantsFor(options.flags, tryApp)]));
+    const grants = grantsFor(options.flags, tryApp);
+    const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+    // The try-it app shows what OTHER programs ask of the lamp (agent-feed.js tells them from the viewer by the client id, the hash of a
+    // keyring's one key). A program run the documented way, with LAMPOS_HOME=<dir>/sdk, must not share the viewer's key, so the viewer
+    // pairs in a keyring of its own and `sdk` gets a pairing (same grants) for the programs. Without the try-it app there is no caption
+    // and one keyring.
     const home = join(dir, 'sdk');
     rmSync(home, { recursive: true, force: true });
-    const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
-    log(`paired with ${pairing.name} as ${pairing.client}; your own programs: pair them as with a real lamp (\`pair\` prints the command)`);
+    const viewerHome = tryApp ? join(dir, 'viewer') : home;
+    if (tryApp) rmSync(viewerHome, { recursive: true, force: true });
+    const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(viewerHome) });
+    if (tryApp) {
+      const yours = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+      await Lamp.pair(yours.code, '127.0.0.1', { pin: yours.pin, port, name: 'your programs', keyring: new Keyring(home) });
+    }
+    log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}, or pair them as with a real lamp (\`pair\` prints the command)`);
     // From here a code can be asked for (`pair`): lamp-control keeps ONE pending code, so one asked for while the page pairs itself would undo the page's.
     writePairInfo(dir, { port, lampSim, binDir: options['bin-dir'] ?? null });
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
@@ -235,10 +271,11 @@ export async function start(options, log = console.log) {
       // The lamp's own reach map, the file lamp-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
       // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
       ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
-      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
-      env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
+      ...(tryApp ? ['--stim-dir', dir, '--agent-feed', pairing.client, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', realVoice ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      env: { ...process.env, LAMPOS_HOME: viewerHome }, stdio: [tryApp ? 'pipe' : 'ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
+    if (tryApp) { toTwin = twin.stdin; toTwin.on('error', () => { toTwin = null; }); }
     // The twin prints its local URL, and with --lan the one on this computer's network too.
     const urls = await new Promise((resolve, reject) => {
       let text = '';

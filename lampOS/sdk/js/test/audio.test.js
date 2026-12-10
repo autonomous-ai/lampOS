@@ -301,3 +301,58 @@ test('no microphone message the page sends is near the twin\'s 16 KiB frame cap,
     assert.ok(biggest <= SEND_SAMPLES * 2 && biggest < CAP / 4, `${rate} Hz: the biggest message is ${biggest} bytes`);
   }
 });
+
+test('the page as the lamp\'s speaker alone: the voice plays here, the microphone is never asked for and stays off', async () => {
+  const { made, audio } = browser();
+  const answer = await audio.speaker();
+  assert.equal(answer.ok, true);
+  assert.deepEqual(made.json, [{ type: 'page_audio', on: true }], 'the twin is told this page is the lamp\'s audio page');
+  assert.equal(made.tracks.length, 0, 'no getUserMedia: no microphone, no prompt');
+  assert.equal(audio.state(), 'off', 'the microphone mode is untouched');
+  assert.equal(audio.speakerOnly(), true);
+  audio.hear(voiceBlock());
+  assert.equal(audio.speaking(), true, 'the lamp\'s voice plays');
+  assert.equal(made.players.length, 1);
+});
+
+test('a speaker-only page: the lamp refusing it, a lost link and a stop each end it', async () => {
+  const { audio } = browser();
+  await audio.speaker();
+  audio.told({ type: 'page_audio', on: false, why: 'another page is the lamp\'s speaker' });
+  assert.equal(audio.speakerOnly(), false);
+  await audio.speaker();
+  audio.lost();
+  assert.equal(audio.speakerOnly(), false, 'the server forgot this page');
+  await audio.speaker();
+  audio.stop();
+  assert.equal(audio.speakerOnly(), false);
+});
+
+test('a speaker() still waiting gives up on a stop, a lost link, an Off or the lamp\'s refusal: nothing is taken or told', async () => {
+  const ends = {
+    stop: (audio) => audio.stop(),
+    lost: (audio) => audio.lost(),
+    off: (audio) => audio.cancelSpeaker(),
+    refusal: (audio) => audio.told({ type: 'page_audio', on: false, why: 'another page is the lamp\'s speaker' }),
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const { made, audio } = browser({ holdResume: true });
+    const answer = audio.speaker();
+    end(audio);
+    made.resumes.forEach((resolve) => resolve());
+    assert.deepEqual([(await answer).ok, (await answer).cancelled, audio.speakerOnly()], [false, true, false], name);
+    assert.ok(!made.json.some((m) => m.on === true), `${name}: the twin is never told this page is the lamp's audio`);
+    const again = audio.speaker();
+    made.resumes.forEach((resolve) => resolve());
+    assert.equal((await again).ok, true, `${name}: a later one works`);
+  }
+});
+
+test('a start after speaker() adds the microphone and the speaker stays', async () => {
+  const { made, audio } = browser();
+  await audio.speaker();
+  await audio.start();
+  assert.equal(audio.state(), 'listening');
+  assert.equal(audio.speakerOnly(), true);
+  assert.equal(made.tracks.length, 1);
+});

@@ -51,9 +51,13 @@ for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoc
 # asks (lamp-sim's `--camera`, on demand), so it is on unless you gave your own --camera flag. The plain body has no camera in a container (no host device): it stays
 # closed, and this says so.
 camera=()
+# Whether the camera is on demand: this script's own --camera, or your own bare --camera (not --camera=always, which is always open, nor another value).
+camera_on_demand=no
 if [ "${#body[@]}" -gt 0 ]; then
   have=no; for arg in "$@"; do case "$arg" in --camera|--camera=*) have=yes ;; esac; done
-  [ "$have" = no ] && camera=(--camera)
+  [ "$have" = no ] && camera=(--camera) && camera_on_demand=yes
+  for arg in "$@"; do [ "$arg" = --camera ] && camera_on_demand=yes; done
+  for arg in "$@"; do [ "$arg" = --camera=always ] && camera_on_demand=no; done
 else
   echo "lamp-container: the camera stays closed on the plain body (a container has no camera device): start with --body mujoco for the lamp's head camera" >&2
 fi
@@ -62,11 +66,14 @@ fi
 # says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
+# The real lamp-skills, lamp-actions and lamp-schedule (started below with LAMP_SKILLS on): lamp-sim sets the voice's skills and schedule switches only then.
+if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -x /usr/local/bin/lamp-actions ] && [ -x /usr/local/bin/lamp-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
 # The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
 agent=()
 OC=/var/lib/lampos-openclaw
 RELAY_FILE="$KEYS_HOME/.config/lampos/voice-keys.toml"
 if [ "${LAMP_AGENT:-on}" = on ] && [ -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then agent=(--tasks-outside); fi
+if [ "${LAMP_AGENT:-on}" = on ] && [ ! -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then echo "lamp-container: this is the lite image: it has no agent of the lamp's own (OpenClaw). Start with --build --full for it" >&2; fi
 # A skill's `run` step, on a lamp with NO relay key: Docker refuses the step's namespace fence, so it runs with none (the container is the
 # boundary) and its script could read whatever this user can: off while a key is here. lamp-tasks checks again before each run.
 runsteps=no
@@ -82,6 +89,12 @@ fi
 # loopback for a program on the host, and the camera, microphone and speaker are not refused as "beyond the lamp's own network" (tools/virtual-lamp/door-relay.mjs).
 node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" "$DOOR" &
 RELAY=$!
+# A developer kit client that subscribes to camera/jpeg gets the SIMULATED head camera, as on a lamp: the bridge writes this file while subscribed and lamp-sim
+# opens the head for it. In this container's own private folder; only with the on-demand camera and the kit on.
+if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export LAMP_SIM_CAMERA_WANTED="$PRIV/camera-wanted" LAMP_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
+# Expression (lamp-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
+# switches, so they are set before lamp-sim starts the body and the voice. LAMP_EXPRESSION=off starts the lamp without it.
+if [ "${LAMP_EXPRESSION:-on}" = on ] && [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on LAMP_EXPRESSION_OUT=on; fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
   --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
@@ -89,7 +102,7 @@ TRY=$!
 MEMPID=""; AGENTPIDS=(); KITPIDS=()
 stop() {
   for p in ${KITPIDS[@]+"${KITPIDS[@]}"} ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
-  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
+  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${ACTIONSPID:-}" ] || kill -TERM "$ACTIONSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; [ -z "${EXPRPID:-}" ] || kill -TERM "$EXPRPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -101,6 +114,62 @@ for _ in $(seq 1 600); do
   sleep 0.2
 done
 [ -n "$dir" ] || { echo "lamp-container: the lamp did not come up" >&2; kill -TERM "$TRY"; exit 1; }
+
+# The lamp's built-in skills, as a lamp has them: every core skill installed in the skills folder (`lamp-skills install`, as lamp-update does), and the
+# lamp-skills service running on it as lamp-skills.service starts it, so the voice's tools folder (LAMP_SKILLS_DIR, `skills-tools` here) holds each skill's
+# function. Without them the voice offers only its own 13 functions and "make the light blue" is answered "I cannot change the light colour".
+# LAMP_SKILLS=off starts the lamp without them. The logs are in the lamp's private folder.
+SKILLSPID=""; ACTIONSPID=""
+# Timers and reminders: lamp-schedule as lamp-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), started before
+# lamp-actions, which offers the schedule's functions (set_timer, set_reminder ...) when LAMP_SCHEDULE_TOOLS is on and the socket answers.
+SCHEDPID=""
+if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-schedule ]; then
+  mkdir -p -m 700 "$dir/schedule" "$dir/schedule/store" "$dir/schedule-delivery"
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  ( LAMP_SCHEDULE_EVERY=on exec /usr/local/bin/lamp-schedule serve --enable --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
+  SCHEDPID=$!
+fi
+# Expression as lamp-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
+# the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `lamp.light()` asks by). Left out: the unit's LAMP_UNPLUG and LAMP_BODY_ENERGY (set on four parts
+# together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
+EXPRPID=""
+if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  ( LAMP_REST_REQUESTS=on exec /usr/local/bin/lamp-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/lampOS/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
+  EXPRPID=$!
+fi
+# The lamp's executive (lamp-actions, as lamp-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
+# shows (--bus-root). No mixer here (the volume is lamp-sim's own stand-in), so no volume functions; output caps off (no persistent caps folder).
+if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-actions ]; then
+  mkdir -p -m 700 "$dir/actions"
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" LAMP_SCHEDULE_EVERY=on LAMP_SCHEDULE_MOVE=on LAMP_TIMER_ASKS_HOW_LONG=on LAMP_REMINDERS_HIDDEN_COUNT=on \
+    LAMP_SHORT_DONE=on LAMP_VOLUME_KEPT=on LAMP_REQUESTED_AUDIO=on \
+    exec /usr/local/bin/lamp-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
+  ACTIONSPID=$!
+fi
+if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
+  mkdir -p -m 700 "$dir/skills" "$dir/skills-state" "$dir/skills-tools"
+  for s in /opt/lampos/builtin-skills/*/; do
+    [ -f "$s/skill.toml" ] || continue
+    /usr/local/bin/lamp-skills install --dir "$dir/skills" --state-dir "$dir/skills-state" "${s%/}" >> "$PRIV/skills-install.log" 2>&1 || true
+  done
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  # With run steps this one lamp-skills serves them too (one owner of the tools folder and call socket): lamp-tasks takes a skill's folder only under
+  # the lamp's own two paths, so they lead to this lamp's folders. A lamp holding a relay key (runsteps=no) gets neither the paths nor the tasks socket.
+  skills="$dir/skills"
+  if [ "$runsteps" = yes ]; then
+    mkdir -p -m 700 "$dir/skills-dev"
+    rmdir /var/lib/lampOS/skills /var/lib/lampOS/skills-dev 2>/dev/null || true
+    ln -sfn "$dir/skills" /var/lib/lampOS/skills; ln -sfn "$dir/skills-dev" /var/lib/lampOS/skills-dev
+    skills=/var/lib/lampOS/skills
+  fi
+  ( [ "$runsteps" != yes ] || export LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
+    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_GUARD_WORDS_V2=on LAMP_REQUESTED_AUDIO=on \
+    exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
+      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
+  SKILLSPID=$!
+fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
 # `docker exec`, and printed once by the launcher when the lamp is up) mints one from this lamp and shows it to whoever asked: never in this
@@ -200,16 +269,18 @@ if [ "$runsteps" = yes ]; then
     /usr/local/bin/lamp-tasks serve --enable --bus-root "$dir/bus" --socket "$dir/tasks/request.sock" \
     --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
   AGENTPIDS+=($!)
-  LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_ASK=skip LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev \
-    /usr/local/bin/lamp-skills --dir /var/lib/lampOS/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
-    --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
-  AGENTPIDS+=($!)
+  if [ -z "$SKILLSPID" ]; then # LAMP_SKILLS=off: a lamp-skills for the run steps alone
+    LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_ASK=skip LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev \
+      /usr/local/bin/lamp-skills --dir /var/lib/lampOS/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
+      --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
+    AGENTPIDS+=($!)
+  fi
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
   # No key, no chat model and no agent: think fast and think slow answer one fixed line each, on the sockets the kit's bridge asks.
   node /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs /run/lampos-tasks/think.sock /run/lampos-tasks >> "$PRIV/think-standin.log" 2>&1 &
   KITPIDS+=($!)
   echo "lamp-container: think fast is a stand-in here: no model is asked, every prompt gets one fixed line (no relay key)" >&2
-  echo "lamp-container: think slow is a stand-in here: no agent runs, every task is answered with one fixed line after 3 s (no relay key)" >&2
+  echo "lamp-container: think slow is a stand-in here: no agent runs, every task is answered with one fixed plan after 3 s (no relay key)" >&2
 fi
 # lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).

@@ -2023,6 +2023,10 @@ fn worker_command(
             role,
             var(lamp_msgs::SHUTDOWN_SWITCH).as_deref(),
         ))
+        .envs(setup_press_worker_environment(
+            role,
+            var(lamp_msgs::SETUP_PRESS_SWITCH).as_deref(),
+        ))
         .envs(night_worker_environment(
             role,
             var(crate::ring_night::ENVIRONMENT).as_deref(),
@@ -3567,9 +3571,16 @@ fn second_route_worker_environment(
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
         // A call heard that no line took: the next line is its question.
         crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
+        // A line let out only as the conversation going on may be declined
+        // (#9697 goal 2; not in the product unit).
+        crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
+        // And such a line begun over the lamp's answer too (#9697; not in
+        // the product unit).
+        crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
         // The words beside the hearing at a line's start, counted (#9697).
         crate::second_provider::name_rule::ENVIRONMENT,
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
+        crate::second_provider::name_rule::MORE_ENVIRONMENT,
         crate::name_bright::QUIET_ENVIRONMENT,
         crate::second_provider::name_words::ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
@@ -3642,6 +3653,7 @@ fn second_route_worker_environment(
         crate::second_provider::STT_WARM_ENVIRONMENT,
         // Read by the speech-to-text stream in this worker (#2527): without
         // it here the worker never saw the switch (lamp-c0a4's A/B).
+        crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT,
         crate::second_provider::net::QUIET_HELD_ENVIRONMENT,
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
@@ -3649,6 +3661,7 @@ fn second_route_worker_environment(
         // The day's thinking counted in this worker (#7347): numbers only.
         crate::day_tally::SWITCH,
         crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT,
+        crate::second_provider::STAGE_CLOCKS_ENVIRONMENT,
         crate::second_provider::SPEECH_WARM_ENVIRONMENT,
         crate::second_provider::SPEECH_SOCKET_ENVIRONMENT,
         crate::second_provider::SPEECH_SOCKET_MODEL_ENVIRONMENT,
@@ -3657,6 +3670,8 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::STEADY_FIRST_ENVIRONMENT,
+        crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
+        crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
         crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
@@ -3746,6 +3761,8 @@ fn second_route_worker_environment(
         crate::make_queue::ENVIRONMENT,
         // Every make straight to that agent (#7245).
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
+        // A web watch on OpenClaw made the middle form's watch (#9798).
+        crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
         // Only a quick reaction made by DeepSeek, any other by the agent (#6811).
         crate::made_skill::REACTIONS_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
@@ -3818,6 +3835,8 @@ fn second_route_worker_environment(
         crate::look_told::TOLD_ENVIRONMENT,
         crate::look_told::KEPT_ENVIRONMENT,
         crate::look_told::ABOUT_ENVIRONMENT,
+        // Nothing after "Let me look." is said before the picture.
+        crate::look_first::ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         // A line the model declines says nothing and carries no
         // conversation (#3945).
@@ -3923,6 +3942,16 @@ fn shutdown_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((lamp_msgs::SHUTDOWN_SWITCH, "on"))
+}
+
+// The reset pinhole's short press (docs/setup.md), the same narrow way: the
+// exact `on`, to the ring only, which shows its cue while the pinhole is held.
+fn setup_press_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((lamp_msgs::SETUP_PRESS_SWITCH, "on"))
 }
 
 // The night's asleep face (#3748), the same narrow way: the exact `on`, to
@@ -4145,8 +4174,11 @@ mod tests {
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
+            crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
+            crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
+            crate::second_provider::name_rule::MORE_ENVIRONMENT,
             crate::name_bright::QUIET_ENVIRONMENT,
             crate::second_provider::name_words::ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
@@ -4164,6 +4196,8 @@ mod tests {
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::STEADY_FIRST_ENVIRONMENT,
+            crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
+            crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
@@ -4279,6 +4313,7 @@ mod tests {
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
             crate::look_told::ABOUT_ENVIRONMENT,
+            crate::look_first::ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
             crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
@@ -5597,6 +5632,7 @@ mod tests {
                     crate::second_provider::worker::SCOPED_CONTEXT_ENVIRONMENT,
                     lamp_body::unplug::ENVIRONMENT,
                     lamp_msgs::SHUTDOWN_SWITCH,
+                    lamp_msgs::SETUP_PRESS_SWITCH,
                     crate::ring_night::ENVIRONMENT,
                     crate::ring_update::ENVIRONMENT,
                     crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
@@ -5661,8 +5697,11 @@ mod tests {
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
+                    || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
+                    || name == crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
+                    || name == crate::second_provider::name_rule::MORE_ENVIRONMENT
                     || name == crate::name_bright::QUIET_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
@@ -5678,16 +5717,20 @@ mod tests {
                     || name == crate::second_provider::WINDOW_FROM_START_ENVIRONMENT
                     || name == crate::second_provider::PREPARED_ENVIRONMENT
                     || name == crate::second_provider::STT_WARM_ENVIRONMENT
+                    || name == crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WARM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_KEPT_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT
+                    || name == crate::second_provider::STAGE_CLOCKS_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_WARM_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_SOCKET_ENVIRONMENT
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::STEADY_FIRST_ENVIRONMENT
+                    || name == crate::second_provider::MEMORY_FIRST_ENVIRONMENT
+                    || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
@@ -5737,6 +5780,7 @@ mod tests {
                     || name == crate::make_skill_agent::ONE_PATH_ENVIRONMENT
                     || name == crate::make_queue::ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
+                    || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::made_skill::REACTIONS_ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
@@ -5804,6 +5848,7 @@ mod tests {
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
                     || name == crate::look_told::ABOUT_ENVIRONMENT
+                    || name == crate::look_first::ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
                     || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
@@ -5983,6 +6028,8 @@ mod tests {
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
+                    "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
+                    "LAMP_GOING_ON_MAY_DECLINE=on",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
@@ -6008,6 +6055,7 @@ mod tests {
                     "LAMP_LIMIT_LOCAL_ASKS=on",
                     "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
+                    "LAMP_LOOK_BEFORE_WORDS=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",
@@ -6022,6 +6070,7 @@ mod tests {
                     "LAMP_MAKE_SKILL=on",
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
+                    "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
@@ -6098,6 +6147,7 @@ mod tests {
                     "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
                     "LAMP_NAME_WORDS_BARS=on",
+                    "LAMP_NAME_WORDS_MORE=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEWS_REPLY_HEEDS_HELD=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
@@ -6137,6 +6187,7 @@ mod tests {
                     "LAMP_SAME_VOICE_CALLER_ONLY=on",
                     "LAMP_SCHEDULE_ASKED=on",
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
+                    "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
                     "LAMP_SECOND_CHAT_WARM=on",
@@ -6153,12 +6204,14 @@ mod tests {
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_LOOK_NOTE=on",
                     "LAMP_SECOND_LOOK_WALK=on",
+                    "LAMP_SECOND_MEMORY_FIRST=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
                     "LAMP_SECOND_NAME_ONE_FACE=on",
                     "LAMP_SECOND_OPEN_NAME=on",
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
+                    "LAMP_SECOND_PAUSE_CHAT=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",
@@ -6173,6 +6226,7 @@ mod tests {
                     "LAMP_SECOND_SPEECH_SOCKET_MODEL=eleven_flash_v2_5",
                     "LAMP_SECOND_SPEECH_TAGS=on",
                     "LAMP_SECOND_SPEECH_WARM=on",
+                    "LAMP_SECOND_STAGE_CLOCKS=on",
                     "LAMP_SECOND_STEADY_FIRST=on",
                     "LAMP_SECOND_STT_WARM=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
@@ -6242,6 +6296,7 @@ mod tests {
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
+                    "LAMP_RESET_OPENS_SETUP=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
                     "LAMP_UNPLUG=on",

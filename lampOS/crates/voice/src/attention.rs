@@ -87,7 +87,7 @@ pub fn arguments_from_environment() -> Vec<String> {
     arguments(std::env::var(ENVIRONMENT).ok().as_deref())
 }
 
-fn arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
     match value {
         Some("on") => vec![FLAG.to_owned()],
         Some("busy") => vec![FLAG.to_owned(), BUSY_FLAG.to_owned()],
@@ -254,7 +254,7 @@ pub fn passing_arguments_from_environment() -> Vec<String> {
     passing_arguments(std::env::var(PASSING_ENVIRONMENT).ok().as_deref())
 }
 
-fn passing_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn passing_arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("ignored") {
         vec![PASSING_FLAG.to_owned()]
     } else {
@@ -306,7 +306,7 @@ pub fn spoken_to_arguments_from_environment() -> Vec<String> {
     spoken_to_arguments(std::env::var(SPOKEN_TO_ENVIRONMENT).ok().as_deref())
 }
 
-fn spoken_to_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn spoken_to_arguments(value: Option<&str>) -> Vec<String> {
     match value {
         Some("on") => vec![SPOKEN_TO_FLAG.to_owned()],
         Some("day-and-night") => vec![SPOKEN_TO_FLAG.to_owned(), BY_DAY_FLAG.to_owned()],

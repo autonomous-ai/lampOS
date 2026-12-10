@@ -4,7 +4,8 @@ The Python client for the lamp's v1 control protocol
 ([docs/control.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.md),
 messages in
 [control.schema.json](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.schema.json)).
-It runs on your computer, never on a lamp.
+It runs on your computer, never on a lamp. Its command is `lamp`; the guide's kit has its own, `lm`
+([which tool when](../../dev/README.md#which-tool-when)).
 
 **New here?** [docs/develop.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/develop.md) is the 10-minute quick-start: the fake lamp, a first program, pairing, lamp-mcp and skills.
 
@@ -417,6 +418,10 @@ skills off.
 
 ## Publish your app
 
+**Outside developers:** read [Can I ship today?](../../dev/ship.md) first. The
+upload below is on, but it needs an Autonomous account and there is no
+developer sign-up to point to.
+
 **Live:** the Store's developer upload has been on in production since
 20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
 and apps have been submitted to it with this CLI. Every SDK app goes to the
@@ -436,6 +441,9 @@ An app's folder holds `app.json` (the manifest without `format`, `kind` and
 `files`), `src/` (its Python), `assets/` (WAV clips) and `skills/` (its
 companion skills). `name` defaults to the folder's; `skills` and `assets` to
 what is there.
+`help` (how the app is used, one to three plain sentences by language) is checked
+with the Store's own rules: English required, 1 to 300 bytes a language, at most
+3 lines, no quotes, markup or links.
 
 ### The commands
 
@@ -835,6 +843,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 
 | command | options |
 |---|---|
+| `lamp --version` | the SDK's version (the kit's command is `lm --version`) |
 | `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself (stable 11450) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |

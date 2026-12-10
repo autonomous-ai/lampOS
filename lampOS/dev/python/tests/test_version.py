@@ -18,7 +18,7 @@ from lamp import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.58", "7910b8c217629807")
+BUILD = ("0.1.87", "348d04d86c99b2c0")
 
 
 def build_files() -> list[Path]:
@@ -85,3 +85,27 @@ def test_the_install_line_is_a_releases_wheel_on_github():
         "pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.40/"
         "lampos_kit-0.1.40-py3-none-any.whl"
     )
+
+
+def test_the_changelog_names_this_version_and_what_the_start_page_installs():
+    dev = Path(__file__).resolve().parents[2]
+    log = (dev / "CHANGELOG.md").read_text()
+    assert f"\n## {lamp.__version__} " in log, "say what this version has in lampOS/dev/CHANGELOG.md"
+    pinned = re.search(r"lampos-kit-(0\.1\.\d+)/", (dev / "README.md").read_text()).group(1)
+    heading = next(line for line in log.splitlines() if line.startswith("## ") and pinned in line)
+    assert "not released" not in heading, f"the start page installs {pinned}: it is released, say so"
+
+
+def test_every_install_line_and_the_start_script_name_one_kit():
+    # A release moves all of them at once, or the start script installs another kit than the pages name.
+    dev = HERE.parent
+    wheel = r"lampos-kit-(0\.1\.\d+)/"
+    found = {
+        "README.md": re.findall(wheel, (dev.parent.parent / "README.md").read_text()),
+        "dev/README.md": re.findall(wheel, (dev / "README.md").read_text()),
+        "dev/AGENTS.md": re.findall(wheel + r"|`lampos-kit` (0\.1\.\d+) on", (dev / "AGENTS.md").read_text()),
+        "dev/start.sh": re.findall(r"^ +version=(0\.1\.\d+)$", (dev / "start.sh").read_text(), re.M),
+    }
+    assert all(found.values()), found
+    versions = {v for hits in found.values() for hit in hits for v in ([hit] if isinstance(hit, str) else hit) if v}
+    assert len(versions) == 1, found

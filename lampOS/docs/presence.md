@@ -142,7 +142,8 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
 
 ## Who is at the desk
 
-`LAMP_DESK_OWNER_HOLD=on` in the voice's unit (#9372, off unless set):
+`LAMP_DESK_OWNER_HOLD=on` in the voice's unit (#9372, off unless set, on in
+the product with the memory stack, #9390):
 `crate::at_desk` holds who is at the lamp's desk, V1's `current_user`
 (`hal/.../faceid/perception.py` `current_user_with_age`) rebuilt for a
 personal lamp, with the owner first.

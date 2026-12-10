@@ -11,20 +11,20 @@ lamp. It is in English only ([the docs rule](../AGENTS.md)).
 `lamp_skills::app_package`, with tests) and the yes ops in lamp-control (piece
 3a, `app_yes.rs`) and the app socket with `phrases.set` (pieces 3b-1 and 3b-2a, `app_socket.rs`, [control.md](control.md)). The app socket's `app.trigger` and its 3 s hold are built too
 (piece 3b-2b, `app_triggers.rs`). `apps.remember` and the `remember` grant are built behind
-`LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below), off in the product until the memory corpus gain (the lead, 5 Dec). Designed and not yet built: lamp-cloud's `apps.*` kinds
-(piece 4), the installer (`lamp-apps-manage`, eighth's). Everything behind
+`LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below), off in the product until the memory corpus gain (the lead, 5 Dec). Built too: lamp-cloud's `apps.*` kinds
+(piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`lamp-apps-manage`). Everything behind
 the one switch **`LAMP_STORE_APPS`**, off unless set and `on` in the product's control, cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
 reads (1)"); an older lamp refuses it with its parser's "unknown field". Either
 way nothing is installed.
 
-**App tools: built, off** ([app-tools.md](app-tools.md), #8386). An
+**App tools: built, on in the product** ([app-tools.md](app-tools.md), #8386). An
 app's actions become functions Lamp's model calls, as it calls a skill's:
 a `tools` file in the skills' format in the manifest, offered by the voice
 in a section of its own while the app runs, and called through lamp-control's
 `app.call`. It retires `phrases.set` for answers and replaces `apps.ask`;
-phrases stay for a session's fast words. `LAMP_APP_TOOLS` is in no product
-unit, so it is off on every lamp; the switch-on, #8602 (it replaces the closed #8504), is open.
+phrases stay for a session's fast words. `LAMP_APP_TOOLS` is on in the
+product units (`lamp-voice`, `lamp-control`, `lamp-apps-manage@`; #8386's switch-on).
 
 ## Lamp Doctor's types (#8726)
 
@@ -75,7 +75,7 @@ english-lessons/skills/english-tutor/skill.toml
   "name": "english-lessons",
   "title": "English lessons",
   "version": "1.2.0",
-  "min_build": 143,
+  "min_build": 15672,
   "runtime": { "name": "python3", "entry": "lamp_learn.app" },
   "grants": ["speak", "hear", "light", "body", "sound", "skills"],
   "net": false,

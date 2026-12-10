@@ -329,7 +329,8 @@ chỉ ghi số đếm.
 
 Câu có gọi `remember` hay `forget` không vào nhật ký: nó bị đánh dấu ở ngoài
 (`remember::keep_out`) trước khi lệnh chạy. Với
-`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` (chỉ đường thứ hai; tắt nếu không đặt),
+`LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` (chỉ đường thứ hai; tắt nếu không đặt,
+bật trong sản phẩm cùng bộ ký ức mới, #9390),
 một `remember` mà chính nó đánh dấu câu ở ngoài, rồi được trả lời là không giữ
 gì và không giữ chờ lời "có" nào (`remembered` không phải true, không có
 `held`: các lần từ chối giữ lặng lẽ của `keep_quietly::unheard`,
@@ -797,7 +798,9 @@ tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lam
   cho cái đang chờ. Khi đầy, cái cũ nhất bị bỏ, được đếm từ lúc voice khởi
   động là `linked_dropped` trong health của voice (một dữ kiện cạnh báo cáo,
   mức không đổi, hiện khi đã có cái bị bỏ) và nói trong một dòng journal với
-  khóa, loại và số đếm, không một chữ nào của tóm tắt.
+  khóa, loại và số đếm, không một chữ nào của tóm tắt. Số đếm ghi chú của
+  các máy tính đã ghép đôi (bên dưới) chỉ đưa vào tối đa bằng chỗ còn trống
+  trừ 4 chỗ, nên không bao giờ đẩy mất dòng tin việc hay lời nhắc.
 - **Không bao giờ chờ.** Một lần đưa vào chỉ lấy khóa của hàng chờ; một
   luồng ghi riêng (`linked-records`, tách khỏi luồng ghi bản ghi connector,
   để không bên nào chờ việc tồn của bên kia) gửi khi khóa đã nhả, 2 s mỗi lần
@@ -947,15 +950,23 @@ khóa của ghi chú, tên khóa hay giá trị.
   được giữ dưới id bộ nhớ của chủ nhân (`person::owner_ids`, id `p-` đầu
   tiên); không biết chủ nhân thì không giữ gì.
 - **Phía voice** (`service_records::sdk_counts`, tuyến thứ hai). Cứ 5 phút
-  một luồng riêng hỏi lamp-control (mỗi chiều tối đa 1 giây) và đưa qua hộp
-  chờ liên kết một dòng cho mỗi máy tính có con số cao hơn lần đưa trước:
+  một luồng riêng hỏi lamp-control (mỗi chiều tối đa 1 giây; câu trả lời được
+  đọc tối đa 64 KiB, đủ cho 128 máy tính mà một chiếc đèn giữ, và không đọc
+  quá 128) và đưa qua hộp chờ liên kết một dòng cho mỗi máy tính có con số
+  cao hơn lần đưa trước:
   khóa `s-<client>-<YYYYMMDD>` (ngày địa phương của đèn), `source_ref`
   `{service: "sdk", id: <client>, computer: <tên máy, bỏ ký tự điều khiển,
   tối đa 64 byte>}`, thời điểm việc làm là lần đổi cuối được đếm. Nó đếm từ
   mốc muộn nhất trong nửa đêm địa phương, lúc voice khởi động và lần quên
   hết gần nhất của chủ nhân, nên con số không bao giờ tính lùi qua một lần
   quên; khởi động lại một trong hai phần thì đếm lại từ đầu ngày (có thể
-  đếm thiếu, không bao giờ đếm thừa).
+  đếm thiếu, không bao giờ đếm thừa). Hộp chờ chứa 16, nên mỗi lần hỏi chỉ
+  đưa vào bấy nhiêu dòng bằng chỗ còn trống, trừ 4 chỗ dành cho tin việc và
+  lời nhắc: tối đa 12 dòng mỗi lần. Khi có nhiều máy tính đổi hơn thế, máy
+  chưa được đưa trong ngày đi trước, rồi đến máy được đưa lâu nhất, phần còn
+  lại chờ lần hỏi sau: 128 máy tính cần khoảng một giờ (11 lần hỏi) cho các
+  dòng đầu tiên. Số đếm chỉ được ghi nhớ cho dòng đã vào hàng chờ, nên không
+  dòng nào bị bỏ vì thiếu chỗ, chỉ được đưa muộn hơn.
 - **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_SDK=on` cùng
   `LAMP_SERVICE_RECORDS=on`, không hỏi, không giữ và không ghi gì.
 - **Bật trong bản sản phẩm** (unit của lamp-voice, cùng
@@ -2289,8 +2300,8 @@ chỉ giữ trong bộ nhớ của voice, số thứ tự và tổng cùng đặ
 động lại (`remember::HitsDay`, C4), để đo ngân sách tiết lộ (C9) từ nhật ký.
 Chỉ là số đếm và số thứ tự, không tên, id hay lời.
 
-Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, tắt trong
-sản phẩm cho đến khi corpus ký ức cho thấy cải thiện, #8570), gợi ý của
+Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, bật trong
+sản phẩm từ lần bật cả bộ ký ức, #9390; #8570), gợi ý của
 căn phòng kết thúc bằng chính quy tắc của `LAMP_MEMORY_ROOM_NOT_ASKER`
 (`remember::HITS_ROOM_NOT_ASKER_NOTE`): do ai đó ở đây lúc ấy nói, không nhất
 thiết là người đang hỏi, không bao giờ kể như của người hỏi, không bao giờ nói
@@ -2325,7 +2336,7 @@ về đời sống của người ấy hay điều họ đã kể. Tắt thì gi
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
-Tắt nếu không đặt; tắt trong sản phẩm cho đến khi corpus ký ức cho thấy cải thiện (#8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
+Tắt nếu không đặt; bật trong sản phẩm từ lần bật cả bộ ký ức (#9390; #8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
 «có» được báo trước vòng 1 là việc đã xong (`heard::done_already`). Khi người ta
 nói lại đúng lời «có» ấy, lượt ở giữa (chỉ là một lời «có» với lần ghi ấy,
 `heard::yes_to_done`, không có lệnh ký ức nào chạy) không còn chấm dứt «lượt
@@ -2513,7 +2524,10 @@ theo quyết định của người phụ trách trí nhớ: từ 03:00 đến 0
 phương, sau 20 phút yên lặng và khi công tắc riêng tư mở, ngày hôm trước của
 mỗi người đã biết được gửi qua relay tới mô hình một lần nữa, và Days giữ
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
-có số đếm.
+có số đếm. Thời gian yên lặng đặt được bằng `LAMP_MEMORY_NIGHTLY_QUIET_S`
+(số giây nguyên từ 60 đến 14400; Leo, 3/12: một lượt thử trên đèn chứng minh
+lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
+được báo một lần và giữ 20 phút.
 
 ## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
 

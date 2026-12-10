@@ -562,7 +562,11 @@ impl Net {
     /// `declare` gives the lamp's tools as they stand, at each chat request.
     pub fn new(config: SecondConfig, declare: net::Declare) -> net::Result<Self> {
         Ok(Self {
-            chat: Arc::new(Chat::new(&config, declare.clone())?),
+            // The configured chat is the relay's (`llm_*`, its key).
+            chat: Arc::new(Chat::new(&config, declare.clone())?.on_the_relay(
+                crate::second_provider::net::chat_gzip_on()
+                    && crate::second_config::on_company_relay(&config.llm_base_url),
+            )),
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
@@ -735,7 +739,8 @@ impl Net {
                 self.declare.clone(),
                 false,
             )
-            .ok()?;
+            .ok()?
+            .on_the_relay(crate::second_provider::net::chat_gzip_on());
             if let Some(force) = &self.force {
                 chat.forcing(force.clone());
             }
@@ -810,13 +815,16 @@ impl Net {
             None => self.config.hosted.deepseek_model.clone(),
         };
         self.refused_to = Some(RefusedTo {
-            relay: Arc::new(Chat::deepseek_at(
-                relay,
-                &model,
-                self.config.llm_key.expose(),
-                self.declare.clone(),
-                false,
-            )?),
+            relay: Arc::new(
+                Chat::deepseek_at(
+                    relay,
+                    &model,
+                    self.config.llm_key.expose(),
+                    self.declare.clone(),
+                    false,
+                )?
+                .on_the_relay(crate::second_provider::net::chat_gzip_on()),
+            ),
             told,
             answered: None,
         });
@@ -897,13 +905,20 @@ impl Net {
             Some(OwnChat::Anthropic) => {
                 Chat::anthropic(&base, &hosted.deepseek_model, key, self.declare.clone())?
             }
+            // DeepSeek through the relay (its key, the product's) compressed;
+            // a person's own DeepSeek key never.
             None => Chat::deepseek_at(
                 &base,
                 &hosted.deepseek_model,
                 key,
                 self.declare.clone(),
                 false,
-            )?,
+            )?
+            .on_the_relay(
+                key == self.config.llm_key.expose()
+                    && crate::second_config::on_company_relay(&base)
+                    && crate::second_provider::net::chat_gzip_on(),
+            ),
         });
         Ok(self)
     }

@@ -6,8 +6,8 @@
 //! skill's task runs only on the owner's named ask), `lamp-services` (the
 //! asked run's write sends with no per-send yes) and `lamp-voice` (it tells
 //! `lamp-skills` whether a call is a named ask). Off unless set: every yes
-//! as before. Off in the product until #8475's part 2 (#8535) lands, with
-//! its own row (the first builder's P2 on #8550).
+//! as before. On in the product: `lamp-control`, `lamp-services`,
+//! `lamp-skills` and `lamp-voice` units set it.
 //!
 //! A send goes with no yes only for the very run the owner asked for
 //! aloud (the first builder's P1 on #8550), both of these holding:

@@ -2,9 +2,7 @@
 //! as it is written, then the tool calls the model asked for. The caller
 //! runs the tools and sends their results back as `tool` messages.
 use super::watch::{Opens, Watch};
-use super::{
-    Error, Result, chat_client, chunk, fresh_client_watched, openai_base, post_reading_the_key,
-};
+use super::{Error, Result, chat_client, chunk, fresh_client_watched, openai_base};
 use crate::second_config::SecondConfig;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -325,6 +323,10 @@ pub struct Chat {
     /// Gemini's 400 for a bad key is [`Error::KeyInvalid`]: the person's
     /// own Gemini alone (#8420).
     key_400: bool,
+    /// Chat requests go gzip-compressed, the relay's alone
+    /// (`LAMP_SECOND_CHAT_GZIP`, #9658): the latch set once the service has
+    /// refused a compressed body. `None`: always plain.
+    gzip: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// Anthropic's: its warm asks `models` with `x-api-key`, never a
     /// bearer, which its model list refuses (#8420).
     anthropic: bool,
@@ -555,6 +557,15 @@ impl Chat {
         let _ = self.force.set(force);
     }
 
+    /// This client is the company relay's: with `on`
+    /// (`LAMP_SECOND_CHAT_GZIP`, [`super::chat_gzip_on`]) its requests go
+    /// compressed until the relay refuses one. Never for a person's own-key
+    /// service.
+    pub fn on_the_relay(mut self, on: bool) -> Self {
+        self.gzip = on.then(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        self
+    }
+
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
         let (client, kept) = chat_client(&opens)?;
@@ -564,6 +575,7 @@ impl Chat {
             last_ended: LastEnded::default(),
             warm_after: if kept { WARM_AFTER_KEPT } else { WARM_AFTER },
             key_400: false,
+            gzip: None,
             anthropic: false,
             url: format!("{}/chat/completions", openai_base(base_url)),
             auth: format!("Bearer {key}"),
@@ -746,16 +758,18 @@ impl Chat {
             .ok()
             .and_then(|mut last| if second { *last } else { last.replace(prefix) });
         let opened_before = opens.began();
-        let mut going = std::pin::pin!(post_reading_the_key(
+        let mut going = std::pin::pin!(super::post_chat(
             client,
             &self.url,
             ("authorization", &self.auth),
             &body,
             self.key_400,
+            self.gzip.as_deref(),
         ));
         // One poll sets it going: there the client takes a kept connection, or
         // begins to open a new one. It says so for a request that never
         // answers too, which waiting for its response would not.
+        let wire = super::super::stage_clocks::Wire::post_polled();
         let polled =
             std::future::poll_fn(|context| std::task::Poll::Ready(going.as_mut().poll(context)))
                 .await;
@@ -777,6 +791,9 @@ impl Chat {
         if let Some(watch) = watch {
             watch.reach().answer_began();
         }
+        if let Some(wire) = &wire {
+            wire.success_headers();
+        }
         // What was asked and how soon the service began to answer, without
         // words (#1712, the first builder at 18:26: the chat's first event
         // came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the probe).
@@ -790,6 +807,7 @@ impl Chat {
             if second { "; the second try" } else { "" }
         );
         Ok(ChatStream {
+            wire,
             response,
             lines: Lines::default(),
             deltas: Deltas::default(),
@@ -925,6 +943,7 @@ fn answer_told(
 }
 
 pub struct ChatStream {
+    wire: Option<super::super::stage_clocks::Wire>,
     response: reqwest::Response,
     lines: Lines,
     deltas: Deltas,
@@ -975,6 +994,13 @@ impl ChatStream {
                     }
                 }
                 None => self.ready.extend(self.deltas.end()?),
+            }
+            if let Some(wire) = self.wire.take_if(|_| {
+                self.ready
+                    .iter()
+                    .any(|event| matches!(event, ChatEvent::Text(text) if !text.trim().is_empty()))
+            }) {
+                wire.first_text();
             }
             if self.first.is_none()
                 && self
@@ -1231,6 +1257,146 @@ impl Deltas {
 mod tests {
     use super::super::post;
     use super::*;
+
+    /// A loopback HTTP/1.1 service answering each connection with the next of
+    /// `answers` (a status line's code), every one `connection: close`; what
+    /// each request carried comes back as (compressed, body bytes).
+    async fn gzip_service(
+        answers: Vec<u16>,
+    ) -> (String, tokio::task::JoinHandle<Vec<(bool, Vec<u8>)>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        let server = tokio::spawn(async move {
+            let mut seen = Vec::new();
+            for status in answers {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut data = Vec::new();
+                let mut buffer = vec![0; 65536];
+                let (head_end, length) = loop {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    data.extend_from_slice(&buffer[..n]);
+                    if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&data[..end]).to_lowercase();
+                        let length = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .map(|v| v.trim().parse::<usize>().unwrap())
+                            .unwrap();
+                        break (end + 4, length);
+                    }
+                };
+                while data.len() < head_end + length {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    data.extend_from_slice(&buffer[..n]);
+                }
+                let head = String::from_utf8_lossy(&data[..head_end]).to_lowercase();
+                seen.push((
+                    head.contains("content-encoding: gzip"),
+                    data[head_end..head_end + length].to_vec(),
+                ));
+                let body = if status == 200 { "{}" } else { "" };
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+            seen
+        });
+        (url, server)
+    }
+
+    fn gzip_body() -> Value {
+        json!({"model": "m", "messages": [{"role": "user", "content": "a long enough line ".repeat(200)}]})
+    }
+
+    async fn ask(url: &str, latch: Option<&std::sync::atomic::AtomicBool>) -> Result<u16> {
+        let (client, _) = chat_client(&Opens::default()).unwrap();
+        super::super::post_chat(
+            &client,
+            url,
+            ("authorization", "Bearer k"),
+            &gzip_body(),
+            false,
+            latch,
+        )
+        .await
+        .map(|response| response.status().as_u16())
+    }
+
+    /// #9658: a compressed body reads back as the same JSON, and a 415 or a
+    /// 400 to it that the same request plain gets past latches compression
+    /// off for that client alone.
+    #[tokio::test]
+    async fn a_refusal_the_plain_request_gets_past_latches_compression_off() {
+        use std::io::Read;
+        for refusal in [415, 400] {
+            let latch = std::sync::atomic::AtomicBool::new(false);
+            let (url, server) = gzip_service(vec![200, refusal, 200, 200]).await;
+            assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
+            assert!(!latch.load(std::sync::atomic::Ordering::Relaxed));
+            assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
+            assert!(
+                latch.load(std::sync::atomic::Ordering::Relaxed),
+                "{refusal}"
+            );
+            assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
+            let seen = server.await.unwrap();
+            let compressed: Vec<bool> = seen.iter().map(|(g, _)| *g).collect();
+            // compressed and taken; compressed and refused; the same plain; then plain
+            assert_eq!(compressed, [true, true, false, false], "{refusal}");
+            let mut first = String::new();
+            flate2::read::GzDecoder::new(&seen[0].1[..])
+                .read_to_string(&mut first)
+                .unwrap();
+            assert_eq!(first, gzip_body().to_string());
+            assert_eq!(seen[2].1, gzip_body().to_string().into_bytes());
+        }
+    }
+
+    /// A 400 the plain request gets too is the request's own: compression stays
+    /// on, and the next request goes compressed again.
+    #[tokio::test]
+    async fn a_400_to_both_bodies_leaves_compression_on() {
+        let latch = std::sync::atomic::AtomicBool::new(false);
+        let (url, server) = gzip_service(vec![400, 400, 200]).await;
+        assert!(matches!(
+            ask(&url, Some(&latch)).await,
+            Err(Error::Status(400))
+        ));
+        assert!(!latch.load(std::sync::atomic::Ordering::Relaxed));
+        assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
+        let compressed: Vec<bool> = server.await.unwrap().iter().map(|(g, _)| *g).collect();
+        assert_eq!(compressed, [true, false, true]);
+    }
+
+    /// A 5xx to a compressed request is not asked again and changes nothing;
+    /// a client not on the relay never compresses.
+    #[tokio::test]
+    async fn a_5xx_is_not_asked_again_and_an_own_key_client_never_compresses() {
+        let latch = std::sync::atomic::AtomicBool::new(false);
+        let (url, server) = gzip_service(vec![502, 200, 200]).await;
+        assert!(matches!(
+            ask(&url, Some(&latch)).await,
+            Err(Error::Status(502))
+        ));
+        assert!(!latch.load(std::sync::atomic::Ordering::Relaxed));
+        assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
+        assert_eq!(ask(&url, None).await.unwrap(), 200);
+        let compressed: Vec<bool> = server.await.unwrap().iter().map(|(g, _)| *g).collect();
+        assert_eq!(compressed, [true, true, false]);
+        let off = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new)).unwrap();
+        assert!(off.gzip.is_none());
+        assert!(off.on_the_relay(false).gzip.is_none());
+        let on = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new))
+            .unwrap()
+            .on_the_relay(true);
+        assert!(on.gzip.is_some());
+    }
 
     /// #1712: as a line begins, a chat idle past `WARM_AFTER` opens its
     /// connection with a GET of `models`; one used lately, or warmed just

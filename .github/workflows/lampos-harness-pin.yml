@@ -8,8 +8,14 @@ name: lampOS Harness pin
 # than the build's pin (`product::VERSION`), it:
 #   1. copies the CLI manifest, Harness's installer and the four manifests the
 #      installer reads (the Node runtime, tmux, grid and hn) into
-#      `lampOS/deploy/harness/`, after checking every linux-arm64 file they
-#      name against its sha256 (and size, where the manifest gives one);
+#      `lampOS/deploy/harness/`, after checking every file they name for a
+#      lamp (the CLI's files, each manifest's linux-arm64 build) against its
+#      sha256 (and size, where the manifest gives one). A lamp downloads those
+#      files from the host the copy names, and some lamps cannot reach
+#      storage.googleapis.com (#6256 F7, #7423, #9974): each one is on
+#      cdn.autonomous.ai in the copy, as Harness named it or rewritten to the
+#      CDN's copy of it, which must have the same sha256 (and size); a file
+#      with no such copy fails the run;
 #   2. updates `harness_install/product.rs`'s `include_bytes!` paths and
 #      constants, and the pinned version's lines in `docs/install.md`;
 #   3. runs lamp-update's `harness_install` tests (the constants against their
@@ -73,7 +79,7 @@ jobs:
         if: ${{ !inputs.proof }}
         run: |
           python3 -I - <<'PY'
-          import datetime, hashlib, json, os, pathlib, re, sys, urllib.request
+          import datetime, hashlib, json, os, pathlib, re, sys, urllib.error, urllib.request
 
           ROOT = pathlib.Path("lampOS")
           PRODUCT = ROOT / "crates/update/src/harness_install/product.rs"
@@ -128,6 +134,36 @@ jobs:
                   fail(f"{what}: {entry['url']} is not {entry['size']} bytes")
               print(f"{what}: {entry['url']} checked ({len(data)} bytes)")
 
+          # Every file a lamp downloads is on the CDN in the copy (#9974). A
+          # URL Harness named elsewhere is rewritten to the CDN's copy of the
+          # same path, in the manifest's own bytes (nothing else in it moves),
+          # and `checked` then holds that copy to the manifest's sha256 (and
+          # size): a file the CDN lacks, or holds with other bytes, fails here.
+          CDN = "https://cdn.autonomous.ai/"
+          MIRRORED = ("https://storage.googleapis.com/s3-autonomous-upgrade-3/",)
+          moved = []
+
+          def on_cdn(what, entry, manifest):
+              url = entry["url"]
+              if not url.startswith(CDN):
+                  base = next((m for m in MIRRORED if url.startswith(m)), None)
+                  if base is None:
+                      fail(f"{what}: {url} is not on {CDN}, and no CDN copy of its host is known")
+                  cdn_url = CDN + url[len(base):]
+                  if manifest.count(url.encode()) != 1:
+                      fail(f"{what}: {url} is not named exactly once in its manifest")
+                  manifest = manifest.replace(url.encode(), cdn_url.encode())
+                  moved.append(f"{what} {url} -> {cdn_url}")
+                  print(f"{what}: {url} is not on the CDN; the copy names {cdn_url}")
+                  entry = dict(entry, url=cdn_url)
+                  try:
+                      checked(what, entry)
+                  except urllib.error.HTTPError as error:
+                      fail(f"{what}: the CDN has no copy of {url} ({cdn_url}: HTTP {error.code})")
+                  return manifest
+              checked(what, entry)
+              return manifest
+
           pinned = const("VERSION")
           origin = const("ORIGIN")
           cli_bytes = fetch(origin, 1 << 20)
@@ -141,7 +177,12 @@ jobs:
               sys.exit(0)
           print(f"Harness {newest} is newer than the pin {pinned}")
           for name in ("cli", "notify"):
-              checked(f"cli.{name}", cli[name])
+              if not isinstance(cli.get(name), dict):
+                  fail(f"Harness's manifest has no cli.{name}")
+          # Every file the CLI manifest names (inbox.mjs too), not two of them.
+          for name, entry in cli.items():
+              if isinstance(entry, dict) and "url" in entry:
+                  cli_bytes = on_cdn(f"cli.{name}", entry, cli_bytes)
 
           installer_origin = re.search(
               r'pub const HARNESS_INSTALLER: &str = "([^"]+)";', INSTALL_RS.read_text()
@@ -197,7 +238,7 @@ jobs:
                   no_arch.append(env)
                   print(f"{env}: no {ARCH} build (the lamp uses its image's own); copied as it is")
               else:
-                  checked(env, entry)
+                  data = on_cdn(env, entry, data)
               new_files[env] = (old, f"{prefix}-{version}.metadata.json", data)
 
           cli_file = f"cli-{newest}.metadata.json"
@@ -205,7 +246,7 @@ jobs:
           old_cli = re.search(r'deploy/harness/(cli-[^"]+\.metadata\.json)"', src).group(1)
           old_installer = re.search(r'deploy/harness/(cli-install-[^"]+\.sh)"', src).group(1)
 
-          # The copies, byte for byte; the old ones go.
+          # The copies, byte for byte but for a URL moved to the CDN; the old ones go.
           written = {cli_file: cli_bytes, installer_file: installer}
           for _, new, data in new_files.values():
               written[new] = data
@@ -258,7 +299,8 @@ jobs:
               serve[env] = new
           out(changed="true", pinned=pinned, newest=newest, installer=installer_file,
               serve=" ".join(f"{env}={name}" for env, name in serve.items()),
-              no_arch=" ".join(no_arch) or "none")
+              no_arch=" ".join(no_arch) or "none",
+              moved="; ".join(moved) or "none")
           PY
 
       # lamp-update's tests build alsa-sys, which needs ALSA's headers and
@@ -336,6 +378,7 @@ jobs:
           PINNED: ${{ steps.pin.outputs.pinned }}
           NEWEST: ${{ steps.pin.outputs.newest }}
           NO_ARCH: ${{ steps.pin.outputs.no_arch }}
+          MOVED: ${{ steps.pin.outputs.moved }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -eu
@@ -357,7 +400,8 @@ jobs:
           **Copied:** Harness's CLI manifest, its installer and the four manifests the installer reads, into \`lampOS/deploy/harness/\`, with \`harness_install/product.rs\`'s paths and SHA-256s and the pinned version's lines in \`docs/install.md\`.
 
           **Checked in the workflow's run** ($RUN):
-          - every linux-arm64 file those manifests name, against its sha256 (and size);
+          - every file those manifests name for a lamp (the CLI's files, each linux-arm64 build), against its sha256 (and size);
+          - each of those files on cdn.autonomous.ai: a URL Harness named elsewhere is rewritten in the copy to the CDN's copy, checked against the same sha256 (#9974). Rewritten: $MOVED;
           - manifests with no linux-arm64 build, copied as they are (the lamp uses its image's own): $NO_ARCH;
           - \`cargo test --locked -p lamp-update --lib harness_install\`;
           - the pinned install on ARM64 from those copies on 127.0.0.1: \`harness version\` says $NEWEST, and \`harness --help\` runs.

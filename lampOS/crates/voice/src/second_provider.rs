@@ -86,10 +86,13 @@ pub mod probe;
 mod second_try;
 mod services;
 pub mod speech_tags;
+mod stage_clocks;
 mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
+/// Enable numeric, request-bound HTTP and STT observations for the second route.
+pub const STAGE_CLOCKS_ENVIRONMENT: &str = "LAMP_SECOND_STAGE_CLOCKS";
 pub use second_try::{CHAT_SECOND_TRY_ENVIRONMENT, ChatTold, SECOND_TRY_AFTER, second_try_on};
 pub use services::{
     CHAT_WARM_ENVIRONMENT, Listener, Net, RELAY_ROUTES_ENVIRONMENT, Routable,
@@ -973,6 +976,16 @@ impl Told {
 /// builder at 18:56).
 pub const STEADY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_STEADY_FIRST";
 
+/// Where the worker reads whether, with [`STEADY_FIRST_ENVIRONMENT`] on, a
+/// spoken turn's memory note goes in the steady system message, after the
+/// character, the role and the skills, rather than after the exchanges:
+/// `on`, and nothing else (#9658). The note is the session's, frozen when
+/// the session opens, so a service's prompt cache can hold it for the
+/// session's later turns; the time, the room's facts and the thread stay
+/// after the exchanges. Off, or without steady first, the request is as
+/// before.
+pub const MEMORY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_FIRST";
+
 /// Where the worker reads whether, in a quiet room, a line let out only as
 /// the conversation going on is held when it is surely someone else's than
 /// the one the lamp answered: `on`, and nothing else (the first builder at
@@ -1164,6 +1177,65 @@ pub(crate) const SIMPLE_HELD: &str =
 /// Why a line is held with [`SIMPLE_CALL_ENVIRONMENT`] on: nothing was said
 /// in it (a sound, a cough, room noise), and no tap.
 pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL)";
+
+/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
+/// (#9697 goal 2, the Team Lead's Queue 04:52): a line let out only as begun
+/// within 20 s of the lamp's last words (`worker::SIMPLE_GOING_ON`) may be
+/// declined. It is told the conversation's note as
+/// `worker::Heeding::conversation_note_for` gives it (not for a line asking
+/// for the lamp's own work, nor one begun over its answer), the model keeps
+/// `not_for_me`, and a decline of it says nothing, renews nothing and carries
+/// no conversation, as [`DECLINE_SILENT_ENVIRONMENT`] makes it. Every other
+/// line (a call, `worker::SIMPLE_AFTER_THE_CALL`, `worker::SIMPLE_HEARD_CALL`,
+/// the lamp's own turn) keeps `worker::SIMPLE_NOTE`, and its `not_for_me` is
+/// not taken: the model is asked once more ([`SAID_TO_IT_ANSWER`],
+/// [`Engine::never_declining`]), as a line said by name to a face is
+/// ([`Engine::answering_named_to_a_face`]). Not in the product unit.
+pub const GOING_ON_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_MAY_DECLINE";
+
+/// Whether [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] is on in this process, with
+/// [`SIMPLE_CALL_ENVIRONMENT`]: without the one simple rule it is nothing.
+pub fn going_on_may_decline_on() -> bool {
+    going_on_may_decline_with(
+        simple_call_on(),
+        std::env::var(GOING_ON_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_may_decline_on`] from the one simple rule's state and the
+/// switch's value: `on` exactly, and only with the rule.
+pub(crate) fn going_on_may_decline_with(simple: bool, value: Option<&str>) -> bool {
+    simple && value == Some("on")
+}
+
+/// `on` exactly, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697, the voice lane's 20 s
+/// window chain, the Team Lead's Queue 12:50): the line that switch lets the
+/// model decline may be declined even when it began over the lamp's answer.
+/// It is told `worker::CUT_IN_GOING_ON_NOTE` in the place of the
+/// conversation's note (`worker::Heeding::conversation_note_for`); a line
+/// asking for the lamp's own work is still said to it, and every other line
+/// is as with that switch alone. Not in the product unit.
+pub const GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CUT_IN_MAY_DECLINE";
+
+/// Whether [`GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT`] is on in this process,
+/// with [`going_on_may_decline_on`]: without it, it is nothing.
+pub fn going_on_cut_in_may_decline_on() -> bool {
+    going_on_cut_in_may_decline_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_cut_in_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
+/// state and the switch's value: `on` exactly, and only with it.
+pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
+    may_decline && value == Some("on")
+}
 
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
@@ -1672,6 +1744,68 @@ const NAMED_AGENT_NOT_RUN: &str = "Not run: the person asked another agent to do
 /// ([`NAMED_ALWAYS_ENVIRONMENT`]): the model is asked once more.
 pub(crate) const NAMED_TO_A_FACE_ANSWER: &str =
     "Not taken: they called you by name while facing you, so this is said to you. Answer them.";
+
+/// What a `not_for_me` is answered on a line [`Engine::never_declining`]
+/// says was said to the lamp ([`GOING_ON_MAY_DECLINE_ENVIRONMENT`]): the
+/// model is asked once more, as [`NAMED_TO_A_FACE_ANSWER`] asks it.
+pub(crate) const SAID_TO_IT_ANSWER: &str = "Not taken: this was said to you. Answer it.";
+
+/// Whether `request` was said to the lamp ([`Engine::never_declining`]).
+fn said_to_it(shared: &Shared, request: u64) -> bool {
+    shared.said_to_it.as_ref().is_some_and(|said| said(request))
+}
+
+/// `LAMP_GOING_ON_MAY_DECLINE`: whether `request`'s verdict waits for its
+/// model's first round, because it may yet be declined (Reviewer 3's HOLD
+/// on #9922): a line the hook says was not said to the lamp, whose round
+/// one is held. Its one verdict is then `Answered` when its first speakable
+/// piece goes to the voice ([`told_answered_later`], from [`Queue`]), or
+/// `HeldBack` alone when it is declined (`Answered` if a tool ran for it,
+/// as without the switch). Anything else that ends it unsaid (an error
+/// before its words, an empty round, a cut) is `Answered` at its end, as
+/// without the switch: the switch changes declines only (the Team Lead's
+/// ruling on #9922). Every other line, and every line with the switch off,
+/// is told at admission as before.
+fn answer_told_later(shared: &Shared, request: u64) -> bool {
+    shared.declines_silent
+        && shared.said_to_it.is_some()
+        && !said_to_it(shared, request)
+        && shared
+            .round_one_held
+            .as_ref()
+            .is_some_and(|held| held(request))
+}
+
+/// Tells `Answered` for a request whose verdict waited
+/// ([`answer_told_later`]), once; nothing for any other.
+fn told_answered_later(shared: &Shared, request: u64) {
+    if waited_for_its_round(shared, request)
+        && let Some(told) = shared.verdicts.as_ref()
+    {
+        told(request, lamp_msgs::TurnVerdict::Answered);
+        if let Ok(mut told) = shared.answer_told.lock() {
+            told.insert(request);
+        }
+    }
+}
+
+/// Whether `request`'s verdict waited and was told `Answered` as its words
+/// were said: its one verdict, so a later decline tells no `HeldBack`.
+fn answered_after_waiting(shared: &Shared, request: u64) -> bool {
+    shared
+        .answer_told
+        .lock()
+        .is_ok_and(|mut told| told.remove(&request))
+}
+
+/// Whether `request`'s verdict waited and is still untold; it is told no
+/// more after this.
+fn waited_for_its_round(shared: &Shared, request: u64) -> bool {
+    shared
+        .answer_later
+        .lock()
+        .is_ok_and(|mut later| later.remove(&request))
+}
 
 /// Where the worker reads whether a skill's answer with `"look": true`
 /// (`skills/look-for-things`' `look_for`, #941) asks the coordinator for
@@ -2421,6 +2555,7 @@ struct Shared {
     /// With `LAMP_SECOND_CHAT_SECOND_TRY=on`: how long after the words a first
     /// round with no response head goes once more ([`Engine::trying_the_chat_twice`]).
     second_try: Option<Duration>,
+    measure_stages: bool,
     /// A test's copy of each second-try journal line.
     #[cfg(test)]
     second_try_journal: Option<Arc<Mutex<Vec<String>>>>,
@@ -2619,6 +2754,15 @@ struct Shared {
     /// Whether a request began with the lamp's name said to a face turned
     /// to the lamp ([`Engine::answering_named_to_a_face`]).
     named_to_a_face: Option<Busy>,
+    /// Whether a request was said to the lamp, so its `not_for_me` is not
+    /// taken ([`Engine::never_declining`], `LAMP_GOING_ON_MAY_DECLINE`).
+    said_to_it: Option<Busy>,
+    /// Requests whose verdict waits for their model's first round
+    /// ([`answer_told_later`], `LAMP_GOING_ON_MAY_DECLINE`).
+    answer_later: Mutex<std::collections::HashSet<u64>>,
+    /// Of those, the ones told `Answered` as their words were said
+    /// ([`told_answered_later`]), until their turn ends.
+    answer_told: Mutex<std::collections::HashSet<u64>>,
     /// The Policy's decision for a line that waits for it
     /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
     policy_now: Option<PolicyNow>,
@@ -2677,6 +2821,8 @@ struct Shared {
     words_heard: Option<WordsHeard>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
     look_by_call: bool,
+    /// [`Engine::looking_before_words`] (`LAMP_LOOK_BEFORE_WORDS`).
+    look_before_words: bool,
     /// A skill's answer with `"look": true` asks for the turn's look
     /// ([`Engine::looking_for_skills`]): which calls go to the skills.
     skill_look: Option<SkillCall>,
@@ -5518,6 +5664,9 @@ struct Turn {
     memory_scope: Option<crate::memory_scope::RequestScope>,
     /// `LAMP_NAME_WORDS`: the rule, told when this turn is over.
     name_rule: Option<Arc<name_ruler::Ruler>>,
+    /// `LAMP_GOING_ON_MAY_DECLINE`: a spoken turn's shared state, to settle
+    /// a verdict still waiting when the turn is dropped.
+    verdict: Option<Arc<Shared>>,
 }
 
 /// Whether a request was judged in a busy room (`worker::Heeding`).
@@ -5560,7 +5709,7 @@ const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached
 /// P2 on #7738) and a line with any other sign it was said to the lamp (no
 /// note) are never held.
 fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
+    level.sheds() && someone_elses && note.is_some_and(worker::may_be_peoples_talk)
 }
 
 /// Why the answer to the lamp's name alone is held back in the night's
@@ -5792,6 +5941,16 @@ impl Drop for Turn {
         if let Some(rule) = &self.name_rule {
             rule.retire(self.request);
         }
+        // `LAMP_GOING_ON_MAY_DECLINE`: a turn dropped (retired, stopped,
+        // replaced by a new start, or failed) while its verdict still waits
+        // is told `Answered`, its one verdict, as without the switch, and
+        // its tracking is cleared (the Team Lead's ruling on #9922: the
+        // switch changes declines only; Reviewer 3's HOLD c7535571526).
+        // Every path that ends a turn drops it, so it is settled once here.
+        if let Some(shared) = self.verdict.take() {
+            told_answered_later(&shared, self.request);
+            answered_after_waiting(&shared, self.request);
+        }
     }
 }
 
@@ -5939,6 +6098,7 @@ impl Engine {
                 written_wait: false,
                 begin: begin_limits(false),
                 second_try: None,
+                measure_stages: false,
                 #[cfg(test)]
                 second_try_journal: None,
                 resend: None,
@@ -6009,6 +6169,9 @@ impl Engine {
                 busy: None,
                 round_one_held: None,
                 named_to_a_face: None,
+                said_to_it: None,
+                answer_later: Mutex::new(std::collections::HashSet::new()),
+                answer_told: Mutex::new(std::collections::HashSet::new()),
                 policy_now: None,
                 call_note: None,
                 name_sounded: None,
@@ -6031,6 +6194,7 @@ impl Engine {
                 policy: None,
                 words_heard: None,
                 look_by_call: false,
+                look_before_words: false,
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
@@ -7159,6 +7323,20 @@ impl Engine {
         self
     }
 
+    /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`GOING_ON_MAY_DECLINE_ENVIRONMENT`]):
+    /// whether a request was said to the lamp (with the one simple rule,
+    /// every line but one let out only as the conversation going on). The
+    /// model's `not_for_me` on such a line is not taken, and it is asked once
+    /// more ([`SAID_TO_IT_ANSWER`]), spoken or not, as
+    /// [`Self::answering_named_to_a_face`] asks a line said by name to a
+    /// face; a second `not_for_me` is taken, as there. Before any turn only.
+    pub fn never_declining(mut self, said: Busy) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.said_to_it = Some(said);
+        }
+        self
+    }
+
     /// Installed only by a worker with the explicit requested-audio switch.
     pub(crate) fn requesting_audio(
         mut self,
@@ -7487,6 +7665,13 @@ impl Engine {
     pub fn preparing(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.prepare = on;
+        }
+        self
+    }
+
+    pub(crate) fn measuring_provider_stages(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.measure_stages = on;
         }
         self
     }
@@ -8658,6 +8843,20 @@ impl Engine {
         self
     }
 
+    /// `LAMP_LOOK_BEFORE_WORDS=on` ([`crate::look_first::ENVIRONMENT`]): with
+    /// [`Self::looking_by_call`], once a spoken turn's answer opens with the
+    /// lamp's words for a look ("Let me look."), nothing more the model
+    /// writes in that round is said or kept; the round ends in the look, by
+    /// its call or, with none, asked as the call would ask it. A round that
+    /// calls other functions lets the hold go for the rounds after it
+    /// ([`crate::look_first`]). Before any turn only.
+    pub fn looking_before_words(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_before_words = on;
+        }
+        self
+    }
+
     /// `LAMP_SECOND_SKILL_LOOK=on` ([`SKILL_LOOK_ENVIRONMENT`]): a call that
     /// `skill` says goes to the skills, answered with `"look": true` (a
     /// skill's look step, #941), asks the coordinator for the turn's full
@@ -9594,6 +9793,7 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
+                    verdict: Some(self.shared.clone()),
                 });
             }
             ProviderInput::Audio {
@@ -10036,7 +10236,7 @@ impl Engine {
                         None,
                         picture,
                         Vec::new(),
-                        Times::new(begun),
+                        Times::new(begun, shared.measure_stages),
                         None,
                         None,
                     )
@@ -10051,6 +10251,7 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
+                    verdict: None,
                 });
             }
             ProviderInput::Reminder {
@@ -10113,7 +10314,7 @@ impl Engine {
                         None,
                         None,
                         Vec::new(),
-                        Times::new(Instant::now()),
+                        Times::new(Instant::now(), shared.measure_stages),
                         None,
                         None,
                     )
@@ -10128,6 +10329,7 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
+                    verdict: None,
                 });
             }
         }
@@ -10222,6 +10424,8 @@ impl Engine {
             .is_some_and(|turn| turn.request <= self.retired_through)
             && !self.keep_a_coming_name()
         {
+            // `LAMP_GOING_ON_MAY_DECLINE`: a verdict still waiting is
+            // settled as the turn is dropped (`impl Drop for Turn`).
             self.turn = None;
         }
         let retired = self.retired_through;
@@ -11342,7 +11546,9 @@ async fn spoken(
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
-            shared.stages(request, &Times::new(begun)).await;
+            shared
+                .stages(request, &Times::new(begun, shared.measure_stages))
+                .await;
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
@@ -11430,7 +11636,7 @@ async fn spoken(
                         }
                     }
                     if let Err(error) = listener.send(&samples) {
-                        shared.stages(request, &Times::new(begun)).await;
+                        shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
                 }
@@ -11447,7 +11653,7 @@ async fn spoken(
         }
     }
     let finishing = Instant::now();
-    let times = Times::new(finishing);
+    let times = Times::new(finishing, shared.measure_stages);
     // A line admitted as the room's with the camera allowed (#2807): the
     // known face the cache names as of its end is looked for from the end
     // itself, not once the words are back, which on a lamp is often past the
@@ -11482,7 +11688,13 @@ async fn spoken(
     tokio::pin!(finish);
     let finished = loop {
         tokio::select! {
-            finished = &mut finish => break finished,
+            finished = &mut finish => {
+                if shared.measure_stages && finished.is_ok()
+                    && let Ok(mut marks) = times.lock() {
+                    marks.stt_final_ready_us = Some(monotonic_us());
+                }
+                break finished
+            },
             Some(said) = next_early(&mut early) => {
                 prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
             }
@@ -13460,6 +13672,13 @@ async fn spoken(
     if let Some(told) = shared.verdicts.as_ref().filter(|_| !empty) {
         if held || heeded.is_some() {
             told(request, lamp_msgs::TurnVerdict::HeldBack);
+        } else if (shared.heed.is_some() || marked) && answer_told_later(&shared, request) {
+            if let Ok(mut later) = shared.answer_later.lock() {
+                later.insert(request);
+            }
+            eprintln!(
+                "lamp-voice second: request {request}: its verdict waits for its first round: it may be declined (LAMP_GOING_ON_MAY_DECLINE)"
+            );
         } else if shared.heed.is_some() || marked {
             told(request, lamp_msgs::TurnVerdict::Answered);
         }
@@ -14036,11 +14255,11 @@ async fn spoken(
         && began_clear
         && carried.is_none()
         && !lamp_awaits_an_answer(&shared, request)
-        && shared
+        && !shared
             .conversation_alone
             .as_ref()
             .and_then(|note| note(request))
-            != Some(worker::CONVERSATION_ALONE)
+            .is_some_and(worker::may_be_peoples_talk)
     {
         let (take, words) = (take.clone(), text.clone());
         let taken = tokio::task::spawn_blocking(move || take(request, &words))
@@ -14073,7 +14292,7 @@ async fn spoken(
     // runtime's thread (Fourth's P3 on #2229).
     let remembered = match prepared
         .as_ref()
-        .filter(|prepared| plain_words(&prepared.words) == plain_words(&text))
+        .filter(|prepared| prepared.matches_words(&text))
     {
         Some(prepared) => prepared.remembered.clone(),
         // A line held only by a gap is told no hits ([`held_by_gap`]).
@@ -14432,7 +14651,7 @@ async fn spoken(
                 .conversation_alone
                 .as_ref()
                 .and_then(|note| note(request))
-                == Some(worker::CONVERSATION_ALONE)
+                .is_some_and(worker::may_be_peoples_talk)
                 || shared
                     .unasked_follow_up
                     .as_ref()
@@ -16086,6 +16305,7 @@ pub const FACE_NAME_ENVIRONMENT: &str = "LAMP_SECOND_FACE_NAME";
 /// what the lamp knows or does.
 struct Prepared {
     words: String,
+    exact_user_text: bool,
     /// The notes beside the words known when it began (a cut-in's, and
     /// memory's for those words).
     notes: Vec<String>,
@@ -16095,6 +16315,7 @@ struct Prepared {
     remembered: Option<String>,
     messages: Vec<Message>,
     events: mpsc::UnboundedReceiver<net::Result<ChatEvent>>,
+    wire: Option<stage_clocks::Wire>,
     at: Instant,
     task: Option<JoinHandle<()>>,
     /// How far it got, with `LAMP_SECOND_CHAT_SECOND_TRY`, for round 1's line.
@@ -16119,6 +16340,7 @@ impl Prepared {
         words: String,
         notes: &[String],
         remembered: Option<String>,
+        exact_user_text: bool,
     ) -> Self {
         // The memory's note before the cut-in's, as round 1 tells them.
         let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
@@ -16127,7 +16349,11 @@ impl Prepared {
         messages.push(Message::user(words.clone()));
         let watch = shared.second_try.map(|_| net::Watch::default());
         let reach = watch.as_ref().map(net::Watch::reach);
-        let mut chat = chat_watching(shared, scope, messages.clone(), watch);
+        let wire = shared.measure_stages.then(stage_clocks::Wire::default);
+        let mut chat = stage_clocks::Wire::observing(
+            wire.as_ref(),
+            chat_watching(shared, scope, messages.clone(), watch),
+        );
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             while let Some(event) = chat.next().await {
@@ -16138,13 +16364,24 @@ impl Prepared {
         });
         Self {
             words,
+            exact_user_text,
             notes,
             remembered,
             messages,
             events,
+            wire,
             at: Instant::now(),
             task: Some(task),
             reach,
+        }
+    }
+
+    /// The same rule selects both speculative memory and the resulting chat.
+    fn matches_words(&self, final_text: &str) -> bool {
+        if self.exact_user_text {
+            self.words == final_text
+        } else {
+            plain_words(&self.words) == plain_words(final_text)
         }
     }
 
@@ -16157,11 +16394,11 @@ impl Prepared {
     fn misfit(&self, base: &[Message], notes: &[String], said: &str) -> Option<&'static str> {
         let asked = &self.messages[..self.messages.len().saturating_sub(1)];
         let asked = asked.get(..asked.len().saturating_sub(self.notes.len()));
-        let named = crate::attention::called_by_name_on(said, true);
+        let named = !self.exact_user_text && crate::attention::called_by_name_on(said, true);
         let told = notes.iter().filter(|note| {
             !(named && [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str()))
         });
-        if plain_words(&self.words) != plain_words(said) {
+        if !self.matches_words(said) {
             Some("the final words are not the early ones")
         } else if asked != Some(base) {
             Some("the conversation changed")
@@ -16603,8 +16840,9 @@ fn prepared_on(
     {
         return None;
     }
+    let provisional = matches!(said, net::Early::PauseWords(_) | net::Early::EndWords(_));
     match said {
-        net::Early::Words(words) => {
+        net::Early::Words(words) | net::Early::PauseWords(words) | net::Early::EndWords(words) => {
             // Without the fillers, as the final words (#3126).
             let words = if shared.unfinished_words {
                 crate::unfinished_words::without_fillers(&words)
@@ -16649,18 +16887,32 @@ fn prepared_on(
             // Its notes as round 1 tells them: the quiet note
             // (`LAMP_KEEP_QUIETLY`) before the cut-in's, the opening last.
             // The cut-in's note as these words choose it (#7285).
-            let notes: Vec<String> =
-                crate::seen_yes::state_note(shared.desk_noticing.as_deref(), &words)
-                    .into_iter()
-                    .chain(crate::keep_quietly::note_for(scope, request))
-                    .chain(
-                        notes
-                            .iter()
-                            .map(|_| crate::cut_in_told::note(&words).to_owned()),
-                    )
-                    .chain(opens)
-                    .collect();
-            Some(Prepared::begin(shared, scope, words, &notes, remembered))
+            // The simple-call worker adds this fixed instruction on admission.
+            // Its final note list must still match even for a tentative pause.
+            let call = (provisional && shared.simple_call && shared.call_note.is_some())
+                .then(|| worker::SIMPLE_NOTE.to_owned());
+            let notes: Vec<String> = call
+                .into_iter()
+                .chain(crate::seen_yes::state_note(
+                    shared.desk_noticing.as_deref(),
+                    &words,
+                ))
+                .chain(crate::keep_quietly::note_for(scope, request))
+                .chain(
+                    notes
+                        .iter()
+                        .map(|_| crate::cut_in_told::note(&words).to_owned()),
+                )
+                .chain(opens)
+                .collect();
+            Some(Prepared::begin(
+                shared,
+                scope,
+                words,
+                &notes,
+                remembered,
+                provisional,
+            ))
         }
         net::Early::Resumed => {
             if prepared.is_some() {
@@ -16710,6 +16962,8 @@ fn begin_within(heard: bool, written_wait: bool, spoken: Duration) -> Duration {
 /// request's line end as this route got it, a written one's start).
 struct Times {
     from: Instant,
+    stt_final_ready_us: Option<u64>,
+    wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
     cue: Option<u64>,
     chat: Option<u64>,
@@ -16717,9 +16971,11 @@ struct Times {
 }
 
 impl Times {
-    fn new(from: Instant) -> Arc<Mutex<Self>> {
+    fn new(from: Instant, measure: bool) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             from,
+            stt_final_ready_us: None,
+            wire: measure.then(stage_clocks::Wire::default),
             words: None,
             cue: None,
             chat: None,
@@ -16745,6 +17001,14 @@ impl Shared {
             cue_ms: times.cue,
             chat_ms: times.chat,
             audio_ms: times.audio,
+            provider_clocks: times
+                .wire
+                .as_ref()
+                .and_then(stage_clocks::Wire::snapshot)
+                .map(|mut wire| {
+                    wire.stt_final_ready_us = times.stt_final_ready_us;
+                    wire
+                }),
         }) else {
             return true;
         };
@@ -17451,6 +17715,28 @@ async fn look_told_text(
         if hits.is_some() { "yes" } else { "none" },
     );
     crate::look_told::turn_text(&ask.args, hits.as_deref(), &note)
+}
+
+/// `LAMP_LOOK_BEFORE_WORDS`'s hold for a round about to be asked (#9612's
+/// review): a fresh one, watching again from the round's first word, while
+/// the turn has the hold (`offered`) and no round before it called anything;
+/// none once one did, since the rounds after answer from what was found (a
+/// service read, a recall) and never end in a look.
+fn look_first_for_round(
+    offered: bool,
+    called_earlier: bool,
+) -> Option<crate::look_first::LookFirst> {
+    (offered && !called_earlier).then(crate::look_first::LookFirst::default)
+}
+
+/// `LAMP_LOOK_BEFORE_WORDS`'s journal line for a round whose answer said it
+/// would look: how many characters of the model's words after them were not
+/// said, and how the round ends. Counts only, never the words.
+fn look_first_line(request: u64, round: usize, held: usize, ends: &str) {
+    eprintln!(
+        "lamp-voice second: request {request} chat round {round}: its words said it would look; {held} characters after them not said before the picture; {ends} ({})",
+        crate::look_first::ENVIRONMENT
+    );
 }
 
 /// Asks the coordinator for `request`'s full look (`LookAsked`), made by a
@@ -21487,7 +21773,7 @@ async fn answer(
     let limit_addressed = named
         || !notes
             .iter()
-            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE);
+            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE);
     // Each round's prompt journaled for a cut-in (`LAMP_CUT_IN_PROMPT_LOG`).
     let logs_prompt = heard && shared.logs_prompt_of(request);
     let looking = matches!(asked, Asker::Written { looking: true, .. });
@@ -21985,7 +22271,7 @@ async fn answer(
     let mut opening = (shared.declines_in_words
         && notes
             .iter()
-            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE))
+            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE))
     .then(String::new);
     // `LAMP_DECLINE_SILENT`: on a spoken line told it may not be for the
     // lamp, round 1's words are held to its end, when its calls say whether
@@ -21998,7 +22284,7 @@ async fn answer(
         && heard
         && notes.iter().any(|note| {
             note == worker::DECLINE_NOTE
-                || note == worker::CONVERSATION_ALONE
+                || worker::may_be_peoples_talk(note)
                 || note == worker::FOLLOW_UP_NOTE
         });
     let round_one_held = may_be_declined
@@ -22727,6 +23013,12 @@ async fn answer(
         // answered with its calls' own line is one whose first calls are
         // all short (`LAMP_SHORT_DONE`, #2877).
         let mut called_earlier = false;
+        // `LAMP_LOOK_BEFORE_WORDS`: whether a round before called anything
+        // but a `not_for_me` not taken: a round asked again after a named
+        // decline starts watching afresh, as round 1 (the re-check's P3 on
+        // #9612). Apart from `called_earlier`, whose readers (the decline's
+        // ask again) count that call, so the switch off is unchanged.
+        let mut look_called_earlier = false;
         // Whether the coordinator was told this request called a linked
         // service (`ProviderOutput::ServiceCalled`): once a request.
         let mut service_told = false;
@@ -22822,6 +23114,13 @@ async fn answer(
             Asker::Reminder { timer } if shared.limit_local => Some(timer),
             _ => None,
         };
+        // `LAMP_LOOK_BEFORE_WORDS` ([`crate::look_first`]): in a spoken turn
+        // offered the look, once the answer opens with the lamp's words for
+        // a look, nothing more the model writes in that round is said or
+        // kept; the round ends in the look. Read before any other hold, so
+        // none of them, nor the round's text, ever has those words.
+        let mut look_first = (shared.look_before_words && shared.look_by_call && heard)
+            .then(crate::look_first::LookFirst::default);
         let mut round = 0;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
@@ -22833,6 +23132,28 @@ async fn answer(
         loop {
             if round >= MAX_ROUNDS && std::mem::replace(&mut words_round, true) {
                 break;
+            }
+            // `LAMP_LOOK_BEFORE_WORDS` holds within one round only (#9612's
+            // review): every round starts watching again, so a round asked
+            // again (a skill-choice retry, the retry after a named
+            // not_for_me) is never held for the last round's "Let me
+            // look."; and once any round has called something (a service
+            // read, a recall), the rounds after it answer from what those
+            // calls found and are never held, nor end in a look.
+            if look_first.is_some() {
+                let held = look_first
+                    .as_ref()
+                    .filter(|first| first.said())
+                    .map(crate::look_first::LookFirst::held);
+                if let Some(held) = held {
+                    look_first_line(
+                        request,
+                        round,
+                        held,
+                        "the round was asked again, so the hold starts over",
+                    );
+                }
+                look_first = look_first_for_round(true, look_called_earlier);
             }
             if let Some(note) = keep_claim_note.take() {
                 messages.push(Message::system(note));
@@ -22963,6 +23284,11 @@ async fn answer(
                     if watch.is_some() {
                         first_reach.clone_from(&prepared.reach);
                     }
+                    if shared.measure_stages
+                        && let Ok(mut times) = writing_times.lock()
+                    {
+                        times.wire.clone_from(&prepared.wire);
+                    }
                     prepared.into_events()
                 }
                 _ => chat_watching(shared, scope.as_ref(), messages.clone(), watch.clone()),
@@ -23000,6 +23326,15 @@ async fn answer(
                 stream = racing;
                 tries = Some(kept);
             }
+            let round_wire = if shared.measure_stages && round == 1 {
+                writing_times
+                    .lock()
+                    .ok()
+                    .and_then(|times| times.wire.clone())
+            } else {
+                None
+            };
+            stream = stage_clocks::Wire::observing(round_wire.as_ref(), stream);
             let mut first = true;
             let mut split = Sentences::default();
             let mut text = String::new();
@@ -23316,7 +23651,10 @@ async fn answer(
                                     "lamp-voice second: request {request} lost on the network ({error}): the link is back, asked once more"
                                 );
                                 from = tokio::time::Instant::now();
-                                stream = chat_for(shared, scope.as_ref(), messages.clone());
+                                stream = stage_clocks::Wire::observing(
+                                    round_wire.as_ref(),
+                                    chat_for(shared, scope.as_ref(), messages.clone()),
+                                );
                                 continue;
                             }
                         }
@@ -23547,6 +23885,15 @@ async fn answer(
                         if piece.is_empty() {
                             continue;
                         }
+                        // After the lamp's words for a look, held: never
+                        // said, never the round's text (`LAMP_LOOK_BEFORE_WORDS`).
+                        let piece = match look_first.as_mut() {
+                            None => piece,
+                            Some(first) => match first.piece(piece) {
+                                Some(piece) if !piece.is_empty() => piece,
+                                _ => continue,
+                            },
+                        };
                         text.push_str(&piece);
                         // A call narrated as words: its sentence goes, and
                         // what follows it is the reply.
@@ -23827,6 +24174,11 @@ async fn answer(
                 .map(|silent| stage.piece(&silent.finish()))
                 .unwrap_or_default();
             rest.push_str(&stage.finish());
+            if !rest.is_empty()
+                && let Some(first) = look_first.as_mut()
+            {
+                rest = first.piece(rest).unwrap_or_default();
+            }
             if !rest.is_empty() {
                 text.push_str(&rest);
                 aloud_held.get_or_insert_default().push_str(&rest);
@@ -23892,11 +24244,12 @@ async fn answer(
                     ),
                 }
                 if calls.is_empty() && !text.chars().any(char::is_alphanumeric) && !queue.started {
-                    let named = heard
+                    let named = (heard
                         && shared
                             .named_to_a_face
                             .as_ref()
-                            .is_some_and(|named| named(request));
+                            .is_some_and(|named| named(request)))
+                        || said_to_it(shared, request);
                     if name == NOT_FOR_ME && !named {
                         return Err(Stop::Declined);
                     }
@@ -24955,11 +25308,15 @@ async fn answer(
             let first_calls = !called_earlier;
             called_earlier |= !calls.is_empty();
             if calls.iter().any(|call| call.name == NOT_FOR_ME) {
-                let named = heard
+                let faced = heard
                     && shared
                         .named_to_a_face
                         .as_ref()
                         .is_some_and(|named| named(request));
+                // `LAMP_GOING_ON_MAY_DECLINE`: a line said to the lamp is
+                // answered so too, spoken or not.
+                let said = !faced && said_to_it(shared, request);
+                let named = faced || said;
                 if !named || std::mem::replace(&mut named_asked_again, true) {
                     // The person the lamp asked, answering its question:
                     // asked to say it again, not declined (Queue #4710).
@@ -24974,22 +25331,34 @@ async fn answer(
                 // taken, and the model is asked once more. Every call of
                 // the round is answered so, none run: the next round calls
                 // again what it needs.
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it began with the lamp's name said to a face turned to the lamp (LAMP_NAMED_ALWAYS); asked once more"
-                );
+                if said {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it was said to the lamp, not only as the conversation going on (LAMP_GOING_ON_MAY_DECLINE); asked once more"
+                    );
+                } else {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it began with the lamp's name said to a face turned to the lamp (LAMP_NAMED_ALWAYS); asked once more"
+                    );
+                }
+                let answer = if said {
+                    SAID_TO_IT_ANSWER
+                } else {
+                    NAMED_TO_A_FACE_ANSWER
+                };
                 messages.push(Message::assistant_calls_with(
                     Some(std::mem::take(&mut text)),
                     &calls,
                     reasoning.take(),
                 ));
                 for call in &calls {
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        NAMED_TO_A_FACE_ANSWER.to_owned(),
-                    ));
+                    messages.push(Message::tool(call.id.clone(), answer.to_owned()));
                 }
                 continue;
             }
+            // `LAMP_LOOK_BEFORE_WORDS`: only calls that go on to run end the
+            // hold for the rounds after: a named decline's round, whatever
+            // else it called, ran none of it (the re-check's P3 on #9612).
+            look_called_earlier |= !calls.is_empty();
             // Only calls that go on to run back a claim: a round declined
             // above and asked once more ran none, so none of it is kept
             // (Reviewer-three's after-merge P2 on #5215: `[not_for_me,
@@ -25045,6 +25414,9 @@ async fn answer(
                 }
                 if asked_look && !queue.started {
                     queue.push(shared.fixed(LOOKING).to_owned()).await?;
+                }
+                if let Some(first) = look_first.as_ref().filter(|first| first.said()) {
+                    look_first_line(request, round, first.held(), "its take_a_look call looks");
                 }
                 return Ok(());
             }
@@ -25223,6 +25595,37 @@ async fn answer(
                 queue.push(again.to_owned()).await?;
                 return Ok(());
             }
+            // `LAMP_LOOK_BEFORE_WORDS`: the answer said it would look and
+            // called nothing (request 153 on lamp-6baf, 4 Dec): what it
+            // wrote after its words was not said, and the look is asked now
+            // as its call would ask it, with the line's words for the look
+            // turn, so the picture comes as soon as "Let me look." is said.
+            if calls.is_empty()
+                && !service_told
+                && let Some(first) = look_first.as_ref().filter(|first| first.said())
+            {
+                look_first_line(
+                    request,
+                    round,
+                    first.held(),
+                    "no call: the look is asked as its call would ask it",
+                );
+                let asked_look =
+                    ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;
+                if asked_look {
+                    look_asked_by_call(
+                        shared,
+                        request,
+                        scope.as_ref(),
+                        crate::look_told::LookArgs::default(),
+                        &heard_words,
+                    );
+                }
+                if asked_look && !queue.started {
+                    queue.push(shared.fixed(LOOKING).to_owned()).await?;
+                }
+                return Ok(());
+            }
             if calls.is_empty() {
                 if let Some(instead) =
                     instead_of_silence(shared, &mut quiet, queue.started, request)
@@ -25255,6 +25658,22 @@ async fn answer(
             }
             // Its calls run now: the next round is out.
             round_out.send_replace(true);
+            // `LAMP_LOOK_BEFORE_WORDS`: an answer that said it would look and
+            // called other functions instead ("Let me look." before a search
+            // is a look-up): the rounds after answer from what they find, so
+            // the hold is let go; what it held stays unsaid.
+            if let Some(first) = look_first.as_mut().filter(|first| first.said()) {
+                let held = first.let_go();
+                look_first_line(
+                    request,
+                    round,
+                    held,
+                    &format!(
+                        "it called {} other function(s), so the hold is let go for the rounds after",
+                        calls.len()
+                    ),
+                );
+            }
             if std::mem::take(&mut seeing) {
                 messages[asked_at] = words.clone();
             }
@@ -25945,7 +26364,7 @@ async fn answer(
                         .conversation_alone
                         .as_ref()
                         .and_then(|note| note(request))
-                        == Some(worker::CONVERSATION_ALONE)
+                        .is_some_and(worker::may_be_peoples_talk)
                         || lamp_awaits_an_answer(shared, request)
                         // A care turn (#7689 part 2): no app takes it.
                         || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));
@@ -27337,6 +27756,16 @@ async fn answer(
     // The voice's line on the turn's pieces (#1712).
     shared.services.spoken(request);
     let gave_up = matches!(ended, Err(Stop::GaveUp));
+    // A verdict that waited and was not told as words were said (an error
+    // before its words, an empty round, a turn given up): `Answered`, its
+    // one verdict, as without the switch (the Team Lead's ruling on #9922,
+    // c7534954098: the switch changes declines only); a decline is told
+    // below.
+    if !matches!(ended, Err(Stop::Declined)) {
+        answered_after_waiting(shared, request);
+        told_answered_later(shared, request);
+        answered_after_waiting(shared, request);
+    }
     let last = match ended {
         Ok(_) => {
             // Answered to its end: not left on a holding line
@@ -27370,10 +27799,18 @@ async fn answer(
             // A line the model declines is told held back, as a line the
             // rule holds is, unless a tool ran for it first (#1155, the
             // first builder on #1817).
-            if let Some(told) = shared.verdicts.as_ref()
-                && !ran.load(Ordering::Relaxed)
-            {
-                told(request, lamp_msgs::TurnVerdict::HeldBack);
+            // `LAMP_GOING_ON_MAY_DECLINE`: a verdict that waited is told
+            // now, once: held back, or answered if a tool ran for it, as at
+            // admission without the switch.
+            let waited = waited_for_its_round(shared, request);
+            let answered = answered_after_waiting(shared, request);
+            // Its words said and told `Answered`: that stays its one verdict.
+            if let Some(told) = shared.verdicts.as_ref().filter(|_| !answered) {
+                if !ran.load(Ordering::Relaxed) {
+                    told(request, lamp_msgs::TurnVerdict::HeldBack);
+                } else if waited {
+                    told(request, lamp_msgs::TurnVerdict::Answered);
+                }
             }
             // `LAMP_DECLINE_SILENT`: nor is it a conversation with the lamp
             // (#3945).
@@ -27672,6 +28109,9 @@ impl Queue<'_> {
             &format!(" {text}"),
             self.heard_line.as_deref(),
         );
+        // `LAMP_GOING_ON_MAY_DECLINE`: a verdict that waited is told
+        // `Answered` here, as its first speakable piece goes to the voice.
+        told_answered_later(self.shared, self.request);
         self.announce().await?;
         if !self.started {
             eprintln!(
@@ -27713,6 +28153,7 @@ impl Queue<'_> {
     /// A fixed line (`line`) said from its clip rendered ahead, as the
     /// answer's piece: the same as [`Self::push`], but the voice not asked.
     async fn push_clip(&mut self, line: &str, clip: Vec<i16>) -> Result<(), Stop> {
+        told_answered_later(self.shared, self.request);
         self.announce().await?;
         if !self.started {
             eprintln!(

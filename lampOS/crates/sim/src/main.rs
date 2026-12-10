@@ -1,6 +1,6 @@
 //! `lamp-sim`: the virtual desktop lamp's hardware edge (docs/simulator-lamp.md).
 //!
-//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls]
+//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls] [--kit[=PORT]]
 //!     Starts everything in DIR (short, private, outside a world-writable
 //!     folder): the simulated servo bus, the real lamp-body on it, the ring,
 //!     the voice and the volume, and the real lamp-control; prints a pairing
@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -253,6 +253,9 @@ fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
             ("sound", class.clone(), dir)
         }
         ("touch", [kind, dir]) if kind == "tap" || kind == "pet" => ("touch", kind.clone(), dir),
+        ("button", [kind, dir]) if kind == "press" || kind == "long_press" => {
+            ("button", kind.clone(), dir)
+        }
         ("hand", [dir]) => ("hand", "wave".to_owned(), dir),
         ("air", [words @ .., dir]) if !words.is_empty() => ("air", words.join(" "), dir),
         ("sat", [minutes, dir]) if minutes.parse::<u16>().is_ok() => ("sat", minutes.clone(), dir),
@@ -373,6 +376,9 @@ struct VoicePlan {
     look_file: Option<PathBuf>,
     /// lamp-tasks' sockets' folder, when the real lamp-tasks serves it (`--tasks-outside`): the voice hands spoken work to it.
     tasks_folder: Option<PathBuf>,
+    /// The real lamp-skills, lamp-actions and lamp-schedule run beside lamp-sim (`--services-outside`, the container): only then are the voice's skills and
+    /// schedule switches set, as a voice with nothing behind them would offer functions that fail.
+    services_outside: bool,
 }
 
 impl VoicePlan {
@@ -433,6 +439,25 @@ impl VoicePlan {
         launch
             .set
             .extend(lamp_sim::real_voice::say_environment(&self.dir));
+        if self.services_outside {
+            // The lamp's built-in skills: the voice reads each skill's function from the tools folder lamp-skills keeps (`LAMP_SKILLS_DIR`) and offers them
+            // through `use_skill`, as the product unit sets both (the container's entrypoint runs lamp-skills on the same folder).
+            launch
+                .set
+                .retain(|(name, _)| name != "LAMP_SKILLS_DIR" && name != "LAMP_USE_SKILL");
+            launch
+                .set
+                .extend(lamp_sim::real_voice::skills_environment(&self.dir));
+            // Timers and reminders: the voice's switches as the product unit sets them, and the lamp-schedule the container runs.
+            launch.set.retain(|(name, _)| {
+                !name.starts_with("LAMP_SCHEDULE_")
+                    && name != "LAMP_TIMER_ASKS_HOW_LONG"
+                    && name != "LAMP_REMINDERS_ASKED"
+            });
+            launch
+                .set
+                .extend(lamp_sim::real_voice::schedule_environment(&self.dir));
+        }
         // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
         // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
         if let Some(folder) = &self.tasks_folder {
@@ -500,6 +525,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if lamp_sim::controls::wanted(args) {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
+    // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
+    let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
+    if let Some(port) = kit_port {
+        lamp_sim::kit::ready(&bin, port).map_err(std::io::Error::other)?;
+    }
     let listen = option(args, "--listen").unwrap_or_else(|| "127.0.0.1:7731".to_owned());
     // Say so here, not as a pairing failure later: another lamp-sim (or any
     // program) already has the door's address.
@@ -508,8 +538,14 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             "cannot listen on {listen}: {error} (another lamp-sim runs there? pick another with --listen 127.0.0.1:PORT)"
         )));
     }
-    let bus_root = dir.join("bus");
+    // In the runtime folder's memory when there is one, as a lamp's is (lamp_sim::real_voice::bus_root): a bus on a busy disk stalls every
+    // publish. A stale one of an earlier run of this lamp is removed here, and this run's goes on every way out of `run`; a killed run
+    // (SIGKILL) leaves a few small files in the runtime folder until that lamp's next run. `lamp-bus --root` finds it by this name.
+    let bus_root =
+        lamp_sim::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     let _ = std::fs::remove_dir_all(&bus_root);
+    let _ = std::fs::create_dir_all(bus_root.parent().unwrap_or(dir));
+    let _bus_guard = lamp_sim::real_voice::BusGuard::new(&bus_root);
     // `--real-voice`: the real lamp-voice on the Live route with the developer's Gemini key (real_voice.rs). Said
     // before anything starts when it cannot be; with no key, one line and the stand-in voice as always. The key
     // is read into its file here and dropped (zeroed) at once.
@@ -575,6 +611,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 bus_root: bus_root.clone(),
                 region,
                 tasks_folder: lamp_sim::tasks::outside(args).then(|| lamp_sim::tasks::folder(dir)),
+                services_outside: lamp_sim::real_voice::services_outside(args),
                 look_file: args
                     .iter()
                     .any(|a| a == "--camera" || a == "--camera=always")
@@ -664,7 +701,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let boot_id = clock_id.clone();
     let mut ring = Ring::on(&bus)?;
     let mut people = People::on(&bus, dir)?;
-    let mut stimuli = Stimuli::on(&bus, dir)?;
+    let mut stimuli = Stimuli::on(&bus, dir, &clock_id)?;
     let mut senses = Senses::on(&bus, dir, lamp_ipc::monotonic_us())?;
     if real_voice.is_some() {
         senses = senses.beside_real_voice();
@@ -736,6 +773,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::bus_speaker::run(&bus);
         }));
     }
+    let kit_camera =
+        std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT).map(std::path::PathBuf::from);
     threads.push(spawn_named("ring", move || {
         let mut tick = 0u32;
         loop {
@@ -751,6 +790,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 camera_on_mark,
                 marked,
                 lamp_sim::eyes::permitted(std::time::SystemTime::now()),
+                lamp_sim::eyes::kit_wants(kit_camera.as_deref(), std::time::SystemTime::now()),
             );
             lamp_sim::eyes::note_host(host_open);
             match &world {
@@ -782,7 +822,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut controls: Option<Child> = if lamp_sim::controls::wanted(args) || real_voice.is_some() {
         let launch =
             lamp_sim::controls::launch(&bin, &bus_root, &boot_id).map_err(std::io::Error::other)?;
-        let mut command = watched(launch.program);
+        let mut command = watched_group(launch.program);
         command.args(&launch.args);
         for (name, value) in &launch.env {
             command.env(name, value);
@@ -792,7 +832,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         None
     };
     children.push(
-        watched(bin.join("lamp-control"))
+        watched_group(bin.join("lamp-control"))
             .env("LAMP_CONTROL", "on")
             // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
             // switches, the file the body was given, and the body's unit with this user's file (`LAMP_BODY_REACH_MAP_VIRTUAL`,
@@ -857,6 +897,24 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .process_group(0)
             .spawn()?,
     );
+    // The kit's door, under the same watcher; "up" is said once it takes a connection.
+    let mut kit: Option<Child> = None;
+    if let Some(port) = kit_port {
+        let run = lamp_sim::kit::run_folder(dir)?;
+        kit = Some(
+            watched(bin.join(lamp_sim::kit::PROGRAM))
+                .args(lamp_sim::kit::arguments(port, &bus_root, &run))
+                .process_group(0)
+                .spawn()?,
+        );
+        if lamp_sim::kit::listening(port, Duration::from_secs(5)) {
+            eprintln!(
+                "lamp-sim: the developer kit is on 127.0.0.1:{port} (no pairing): export LAMP=127.0.0.1:{port}"
+            );
+        } else {
+            eprintln!("lamp-sim: the developer kit's door is not answering on 127.0.0.1:{port}");
+        }
+    }
     eprintln!(
         "lamp-sim: up on {listen}; pair with: lamp-sim code {}",
         dir.display()
@@ -980,11 +1038,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-controls ended");
             ended = true;
         }
+        if let Some(child) = kit.as_mut()
+            && matches!(child.try_wait(), Ok(Some(_)))
+        {
+            eprintln!("lamp-sim: lamp-bridge ended");
+            ended = true;
+        }
         if ended {
             // The parts run in their own process groups under a watcher shell:
             // end each group, not only the shell.
             children.push(body);
             children.extend(controls);
+            children.extend(kit);
             children.extend(
                 voice
                     .as_mut()
@@ -1182,6 +1247,15 @@ fn watched(program: PathBuf) -> Command {
     command
 }
 
+/// `watched`, in a process group of its own, as the lamp's end-of-run cleanup expects: it sends TERM to the group named by
+/// the child's pid, and a shell that leads no group of its own is not found by that, so it would stay until lamp-sim was
+/// gone, while lamp-sim waits for it.
+fn watched_group(program: PathBuf) -> Command {
+    let mut command = watched(program);
+    command.process_group(0);
+    command
+}
+
 /// A pairing code, from the running lamp-control's admin socket.
 fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let bin = option(args, "--bin-dir")
@@ -1213,6 +1287,55 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// The end-of-run cleanup ends a watched part by TERM to the group of the child's pid: a part that leads its own group
+    /// is gone within seconds, where one that does not stayed (and held lamp-sim's `wait`, and so a CI job, open).
+    #[test]
+    fn a_watched_part_ends_when_its_own_group_is_ended() {
+        let mut child = watched_group(PathBuf::from("/bin/sleep"))
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let group = rustix::process::Pid::from_raw(child.id() as i32).unwrap();
+        assert_eq!(rustix::process::getpgid(Some(group)).unwrap(), group);
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        let ended = loop {
+            if child.try_wait().unwrap().is_some() {
+                break true;
+            }
+            if std::time::Instant::now() > until {
+                break false;
+            }
+            thread::sleep(Duration::from_millis(50));
+        };
+        if !ended {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+            let _ = child.wait();
+        }
+        assert!(
+            ended,
+            "a watched part did not end within 5 s of its group's TERM"
+        );
+        // No orphan: the part itself (the shell's background child) and the shell's `sleep` are in the group too, so none is left.
+        let empty = || {
+            matches!(
+                rustix::process::test_kill_process_group(group),
+                Err(rustix::io::Errno::SRCH)
+            )
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !empty() && std::time::Instant::now() < until {
+            thread::sleep(Duration::from_millis(50));
+        }
+        if !empty() {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+        }
+        assert!(
+            empty(),
+            "a process of a watched part's group was left after its TERM"
+        );
+    }
+
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 

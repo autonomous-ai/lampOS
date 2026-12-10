@@ -59,6 +59,8 @@ mod controls;
 pub use controls::*;
 mod shutdown;
 pub use shutdown::*;
+mod setup_press;
+pub use setup_press::*;
 mod ears;
 pub use ears::*;
 mod app_triggers;
@@ -224,6 +226,13 @@ pub const GOING_TO_SLEEP: &str = "Going to sleep now. Unplug me when my light tu
 /// before the reset stops the voice, played from the voice's speech cache,
 /// which is keyed by these exact words.
 pub const RESET_STARTING: &str = "Factory reset starting.";
+
+/// The reset pinhole's short press line (`LAMP_RESET_OPENS_SETUP`, Queue
+/// #9075, 7 Dec): said by `lamp-setup watch-reset` once it has asked for
+/// setup's hotspot, so the person knows the press took, as the factory
+/// reset's line does. Played from the voice's speech cache, keyed by these
+/// exact words: the lamp is leaving its network.
+pub const SETUP_OPENED: &str = "Setup is open. Set my Wi-Fi again in the app.";
 
 /// The sleep line (#3748, `docs/controls.md`): said by a hand's hold on the
 /// head with `LAMP_SLEEP_LINE=on`, played from the voice's speech cache
@@ -2084,6 +2093,34 @@ impl UpdateStatus {
 /// and after a reset, Auto update is on.
 pub const AUTO_UPDATE_OFF: &str = "/etc/lampOS/setup/auto-update-off";
 
+/// The owner's Loudness boost (the app's Advanced, `speaker.boost`): while
+/// it is on, setup's change helper keeps [`speaker_boost::DROPIN`] on the
+/// image's `lamp-cmedia-speaker.service`, which pins the C-Media card's
+/// hardware "Speaker" at each boot and each return of the card; absent (a
+/// new lamp, a reset, or off), the pin is the image's or the factory's, as
+/// before.
+pub mod speaker_boost {
+    /// The switch in `lamp-cloud`: the app's kinds are offered only with
+    /// it `on`, beside `LAMP_SETTINGS_CHANGE=on`.
+    pub const ENVIRONMENT: &str = "LAMP_SPEAKER_BOOST";
+    /// The unit whose pin the drop-in raises.
+    pub const UNIT: &str = "lamp-cmedia-speaker.service";
+    /// The drop-in. Named to sort after the factory's
+    /// `zz-factory-speaker.conf`, whose `ExecStart=` would clear a pin
+    /// before it: its pin runs last on every lamp, the factory's too, and
+    /// at the card's top it never makes a lamp quieter.
+    pub const DROPIN: &str =
+        "/etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf";
+    /// The hardware level while boosted: the card's top, 100 % (0 dB),
+    /// against the image's step 9 (-28 dB) and the factory's 75 % (-9 dB):
+    /// most lamps already carry the factory's, so anything less raises
+    /// nothing there. To be heard on a lamp before it is a default.
+    pub const LEVEL: &str = "100%";
+    /// What the drop-in holds, exactly: one more `ExecStart`, run after the
+    /// image's pin and its first open of the speaker.
+    pub const DROPIN_TEXT: &str = "# The owner's Loudness boost (the app's Advanced): removed when it is off.\n[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 100%\n";
+}
+
 /// A round under way (#5473): when it began (its `checking`), when the step
 /// `now` names began, and the build it is going to, once the round has read
 /// it from the channel and found it newer (absent before, and in a round
@@ -2929,6 +2966,27 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    /// The boost's drop-in adds one pin at its level, after the image's,
+    /// and sorts after the factory's drop-in, so its pin runs last.
+    #[test]
+    fn the_loudness_boost_adds_one_pin_at_its_level_before_the_factorys() {
+        use super::speaker_boost::{DROPIN, DROPIN_TEXT, LEVEL, UNIT};
+        let pins: Vec<&str> = DROPIN_TEXT
+            .lines()
+            .filter(|line| line.starts_with("ExecStart"))
+            .collect();
+        assert_eq!(
+            pins,
+            [
+                format!("ExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker {LEVEL}")
+                    .as_str()
+            ]
+        );
+        assert!(DROPIN.starts_with(&format!("/etc/systemd/system/{UNIT}.d/")));
+        let name = DROPIN.rsplit('/').next().unwrap();
+        assert!(name > "zz-factory-speaker.conf");
+    }
+
     #[test]
     fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
         assert_eq!(

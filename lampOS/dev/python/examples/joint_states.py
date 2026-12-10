@@ -10,7 +10,7 @@ import lamp
 
 
 def show(joints: dict) -> None:  # lamp_msgs/JointState: name, position, velocity, effort, commanded
-    print("  ".join(f"{name} {position:+.2f}" for name, position in zip(joints["name"], joints["position"])))
+    print("  ".join(f"{name} {position:+.2f}" for name, position in zip(joints["name"], joints["position"])), flush=True)
 
 
 def main(address: str | None = None, seconds: float = 10) -> None:

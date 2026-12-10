@@ -1,5 +1,5 @@
 //! What lamp-control tells the voice of the running apps' tools (#8386,
-//! `docs/app-tools.md`, `LAMP_APP_TOOLS`, off): each running app's tools
+//! `docs/app-tools.md`, `LAMP_APP_TOOLS`, on in the product): each running app's tools
 //! file, the one its manifest names in `tools`, read from the app's
 //! installed folder once a session, held to the Store's checks as
 //! `lamp_msgs::app_tools` writes them (the one source of their bounds), and

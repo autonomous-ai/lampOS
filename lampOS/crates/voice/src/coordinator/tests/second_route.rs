@@ -137,6 +137,10 @@ struct Script {
     /// `second_looks`' look is the route's own `take_a_look`, no skill's
     /// search.
     own_look: bool,
+    /// The second route tells `ServiceCalled` for that request before its
+    /// `LookAsked`: the turn read a linked service, then called the look
+    /// (#9612).
+    second_service: bool,
     /// Alone, how the second route answers each look's turn in order, then
     /// `Other`.
     look_answers: &'static [LookAnswer],
@@ -312,6 +316,7 @@ impl Script {
             second_makes: false,
             capture_stall: None,
             own_look: false,
+            second_service: false,
             look_answers: &[],
             note_answer: LookAnswer::Other,
             first_place: None,
@@ -1403,6 +1408,11 @@ impl Peers {
                         if self.script.second_looks
                             && !std::mem::replace(&mut self.second_looked, true)
                         {
+                            if self.script.second_service {
+                                self.peers[index]
+                                    .queued
+                                    .push_back(ProviderOutput::ServiceCalled { request });
+                            }
                             self.peers[index]
                                 .queued
                                 .push_back(ProviderOutput::LookAsked {
@@ -2646,6 +2656,46 @@ fn a_look_asked_in_a_turn_that_is_no_searchs_is_still_dropped() {
         )]
     );
     assert_eq!(run.events("look_full_still").len(), 1);
+}
+
+/// #9612's re-check P3: a look the model calls in a turn that also read a
+/// linked service stands ("what's on my calendar, and what's this I'm
+/// holding?"): `ServiceCalled` then `LookAsked` with nothing dropped, and
+/// the eyes are asked. At 1e0319e10b the coordinator dropped it as "its
+/// turn called a linked service".
+#[test]
+fn a_look_called_after_a_linked_service_read_is_taken() {
+    let _one = super::pilot_faults::one_session();
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-loop-look-service-{}.jpg",
+        std::process::id()
+    ));
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+    TEST_EYES_ANSWER.set(true);
+    let run = run(Script {
+        only: true,
+        second: false,
+        second_looks: true,
+        own_look: true,
+        second_service: true,
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(1_100),
+        written: Written::Said(6),
+        ..Script::question(Live::Answer(12))
+    });
+    TEST_EYES_ANSWER.set(false);
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    let _ = std::fs::remove_file(&still);
+    run.assert_clean();
+    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
+    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
+    assert!(
+        run.events("look_dropped")
+            .iter()
+            .all(|event| event["why"] != "its turn called a linked service"),
+        "{}",
+        run.summary()
+    );
 }
 
 /// (d) The person speaks while the look's answer plays (the speaker has
@@ -8628,4 +8678,91 @@ fn a_note_that_needs_the_model_ends_a_refusal_only_once_answered() {
         .map(|chunk| chunk.turn)
         .collect::<BTreeSet<_>>();
     assert_eq!(answered.len(), 1, "{answered:?}\n{}", run.summary());
+}
+
+/// #9998, through the loop: talk held open as one line well past the
+/// detector's 120 s bound (12,000 frames), going on 30 s more with no pause,
+/// then a call said 2 s after it stops. The line is cut as a capture gap
+/// cuts it, the conversation goes on, what is still said of the talk after
+/// the bound is dropped until its pause (no line of its own), and the call
+/// is the one line taken after the cut, and answered.
+#[test]
+fn a_line_past_the_detectors_bound_is_cut_and_the_next_call_is_answered() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        turn_taking: TurnTaking::VadOnly,
+        speech_frames: 15_000,
+        speak_at: &[20 + 15_000 + 200],
+        mute_at_frame: Some(20 + 15_000 + 2_000),
+        limit: Duration::from_secs(300),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    let cut = run.events("input_too_long");
+    assert_eq!(cut.len(), 1, "{}", run.summary());
+    let cut_at = cut[0]["at_us"].as_u64().unwrap();
+    let after: Vec<u64> = run
+        .events("input_admitted")
+        .iter()
+        .map(|admitted| admitted["at_us"].as_u64().unwrap())
+        .filter(|at| *at > cut_at)
+        .collect();
+    assert_eq!(
+        after.len(),
+        1,
+        "only the call is a line after the cut: {}",
+        run.summary()
+    );
+    assert!(
+        run.events("turn_finished")
+            .iter()
+            .any(|finished| finished["at_us"].as_u64().unwrap() > after[0]),
+        "and it is answered: {}",
+        run.summary()
+    );
+    // The cut is told as a gap once, and the gap's guard is let go after
+    // it: the capture gap's record follows the cut.
+    assert!(
+        run.events("capture_gap")
+            .iter()
+            .any(|gap| gap["at_us"].as_u64().unwrap() >= cut_at),
+        "the cut ends as a gap: {}",
+        run.summary()
+    );
+}
+
+/// #9998 (the reviewer's P2 1): after a cut at the detector's bound, a real
+/// capture gap later in a question is still cut as a gap, not answered
+/// over: the bound's cut leaves no gap guard set behind it.
+#[test]
+fn a_capture_gap_after_a_cut_at_the_bound_is_still_cut() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        turn_taking: TurnTaking::VadOnly,
+        speech_frames: 12_200,
+        speak_at: &[20 + 12_200 + 300],
+        capture_stall: Some(When::Ended(1)),
+        mute_at_frame: Some(20 + 12_200 + 2_500),
+        limit: Duration::from_secs(300),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    assert_eq!(run.events("input_too_long").len(), 1, "{}", run.summary());
+    let cut_at = run.events("input_too_long")[0]["at_us"].as_u64().unwrap();
+    let gaps: Vec<u64> = run
+        .events("capture_gap")
+        .iter()
+        .map(|gap| gap["at_us"].as_u64().unwrap())
+        .filter(|at| *at > cut_at)
+        .collect();
+    assert_eq!(
+        gaps.len(),
+        2,
+        "the bound's cut, then the real gap: {}",
+        run.summary()
+    );
 }

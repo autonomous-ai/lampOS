@@ -205,7 +205,7 @@ pub(crate) fn set_writes_here(on: Option<bool>) {
 /// The switch that loosens a skill made here (the owner's ask on the Queue,
 /// #6059, 11 Nov: a made skill is the person's own): here and in
 /// `lamp-skills`' manage helper (which holds it again to [`capped`]). `on`
-/// only; off unless set, in no product unit. On, for a skill made here alone
+/// only; off unless set, on in the product units. On, for a skill made here alone
 /// (never one added from a file, from the Store or installed):
 ///
 /// - a `[[do]]` step, or a key of a step, `lamp-skills pack` refuses is left
@@ -369,7 +369,7 @@ pub fn set_asks_here(on: Option<bool>) {
 /// The switch for a made skill turned off and back on by voice (#7445: on
 /// lamp-9adf "turn off the coffee time skill" was asked "Remove coffee
 /// time?", since `make_skill` had only a remove for it): `on` only, off
-/// unless set, in no product unit. On, `make_skill` takes `turn_off` or
+/// unless set, on in the product's `lamp-voice.service`. On, `make_skill` takes `turn_off` or
 /// `turn_on`, the name as heard, given alone, and its description tells a
 /// turn-off, a pause or a stop from a remove, so the model never reaches
 /// for the remove to turn one off (`crate::made_turn`): the owner's alone,
@@ -8470,25 +8470,14 @@ pub fn watch_raised_to_least(text: &str) -> Option<String> {
     {
         return None;
     }
-    // The model's own lines kept, its `[trigger]`'s cooldown line alone
-    // rewritten (this crate's toml writes no text back).
-    let mut section = "";
-    let raised: Vec<String> = text
-        .lines()
-        .map(|line| {
-            let trimmed = line.trim();
-            if trimmed.starts_with('[') {
-                section = trimmed;
-            }
-            let key = trimmed.split('=').next().unwrap_or("").trim();
-            if section == "[trigger]" && key == "cooldown" && trimmed.contains('=') {
-                format!("cooldown = \"{}m\"", LEAST_WATCH_SECS / 60)
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect();
-    let raised = raised.join("\n") + if text.ends_with('\n') { "\n" } else { "" };
+    // The model's own text kept, the parsed trigger's cooldown value alone
+    // rewritten by its span, whatever the spelling of its table's header
+    // (this crate's toml writes no text back). Reviewer-three, #9692.
+    let parsed = toml::de::DeTable::parse(text).ok()?;
+    let trigger = parsed.get_ref().get("trigger")?.get_ref().as_table()?;
+    let span = trigger.get("cooldown")?.span();
+    let mut raised = text.to_owned();
+    raised.replace_range(span, &format!("\"{}m\"", LEAST_WATCH_SECS / 60));
     is_clock_watch(&raised).then_some(raised)
 }
 
@@ -16349,6 +16338,36 @@ light = { colour = "green", level = 3, for = "20s" }
             "[trigger]\ntopic = \"air/state\"\ncooldown = \"1h\"\n".to_owned(),
         ] {
             assert_eq!(watch_raised_to_least(&kept), None, "{kept}");
+        }
+    }
+
+    /// Reviewer-three's P2 on #9692: the trigger's header spelled otherwise,
+    /// still valid TOML and kept by `make_no_cannot::block_kept`, is raised
+    /// to the least too and told once through make_no_cannot's path; the
+    /// model's other text is kept, its cooldown value alone changed.
+    #[test]
+    fn a_clock_watch_is_raised_whatever_its_trigger_header_spelling() {
+        let answer = format!("tell: {}\n", crate::make_no_cannot::TELL_ONCE);
+        for header in ["[trigger]", "[trigger] # polling", "[ trigger ]"] {
+            let block = format!(
+                "[permissions]\ntopics = [\"clock/local\"]\n\n{header}\ntopic = \"clock/local\"\n\
+                 field = \"known\"\nequals = true\ncooldown = \"1h\"\n"
+            );
+            let block = crate::make_no_cannot::block_kept(&block).expect("kept");
+            assert!(
+                !crate::make_no_cannot::told_once(&answer, &block),
+                "{header}"
+            );
+            let raised = watch_raised_to_least(&block).expect(header);
+            assert_eq!(
+                raised,
+                block.replace("cooldown = \"1h\"", "cooldown = \"90m\""),
+                "{header}"
+            );
+            assert!(
+                crate::make_no_cannot::told_once(&answer, &raised),
+                "{header}"
+            );
         }
     }
 

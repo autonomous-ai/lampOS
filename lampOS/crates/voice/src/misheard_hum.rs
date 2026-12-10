@@ -48,7 +48,7 @@ pub fn arguments_from_environment() -> Vec<String> {
     arguments(std::env::var(ENVIRONMENT).ok().as_deref())
 }
 
-fn arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
     if enabled(value) {
         vec![FLAG.to_owned()]
     } else {

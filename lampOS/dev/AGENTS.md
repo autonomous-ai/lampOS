@@ -2,7 +2,7 @@
 
 You write Python that drives a desk lamp with a body (five joints), a light ring, a voice,
 senses and two brains. Programs reach it through its bridge (WebSocket, port 8765), from a
-laptop or deployed on the lamp. The examples use `lampos-kit` 0.1.56 on
+laptop or deployed on the lamp. The examples use `lampos-kit` 0.1.87 on
 `lm sim`. The guide for people is [README.md](README.md).
 
 ## Install and connect
@@ -13,7 +13,7 @@ Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install
 brew install python@3.12
 python3.12 -m venv .venv
 . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.56/lampos_kit-0.1.56-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.87/lampos_kit-0.1.87-py3-none-any.whl
 ```
 
 On another system, use its Python 3.10 or newer to make the venv.
@@ -144,11 +144,12 @@ From 0.1.50, it serves Mirror in 3D: run `lm mirror` to open it. Nothing moves o
 the room. Read what your program prints and what the calls return.
 
 - It has `room/presence`, `room/stood_up`, `ears/sudden`, `voice/heard`, `body/limits`,
-  `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no camera, no
-  microphone, no `ears/level` and no Physical Skills. It does not model a busy or sleeping body.
+  `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no real
+  camera or microphone (`camera/jpeg` is a test picture, `ears/level` a quiet room until you publish
+  your own) and no Physical Skills. It does not model a busy or sleeping body.
   Use `lm sim --drop` to test refused moves.
-- Answers are made up: `think_fast` always returns `Time for a short walk.`; `think_slow` gives
-  three steps, then `Sunny tomorrow, 24 C.`
+- Answers are made up: `think_fast` always returns `This is a stand-in answer: no model runs on
+  the simulated lamp.`; `think_slow` gives three steps, then a fixed made-up plan (`Here is a stand-in plan, …`).
 - Someone is always at the desk until you say otherwise: the sim repeats the last
   `room/presence` published, exactly as given, every second. Play the room from a second shell
   with the venv active and the same `LAMP`, after your program has started listening

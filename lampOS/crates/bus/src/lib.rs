@@ -492,3 +492,6 @@ mod directory_tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
+
+/// Opt-in historical capture of privacy metadata; never a live permission source.
+pub mod privacy_recording;

@@ -186,6 +186,10 @@ pub enum Step {
     Audio(ObservedAudio),
     End(ObservedAudio),
     Rejected(Rejection),
+    /// The detector held a line open past [`crate::activity::MAX_UTTERANCE_BLOCKS`]
+    /// and reset itself (#9998): the line in hand is cut, as a capture gap
+    /// cuts it, and admission is idle again.
+    TooLong,
 }
 
 /// At most one older candidate can expire before this activity is handled.
@@ -456,6 +460,12 @@ impl InputAdmission {
     ) -> io::Result<Update> {
         let rejected = self.maintain(context, at_us)?;
         let step = match activity {
+            // The detector's bound on one line (#9998): it has reset itself,
+            // and the line is cut, not the conversation.
+            Activity::Fault(reason) if reason == crate::activity::UTTERANCE_BOUND => {
+                self.reset();
+                Step::TooLong
+            }
             Activity::Fault(reason) => {
                 self.reset();
                 return Err(io::Error::other(reason));
@@ -914,6 +924,57 @@ mod outage_drain_tests {
     fn no_output(update: Update) {
         assert!(update.rejection.is_none());
         assert!(matches!(update.step, Step::None), "{:?}", update.step);
+    }
+
+    /// #9998: the detector's 120 s bound on one line is that line cut, not an
+    /// error: from an accepted stream, a pending candidate or a drain,
+    /// admission says `TooLong` and is idle, and the next start is a new
+    /// candidate. Any other detector fault is still an error.
+    #[test]
+    fn a_line_past_the_detectors_bound_is_cut_and_the_next_line_is_a_candidate() {
+        let later = START + 130_000_000;
+        // An accepted stream.
+        let (mut gate, mut local, decision) = accepted_stream();
+        let update = gate
+            .observe(
+                Activity::Fault(crate::activity::UTTERANCE_BOUND),
+                local.context(later),
+                later,
+            )
+            .unwrap();
+        assert!(matches!(update.step, Step::TooLong), "{:?}", update.step);
+        assert!(!gate.owns_stream());
+        let next = candidate(
+            &mut gate,
+            local.context(later + 10_000),
+            13_000,
+            later + 10_000,
+        );
+        assert_ne!(next.id, decision.candidate);
+        // A pending candidate.
+        let mut local = LocalInput::new();
+        let mut gate = InputAdmission::default();
+        candidate(&mut gate, local.context(START), 1, START);
+        let update = gate
+            .observe(
+                Activity::Fault(crate::activity::UTTERANCE_BOUND),
+                local.context(START + 10_000),
+                START + 10_000,
+            )
+            .unwrap();
+        assert!(matches!(update.step, Step::TooLong), "{:?}", update.step);
+        candidate(&mut gate, local.context(START + 20_000), 3, START + 20_000);
+        // Any other fault stays an error.
+        let mut local = LocalInput::new();
+        let mut gate = InputAdmission::default();
+        assert!(
+            gate.observe(
+                Activity::Fault("utterance audio clock moved backwards"),
+                local.context(START),
+                START
+            )
+            .is_err()
+        );
     }
 
     #[test]

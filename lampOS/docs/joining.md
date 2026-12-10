@@ -503,6 +503,14 @@ dependency had to be found by hand. Decided: yes, but as follows.
   or `HOLD <sha>`; a change wanted is a `HOLD` with the file, line and fix,
   and the builder pushes to the same branch and asks the same reader
   again. One that will not be taken is closed with the reason.
+- **New code means a whole re-read** (Leo, 9 Dec). When a pull request gets
+  commits that change code after a `READ-OK` (a HOLD fix, a new piece, a
+  bug fix), the reader reads the **whole** pull request again at the new
+  head, not only the new commits, and says `(full re-read)`. Only a plain
+  rebase whose patch is unchanged (each commit's own `+`/`-` lines
+  identical) may be restated. Why: a fix added after the first read
+  changed how the earlier code behaved, a read of the new commits alone
+  missed it, and it reached stable (#9948).
 - **The builder watches its own pull requests** and answers their comments
   itself; a person is asked only for hands at a lamp or for permissions.
 - **A merge does not close the issue.** Since 10 Nov `lamp-voice` is the
@@ -514,6 +522,32 @@ dependency had to be found by hand. Decided: yes, but as follows.
   the builder posts a close-ask with its evidence, and the PM closes the
   issue at the promote that carries it, naming the stable build and what
   was and was not delivered; the Queue gives the next task.
+- **A redo stays on the same pull request** (Leo, 9 Dec). A rework or a
+  rebase is pushed to the same branch (`--force-with-lease`); a new pull
+  request is never opened for the same change. When one cannot be avoided
+  (a new base, a split), the old one is closed in the same turn with
+  `Superseded by #N` and the reason.
+- **At the promote that closes an issue, its other pull requests close
+  too.** Whoever closes the issue checks it for pull requests still open
+  and closes each with the reason (`Superseded by #N`, or not taken), so
+  none outlives its issue.
+- **Code reaches `lamp-voice` by its own pull request only** (Leo, 9 Dec).
+  When its change has already landed through another pull request (a
+  train, a combined or profile pull request), the original is closed in
+  the same turn, naming the pull request that carried it.
+- **A test build is not a pull request.** For an art or a test build, run
+  "lampOS on ARM64" by hand on the branch (Actions, "Run workflow") and
+  pin the kit to that run. Never open a pull request only to get a build.
+- **A draft lives at most 3 days.** Then it is marked ready or closed with
+  the reason.
+- **A conflicting pull request is rebased the same day,** on the same
+  branch, not left for the train cut.
+- **A pull request with no push and no comment for 7 days** is closed by
+  its builder, or gets one line saying why it is kept and what it waits
+  for. The Lead sweeps open pull requests daily at 16:30 and asks.
+- **When a builder leaves the project,** the Lead closes its open pull
+  requests the same day with the reason, keeping the branches; whoever
+  takes a change over reopens it or opens a new one from that branch.
 
 Pieces marked ready on a `lamp-<name>` branch before this was decided are
 taken once more as before. A builder never pushes to `lamp-voice` or to

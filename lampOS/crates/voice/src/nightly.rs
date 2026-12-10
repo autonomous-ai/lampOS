@@ -18,7 +18,8 @@
 //!
 //! - it is the lamp's night ([`NIGHT_FROM_HOUR`] to [`NIGHT_UNTIL_HOUR`],
 //!   local);
-//! - nobody has spoken or written to the lamp for [`QUIET_FOR`] ([`stir`],
+//! - nobody has spoken or written to the lamp for [`QUIET_FOR`], or what
+//!   [`QUIET_ENVIRONMENT`] sets ([`stir`],
 //!   called where the voice hears speech and where it hands a line on);
 //! - the privacy slide is open and has been told within [`OPEN_FRESH`]
 //!   ([`privacy`], from the privacy gate);
@@ -120,6 +121,16 @@ pub const NIGHT_FROM_HOUR: u8 = 3;
 pub const NIGHT_UNTIL_HOUR: u8 = 6;
 /// No line heard or handed on for this long: the lamp is idle.
 pub const QUIET_FOR: Duration = Duration::from_secs(20 * 60);
+/// Where the voice reads the quiet in place of [`QUIET_FOR`], a whole
+/// number of seconds from [`QUIET_LEAST`] to [`QUIET_MOST`], so a row can
+/// see a pass start by itself in minutes (Leo, 3 Dec). Anything else is
+/// said once at the thread's start, and [`QUIET_FOR`] holds.
+pub const QUIET_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_QUIET_S";
+/// The shortest quiet the setting takes: under it, a pause in talk would
+/// pass for idle.
+pub const QUIET_LEAST: Duration = Duration::from_secs(60);
+/// The longest: past it, a lamp with any daytime talk would not run.
+pub const QUIET_MOST: Duration = Duration::from_secs(4 * 3_600);
 /// The privacy slide counts as open only when told so this recently.
 pub const OPEN_FRESH: Duration = Duration::from_secs(1);
 /// How often the thread looks whether it may work, with nothing in hand.
@@ -201,7 +212,7 @@ static LAST_STIR_US: AtomicU64 = AtomicU64::new(0);
 static OPEN_AT_US: AtomicU64 = AtomicU64::new(0);
 
 /// Someone spoke, or a line was handed on: the night stops at once and
-/// waits for [`QUIET_FOR`] again. Off, one load.
+/// waits for its quiet ([`Bounds::quiet_for`]) again. Off, one load.
 pub fn stir() {
     if ON.load(Ordering::Relaxed) {
         LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
@@ -220,6 +231,17 @@ pub fn privacy(open: bool) {
     } else if OPEN_AT_US.swap(0, Ordering::Relaxed) != 0 {
         STIRS.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// The quiet for [`QUIET_ENVIRONMENT`]'s value: unset, [`QUIET_FOR`]; a
+/// whole number of seconds in [`QUIET_LEAST`]..=[`QUIET_MOST`], that; any
+/// other, `None`.
+pub fn quiet_of(value: Option<&str>) -> Option<Duration> {
+    let Some(value) = value else {
+        return Some(QUIET_FOR);
+    };
+    let quiet = Duration::from_secs(value.trim().parse().ok()?);
+    (QUIET_LEAST..=QUIET_MOST).contains(&quiet).then_some(quiet)
 }
 
 /// Whether a switch's value is `on`.
@@ -1140,6 +1162,16 @@ pub fn start_from_environment() {
     let chapters = switched_on(std::env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
     let retry_once = switched_on(std::env::var(RETRY_ENVIRONMENT).ok().as_deref());
     let any_quiet = switched_on(std::env::var(ANY_QUIET_ENVIRONMENT).ok().as_deref());
+    let value = std::env::var(QUIET_ENVIRONMENT).ok();
+    let quiet = quiet_of(value.as_deref()).unwrap_or_else(|| {
+        eprintln!(
+            "lamp-voice: {QUIET_ENVIRONMENT}={value:?} is not a whole number of s from {} to {}; the nightly waits {} s",
+            QUIET_LEAST.as_secs(),
+            QUIET_MOST.as_secs(),
+            QUIET_FOR.as_secs()
+        );
+        QUIET_FOR
+    });
     // A recall finds the chapters already made even when no night runs.
     CHAPTERS.store(chapters, Ordering::Relaxed);
     let summaries = switched_on(std::env::var(SUMMARY_ENVIRONMENT).ok().as_deref());
@@ -1150,7 +1182,7 @@ pub fn start_from_environment() {
         Switches::from_environment(),
         (chapters, summaries),
         retry_once,
-        any_quiet,
+        (any_quiet, quiet),
     );
 }
 
@@ -1192,7 +1224,7 @@ fn start(
     switches: Switches,
     (chapters, summaries): (bool, bool),
     retry_once: bool,
-    any_quiet: bool,
+    (any_quiet, quiet): (bool, Duration),
 ) {
     LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
@@ -1218,20 +1250,21 @@ fn start(
             "lamp-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call ({SETTLE_ENVIRONMENT})"
         );
     }
+    night.bounds.quiet_for = quiet;
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-nightly".into())
         .spawn(move || night.run());
     match spawned {
         Ok(_) if any_quiet => eprintln!(
-            "lamp-voice: nightly on: at the first quiet window after a day ends, after {} min quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_NIGHTLY_ANY_QUIET)",
-            QUIET_FOR.as_secs() / 60,
+            "lamp-voice: nightly on: at the first quiet window after a day ends, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_NIGHTLY_ANY_QUIET, LAMP_MEMORY_NIGHTLY_QUIET_S)",
+            quiet.as_secs(),
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
             if chapters { "on" } else { "off" },
         ),
         Ok(_) => eprintln!(
-            "lamp-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} min quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY)",
-            QUIET_FOR.as_secs() / 60,
+            "lamp-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_MEMORY_NIGHTLY_QUIET_S)",
+            quiet.as_secs(),
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
             if chapters { "on" } else { "off" },

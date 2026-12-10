@@ -106,7 +106,10 @@ def _pack(args: argparse.Namespace) -> int:
 
     package = pack(args.folder)
     out = Path(args.output or f"{package.name}-{package.version}.tar")
-    out.write_bytes(package.data)
+    try:
+        out.write_bytes(package.data)
+    except OSError as error:
+        return cli._fail(cli.FAILED, f"can't write {out}: {error.strerror}", args.json)
     if args.json:
         cli._print_json({"path": str(out), "name": package.name, "version": package.version,
                          "bytes": len(package.data), "sha256": package.sha256})
@@ -155,6 +158,17 @@ def _submit(args: argparse.Namespace) -> int:
     return cli.OK
 
 
+def _typed(prompt: str, without: str) -> str:
+    """What the person types at `prompt`. With no one to type (stdin closed, or a script), `without` says what to do."""
+    from . import cli
+
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        print(file=sys.stderr)  # the prompt's line is still open
+        raise cli._Usage(without) from None
+
+
 def _login(args: argparse.Namespace) -> int:
     from . import cli
     from .store import Store, save_token
@@ -164,12 +178,15 @@ def _login(args: argparse.Namespace) -> int:
         path = save_token(args.token, where, args.email)
         said = f"kept the token for {where.account} in {path}"
     else:
-        email = args.email or input("Your Autonomous account's email: ").strip()
+        email = args.email or _typed("Your Autonomous account's email: ", "no email was typed: give --email you@example.com")
         store = Store(where=where)
         if not args.code:
             store.send_code(email)
             print(f"a sign-in code is on its way to {email}", file=sys.stderr if args.json else sys.stdout)
-        code = args.code or input("The code from the email: ").strip()
+        code = args.code or _typed(
+            "The code from the email: ",
+            f"no code was typed. When it arrives, finish with the same options and: lm login --email {email} --code CODE",
+        )
         token = store.sign_in(email, code)
         path = save_token(token, where, email)
         said = f"signed in as {email}; the token is kept in {path} (0600)"

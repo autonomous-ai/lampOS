@@ -187,8 +187,8 @@ pub const AFTER_STOP_US: u64 = 4_000_000;
 pub const TELL_STOP_WITHIN_US: u64 = 120_000_000;
 
 /// Where the coordinator reads whether the model is told of a Stop
-/// ([`StopToTell`]). `on` only: off until it is played on lamp-4ace (the
-/// first builder on #1148).
+/// ([`StopToTell`]). `on` only; off unless set, on in the product (#1332;
+/// the first builder on #1148).
 pub const STOP_TOLD_ENVIRONMENT: &str = "LAMP_STOP_TOLD";
 
 /// Whether the environment tells the model of a Stop.
@@ -787,7 +787,7 @@ fn unclear_arguments_in(
     unclear_arguments(value)
 }
 
-fn unclear_arguments(value: Option<&str>) -> Vec<String> {
+pub(crate) fn unclear_arguments(value: Option<&str>) -> Vec<String> {
     if value == Some(UNCLEAR) {
         vec![UNCLEAR_FLAG.to_owned()]
     } else {

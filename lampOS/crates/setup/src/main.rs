@@ -25,7 +25,11 @@ usage: lamp-setup COMMAND [OPTIONS]
       known network, and not joining one, opens setup's hotspot and page as
       a fresh lamp's, its marker and the person's data kept; the saved
       network is tried every 2 min with no phone on it; back on a network,
-      recovery ends. Off, it says so and exits 0.
+      recovery ends. With LAMP_WIFI_KEEP_TRYING=on too, a loss never opens
+      the hotspot: the station is started again after 90 s, then less often
+      up to every 10 min. Either way SIGUSR1 (the reset pinhole's short
+      press, from watch-reset) opens the hotspot at once, nothing wiped.
+      Off, it says so and exits 0.
   serve --config FILE --plan FILE [--seconds N] [--enable]
       The lamp's first boot, started by the keeper when the setup marker is
       missing: finish an interrupted reset, bring up the lamp's hotspot and
@@ -37,7 +41,9 @@ usage: lamp-setup COMMAND [OPTIONS]
   check --plan FILE
       Check a reset plan and print it. Touches nothing.
   watch-reset --plan FILE [--bus-root PATH] [--clock-id ID] [--seconds N] [--enable]
-      Watch controls/touch for the reset button held 5 s and released. With
+      Watch controls/touch for the reset button held 5 s and released (and,
+      with LAMP_RESET_OPENS_SETUP=on, pressed 1 to 4 s: recover is asked for
+      setup's hotspot). With
       --enable: stop the lamp, wipe the person's data, remove the setup
       marker, and start setup in place (a product lamp) or reboot. Without
       it, a valid reset is only logged.
@@ -388,6 +394,7 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
             let mut requests = shutdown_requests(&bus)?;
             let mut start = start_shutdown_asked;
             let mut running = shutdown_running;
+            let mut open_setup = ask_for_setup;
             let watched = lamp_setup::watch(
                 &mut touch,
                 &clock,
@@ -396,6 +403,7 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
                 lamp_ipc::monotonic_us,
                 |line| eprintln!("lamp-setup: {line}"),
                 shutdown_watch(&mut requests, &mut start, &mut running),
+                setup_press(&mut open_setup),
                 act,
             )?;
             println!(
@@ -511,8 +519,18 @@ impl Recovering {
 /// `recover` (#3020): a set-up lamp whose saved network is gone opens
 /// setup's hotspot after 90 s, only with its switch on. One look every 5 s.
 fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::recover::{Act, Recovery, SWITCH, Seen, on};
+    use lamp_setup::recover::{Act, KEEP_TRYING, Recovery, SWITCH, Seen, on};
     use lamp_setup::wifi::{Host, ImageHost};
+    // First of all (docs/setup.md, "Setting the Wi-Fi again"): the reset
+    // pinhole's short press is asked of this process by `ASK_SIGNAL`, whose
+    // own action would end it; taken from here on, and read in the loop.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let mut asks = {
+        let _inside = runtime.enter();
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::user_defined1())?
+    };
     let setup_active = || {
         System
             .run(&[
@@ -548,28 +566,38 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         eprintln!("lamp-setup: recover: this lamp is not set up; setup itself serves");
         return Ok(true);
     }
-    // For lamp-cloud's `recovery`; the runtime folder goes with the unit.
-    if let Err(error) = std::fs::write(lamp_setup::recover::ON_FILE, "") {
+    let keep_trying = on(std::env::var(KEEP_TRYING).ok().as_deref());
+    // For lamp-cloud's `recovery`, only for a lamp whose hotspot opens on a
+    // loss: kept on trying, it never does, so the app is not told it will,
+    // and a Wi-Fi change says its own lost line at once. The runtime folder
+    // goes with the unit.
+    if keep_trying {
+        eprintln!(
+            "lamp-setup: recover: {KEEP_TRYING}=on: a lost network never opens the hotspot; the saved network is tried again and again"
+        );
+    } else if let Err(error) = std::fs::write(lamp_setup::recover::ON_FILE, "") {
         eprintln!(
             "lamp-setup: recover: {}: {error}",
             lamp_setup::recover::ON_FILE
         );
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
     let (stop, mut stopped) = tokio::sync::watch::channel(false);
     stop_on_terminate(&runtime, stop)?;
     let begun = std::time::Instant::now();
-    let mut policy = Recovery::default();
+    let mut policy = Recovery::keeping_on(keep_trying);
     let mut open: Option<Recovering> = None;
     eprintln!("lamp-setup: recover: watching {}", config.interface);
     loop {
-        if runtime.block_on(async {
-            tokio::time::timeout(Duration::from_secs(5), stopped.wait_for(|stop| *stop))
-                .await
-                .is_ok()
-        }) {
+        // A look every 5 s, or at once when the pinhole asks.
+        let (ended, asked) = runtime.block_on(async {
+            tokio::select! {
+                // Asked to stop, or its sender gone: as before, an end.
+                _ = stopped.wait_for(|stop| *stop) => (true, false),
+                _ = asks.recv() => (false, true),
+                () = tokio::time::sleep(Duration::from_secs(5)) => (false, false),
+            }
+        });
+        if ended {
             if let Some(open) = open.take() {
                 open.close();
                 // Stopped, a shutdown too (#4863): device-ap-mode's changes
@@ -616,7 +644,15 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         };
         let was = policy.recovering();
         let now_ms = u64::try_from(begun.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let act = policy.step(now_ms, seen);
+        let mut act = policy.step(now_ms, seen);
+        if asked {
+            match policy.ask(now_ms) {
+                Some(opened) => act = Some(opened),
+                None => eprintln!(
+                    "lamp-setup: recover: the pinhole asked for setup's hotspot: it is open already, or setup or a Wi-Fi change has the radio"
+                ),
+            }
+        }
         // Counts only (#8484): never a network's name or a phone's address.
         if policy.dropped_stale() {
             eprintln!(
@@ -641,6 +677,23 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
                     open.close();
                 }
                 open = Some(Recovering::open(&config));
+            }
+            Some(Act::OpenAsked) => {
+                eprintln!(
+                    "lamp-setup: recover: the pinhole asked for setup's hotspot: opening it, nothing wiped"
+                );
+                if let Some(open) = open.take() {
+                    open.close();
+                }
+                open = Some(Recovering::open(&config));
+            }
+            Some(Act::Retry) => {
+                eprintln!(
+                    "lamp-setup: recover: off every known network: starting the station again to try the saved network"
+                );
+                if let Err(error) = host.station() {
+                    eprintln!("lamp-setup: recover: the station could not start: {error}");
+                }
             }
             Some(Act::Rejoin) => {
                 eprintln!("lamp-setup: recover: no phone on the hotspot: trying the saved network");
@@ -668,6 +721,10 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         if was && !policy.recovering() {
             if seen.online {
                 eprintln!("lamp-setup: recover: back on a network; recovery ends");
+            } else if keep_trying {
+                eprintln!(
+                    "lamp-setup: recover: the try did not join, or the radio is busy: the hotspot closes; the saved network is tried again"
+                );
             } else {
                 eprintln!(
                     "lamp-setup: recover: the try is waiting for an address, or the radio is busy: lost afresh, the hotspot after 90 s more without a network"
@@ -859,6 +916,16 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         eprintln!("lamp-setup: change: {said}");
     }
+    // The Loudness boost turned on or off: the speaker's pins run again,
+    // no quiet, only no update at work, as lamp-control.
+    if done.as_ref().is_some_and(|done| done.restart_speaker) {
+        let said = change::follow_speaker_boost_when_unlocked(
+            &mut change::Clock::default(),
+            &records,
+            &mut change::Systemctl,
+        );
+        eprintln!("lamp-setup: change: {said}");
+    }
     // A new room sounds yes from the app (#5500): lamp-ears reads it only
     // at its start. No quiet, only no update at work, as lamp-control.
     if done.as_ref().is_some_and(|done| done.restart_ears) {
@@ -940,8 +1007,13 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
             .unwrap_or_else(|| keys::FOLDER.to_owned()),
     );
     let bus_root = options.remove("--bus-root");
-    if !options.is_empty() || !folder.is_absolute() {
-        return Err("keys takes an absolute --folder, --bus-root and --enable".into());
+    let owed_file = PathBuf::from(
+        options
+            .remove("--owed-file")
+            .unwrap_or_else(|| keys::OWED_FILE.to_owned()),
+    );
+    if !options.is_empty() || !folder.is_absolute() || !owed_file.is_absolute() {
+        return Err("keys takes an absolute --folder, --owed-file, --bus-root and --enable".into());
     }
     // Only lamp-cloud may ask: any other peer is refused before its line
     // is read (Third's privacy read on #2094).
@@ -966,10 +1038,16 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         &mut keys::HttpCheck::default(),
         enabled,
     );
-    {
-        let mut out = io::stdout().lock();
-        writeln!(out, "{reply}")?;
-        out.flush()?;
+    // What the kept change owes is published before the reply is written:
+    // an asker gone mid-reply must not leave the change kept and nothing
+    // owed for it. The reply still goes out before any restart.
+    let (done, published, delivered) =
+        keys::publish_then_reply(&reply, done, &owed_file, &mut io::stdout().lock());
+    if let Err(error) = &delivered {
+        eprintln!(
+            "lamp-setup: keys: the reply could not be delivered ({}); what the change owes is kept",
+            error.kind()
+        );
     }
     // Which service and what happened, never a key: the journal is not the person's.
     match (&done, reply.get("refused")) {
@@ -979,9 +1057,15 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         }
         _ => {}
     }
-    let Some(done) = done.filter(|done| done.restart_voice) else {
+    // A restart this request owes, or one an earlier request left owed
+    // because the lamp was never quiet or the update's lock could not be
+    // taken: either is paid now, and kept until it is (`keys::settle_restarts`).
+    // Nothing to settle only when the file is read and owes nothing: one
+    // that can't be read is settled, and tried again, as one that owes.
+    let done = done.filter(|done| done.restart_voice);
+    if done.is_none() && keys::owes_nothing(&owed_file) {
         return Ok(true);
-    };
+    }
     let bus = match bus_root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
@@ -991,7 +1075,13 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     // to the end: a round puts its build back when the voice it restarted
     // changes process in its watch.
     let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
-    for line in keys::restart_after(&done, &mut ears, &records, &mut change::Systemctl) {
+    for line in keys::settle_restarts(
+        published,
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut change::Systemctl,
+    ) {
         eprintln!("lamp-setup: keys: {line}");
     }
     Ok(true)
@@ -1100,6 +1190,7 @@ fn watch_refused(
     let mut requests = shutdown_requests(&bus)?;
     let mut start = start_shutdown_asked;
     let mut running = shutdown_running;
+    let mut open_setup = ask_for_setup;
     let watched = lamp_setup::watch_refused(
         &mut touch,
         &clock,
@@ -1108,6 +1199,7 @@ fn watch_refused(
         lamp_ipc::monotonic_us,
         |line| eprintln!("lamp-setup: {line}"),
         shutdown_watch(&mut requests, &mut start, &mut running),
+        setup_press(&mut open_setup),
         || mouth.say_as("reset", reset::SAY_REFUSED),
     )?;
     println!(
@@ -1160,6 +1252,39 @@ fn shutdown_watch<'a>(
         running,
     })
 }
+
+/// The watcher's part in the reset pinhole's short press (docs/setup.md,
+/// "Setting the Wi-Fi again"): `open` only with `LAMP_RESET_OPENS_SETUP` on
+/// in this process's environment; off, a valid press is only logged.
+fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> lamp_setup::SetupPress<'a> {
+    lamp_msgs::setup_press_switched_on().then_some(open)
+}
+
+/// The press, accepted: `lamp-setup recover`, which owns the hotspot on a
+/// set-up lamp, is asked to open it ([`lamp_setup::recover::ask_argv`]),
+/// then [`lamp_msgs::SETUP_OPENED`] is said from the voice's speech cache
+/// within [`SETUP_OPENED_WITHIN`], as the factory reset says its line: the
+/// person hears that the press took. Said or not, the hotspot is asked.
+fn ask_for_setup() -> io::Result<()> {
+    let asked = System.run(&lamp_setup::recover::ask_argv());
+    if asked.is_ok() {
+        let socket = lamp_setup::wifi_change::SayService::product().socket;
+        match lamp_setup::shutdown::say_through(
+            &socket,
+            lamp_msgs::SETUP_OPENED,
+            SETUP_OPENED_WITHIN,
+        ) {
+            Ok(()) => eprintln!("lamp-setup: said: {}", lamp_msgs::SETUP_OPENED),
+            Err(why) => eprintln!("lamp-setup: the setup line was not said ({why})"),
+        }
+    }
+    asked
+}
+
+/// The longest the watcher waits for [`lamp_msgs::SETUP_OPENED`] to be
+/// played whole: a cached line plays in under 4 s, and the watcher goes back
+/// to the pinhole after it.
+const SETUP_OPENED_WITHIN: Duration = Duration::from_secs(6);
 
 /// The transient unit `lamp-setup shutdown` hands the runner to.
 const SHUTDOWN_UNIT: &str = "lamp-setup-shutdown";

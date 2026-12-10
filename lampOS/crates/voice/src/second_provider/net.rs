@@ -31,8 +31,8 @@ pub use phonon_tts::{
 pub(crate) use public::{DOH_ENVIRONMENT, get_public_json_within};
 pub use sentences::Sentences;
 pub use stt::{
-    Early, QUIET_HELD_ENVIRONMENT, Replies, SttStream, check as stt_check, sent_floor_arguments,
-    take_sent_floor,
+    Early, PAUSE_CHAT_ENVIRONMENT, QUIET_HELD_ENVIRONMENT, Replies, SttStream, check as stt_check,
+    sent_floor_arguments, take_sent_floor,
 };
 #[cfg(test)]
 pub(crate) use tts::{
@@ -253,12 +253,56 @@ pub(crate) async fn post_reading_the_key(
     body: &serde_json::Value,
     key_400: bool,
 ) -> Result<reqwest::Response> {
+    post_chat(client, url, auth, body, key_400, None).await
+}
+
+/// `LAMP_SECOND_CHAT_GZIP=on` (#9658, off unless set): a chat request to the
+/// company relay goes with its JSON body gzip-compressed
+/// (`content-encoding: gzip`); a person's own-key service never does. A spoken
+/// turn's request is 23 to 35 KB, over the 10 segments (about 14.5 KB) a new or
+/// idle TCP connection may send before its first acknowledgement, so it waits a
+/// round trip more; compressed it fits the first flight. A compressed request
+/// answered 400 or 415 is asked again plain at once; only when that plain one
+/// is answered (2xx) is compression taken as refused, and that client's every
+/// request after goes plain for the rest of the run. Any other answer, a 5xx
+/// among them, is the request's own, as for a plain one.
+pub const CHAT_GZIP_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_GZIP";
+
+/// Whether chat requests go compressed ([`CHAT_GZIP_ENVIRONMENT`]).
+pub(crate) fn chat_gzip_on() -> bool {
+    std::env::var(CHAT_GZIP_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// `body` gzip-compressed at the fastest level: the request's time is what
+/// is saved, not its bytes alone.
+pub(crate) fn gzipped(body: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder
+        .write_all(body)
+        .expect("writing to a Vec cannot fail");
+    encoder.finish().expect("finishing a Vec cannot fail")
+}
+
+async fn send_post(
+    client: &reqwest::Client,
+    url: &str,
+    auth: (&'static str, &str),
+    text: &str,
+    gzip: bool,
+) -> Result<reqwest::Response> {
     let request = client
         .post(url)
         .header(auth.0, auth.1)
-        .header("content-type", "application/json")
-        .body(body.to_string());
-    let response = tokio::time::timeout(CONNECT + STALL, request.send())
+        .header("content-type", "application/json");
+    let request = if gzip {
+        request
+            .header("content-encoding", "gzip")
+            .body(gzipped(text.as_bytes()))
+    } else {
+        request.body(text.to_owned())
+    };
+    tokio::time::timeout(CONNECT + STALL, request.send())
         .await
         .map_err(|_| Error::Timeout("request"))?
         .map_err(|error| {
@@ -267,7 +311,36 @@ pub(crate) async fn post_reading_the_key(
             } else {
                 Error::Transport("request")
             }
-        })?;
+        })
+}
+
+/// [`post_reading_the_key`], with the body gzip-compressed when `gzip` is
+/// the client's refusal latch ([`CHAT_GZIP_ENVIRONMENT`]) and it is not set.
+pub(crate) async fn post_chat(
+    client: &reqwest::Client,
+    url: &str,
+    auth: (&'static str, &str),
+    body: &serde_json::Value,
+    key_400: bool,
+    gzip: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<reqwest::Response> {
+    let text = body.to_string();
+    let compress = gzip.is_some_and(|refused| !refused.load(std::sync::atomic::Ordering::Relaxed));
+    let mut response = send_post(client, url, auth, &text, compress).await?;
+    let first = response.status().as_u16();
+    if compress && matches!(first, 400 | 415) {
+        // The refused answer is let go before the same request goes plain.
+        drop(response);
+        response = send_post(client, url, auth, &text, false).await?;
+        if response.status().is_success()
+            && let Some(refused) = gzip
+        {
+            refused.store(true, std::sync::atomic::Ordering::Relaxed);
+            eprintln!(
+                "lamp-voice second: the chat service refused a compressed request (HTTP {first}) and took it plain, so every one after goes plain ({CHAT_GZIP_ENVIRONMENT})"
+            );
+        }
+    }
     // The share of the lamp's day used, on every answer, with
     // `LAMP_VOICE_DAY_SHED` (#7664): absent on a 2xx answer, not limited.
     crate::day_shed::heard(

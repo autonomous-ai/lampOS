@@ -76,6 +76,9 @@ fn default_agent_folder() -> PathBuf {
 fn default_auto_update_off() -> PathBuf {
     lamp_msgs::AUTO_UPDATE_OFF.into()
 }
+fn default_speaker_boost_dropin() -> PathBuf {
+    lamp_msgs::speaker_boost::DROPIN.into()
+}
 fn default_monitor_dropin() -> PathBuf {
     crate::change::MONITOR_DROPIN.into()
 }
@@ -194,6 +197,11 @@ pub struct Config {
     /// lamp-update reads each round. The reset's plan removes it.
     #[serde(default = "default_auto_update_off")]
     pub auto_update_off: PathBuf,
+    /// The owner's Loudness boost (`speaker.boost`, `crate::change`):
+    /// `lamp_msgs::speaker_boost::DROPIN` on the image's speaker unit while
+    /// it is on, root's, 0644. The reset's plan removes it.
+    #[serde(default = "default_speaker_boost_dropin")]
+    pub speaker_boost_dropin: PathBuf,
     /// The folder of the owner's face expressions and room sounds yeses
     /// (`lamp_msgs::consent::FOLDER`, 0750 `root:lampos`), written from the
     /// app's `consent.set` (`crate::change`, #5500) and by the voice's
@@ -226,7 +234,7 @@ pub struct Config {
 }
 
 /// The configuration's fields, as [`read`] knows them.
-pub const FIELDS: [&str; 31] = [
+pub const FIELDS: [&str; 32] = [
     "listen",
     "marker",
     "credential",
@@ -252,6 +260,7 @@ pub const FIELDS: [&str; 31] = [
     "monitor_dropin",
     "monitor_kept",
     "auto_update_off",
+    "speaker_boost_dropin",
     "consent",
     "privacy_light",
     "web_start",
@@ -297,6 +306,7 @@ impl Config {
             &self.monitor_dropin,
             &self.monitor_kept,
             &self.auto_update_off,
+            &self.speaker_boost_dropin,
             &self.consent,
         ] {
             if !path.is_absolute() {
@@ -1030,6 +1040,13 @@ impl Files<'_> {
     pub fn monitor_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
         let temporary = stage(&self.0.monitor_dropin, bytes, 0o644)?;
         put_in_place(&temporary, &self.0.monitor_dropin)
+    }
+
+    /// The Loudness boost's drop-in, `bytes` exactly, 644 root, its folder
+    /// made, written beside and renamed into place.
+    pub fn speaker_boost_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let temporary = stage(&self.0.speaker_boost_dropin, bytes, 0o644)?;
+        put_in_place(&temporary, &self.0.speaker_boost_dropin)
     }
 }
 

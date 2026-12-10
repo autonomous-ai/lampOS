@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from lamp import mcp_server
+from lamp import cli, mcp_server
 from lamp._catalog import catalog
 from lamp.mcp_server import Server
+from lamp.testing import FakeBody
 
 SRC = Path(__file__).parent.parent / "src"
 LOOKING = {"lamp_topics", "lamp_describe", "lamp_read", "actions_tools", "apps_list", "skills_check", "skills_list", "skills_tools"}
@@ -334,3 +335,28 @@ def test_a_bug_inside_a_tool_is_not_said_as_no_such_tool(monkeypatch):
     mcp_server.serve(looking, io.BytesIO(asked.encode()), wrote)
     reply = json.loads(wrote.getvalue())
     assert reply["error"]["code"] == -32603 and "no tool" not in reply["error"]["message"]
+
+
+def test_a_gesture_the_body_drops_is_the_tools_error_and_one_it_plays_is_not(bridge):
+    body = FakeBody(bridge, drop=True)
+    acting = server(bridge, actions=True)
+    body.fields = {"reason": "not a gesture this body has"}
+    why = refused(acting, "body_mood", gesture="happy")
+    assert "the body dropped happy: not a gesture this body has" in why
+    body.drop = False
+    assert said(acting, "body_mood", gesture="nod") == {"name": "nod", "state": "over"}
+
+
+def test_try_calls_one_tool_and_lays_its_answer_out(bridge, capsys):
+    bridge.add_service("apps/stop", lambda request: {"name": request["name"], "state": "stopped"})
+    at = ["mcp", "--lamp", f"127.0.0.1:{bridge.port}"]
+    assert cli.main([*at, "--try", "apps_stop", '{"name": "gym"}', "--allow-actions"]) == 0
+    assert capsys.readouterr().out == '{\n  "name": "gym",\n  "state": "stopped"\n}\n'
+    assert cli.main([*at, "--try", "apps_stop", '{"name": "gym"}']) == 1  # the flag still holds
+    assert capsys.readouterr().err.startswith("lm: apps_stop: ")
+    assert cli.main([*at, "--try"]) == 0
+    assert set(capsys.readouterr().out.split()) == LOOKING
+    assert cli.main([*at, "--try", "no_such_tool"]) == 2
+    assert "lm mcp --try lists them" in capsys.readouterr().err
+    assert cli.main([*at, "--try", "apps_stop", "gym"]) == 2
+    assert "aren't JSON" in capsys.readouterr().err

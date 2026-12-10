@@ -68,8 +68,27 @@ test("closing the connection rejects a call under way with NotConnected, and end
   const calling = conn.call("think/slow", { prompt: "take your time" }, { timeout: 30 });
   conn.close();
   await assert.rejects(calling, lamp.NotConnected);
-  await assert.rejects(waiting, lamp.NotConnected);
+  assert.deepEqual(await waiting, { done: true, value: undefined });
   assert.throws(() => conn.publish("demo/after", {}), lamp.NotConnected);
+});
+
+test("close() during a call rejects it, naming the service and the line that called", async () => {
+  const conn = await lamp.connect(sim.at);
+  const said = conn.call("voice/say", { text: "hi" });
+  conn.close();
+  await assert.rejects(said, (e) => e instanceof lamp.NotConnected
+    && e.message === "this connection was closed before voice/say answered" && /errors\.test\.js/.test(e.stack));
+});
+
+test("close() while a loop listens ends the loop, for a topic that is there and one that is not", async () => {
+  const conn = await lamp.connect(sim.at);
+  const loop = async (topic, options) => {
+    for await (const message of conn.listen(topic, options));
+    return "ended";
+  };
+  const loops = [loop("room/presence"), loop("demo/never", { timeout: 30 })];
+  setTimeout(() => conn.close(), 200);
+  assert.deepEqual(await Promise.all(loops), ["ended", "ended"]);
 });
 
 test("a call request that is not an object is a TypeError", async () => {

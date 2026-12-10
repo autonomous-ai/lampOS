@@ -95,6 +95,18 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    serve_on(config, stop, bus, lamp_ipc::monotonic_us, || {})
+}
+
+// Tests share one controlled clock with the Bus and publish only after state
+// ingestion. The product keeps its original clock, loop order and socket wait.
+fn serve_on(
+    config: Config,
+    stop: Arc<AtomicBool>,
+    bus: Bus,
+    mut now: impl FnMut() -> u64,
+    mut before_proposal: impl FnMut(),
+) -> io::Result<Report> {
     let clock_id = boot_clock(config.clock_id.as_deref())?;
     let body = config
         .body_socket
@@ -118,12 +130,11 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
     let mut answers = bus.subscribe(Decision::TOPIC, "addons")?;
     // The say put to the policy, while it waits for an answer.
     let mut asked: Option<AddonProposal> = None;
-    let mut watcher =
-        Watcher::new(lamp_ipc::monotonic_us(), config.mute_grace_us).on_clock(&clock_id);
+    let mut watcher = Watcher::new(now(), config.mute_grace_us).on_clock(&clock_id);
     // What was there before it started: the kept values of each topic.
     for topic in TOPICS {
         if let Ok(Some(message)) = bus.latest(topic) {
-            take(&mut watcher, &message, lamp_ipc::monotonic_us());
+            take(&mut watcher, &message, now());
         }
     }
     let mut judge = config.say_quiet.map_or_else(Judge::default, |quiet| {
@@ -144,7 +155,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
     {
         for subscriber in &mut lamp {
             while let Some(message) = subscriber.recv(Duration::ZERO)? {
-                take(&mut watcher, &message, lamp_ipc::monotonic_us());
+                take(&mut watcher, &message, now());
             }
         }
         while let Some(message) = answers.recv(Duration::ZERO)? {
@@ -159,7 +170,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
             {
                 continue;
             }
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = now();
             if let Some(verdict) = judge.answered(
                 pending,
                 answer.choice == "say_now",
@@ -187,7 +198,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
                 asked = None;
             }
         }
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = now();
         if let Some((proposal, drop)) = judge.lapsed(now_us)
             && let Some(pending) = asked.take_if(|pending| pending.proposal == proposal)
         {
@@ -201,10 +212,11 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
                 now_us,
             );
         }
+        before_proposal();
         let Some(message) = proposals.recv(PASS)? else {
             continue;
         };
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = now();
         let proposal: AddonProposal = match message.parse() {
             Ok(proposal) => proposal,
             Err(error) => {
@@ -461,3 +473,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "policy_answer_tests.rs"]
+mod policy_answer_tests;

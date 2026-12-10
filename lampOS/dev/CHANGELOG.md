@@ -1,0 +1,190 @@
+# Versions: which kit, which lamp, which has what
+
+**The kit on your computer.** `lm --version` says yours. The one command on the
+[start page](README.md#1-set-up) installs the release its script names, and the step-by-step `pip`
+line names the same one. The pages on a branch can describe a newer kit than that: the table says
+which version first has a thing.
+
+**Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
+`lm doctor` compares your kit with the library on your lamp, and `lm deploy` takes yours along when
+the lamp's is older.
+
+**An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
+kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
+
+| You want | First published kit |
+|---|---|
+| `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | 0.1.87 |
+| `lm echo --count`; `lm login` with no one to type | 0.1.87 |
+| `lm ros2` (the lamp in ROS 2) | 0.1.87 |
+| `lm mcp` (the lamp as tools for an agent) | 0.1.58 |
+| `lm app`, `lm login`, `lm logout` | 0.1.56 |
+| `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
+| `lm hello`, `start.sh` | 0.1.53 |
+| `lm echo --seconds`, `lm mirror` on `lm sim` | 0.1.50 |
+| `say` for think fast and think slow | 0.1.48 |
+| `lm deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.87 · 9 December 2026
+
+- Nothing new here: it is the kit of 0.1.59 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,
+  which need the lamp's ROS door, not being built now.
+
+## 0.1.85 · not released yet
+
+- `lm sim status`: your simulated lamps that run, and where. The dance in the start page sets
+  `LAMP` from `lm sim --background` itself, not from a fixed port.
+
+## 0.1.84 · not released yet
+
+- `lm` with no command lists the commands.
+
+## 0.1.83 · not released yet
+
+- `lm ros2`: a service request that is not JSON is refused saying what arrived.
+
+## 0.1.82 · not released yet
+
+- `lm mirror` over SSH prints its `ssh -L` line before the address.
+
+## 0.1.80 · not released yet
+
+- `lm mcp --try TOOL JSON`: call one MCP tool yourself and read its answer, with no agent.
+
+## 0.1.78 · not released yet
+
+- `lm light`, `lm mood` and `lm gesture`, which are not commands, say the one that does it.
+
+## 0.1.77 · not released yet
+
+- `start.sh` ends with the Python line too (`. …/lampos-kit/bin/activate`), and with no lamp shows
+  what `lm sim`'s line looks like.
+
+## 0.1.76 · not released yet
+
+- `lm mirror` over SSH: where the address SSH came to is only this computer's own, its `ssh -L`
+  line says `<this-host>`.
+
+## 0.1.75 · not released yet
+
+- `lm app pack -o` to a path that cannot be written says so, with no traceback.
+- `lm sim`, given a movement as a `mood`, points to `gesture`.
+
+## 0.1.74 · not released yet
+
+- **`lm ros2` changes a type:** `/lamp/body/joint_states` is now a `sensor_msgs/JointState`, no longer a
+  `std_msgs/String` of JSON. A node that subscribed to it as a String receives nothing until it
+  subscribes as a `JointState`.
+- New: `/lamp/body/commanded` (`sensor_msgs/JointState`), where each joint was last asked to be.
+
+## 0.1.73 · not released yet
+
+- `lm sim` says `ears/level` (a quiet room, until you publish your own) and `light/state` at a
+  lamp's rates. Over SSH, `lm mirror` gives the `ssh -L` line for your own computer.
+
+## 0.1.72 · not released yet
+
+- JavaScript: a call cut off by `close()` or a lost connection says which service it was, with your line in the
+  stack.
+
+## 0.1.71 · not released yet
+
+- A gesture the body hasn't: the error names the ones it has.
+
+## 0.1.70 · not released yet
+
+- `lm sim` takes a browser page only from this computer or its own, as a lamp does.
+
+## 0.1.69 · not released yet
+
+- `lm sim`: its joints follow a mood and, while listening or speaking, a face; `camera/jpeg` is a
+  test picture; `lm sim stop` also ends a simulated lamp running in a terminal.
+
+## 0.1.68 · not released yet
+
+- When port 8765 is in use, `lm sim` says what it did: which port it took, and which line to use.
+
+## 0.1.67 · not released yet
+
+- `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
+
+## 0.1.66 · not released yet
+
+- `lm sim` says how far a move takes each joint and how long a gesture takes, and points to
+  `lm mirror`. A new example: clap, and the lamp dances.
+
+## 0.1.65 · not released yet
+
+- `lm ros2` says `ready:` once its topics and services are made.
+
+## 0.1.64 · not released yet
+
+- `lm say 'words'`.
+- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
+- `lm app check` warns of a source file Python cannot read.
+
+## 0.1.63 · not released yet
+
+- `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
+- JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
+
+## 0.1.62 · not released yet
+
+- `lm sim` writes what the lamp does, and refuses a `body/mood` or `body/gaze` the body would drop.
+
+## 0.1.61 · not released yet
+
+- `lm sim --background` and `lm sim stop`, on a fixed port.
+- The simulated lamp takes `light/command` and is at rest for `lm doctor`.
+
+## 0.1.60 · not released yet
+
+- `lm echo --count N` ends after N messages.
+- `lm login` with no one to type the email or the code says what to give, with no traceback.
+- A move or call that cannot be read says what it takes, and the body's refusals of a move are in degrees by joint.
+- JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
+- `lm sim --background` and `lm sim stop`, on a fixed port.
+- `lm sim` writes what the lamp does, takes `light/command`, is at rest for `lm doctor`, and refuses a
+  `body/mood` or `body/gaze` the body would drop.
+- `lm app check` of a folder names `app.json`, not `lamp-skill.json`.
+- `lm say 'words'`.
+- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
+- `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
+
+## 0.1.59 · not released yet
+
+- `lm ros2`: the lamp's topics and services in ROS 2, on this computer only unless `--lan`.
+
+## 0.1.58 · 8 December 2026
+
+- `lm mcp`: the lamp as MCP tools, looking only unless allowed.
+
+## 0.1.57 · 8 December 2026
+
+- `lm info` and the coverage tool name the fields a message has.
+
+## 0.1.56 · 8 December 2026
+
+- `lm app`, `lm login` and `lm logout`: your app to the Store (made as 0.1.55, which was not published).
+- The catalog keeps its backticks.
+
+## 0.1.54 · 7 December 2026
+
+- A generated catalog of every topic and service: `lm info NAME`, `lamp.api`.
+- `lm sim` has every topic and answers every service.
+
+## 0.1.53 · 7 December 2026
+
+- `lm hello` finds your lamp on the network and nods it; `start.sh` gets there from nothing.
+
+## 0.1.50 and 0.1.51 · 3 December 2026
+
+- Mirror comes with the kit, so `lm mirror` shows `lm sim` in 3D; `lm echo --seconds`.
+
+## 0.1.46 to 0.1.49 · 3 December 2026
+
+- `lm deploy` takes the library along to a lamp whose library is older (0.1.46).
+- Think fast and think slow say the answer only with `say`; the lamp as a plain argument (0.1.48).
+- `lm sim` holds moves to the lamp's reach and runs a deployed program with the library alone (0.1.49).
+
+Earlier: see the repository's history.

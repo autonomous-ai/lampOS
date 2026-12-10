@@ -60,7 +60,7 @@ def tutorial_bridge(monkeypatch):
     def fast(request):
         if not request.get("prompt"):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
-        return {"text": "Time for a short walk."}  # lm sim's answer
+        return {"text": "This is a stand-in answer: no model runs on the simulated lamp."}  # lm sim's answer
 
     # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec), and
     # off in the executive's own words (crates/actions light.rs OFF), as lm sim says it.

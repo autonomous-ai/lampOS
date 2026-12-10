@@ -385,6 +385,8 @@ Environment=LAMP_RESTORED_MUTE=on
 Environment=LAMP_SLIDE_WAKES=on
 # On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
 Environment=LAMP_SHUTDOWN=on
+# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
+Environment=LAMP_RESET_OPENS_SETUP=on
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
 Environment=LAMP_UNPLUG=on
@@ -547,6 +549,9 @@ Environment=LAMP_SKILL_SECRETS=on
 Environment=LAMP_TASK_NET=on
 # On OpenClaw too (#7742): a make may write its own code granted net; passed to the provider and second routes.
 Environment=LAMP_TASK_NET_GATEWAY=on
+# On OpenClaw, a web watch made by voice keeps the lamp's watch rule (#9798): judged a watch by meaning, it is the
+# middle form's clock watch (90 minutes at least, told once while it holds), not the agent's own net code.
+Environment=LAMP_MAKE_WATCH_ON_OPENCLAW=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in lamp-skills and lamp-skills-manage@.
@@ -775,10 +780,18 @@ Environment=LAMP_MEMORY_TIERS=shadow
 # day or span, never in the session note. The owner's yes on 16 Nov; a row on lamp-06c1 comes before it trains. Needs
 # LAMP_MEMORY_NIGHTLY above and lamp-memory's weekly ops from the same build, which a product install ships.
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
+# The new memory stack (#9390): each switch, its prerequisites and its lamp check in docs/switches.md.
+Environment=LAMP_DESK_OWNER_HOLD=on
+Environment=LAMP_LAMP_LINES_OWNER=on
+Environment=LAMP_KEEP_DATES=on
+Environment=LAMP_NIGHTLY_RETRY_ONCE=on
+Environment=LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on
+Environment=LAMP_MEMORY_OBSERVE_FOLDS=on
+Environment=LAMP_MEMORY_DONE_YES_AGAIN=on
+Environment=LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on
+Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 # LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_TOLD_DATES=on
-# LAMP_KEEP_DATES: its why and rules are its row in docs/switches.md (#9377, on with #9390).
-Environment=LAMP_KEEP_DATES=on
 # A role a seen person gives the lamp ("you are Harry Potter") lasts with them until they end it (the memory owner's
 # design of 6 Nov, #5545; switched on by their call on 9 Nov). Only a short name is kept, per known face, read once with
 # their session's open; a turn not placed as theirs is told only the role names of the known faces in view, never

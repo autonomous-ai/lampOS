@@ -247,6 +247,12 @@ SIMULATED_BRIDGE = "simulated lamp-bridge"
 Item = tuple[str, str, bytes]
 
 
+class _Payload(bytes):
+    """A message's bytes, with the bridge's own time for it (ns), for lm ros2's stamps."""
+
+    at_ns = 0
+
+
 def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
     """Connect to the bridge on the lamp at ``host``: ws://host:8765.
 
@@ -447,6 +453,10 @@ class Lamp:
         if timeout is None:
             return Subscription(self, topic, self._attach_coming(topic, queue_size), fn)
         return Subscription(self, topic, self._attach((topic,), queue_size, appear_by=_deadline(timeout)), fn)
+
+    def _subscribe_timed(self, topic: str, fn: Callable[[Any, int], Any]) -> Subscription:
+        """subscribe(), calling ``fn(message, the bridge's time for it in ns)``: lm ros2's."""
+        return Subscription(self, topic, self._attach_coming(topic, 100), fn, timed=True)
 
     def _attach_coming(self, topic: str, size: int) -> _Inbox:
         """An inbox for ``topic``, advertised or not yet: one not there yet is subscribed to once
@@ -1160,6 +1170,17 @@ class Lamp:
             return tuple(said)
         return GESTURES
 
+    def _call_seeing_the_body(self, service: str, request: dict[str, Any], timeout: float) -> Any:
+        """``call``, but for a gesture or a move on body/mood the body's word is waited for: its
+        "sent" says only that the body has it, and a drop must reach who asked (ServiceError with
+        the body's reason). Answers as the call does once it has played."""
+        name = _gesture_or_move(request) if service == "body/mood" else None
+        if name is None or not any(each["topic"] == _GESTURES for each in self.topics()):
+            return self.call(service, request, timeout=timeout)
+        sent: list[Any] = []
+        self._played(request, name, timeout, on_sent=sent.append)
+        return sent[0] if sent else {"sent": True}
+
     def _played(
         self,
         request: dict[str, Any],
@@ -1274,8 +1295,11 @@ class Lamp:
                 continue
             said = said.strip()
             said = said[len("dropped: "):] if said.startswith("dropped: ") else said
+            said = _in_degrees(said)
             if said == "asleep":
                 return self._asleep(deadline) or "the lamp is asleep"
+            if not move and said.endswith("gesture this body has"):  # which ones it does have
+                return f"{said}; its gestures are {_listed(self._gestures(deadline))}"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
         asleep = self._asleep(deadline)
         if asleep:
@@ -1801,7 +1825,9 @@ class Lamp:
         if not data:
             return
         if data[0] == wire.MESSAGE_DATA:
-            subscription, _, payload = wire.message_data(data)
+            subscription, at_ns, data = wire.message_data(data)
+            payload = _Payload(data)
+            payload.at_ns = at_ns
             self._deliver(subscription, payload, number)
         elif data[0] == wire.SERVICE_CALL_RESPONSE:
             self._on_service_call_response(data)
@@ -2092,8 +2118,9 @@ class Subscription:
     def _here(self) -> None:
         self._lamp._here()
 
-    def __init__(self, lamp: Lamp, topic: str, inbox: _Inbox, fn: Callable[[Any], Any]) -> None:
+    def __init__(self, lamp: Lamp, topic: str, inbox: _Inbox, fn: Callable[..., Any], *, timed: bool = False) -> None:
         self.topic = topic
+        self._timed = timed
         self._lamp = lamp
         self._inbox = inbox
         self._fn = fn
@@ -2132,7 +2159,10 @@ class Subscription:
                 log.warning("lamp: %s", e)
                 continue
             try:
-                self._fn(message)
+                if self._timed:
+                    self._fn(message, getattr(item[2], "at_ns", 0))
+                else:
+                    self._fn(message)
             except Exception:
                 log.exception("lamp: the function subscribed to %s raised", self.topic)
 
@@ -2692,26 +2722,39 @@ def app_name(path: str | os.PathLike[str]) -> str:
     return name
 
 
+def _gesture_or_move(request: dict[str, Any]) -> str | None:
+    """The gesture's or the move's name in a body/mood request; None for a mood alone."""
+    gesture, move = request.get("gesture"), request.get("move")
+    if isinstance(gesture, str) and gesture:
+        return gesture
+    name = move.get("name") if isinstance(move, dict) else None
+    return name if isinstance(name, str) and name else None
+
+
+# What frames look like, for a refusal of ones that don't.
+_FRAMES_LIKE = "such as [[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]"
+
+
 def move_counts(frames: Iterable[Iterable[float]]) -> list[list[int]]:
     """A move's frames of degrees from standing as the body takes them: whole encoder counts from
     standing, with the body's own signs, rounded as lamp-school's toCounts rounds (JavaScript's
     Math.round: a half goes up), so the same pose is the same counts on Mirror and here."""
     if isinstance(frames, (str, bytes, Mapping)):
-        raise TypeError("a move's frames are a list of frames, each five joints' degrees")
+        raise TypeError(f"a move's frames are a list of frames, each five joints' degrees, {_FRAMES_LIKE}")
     try:
         rows = [frame for frame in frames]
     except TypeError:
-        raise TypeError("a move's frames are a list of frames, each five joints' degrees") from None
+        raise TypeError(f"a move's frames are a list of frames, each five joints' degrees, {_FRAMES_LIKE}") from None
     if not rows:
         raise ValueError("a move has frames: it begins and ends standing, [0, 0, 0, 0, 0]")
     counts = []
     for index, frame in enumerate(rows):
         if isinstance(frame, (str, bytes, Mapping)):
-            raise TypeError(f"frame {index} is not five numbers")
+            raise TypeError(f"frame {index} is not five numbers: frames are lists, {_FRAMES_LIKE}")
         try:
             values = list(frame)
         except TypeError:
-            raise TypeError(f"frame {index} is not five numbers") from None
+            raise TypeError(f"frame {index} is not five numbers: frames are lists, {_FRAMES_LIKE}") from None
         if len(values) != len(MOVE_JOINTS):
             raise ValueError(
                 f"frame {index} has {len(values)} values, not 5: degrees of {', '.join(MOVE_JOINTS)}"
@@ -2757,8 +2800,9 @@ def move_request(
         raise ValueError("a move begins and ends standing: its first and last frames are [0, 0, 0, 0, 0]")
     lasts = (len(counts) - 1) * int(step_ms)
     if not _MOVE_MS[0] <= lasts <= _MOVE_MS[1]:
+        change = "add frames or raise step_ms" if lasts < _MOVE_MS[0] else "use fewer frames or lower step_ms"
         raise ValueError(
-            f"it lasts {lasts} ms ({len(counts)} frames, {step_ms} ms apart), not {_MOVE_MS[0]} to {_MOVE_MS[1]}"
+            f"it lasts {lasts} ms ({len(counts)} frames, {step_ms} ms apart), not {_MOVE_MS[0]} to {_MOVE_MS[1]}: {change}"
         )
     request: dict[str, Any] = {"move": {"name": name, "step_ms": int(step_ms), "frames": counts}}
     if source is not None:
@@ -2812,6 +2856,32 @@ def _said(joint: str, counts: float) -> str:
     if ways is None:
         return f"{degrees:+.1f}°"
     return f"{abs(degrees):.1f}° {ways[0] if degrees >= 0 else ways[1]}"
+
+
+# The body's refusals of a move, in encoder counts with joints by number (the body's moves.rs).
+_TOO_FAR = re.compile(r"takes joint ([0-4]) (-?\d+) counts, farther than (\d+)(, this lamp's (?:yaw )?reach)(?: \(--reach\))?")
+_TOO_FAST = re.compile(r"asks joint ([0-4]) for (\d+) counts a second, faster than (\d+(?:\.\d+)?)")
+_TOO_SHORT_OR_LONG = re.compile(r"(it lasts \d+ ms, not 1500 to 10000)")
+
+
+def _in_degrees(why: str) -> str:
+    """Why the body refused a move, with its joints by name and its counts as degrees too, since
+    degrees are what a move is written in."""
+
+    def far(found: re.Match[str]) -> str:
+        joint, asked, most = MOVE_JOINTS[int(found[1])], int(found[2]), int(found[3])
+        limit = most if asked >= 0 else -most
+        return f"asks {joint} for {_said(joint, asked)}, farther than {most} counts, which is {_said(joint, limit)}{found[4]}"
+
+    def fast(found: re.Match[str]) -> str:
+        asked, most = (float(found[each]) * _DEGREES_A_COUNT for each in (2, 3))
+        return (
+            f"asks {MOVE_JOINTS[int(found[1])]} to turn {asked:.0f}° a second, faster than {most:.0f}° a second: "
+            "raise step_ms or move less"
+        )
+
+    why = _TOO_FAST.sub(fast, _TOO_FAR.sub(far, why))
+    return _TOO_SHORT_OR_LONG.sub(r"\1: it lasts (frames - 1) x step_ms", why)
 
 
 def _said_range(joint: str, low: float, high: float) -> str:

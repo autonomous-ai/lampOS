@@ -35,7 +35,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from . import schema
+from . import __version__, schema
 from .client import Lamp
 from .discovery import find
 from .errors import LampError
@@ -383,6 +383,7 @@ def _store_options(command: argparse.ArgumentParser) -> argparse.ArgumentParser:
 def parser() -> argparse.ArgumentParser:
     """Every `lamp` command and option (the README's reference names each)."""
     parser = argparse.ArgumentParser(prog="lamp", description="lampOS control, v1")
+    parser.add_argument("--version", action="version", version=f"lamp {__version__} (lampos, the SDK; the kit's is lm)")
     commands = parser.add_subparsers(dest="command", required=True)
     pair = commands.add_parser("pair", help="pair this computer with a lamp, with the owner's code")
     pair.add_argument("code", help="the 8 digits the app shows")

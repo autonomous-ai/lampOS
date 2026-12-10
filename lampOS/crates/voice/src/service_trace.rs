@@ -103,6 +103,8 @@ struct SharedMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     first_answer_audio_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    provider_clocks: Option<crate::provider_worker::ProviderStageClocks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     after_decision_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'static str>,
@@ -184,6 +186,13 @@ impl SharedMetadata {
             cue_ms: stages.then(|| number("cue_ms")).flatten(),
             chat_first_ms: stages.then(|| number("chat_first_ms")).flatten(),
             first_answer_audio_ms: stages.then(|| number("first_answer_audio_ms")).flatten(),
+            provider_clocks: stages
+                .then(|| {
+                    event
+                        .get("provider_clocks")
+                        .and_then(|clocks| serde::Deserialize::deserialize(clocks).ok())
+                })
+                .flatten(),
             after_decision_ms: (kind == "answer_first_audio")
                 .then(|| number("after_decision_ms"))
                 .flatten(),
@@ -854,6 +863,25 @@ mod tests {
             Ok(())
         }
     }
+    #[test]
+    fn provider_stage_clocks_in_shared_trace_are_numeric_and_typed() {
+        use serde_json::json;
+        let shared = |event| serde_json::to_value(SharedMetadata::of(&event)).unwrap();
+        let clocks = json!({"http_posts":1,"post_poll_us":100,"success_headers_us":120,"first_text_delta_us":200});
+        assert_eq!(
+            shared(json!({"kind":"answer_stages","provider_clocks":clocks}))["provider_clocks"],
+            clocks
+        );
+        for event in [
+            json!({"kind":"answer_stages","provider_clocks":{"http_posts":1,"post_poll_us":"PRIVATE"}}),
+            json!({"kind":"answer_stages","provider_clocks":{"http_posts":1,"extra":"PRIVATE"}}),
+            json!({"kind":"transcript","provider_clocks":clocks}),
+            json!({"kind":"answer_stages"}),
+        ] {
+            assert!(shared(event).get("provider_clocks").is_none());
+        }
+    }
+
     #[test]
     fn closure_flushes_final_accepted_event_without_inventing_complete_evidence() {
         let events = Arc::new(Mutex::new(Vec::new()));

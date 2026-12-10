@@ -1,5 +1,21 @@
 # Các công tắc
 
+## Chuẩn bị câu trả lời khi dùng Nova (#9658)
+
+`LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,
+có thể chọn thời điểm đèn bắt đầu chuẩn bị câu trả lời từ các từ Nova nhận dạng tạm thời.
+
+| Giá trị | Thời điểm bắt đầu |
+|---|---|
+| `end` | Chỉ khi đèn xác định lượt nói đã kết thúc, Nova vẫn đang chờ các từ cuối cùng và đã có kết quả tạm thời. Nếu Nova đã chốt lời nói thì đèn xử lý kết quả theo cách thông thường. |
+| `on` | Khi bật thêm `LAMP_SECOND_EARLY_FINALIZE=on`, đèn có thể thử tối đa hai lần từ kết quả tạm thời trong các khoảng ngừng của một lượt nói. |
+| Bỏ biến hoặc đặt giá trị khác | Đèn dùng cách chuẩn bị câu trả lời hiện hành. |
+
+Đèn chỉ dùng câu trả lời đã chuẩn bị khi kết quả nhận dạng cuối cùng khớp chính xác
+với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi chú vẫn khớp, và lượt nói
+được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
+chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
+
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
@@ -54,6 +70,19 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 `0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
+
+`LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
+luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng** (đến mẫu âm
+cuối mà giọng nói gửi cho chính dòng đó, không phải đến lúc quyết), không chỉ
+2,5 giây đầu; và khi không đường nào đạt, một dòng mà chính chữ của nó mở đầu
+bằng lời chào và **một tên khác** là lời gọi từ điểm 0.95 (đường
+`line_another`), trừ khi lần đọc thứ hai mở đầu bằng "OK Lamp". Mọi quyết định
+khác vẫn theo thứ tự cũ của luật. `shadow`: mỗi dòng
+vẫn được quyết như cũ, và nhật ký ghi thêm một dòng nói hai bước này sẽ quyết
+gì (chỉ lớp và điểm, không có chữ). `on`: hai bước này quyết. Trên bản ghi
+của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ lại nghe được
+192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
+nào trong cuộc họp.
 
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
@@ -120,6 +149,61 @@ thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồ
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
+## Câu tiếp lời có thể bị từ chối (#9697, `LAMP_GOING_ON_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_SIMPLE_CALL=on`, trên
+tuyến thứ hai; không nằm trong unit sản phẩm. Một câu được cho qua chỉ vì
+bắt đầu trong 20 s sau lời cuối của đèn (`SIMPLE_GOING_ON`) được báo ghi chú
+hội thoại (`conversation_note_for`) thay cho `SIMPLE_NOTE`, và mô hình được
+phép từ chối nó (`not_for_me`). Ngoại lệ giữ nguyên: câu nhờ đèn làm việc của
+nó, hoặc bắt đầu khi đèn đang trả lời (trừ khi bật
+`LAMP_GOING_ON_CUT_IN_MAY_DECLINE`), vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
+thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
+(`said_until_us` như trước) và không mở hội thoại, như `LAMP_DECLINE_SILENT`.
+Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
+chính đèn) giữ `SIMPLE_NOTE` và không bao giờ bị từ chối: `not_for_me` của
+chúng không được nhận và mô hình được hỏi lại một lần (`SAID_TO_IT_ANSWER`),
+như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Mỗi câu
+có thể bị từ chối chỉ nhận một kết quả `voice/turn`. Chỉ lời từ chối của mô
+hình thay đổi kết quả: câu bị từ chối thì đèn im lặng và chỉ báo `held_back`
+(hoặc `answered` nếu một công cụ đã chạy, như hiện nay). Mọi trường hợp khác,
+kể cả vòng đầu lỗi (lỗi trước khi có chữ, vòng rỗng, bị cắt), vẫn như hiện
+nay: một `answered`, báo khi chữ đầu tiên được nói, hoặc lúc kết thúc nếu
+không có chữ nào; lượt bị bỏ trước đó (bị cắt, bị dừng, bị lượt mới thay, bị
+lỗi) được báo một `answered` ngay khi bị bỏ. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho
+qua như cũ.
+Tắt thì ghi chú, công cụ và việc từ chối như trước.
+
+Người dùng nhận thấy: ngay sau một câu trả lời, đèn có thể im lặng bỏ qua lời
+không nói với nó; mọi thứ khác như trước.
+
+## Câu tiếp lời chen vào lời đèn cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối
+(`SIMPLE_GOING_ON`) nay có thể bị từ chối cả khi nó bắt đầu lúc đèn đang trả
+lời (`began_over`): nó được báo `CUT_IN_GOING_ON_NOTE` thay cho ghi chú hội
+thoại. Ghi chú này nói rằng câu bảo đèn dừng, chờ, nói lại, hoặc đáp lại hay
+hỏi về điều đèn đang nói là dành cho đèn, và ghi chú chen lời
+(`LAMP_CUT_IN_TOLD`) chỉ áp dụng cho câu nói với đèn. Câu bị từ chối thì đèn
+im lặng và không gia hạn gì: lời của đèn kết thúc ở chỗ câu đó cắt ngang.
+Bộ máy coi ghi chú này như `CONVERSATION_ALONE` ở mọi cổng xem một câu có thể
+là chuyện của người khác (`worker::may_be_peoples_talk`): giữ lời vòng đầu,
+"not for me" bằng lời, các đường tắt của ứng dụng và cục bộ, công cụ ứng dụng,
+và việc cắt bớt gần cuối ngày. Câu
+nhờ đèn làm việc của nó vẫn được nói với đèn; mọi câu khác như khi chỉ bật
+`LAMP_GOING_ON_MAY_DECLINE`. Tắt thì như hiện nay.
+
+Lý do: người trong phòng nói chuyện với nhau đè lên câu trả lời của đèn, cắt
+nó, được trả lời, và câu trả lời gia hạn cửa sổ 20 s cho câu tiếp theo (30
+khoảnh khắc chuỗi cửa sổ trong 2,792 giờ cảnh, 23 lần đèn nói đè lên người,
+B-9820 cặp 5-9, 9/12).
+
+Người dùng nhận thấy: người nói chuyện đè lên câu trả lời của đèn thì đèn
+dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
+đáp.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
@@ -135,8 +219,72 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
+
+Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
+`--look-at-name on`. Khi bật, một lần nghe tên (`name/heard`) được giữ lại,
+chưa quay, cho tới khi giọng báo đã mở một dòng cho nó (`voice/state` `listening` hoặc
+`thinking`, có sẵn cũng tính; `speaking` không tính, vì đèn không nhận lời gọi khi giọng đang nói) trong vòng 6500 ms
+(`name_in::LINE_WITHIN_MS`): khi đó đèn nhận lời gọi như trước, journal ghi một dòng
+"a name hearing taken as a call N ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)",
+N là thời gian đã giữ (độ trễ quay người mà A/B đo). Không có dòng
+trong thời gian đó thì đèn không cử động, journal ghi một dòng "a name hearing
+with no line within 6500 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
+muộn hơn cũng không làm đèn quay. Một lần nghe tên nữa trong lúc đang giữ không kéo dài thời gian chờ. Tắt thì giống hệt trước. Lý do: 909 trong
+13.834 lần thức trong journal đã lưu không có lời nào theo sau, đèn quay về
+phía không ai. Cửa sổ 6500 ms vì sau một tiếng gọi trống giọng chờ câu hỏi tới
+`NAME_CARRIES_FOR` (2,5 s, ban đêm 5 s): trên Finn 8/12, ba lời gọi "Lamp, ... câu hỏi" được nghe
+3,3, 4,6 và 5,9 s sau tiếng gọi và đã bị bỏ khi cửa sổ còn 1000 ms. Lời gọi có dòng mở ngay vẫn quay
+nhanh như trước; "Lamp, ... câu hỏi" quay khi câu hỏi bắt đầu, như người quay về phía ai nói tiếp với mình.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 | LAMP_MEMORY_NIGHTLY_SETTLE | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Đối chiếu hằng đêm (#9682, đề xuất chờ First đồng ý; học từ add/update/delete/no-op của mem0): trong cùng lượt gọi hằng đêm, không thêm lượt gọi hay token nào vào giới hạn của đêm, Days `nightly_prepare` (gửi `settle:true`) đưa thêm `similar`: với mỗi bản ghi của ngày, theo từ ngữ của nó (luật truy vấn FTS của tìm kiếm), tối đa 8 fact, dòng hồ sơ và điều đã giữ còn hiệu lực của cùng người đó, chưa có trong `existing`, tổng cộng 32 và 16 KiB (phần còn lại của 64 KiB dành cho các bản ghi); prompt yêu cầu mỗi fact và dòng hồ sơ mới có `settle`: `add`, `update` (id cũ trong `supersedes`, có thể là một điều đã giữ), `retire` (id cũ trong `supersedes`, không ghi gì mới) hoặc `skip` (trùng lặp, bị bỏ). `nightly_apply` (gửi `settle:true`) thay thế như một chỉnh sửa hằng đêm: hàng cũ thành inactive và, với update, được nối bằng `replacements(newer, older)`; retire chỉ làm nó inactive. Update hay retire chỉ đổi một id mà `existing` hoặc `similar` của đêm đó đã đưa cho chính người đó; id khác thì quay về add. Một điều đã giữ (người đó yêu cầu giữ) không bao giờ bị retire, và chỉ được update khi mọi trích dẫn là bản ghi của chính người đó trong job này (không phải của phòng, không phải lời nghe lỏm như dòng của khách); ngược lại quyết định quay về add. Bị ẩn khỏi recall, tìm kiếm và note như mọi hàng bị thay thế; tìm kiếm `history` vẫn liệt kê. Chỉ hàng của chính người đó; không bao giờ của phòng, của scope luật hay của khách; hàng sức khỏe hay tiền bạc chỉ đổi từ lời người đó yêu cầu giữ. Quên nguồn của item mới sẽ xóa nó và không khôi phục gì. Journal đếm `skip` và `retire` trong các lý do. Tắt thì không dòng nào mang `settle` và đêm chạy như trước, từng byte. Cần lamp-memory cùng bản build (bản cũ từ chối trường này) | Qua đêm, khi bạn nói điều gì đã thay đổi, đèn thôi trả lời theo phiên bản cũ. |
+
+## Đo thời gian trả lời của tuyến thoại thứ hai (#9658)
+
+`LAMP_SECOND_STAGE_CLOCKS=on` bật thêm các mốc số trong sự kiện `answer_stages`
+của tuyến thoại thứ hai. Mặc định công tắc tắt. Bốn mốc dùng cùng một đồng hồ
+đơn điệu, tính bằng microgiây.
+
+| Trường | Thời điểm được ghi |
+|---|---|
+| `stt_final_ready_us` | Tuyến thoại nhận xong kết quả nhận dạng cuối cùng. |
+| `post_poll_us` | Máy khách bắt đầu chờ yêu cầu HTTP POST của lượt gọi mô hình đầu tiên được chọn. |
+| `success_headers_us` | Máy khách nhận phần đầu của phản hồi HTTP thành công. |
+| `first_text_delta_us` | Luồng trả về đoạn văn bản đầu tiên có nội dung ngoài khoảng trắng. |
+
+Nếu dùng được câu trả lời đã chuẩn bị, các mốc của lượt đó có thể đến trước kết
+quả nhận dạng cuối cùng. Nếu phải hỏi lại vì lời nhận dạng thay đổi, chỉ các mốc
+của lượt được chọn mới đi cùng câu trả lời. Khi máy khách gửi nhiều POST trong
+lượt đầu tiên được chọn, bản ghi giữ số lần gửi và mốc nhận dạng nếu có, đồng
+thời bỏ các mốc HTTP dễ nhầm lẫn. Muốn đo lúc người nghe thực sự nghe thấy câu
+trả lời, cần đối chiếu với âm thanh ghi trong phòng.
+
+## Công tắc của giọng nói mới có dòng trong bảng điều tra
+
+Mười một biến mà `lamp-voice` đọc nhưng trước đây chưa có dòng nào trong
+`docs/switches.md`. Đơn vị sản phẩm (`deploy/product/`) không đặt biến nào
+trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
+
+| Biến | Mặc định | Tác dụng | Tính là |
+|---|---|---|---|
+| `LAMP_CARE_REGION` | không đặt (hoặc không phải hai chữ cái): tệp vùng chỉ tính khi ghi `CN`; nếu không, lấy nước của múi giờ đã đặt (múi giờ mặc định của ảnh hệ thống `America/New_York` chỉ tính khi chủ đèn nói tiếng Anh); nếu không có gì, đọc lời mặc định | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (`LAMP_CARE_LINE`) | cài đặt |
+| `LAMP_STOP_WORDS_AUDIO` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè 10 giây âm thanh cuối của luồng từ dừng sau mỗi câu trả lời, cho `lamp-voice stt-check`; chỉ dùng khi thử nghiệm phát | tắt |
+| `LAMP_STOP_WORDS_COUNTS` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè các con số của mỗi câu trả lời (từ dừng gửi và nhận gì, luồng nghe được gì, có dừng đèn không) dưới dạng JSON; chỉ dùng khi thử nghiệm phát | tắt |
+| `LAMP_SAME_VOICE_CONFIRM_BAR` | 0.45 | Ngưỡng cosine so với dấu giọng của người đã biết để `LAMP_SAME_VOICE_CONFIRMS` xác nhận câu là của họ; số lớn hơn 0 và tối đa 1 | cài đặt |
+| `LAMP_HAND_OVERS_COMPUTER` | không đặt: không có | `claude` hoặc `codex`: chỉ cho lệnh kiểm tra `provider-check … --hand-overs` chạy từ máy bàn; giọng nói đang chạy không đọc | cài đặt |
+| `LAMP_PROBE_PLAIN` | không đặt: tắt | Đặt bất kỳ giá trị nào: trong `provider-check … --tools … --written`, các hàm riêng của giọng nói được khai báo như hàm thường để so sánh; chỉ là chẩn đoán | tắt |
+| `LAMP_APP_MAKE_GROUP` | `lampos` | Tên nhóm duy nhất được hỏi qua socket của `LAMP_APP_MAKE_SKILL`; nhóm không có thì socket không mở | cài đặt |
+| `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
+| `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
+| `LAMP_WEATHER_BACKUP` | tắt | `on`: khi Open-Meteo không mở được hoặc trả lỗi 5xx, dự báo thời tiết lấy từ MET Norway | tắt cho đến khi thử trên đèn |
+| `LAMP_WEATHER_DOH` | tắt | `on`: khi máy chủ thời tiết không mở được, hỏi địa chỉ qua DNS-over-HTTPS của Google | tắt cho đến khi thử trên đèn |
+
+Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
+`LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
+không có dòng, theo quy tắc ở đầu `docs/switches.md`.

@@ -149,8 +149,37 @@ through the restart (`change::quiet_and_unlocked`, as the zone's
 `lamp-schedule` restart does, which still waits the 45 s), since a round puts its build back when the
 voice it restarted changes process in its watch (`updates.md` step 9).
 While an update holds the lock it looks again 10 s later, after the quiet
-again. It waits at most 30 minutes in all; otherwise the voice takes it at
-its next start. Each helper that waits holds one of the socket's 4 connections
+again. It waits at most 30 minutes in all.
+
+What a change owes is kept per unit until that unit's own restart is made
+(`keys::settle_restarts`, #9846). Once the change is kept, and before the
+reply is written (`keys::publish_then_reply`, so an asker gone mid-reply
+still leaves it owed; the reply still goes before any restart), the helper
+publishes it as owed in `/run/lampos-setup-keys/restart-owed`
+(root's, 0600, gone at a reboot, which starts every part on what is kept):
+under the file's lock (`restart-owed.lock` beside it) it takes a generation
+newer than any before and gives it to each unit the change owes, the voice,
+Phonon or `lamp-cloud`. Every read-and-write of the file, a request's
+publication and a helper's settlement alike, is made under that lock; it is
+never held while waiting for quiet or for lamp-update's lock, nor through a
+restart. Holding lamp-update's lock, the helper then takes each unit owed in
+order: it reads the unit's generation, restarts it, and strikes it out only
+if that is still its generation. A change published while the restart was
+made was kept after the unit read what was kept, so it stays owed and is
+made on the next try: an older restart never pays a newer change. A unit
+whose restart fails stays owed, alone; the units restarted are struck out
+and not restarted again. A unit that systemd says is not on this lamp (no
+such unit, or masked, asked only after its restart failed) is struck out as
+nothing to do, and said so; one whose state can't be read counts as failed.
+A pass that is blocked (the lock's state unreadable, no quiet moment) or
+leaves something owed is tried again after 5 s, then 10 s and so on to
+5 minutes between tries, until the 30 minutes are spent. What is still owed
+then is paid by the next `keys.*` request, `keys.get` included, which looks
+at the file first. A file that can't be read is never taken as owing
+nothing: the helper keeps trying it within the same 30 minutes. When the
+file can't be written the helper still makes its own change's restarts. This holds for a removed choice or key as for a
+kept one: the voice and Phonon read it only as they start, so a removal is
+in force once they have restarted, never before. Each helper that waits holds one of the socket's 4 connections
 (`MaxConnections=4`) while it does: in a busy room, a fifth `keys.*` within
 that half hour, `keys.get` included, gets `unavailable`, "the lamp's keys
 are not running", until one restart is done (the reviewer's P3 4 on

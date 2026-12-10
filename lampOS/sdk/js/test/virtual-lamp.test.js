@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appCommands, parseArguments, pairingFrom, portFree, riggedCad, start } from '../examples/twin/virtual-lamp.js';
+import { Keyring } from '../src/index.js';
 import { freePort, onFreePort } from './free-port.js';
 
 const testing = new URL('../src/testing.js', import.meta.url).href;
@@ -44,6 +45,7 @@ test('the launcher reads its arguments and the pairing code it is given', () => 
   assert.deepEqual(options.flags, ['--no-open', '--camera=always', '--microphone']);
   // The real voice and its controls go to lamp-sim run as flags, in the order given; any other --real-voice= value is not one.
   assert.deepEqual(parseArguments(['--page-audio', '--controls', '--real-voice=second']).flags, ['--page-audio', '--controls', '--real-voice=second']);
+  assert.deepEqual(parseArguments(['--tasks-outside', '--services-outside']).flags, ['--tasks-outside', '--services-outside']);
   assert.throws(() => parseArguments(['--real-voice=first']), /unknown argument/);
   assert.throws(() => parseArguments(['--wat']), /unknown argument/);
   assert.deepEqual(pairingFrom('words\n{"code":"12345678","pin":"ab"}\n'), { code: '12345678', pin: 'ab' });
@@ -263,3 +265,29 @@ test('--body mujoco names what is missing, and --body takes sim or mujoco only',
   await assert.rejects(start({ ...base, body: 'gazebo' }, () => {}), /--body is sim or mujoco/);
   assert.ok(!existsSync(join(folder, 'lamp', 'world.sock')));
 });
+
+test('the try-it app pairs the viewer in a keyring of its own, so a program run with LAMPOS_HOME=<dir>/sdk has another id and is captioned', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  writeFileSync(stub, STUB);
+  chmodSync(stub, 0o755);
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const lines = [];
+  const running = await onFreePort((lampPort, pagePort) => start({ 'lamp-sim': stub, dir: join(folder, 'lamp'), port: String(lampPort), 'twin-port': String(pagePort), glb, flags: ['--no-open', '--try'] }, (line) => lines.push(line)), { ports: 2 });
+  try {
+    const viewer = /as (c_[0-9a-f]+);/.exec(lines.join('\n'))?.[1];
+    assert.ok(viewer, lines.join('\n'));
+    const mine = new Keyring(running.home).pairing()?.client;
+    assert.ok(mine, 'the sdk folder holds a pairing for the programs');
+    assert.notEqual(mine, viewer, "a program in the sdk folder has the viewer's id");
+    // The viewer's pairing is in its own folder, with its own key: sharing `sdk` would leave that folder empty.
+    const theirs = new Keyring(join(folder, 'lamp', 'viewer'));
+    assert.equal(theirs.pairing()?.client, viewer, 'the viewer is paired in a folder of its own');
+    assert.notDeepEqual(new Keyring(running.home).public(), theirs.public(), 'two keys');
+  } finally {
+    running.stop();
+  }
+});
+

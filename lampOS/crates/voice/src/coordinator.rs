@@ -7302,6 +7302,9 @@ fn conversation_with_gate_inner(
     let mut gap_cut_utterance = false;
     // An utterance a gap cut was abandoned: its rest is dropped after it.
     let mut kept_through_gap = false;
+    // A line cut at the detector's bound in the last pass (#9998): this pass
+    // ends it as a gap, keeping what is still said of it until a pause.
+    let mut too_long_cut = false;
     // This gap has already cancelled what it cut: once per gap.
     let mut gap_cancelled = false;
     // After the last capture drain, a held turn's lease ended within
@@ -7480,7 +7483,7 @@ fn conversation_with_gate_inner(
     // just after is the tap's own, not an answer (#829, 16:33).
     let mut stopped_at_us: Option<u64> = None;
     // A Stop the model has not been told of yet: the next request on the
-    // session it cut tells it (`LAMP_STOP_TOLD=on`, off until it is played).
+    // session it cut tells it (`LAMP_STOP_TOLD=on`, on in the product, #1332).
     let stop_told = crate::not_speech::stop_told_from_environment();
     let mut stop_untold = crate::not_speech::StopToTell::default();
     // What was played of a reply that a line or a Stop cut is told to that
@@ -9131,6 +9134,14 @@ fn conversation_with_gate_inner(
                 HELD_TURN_LEASE_MARGIN_US / 1_000,
             );
         }
+        // A line held past the detector's bound (#9998) is cut as #4332's
+        // lease cut is: the gap is told ended after the cut below, so the
+        // next gap cuts again, and what is still said of the line is kept
+        // through it until a pause (`resume_after_cut`).
+        let too_long = std::mem::take(&mut too_long_cut);
+        if too_long {
+            capture_gap.cut = true;
+        }
         let gap_cut = (std::mem::take(&mut gap_cut_utterance)
             || last_capture.is_some_and(|at| {
                 (INPUT_LEASE_US..CAPTURE_GAP_US).contains(&monotonic_us().saturating_sub(at))
@@ -9348,7 +9359,7 @@ fn conversation_with_gate_inner(
                     // ends with the gap. After the gap, what is still said
                     // of it is dropped until a pause, not a new question.
                     admission.reset();
-                    kept_through_gap = cut_question;
+                    kept_through_gap = cut_question || too_long;
                     gap_cancelled = true;
                 }
                 // A reply may already be complete while its independent text
@@ -10112,14 +10123,16 @@ fn conversation_with_gate_inner(
                     cue_ms,
                     chat_ms,
                     audio_ms,
+                    provider_clocks,
                 } => {
-                    record(
-                        trace,
-                        json!({"kind":"answer_stages","turn":request,"at_us":monotonic_us(),
+                    let mut event = json!({"kind":"answer_stages","turn":request,"at_us":monotonic_us(),
                         "from":"line_end","decided_at_us":answer_audio.decided_at(request),
                         "words_ms":words_ms,"cue_ms":cue_ms,"chat_first_ms":chat_ms,
-                        "first_answer_audio_ms":audio_ms}),
-                    )?;
+                        "first_answer_audio_ms":audio_ms});
+                    if let Some(clocks) = provider_clocks {
+                        event["provider_clocks"] = json!(clocks);
+                    }
+                    record(trace, event)?;
                 }
                 // The second route's words so far end unfinished, or no
                 // longer do: a due end of the line in hand waits a little
@@ -11535,6 +11548,23 @@ fn conversation_with_gate_inner(
             }
             match step {
                 AdmissionStep::None => {}
+                // One line held open past the detector's bound (#9998): cut
+                // as a capture gap cuts what is in hand, on the next pass
+                // (`too_long_cut`), and what is still said of it is dropped
+                // until a pause; the next line after that pause is a new one.
+                AdmissionStep::TooLong => {
+                    eprintln!(
+                        "lamp-voice: a line was held open {} s, the detector's bound: it is cut as a gap cuts it, and listening goes on",
+                        crate::activity::MAX_UTTERANCE_BLOCKS / 100
+                    );
+                    record(
+                        trace,
+                        json!({"kind":"input_too_long","at_us":monotonic_us(),
+                        "blocks":crate::activity::MAX_UTTERANCE_BLOCKS}),
+                    )?;
+                    gap_cut_utterance = true;
+                    too_long_cut = true;
+                }
                 AdmissionStep::Rejected(rejection) => record_input_rejection(trace, rejection)?,
                 AdmissionStep::Candidate(candidate) => {
                     // Control and PCM travel independently. Recheck the original
@@ -18061,7 +18091,12 @@ fn service_called(
 /// taken for that turn as if the lamp had said it would look, whatever the
 /// model says. Only with a full look on (`LAMP_LOOK_FULL`), only for the
 /// turn in hand, never for a reminder's, and once a turn: the model's own
-/// "Let me take a look." after it asks nothing more.
+/// "Let me take a look." after it asks nothing more. A look call in a turn
+/// whose model also called a linked service stands, as [`service_called`]
+/// keeps a held one: "what's on my calendar, and what's this I'm holding?"
+/// reads the calendar and then looks. `LAMP_LOOK_BEFORE_WORDS`'s own look,
+/// asked when the model made no call, is never asked after any call in the
+/// turn: the second route stops it there (#9612's review).
 fn record_tool_look(
     full: bool,
     request: u64,

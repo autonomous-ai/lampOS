@@ -413,12 +413,30 @@ pub struct Camera {
     /// A frame older than this is the camera closed or stalled (2 s, as
     /// lamp-control's `camera::FRESH`).
     pub fresh: Duration,
+    /// A file written at each look while a client is subscribed, so a
+    /// virtual lamp opens its simulated camera for it ([`WANTED`]). None on a
+    /// lamp: nothing is written.
+    pub wanted: Option<PathBuf>,
+}
+
+/// The virtual lamp's container alone sets this (its entrypoint), to a file
+/// in its own run folder.
+pub const WANTED: &str = "LAMP_BRIDGE_CAMERA_WANTED";
+
+/// [`Camera::wanted`] from the environment: an absolute path, or none.
+pub fn wanted_file(environment: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    environment(WANTED)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
 }
 
 /// The newest frame, each new one once.
 fn watch(camera: &Camera, told: &Told, stop: &Stop) {
     let mut last = None;
     while !stop.now() {
+        if let Some(wanted) = &camera.wanted {
+            let _ = fs::write(wanted, b"");
+        }
         if let Some(frame) = newest(camera, &mut last) {
             let _ = told.sender.send(Arc::new(frame));
         }
@@ -719,6 +737,7 @@ mod tests {
             sight: root.0.join("sight.jpg"),
             every: Duration::from_millis(10),
             fresh: Duration::from_secs(2),
+            wanted: None,
         };
         let mut last = None;
         assert!(
@@ -755,6 +774,7 @@ mod tests {
             sight: root.0.join("sight.jpg"),
             every: Duration::from_millis(10),
             fresh: Duration::from_secs(2),
+            wanted: None,
         };
         for (n, stamp) in [1e30, f64::MAX, 1e300].into_iter().enumerate() {
             eyes.publish_json(
@@ -774,5 +794,63 @@ mod tests {
             let sec = sent["timestamp"]["sec"].as_u64().unwrap();
             assert!(sec > 1_700_000_000 && sec < 4_000_000_000, "{stamp}: {sec}");
         }
+    }
+
+    #[test]
+    fn the_wanted_file_is_written_only_when_named_and_only_while_subscribed() {
+        assert_eq!(wanted_file(|_| None), None, "a lamp sets nothing");
+        assert_eq!(wanted_file(|_| Some("relative".into())), None);
+        let root = Root::new("wanted");
+        let file = root.0.join("camera-wanted");
+        assert_eq!(
+            wanted_file(|name| (name == WANTED).then(|| file.clone().into_os_string())),
+            Some(file.clone())
+        );
+        let camera = |wanted: Option<PathBuf>| Camera {
+            bus: root.bus(),
+            sight: root.0.join("sight.jpg"),
+            every: Duration::from_millis(10),
+            fresh: Duration::from_secs(2),
+            wanted,
+        };
+        let names = || {
+            let mut names: Vec<_> = fs::read_dir(&root.0)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let wait = |done: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !done() {
+                assert!(Instant::now() < deadline, "it never happened");
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+
+        // A lamp's bridge (no file named): subscribed, and nothing is made.
+        let feeds = Feeds::default();
+        let before = {
+            let _ = root.bus();
+            names()
+        };
+        let feed = feeds.camera(camera(None)).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(names(), before);
+        drop(feed);
+        wait(&|| feeds.running() == 0);
+
+        // Named: written while subscribed, and left alone afterwards.
+        let feeds = Feeds::default();
+        let feed = feeds.camera(camera(Some(file.clone()))).unwrap();
+        wait(&|| file.exists());
+        fs::remove_file(&file).unwrap();
+        wait(&|| file.exists());
+        drop(feed);
+        wait(&|| feeds.running() == 0);
+        fs::remove_file(&file).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        assert!(!file.exists());
     }
 }
