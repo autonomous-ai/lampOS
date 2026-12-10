@@ -28,7 +28,7 @@ lm doctor" >/tmp/doctor.log || { cat /tmp/start.log /tmp/doctor.log; exit 1; }
 if env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/none.log 2>&1; then
     cat /tmp/none.log; exit 1
 fi
-grep -q 'No lamp?.*lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
+grep -q 'tools/native-sim\.sh | bash$' /tmp/none.log || { cat /tmp/none.log; exit 1; }
 if grep -q '^lm: ' /tmp/none.log; then cat /tmp/none.log; exit 1; fi # no error line for a missing lamp
 # No lamp, lm's folder on PATH already and uv's not: the export line still brings uv, which the Python line runs.
 if env UV_TOOL_BIN_DIR=/tmp/own PATH="/tmp/own:$PATH" LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/own.log 2>&1; then

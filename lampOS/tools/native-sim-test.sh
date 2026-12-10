@@ -61,4 +61,10 @@ case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
 : > "$work/fake/released"
 said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
 case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
+# A computer with no bundle is told in one line what to run instead (the one-liner is all it has).
+mkdir "$work/other"
+printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$work/other/uname"
+chmod +x "$work/other/uname"
+said=$(PATH="$work/other:$PATH" fetch good) && fail "a computer with no bundle ran one" "$said"
+[ "$said" = "native-sim: no bundle for Darwin x86_64; run lm sim" ] || fail "no bundle for this computer" "$said"
 echo "native-sim-test: ok"
