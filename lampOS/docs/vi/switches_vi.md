@@ -358,6 +358,34 @@ người đọc, c7555528225).
 Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
 vẫn tắt.
 
+## Lời gọi tên nhận câu hỏi sau nó (#9784, `LAMP_CALLED_NAME_JOINS`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on` và `LAMP_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
+cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
+tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: lamp-name
+nghe thấy tên ở đầu câu), và không có gì phân biệt nó với tên (không thấy hai
+khuôn mặt nói hai câu, không có hai dấu giọng; không phải dấu giọng còn chờ),
+thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
+mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
+(`Engine::joining_a_called_names_line`). Tắt thì câu đó được xét như câu riêng
+và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
+`called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
+("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm
+(`LAMP_REST_THROUGH_SOUNDS`), khi có dấu hiệu hai người, hay khi câu của tên
+không phải lời gọi. Kiểm thử:
+`name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
+
+Lý do: trên Finn ngày 10/12 (14:43–15:33, cảnh B, giọng phát từ loa, không thấy
+mặt), câu hỏi sau một lời gọi được nghe thấy bị giữ ở cả hai nhánh (#9784
+c7581691071; ROW của Seventh,
+~/lamp-rows/seventh-9784/out-b028-1210-144325-live: nhánh A trả lời 20 trên 40,
+giữ 13).
+
+Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi, kể cả ngoài tầm
+camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Mặc định đề xuất cho sản
+phẩm: do A/B của #9784 quyết định; đến lúc đó vẫn tắt.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
