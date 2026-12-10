@@ -866,7 +866,9 @@ công tắc của tính năng nhìn: `LAMP_LOOK_ASKED_ABOUT`, `LAMP_LOOK_ASKED_F
 `LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_FIGURES_SEEN` và
 `LAMP_LOOK_WAITS_LONGER`. `LAMP_WAIT_KEEPS_ANSWER` vẫn là `on` như trước:
 lần đếm riêng của `words` ("Wait.", "No." và tiếng ho trong lúc chờ câu trả
-lời) chạy hai lần trên lamp-6baf ngày 10 Dec và không đạt, vì chữ của tiếng
+lời) chạy hai lần trên lamp-6baf ngày 10 Dec và không đạt (bản ghi của hai
+lần chạy, cùng các dòng journal, ở cùng thư mục verification bên dưới:
+`wait-count-20261210-2059.md` và `wait-count-20261210-2258.md`), vì chữ của tiếng
 ngắn hầu như không về kịp trước khi nó được quyết định; `words` chờ bản sửa
 luồng nghe chữ đó ở một PR sau.
 Khi chín công tắc cùng bật, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
