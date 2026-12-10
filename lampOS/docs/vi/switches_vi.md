@@ -708,8 +708,9 @@ khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
 
-Cả ba tắt trừ khi đặt đúng `on`; không có trong unit sản phẩm nào; chỉ dùng
-trên tuyến thứ hai.
+Cả ba tắt trừ khi đặt đúng `on`, và được bật trong unit sản phẩm
+(`deploy/product/lamp-voice.service`) từ lần bật tính năng nhìn (#10030, xem
+mục cuối); chỉ dùng trên tuyến thứ hai.
 
 - `LAMP_LOOK_OUTLASTS_WORDLESS`: khi đèn đã nói "Let me look." mà một tiếng ồn
   trong phòng bắt đầu trước khi nó nhìn, cái nhìn được giữ lại (parked) thay vì
@@ -855,3 +856,23 @@ lượt nhìn sau riêng câu chờ đó vẫn để cái nhìn được giữ l
 (`coordinator::Reply::answer_played`); chưa có đoạn dựng sẵn thì lời của nó đi
 qua giọng nói và được tính là đã phát. Tắt thì cái nhìn kết thúc ở 5 s như
 trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
+
+## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
+
+Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật chín
+công tắc của tính năng nhìn: `LAMP_LOOK_ASKED_ABOUT`, `LAMP_LOOK_ASKED_FORCED`,
+`LAMP_LOOK_BEFORE_WORDS`, `LAMP_LOOK_OUTLASTS_WORDLESS`,
+`LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`,
+`LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_FIGURES_SEEN` và
+`LAMP_LOOK_WAITS_LONGER`. `LAMP_WAIT_KEEPS_ANSWER` vẫn là `on` như trước:
+lần đếm riêng của `words` ("Wait.", "No." và tiếng ho trong lúc chờ câu trả
+lời) chạy hai lần trên lamp-6baf ngày 10 Dec và không đạt, vì chữ của tiếng
+ngắn hầu như không về kịp trước khi nó được quyết định; `words` chờ bản sửa
+luồng nghe chữ đó ở một PR sau.
+Khi chín công tắc cùng bật, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
+22:56; lần chạy đó còn đặt `LAMP_WAIT_KEEPS_ANSWER=words`) trả lời đúng 64
+trên 73 câu hỏi cần nhìn và chỉ 1 câu sai một cách tự tin; kết quả từng cảnh ở
+[verification/look-train-lamp-6baf-20261209](../verification/look-train-lamp-6baf-20261209/README.md).
+Trong mã, mỗi công tắc vẫn tắt trừ khi được đặt; muốn tắt lại trên một đèn thì
+dùng một drop-in đặt `off`. Lý do và quy tắc của từng công tắc nằm ở dòng của
+nó trong [danh mục tiếng Anh](../switches.md).
