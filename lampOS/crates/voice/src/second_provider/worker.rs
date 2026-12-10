@@ -3734,11 +3734,14 @@ pub fn serve(
     );
     // The first line after the lamp's own news that asks for new
     // agent-shaped work is handed over: its first round must call
-    // start_agent_task (#8701). Last of all: a plainer force wins.
+    // start_agent_task (#8701). Last of all: a plainer force wins. Not
+    // while `ask_agent` is offered: a plan or research asked there is
+    // ask_agent's (First's tie-break on #9961), so the model chooses, told
+    // [`AFTER_NEWS_ASK_NOTE`].
     let after_news = tools
         .tasks
         .as_ref()
-        .filter(|_| crate::agent_tasks::after_news_on())
+        .filter(|_| crate::agent_tasks::after_news_on() && !crate::agent_asks::hard_on())
         .map(|_| {
             eprintln!(
                 "lamp-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
@@ -10975,6 +10978,13 @@ pub(crate) fn may_be_peoples_talk(note: &str) -> bool {
 /// answered as before; the model, not code, tells the two apart.
 pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for new work, to plan, research, write or make something, it is a new request: hand it over with start_agent_task as you would any other.)";
 
+/// [`AFTER_NEWS_NOTE`] while `ask_agent` is offered beside the tasks part
+/// (`LAMP_HARD_ASKS_TO_AGENT`, `tools::core_tools_within`), with First's
+/// tie-break on #9961 (10 Dec): an answer told in words is `ask_agent`'s,
+/// work that makes or changes something `start_agent_task`'s. Off, the
+/// note is [`AFTER_NEWS_NOTE`], byte for byte.
+pub(crate) const AFTER_NEWS_ASK_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for something new, it is a new request: an answer told in words (a plan, research, working something out, finding something out) goes to ask_agent; work that makes or changes something (a file, a message, a booking, code) goes to start_agent_task.)";
+
 /// How the rule saw a line when it judged it, kept for a verdict given
 /// once the Policy decides ([`Heeding::policy_now`]).
 struct Seen {
@@ -16395,9 +16405,14 @@ impl Heeding {
     }
 
     /// [`AFTER_NEWS_NOTE`] for `request` when it was let out as the first
-    /// thing said after the lamp's own news and is still played (#8701).
+    /// thing said after the lamp's own news and is still played (#8701);
+    /// [`AFTER_NEWS_ASK_NOTE`] while `ask_agent` is offered (#9961).
     pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
-        (self.after_news == Some(request)).then_some(AFTER_NEWS_NOTE)
+        (self.after_news == Some(request)).then_some(if crate::agent_asks::hard_on() {
+            AFTER_NEWS_ASK_NOTE
+        } else {
+            AFTER_NEWS_NOTE
+        })
     }
 
     /// Whether `request` was let out only as the conversation going on and
@@ -38299,6 +38314,14 @@ mod tests {
                 Some(super::AFTER_NEWS_NOTE),
                 "{first}"
             );
+            // With `ask_agent` offered, First's tie-break (#9961).
+            crate::agent_asks::set_on_here(Some((false, true)));
+            assert_eq!(
+                heeding.after_news_note_for(9),
+                Some(super::AFTER_NEWS_ASK_NOTE),
+                "{first}"
+            );
+            crate::agent_asks::set_on_here(None);
             assert_eq!(heeding.after_news_note_for(8), None, "{first}");
             let next = (at(20), at(20) + 1_500_000);
             heeding.judge(10, next, ask, signs(true));
@@ -41088,6 +41111,105 @@ mod memory_observer {
                 "{said}"
             );
         }
+    }
+
+    /// First's tie-break on #9961 (10 Dec): with `ask_agent` offered
+    /// (`LAMP_HARD_ASKS_TO_AGENT`), its description and `start_agent_task`'s
+    /// both say an answer told in words is `ask_agent`'s and work that makes
+    /// or changes something a task's, and the trip said right after the news
+    /// is told [`super::AFTER_NEWS_ASK_NOTE`] and never forced to a task. On
+    /// Finn on 10 Dec "Hello Lamp, plan a three-day trip to Hue." called
+    /// start_agent_task with ask_agent offered. Off, as before, byte for
+    /// byte. The model still chooses: this checks what it is told.
+    #[test]
+    fn with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes() {
+        use super::super::net::{Chat, Message};
+        let place = crate::agent_tasks::Place {
+            directory: "/run/t".into(),
+            target: crate::agent_tasks::DEFAULT_TARGET.into(),
+            who: false,
+            lead_in: false,
+            asked: false,
+            accounts: false,
+            machine_names: false,
+            needs: None,
+            staff_note: false,
+            named_only: false,
+            correct: false,
+            questions: false,
+            now: false,
+            one_yes: false,
+            reply_named: false,
+            harness_status: false,
+            stop: false,
+            sign_in: false,
+            sign_in_app: false,
+        };
+        let settings = crate::tools::Settings {
+            tasks: Some(place.clone()),
+            ..Default::default()
+        };
+        let told = |name: &str| {
+            super::chat_tools(&settings, &[], false)
+                .into_iter()
+                .find(|tool| tool.name == name)
+                .map(|tool| tool.description)
+        };
+        let tie_break = crate::agent_tasks::ASK_AGENT_TOLD;
+        // The lamp's own target (Codex or Claude Code on Finn) and none.
+        for there in [true, false] {
+            crate::agent_tasks::tests::LAMP_THERE_HERE.with(|here| here.set(Some(there)));
+            crate::agent_asks::set_on_here(Some((false, false)));
+            let start_off = told(crate::agent_tasks::START).unwrap();
+            assert_eq!(
+                start_off,
+                crate::agent_tasks::tools(&place)
+                    .into_iter()
+                    .find(|tool| tool.name == crate::agent_tasks::START)
+                    .unwrap()
+                    .description
+            );
+            assert!(!start_off.contains(tie_break.trim()), "{start_off}");
+            assert_eq!(told(crate::agent_asks::TOOL), None);
+            crate::agent_asks::set_on_here(Some((false, true)));
+            assert_eq!(
+                told(crate::agent_tasks::START).unwrap(),
+                format!("{start_off}{tie_break}")
+            );
+            let ask = told(crate::agent_asks::TOOL).unwrap();
+            for words in [
+                "an answer told in words",
+                "\"plan a three-day trip\" is this",
+                "Work that makes or changes something (a file, a message, a booking, code) is start_agent_task's",
+                "names nothing to make or change, it is this",
+            ] {
+                assert!(ask.contains(words), "{words}: {ask}");
+            }
+            assert!(ask.len() < 1_024, "{}", ask.len());
+        }
+        crate::agent_tasks::tests::LAMP_THERE_HERE.with(|here| here.set(None));
+        // The trip said right after the news, ask_agent offered: told the
+        // tie-break, and no tool_choice from the after-news force.
+        let tools = super::chat_tools(&settings, &[], false);
+        let declare: super::super::net::Declare = Arc::new(move || tools.clone());
+        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
+        forcing.forcing(super::after_news_asks());
+        let trip = vec![
+            Message::system("You are a lamp."),
+            Message::user("(Nobody has spoken. News from work you handed over.)"),
+            Message::assistant("Claude Code says the report is done."),
+            Message::system(super::AFTER_NEWS_ASK_NOTE),
+            Message::user("Hello Lamp, plan a three-day trip to Hue."),
+        ];
+        let body = forcing.wire(&trip).2;
+        assert_eq!(body.get("tool_choice"), None);
+        let offered = body["tools"].to_string();
+        assert!(offered.contains(crate::agent_asks::TOOL), "{offered}");
+        assert!(
+            super::AFTER_NEWS_ASK_NOTE.contains("a plan, research")
+                && super::AFTER_NEWS_ASK_NOTE.contains("goes to ask_agent")
+        );
+        crate::agent_asks::set_on_here(None);
     }
 
     /// `LAMP_SECOND_REMEMBER_ASKED`: on lamp-4ace on 23 Oct at 18:30, the

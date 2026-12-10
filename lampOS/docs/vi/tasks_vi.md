@@ -4955,6 +4955,23 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   Test: `task_news::tests::a_hand_over_to_a_lamp_still_getting_ready_is_told_so`,
   `engine::tests::the_targets_say_the_lamp_is_starting_before_the_first_look_only`,
   `a_restart_with_its_targets_settles_when_the_machines_answer_not_at_the_next_look`.
+- **Câu trả lời bằng lời là việc của `ask_agent` (luật phân xử của First
+  trên #9961, 10/12).** Khi `ask_agent` được đưa ra bên cạnh
+  (`LAMP_HARD_ASKS_TO_AGENT=on` và có phần tasks), mô tả của
+  `start_agent_task` kết thúc bằng `agent_tasks::ASK_AGENT_TOLD` (thêm trong
+  `tools::core_tools` trước `MAKE_TOLD`, trong giới hạn mô tả của từng tuyến
+  như `MAKE_TOLD`): một yêu cầu cần câu trả lời nói bằng lời ngay (một kế
+  hoạch, tìm hiểu, tính toán, tra cứu: không nêu thứ gì cần tạo hay sửa,
+  như "plan a three-day trip") là của `ask_agent`; hàm này chỉ dành cho việc
+  tạo ra hoặc thay đổi một thứ (một file, một tin nhắn, một lượt đặt chỗ,
+  code), như "write the plan into a note". Mô tả của `ask_agent` nói điều
+  tương tự từ phía nó, và câu đầu tiên sau tin của đèn được kèm
+  `worker::AFTER_NEWS_ASK_NOTE`, không ép vòng nào. Trên Finn ngày 10/12, khi
+  có `ask_agent`, "Hello Lamp, plan a three-day trip to Hue." vẫn gọi
+  `start_agent_task` với cả agent mặc định Codex lẫn Claude Code. Model vẫn
+  tự phán đoán; không khớp từ nào. Tắt: mọi mô tả và ghi chú giữ nguyên từng
+  byte. Test:
+  `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`.
 - **Tạo kỹ năng là việc của `make_skill` (#8022 case 2).** Khi
   `make_skill` được khai báo, mô tả của `start_agent_task` kết thúc bằng
   "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, thêm trong

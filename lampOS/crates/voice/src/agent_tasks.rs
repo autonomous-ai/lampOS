@@ -2853,11 +2853,28 @@ pub const MAKE_TOLD: &str = " Making a skill is make_skill's, never this.";
 /// Only while `make_skill` is declared, so it never names a function that
 /// isn't offered.
 pub fn tell_make(tools: &mut [Tool], most: usize) {
+    tell_start(tools, MAKE_TOLD, most);
+}
+
+/// What [`START`]'s description adds while `ask_agent` is offered beside it
+/// (`LAMP_HARD_ASKS_TO_AGENT`, [`crate::agent_asks::tool`]): First's
+/// tie-break on #9961 (10 Dec). On Finn on 10 Dec, "Hello Lamp, plan a
+/// three-day trip to Hue." called this on both the Codex and the Claude
+/// Code default, `ask_agent` offered. The model still judges; no word is
+/// matched.
+pub const ASK_AGENT_TOLD: &str = " ask_agent is offered too: an ask for an answer told in words \
+     now (a plan, research, working something out, finding something out: it names nothing to \
+     make or change, as \"plan a three-day trip\") is ask_agent's, never this. This is only for \
+     work that makes or changes something (a file, a message, a booking, code), as \"write the \
+     plan into a note\".";
+
+/// `told` ([`MAKE_TOLD`], [`ASK_AGENT_TOLD`]) put after [`START`]'s own
+/// words in `tools`, once, when the two still fit `most`; one that would
+/// not is left as it was.
+pub fn tell_start(tools: &mut [Tool], told: &str, most: usize) {
     for tool in tools.iter_mut().filter(|tool| tool.name == START) {
-        if !tool.description.contains(MAKE_TOLD.trim())
-            && tool.description.len() + MAKE_TOLD.len() <= most
-        {
-            tool.description.push_str(MAKE_TOLD);
+        if !tool.description.contains(told.trim()) && tool.description.len() + told.len() <= most {
+            tool.description.push_str(told);
         }
     }
 }
