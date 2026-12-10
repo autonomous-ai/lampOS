@@ -6635,6 +6635,11 @@ fn hand_task(
             // carries, as `hand` hashed it; the skill may be replaced at
             // the same path before it returns.
             let ran_sha256 = lamp_skills::task::handed_sha256(line);
+            // A watch's run asked by voice now goes unmarked (#10046's
+            // P2): the person who asked hears what its agent found, never
+            // a lone dash because it doesn't hold.
+            let line = lamp_skills::task::unmarked_if_asked(line, asked_at.is_some());
+            let line: &str = &line;
             // A watch's run marked for the holds head (#10046): read by
             // `watch_ran`, holding only when its agent says so.
             let watch = lamp_skills::task::watch_marked(line);

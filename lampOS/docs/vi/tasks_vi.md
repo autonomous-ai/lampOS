@@ -563,7 +563,18 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   của runner (`TELL_LINE` với runner của Harness), để agent kết thúc chỉ
   bằng một câu trả lời nói ngắn, một đến ba câu đơn giản, và bằng một dấu
   gạch ngang (`-`) khi skill đã tự nói điều đó qua đèn, mà lamp-skills
-  không nói gì. Một lần chạy trong home mới qua runner của việc
+  không nói gì. Lần chạy của việc theo dõi (#10046: dòng giao việc được
+  lamp-skills đánh dấu `"watch": true` khi bật `LAMP_WATCH_HOLDS`,
+  `HandOver::watch`) có nói thì lời giao việc kết thúc thêm bằng
+  `WATCH_LINE`: chỉ mở đầu lời nói bằng `holds:` khi điều nó kiểm tra đang
+  đúng, nếu không thì chỉ một dấu gạch; lời của launcher gateway
+  (`gateway::prompt`) cũng mang nó, trước phần dữ liệu task
+  (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó được phán theo
+  nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder
+  của lamp-cloud, `think::ask`, token cục bộ, tắt suy nghĩ, tối đa 8
+  giây), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`,
+  không có khi không chắc. lamp-skills và lamp-tasks đi cùng một chuyến
+  tàu: lamp-tasks cũ từ chối dòng có đánh dấu. Một lần chạy trong home mới qua runner của việc
   làm skill (`MakeHermes`: lần chạy `scripts/SKILL.md` của một agent skill
   tải lên, một lần chạy được cấp khóa, hoặc một lần chạy `net` không có
   đường chạy duy nhất), vốn không giữ câu trả lời chat, thay vào đó được bảo

@@ -1450,23 +1450,41 @@ pub enum Ran {
     /// Refused, failed or unread: nothing is known of the condition.
     Failed,
     /// A watch's run marked [`WATCH_MARK`] (#10046) that ended well with
-    /// words but without [`HOLDS_HEAD`]: its agent never said the
-    /// condition holds ("Solana is at 60 dollars, under your 70"), or
-    /// couldn't tell. Never told unasked, and its mark is left as it was.
+    /// words that never said the condition holds: no [`HOLDS_HEAD`], and
+    /// lamp-tasks' judge ([`HOLDS_FIELD`]) said neither yes nor no, or
+    /// wasn't asked. Never told unasked, and its mark is left as it was.
     Unsure,
 }
 
 /// The switch (#10046): `on` only. With it, a `do.task` told once while it
-/// holds ([`TaskStep::tell_once`]) is handed over marked [`WATCH_MARK`], so
-/// lamp-tasks asks its agent to start its answer with [`HOLDS_HEAD`] only
-/// when what it checks holds now; and its run is read by [`watch_ran`]:
-/// holding only with that head. Off, a watch's run is read by [`ran`] as
-/// before, where any words count as holding.
+/// holds ([`TaskStep::tell_once`]) is handed over marked [`WATCH_MARK`]
+/// (but for a run asked by voice now, [`unmarked_if_asked`]), so lamp-tasks
+/// asks its agent to start its answer with [`HOLDS_HEAD`] only when what it
+/// checks holds now, and judges an answer without it ([`HOLDS_FIELD`]);
+/// and its run is read by [`watch_ran`]. Off, a watch's run is read by
+/// [`ran`] as before, where any words count as holding. lamp-skills and
+/// lamp-tasks go on the same train: an earlier lamp-tasks refuses the mark.
 pub const HOLDS_ENVIRONMENT: &str = "LAMP_WATCH_HOLDS";
+
+#[cfg(test)]
+thread_local! {
+    /// [`HOLDS_ENVIRONMENT`] as a test of this thread sets it.
+    static HOLDS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
 
 /// Whether [`HOLDS_ENVIRONMENT`] is on in this process.
 pub fn holds_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = HOLDS_HERE.with(std::cell::Cell::get) {
+        return on;
+    }
     std::env::var(HOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// [`holds_on`] for this test's thread alone.
+#[cfg(test)]
+pub fn set_holds_here(on: Option<bool>) {
+    HOLDS_HERE.with(|here| here.set(on));
 }
 
 /// The hand-over line's field, `true`, for a watch's run (#10046,
@@ -1475,24 +1493,64 @@ pub fn holds_on() -> bool {
 pub const WATCH_MARK: &str = "watch";
 
 /// How a watch's agent starts its answer when, and only when, what it
-/// checks holds now (#10046): the lamp's sign that it holds, never said.
+/// checks holds now (#10046): the lamp's sign that it holds, never said
+/// ([`told`] leaves it out of any run's words).
 pub const HOLDS_HEAD: &str = "holds:";
+
+/// The field of lamp-tasks' answer for a marked watch's run whose words
+/// have no [`HOLDS_HEAD`] (#10046, `lamp_tasks::watch_judge`): `true` when
+/// the lamp's model, asked once with the task and the words, said they say
+/// the condition holds now; `false` when it said they don't; absent when it
+/// was unsure, late or not reached.
+pub const HOLDS_FIELD: &str = "holds";
 
 /// Whether a hand-over `line` is marked [`WATCH_MARK`].
 pub fn watch_marked(line: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(line).is_ok_and(|line| line[WATCH_MARK] == true)
 }
 
+/// The hand-over `line` without its [`WATCH_MARK`] for a run asked by voice
+/// now (`asked`, #10046's P2): the person who asked hears what the agent
+/// found, never a lone dash because it doesn't hold. Any other line, as it
+/// is.
+pub fn unmarked_if_asked(line: &str, asked: bool) -> std::borrow::Cow<'_, str> {
+    match serde_json::from_str::<serde_json::Value>(line) {
+        Ok(serde_json::Value::Object(mut fields)) if asked && fields.contains_key(WATCH_MARK) => {
+            fields.remove(WATCH_MARK);
+            serde_json::Value::Object(fields).to_string().into()
+        }
+        _ => line.into(),
+    }
+}
+
+/// `text` after a leading [`HOLDS_HEAD`] (case, whitespace and any
+/// markdown before it aside), or none when it doesn't start with it.
+pub fn after_holds_head(text: &str) -> Option<&str> {
+    let start = text.trim_start_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'')
+    });
+    start
+        .get(..HOLDS_HEAD.len())
+        .filter(|head| head.eq_ignore_ascii_case(HOLDS_HEAD))
+        .map(|_| &start[HOLDS_HEAD.len()..])
+}
+
 /// How a watch's run marked [`WATCH_MARK`] ended, and what of it can be
-/// said ([`told`]), from lamp-tasks' `answer` (#10046): [`Ran::Words`]
-/// only when its agent's answer starts with [`HOLDS_HEAD`] (case and any
-/// markdown before it aside) and has words after it, said without the
-/// head; a lone dash or no words, [`Ran::Silent`], as [`ran`]; any other
-/// words, or the head alone, [`Ran::Unsure`]: the lamp can't know it holds,
-/// so it never says so unasked. Before #10046 any words were holding, and
-/// "Solana is at 60 dollars" was told as Solana over 70 (Alex, 10 Dec).
+/// said ([`told`], without the head), from lamp-tasks' `answer` (#10046):
+/// - its agent's answer starts with [`HOLDS_HEAD`] and has words after it:
+///   [`Ran::Words`];
+/// - a lone dash or no words: [`Ran::Silent`], as [`ran`];
+/// - other words: lamp-tasks' judge's [`HOLDS_FIELD`] decides, `true`
+///   [`Ran::Words`], `false` [`Ran::Silent`]; absent (unsure, late, not
+///   reached, or an earlier lamp-tasks), and the head alone,
+///   [`Ran::Unsure`]: the lamp can't know it holds, so it never says so
+///   unasked;
+/// - a failed run: [`Ran::Failed`].
+///
+/// Before #10046 any words were holding, and "Solana is at 60 dollars" was
+/// told as Solana over 70 (Alex, 10 Dec).
 pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
-    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(answer.trim()) else {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(answer.trim()) else {
         return (Ran::Failed, None);
     };
     if value.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
@@ -1502,34 +1560,18 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
         .get("answer")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    let start = text.trim_start_matches(|c: char| {
-        c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'')
-    });
-    let rest = start
-        .get(..HOLDS_HEAD.len())
-        .filter(|head| head.eq_ignore_ascii_case(HOLDS_HEAD))
-        .map(|_| start[HOLDS_HEAD.len()..].to_owned());
-    match rest {
-        Some(rest) => {
-            value["answer"] = rest.into();
-            let found = told(&value.to_string());
-            let ran = if found.is_some() {
-                Ran::Words
-            } else {
-                Ran::Unsure
-            };
-            (ran, found)
-        }
-        None => {
-            let found = told(answer);
-            let ran = if found.is_some() {
-                Ran::Unsure
-            } else {
-                Ran::Silent
-            };
-            (ran, found)
-        }
-    }
+    let found = told(answer);
+    let ran = match (after_holds_head(text).is_some(), &found) {
+        (true, Some(_)) => Ran::Words,
+        (true, None) => Ran::Unsure,
+        (false, None) => Ran::Silent,
+        (false, Some(_)) => match value.get(HOLDS_FIELD).and_then(serde_json::Value::as_bool) {
+            Some(true) => Ran::Words,
+            Some(false) => Ran::Silent,
+            None => Ran::Unsure,
+        },
+    };
+    (ran, found)
 }
 
 /// How lamp-tasks' answer to a hand-over (`answer`) ended ([`Ran`]).
@@ -1743,15 +1785,17 @@ pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 /// words, when its first sentence alone is longer) and fewer than
 /// [`MOST_TOLD_LINES`] sentences, and [`MORE_LINE`] said after it. None for
 /// any other answer, or one with no words (a lone dash: one the skill
-/// already said aloud).
+/// already said aloud). A leading [`HOLDS_HEAD`] is never said (#10046).
 pub fn told(answer: &str) -> Option<Vec<String>> {
     let answer: serde_json::Value = serde_json::from_str(answer.trim()).ok()?;
     if answer.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
         return None;
     }
-    let text: String = answer
-        .get("answer")?
-        .as_str()?
+    let text = answer.get("answer")?.as_str()?;
+    // A watch's sign that it holds is never said (#10046), whatever run
+    // its words came from.
+    let text: String = after_holds_head(text)
+        .unwrap_or(text)
         .chars()
         .map(|c| match c {
             '*' | '#' | '`' | '|' | '>' => ' ',
@@ -2534,17 +2578,24 @@ mod tests {
     }
 
     /// #10046 (Alex, 10 Dec, 19145): a marked watch's run holds only when
-    /// its agent's answer starts with [`HOLDS_HEAD`], said without it. The
-    /// answers that told a watch held while its mark wasn't crossed (SOL
-    /// 60.28 under 70, LTC 35.98 over 30, ADA 0.13 under 0.15, LINK 7.43
-    /// over 6: 118 to 261 bytes of words, no dash) are [`Ran::Unsure`],
-    /// as is one that couldn't tell or the head alone; a lone dash or no
-    /// words stays [`Ran::Silent`]; a failed run [`Ran::Failed`]. Read by
-    /// [`ran`], the same answers were holding, as before #10046.
+    /// its agent's answer starts with [`HOLDS_HEAD`] (said without it), or
+    /// when lamp-tasks' judge said so ([`HOLDS_FIELD`]). The four answers
+    /// that told a watch held while its mark wasn't crossed (SOL 60.28
+    /// under 70, LTC 35.98 over 30, ADA 0.13 under 0.15, LINK 7.43 over 6:
+    /// 118 to 261 bytes of words, no dash) are [`Ran::Unsure`] unjudged
+    /// and [`Ran::Silent`] judged no, as is one that couldn't tell
+    /// (unjudged) or the head alone; read by [`ran`], each was holding, as
+    /// before #10046. A crossed mark's words without the head, judged yes,
+    /// are [`Ran::Words`] (the coordinator's P2: never a missed alert for
+    /// the agent's wording). A lone dash or no words stays [`Ran::Silent`];
+    /// a failed run [`Ran::Failed`]. No run's words ever say the head.
     #[test]
-    fn a_watch_holds_only_when_its_agent_says_so() {
+    fn a_watch_holds_only_when_its_agent_or_the_judge_says_so() {
         let answer = |text: &str| json!({"ok": true, "id": 8, "answer": text}).to_string();
-        let not_held = [
+        let judged = |text: &str, holds: bool| {
+            json!({"ok": true, "id": 8, "answer": text, HOLDS_FIELD: holds}).to_string()
+        };
+        let alex = [
             "Solana (SOL) is currently trading at about $60.28 USD, which is below your $70 \
              threshold, so it hasn't gone over $70 yet. I'll keep an eye on it and let you know \
              as soon as it crosses that mark. Nothing to report for now.",
@@ -2552,18 +2603,23 @@ mod tests {
             "Cardano (ADA) is trading around $0.1306, below the $0.15 mark. It has not gone over \
              $0.15 yet, so there's nothing to tell you right now.",
             "Chainlink is at $7.43, above $6, so it hasn't fallen under your mark yet.",
+        ];
+        for text in alex {
+            assert_eq!(
+                ran(&answer(text)),
+                Ran::Words,
+                "read by `ran`, it held: {text}"
+            );
+            assert_eq!(watch_ran(&answer(text)).0, Ran::Unsure, "{text}");
+            assert_eq!(watch_ran(&judged(text, false)).0, Ran::Silent, "{text}");
+        }
+        for text in [
             "I couldn't find a reliable price for Solana right now.",
             "holds:",
             "**holds:**",
-        ];
-        for text in not_held {
+        ] {
             assert_eq!(watch_ran(&answer(text)).0, Ran::Unsure, "{text}");
         }
-        assert_eq!(
-            ran(&answer(not_held[0])),
-            Ran::Words,
-            "read by `ran`, it held"
-        );
         for text in ["-", " - ", "", "\n"] {
             assert_eq!(watch_ran(&answer(text)), (Ran::Silent, None), "{text:?}");
         }
@@ -2582,7 +2638,17 @@ mod tests {
                 (Ran::Words, said.clone()),
                 "{text}"
             );
+            // Never said aloud, a run of any skill's.
+            assert_eq!(told(&answer(text)), said, "{text}");
         }
+        // The crossed mark worded as the made brief asks, with no head:
+        // the judge's yes tells it; unjudged it stays quiet.
+        let crossed = "Solana is at $72.10, over your $70 mark.";
+        assert_eq!(
+            watch_ran(&judged(crossed, true)),
+            (Ran::Words, said.clone())
+        );
+        assert_eq!(watch_ran(&answer(crossed)).0, Ran::Unsure);
         // The head anywhere but first is no sign it holds.
         assert_eq!(
             watch_ran(&answer("Solana is at $60. holds: no.")).0,
@@ -2602,6 +2668,86 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&again).unwrap(),
             json!({"op": "skill_task", "skill": "solana"})
         );
+    }
+
+    /// #10046's P2: a watch's run asked by voice now goes unmarked, so the
+    /// person who asked hears what its agent found, never a lone dash; a
+    /// run nobody asked keeps its mark, and a line with none is as it was,
+    /// byte for byte.
+    #[test]
+    fn a_watchs_run_asked_by_voice_goes_unmarked() {
+        let marked = json!({"op": "skill_task", "skill": "solana", WATCH_MARK: true}).to_string();
+        let asked = unmarked_if_asked(&marked, true);
+        assert!(!watch_marked(&asked));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&asked).unwrap(),
+            json!({"op": "skill_task", "skill": "solana"})
+        );
+        assert_eq!(unmarked_if_asked(&marked, false), marked);
+        let plain = json!({"op": "skill_task", "skill": "solana"}).to_string();
+        assert_eq!(unmarked_if_asked(&plain, true), plain);
+    }
+
+    /// #10046: `hand` marks a `tell_once` step's line [`WATCH_MARK`] only
+    /// with [`HOLDS_ENVIRONMENT`] on; off, or a step without `tell_once`,
+    /// its line is byte for byte as before.
+    #[test]
+    fn hand_marks_only_a_watchs_line_and_only_with_the_switch_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        fs::create_dir_all(&state).unwrap();
+        let folder = folder(dir.path());
+        let plain = step(&folder, "scripts/main.py").unwrap();
+        let mut watch = plain.clone();
+        watch.tell_once = true;
+        let grants = vec!["camera".to_owned()];
+        let socket = dir.path().join("tasks.sock");
+        let no_control = dir.path().join("no-control.sock");
+        let place = Place {
+            state: Some(&state),
+            control: &no_control,
+            socket: Some(&socket),
+            asked_aloud: false,
+        };
+        set_on_here(Some(true));
+        crate::set_task_no_yes_here(Some(true));
+        let mut at = 1_000;
+        let mut sent = |step: &TaskStep| {
+            let mut sent = None;
+            at += 1_000;
+            hand(
+                "watch-booth",
+                step,
+                &folder,
+                &grants,
+                place,
+                at,
+                |_, line| {
+                    sent = Some(line.to_owned());
+                    crate::service_write::agent_answered("{\"ok\":true,\"id\":7}")
+                },
+                || panic!("asked aloud"),
+            );
+            sent.unwrap()
+        };
+        set_holds_here(Some(false));
+        let off = sent(&watch);
+        let before = sent(&plain);
+        assert_eq!(off, before, "off: byte for byte as before");
+        assert!(!watch_marked(&off));
+        set_holds_here(Some(true));
+        let on = sent(&watch);
+        assert!(watch_marked(&on), "{on}");
+        assert_eq!(sent(&plain), before, "no tell_once: as before");
+        let mut unmarked: serde_json::Value = serde_json::from_str(&on).unwrap();
+        unmarked.as_object_mut().unwrap().remove(WATCH_MARK);
+        assert_eq!(
+            unmarked,
+            serde_json::from_str::<serde_json::Value>(&before).unwrap()
+        );
+        set_holds_here(None);
+        crate::set_task_no_yes_here(None);
+        set_on_here(None);
     }
 
     /// #8089 (a reader's P2 on the HOLD) and the second read's P2 on #8079
