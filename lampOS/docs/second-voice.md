@@ -8693,10 +8693,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`LookAtOnce` with `taken_back`), which drops the phrase's look and takes
   none from the line's later words (`taken_back_look`), so no still is sent
   for it however the turn ends. Its refusal's line is said where it says
-  one; where it says nothing (the usage limit already said in the run, kept
-  silent by design), the lamp says "I couldn't get a good look.": never the
-  phrase alone. The coordinator reads the phrase in English only: in another
-  language a line that cuts in before the call carries no look. Round 1 not begun in time, or failed after the
+  one; where it says nothing (the usage limit's line said earlier in the
+  run and not due again, which only a line naming the lamp 300 s or more
+  later hears, or a line not due), the lamp says "I couldn't get a good
+  look.": never the phrase alone. With the usage limit known before round 1
+  (`limit_known`) no phrase is said at once, and the line hears what any
+  refused line hears (#7362). The coordinator takes the phrase's look from
+  the route's tell (`at_once_look_wanted`), in any language, not from its
+  English words alone, so a line that cuts in before the call parks or
+  carries it in Vietnamese too. Round 1 not begun in time, or failed after the
   retries it already makes, ends in the look as a "Let me look." with no
   call does (`look_after_its_phrase`), with no down line after the phrase;
   the look turn after it that fails before any word, or says nothing but a

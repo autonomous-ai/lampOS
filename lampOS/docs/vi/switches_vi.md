@@ -932,11 +932,12 @@ bỏ khi một cái nhìn khác được xin, hay khi một câu nói sau bắt 
 sau, bị ép hay không, vẫn nói câu nhìn của chính nó như khi tắt công tắc. Câu
 nhìn chỉ được nhận ra bằng tiếng Anh (`speak_up::look_opening`, như
 `LAMP_LOOK_BEFORE_WORDS` đọc nó): lượt nhìn mở đầu bằng câu nhìn bằng ngôn ngữ
-khác sẽ nói nó sau câu của đèn. Bộ điều phối cũng chỉ đọc câu đó là lời nhìn
-bằng tiếng Anh (`speak_up::asks_to_look`): nói bằng ngôn ngữ khác thì lời của
-nó không xin nhìn, nên một câu chen vào trước lời gọi của lượt 1 không thấy cái
-nhìn nào được giữ cho nó và không mang theo gì (`LAMP_LOOK_CARRIES_STILL`);
-cái nhìn của chính lời gọi, khi nó đến, vẫn diễn ra như trước. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
+khác sẽ nói nó sau câu của đèn. Bộ điều phối chỉ đọc lời nhìn của đèn bằng
+tiếng Anh (`speak_up::asks_to_look`), nhưng nó lấy cái nhìn của câu nói ngay
+từ lời báo của tuyến (`LookAtOnce`, `coordinator::at_once_look_wanted`) bằng
+mọi ngôn ngữ, nên một câu chen vào trước lời gọi của lượt 1, có lời hay không,
+thấy cái nhìn đó được giữ và gác lại hay mang nó theo, bằng tiếng Việt cũng
+như tiếng Anh. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
 giữ giới hạn thời gian mà tiếng chờ cho nó. Không bao giờ "Let me look." rồi im
 lặng: lượt 1 không bắt đầu kịp, hay lỗi (sau các lần thử lại sẵn có), kết thúc
 bằng cái nhìn như một "Let me look." không có lời gọi
@@ -959,19 +960,27 @@ không kết thúc bằng cái nhìn: lời xin nhìn đã giữ bị rút lại
 và tuyến báo cho bộ điều phối rằng cái nhìn đã bị rút (`LookAtOnce` với
 `taken_back`); bộ điều phối bỏ cái nhìn mà lời của câu đó xin (`look_dropped`,
 `its round was refused before its look was asked`) và không lấy cái nhìn nào
-từ lời sau đó của câu, dù lượt kết thúc thế nào (thất bại, hay một hẹn giờ đến
-hạn được báo thay khi hết giới hạn), nên không ảnh tĩnh nào được gửi. Câu báo
-từ chối của chính nó được nói khi nó có câu để nói (câu giới hạn sử dụng lần
-đầu trong một đợt, câu báo chậm, câu không trả lời được, như với mọi câu, rồi
-lượt thất bại như trước); khi nó không nói gì (câu giới hạn sử dụng đã nói
-trong đợt, mà `say_limit` cố ý giữ im cho mọi câu sau, có gọi tên đèn hay
-không, và cho các lỗi 429 kéo dài; hay câu đó chưa bật, chưa dựng sẵn hay chưa
-đến lúc), đèn nói `COULD_NOT_LOOK` ("I couldn't get a good look.") và lượt kết
-thúc có câu trả lời: không bao giờ "Let me look." rồi im lặng. Lỗi 5xx hay mất
-mạng vẫn kết thúc bằng cái nhìn. Bộ điều phối đọc câu đó là lời nhìn của đèn
-(`record_look_intent`), nên ảnh tĩnh được xin ngay khi câu đó phát, trước lời
-gọi của mô hình. Tuyến báo cho nó, ngay khi câu đó được đẩy đi, rằng câu đó là
-của câu nói này (`LookAtOnce`); chỉ với câu nói đó, lời gọi sau đó (hay lời xin
+từ lời sau đó của câu, dù lượt kết thúc thế nào, nên không ảnh tĩnh nào được
+gửi. Câu báo từ chối của chính nó được nói khi nó có câu để nói (câu giới hạn
+sử dụng khi `say_limit` nói nó, câu báo chậm, câu không trả lời được, như với
+mọi câu, rồi lượt thất bại như trước); khi nó không nói gì (câu giới hạn sử
+dụng đã nói trong đợt, mà `say_limit` chỉ nói lại cho một câu gọi tên đèn từ
+`LIMIT_AGAIN_NAMED`, 300 s, trở lên sau lần nói cuối, mọi câu khác không nghe
+gì; hay câu đó chưa bật, chưa dựng sẵn hay chưa đến lúc, như câu không trả lời
+được trong `DOWN_LINE_EVERY` sau lần trước), đèn nói `COULD_NOT_LOOK` ("I
+couldn't get a good look.") và lượt kết thúc có câu trả lời: không bao giờ "Let
+me look." rồi im lặng. Khi giới hạn sử dụng đã biết trước lượt 1
+(`Down::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay câu
+giới hạn đã nói trong đợt lỗi 429 này, chưa có lượt nào bắt đầu từ đó) thì
+không nói câu nhìn ngay, dù `LAMP_LIMIT_LOCAL_ASKS` thế nào: câu đó nghe đúng
+như mọi câu bị từ chối (#7362), không bao giờ "Let me look." rồi câu không nhìn
+được. Lỗi 5xx hay mất mạng vẫn kết thúc bằng cái nhìn. Tuyến báo cho bộ điều
+phối, ngay khi câu đó được đẩy đi, rằng câu đó là của câu nói này
+(`LookAtOnce`), và bộ điều phối muốn cái nhìn của nó ngay
+(`coordinator::at_once_look_wanted`, `look_asked` như với cái nhìn mà lời của
+đèn xin; bằng tiếng Anh thì lời của nó cũng xin, `record_look_intent`, chỉ một
+lần), nên ảnh tĩnh được xin ngay khi câu đó phát, trước lời gọi của mô hình;
+chỉ với câu nói đó, lời gọi sau đó (hay lời xin
 nhìn của chính tuyến khi lượt không gọi gì) nhập vào cùng cái nhìn ấy, chỉ
 chụp một lần, và 15 s để cái nhìn bắt đầu (`sight::LOOK_BEGINS_WITHIN`) được
 tính từ lời xin đó chứ không từ câu nói (`coordinator::renew_words_look`), nên
