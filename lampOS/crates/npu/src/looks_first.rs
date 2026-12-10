@@ -131,6 +131,13 @@ pub struct LooksFirst {
     /// little longer than expected (the visual run's spread, 354 to 397 ms)
     /// still ends before the next look.
     pub share_margin: Duration,
+    /// A run expected this short (the audio encoder's, about 7 ms) goes as
+    /// it comes outside a look's op, burst or not: a look's op that finds
+    /// it running waits at most this, well inside the hold. With a print on
+    /// every look a look's ops and burst outlast the 250 ms between looks,
+    /// and an audio run kept to the gaps would never go (the eyes ask the
+    /// audio encoder before the visual one, so no read would be made).
+    pub short: Duration,
 }
 
 impl Default for LooksFirst {
@@ -153,6 +160,7 @@ impl Default for LooksFirst {
             // most 397 ms.
             share_run_most: Duration::from_millis(450),
             share_margin: Duration::from_millis(40),
+            short: Duration::from_millis(25),
         }
     }
 }
@@ -352,6 +360,11 @@ impl LooksFirst {
         if turns.look.is_some() {
             return wait(now + self.burst);
         }
+        // A short run goes between a look's ops: one that comes meanwhile
+        // waits at most the run.
+        if run <= self.short {
+            return Plan::Go;
+        }
         // Its next op may follow.
         if let Some(answered) = turns.look_answered
             && now < answered + self.burst
@@ -510,17 +523,48 @@ mod tests {
         let mut turns = Turns::default();
         turns.look_arrived(t0);
         turns.faces_asked(t0, Some(500), false);
-        // Under way: a short audio run waits too, woken at its answer.
+        // Under way: even a short audio run waits, woken at its answer.
         assert_eq!(
             first.plan_run(&turns, t0 + ms(2), ms(5), far),
             Plan::Wait(t0 + ms(122))
         );
+        // Then a run longer than a short one waits for the burst.
         turns.look_done(t0 + ms(6));
         assert_eq!(
-            first.plan_run(&turns, t0 + ms(10), ms(5), far),
+            first.plan_run(&turns, t0 + ms(10), ms(60), far),
             Plan::Wait(t0 + ms(126))
         );
-        assert_eq!(first.plan_run(&turns, t0 + ms(126), ms(5), far), Plan::Go);
+        assert_eq!(first.plan_run(&turns, t0 + ms(126), ms(60), far), Plan::Go);
+    }
+
+    #[test]
+    fn a_short_run_goes_between_a_looks_ops_but_never_during_one() {
+        let first = LooksFirst::default();
+        let t0 = Instant::now();
+        let far = t0 + ms(10_000);
+        let mut turns = Turns::default();
+        turns.look_arrived(t0);
+        turns.faces_asked(t0, Some(250), true);
+        // During the faces op: after it.
+        assert_eq!(
+            first.plan_run(&turns, t0 + ms(2), ms(20), far),
+            Plan::Wait(t0 + ms(122))
+        );
+        // Answered: the audio run goes at once, in the burst; a visual run
+        // does not.
+        turns.look_done(t0 + ms(8));
+        assert_eq!(first.plan_run(&turns, t0 + ms(9), ms(20), far), Plan::Go);
+        assert_eq!(first.plan_run(&turns, t0 + ms(9), ms(25), far), Plan::Go);
+        assert_eq!(
+            first.plan_run(&turns, t0 + ms(9), ms(26), far),
+            Plan::Wait(t0 + ms(128))
+        );
+        // A look's op that finds it running waits for it, inside the hold.
+        turns.run = Some((t0 + ms(9), ms(20)));
+        assert_eq!(
+            first.plan_look(&turns, t0 + ms(20), t0 + ms(20)),
+            Plan::Wait(t0 + ms(120))
+        );
     }
 
     #[test]
@@ -839,9 +883,10 @@ mod tests {
         /// How much longer than expected each visual run really takes.
         over: Duration,
         /// The mesh's gap after the faces answer, the print's after the
-        /// mesh's (in one look of eight).
+        /// mesh's, in one look of `print_every`.
         mesh_gap: Duration,
         print_gap: Duration,
+        print_every: u32,
         /// Faces read each hop, one after another.
         faces: usize,
     }
@@ -855,6 +900,7 @@ mod tests {
                 over: Duration::ZERO,
                 mesh_gap: ms(20),
                 print_gap: ms(85),
+                print_every: 8,
                 faces: 1,
             }
         }
@@ -869,6 +915,7 @@ mod tests {
         on_cpu: u32,
         reads: [u32; 2],
         refused: u32,
+        audio_refused: u32,
         put_off_most: Duration,
         shares: u32,
     }
@@ -879,8 +926,8 @@ mod tests {
     /// of 8 ms, its mesh `mesh_gap` after its answer for 7 ms, and in one
     /// look of eight a print `print_gap` after the mesh's answer for 9 ms:
     /// the longest gap seen, 10 Dec); Light-ASD reads each face every
-    /// `hop`, one after another, a visual run then the audio run of 7 ms,
-    /// each with the eyes' 1.2 s.
+    /// `hop`, one after another, the audio run of 7 ms then the visual run
+    /// (the eyes' own order), each with the eyes' 1.2 s.
     fn heard_line(first: &LooksFirst, line: Line) -> Counted {
         let t0 = Instant::now();
         let end = t0 + ms(60_000);
@@ -916,7 +963,7 @@ mod tests {
                     run: ms(7),
                     faces: false,
                 });
-                if looks.is_multiple_of(8) {
+                if looks.is_multiple_of(line.print_every) {
                     ops.push_back(Op {
                         gap: line.print_gap,
                         run: ms(9),
@@ -973,20 +1020,13 @@ mod tests {
             if asd.is_none()
                 && let Some(face) = reads.pop_front()
             {
-                let place = turns.cycle.ask(t, first.share_every);
                 turns.waiting = Some(Waiting {
                     since: t,
-                    run: line.visual,
-                    visual: true,
-                    place,
+                    run: ms(20),
+                    visual: false,
+                    place: 0,
                 });
-                asd = Some((
-                    face,
-                    t,
-                    line.visual,
-                    true,
-                    first.run_deadline(t, line.visual),
-                ));
+                asd = Some((face, t, ms(20), false, first.run_deadline(t, ms(20))));
             }
             if let Some((face, since, expected, is_visual, deadline)) = asd {
                 match first.plan_run(&turns, t, expected, deadline) {
@@ -1000,22 +1040,34 @@ mod tests {
                         };
                         npu_free = t + took;
                         asd = if is_visual {
-                            let at = t + took;
-                            turns.waiting = Some(Waiting {
-                                since: at,
-                                run: ms(20),
-                                visual: false,
-                                place: 0,
-                            });
-                            Some((face, at, ms(20), false, first.run_deadline(at, ms(20))))
-                        } else {
                             counted.reads[face] += 1;
                             None
+                        } else {
+                            // Then the visual run, asked as the audio's
+                            // answer comes.
+                            let at = t + took;
+                            let place = turns.cycle.ask(at, first.share_every);
+                            turns.waiting = Some(Waiting {
+                                since: at,
+                                run: line.visual,
+                                visual: true,
+                                place,
+                            });
+                            Some((
+                                face,
+                                at,
+                                line.visual,
+                                true,
+                                first.run_deadline(at, line.visual),
+                            ))
                         };
                     }
                     Plan::Busy => {
                         turns.waiting = None;
                         counted.refused += 1;
+                        if !is_visual {
+                            counted.audio_refused += 1;
+                        }
                         asd = None;
                     }
                     _ => {}
@@ -1042,9 +1094,10 @@ mod tests {
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
         assert!(counted.held_most <= first.hold, "{counted:?}");
         assert!(counted.reads[0] >= 59, "{counted:?}");
-        // The look after a share comes at most its own 8 ms faces run and
-        // 150 + 380 + 40 ms after it: 328 ms later than it would have.
-        assert!(counted.put_off_most <= ms(328), "{counted:?}");
+        // The look after a share comes at most its own 8 ms faces run (and
+        // up to 7 ms it waited behind an audio run) and 150 + 380 + 40 ms
+        // after it: 335 ms later than it would have.
+        assert!(counted.put_off_most <= ms(335), "{counted:?}");
         // Each second one look comes that much later: about three looks a
         // second while a line is heard, against four.
         assert!(counted.looks >= 160, "{counted:?}");
@@ -1056,11 +1109,11 @@ mod tests {
         assert!(counted.held_most <= first.hold, "{counted:?}");
         assert!(counted.reads[0] >= 48, "{counted:?}");
         // At the worst run given a share (450 ms): put off at most
-        // 8 + 150 + 450 + 40 - 250 = 398 ms, once a second.
+        // 8 + 7 + 150 + 450 + 40 - 250 = 405 ms, once a second.
         let counted = heard_line(&first, Line::of(250, 1000, 450));
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
         assert!(counted.reads[0] >= 58, "{counted:?}");
-        assert!(counted.put_off_most <= ms(398), "{counted:?}");
+        assert!(counted.put_off_most <= ms(405), "{counted:?}");
         // Past it (a board holding the NPU back): no share, every look on
         // time and on the NPU, and the reads told busy.
         let counted = heard_line(&first, Line::of(250, 1000, 460));
@@ -1084,10 +1137,10 @@ mod tests {
         let counted = heard_line(&first, line);
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
         assert!(counted.held_most <= first.hold, "{counted:?}");
-        // A look's tail past the share's (the mesh 110 ms on, then a print
-        // 85 ms after it) leaves its run no room before the next look:
-        // that read waits for the next second, about 35 a minute made.
-        assert!(counted.reads[0] >= 30, "{counted:?}");
+        // Every read is still made: the audio run goes between the ops,
+        // and the visual run's window holds the longer tail within the
+        // next look's hold.
+        assert!(counted.reads[0] >= 59, "{counted:?}");
         // Over by 25 ms alone: the margin holds it, every read made.
         let over = heard_line(
             &first,
@@ -1109,7 +1162,28 @@ mod tests {
         );
         assert_eq!(late.on_cpu, 0, "{late:?}");
         assert!(late.held_most <= first.hold, "{late:?}");
-        assert!(late.reads[0] >= 30, "{late:?}");
+        assert!(late.reads[0] >= 59, "{late:?}");
+    }
+
+    #[test]
+    fn a_print_on_every_look_still_leaves_the_audio_run_its_place() {
+        // The review's case on fc4c7969ca: a print on every look 95 ms
+        // after its mesh, so a look's ops and its burst outlast the 250 ms
+        // between looks. The audio run goes between the ops (it is short);
+        // the visual run takes its share.
+        let first = LooksFirst::default();
+        for (print_gap, print_every) in [(95, 1), (85, 1), (95, 2)] {
+            let line = Line {
+                print_gap: ms(print_gap),
+                print_every,
+                ..Line::of(250, 1000, 380)
+            };
+            let counted = heard_line(&first, line);
+            assert_eq!(counted.on_cpu, 0, "{line:?} {counted:?}");
+            assert!(counted.held_most <= first.hold, "{line:?} {counted:?}");
+            assert_eq!(counted.audio_refused, 0, "{line:?} {counted:?}");
+            assert!(counted.reads[0] >= 55, "{line:?} {counted:?}");
+        }
     }
 
     #[test]
