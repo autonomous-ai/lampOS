@@ -58,6 +58,7 @@ fn macos_boot_session() -> Option<String> {
     None
 }
 
+pub mod agent;
 #[cfg(target_os = "macos")]
 pub mod apple_speech;
 pub mod bus_speaker;
