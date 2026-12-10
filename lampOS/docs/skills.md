@@ -8116,7 +8116,8 @@ the same code for both writers.
   **With `LAMP_MAKE_WEB_JUDGED` on (#10046; off unless set, on in the
   product unit), a web make is routed by the request's meaning where a
   draft's shape misroutes it** (the OKR's asks made by text on a build
-  host, posted on #10046;
+  host, both arms, posted on #10046:
+  https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7582589240;
   `make_skill_local::WEB_JUDGED_ENVIRONMENT`).
   The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
   once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
@@ -8132,9 +8133,10 @@ the same code for both writers.
   the middle form's watch taught and `net` on, is held as its watch when
   the request is judged a watch on the web: the middle form's clock watch
   (90 minutes at least, told once while it holds), never handed to the
-  agent (f04, f15, f18: drafts with no trigger, a spoken number, an
+  agent (price watches whose drafts had no trigger, a spoken number, an
   `air-read` grant or a `cannot:` went to the agent, which kept a 15 min
-  repeat or nothing). On a lamp whose agent writes a web make as code
+  repeat or nothing; in the posted on arm f03, f04 and f12 were held so,
+  3 of 200 makes). On a lamp whose agent writes a web make as code
   (the engines `net_code_by` names), only with
   `LAMP_MAKE_WATCH_ON_OPENCLAW` on: off, such a watch goes to that agent
   as code anyway, so it is never judged. A value left out, the person's
@@ -8153,9 +8155,9 @@ the same code for both writers.
   its shape alone (`web_watch`: a clock skill whose script says its
   `internet:` line) for a request judged no watch (`internet` or `mark`
   false; a trigger starts it, so `own` is not read) is held as its
-  `internet:` line and handed to the agent as code (o02, o04, o07, o09:
-  "every morning at seven, tell me the top BBC headline" became the middle
-  form's watch; journal `DeepSeek's watch by its shape is no watch on the
+  `internet:` line and handed to the agent as code ("every morning at
+  seven, tell me the top BBC headline" became the middle form's watch; in
+  the posted on arm o07 and o09 on OpenClaw were handed over so; journal `DeepSeek's watch by its shape is no watch on the
   web by the request's meaning`); unsure or late, a watch as before. (3)
   On a lamp whose agent writes a web make as code, with or without
   #9798's switch, #7742's web task (`web_task_for_agent`) is read in the
@@ -8167,9 +8169,11 @@ the same code for both writers.
   linked now (asked at most once a make, only when no word names it; when
   it can't tell, down or late, every grant counts, as before), so
   "every morning at eight, read me my schedule" granted
-  `google_calendar-read`, the calendar linked, stays a service skill; o01
-  and o02 were kept as DeepSeek's with `github-read` copied from the
-  services example for SpaceX and Hacker News, GitHub not linked. A real
+  `google_calendar-read`, the calendar linked, stays a service skill,
+  while `github-read` copied from the services example for "the latest
+  SpaceX launch", GitHub not linked, is a web task (a build host has no
+  `lamp-services`, so the posted eval can't show this rule; its tests
+  do). A real
   watch stays the middle form's. Off, every make is as before.
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
