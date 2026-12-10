@@ -713,10 +713,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }));
     }
     // `--tasks`: a stand-in lamp-tasks for `agent.task` (tasks.rs): no real agent runs, and it says so.
-    let tasks_stand_in =
-        agent.is_none() && (lamp_sim::tasks::wanted(args) || lamp_sim::agent::wanted(args));
+    // `--agent` with no agent: the kit's own stand-in answers think slow (kit_stand_ins.rs); with no kit, `--tasks`' one.
+    let tasks_stand_in = agent.is_none()
+        && (lamp_sim::tasks::wanted(args) || (lamp_sim::agent::wanted(args) && kit_port.is_none()));
     // `--tasks-outside`: the real lamp-tasks serves the same folder (the container), so lamp-control is given it and no stand-in listens.
-    let tasks_on = tasks_stand_in || agent.is_some() || lamp_sim::tasks::outside(args);
+    let agent_on = agent.is_some();
+    let tasks_on = tasks_stand_in || agent_on || lamp_sim::tasks::outside(args);
     if tasks_stand_in {
         let (folder, tasks_bus) = (lamp_sim::tasks::folder(dir), bus.clone());
         threads.push(spawn_named("tasks stand-in", move || {
@@ -1053,9 +1055,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
         if !lamp_sim::tasks::outside(args) {
-            lamp_sim::kit_stand_ins::think(&lamp_sim::tasks::folder(dir), !tasks_stand_in)?;
+            // With the real agent, think slow is its lamp-tasks'; think fast
+            // stays a stand-in (a Mac or laptop has no /run socket of its own).
+            let slow = !tasks_stand_in && !agent_on;
+            lamp_sim::kit_stand_ins::think(&lamp_sim::tasks::folder(dir), slow)?;
             eprintln!(
-                "lamp-sim: think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
+                "lamp-sim: {}",
+                if agent_on {
+                    "think slow asks your agent; think fast is a stand-in here and answers a fixed line"
+                } else {
+                    "think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
+                }
             );
         }
         if !camera_on_mark && !camera_always {
