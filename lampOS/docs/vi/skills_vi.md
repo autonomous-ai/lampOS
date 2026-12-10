@@ -3761,20 +3761,7 @@ cả hai người viết.
     `LAMP_TASK_NET_GATEWAY=on` có trong `lamp-voice`, `lamp-tasks` và
     `lamp-skills-manage@` (lamp-9adf, 18/11 21:37: thiếu nó, helper từ chối
     kỹ năng bitcoin-price đã lưu với "a grant the lamp doesn't have: net").
-    Khi tắt, `net` chỉ đi cùng `scripts/agent.py` của chính đèn. Với
-    `LAMP_MAKE_WATCH_ON_OPENCLAW` bật (#9798), một yêu cầu theo dõi trên
-    web mà DeepSeek xét theo nghĩa là watch (`watch_judged`) được làm thành
-    watch theo đồng hồ của dạng giữa như trên Hermes, không giao cho
-    OpenClaw viết code; từ #10046 cả khi DeepSeek thất bại cũng vậy (câu
-    `cannot:` mà brief không yêu cầu, một câu say cố định bỏ mất giá trị,
-    một dạng không phải kỹ năng, hay bản nháp các lần sửa không cứu được;
-    nhật ký `DeepSeek's failure held as a watch on the web for the middle
-    form, not handed to OpenClaw (#10046)`): "tell me when Bitcoin drops under
-    forty thousand" bị trả lời bằng `cannot:` ở 3 trên 4 lần trượt trên
-    OpenClaw của hai lần chạy eval, không được xét, và OpenClaw viết nó
-    thành code. Việc xét thêm khoảng một giây cho lần tạo thất bại, chỉ
-    trên đường này. Test
-    `with_the_switch_on_openclaw_deepseeks_cannot_for_a_watch_is_the_middle_forms_watch`.
+    Khi tắt, `net` chỉ đi cùng `scripts/agent.py` của chính đèn.
     `code_held` giữ `net` cùng mọi quyền, kể cả `camera`, `look`, micro và
     `notes` riêng của kỹ năng (#7901, thiết kế đã chốt: mọi quyền khai báo
     của kỹ năng được tạo đều bật, không chặn gì). Test:

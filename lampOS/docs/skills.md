@@ -8049,18 +8049,7 @@ the same code for both writers.
   watch on the web by its meaning: the shape of a bare line shows no
   trigger (Kai, 8 Dec 20:5x, 2 of 2: told a watch stays a clock skill,
   DeepSeek still answered "tell me if Bitcoin drops under one million"
-  with the bare line, and OpenClaw wrote it as code). So is DeepSeek's
-  failure, judged the same way once it would be handed to OpenClaw
-  (#10046: its `cannot:`, a fixed say with its value left out, a form no
-  skill's, or a draft its repairs didn't mend; journaled `DeepSeek's
-  failure held as a watch on the web for the middle form, not handed to
-  OpenClaw (#10046)`; "tell me when Bitcoin drops under forty thousand" was
-  answered with a `cannot:` in 3 of 4 OpenClaw misses of two eval runs,
-  never judged, and OpenClaw wrote it as code; a `cannot:` the brief
-  itself asks for stays DeepSeek's and is never judged; the judge adds
-  about a second to a failed make only on that path; test
-  `with_the_switch_on_openclaw_deepseeks_cannot_for_a_watch_is_the_middle_forms_watch`).
-  Hermes gets there through its own answer, held as a watch. Every other web
+  with the bare line, and OpenClaw wrote it as code). Every other web
   make, or one judged no watch, unsure or late, still goes to OpenClaw as
   code
   (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,

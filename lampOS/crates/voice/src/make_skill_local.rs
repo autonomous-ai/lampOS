@@ -283,10 +283,8 @@ pub(crate) fn net_code_by(engine: &str) -> bool {
 /// made the middle form's clock watch as on Hermes (#9798): the clock
 /// trigger with [`made_skill::LEAST_WATCH_SECS`], granted `net`, its
 /// `do.task` told once while it holds; never handed to the agent to write
-/// as code. So is its `internet:` line, or its failure (#10046: a
-/// `cannot:` the brief doesn't ask for, a form no skill's, a draft its
-/// repairs didn't mend), for a request DeepSeek judges a watch on the web
-/// by its meaning ([`watch_judged`]). Every other web
+/// as code. So is its `internet:` line for a request DeepSeek judges a
+/// watch on the web by its meaning ([`watch_judged`]). Every other web
 /// make goes to it as before (#7742). `on`, and
 /// nothing else; off unless set.
 pub const WATCH_ON_OPENCLAW_ENVIRONMENT: &str = "LAMP_MAKE_WATCH_ON_OPENCLAW";
@@ -5505,35 +5503,6 @@ fn made_and_journaled_by(
                 "lamp-voice: a skill made here: DeepSeek said it needs the internet: not handed \
                  to the agent to write"
             );
-            made
-        }
-        // #10046: DeepSeek failed a request it judges a watch on the web by
-        // its meaning ([`watch_judged`]), on a lamp whose agent writes a web
-        // make as code, with `LAMP_MAKE_WATCH_ON_OPENCLAW` on: its `cannot:`
-        // ("tell me when Bitcoin drops under forty thousand", 3 of 4
-        // OpenClaw misses in two runs), a fixed say with its value dropped,
-        // a form no skill's, or a draft its repairs didn't mend. Made the
-        // middle form's watch as its `internet:` line is ([`net_made`]),
-        // never OpenClaw's code; Hermes gets there through its own answer,
-        // held as a watch. The person's own words breaking a rule and a
-        // `cannot:` the brief asks for stay as below, never judged.
-        Some((agent, engine))
-            if made.is_err()
-                && net
-                && net_code_by(engine)
-                && watch_on_openclaw()
-                && crate::make_no_cannot::watch_taught()
-                && !matches!(&made, Err(Refused(why, _)) if made_skill::their_ask(why))
-                && !stays_deepseeks(&made, models_cannot.get(), agent_services, agent.one_path)
-                && watch_judged(Arc::clone(&chat), request) =>
-        {
-            eprintln!(
-                "lamp-voice: a skill made here: DeepSeek's failure held as a watch on the web for \
-                 the middle form, not handed to {engine} (#10046)"
-            );
-            models_cannot.set(false);
-            needs_net.set(true);
-            needs_net_watch.set(true);
             made
         }
         // A fixed say with its value dropped (held above): handed to the
@@ -18407,93 +18376,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 );
                 assert_eq!(told["made"], "bitcoin-watch", "{told}");
                 assert!(told.to_string().contains("Every 90 minutes"), "{told}");
-                the_clock_watch_kept_at(&copy);
-            }
-            let _ = std::fs::remove_dir_all(&root);
-        }
-        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
-        lamp_c0a4_here(None);
-    }
-
-    /// #10046's eval, 10 Dec, 4 of 5 OpenClaw misses on the price watches
-    /// in three runs: DeepSeek answered "tell me when Bitcoin drops under
-    /// forty thousand" with its `cannot:` (12 completion tokens), or a
-    /// fixed say with the price left out, never judged, so OpenClaw wrote
-    /// it as code. With the switch on, DeepSeek's failure is judged by the
-    /// request's meaning: a watch is the middle form's watch, told it runs
-    /// on its own, never handed to OpenClaw; no watch is handed to it as
-    /// before. Off, never judged.
-    #[test]
-    fn with_the_switch_on_openclaw_deepseeks_cannot_for_a_watch_is_the_middle_forms_watch() {
-        lamp_c0a4_here(Some(true));
-        let cannot = "cannot: a skill can't watch a price on the internet.";
-        let left_out = "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
-             [permissions]\nspeak = true\ntopics = [\"clock/local\"]\n\n[trigger]\n\
-             topic = \"clock/local\"\nfield = \"known\"\nequals = true\nrearm = \"ends\"\n\
-             during = { from = \"06:00\", to = \"06:01\" }\n\n[[do]]\n\
-             say = { text = \"Bitcoin is under ninety thousand dollars.\" }\n```\n\n\
-             ```SKILL.md\n---\nname: bitcoin-alert\ndescription: Tells me about Bitcoin.\n---\n\n\
-             # Bitcoin alert\n\nIt says it.\n```\n\
-             left out: the live Bitcoin price, as a fetch which is not possible\n";
-        for (at, (on, first, judged)) in [
-            (true, cannot, Some(true)),
-            (true, left_out, Some(true)),
-            (true, cannot, Some(false)),
-            (false, cannot, None),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(on)));
-            let (root, keeping, copy) =
-                keeping_copied_needing_a_trigger(&format!("failed-watch-openclaw-{at}"));
-            let tasks = crate::make_skill_agent::tests::stub(
-                Some("openclaw"),
-                std::sync::Arc::new(|_: &str| None),
-            );
-            let agent = crate::make_skill_agent::Agent {
-                one_path: true,
-                within: Duration::from_millis(300),
-                ..tasks.agent()
-            };
-            let watch = judged == Some(true);
-            let mut replies = vec![(200, first.to_owned())];
-            if let Some(judged) = judged {
-                replies.push((200, format!("{{\"watch\": {judged}}}")));
-            }
-            if watch {
-                replies.push((200, the_watch_answer()));
-            }
-            let (url, served) = service_sent(replies);
-            let told = make_with_by(
-                0,
-                None,
-                BTC_RIGHT_AWAY,
-                &keeping,
-                chat_at(url),
-                NOW,
-                || None,
-                Some(&agent),
-            );
-            let sent = served.join().unwrap();
-            assert_eq!(
-                sent.iter().any(|body| asked_watch_judge(body)),
-                on,
-                "{at}: judged only with the switch on: {sent:?}"
-            );
-            assert_eq!(tasks.hand_overs(), usize::from(!watch), "{at}: {told}");
-            if watch {
-                assert_eq!(sent.len(), 3, "{at}: {sent:?}");
-                assert!(
-                    sent[2].contains(crate::make_no_cannot::ON_ITS_OWN),
-                    "{at}: the middle form told it runs on its own: {}",
-                    sent[2]
-                );
-                assert_eq!(told["made"], "bitcoin-watch", "{at}: {told}");
-                assert!(
-                    told.to_string().contains("Every 90 minutes"),
-                    "{at}: {told}"
-                );
                 the_clock_watch_kept_at(&copy);
             }
             let _ = std::fs::remove_dir_all(&root);
