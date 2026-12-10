@@ -3555,7 +3555,9 @@ Khi công tắc bật và đã có phiên:
   năng chỉ được giữ khi launcher đã nhận lần khởi động và hàng rào báo script
   đã chạy (`Live::ran`); nếu không, lượt chạy thất bại đóng, như trước. Câu trả
   lời của make là `answer.md` trong thư mục của nó, nếu không có thì lấy từ
-  chat (`make_answer`). Lượt bị hủy hoặc quá hạn được dừng trên gateway
+  chat (`make_answer`); của câu hỏi trực tiếp là `answer.md`, nếu không có thì
+  bất kỳ câu trả lời chat nào (`voice_ask::run_answer`), như trên đường
+  Harness. Lượt bị hủy hoặc quá hạn được dừng trên gateway
   (`chat.abort`).
 - **Mỗi lần một lượt.** Các lượt vào lần lượt từng cái: việc nói ra trước lượt
   kỹ năng và make, rồi cũ nhất trước. Văn bản của mỗi lượt giống của một phiên:
@@ -4002,7 +4004,10 @@ Claude Code, agent mặc định của đèn, đi cùng đường như skill run
 phiên trực tiếp của Hermes (câu hỏi trực tiếp như của một gateway agent,
 không có dịch vụ liên kết, bị từ chối `no_services` như trên OpenClaw) (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, câu trả lời chỉ được giữ khi
-launcher đã nhận lần chạy và fence báo script đã chạy), nhưng chỉ khi chương
+launcher đã nhận lần chạy và fence báo script đã chạy; của câu hỏi trực tiếp
+là `answer.md`, nếu không có thì câu trả lời chat cuối của agent, như trên
+đường Harness, nên câu hỏi chỉ trả lời trong chat vẫn được nói, còn chat
+thường của make vẫn bị bỏ), nhưng chỉ khi chương
 trình của agent là bản có namespace của lamp-update
 (`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` có
 `#!/bin/sh`, rồi `# lampOS: <engine> in its own namespace for lamp-tasks'

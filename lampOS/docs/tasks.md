@@ -6907,7 +6907,8 @@ With the switch on and a session built:
   <N> s; its agent: started (the lamp's default agent)`. A skill's answer is kept only when the launcher claimed the start
   and the fence said the script started (`Live::ran`); otherwise the run fails
   closed, as before. A make's answer is its folder's `answer.md`, else its chat
-  (`make_answer`). A cancelled run or one past its deadline is aborted on the
+  (`make_answer`); a live ask's, its `answer.md`, else any chat answer
+  (`voice_ask::run_answer`), as on Harness's path. A cancelled run or one past its deadline is aborted on the
   gateway (`chat.abort`).
 - **One turn at a time.** Turns go in one at a time, spoken tasks ahead of
   skill runs and makes, then the oldest first. Each turn's text is the one
@@ -7347,7 +7348,10 @@ session (a live ask as a gateway agent's, with no linked service, which is
 refused `no_services` as on OpenClaw)
 (`skill_turn`: the run's skill-start grant, its prompt naming the launcher
 `/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
-launcher claimed the start and the fence said the script started), but only
+launcher claimed the start and the fence said the script started; a live
+ask's, its `answer.md`, else the agent's final chat answer, as on Harness's
+path, so an ask answered only in chat is told, while a make's plain chat is
+still dropped), but only
 while the agent's program is lamp-update's namespaced one
 (`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
 `#!/bin/sh`, then `# lampOS: <engine> in its own namespace for lamp-tasks'

@@ -3613,6 +3613,44 @@ fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
     }
 }
 
+/// #9646, #9647: a live spoken ask on Codex or Claude Code whose agent
+/// answers only in chat (no `answer.md`) is answered with that chat, as
+/// the Harness path takes an ask's (`voice_ask::run_answer`); a make's
+/// plain chat, not a `cannot:` line nor a skill's files, is still dropped.
+#[test]
+fn a_direct_ask_answered_only_in_chat_keeps_its_answer_a_make_does_not() {
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let stream = match engine {
+            EngineKind::Codex => CODEX_STREAM,
+            _ => CLAUDE_STREAM,
+        };
+        for skill in [crate::voice_ask::SKILL, "weather"] {
+            let (direct, _stop, _dir) = process_direct(engine, stream, "");
+            let mut run = skill_run("ask-1", Duration::from_secs(5));
+            run.skill = skill.into();
+            let folder = tempfile::tempdir().unwrap();
+            let began = Instant::now();
+            let ended = skill_turn(
+                &direct,
+                &run,
+                None,
+                folder.path(),
+                "what is six times seven",
+                true,
+                began,
+                began + run.deadline,
+                &|| false,
+            );
+            assert_eq!(ended, Ok(0), "{engine:?} {skill}");
+            if skill == crate::voice_ask::SKILL {
+                assert_eq!(run.answer.get().map(String::as_str), Some("Done: hi"));
+            } else {
+                assert_eq!(run.answer.get(), None, "{engine:?}");
+            }
+        }
+    }
+}
+
 /// A Harness runner on a lamp whose default is `engine` (Codex or Claude
 /// Code) under `dir`, its wrappers folder holding `wrapper`, as a skill's
 /// run would find it (`runtime::serve`'s, the default agent switch on).

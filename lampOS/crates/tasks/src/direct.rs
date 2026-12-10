@@ -2763,9 +2763,17 @@ pub fn skill_turn(
     match ended {
         Some(End::Answered(answer)) if makes => {
             eprintln!("{line}");
-            if let Some((text, _)) =
-                crate::skill_make::make_answer(folder, Some((answer.as_str(), false)))
-            {
+            // As the Harness path: a make's answer is its folder's
+            // `answer.md`, else a make's answer in its chat (`make_answer`);
+            // a live spoken ask's, any chat answer (`voice_ask::run_answer`),
+            // as an ask's answer is plain sentences.
+            let chat = Some((answer.as_str(), false));
+            let taken = if run.skill == crate::voice_ask::SKILL {
+                crate::voice_ask::run_answer(folder, chat)
+            } else {
+                crate::skill_make::make_answer(folder, chat)
+            };
+            if let Some((text, _)) = taken {
                 let _ = run.answer.set(text);
             }
             Ok(0)
