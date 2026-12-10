@@ -8481,8 +8481,16 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
     after a call with no face, a colleague's face taken by the fallback
     keeps none of their desk questions.
     Not yet tried on a lamp.
-- **The look by its own call.** With a full look (`LAMP_EYES_LOOK_FILE` and
-  `LAMP_LOOK_FULL`), spoken turns are offered `take_a_look`
+- **The look by its own call.** In the product's voice unit, take a look's
+  switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
+  `LAMP_LOOK_ASKED_FORCED`, `LAMP_LOOK_BEFORE_WORDS`,
+  `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`,
+  `LAMP_LOOK_ANSWER_OUTLASTS`, `LAMP_LOOK_SAYS_CANT_TELL`,
+  `LAMP_LOOK_FIGURES_SEEN` and `LAMP_LOOK_WAITS_LONGER`, beside
+  `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK`. Each is still off unless
+  set in the code, as each item below says. With a full look
+  (`LAMP_EYES_LOOK_FILE` and `LAMP_LOOK_FULL`), spoken turns are offered
+  `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
   (`worker::LOOK_CALL_NOTE`). The look's description names what they

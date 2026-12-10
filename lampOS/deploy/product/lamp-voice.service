@@ -683,6 +683,16 @@ Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg
 # (a look named the person's toy motorcycle a camera, and was kept under the room without its question).
 Environment=LAMP_LOOK_TOLD=on
 Environment=LAMP_LOOK_KEPT_WITH_ASK=on
+# Take a look (#9680, #10030): their rows in docs/switches.md.
+Environment=LAMP_LOOK_ASKED_ABOUT=on
+Environment=LAMP_LOOK_ASKED_FORCED=on
+Environment=LAMP_LOOK_BEFORE_WORDS=on
+Environment=LAMP_LOOK_OUTLASTS_WORDLESS=on
+Environment=LAMP_LOOK_CARRIES_STILL=on
+Environment=LAMP_LOOK_ANSWER_OUTLASTS=on
+Environment=LAMP_LOOK_SAYS_CANT_TELL=on
+Environment=LAMP_LOOK_FIGURES_SEEN=on
+Environment=LAMP_LOOK_WAITS_LONGER=on
 # Only the body opens the servo port. Defence in depth, not a mechanical stop.
 # With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the
 # unit starts; the body unplugged; a lamp without one) is passed over, and then not hidden for that run:
