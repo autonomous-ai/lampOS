@@ -78,6 +78,9 @@ rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "STEPS_SHA=$(sha256sum "$HOME_DIR/steps.sh" | cut -c1-64)"
 say "start $MODE on $(hostname), lamp $ID"
 [[ $(hostname) == "lamp-$ID" ]] || fail "this lamp is $(hostname), not lamp-$ID"
+# An earlier run's PASS never stands for this one: a run stopped before its end
+# (systemctl stop, a power cut) leaves RUNNING, and is sent as a fail.
+rec "RESULT_${MODE^^}=RUNNING"
 # Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
 # the team traces a lamp by its MAC as well as its name).
 for n in wlan0 end0 eth0; do
