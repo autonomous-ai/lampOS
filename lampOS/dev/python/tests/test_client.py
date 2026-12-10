@@ -137,11 +137,15 @@ def test_a_message_published_here_reaches_a_listener_on_another_connection(bridg
     assert {"topic": "my/topic", "type": "json"} in conn.topics()
 
 
-def test_close_sends_what_was_published_first(bridge):
+def test_close_sends_what_was_published_first(bridge, monkeypatch):
+    # The order is what is tested, not the host's speed: a macOS runner can hold a thread past the 2 s
+    # close() gives the queue and the socket, and what is left is dropped (run 48391433692).
+    monkeypatch.setattr(lamp.client, "_FLUSH", 30.0)
     with lamp.connect("127.0.0.1", bridge.port) as conn:
+        conn._ws.close_timeout = 30
         for n in range(50):
             conn.publish("my/topic", {"n": n})
-    bridge.wait_for(lambda: len(bridge.published) == 50)
+    bridge.wait_for(lambda: len(bridge.published) == 50, 30)
     assert [payload["n"] for _, payload in bridge.published] == list(range(50))
 
 
