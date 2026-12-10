@@ -5637,6 +5637,19 @@ pub fn serve(
         );
     }
     engine = engine.saying_checking(checking_line);
+    // A spoken turn whose round 1 only recalls says a short line if nothing
+    // is said 1.5 s after the person's words (`LAMP_RECALL_CHECKING_LINE=on`,
+    // #9784).
+    let recall_line = std::env::var(crate::second_provider::RECALL_LINE_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    if recall_line {
+        eprintln!(
+            "lamp-voice second: a turn whose first round only recalls says a short line if nothing is said soon (LAMP_RECALL_CHECKING_LINE)"
+        );
+    }
+    engine = engine.saying_while_recalling(recall_line);
     // A light, volume or timer turn answered at once by the part that acted,
     // with the next round no longer waited for (`LAMP_SECOND_SAY_WITH_CALL=on`,
     // #2135).

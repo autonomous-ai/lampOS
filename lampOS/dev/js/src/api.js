@@ -66,6 +66,10 @@ export const topics = Object.freeze({
   body_limits: new Topic("body/limits"),
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   body_stand_asked: new Topic("body/stand_asked"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  body_unplug_cancel: new Topic("body/unplug_cancel"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  body_unplug_request: new Topic("body/unplug_request"),
   /** body/unplug_state */
   body_unplug_state: new Topic("body/unplug_state"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -114,6 +118,8 @@ export const topics = Object.freeze({
   expression_sleep_claim: new Topic("expression/sleep_claim"),
   /** Planned behaviors, shadow/enabled status, missing facts and warnings */
   expression_state: new Topic("expression/state"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  expression_unplug_state: new Topic("expression/unplug_state"),
   /** The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… */
   eyes_camera_closed: new Topic("eyes/camera_closed"),
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
@@ -206,6 +212,8 @@ export const topics = Object.freeze({
   reports_request: new Topic("reports/request"),
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
   reports_state: new Topic("reports/state"),
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  ring_unplug_state: new Topic("ring/unplug_state"),
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   room_activity: new Topic("room/activity"),
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */

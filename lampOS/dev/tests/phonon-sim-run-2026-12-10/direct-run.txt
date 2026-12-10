@@ -1,0 +1,14 @@
+1 first run: socket up after 32.5 s with an empty state dir (model fetch included), alive=True
+1 fetched config.json: 4634 bytes (pin 4634), sha256 b5d0f88353638370... matches the pin
+1 fetched tokenizer.json: 277967 bytes (pin 277967), sha256 691a00068fa7b989... matches the pin
+1 fetched model.q8.gguf: 64512352 bytes (pin 64512352), sha256 a7d9aad2cd6dc664... matches the pin
+  phonon.log: lamp-phonon: on every core (LAMP_PHONON_PIN=all), 1 tensor thread(s)
+  phonon.log: lamp-phonon: the model kept (27 fetched, 0 checked) in 29969 ms
+  phonon.log: lamp-phonon: loaded and warm in 2123 ms, 1 threads, 24 voices, chosen Freya
+2 direct short line try 1: first sound 157 ms, 2.16 s of speech in 0.55 s (real-time factor 0.25)
+2 direct short line try 2: first sound 158 ms, 2.16 s of speech in 0.57 s (real-time factor 0.26)
+2 direct short line try 3: first sound 149 ms, 2.16 s of speech in 0.54 s (real-time factor 0.25)
+2 direct long line try 1: first sound 363 ms, 5.60 s of speech in 1.39 s (real-time factor 0.25)
+2 direct long line try 2: first sound 361 ms, 5.60 s of speech in 1.38 s (real-time factor 0.25)
+2 direct long line try 3: first sound 360 ms, 5.60 s of speech in 1.38 s (real-time factor 0.25)
+2 phonon RSS now 164568 kB, peak (VmHWM) 202344 kB; the lamp's MemoryMax=600M is 614400 kB

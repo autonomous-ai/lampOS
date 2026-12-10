@@ -102,8 +102,11 @@ first, a start slowed past 50 ms read a state already that old, and the
 worker ended on it (`privacy Controls publisher/clock/order changed`) before
 its first reading, with fresh states queued right behind it (the
 `privacy_bus` real-worker tests, 1 or 2 runs in 30 on a loaded Mac).
-It ends cleanly, telling the voice the switch is unreadable (a fault beginning
-`privacy switch unreadable: `), and the voice keeps the microphones closed and
+(That fault names the check that refused the state after its words, for
+example `privacy Controls publisher/clock/order changed: already aged when
+read`.) It ends cleanly, telling the voice the switch is unreadable (a fault
+beginning `privacy switch unreadable: `), and the voice keeps the microphones
+closed and
 reads again with a fresh worker each second instead of exiting (#795). So
 it does when the worker ends cleanly before the voice has read its start, as
 it does at once while Controls restarts (an update round that switches the

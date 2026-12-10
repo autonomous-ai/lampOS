@@ -84,6 +84,15 @@ minutes: `lm sim`'s count, not the goal's. On the day all 28 match, `--strict` g
 - A move's step (`step_ms`, a beat a program measured): 20 ms or 2 %, whichever is larger.
 - `p4-focus-buddy` also by 1 s: it looks at the room once a second and the scripted senses tick once a
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
+- `p4-turn-to-face` also by 0.5 s: it sends a gaze at most every 0.5 s (and the scripted face is seen every 0.1 s),
+  so the gaze before the face settles lands 0.1 to 0.6 s ahead of the clearing one, by where the throttle's beat
+  fell. Not a body timing. The gap, from `runs/p4-turn-to-face/` (its README lists each source): `lm sim` 3 of 3 at
+  0.2 to 0.3 s; the container 1 of 5 differed, at 0.6 s (CI job run 48266744113), and 4 of 5 matched: three runs with
+  `tick=0.5` at 0.1 to 0.2 s, and CI job run 48276192050 (its gap not kept); a lamp 0.1 s (`real/p4-turn-to-face.json`).
+
+- A CLI page's real gap may be longer by 0.15 s for each `lm` command in it (`LINK_S` in `compare.py`): a command reaches a
+  real lamp over a network and a container on the same computer without one. Never the other way. The numbers it rests on,
+  with their files: `runs/link-cost/README.md`.
 
 ## What it can and cannot show
 

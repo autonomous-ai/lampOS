@@ -1,0 +1,60 @@
+lamp-xxxx acquired by blue
+== start 19:09:19
+bridge before: inactive
+/opt/lampOS/setup/70191dd5d92df123bb0cc5efea29034a943eba8efea9fde2b7b47abde393d469
+kit on
+kit: lm 0.1.87 (lampos-kit)
+== awake
+muted: false
+---
+== room/presence now
+someone: false
+nobody_s: 100
+---
+== idle: room/presence every 20 s for 10 min, 12:11:07
+idle ok, 12:21:17
+== first run, 12:21:17
+0.0 s | installing uv (https://docs.astral.sh/uv/)...
+0.4 s | downloading uv 0.13.13 x86_64-unknown-linux-gnu
+1.9 s | installing to /tmp/new/.local/bin
+1.9 s |   uv
+1.9 s |   uvx
+1.9 s | everything's installed!
+2.0 s | 
+2.0 s | To add $HOME/.local/bin to your PATH, either restart your shell or run:
+2.0 s | 
+2.0 s |     source $HOME/.local/bin/env (sh, bash, zsh)
+2.0 s |     source $HOME/.local/bin/env.fish (fish)
+2.0 s | installing the lamp kit...
+4.6 s | found lamp-xxxx.local
+6.8 s | it nodded.
+6.8 s | next:
+6.8 s |   export LAMP=lamp-xxxx.local
+6.8 s |   lm ls
+6.8 s |   lm call voice/say '{"text": "Hi"}'
+6.8 s | JavaScript? It needs Node 22 or newer (no node here). See https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/js/README.md#set-up (Python or ROS only: skip this).
+6.8 s |   To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22
+6.8 s | An app that runs on the lamp (lamp app push)? It needs the SDK too: https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/sdk/python/README.md#install
+6.8 s | paste this first, so lm works in this terminal:
+6.8 s |   export PATH="/tmp/new/.local/bin:$PATH" LAMP=lamp-xxxx.local
+6.8 s | for Python (import lamp), this too:
+6.8 s |   . "/tmp/new/.local/share/uv/tools/lampos-kit/bin/activate"
+== repeat run, 12:21:23
+0.0 s | installing the lamp kit...
+0.8 s | found lamp-xxxx.local
+3.0 s | it nodded.
+3.0 s | next:
+3.0 s |   export LAMP=lamp-xxxx.local
+3.0 s |   lm ls
+3.0 s |   lm call voice/say '{"text": "Hi"}'
+3.1 s | JavaScript? It needs Node 22 or newer (no node here). See https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/js/README.md#set-up (Python or ROS only: skip this).
+3.1 s |   To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22
+3.1 s | An app that runs on the lamp (lamp app push)? It needs the SDK too: https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/sdk/python/README.md#install
+3.1 s | paste this first, so lm works in this terminal:
+3.1 s |   export PATH="/tmp/new/.local/bin:$PATH" LAMP=lamp-xxxx.local
+3.1 s | for Python (import lamp), this too:
+3.1 s |   . "/tmp/new/.local/share/uv/tools/lampos-kit/bin/activate"
+== end 19:21:27
+kit off
+bridge after: inactive (before: inactive)
+lamp-xxxx released

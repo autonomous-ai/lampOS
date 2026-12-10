@@ -693,3 +693,88 @@ impl Model {
         Ok(vector)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Hang guards only: a working build passes these waits in ms.
+    const HANG: Duration = Duration::from_secs(10);
+
+    /// Waits until `done` holds, failing instead of hanging.
+    fn wait_for(what: &str, done: impl Fn() -> bool) {
+        let until = Instant::now() + HANG;
+        while !done() {
+            assert!(Instant::now() < until, "never: {what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A find's question goes ahead of the queued fill (#9388), by order
+    /// alone: with fill line 1 held in the model and line 2 queued,
+    /// `vector` raises `asking` before it waits for the model, and once
+    /// line 1 ends the question runs before line 2 starts.
+    #[test]
+    fn a_question_starts_before_the_next_queued_line() {
+        let started: Arc<Mutex<Vec<String>>> = Default::default();
+        let log = started.clone();
+        let (gate, held) = channel::<()>();
+        let mut local = Local::new(
+            "fake",
+            Box::new(move |text: &str| {
+                log.lock().unwrap().push(text.to_owned());
+                if text != "question" {
+                    // Fill lines wait for the gate; dropping it opens it.
+                    let _ = held.recv();
+                }
+                Ok(vec![1.0])
+            }),
+        );
+        assert!(local.enqueue(1, "line 1"));
+        assert!(local.enqueue(2, "line 2"));
+        let order = || started.lock().unwrap().clone();
+        wait_for("line 1 started", || order() == ["line 1"]);
+        let asking = local.asking.clone();
+        // Not scoped: a broken build may never return from `vector`, and
+        // the test must fail rather than wait for it.
+        let (asked, answered) = channel();
+        std::thread::spawn(move || {
+            let _ = asked.send(local.vector("question").is_ok());
+        });
+        wait_for("the question raised asking", || {
+            asking.load(Ordering::Acquire)
+        });
+        drop(gate);
+        wait_for("all three started", || order().len() == 3);
+        assert_eq!(order(), ["line 1", "question", "line 2"]);
+        assert!(answered.recv_timeout(HANG).unwrap());
+    }
+
+    /// While `asking` is set the embedding thread starts no queued line,
+    /// and it starts the line once the flag is cleared. This covers the
+    /// embedding thread's wait. In the test above, the lock may go to the
+    /// question even without the wait. A working build never starts the
+    /// line in the 300 ms window, so load cannot fail this test. A build
+    /// without the wait starts it within microseconds, and only a thread
+    /// stalled for 300 ms could hide that.
+    #[test]
+    fn a_queued_line_waits_while_a_question_is_asking() {
+        let (started, starts) = channel();
+        let mut local = Local::new(
+            "fake",
+            Box::new(move |text: &str| {
+                let _ = started.send(text.to_owned());
+                Ok(vec![1.0])
+            }),
+        );
+        local.asking.store(true, Ordering::Release);
+        assert!(local.enqueue(1, "kept thing"));
+        assert!(
+            starts.recv_timeout(Duration::from_millis(300)).is_err(),
+            "a line started while a question was asking"
+        );
+        local.asking.store(false, Ordering::Release);
+        assert_eq!(starts.recv_timeout(HANG).unwrap(), "kept thing");
+    }
+}

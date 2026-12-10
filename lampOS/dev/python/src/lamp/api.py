@@ -68,6 +68,10 @@ class topics:
     """What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg…"""
     body_stand_asked = Topic("body/stand_asked")
     """The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
+    body_unplug_cancel = Topic("body/unplug_cancel")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    body_unplug_request = Topic("body/unplug_request")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_state = Topic("body/unplug_state")
     """body/unplug_state"""
     camera_image = Topic("camera/image")
@@ -116,6 +120,8 @@ class topics:
     """lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one r…"""
     expression_state = Topic("expression/state")
     """Planned behaviors, shadow/enabled status, missing facts and warnings"""
+    expression_unplug_state = Topic("expression/unplug_state")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     eyes_camera_closed = Topic("eyes/camera_closed")
     """The eyes' receipt for a camera close the voice asked about (`{'close_receipt':N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f…"""
     goals_set = Topic("goals/set")
@@ -208,6 +214,8 @@ class topics:
     """A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held."""
     reports_state = Topic("reports/state")
     """Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`…"""
+    ring_unplug_state = Topic("ring/unplug_state")
+    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     room_activity = Topic("room/activity")
     """What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7…"""
     room_presence = Topic("room/presence")

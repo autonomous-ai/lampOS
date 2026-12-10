@@ -742,10 +742,13 @@ mod tests {
             indexing += started.elapsed();
             kept.push(id);
         }
-        assert!(
-            indexing < std::time::Duration::from_millis(500),
-            "{indexing:?}"
-        );
+        // `index` only tries the queue. A blocking send on the full queue
+        // would hang this test until the gate opens below, which is never.
+        // A send with a timeout of about 0.7 s or more per send (7 drops)
+        // would trip this 5 s bound; build load would have to add 5 s to
+        // ten calls that take about 1.5 ms (8075ed0d05, logged).
+        eprintln!("ten index calls took {indexing:?}");
+        assert!(indexing < std::time::Duration::from_secs(5), "{indexing:?}");
         // Two queued and at most one taken by the stuck thread.
         assert!(local.dropped() >= 7, "{}", local.dropped());
         assert_eq!(vectors(&store), 0, "nothing embedded on the keep");
@@ -771,52 +774,113 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A backlog is never embedded by a find (#9388): with 40 kept before
-    /// the switch was on and a model at 20 ms a line (800 ms inline), the
-    /// first find embeds its question alone and answers at once from the
-    /// vectors there are; the embedding thread fills the rest, at most
-    /// FILL_PER_FIND queued a find, and a later find answers all.
+    /// A backlog is never embedded by a find (#9388): with BACKLOG kept
+    /// before the switch was on, every find embeds its question alone on
+    /// the caller's thread and answers from the vectors there are; the
+    /// embedding thread fills the rest, each line once, and a later find
+    /// answers all. Checked by which thread embedded what and by counts
+    /// (a 400 ms bound per find failed under build load). One assert
+    /// still depends on timing: `ahead <= 4`, below. The other clock is a
+    /// hang guard. That the question goes ahead of the fill is also tested
+    /// in local.rs, by order alone.
     #[test]
     fn a_find_never_embeds_the_backlog_and_answers_once_it_is_filled() {
+        // More than twice FILL_PER_FIND, so later finds ask while the fill
+        // is still running.
+        const BACKLOG: u64 = 40;
         let (mut store, dir) = open("backlog");
-        for n in 0..40u64 {
+        for n in 0..BACKLOG {
             store
                 .remember(&olivia(), NOW + n, &format!("kept thing {n}"))
                 .unwrap();
         }
-        let slow = Box::new(|text: &str| {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        type Calls = Arc<Mutex<Vec<(std::thread::ThreadId, String)>>>;
+        let calls: Calls = Default::default();
+        let told = calls.clone();
+        // A slow model, so the fill is still running while later finds ask.
+        let slow = Box::new(move |text: &str| {
+            told.lock()
+                .unwrap()
+                .push((std::thread::current().id(), text.to_owned()));
+            std::thread::sleep(std::time::Duration::from_millis(50));
             fake(text)
         });
         store
             .enable_semantic(Box::new(Local::new("fake", slow)))
             .unwrap();
-        let started = std::time::Instant::now();
-        let first = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
-        assert!(
-            started.elapsed() < std::time::Duration::from_millis(200),
-            "{:?}",
-            started.elapsed()
-        );
-        assert!(first.len() < 20, "{}", first.len());
-        assert!(vectors(&store) < 40, "nothing made inline");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let caller = std::thread::current().id();
+        // What one find embedded on the caller's thread: its question only,
+        // and how many fill lines started between the find's start and it
+        // (logged for every find). The question goes first (`asking`,
+        // local.rs). Before the find sets it, the find commits what was
+        // made (`settle`, with fullfsync on a Mac) and runs one read. That
+        // is small against a 50 ms line, so the line in progress ends and
+        // at most one more starts, two if the settle takes a line's length.
+        // After it is set, at most the one line that had already passed
+        // its check starts. Four leaves room above that. This is the one
+        // assert here that depends on timing: it trips only if the find's
+        // work before `asking` (the settle commit, with fullfsync) stalls
+        // for about 200 ms. If CI or Finn ever trips it, drop it: the two
+        // local.rs tests catch the same faults without a clock. Without
+        // the wait, the question can queue behind every queued line: up
+        // to all BACKLOG, since each find queues more.
+        let find = |store: &mut Days| {
+            let before = calls.lock().unwrap().len();
+            let found = store
+                .semantic_find(&olivia(), "kept thing", MOST_FOUND)
+                .unwrap();
+            let calls = calls.lock().unwrap();
+            let inline: Vec<String> = calls[before..]
+                .iter()
+                .filter(|(thread, _)| *thread == caller)
+                .map(|(_, text)| text.clone())
+                .collect();
+            assert_eq!(inline, ["kept thing"], "only the question, inline");
+            let ahead = calls[before..]
+                .iter()
+                .take_while(|(thread, _)| *thread != caller)
+                .count();
+            eprintln!("{ahead} fill lines started before the question");
+            assert!(ahead <= 4, "{ahead} fill lines before the question");
+            found
+        };
+        let filling = std::time::Instant::now();
+        let first = find(&mut store);
+        // Nothing the embedding thread made is written before the next
+        // find's settle: the first answers from no vectors at all.
+        assert!(first.is_empty(), "{first:?}");
+        assert_eq!(vectors(&store), 0, "nothing made inline");
+        // A hang guard only: each line waits for a find's question, so the
+        // fill moves about one line per find cycle, about 4 s here, logged
+        // below.
+        let until = filling + std::time::Duration::from_secs(60);
         loop {
-            let asked = std::time::Instant::now();
-            let found = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
-            // Its question and one write of what was made: never the 800 ms
-            // of the backlog inline.
-            assert!(
-                asked.elapsed() < std::time::Duration::from_millis(400),
-                "{:?}",
-                asked.elapsed()
-            );
-            if found.len() == 20 && vectors(&store) == 40 {
+            let found = find(&mut store);
+            // A find settles before it searches: it answers from exactly
+            // the vectors written by then.
+            let made = vectors(&store);
+            assert_eq!(found.len() as u64, made.min(MOST_FOUND as u64), "{made}");
+            if made == BACKLOG {
                 break;
             }
-            assert!(std::time::Instant::now() < until, "{}", vectors(&store));
+            assert!(std::time::Instant::now() < until, "{made}");
+            // A pause between finds so the loop does not spin; its length
+            // changes nothing checked.
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        eprintln!("the fill took {:?}", filling.elapsed());
+        // Each backlog line embedded once, all off the caller's thread.
+        let mut lines: Vec<String> = calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(thread, _)| *thread != caller)
+            .map(|(_, text)| text.clone())
+            .collect();
+        lines.sort();
+        let mut kept: Vec<String> = (0..BACKLOG).map(|n| format!("kept thing {n}")).collect();
+        kept.sort();
+        assert_eq!(lines, kept);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

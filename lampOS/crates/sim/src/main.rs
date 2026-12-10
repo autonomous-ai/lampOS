@@ -1,6 +1,6 @@
 //! `lamp-sim`: the virtual desktop lamp's hardware edge (docs/simulator-lamp.md).
 //!
-//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls] [--kit[=PORT]]
+//! lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--faces[=mouth,seems] [--faces-models DIR] (real faces on the camera's picture with --camera=always; the weights are fetched once on first use)] [--microphone] [--controls] [--kit[=PORT]]
 //!     Starts everything in DIR (short, private, outside a world-writable
 //!     folder): the simulated servo bus, the real lamp-body on it, the ring,
 //!     the voice and the volume, and the real lamp-control; prints a pairing
@@ -729,6 +729,42 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // while the ring shows the camera's mark.
     let camera_always = args.iter().any(|a| a == "--camera=always");
     let camera_on_mark = !camera_always && args.iter().any(|a| a == "--camera");
+    // `--faces[=mouth,seems]`: the eyes' own detector, mesh and reader on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
+    // Off unless asked for: the stand-ins stay the default. It reads `sight.jpg`, so the host's webcam must be open for the lamp's whole life.
+    if let Some(words) = args
+        .iter()
+        .find(|a| *a == "--faces" || a.starts_with("--faces="))
+    {
+        let switches = lamp_sim::faces::Switches::parse(words.strip_prefix("--faces="))
+            .map_err(std::io::Error::other)?;
+        if !camera_always {
+            return Err(std::io::Error::other(
+                "--faces reads the lamp's picture, so it needs --camera=always (the host's webcam open for the lamp's whole life; its light stays on)",
+            ));
+        }
+        if world.is_some() {
+            eprintln!(
+                "lamp-sim: --faces with --mujoco reads the head camera's picture, and the MuJoCo person is a capsule and a head with no face on it: nothing will be found. A face is found on the host's webcam (the plain body, --camera=always)"
+            );
+        }
+        let folder = lamp_sim::faces::models_folder(dir, option(args, "--faces-models"));
+        let eyes = lamp_sim::faces::Eyes::start(&sight, &folder, switches)
+            .map_err(std::io::Error::other)?;
+        people = people.seeing(&bus, eyes, switches.seems)?;
+        eprintln!(
+            "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU); no picture, print or name is kept, and the head does not follow a face in this version",
+            if switches.mouth {
+                ", their mouths (speaking)"
+            } else {
+                ""
+            },
+            if switches.seems {
+                ", how the near face seems (humans/seems)"
+            } else {
+                ""
+            }
+        );
+    }
     // The microphone the same way: only with --microphone. The ears' sound
     // still goes to a computer only while the ring shows its mark.
     let host_microphone = args.iter().any(|a| a == "--microphone");

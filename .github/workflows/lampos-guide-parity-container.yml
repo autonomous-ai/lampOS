@@ -76,7 +76,14 @@ jobs:
           sys.exit("the virtual lamp did not come up in two minutes")
           EOF
       - name: every program on the container, against the real lamp's recordings
-        run: python lampOS/tools/guide-parity/run.py --virtual 127.0.0.1:8765
+        run: python lampOS/tools/guide-parity/run.py --virtual 127.0.0.1:8765 --out "$RUNNER_TEMP/parity-runs"
+      - name: keep the recordings (what each program asked of the lamp, with its times)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-parity-recordings
+          path: ${{ runner.temp }}/parity-runs
+          if-no-files-found: ignore
       - name: what the virtual lamp said, and stop it
         if: always()
         run: |

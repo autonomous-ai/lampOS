@@ -123,13 +123,15 @@ pub fn serve_say(path: &Path, bus: &Bus) -> std::io::Result<()> {
         "voice",
     )?));
     let state = standing(bus)?;
+    // Phonon speaks the lines when the container asked for it (`LAMP_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
+    let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     for stream in listener.incoming().flatten() {
-        let (lines, state) = (Arc::clone(&lines), Arc::clone(&state));
+        let (lines, state, phonon) = (Arc::clone(&lines), Arc::clone(&state), phonon.clone());
         let bus = bus.clone();
         thread::spawn(move || {
-            let _ = say(stream, &lines, &state, &bus);
+            let _ = say(stream, &lines, &state, &bus, phonon.as_deref());
         });
     }
     Ok(())
@@ -366,6 +368,7 @@ fn say(
     lines: &Mutex<Publisher>,
     state: &Mutex<State>,
     bus: &Bus,
+    phonon: Option<&crate::phonon_say::Phonon>,
 ) -> std::io::Result<()> {
     let mut line = String::new();
     BufReader::new(stream.try_clone()?).read_line(&mut line)?;
@@ -415,7 +418,12 @@ fn say(
     tell(lines, &asked);
     locked(state).say(Voice::Speaking);
     match (asked["text"].as_str(), asked["clip"].as_str()) {
-        (Some(text), _) => speak(text, &cancelled),
+        // Phonon first when it is up; not up, or failing before a sound, the host's engine or the silent wait as before.
+        (Some(text), _) => {
+            if !phonon.is_some_and(|phonon| phonon.say(text, &cancelled)) {
+                speak(text, &cancelled);
+            }
+        }
         // A computer's clip, played by the host: the door gives the path of a clip it checked.
         (None, Some(clip)) => play(clip, &cancelled),
         // The lamp's own hum: a short while of sound.
