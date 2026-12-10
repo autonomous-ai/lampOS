@@ -40,6 +40,10 @@ fn switch_subscriber(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(ControlsState::TOPIC, "voice_privacy", ControlsState::TYPE)
 }
 
+/// What a Controls state the switch fence refuses as out of order begins
+/// with; the check that refused it follows after `: ` (#9674).
+pub(crate) const ORDER_CHANGED: &str = "privacy Controls publisher/clock/order changed";
+
 fn invalid(why: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.into())
 }
@@ -593,24 +597,41 @@ impl SwitchFence {
         let state: ControlsState = message.parse()?;
         state.check().map_err(io::Error::other)?;
         let aged = state.stamp.at_us <= now_us && now_us - state.stamp.at_us >= PRIVACY_FRESH_US;
-        if state.session_id != h.boot
-            || state.stamp.clock_id != self.clock
-            || state.stamp.at_us != h.at_us
-            || state.stamp.at_us > now_us
-            || (aged && !ride)
-            || self
-                .session
-                .as_ref()
-                .is_some_and(|session| *session != state.session_id)
-            || h.seq <= self.header_sequence
-            || (!self.resync
-                && self.header_sequence != 0
-                && self.header_sequence.checked_add(1) != Some(h.seq))
-            || self.publication.as_ref().is_some_and(|old| {
-                state.stamp.sequence <= old.sequence || state.stamp.at_us < old.at_us
-            })
+        // The same checks as before, in the same order, each naming itself
+        // after the fault's unchanged words: ARM64 CI ended real-worker
+        // tests on this fault with nothing to say which check it was (#9674).
+        let changed = if state.session_id != h.boot {
+            Some("the state's session is not its header's boot")
+        } else if state.stamp.clock_id != self.clock {
+            Some("another clock")
+        } else if state.stamp.at_us != h.at_us {
+            Some("the stamp's time is not its header's")
+        } else if state.stamp.at_us > now_us {
+            Some("stamped after it was read")
+        } else if aged && !ride {
+            Some("already aged when read")
+        } else if self
+            .session
+            .as_ref()
+            .is_some_and(|session| *session != state.session_id)
         {
-            return Err(invalid("privacy Controls publisher/clock/order changed"));
+            Some("another session")
+        } else if h.seq <= self.header_sequence {
+            Some("a header sequence not after the last")
+        } else if !self.resync
+            && self.header_sequence != 0
+            && self.header_sequence.checked_add(1) != Some(h.seq)
+        {
+            Some("a header sequence skipped")
+        } else if self.publication.as_ref().is_some_and(|old| {
+            state.stamp.sequence <= old.sequence || state.stamp.at_us < old.at_us
+        }) {
+            Some("a publication not after the last")
+        } else {
+            None
+        };
+        if let Some(which) = changed {
+            return Err(invalid(format!("{ORDER_CHANGED}: {which}")));
         }
         Ok((h.seq, state, aged))
     }
@@ -2784,7 +2805,7 @@ pub(crate) mod tests {
                 .accept(&aged(), 170_000, 1000)
                 .unwrap_err()
                 .to_string(),
-            "privacy Controls publisher/clock/order changed"
+            format!("{ORDER_CHANGED}: already aged when read")
         );
         // Ridden, an aged closed reading ends it: a slide closed and opened
         // again inside one stall is never passed over (the first builder's
