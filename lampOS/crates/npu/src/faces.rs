@@ -79,7 +79,7 @@ use std::{
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, TryLockError,
+        Arc, Mutex, PoisonError, TryLockError,
         atomic::{AtomicU64, Ordering},
         mpsc::{SyncSender, TrySendError},
     },
@@ -767,6 +767,9 @@ pub struct Answer {
 pub struct Counts {
     pub answered: AtomicU64,
     pub refused: AtomicU64,
+    /// Light-ASD's asks answered `unavailable` because its thread has
+    /// stopped.
+    pub asd_stopped: AtomicU64,
     pub peers_refused: AtomicU64,
 }
 
@@ -1281,7 +1284,10 @@ impl Faces {
                         Some(ASD_BUSY_RETRY),
                     ));
                 }
-                Err(TryLockError::Poisoned(_)) => panic!("npu"),
+                // The gate guards no data, only the NPU's turn: one left by
+                // a thread that panicked holding it is free, and taken as
+                // is, never a panic on the socket's thread.
+                Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             }
         } else {
             None
@@ -1316,7 +1322,7 @@ impl Faces {
         // milliseconds.
         let _gate = match gate {
             Some(gate) => gate,
-            None => self.npu.lock().expect("npu"),
+            None => self.npu.lock().unwrap_or_else(PoisonError::into_inner),
         };
         *self.clock(slot).lock().expect("running") =
             Some((Instant::now(), self.config.run_deadline));
@@ -1628,10 +1634,9 @@ fn one(
     };
     match (asd, pending.asked["op"].as_str()) {
         (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
-            if let Err(TrySendError::Full(pending) | TrySendError::Disconnected(pending)) =
-                asd.try_send(pending)
-            {
-                answer(
+            match asd.try_send(pending) {
+                Ok(()) => {}
+                Err(TrySendError::Full(pending)) => answer(
                     &pending.stream,
                     faces,
                     Err(Refused::new(
@@ -1639,7 +1644,28 @@ fn one(
                         format!("{ASD_QUEUE} of Light-ASD's asks already wait"),
                         Some(Duration::from_millis(100)),
                     )),
-                );
+                ),
+                // Its thread has stopped (it panicked): nothing will run
+                // Light-ASD again until lamp-npu restarts, so its asks are
+                // `unavailable`, never a `busy` that says they wait.
+                Err(TrySendError::Disconnected(pending)) => {
+                    let stopped = faces.counts.asd_stopped.fetch_add(1, Ordering::Relaxed) + 1;
+                    // The first, then each hundredth.
+                    if stopped == 1 || stopped.is_multiple_of(100) {
+                        eprintln!(
+                            "[lamp-npu] faces: Light-ASD's thread has stopped: {stopped} of its ask(s) answered unavailable"
+                        );
+                    }
+                    answer(
+                        &pending.stream,
+                        faces,
+                        Err(Refused::new(
+                            "unavailable",
+                            "Light-ASD's thread has stopped",
+                            None,
+                        )),
+                    );
+                }
             }
         }
         _ => pending.finish(faces, conditions),
