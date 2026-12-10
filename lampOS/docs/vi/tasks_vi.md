@@ -3993,7 +3993,8 @@ không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu
 đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
 việc nói cho đèn không bao giờ từ chối nó `engine_not_signed_in` khi phiên
 trực tiếp của nó nhận run (`lamp_tasks::direct::takes_runs`); cổng fence của
-phiên quyết định. Test:
+phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nhập chỉ lộ ra lúc
+chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
 `do.task` của một skill, một make và một câu hỏi trực tiếp trên Codex hoặc
