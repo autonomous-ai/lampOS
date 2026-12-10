@@ -25,7 +25,17 @@ s() { sudo -n "$@"; }
   if [ -n "$at" ] && [ "$age" -ge 0 ] && [ "$age" -le 3000 ]; then
     v=$(tail -n 1 <<<"$L" | grep -o -E '"muted": *(true|false)' | tr -d ' ')
   elif [ -n "$at" ] && [ "$age" -gt 3000 ]; then
-    v=$(s python3 -c 'import json,sys; m=json.load(open(sys.argv[1])).get("muted"); print({True:"\"muted\":true",False:"\"muted\":false"}.get(m,""))' /var/lib/lampOS/voice/mute/record.json 2>/dev/null)
+    # A running voice keeps its restart guard in the record (lamp-voice hand_controls.rs, arm_guard_at): muted true
+    # with record.json.restart-guard naming its clock_id and through_us is the guard of an open voice, not a mute (the
+    # PM 11 Dec 04:05); no marker, or another, a chosen mute.
+    v=$(s python3 -c 'import json,sys
+r=json.load(open(sys.argv[1])); m=r.get("muted")
+if m is True:
+    try:
+        g=open(sys.argv[1]+".restart-guard").read().split("\n")
+        if g[2:]==[""] and g[0] and g[0]==r.get("clock_id") and g[1].isdigit() and int(g[1])==r.get("through_us"): m=False
+    except (OSError,IndexError): pass
+print({True:"\"muted\":true",False:"\"muted\":false"}.get(m,""))' /var/lib/lampOS/voice/mute/record.json 2>/dev/null)
   fi
   echo "mute ${v:-\"muted\":unknown}"
 } | sort
