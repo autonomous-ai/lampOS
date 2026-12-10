@@ -62,13 +62,22 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   loudest and above −60 dBFS.
 - **A counted pair.** Pair *k* is scene *k* in block 1 (off) and block 2 (on)
   for *k* ≤ 20, and in block 3 (on) and block 4 (off) for *k* > 20
-  (`scene_order.py`). It counts only if:
+  (`scene_order.py`). Scene *k* is the play id `A{k−1}` (A0 is scene 1, A19
+  scene 20), the `id` column of the player's `plays-b1.tsv` … `plays-b4.tsv`.
+  A clip played more than once in a block (a replay after an interruption)
+  counts at its first play by play number; replays are reported, not used.
+  It counts only if:
   - both plays are timed;
-  - both were served by one serving release and speech configuration
-    (Backend's receipts);
+  - both blocks were served by one serving release and one speech
+    configuration (Backend's receipts after the slot), each the same in the
+    two blocks; a block with more than one, or none reported, gives no pairs;
+  - neither block's voice invocation read a near route (blocks 2 and 3 share
+    one invocation, counted once);
   - `route_marks.py` labels the on play `all_relay`, and the off play has
     no `route_marks.py` row or the label `no_line_socket` (`mixed_speech` or
     `unresolved` does not count).
+- **Computed by** `onehop_rule.py` (`second/9658-followups-reply` at `e5b3169e36`), from the
+  four blocks' `reply_time.py` and `route_marks.py` outputs and the receipts.
 - **Statistic.** For each counted pair, the saving *s* = ordinary − one hop
   and the slowdown *d* = one hop − ordinary. Both are read at the nearest
   rank (the lower of the two middle values for an even count), as in #9658's
@@ -155,9 +164,10 @@ builder chose (10 Dec, 10:16): Backend answers normal routes for lamp-dbda
 Fri 10:00–12:15**, so both arms use the normal relay and the rule above
 applies as written. The voice reads its routes at start and every
 `ttl_seconds`: the voice must start after 10:00 (the holder's install does
-it), so every block begins on the normal answer. A play whose worker read a near route in the
-window (`routes: chat near` or `speech near` in its invocation's journal)
-does not count in a pair, and is reported with its count.
+it), so every block begins on the normal answer. A block whose voice invocation read a near route
+at any time (`routes: chat near` or `, speech near` in that invocation's
+journal, one read-only count after the slot) gives no pairs, and the count
+is reported.
 
 The running setting's receipt names the relay each arm used. [Backend release reporting](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539851321)
 
