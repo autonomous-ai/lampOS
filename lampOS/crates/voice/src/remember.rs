@@ -11520,9 +11520,11 @@ pub(crate) fn set_told_own_private_for_test(on: bool) {
 /// night 1208k, ask noor-a09) the search ranked the answering line 6th, a
 /// noticed thing ranked 9th took the sixth place, and the lamp said it did
 /// not know. Under the cap, the same lines in the same order, except with
-/// `every` (an overall ask): its [`OVERALL_PER_DAY`] then reads the day's
-/// lines in rank order, so a noticed thing ranked low on a full day gives
-/// way to a line ranked above it. Off, byte for byte as before. Read once.
+/// `every` (an overall ask), which has no search rank: its recall asks no
+/// query and its lines come newest first ([`hits_with_journal_told`]), so a
+/// noticed thing keeps its own time, and on a full day [`OVERALL_PER_DAY`]
+/// keeps that day's two newest lines. Off, byte for byte as before. Read
+/// once.
 pub const NOTICED_IN_RANK_ENVIRONMENT: &str = "LAMP_MEMORY_NOTICED_IN_RANK";
 static NOTICED_IN_RANK_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]

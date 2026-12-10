@@ -711,9 +711,9 @@ preference, promise or thread among them is still told first, but one ranked
 below the 6 no longer takes the place of a line ranked above it. On 10 Dec
 (corpus night 1208k, ask noor-a09) the search ranked the answering line 6th,
 a noticed thing ranked 9th took the sixth place, and the lamp said it did not
-know. Under the cap, the same lines in the same order, except for an overall
-ask: its 2 lines a day are read in rank order, so on a full day a noticed
-thing ranked low gives way to a line ranked above it. Off, byte for byte as
+know. Under the cap, the same lines in the same order, except for an overall ask, which has no search rank: it is a recall
+with no query, told newest first, so a noticed thing keeps its own time and a
+full day keeps its 2 newest lines. Off, byte for byte as
 before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
