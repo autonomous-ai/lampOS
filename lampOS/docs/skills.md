@@ -9828,7 +9828,8 @@ made skill is refused at install.
    bytes. Anything else beside `[said]` is refused with lines for a repair
    (`made_skill::said_asked`), and the person hears "I couldn't make that
    one." if the repairs are used up. With `LAMP_MADE_SKILL_ASKS` on too
-   (#10046), a `[said]` beside the `asks` that start it is taken out
+   (#10046), a `[said]` beside the `asks` that start it, its `told` words
+   among those asks (case and punctuation aside), is taken out
    first, its table or its one line, only when the text then reads as the
    same skill without it (`made_skill::said_beside_asks_taken`, in
    `keep_asked`; journaled `a made skill tidied: [said] beside its asks,
@@ -10017,14 +10018,17 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    `keep_asked` before the checks, the asks lifted first): when the
    person's whole phrase right after their "say" or "said" is one word
    ("when I say party, flash the light"; never after "hear" or "heard":
-   "when you hear thunder" names a sound), the skill's `asks` are set to
-   that word and "time" ("party time"), or "now" when "time" would not be
+   "when you hear thunder" names a sound) and the skill has no
+   `[trigger]` (its asks start it), that word in its `asks` becomes the
+   word and "time" ("party time"), or "now" when "time" would not be
    kept or would start another skill on the lamp, a built-in one among
    them (`ask_taken`: "sunset now" when another skill's ask is "sunset
-   time"), and none when neither is, as "time" itself, whatever the model wrote ("sunrise",
-   "say ocean", "flicker candle light"), its one `asks = [...]` line
-   rewritten only when the text then reads as the same skill with those
-   asks alone changed. Two to eight words stays every skill's rule
+   time"), and nothing changes when neither is, as for "time" itself. An
+   ask the model wrote that is no whole phrase of the person's ("sunrise
+   light fade", "say ocean") becomes the same phrase, once; every other
+   phrase the person named stays ("party", "dance mode" → "party time",
+   "dance mode"). Its one `asks = [...]` line is rewritten only when the
+   text then reads as the same skill with those asks alone changed. Two to eight words stays every skill's rule
    (`MADE_ASK_WORDS`, lamp-skills'); before, the one word was refused,
    repaired and handed to the agent, which dropped or changed it. The
    skill is kept, `asks_heard` passes the phrase, and the say-back names

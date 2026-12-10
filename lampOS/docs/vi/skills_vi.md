@@ -5736,7 +5736,8 @@ chối khi cài.
    cạnh `[said]` bị từ chối kèm các dòng cho một lần sửa
    (`made_skill::said_asked`), và người dùng nghe "I couldn't make that
    one." nếu đã hết lượt sửa. Khi `LAMP_MADE_SKILL_ASKS` cũng bật (#10046),
-   một `[said]` nằm cạnh chính `asks` khởi động nó được bỏ ra trước, cả
+   một `[said]` nằm cạnh chính `asks` khởi động nó, có lời `told` nằm trong
+   các `asks` đó (không kể hoa thường và dấu câu), được bỏ ra trước, cả
    bảng hoặc một dòng của nó, chỉ khi văn bản sau đó vẫn đọc ra đúng kỹ
    năng đó (`made_skill::said_beside_asks_taken`, trong `keep_asked`; nhật
    ký `a made skill tidied: [said] beside its asks, which start it`): "when
@@ -5922,12 +5923,15 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    trước các bước kiểm tra, `asks` được nhấc lên đầu trước): khi cả cụm
    của người dùng ngay sau "say" hoặc "said" của họ chỉ là một từ ("when I
    say party, flash the light"; không bao giờ sau "hear" hay "heard": "when
-   you hear thunder" là một âm thanh), `asks` của kỹ năng được đặt thành từ
-   đó cộng "time" ("party time"), hoặc "now" khi "time" không được giữ hay
-   sẽ khởi động một kỹ năng khác trên đèn, kể cả kỹ năng có sẵn
-   (`ask_taken`: "sunset now" khi cụm của kỹ năng khác là "sunset time"),
-   và không gì cả khi cả hai đều không, như với chính "time", bất kể mô hình viết gì
-   ("sunrise", "say ocean", "flicker candle light"), chỉ viết lại đúng
+   you hear thunder" là một âm thanh) và kỹ năng không có `[trigger]`
+   (`asks` khởi động nó), từ đó trong `asks` được thay bằng từ đó cộng
+   "time" ("party time"), hoặc "now" khi "time" không được giữ hay sẽ
+   khởi động một kỹ năng khác trên đèn, kể cả kỹ năng có sẵn (`ask_taken`:
+   "sunset now" khi cụm của kỹ năng khác là "sunset time"), và không đổi gì
+   khi cả hai đều không, như với chính "time". Một cụm mô hình viết mà
+   không phải nguyên một cụm của người dùng ("sunrise light fade", "say
+   ocean") cũng thành cụm đó, một lần; mọi cụm khác người dùng đặt được giữ
+   ("party", "dance mode" → "party time", "dance mode"). Chỉ viết lại đúng
    dòng `asks = [...]` khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó chỉ
    khác `asks`. Hai đến tám từ vẫn là luật của mọi kỹ năng
    (`MADE_ASK_WORDS`, của lamp-skills); trước đây một từ bị từ chối, sửa
