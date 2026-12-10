@@ -163,6 +163,22 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
   (the flag says so at start): faces are found on the host's webcam (the plain body), never in the MuJoCo room. The
   head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
+- Real room sounds and the name (`LAMP_SOUNDS=on`, with `--microphone`, off unless exactly `on`): the
+  stand-ins stay the default and the stand-in timing is untouched. With it, lamp-sim starts the product's own
+  `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter, door and footsteps on `ears/classes`, and
+  with `LAMP_EARS_BODY_SOUNDS=on` coughs, sneezes, sniffs and wheezes on `ears/body`) and the product's own `lamp-name`
+  (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`; only shown here, the voice does not act on it
+  yet). Both read the host's microphone off the bus (`mic1/audio`), not the page's: the switch is the developer's own
+  yes to hearing their room and their voice from their own microphone, said once at start, and kept as the yes the
+  product's code asks for in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), never under `/var/lib`
+  (lamp-ears is told where by `LAMP_EARS_ROOM_SOUNDS_FILE`, which it reads only with `--device bus:mic1`). The microphone lease is the voice's, as on a
+  lamp (lamp-ears' no-slide route): the real voice's when it runs, and with no key the stand-in voice's, which says exactly
+  the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Without
+  `--microphone` the switch is refused in words before anything starts. Nothing is recorded: lamp-ears keeps only its two-second
+  classifier window in memory, no raw export (`LAMP_BUS_AUDIO` is not set), lamp-name keeps no sound. With it on, lamp-ears
+  says `ears/level`, so the stand-in's level stops (a hand clap still tells `ears/sudden`). The weights (YAMNet's graph and
+  its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
+  `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
 - Mic: capture host mic, resample to 16 kHz mono S16, 20 ms blocks (320 samples), publish
   `mic1/audio` as the ears do (`json+pcm`, 50/s). `microphone.stream` and `hear` then work.
   Needs the OS mic permission on macOS (one prompt); say so in the README.

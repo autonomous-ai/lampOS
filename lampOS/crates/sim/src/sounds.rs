@@ -1,0 +1,267 @@
+//! The room's sound chain on the simulator, behind one switch: `LAMP_SOUNDS=on` starts the real `lamp-ears` (the room sound classes
+//! and the body sounds, YAMNet on the CPU) and the real `lamp-name` ("Hey Lamp"), both reading the host's microphone off the bus
+//! (`mic1/audio`, which `--microphone` publishes). Off unless the variable is exactly `on`: the stand-ins stay the default and the
+//! stand-in timing is untouched.
+//!
+//! The switch IS the developer's yes to hearing their own room and their own voice from their own host microphone: the yes the
+//! product's code asks for is written inside the lamp's own folder (`DIR/consent/room-sounds.json`, [`give_yes`]), never under
+//! `/var/lib`, and lamp-ears is told where it is (`LAMP_EARS_ROOM_SOUNDS_FILE`, read only with `--device bus:mic1`). lamp-sim
+//! says once what is heard and from which microphone. Nothing is recorded: lamp-ears keeps only its two-second
+//! classifier window in memory and no bus recorder is started (`LAMP_BUS_AUDIO` is not set); lamp-name keeps no sound at all.
+//!
+//! The microphone lease is the voice's, as on a lamp: lamp-ears' privacy route (`no-slide`) opens the microphone only while
+//! `voice/privacy` says it is permitted. The real voice says it when it runs; with no key the stand-in voice says exactly the
+//! same lease (`voice.rs` `standing`: no slide, permitted, renewed every 10 ms) and nothing more, so the chain works keyless too.
+//! The switch needs `--microphone` (the host's); without it it is refused in words before anything starts.
+//!
+//! The weights are the product's own, fetched once on first use by `models::ensure` against `deploy/product/models.json`'s pins.
+use std::path::{Path, PathBuf};
+
+/// The switch.
+pub const SWITCH: &str = "LAMP_SOUNDS";
+pub const EARS: &str = "lamp-ears";
+pub const NAME: &str = "lamp-name";
+
+/// The room-sound model's two files (the graph and its weights beside it) and the name's three, by the names the product places.
+pub const YAMNET: [&str; 2] = ["yamnet.onnx", "yamnet.data"];
+pub const NAME_FILES: [&str; 3] = ["melspectrogram.onnx", "embedding_model.onnx", "name.onnx"];
+
+/// Whether the switch is on: exactly `on`.
+pub fn wanted(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// Why the chain cannot start with these options, or nothing.
+pub fn refusal(host_microphone: bool, bin: &Path) -> Option<String> {
+    if !host_microphone {
+        return Some(format!(
+            "{SWITCH}=on hears the host's microphone: start with --microphone (the page's microphone is another person's consent, and is not read here)"
+        ));
+    }
+    [EARS, NAME]
+        .into_iter()
+        .find(|program| !bin.join(program).is_file())
+        .map(|program| {
+            format!(
+                "{SWITCH}=on needs {program} in {} (build it: cargo build --release -p {program})",
+                bin.display()
+            )
+        })
+}
+
+/// What to run: the program, its arguments and the environment it is given.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Launch {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+/// The said-once line: what is heard and from which microphone.
+pub const TOLD: &str = "lamp-sim: LAMP_SOUNDS=on: the room's sounds (speech, music, laughter, door, footsteps, and coughs, sneezes, sniffs, wheezes) and the name \"Hey Lamp\" are heard from the host's microphone, by the product's own lamp-ears and lamp-name; nothing is recorded or kept";
+
+/// `lamp-ears --device bus:mic1` with the room-sound classes and the body sounds, on the lamp's bus, the no-slide route the real voice's lease rides.
+pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
+    Launch {
+        program: bin.join(EARS),
+        args: vec![
+            "--device".into(),
+            lamp_ears_device().into(),
+            "--bus-root".into(),
+            bus_root.display().to_string(),
+        ],
+        env: [
+            ("LAMP_PRIVACY_CONTROLS", "no-slide".to_owned()),
+            ("LAMP_EARS_CLASSES", "on".to_owned()),
+            ("LAMP_EARS_BODY_SOUNDS", "on".to_owned()),
+            (
+                "LAMP_EARS_CLASSES_MODEL",
+                folder.join(YAMNET[0]).display().to_string(),
+            ),
+            // The yes is the switch's, kept in the lamp's own folder.
+            ("LAMP_EARS_ROOM_SOUNDS_FILE", yes.display().to_string()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value))
+        .to_vec(),
+    }
+}
+
+fn lamp_ears_device() -> &'static str {
+    "bus:mic1"
+}
+
+/// `lamp-name` on mic1, with the product unit's thresholds (`deploy/product/lamp-name.service`).
+pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
+    Launch {
+        program: bin.join(NAME),
+        args: [
+            "--models",
+            &folder.display().to_string(),
+            "--microphone",
+            "mic1",
+            "--least",
+            "0.9",
+            "--step-ms",
+            "10",
+            "--wake",
+            "0.03",
+            "--near",
+            "0.5",
+            "--bus-root",
+            &bus_root.display().to_string(),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        env: Vec::new(),
+    }
+}
+
+/// The developer's yes to room sounds, in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), as the product's
+/// readers read it (`lamp_msgs::consent`). Given by the switch, said at start, kept only in that folder. The file's path.
+pub fn give_yes(dir: &Path) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let folder = dir.join("consent");
+    std::fs::create_dir_all(&folder)?;
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
+    let file = folder.join("room-sounds.json");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let bytes = lamp_msgs::consent::bytes(lamp_msgs::consent::ROOM_SOUNDS, now, "developer");
+    let _ = std::fs::remove_file(&file);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&file)?
+        .write_all(&bytes)?;
+    Ok(file)
+}
+
+/// The weights, fetched once and pinned: the folder they are in.
+pub fn ensure_weights(folder: &Path) -> Result<(), String> {
+    for file in YAMNET.iter().chain(NAME_FILES.iter()) {
+        crate::models::ensure(folder, file)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_exact_word_turns_it_on() {
+        assert!(wanted(Some("on")));
+        for other in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("ON"),
+            Some("1"),
+            Some("on "),
+        ] {
+            assert!(!wanted(other), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn it_is_refused_in_words_without_the_host_microphone_or_the_binaries() {
+        let bin = crate::test_root().join(format!("lamp-sim-sounds-{}", std::process::id()));
+        std::fs::create_dir_all(&bin).unwrap();
+        assert!(refusal(false, &bin).unwrap().contains("--microphone"));
+        assert!(refusal(true, &bin).unwrap().contains("lamp-ears"));
+        std::fs::write(bin.join(EARS), "").unwrap();
+        assert!(refusal(true, &bin).unwrap().contains("lamp-name"));
+        std::fs::write(bin.join(NAME), "").unwrap();
+        assert_eq!(refusal(true, &bin), None);
+        let _ = std::fs::remove_dir_all(&bin);
+    }
+
+    #[test]
+    fn the_ears_hear_the_bus_microphone_on_the_no_slide_route_and_write_no_recording() {
+        let launch = ears(
+            Path::new("/b"),
+            Path::new("/bus"),
+            Path::new("/m"),
+            Path::new("/d/consent/room-sounds.json"),
+        );
+        assert_eq!(launch.program, Path::new("/b/lamp-ears"));
+        assert_eq!(launch.args, ["--device", "bus:mic1", "--bus-root", "/bus"]);
+        let env = |name: &str| {
+            launch
+                .env
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(env("LAMP_PRIVACY_CONTROLS"), Some("no-slide"));
+        assert_eq!(env("LAMP_EARS_CLASSES"), Some("on"));
+        assert_eq!(env("LAMP_EARS_BODY_SOUNDS"), Some("on"));
+        assert_eq!(env("LAMP_EARS_CLASSES_MODEL"), Some("/m/yamnet.onnx"));
+        assert_eq!(
+            env("LAMP_EARS_ROOM_SOUNDS_FILE"),
+            Some("/d/consent/room-sounds.json")
+        );
+        assert_eq!(
+            env("LAMP_NOTICING_BY_DEFAULT"),
+            None,
+            "no default is switched on"
+        );
+        assert_eq!(
+            env("LAMP_BUS_AUDIO"),
+            None,
+            "no raw sound is exported to anyone"
+        );
+    }
+
+    #[test]
+    fn the_yes_is_kept_in_the_lamps_own_folder_and_read_as_a_yes_by_the_products_rule() {
+        let dir = crate::test_root().join(format!("lamp-sim-yes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = give_yes(&dir).unwrap();
+        assert_eq!(file, dir.join("consent/room-sounds.json"));
+        assert!(lamp_msgs::consent::allowed(
+            &file,
+            lamp_msgs::consent::ROOM_SOUNDS,
+            false
+        ));
+        // Given again, it is whole again, not appended to.
+        assert_eq!(give_yes(&dir).unwrap(), file);
+        assert!(lamp_msgs::consent::allowed(
+            &file,
+            lamp_msgs::consent::ROOM_SOUNDS,
+            false
+        ));
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_name_listens_to_mic1_with_the_product_units_thresholds() {
+        let unit = include_str!("../../../deploy/product/lamp-name.service");
+        let launch = name(Path::new("/b"), Path::new("/bus"), Path::new("/m"));
+        let line = unit
+            .lines()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        for pair in ["--least 0.9", "--step-ms 10", "--wake 0.03", "--near 0.5"] {
+            assert!(line.contains(pair), "{pair}");
+            let (flag, value) = pair.split_once(' ').unwrap();
+            let at = launch.args.iter().position(|arg| arg == flag).unwrap();
+            assert_eq!(launch.args[at + 1], value);
+        }
+        let at = launch
+            .args
+            .iter()
+            .position(|arg| arg == "--microphone")
+            .unwrap();
+        assert_eq!(launch.args[at + 1], "mic1");
+    }
+}

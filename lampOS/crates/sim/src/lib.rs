@@ -84,6 +84,7 @@ pub mod real_voice;
 pub mod ring;
 pub mod senses;
 pub mod servo;
+pub mod sounds;
 pub mod speech;
 pub mod stimuli;
 pub mod tasks;

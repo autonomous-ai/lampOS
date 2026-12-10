@@ -32,10 +32,21 @@ const BATCH: usize = 16;
 const CAPACITY: usize = 16;
 const RETRY_US: u64 = 2_000_000;
 
-struct Device(PCM);
+enum Device {
+    Alsa(PCM),
+    Bus(Box<lamp_ears::bus_input::BusInput>),
+}
 
 impl Device {
-    fn open(name: &str) -> io::Result<Self> {
+    fn open(name: &str, bus_root: Option<&Path>) -> io::Result<Self> {
+        if lamp_ears::bus_input::is_bus_device(name) {
+            let bus = match bus_root {
+                Some(root) => Bus::new(root)?,
+                None => Bus::from_environment()?,
+            };
+            return lamp_ears::bus_input::BusInput::on(&bus)
+                .map(|input| Self::Bus(Box::new(input)));
+        }
         // Unlike the compatibility path, no read waits for a complete block.
         let pcm = PCM::new(name, Direction::Capture, true).map_err(io::Error::other)?;
         {
@@ -68,13 +79,17 @@ impl Device {
             return Err(io::Error::other("room microphone rate is not 16 kHz"));
         }
         pcm.start().map_err(io::Error::other)?;
-        Ok(Self(pcm))
+        Ok(Self::Alsa(pcm))
     }
 }
 
 impl Capture for Device {
     fn read(&mut self, samples: &mut [i16]) -> io::Result<usize> {
-        match self.0.io_i16().and_then(|reader| reader.readi(samples)) {
+        let pcm = match self {
+            Self::Alsa(pcm) => pcm,
+            Self::Bus(input) => return input.read(samples),
+        };
+        match pcm.io_i16().and_then(|reader| reader.readi(samples)) {
             Ok(count) => Ok(count),
             Err(error)
                 if io::Error::from_raw_os_error(error.errno()).kind()
@@ -87,7 +102,10 @@ impl Capture for Device {
     }
 
     fn discard(&mut self) -> io::Result<()> {
-        self.0.drop().map_err(io::Error::other)
+        match self {
+            Self::Alsa(pcm) => PCM::drop(pcm).map_err(io::Error::other),
+            Self::Bus(input) => input.discard(),
+        }
     }
 }
 
@@ -595,6 +613,23 @@ impl Unpermitted {
     }
 }
 
+/// Where the person's yes to room sounds is kept: the lamp's own file, except on a developer's computer (`--device bus:mic1`,
+/// in no product unit), where `LAMP_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
+/// in its own folder, never under `/var/lib`). On a lamp's microphone the variable is not read.
+fn room_sounds_file(device: &str) -> std::path::PathBuf {
+    room_sounds_file_given(device, std::env::var_os("LAMP_EARS_ROOM_SOUNDS_FILE"))
+}
+
+fn room_sounds_file_given(device: &str, given: Option<std::ffi::OsString>) -> std::path::PathBuf {
+    let given = given
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute());
+    match given {
+        Some(path) if lamp_ears::bus_input::is_bus_device(device) => path,
+        _ => std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE),
+    }
+}
+
 pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let bus = match &arguments.bus {
         Some(root) => Bus::new(root)?,
@@ -632,7 +667,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (classes, receive_classes) = start_classes(
         std::env::var("LAMP_EARS_CLASSES").ok().as_deref(),
         std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
-        Path::new(lamp_ears::classes::ROOM_SOUNDS_FILE),
+        &room_sounds_file(&arguments.device),
         std::env::var("LAMP_EARS_CLASSES_MODEL").ok(),
         lamp_ears::body_sounds::enabled(std::env::var("LAMP_EARS_BODY_SOUNDS").ok().as_deref()),
         &shared,
@@ -717,7 +752,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
                 match owner.tick_export_while(
                     lamp_ipc::monotonic_us,
-                    || Device::open(&arguments.device),
+                    || Device::open(&arguments.device, arguments.bus.as_deref()),
                     shared.speaking.load(Ordering::Acquire),
                     || seen_fence == shared.publication.generation(),
                     |samples, permit, sequence, captured_at_us| {
@@ -859,6 +894,22 @@ mod tests {
     /// Third's yes (04:37): said once, after 10 s with no permission, and
     /// never again in the process's life; a permission in between starts the
     /// 10 s again.
+    #[test]
+    fn the_yes_file_is_the_lamps_own_unless_the_bus_microphone_names_another() {
+        let own = std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE);
+        let given = || Some(std::ffi::OsString::from("/d/consent/room-sounds.json"));
+        assert_eq!(
+            room_sounds_file_given("bus:mic1", given()),
+            std::path::PathBuf::from("/d/consent/room-sounds.json")
+        );
+        assert_eq!(room_sounds_file_given("plug:device_micro1", given()), own);
+        assert_eq!(room_sounds_file_given("bus:mic1", None), own);
+        assert_eq!(
+            room_sounds_file_given("bus:mic1", Some("relative/file".into())),
+            own
+        );
+    }
+
     #[test]
     fn no_permission_is_said_once_after_ten_seconds() {
         let mut unpermitted = Unpermitted::default();
