@@ -6,8 +6,10 @@
    when 13/25 of its looks or more say speaking; its truth is "talk" when 13 or more of its 25 frame centres
    fall in the played person's own talk. Talk caught = alone talk seconds said yes; silent false = alone silent
    seconds said yes; others' talk false = tv seconds (all silent) said yes.
-2. lamp-eyes' CPU (eyes-cpu.txt, clock-pairs.txt, steps.json): each 2 s sample's share of a core, put in the
-   step it falls in (2 s after the step's start to its end), or "no face" outside every step by more than 1 s.
+2. lamp-eyes' CPU (eyes-cpu.txt, clock-pairs.txt, steps.json): each 2 s sample's share of a core, placed by
+   its midpoint: in a step from 2 s after its start to its end; left out in a step's first 2 s or within 1 s
+   of a step's start or end; "no face" more than 1 s outside every step. The alone samples are split by the
+   scored seconds they touch (seconds.tsv): all talk, all silent, or both.
 3. Looks on the NPU and Light-ASD's seconds read (journal-counters.txt, product-path-20261211/).
 """
 import json
@@ -57,17 +59,29 @@ def cpu():
     off = statistics.median([m - w * 1000 for m, w in pairs])
     steps = [(s["lamp_at_us"], s["lamp_end_us"], s["kind"]) for s in json.load(open(at("steps.json")))["steps"]
              if s["kind"] in ("alone", "tv")]
+    # The alone steps' scored seconds and their truth, to split the alone samples by what the person did.
+    with open(at("seconds.tsv")) as f:
+        cols = f.readline().rstrip("\n").split("\t")
+        secs = [dict(zip(cols, x.rstrip("\n").split("\t"))) for x in f]
+    secs = [(int(s["lamp_a_us"]), int(s["lamp_b_us"]), s["truth"]) for s in secs if s["kind"] == "alone"]
     by = {}
     for (w0, c0, hz), (w1, c1, _) in zip(rows, rows[1:]):
-        mid = (w0 + w1) / 2 * 1000 + off
-        kind = next((k for a, b, k in steps if a + 2e6 <= mid <= b), None)
-        if kind is None and any(a - 1e6 <= mid <= b + 1e6 for a, b, k in steps):
+        a, b = w0 * 1000 + off, w1 * 1000 + off
+        mid = (a + b) / 2
+        kind = next((k for s, e, k in steps if s + 2e6 <= mid <= e), None)
+        if kind is None and any(s - 1e6 <= mid <= e + 1e6 for s, e, k in steps):
             continue
-        by.setdefault(kind or "no face", []).append((c1 - c0) / hz / ((w1 - w0) / 1000) * 100)
+        share = (c1 - c0) / hz / ((w1 - w0) / 1000) * 100
+        by.setdefault(kind or "no face", []).append(share)
+        if kind == "alone":
+            touched = {t for s, e, t in secs if s < b and e > a}
+            part = {"talk"}, {"silent"}
+            what = "in talk" if touched == part[0] else "in silent" if touched == part[1] else "across both"
+            by.setdefault(f"  {what}", []).append(share)
     print(f"\nlamp-eyes' CPU, % of a core, {len(rows)} samples every 2 s (eyes-cpu.txt)")
-    for k in ("alone", "tv", "no face"):
+    for k in ("alone", "  in talk", "  in silent", "  across both", "tv", "no face"):
         v = by[k]
-        print(f"{k:8} mean {statistics.mean(v):5.1f}  p50 {statistics.median(v):5.1f}  "
+        print(f"{k:14} mean {statistics.mean(v):5.1f}  p50 {statistics.median(v):5.1f}  "
               f"p90 {sorted(v)[int(0.9 * (len(v) - 1))]:5.1f}  n={len(v)}")
 
 
