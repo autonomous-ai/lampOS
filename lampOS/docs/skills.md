@@ -8024,7 +8024,8 @@ the same code for both writers.
   The judgement (`watch_judgement`) is asked at most once a make and
   shared with #9798's read above; with the switch on it is
   `WEB_WATCH_JUDGE`, in two parts, `{"internet": …, "mark": …}`, a watch
-  only when both are true (the one-word `WATCH_JUDGE` called "when someone
+  only when both are true, a mark one however often it is checked
+  ("hourly, tell me if Aave drops under eighty") (the one-word `WATCH_JUDGE` called "when someone
   comes in after ten pm, dim the light" and "at six pm, tell me the day's
   top Reddit post" watches on the web on the host eval); off, #9798 asks
   `WATCH_JUDGE` as before. (1) A DeepSeek draft that still

@@ -357,9 +357,20 @@ anything the lamp's own sensors tell. Answer only one line of JSON and nothing e
 /// someone comes in after ten pm, dim the light" a watch on the web (the
 /// host eval, 10 Dec, f45), and "at six pm, tell me the day's top Reddit
 /// post" one (o09, 2 of 2). What is checked and whether a mark is named
-/// are each answered; a watch is both. The lamp reads no word of the
-/// request for it.
-const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by what the request means, in any language. Answer two things. internet: whether what the skill checks is a value only the internet tells (a price, an exchange rate, the weather, a score, a web page, a count on an online service); false for anything the lamp senses itself (someone coming, sitting or leaving, a face, a sound, a touch, the room's light or air) or the time of day alone. mark: whether the person asks to be told only once that value passes a mark or a condition they named (under ninety thousand, above two dollars, when it starts to rain); false for a lookup said each time it runs or a report at a time or every while whatever the value (\"at six pm, tell me the top post\"). Answer only one line of JSON and nothing else: {\"internet\": true or false, \"mark\": true or false}.";
+/// are each answered; a watch is both. A mark is one however often it is
+/// checked (a first wording missed "Hourly, tell me if Aave drops under
+/// eighty", f17). The lamp reads no word of the request for it.
+const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by \
+what the request means, in any language. Answer two things. internet: whether what the skill \
+checks is a value only the internet tells (a price, an exchange rate, the weather, a score, a web \
+page, a count on an online service); false for anything the lamp senses itself (someone coming, \
+sitting or leaving, a face, a sound, a touch, the room's light or air) or the time of day alone. \
+mark: whether the person names a mark or a condition that value must pass for them to be told \
+(under ninety thousand, above two dollars, when it starts to rain), however often it is checked \
+(\"hourly, tell me if it drops under eighty\" names one); false when they want the value or the \
+news told each time whatever it is (\"at six pm, tell me the top post\", \"every morning, read me \
+the headline\"). Answer only one line of JSON and nothing else: {\"internet\": true or false, \
+\"mark\": true or false}.";
 
 /// DeepSeek's judgement of whether `request` is a watch on the web
 /// ([`WATCH_JUDGE`], or [`WEB_WATCH_JUDGE`] with [`WEB_JUDGED_ENVIRONMENT`]
