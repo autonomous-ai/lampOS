@@ -204,8 +204,13 @@ pub struct Heard {
     /// voice's line: [`Heard::span`] is the union of the two.
     own_began: Option<u64>,
     /// The requests whose line has finished, the last few, each with when it
-    /// finished: a piece of one that comes late is not a new line.
-    finished: std::collections::VecDeque<(u64, u64)>,
+    /// finished and whether that finish closed it to later pieces (the
+    /// request had a piece still coming before it): a piece of a closed one
+    /// that comes late is not a new line.
+    finished: std::collections::VecDeque<(u64, u64, bool)>,
+    /// The request of the last piece still coming, if any: a finish closes
+    /// only the request whose words came before it.
+    coming: Option<u64>,
 }
 
 /// How long after a line is finished the mouth is still read: the speaking
@@ -234,15 +239,31 @@ pub const SPAN_HOLD_US: u64 = 500_000;
 impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
     /// voice's request id, if the piece carries one.
+    ///
+    /// The voice numbers a piece by the turn whose input began last, so a
+    /// line's finish written after the next line's input began carries that
+    /// next line's number (voice `bus_out.rs`, `BusOut::heard`). A finish
+    /// closes its request to later pieces only when a piece of it still
+    /// coming came first; a finish with none before it leaves the request
+    /// open, so the next line's own pieces are heard (#9796's HOLD P2-1).
     pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
-        if request.is_some_and(|request| self.finished.iter().any(|(done, _)| *done == request)) {
+        if request.is_some_and(|request| {
+            self.finished
+                .iter()
+                .any(|(done, _, closed)| *closed && *done == request)
+        }) {
             return;
         }
-        if finished && let Some(request) = request {
-            if self.finished.len() == FINISHED_KEPT {
-                self.finished.pop_front();
+        if let Some(request) = request {
+            if finished {
+                if self.finished.len() == FINISHED_KEPT {
+                    self.finished.pop_front();
+                }
+                let closed = self.coming == Some(request);
+                self.finished.push_back((request, now_us, closed));
+            } else {
+                self.coming = Some(request);
             }
-            self.finished.push_back((request, now_us));
         }
         let (mesh, speech) = if finished {
             (AFTER_LINE_US, AFTER_LINE_US)
@@ -266,7 +287,7 @@ impl Heard {
             || self
                 .finished
                 .iter()
-                .any(|(done, at)| *done == request && now_us <= *at)
+                .any(|(done, at, _)| *done == request && now_us <= *at)
         {
             return;
         }
@@ -310,6 +331,7 @@ impl Heard {
         self.span = None;
         self.own_began = None;
         self.finished.clear();
+        self.coming = None;
     }
 
     /// Whether the mouth is to be read now (`--mouth-on-heard`).
@@ -737,6 +759,7 @@ mod tests {
     #[test]
     fn a_late_piece_of_a_finished_line_is_no_new_line() {
         let mut heard = Heard::default();
+        heard.words(false, Some(7), 500_000);
         heard.words(true, Some(7), 1_000_000);
         // A piece of request 7 arriving after its end changes nothing.
         heard.words(false, Some(7), 5_000_000);
@@ -745,6 +768,36 @@ mod tests {
         // A new request is a new line.
         heard.words(false, Some(8), 6_000_000);
         assert!(heard.speech(6_000_000));
+    }
+
+    /// #9796's HOLD P2-1: the voice gives line 8's finish, written after
+    /// line 9's input began, line 9's number. That finish must not close
+    /// request 9: line 9's own pieces are a line heard, and its own finish
+    /// then closes it.
+    #[test]
+    fn a_late_finish_numbered_as_the_next_line_never_swallows_that_line() {
+        let mut heard = Heard::default();
+        heard.words(false, Some(8), 1_000_000);
+        // Line 8's finish, numbered 9.
+        heard.words(true, Some(9), 4_000_000);
+        // Line 9's own words, a moment later and after the finish's tail.
+        let next = 4_000_001 + AFTER_LINE_US;
+        assert!(!heard.speech(next));
+        heard.words(false, Some(9), next);
+        assert!(heard.speech(next) && heard.hears(next));
+        heard.words(false, Some(9), next + 1_000_000);
+        assert!(heard.speech(next + 1_000_000 + SPEECH_AFTER_PIECE_US));
+        // Its own finish closes it: a piece of 9 after it is no new line.
+        heard.words(true, Some(9), next + 2_000_000);
+        let late = next + 3_000_001 + AFTER_LINE_US;
+        heard.words(false, Some(9), late);
+        assert!(!heard.speech(late) && !heard.hears(late));
+        // The reviewer's case: a finish, then a piece of the same number a
+        // moment later, is heard.
+        let mut heard = Heard::default();
+        heard.words(true, Some(9), 1_000_000);
+        heard.words(false, Some(9), 1_100_000);
+        assert!(heard.speech(1_100_000 + SPEECH_AFTER_PIECE_US));
     }
 
     #[test]
