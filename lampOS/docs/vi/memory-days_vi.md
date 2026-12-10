@@ -2550,15 +2550,20 @@ với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last n
 «last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
 rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
-ghi) hay dòng chứa điều bí mật (một dòng nêu mã PIN, mật mã hay tên đăng
-nhập không bao giờ được kể cho một câu hỏi tổng quát, nên «I wrote code for
+ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
+nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
+số đo hay ngày tháng không bao giờ được kể cho một câu hỏi tổng quát, nên «I wrote code for
 the robot all week.» cũng không; câu hỏi theo chữ thì như trước), và không
 tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
 the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
 kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
 một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
 thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md, «An overall
-ask is its days' lines»; `remember::overall_span`). Tắt thì như trước.
+ask is its days' lines»; `remember::overall_span`). Lần `recall` ấy là 50
+dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trước khi bỏ câu hỏi và
+áp giới hạn 2 dòng mỗi ngày, nên một người có từ 50 dòng khác trở lên trong
+một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
+không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
