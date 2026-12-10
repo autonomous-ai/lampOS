@@ -32,6 +32,8 @@ REASON = {
     "phonetic_disagreement": 11,
     "outside_anchor": 12,
     "bad_reference": 13,
+    # A sound in the 100 ms before the first word (independent_word, 10 Dec).
+    "sound_before_word": 14,
 }
 DECL = {"type": "lamp_msgs/Audio", "version": 1, "kind": "event", "period_ms": 20}
 MIC = "mic1/audio"

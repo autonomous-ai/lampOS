@@ -159,6 +159,16 @@ def render(summary, ledger, cases, words, quality):
         req = "—" if c["requests_per_answered"] is None else f"{c['requests_per_answered']:.2f}"
         keep = "—" if c["keep_rate"] is None else f"{c['keep_rate']:.0%}"
         lines.append(f"| {a} | {first} | {event} | {within} | {req} | {keep} | {c['splits']} | {c['near_route_cases']}/{c['route_read']} |")
+    if words:
+        # A sound just before the first word is refused, not timed (code 14,
+        # 10 Dec): in a noisy room it can cut an arm's count, so it is shown
+        # apart from the other refusals (Pipeline's note on b135adf9a6).
+        def refused(a, sound):
+            got = words["arms"][a].get("reasons", {})
+            return sum(v for k, v in got.items() if k != "0" and (k == "14") == sound)
+        lines += ["", "First words not timed: " + "; ".join(
+            f"{a} {refused(a, True)} with a sound just before the word, {refused(a, False)} for other reasons"
+            for a in ARMS) + "."]
     lines += ["", "| Paired by clip | Clips | p50 | p90 |", "|---|---:|---:|---:|"]
     for k, v in paired.items():
         lines.append(f"| {k.replace('_minus_', ' − ')} | {v['clips']} | {ms(v['p50_ms'])} | {ms(v['p90_ms'])} |")

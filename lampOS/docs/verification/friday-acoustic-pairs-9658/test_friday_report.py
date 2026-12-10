@@ -96,6 +96,13 @@ class Report(unittest.TestCase):
         none = {"end": dict(judged=0, both_pass=0), "pause": dict(judged=37, both_pass=20)}
         self.assertIn("no judged replies", fr.render(s, l, c, w, none))
 
+    def test_a_sound_before_the_word_is_counted_apart_from_other_refusals(self):
+        summary, ledger, cases, words = inputs(pause_requests=2)
+        words["arms"]["pause"]["reasons"] = {"0": 33, "14": 4, "11": 2}
+        text = fr.render(summary, ledger, cases, words, None)
+        self.assertIn("pause 4 with a sound just before the word, 2 for other reasons", text)
+        self.assertIn("off 0 with a sound just before the word, 0 for other reasons", text)
+
     def test_without_first_words_the_speaker_events_decide(self):
         s, l, c, _ = inputs(pause_requests=2)
         for r in c["rows"]:
