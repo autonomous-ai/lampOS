@@ -806,7 +806,8 @@ is found is its home and there is nothing to wake to):
   joints are.
 - A head found outside its start window, or a commanded joint found farther
   from its home than it may start (60 counts folded, or the widest of
-  `--reach`) is not refused: within 400 counts on a lamp found folded, from
+  `--reach`) is not refused: within 400 counts on a lamp found folded (a head roll under
+  `--limp on` from up to half a turn, below), from
   anywhere in its range after a power-up fold (`RECOVER_REACH`, #5693). Before
   the body runs, the three joints are brought to their home the way
   something alive wakes, not the way a machine homes (the repository's
@@ -3039,8 +3040,10 @@ holds:
 
 It is `there` once the arm's goals have not moved for 10 steps and each of
 the roll, the shoulder and the elbow is within 6 counts of its goal, or has
-stopped (its position still within a count) within 50 counts of it
-(`POSE_SAG_WITHIN`): a standing arm sags under its own load (lamp-75c9 on
+stopped (its position still within a count) within 50 counts of it for the
+shoulder and the elbow (`POSE_SAG_WITHIN`) and within 20 for the roll
+(`ROLL_SETTLE_WITHIN`: lamp-52e6's roll captures end 16 short, still; a roll
+30 short that has not moved is on its way or held, #9093): a standing arm sags under its own load (lamp-75c9 on
 2 Nov, at its stand: goals 2,639 and 2,570, positions 2,620 and 2,535, loads
 88 and 152). One stopped farther short is held by something: the pose stays
 owed and is cut short in time. `there` says the degrees the positions
