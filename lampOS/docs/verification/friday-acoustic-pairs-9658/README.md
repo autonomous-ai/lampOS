@@ -159,8 +159,8 @@ Because the voice restarts before every case, each case has its own publisher bo
 It also reports paired differences on clips timed in both arms: off − end, off − pause and end − pause. The ledger must list every frozen attempt exactly as frozen. A case without its segment stays listed as `missing_segment`. Speaker events are not first words; the independent first-word reader reports those separately.
 
 **Recorder contract.** The holder's `record_start` and `record_stop` commands receive `{segment}` = `RUN_DIR/segments/NNN`. By the end of the case, that folder must hold:
-- `bus/voice_turn.jsonl`, `bus/voice_timing.jsonl`, `bus/voice_playout.jsonl`, `bus/voice_exchange.jsonl` and `bus/voice_said.jsonl`, in the recorder's usual envelope with its declaration line;
-- `audio1/mic1_audio.jsonl`, the ears' mic1 frames, for the first-word reader;
+- `bus/voice_turn.jsonl`, `bus/voice_timing.jsonl` and `bus/voice_playout.jsonl`, in the recorder's usual envelope with its declaration line;
+- with the holder's yes only, as they carry words: `bus/voice_exchange.jsonl` and `bus/voice_said.jsonl`, and `audio1/mic1_audio.jsonl` (the ears' mic1 frames). Without `voice_exchange`, `friday_cases.py` times each case to its first reply sound, a cue included, and marks the row `measure: first_sound_cue_included`. Without `voice_said`, `voice_exchange` or the mic, `friday_words.py` reads no first word (`no_word_topics` or `missing_segment`), and the report then decides on the speaker event and says so;
 - `lamp_minus_mac_ns`, a signed integer measured for that case.
 
 ```sh
