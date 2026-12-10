@@ -750,7 +750,11 @@ marker charged to it, or the source bound), its running note goes too, with
 its lines not yet in a note, and a fold of it under way is never kept
 (`conversation_summary::conversation_dropped`), so none of that talk reaches
 the same person's next talk note or observation; its lines stay in the chat
-history. The next conversation is tidied as before. With the queue full there is no room for the marker
+history. A drop lets the lines go up to the moment it runs, not the talk's
+last line, so with the writer behind, the same person's next talk can lose
+its first lines from its note, and a note whose earlier, cleanly ended talk's
+end is still queued goes too, that end then keeping no talk note. The next
+conversation is tidied as before. With the queue full there is no room for the marker
 either: the loss's time is kept, and every end skips its tidy-up until the
 queue has drained (every queued exchange done) and the loss came no later
 than the ending conversation's last line. That conversation is skipped too,
