@@ -2710,6 +2710,9 @@ struct Shared {
     kept_line_missing: AtomicBool,
     /// Whether lamp-name heard the name in a request's line (#3504 N4).
     name_fired: Option<NameFired>,
+    /// Whether lamp-name heard the name as a request's line began
+    /// ([`Engine::knowing_the_name_led`]).
+    name_led: Option<NameFired>,
     /// With the tasks part: the note that a prepared task waits for a yes.
     task_waiting: Option<WaitingNote>,
     /// With the tasks part: a heard plain no drops the task waiting (#6582).
@@ -2755,6 +2758,10 @@ struct Shared {
     look_by_call: bool,
     /// [`Engine::looking_before_words`] (`LAMP_LOOK_BEFORE_WORDS`).
     look_before_words: bool,
+    /// `LAMP_LOOK_ASKED_FORCED=on` ([`Engine::telling_spoken_turns`]):
+    /// whether the request asked now is a person's spoken line, which alone
+    /// the look's force reads.
+    look_spoken: Option<Arc<AtomicBool>>,
     /// A skill's answer with `"look": true` asks for the turn's look
     /// ([`Engine::looking_for_skills`]): which calls go to the skills.
     skill_look: Option<SkillCall>,
@@ -6509,6 +6516,7 @@ impl Engine {
                 kept_line: None,
                 kept_line_missing: AtomicBool::new(false),
                 name_fired: None,
+                name_led: None,
                 task_waiting: None,
                 task_declined: None,
                 task_yes: None,
@@ -6526,6 +6534,7 @@ impl Engine {
                 words_heard: None,
                 look_by_call: false,
                 look_before_words: false,
+                look_spoken: None,
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
@@ -9372,6 +9381,18 @@ impl Engine {
         self
     }
 
+    /// `LAMP_LOOK_ASKED_FORCED`: `led` says whether lamp-name heard the name
+    /// as a request's line began. Told to the look's force alone
+    /// ([`crate::look_asked::name_led`]), which then passes over a leading
+    /// word heard as another ("Palen. What is this?"); nothing the model is
+    /// told changes. Before any turn only.
+    pub fn knowing_the_name_led(mut self, led: NameFired) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_led = Some(led);
+        }
+        self
+    }
+
     /// `LAMP_SIMPLE_CALL`: `judge` says whether the one rule lets out a line
     /// kept and never judged as the line in hand (a name waiting for the line
     /// after it), by its request, window and words, changing nothing
@@ -9659,6 +9680,18 @@ impl Engine {
     pub fn looking_before_words(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_before_words = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_ASKED_FORCED=on`: `spoken` is set as each turn is
+    /// answered, true for a person's spoken line (and its round asked ahead,
+    /// [`Prepared`]) and false for a turn the lamp wrote, so the look's force
+    /// ([`crate::look_asked::force`]) reads only a person's line, never a
+    /// note (the review's P3 on #9903). Before any turn only.
+    pub fn telling_spoken_turns(mut self, spoken: Arc<AtomicBool>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_spoken = Some(spoken);
         }
         self
     }
@@ -17582,6 +17615,13 @@ impl Prepared {
     ) -> Self {
         // The memory's note before the cut-in's, as round 1 tells them.
         let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
+        // A person's words, asked ahead: the look's force reads them as a
+        // spoken line's by their words, never by the route's flag, which a
+        // written turn answered meanwhile holds (`LAMP_LOOK_ASKED_FORCED`,
+        // the fifth review's P3 on #9903).
+        if shared.look_spoken.is_some() {
+            crate::look_asked::spoken_early(&words);
+        }
         let mut messages = told(shared, scope).messages();
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
@@ -18127,6 +18167,13 @@ fn prepared_on(
                 &words,
                 crate::attention::called_by_name_on(&words, true)
                     || crate::attention::marked_woken_by_name(request).is_some(),
+            );
+            // And whether lamp-name heard the name as the line began, for
+            // the look's force on these words, never an older line's
+            // (`LAMP_LOOK_ASKED_FORCED`, the fifth review's P3 on #9903).
+            crate::look_asked::name_led(
+                &words,
+                shared.name_led.as_ref().is_some_and(|led| led(request)),
             );
             // The opening's note as the final words will be told it, so a
             // chat begun here still fits them (`LAMP_OPENS_FURTHER`).
@@ -23529,6 +23576,10 @@ async fn answer(
 ) {
     let (request, scope) = context;
     let heard = asked == Asker::Spoken;
+    // The look's force reads a person's line only (`LAMP_LOOK_ASKED_FORCED`).
+    if let Some(spoken) = &shared.look_spoken {
+        spoken.store(heard, Ordering::SeqCst);
+    }
     let reminder = matches!(asked, Asker::Reminder { .. });
     // A photo the owner sent from the app (`LAMP_ATTACHMENTS`, #7659): a
     // spoken line with no look's picture carries it once, as a look's
@@ -23582,6 +23633,16 @@ async fn answer(
         }
         (None, None) => (None, false, None, None),
     };
+    // A line that carries a parked look's still is answered from that still:
+    // the look's force never reads it (`LAMP_LOOK_ASKED_FORCED` with
+    // `LAMP_LOOK_CARRIES_STILL`), whatever its words, not only because the
+    // carry note's own words take an ask back (the integration review of
+    // #9903 and #9756).
+    if carried.is_some()
+        && let Some(spoken) = &shared.look_spoken
+    {
+        spoken.store(false, Ordering::SeqCst);
+    }
     let carrying = carrying.or_else(|| {
         stopped.map(|((ask, since, still), session)| {
             Carrying::new(shared, request, session, ask, since, still, true)
@@ -23611,6 +23672,12 @@ async fn answer(
     // ([`past_the_name_heard_as`], #8022 case 2): it sees only the messages.
     if heard {
         crate::tools::make_skill_asked::heard_named(&said, named);
+        // The look's force reads past a leading word heard as another when
+        // the name was heard as the line began (`LAMP_LOOK_ASKED_FORCED`).
+        crate::look_asked::name_led(
+            &said,
+            shared.name_led.as_ref().is_some_and(|led| led(request)),
+        );
     }
     // `LAMP_LIMIT_LOCAL_ASKS` (#7346): only a line said to the lamp is
     // acted on without the model: one named, or one not let out only as the
