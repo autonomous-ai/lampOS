@@ -755,14 +755,26 @@ lần hỏi đó kết thúc trong khe. Tắt thì không phần nào của nó 
 gặp bộ mã hóa đang chạy được trả `busy` ngay và bộ mã hóa chạy khi được hỏi,
 như trước.
 
-Số liệu (lamp-6baf, 10/12 21:26, 10 phút, mắt đọc mỗi 1 s,
-`LAMP_EYES_ASD_LOOK_WAITS` tắt): 99,79% thao tác của lần nhìn chạy trên NPU
-(faces 1.591 trên NPU và 0 trên CPU, mesh 1.412 và 0, print 258 và 7);
-Light-ASD 55,2 lần đọc mỗi phút, 7 bị từ chối, 0 lỗi; 545 phần chia, 544 được
-dùng (khi đó đếm mọi lượt chạy hình trong 640 ms sau một phần chia); bo mạch tối đa 80,8 °C. Trong lần chạy đó tiếng phát tới đèn nhỏ hơn
-khoảng 12 dB (nắp Mac đóng), nên đèn nghe được ít câu hơn. Lần chạy chỉ ưu
-tiên lần nhìn mà chưa có phần chia (10/12 12:30) giữ 100% lần nhìn trên NPU
-nhưng Light-ASD đọc 0 lần mỗi phút; đó là lý do có phần chia.
+Số liệu trên lamp-6baf, 10/12 (bản thay thế màn hình: clip AMI trên màn hình
+đèn nhìn vào và từ loa của Mac, không ai ngồi ở bàn; mắt đọc mỗi 1 s, trừ lần
+12:45), đếm từ các dòng journal của lamp-eyes và lamp-npu, có trong
+[verification/npu-share-lamp-6baf-20261210/](../verification/npu-share-lamp-6baf-20261210/)
+cùng bản build và công tắc của từng lần chạy:
+
+- **23:28**, 14 phút, `LAMP_EYES_ASD_LOOK_WAITS` bật như sản phẩm ghép chúng,
+  build tại `3de7667306`: lần nhìn khuôn mặt trên NPU 2.322/2.322; mọi thao tác
+  của lần nhìn 4.622/4.639 (99,63%; phần còn lại là print, 16 trong 17 gần một
+  ngưỡng); Light-ASD đọc 754 giây (53,9 mỗi phút), 10 lần lỗi vì lamp-npu trả
+  `busy`; 748 phần chia, 747 được dùng.
+- **21:26**, 10 phút, `LAMP_EYES_ASD_LOOK_WAITS` tắt, trước cổng theo hạn chót:
+  lần nhìn khuôn mặt trên NPU 1.591/1.591; mọi thao tác 3.261/3.268 (99,79%);
+  Light-ASD đọc 552 giây (55,2 mỗi phút), 7 bị từ chối; 545 phần chia, 544
+  được dùng, theo cách đếm cũ (mọi lượt chạy hình trong 640 ms sau một phần
+  chia); bo mạch tối đa 80,8 °C.
+- **Chỉ ưu tiên lần nhìn, chưa có phần chia** (12:30 và 12:45, mỗi lần 10
+  phút; 12:45 với chế độ đọc nhanh của một bản build đo): lần nhìn khuôn mặt
+  trên NPU 2.326/2.326 và 2.334/2.334, nhưng Light-ASD đọc 0 giây; đó là lý do
+  có phần chia.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [npu.md](../npu.md).
 

@@ -452,20 +452,22 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     encoder (mean and most ms), those told `busy`, the encoder runs, those
     that waited for the looks (mean ms) and those told `busy` for them, and
     the longest a look's `mesh` or `print` came after the op before it, with
-    how many came past the burst: the measure to size the burst by (10 Dec
-    12:30: at most 65 and 85 ms, none past it; 120 ms keeps room above
-    that, as a share starts its run at the burst's end), the shares with
-    the longest a look's answer put the next look off and how many were
+    how many came past the burst: the check on the burst (120 ms is a
+    chosen margin, not sized from a count, since the line does not say how
+    many gaps it measured; on lamp-6baf none came past it, below), the
+    shares with the longest a look's answer put the next look off and how
+    many were
     used (the shared ask's visual run went so as to end within its window,
     `Waiting::shared_until`; a share given in one minute
     and used in the next is counted in each, so one line may say one more
     used than given), the looks told `busy`
     behind a short run, and each encoder's run p95 and most
     (`Faces::looks_first_line`);
-  - **a share while a line is heard** (10 Dec 12:30 on lamp-6baf: looks
-    first alone kept every look on the NPU and Light-ASD read nothing, the
-    eyes looking four times a second at a face that moved): eyes that take
-    one (`"shares":true` beside `next_ms`) get it at a look's answer when a
+  - **a share while a line is heard** (on lamp-6baf looks first alone kept
+    every face look on the NPU and Light-ASD read 0 seconds, the eyes
+    looking four times a second at a talking face: 10 Dec 12:30 and 12:45,
+    below): eyes that take one (`"shares":true` beside `next_ms`) get it at
+    a look's answer when a
     visual ask waits that cannot fit before the due look and it is its turn
     in its read cycle (`looks_first::Cycle`: a cycle begins with the first
     visual ask 0.9 s or more after the last cycle began, `share_every`; one
@@ -486,7 +488,7 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     that can never fit at the eyes' said cadence (fast reads' other ask, a
     second face's) is told `busy` at once, so the next read is not held up
     behind it. A run expected at most 25 ms (`short`: the audio encoder's,
-    about 7 ms, which the eyes ask before the visual one) goes as it comes
+    a few ms, which the eyes ask before the visual one) goes as it comes
     between a look's ops, burst or not: an op that finds it running waits
     at most that, inside the hold; kept to the gaps, it would never go when
     every look prints (a look's ops and burst then outlast the 250 ms
@@ -505,16 +507,40 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     read each second in the same order: about 30 reads each. Fast reads
     (a visual ask each 0.5 s, as a measurement build's eyes asked; not in
     lamp-eyes here): about 50, the other ask each second `busy`. While one
-    face sits still (500 ms) no share, the run in the gap. On lamp-6baf
-    (10 Dec 21:26, 10 minutes of the monitor stand-in's talk10, the eyes'
-    1 s reads, `LAMP_EYES_ASD_LOOK_WAITS` off): faces 1,591 on the NPU and
-    0 on the CPU, mesh 1,412 and 0, print 258 and 7 (99.79 % of all ops);
-    Light-ASD 55.2 reads a minute, 7 refused, 0 failed, landing 872 ms in
-    the mean; 545 shares, 544 used (counted then as any visual run within
-    640 ms of a share); 544 of 1,095 encoder runs waited for
-    the looks, 270 ms in the mean; no look held; the board at most
-    80.8 °C. The played speech reached the lamp about 12 dB quieter than
-    usual (the Mac's lid shut), so fewer lines were heard.
+    face sits still (500 ms) no share, the run in the gap;
+  - **on lamp-6baf, 10 Dec** (the monitor stand-in: AMI clips on the
+    display the lamp faces and from the Mac's speakers, nobody at the
+    desk; counted from lamp-eyes' and lamp-npu's journal lines, which are
+    in `docs/verification/npu-share-lamp-6baf-20261210/` with each run's
+    build and switches):
+    - **looks first alone, before the share** (12:30 and 12:45, 10 minutes
+      each of talk10, the eyes' 1 s reads at 12:30 and a measurement
+      build's fast reads at 12:45; `LAMP_EYES_ASD_LOOK_WAITS` off): face
+      looks on the NPU 2,326 of 2,326 and 2,334 of 2,334; of all of a
+      look's ops 4,684 of 4,693 and 4,752 of 4,765, the rest prints on the
+      CPU at a bar; Light-ASD read 0 seconds in either, lamp-npu telling
+      its asks `busy` for the looks (566 and 756 times);
+    - **the share, `LAMP_EYES_ASD_LOOK_WAITS` off** (21:26, 10 minutes of
+      talk10, the eyes' 1 s reads; lamp-npu as at `d9d049b283`, before the
+      deadline gate and the new count of shares used): face looks 1,591 of
+      1,591 on the NPU; all ops 3,261 of 3,268 (99.79 %), the 7 others
+      prints at a bar; Light-ASD read 552 seconds (55.2 a minute), 7 asks
+      refused; 545 shares, 544 used, counted the old way (any visual run
+      within 640 ms of a share); 544 of 1,095 encoder runs waited for the
+      looks, 270 ms in the mean; no look held; the board at most 80.8 °C in
+      its 121 heat reports;
+    - **the share with `LAMP_EYES_ASD_LOOK_WAITS` on, as the product pairs
+      them** (23:28, the 14-minute quiet monitor run, the eyes' 1 s reads;
+      lamp-npu and lamp-eyes built at `3de7667306`, the same as here): face
+      looks 2,322 of 2,322 on the NPU; all ops 4,622 of 4,639 (99.63 %),
+      the 17 others prints, 16 at a bar and 1 as the NPU failed; Light-ASD
+      read 754 seconds (53.9 a minute), 10 reads failed as lamp-npu told 10
+      asks `busy`; 748 shares, 747 used, counted the new way; 751 of 1,505
+      encoder runs waited for the looks, 270 ms in the mean; 2 of 4,585
+      look asks held, at most 1 ms; the eyes' `LAMP_EYES_ASD_LOOK_WAITS`
+      stood aside, said once;
+    - in all four runs no look's `mesh` or `print` came past the burst
+      (0 in each of the 44 minute lines).
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
   silent): against the Mac's ONNX of the same weights, features within
