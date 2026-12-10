@@ -338,16 +338,22 @@ giọng nói; chỉ có tác dụng cùng `LAMP_MEMORY_PERSONAL_NEEDS_FACE`. M�
 nội dung (của câu nghe được và của chữ mô hình viết, từ ba chữ cái trở lên, bỏ
 các từ chỉ nói phải làm gì) trong bộ nhớ của tiến trình giọng nói 10 phút, tối
 đa 4 lần, không bao giờ ghi ra hay ghi nhật ký. Một lệnh quên sau đó bị đánh
-dấu là không rõ (`heard_unclear`, vốn hỏi là thứ nào) mà câu nghe được có ít
-nhất hai từ nội dung, hai phần ba trong số đó thuộc một lần giữ bị từ chối, thì
-được báo là chưa từng được giữ (`never_kept::NOTE`, cùng cờ cố định
+dấu là không rõ (`heard_unclear`, vốn hỏi là thứ nào), của người hỏi vẫn chưa
+được nhận ra, mà câu nghe được có ít nhất hai từ nội dung, hai phần ba trong số
+đó thuộc một lần giữ bị từ chối và có một từ từ bốn chữ cái trở lên (đại từ, trợ
+từ và hư từ tiếng Việt như "quên", "giùm", "tôi" không bao giờ được tính), thì
+được báo rằng điều họ vừa nhờ giữ đã không được giữ, không nói gì về những thứ
+bộ nhớ đang có, và hỏi lại một lần là thứ nào nếu họ muốn nói điều đã giữ từ
+trước (`never_kept::NOTE`, cùng cờ cố định
 `never_kept`, là thứ duy nhất qua được bước làm mới cuộc trò chuyện sau lệnh
-quên), thay vì hỏi là thứ nào. Dù thế nào cũng không xoá gì. Bất kỳ `remember`
+quên), thay vì hỏi là thứ nào. Lệnh quên không rõ của một người đã được nhận ra
+vẫn hỏi là thứ nào như trước. Dù thế nào cũng không xoá gì. Bất kỳ `remember`
 nào đến được bộ nhớ đều xoá mọi lần giữ đang giữ lại. Tắt thì như hiện nay.
 
 Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
 năng hay trạng thái không có" là đèn hỏi lại ghi chú nào trong khi ghi chú đó
-chưa từng được giữ, và hứa sẽ xoá nó (#9695, lý do 3, nhóm D).
+chưa từng được giữ, và hứa sẽ xoá nó (#9695, lý do 3, nhóm D; số đếm của một
+người đọc, c7555528225).
 
 Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
 vẫn tắt.

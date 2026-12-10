@@ -8,16 +8,20 @@
 //! nothing and asks which ([`super::FORGET_UNCLEAR`]). The lamp then claims
 //! the note is ambiguous and promises to remove it on a second ask, though
 //! nothing of it was ever kept (the 7 Dec host packet: 2 of the 14 lost
-//! pairs tagged with a claimed ability or state).
+//! pairs tagged with a claimed ability or state, one reader's tally on
+//! #9695).
 //!
 //! With the switch on, a refused keep's words are held in this process for
 //! [`WITHIN`] (never written, never journalled, at most [`MOST`] of them),
-//! and an unclear forget whose heard line names one of them
-//! ([`names_refused`]) is answered "never kept" ([`FLAG`], [`NOTE`]) in place
-//! of asking which. Any keep that reaches the memory lets them all go
-//! ([`clear`]), so "never kept" is never said of something kept since.
-//! Nothing is removed either way. Off, nothing is held and every answer is
-//! as before.
+//! and an unclear forget by a still unplaced asker whose heard line names
+//! one of them ([`names_refused`]) is told that what they asked to keep a
+//! moment ago was not kept ([`FLAG`], [`NOTE`]) in place of asking which.
+//! It says nothing of what the memory holds: an older keep in the same
+//! words may be stored, so the model asks which, once, if they meant
+//! something kept before (Pipeline's HOLD and the Reviewer-lead's P2-1 on
+//! #10031). A recognised person's forget asks which, as before. Any keep
+//! that reaches the memory lets them all go ([`clear`]). Nothing is removed
+//! either way. Off, nothing is held and every answer is as before.
 use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -36,11 +40,11 @@ pub const MOST: usize = 4;
 pub const FLAG: &str = "never_kept";
 
 /// What the model is told of it.
-pub const NOTE: &str = "Nothing was forgotten, because none of it was kept: when they asked to keep it, nobody known was speaking, so it wasn't kept. Say so in a few words. Don't ask which thing they meant, and don't promise to remove it later.";
+pub const NOTE: &str = "Nothing was forgotten. What they asked to keep a moment ago was not kept: nobody known was speaking then, so there is nothing of it to remove. Say so in a few words, and don't promise to remove it later. Only if they say they meant something kept before that, ask which, once.";
 
 /// What the chat after a forget is told of [`FLAG`]
 /// (`second_provider::after_forget::context`), only when an outcome carries it.
-pub const OUTCOME: &str = " never_kept=true means nothing was removed because it was never kept: when they asked to keep it, nobody known was speaking. Say so in a few words; do not ask which thing they meant, and do not promise to remove it later.";
+pub const OUTCOME: &str = " never_kept=true means nothing was removed: what they asked to keep a moment ago was not kept, as nobody known was speaking then. Say so in a few words and do not promise to remove it later; only if they meant something kept before that, ask which, once.";
 
 /// The journal's line: no word of the line or of the keep.
 pub const LINE: &str = "lamp-voice provider: a forget of a keep refused earlier was told it was never kept (LAMP_MEMORY_FORGET_NEVER_KEPT)";
@@ -90,10 +94,20 @@ fn with_held<R>(use_held: impl FnOnce(&mut VecDeque<Refused>) -> R) -> Option<R>
     }
 }
 
-/// Words that say what to do with a thing, not which thing it is.
-const NOT_NAMING: &str = "about again all and are can clear could delete drop erase everything \
-    for forget forgot from hey its just keep kept lamp mine now one only please remember remove \
-    said that the these thing things this those told was were what will with would you your yours";
+/// Words that say what to do with a thing, not which thing it is, and the
+/// small words that name nobody's thing: English pronouns and helpers, and
+/// Vietnamese action and function words, so "forget what she said to her"
+/// or "quên giùm tôi đi" names nothing (the Reviewer-lead's P2-2 on
+/// #10031).
+const NOT_NAMING: &str = "about again all also and are but can clear could did does delete drop \
+    erase everything for forget forgot from get got had has have her hers him his hey its just \
+    keep kept lamp mine not now one only our out please put remember remove said she that the \
+    their them these they thing things this those told was were what will with would you your \
+    yours quên nhớ xoá xóa giùm giúp tôi mình cái này đó kia những của với cho nha nhé được";
+
+/// A word this long or longer must be among the shared ones: short words
+/// alone never name a thing.
+const NAMING_LETTERS: usize = 4;
 
 /// The content words of `text`: lower case, three letters or more, none of
 /// [`NOT_NAMING`].
@@ -138,7 +152,8 @@ pub fn clear() {
 
 /// Whether the forget's heard `line` names a keep refused within [`WITHIN`]
 /// of `now`: at least two of its content words, and at least two thirds of
-/// them, are that keep's. A line of fewer than two content words ("forget
+/// them, are that keep's, one of them [`NAMING_LETTERS`] long or longer. A
+/// line of fewer than two content words ("forget
 /// that", "forget my address") names nothing here: it stays unclear, as
 /// before. False with the switch off or nothing heard.
 pub fn names_refused(line: Option<&str>, now: Instant) -> bool {
@@ -156,8 +171,12 @@ pub fn names_refused(line: Option<&str>, now: Instant) -> bool {
         held.iter()
             .filter(|refused| now.saturating_duration_since(refused.at) < WITHIN)
             .any(|refused| {
-                let shared = named.intersection(&refused.words).count();
-                shared >= 2 && shared * 3 >= named.len() * 2
+                let shared: Vec<_> = named.intersection(&refused.words).collect();
+                shared.len() >= 2
+                    && shared.len() * 3 >= named.len() * 2
+                    && shared
+                        .iter()
+                        .any(|word| word.chars().count() >= NAMING_LETTERS)
             })
     })
     .unwrap_or(false)
@@ -235,6 +254,38 @@ mod tests {
         note_refused(Some("Remember my toy boat is called Wren."), None, now);
         clear();
         assert!(!names_refused(Some("Forget my toy boat called Wren."), now));
+        set_on_for_test(None);
+    }
+
+    /// The Reviewer-lead's P2-2 on #10031: pronouns, helpers and Vietnamese
+    /// function words shared with a refused keep name nothing; each forget
+    /// stays unclear.
+    #[test]
+    fn small_words_and_vietnamese_function_words_name_nothing() {
+        for (keep, forget) in [
+            (
+                "Remember she likes her coffee black.",
+                "Forget what she said to her.",
+            ),
+            (
+                "Remember she will have her exam on Monday.",
+                "Forget she can have her phone.",
+            ),
+            (
+                "Remember I have to go out with her.",
+                "Forget I have her out.",
+            ),
+            (
+                "Nhớ giùm tôi sinh nhật mẹ tôi là tháng năm.",
+                "Quên giùm tôi đi.",
+            ),
+            ("Nhớ giúp tôi mật khẩu wifi.", "Quên giúp tôi."),
+        ] {
+            fresh(true);
+            let now = Instant::now();
+            note_refused(Some(keep), None, now);
+            assert!(!names_refused(Some(forget), now), "{keep} / {forget}");
+        }
         set_on_for_test(None);
     }
 
