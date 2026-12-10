@@ -827,7 +827,8 @@ async fn asleep_for_the_night_a_held_name_carries_for_the_stirs_hold() {
 
 /// `LAMP_NAME_ALONE_LOOKS=on` (#9784): by day, the lamp's name alone is
 /// held back as at night, so its reply never lands on the question said
-/// after a pause (Finn, 9 Dec: 10 of B-9820's 44 talk-overs). The lamp
+/// after a pause (Finn, 9 Dec: 10 of B-9820's 102 known bad moments in
+/// 2.792 scene-hours, #9784 c7537861290). The lamp
 /// only looks. "What time is it?" 3.5 s after the name, past
 /// [`NAME_CARRIES_FOR`], is said by it and asked; the name alone, or with a
 /// wordless sound after it, is never answered; with the switch off it is
@@ -978,7 +979,7 @@ async fn looking_at_its_name_a_called_repeat_waits_again() {
     }
 }
 
-/// #9995 (Finn, 9-10 Dec: 5 of B-9941's 11 talk-overs on a held name came
+/// #9995 (Finn, 9-10 Dec: 5 of B-9941's 11 talk-overs on a misheard name came
 /// through the 20 s window): with `LAMP_SIMPLE_CALL`, a line begun within
 /// 20 s of the lamp's words is let out as the conversation going on, with no
 /// call. The rule here lets every line with words out, as that window does.
