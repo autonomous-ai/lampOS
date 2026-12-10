@@ -299,8 +299,12 @@ chú chạy của nó cũng bị bỏ, cùng các lượt chưa vào ghi chú n�
 gộp đang chạy của nó không được giữ
 (`conversation_summary::conversation_dropped`), nên không gì của cuộc trò
 chuyện đó vào ghi chú hay lượt quan sát của cuộc trò chuyện kế tiếp của cùng
-người; các lượt vẫn ở lịch sử trò chuyện. Cuộc trò chuyện kế tiếp được dọn
-như trước. Khi hàng đợi đầy thì dấu
+người; các lượt vẫn ở lịch sử trò chuyện. Việc bỏ này bỏ các lượt tới đúng
+lúc nó chạy, không phải tới lượt cuối của cuộc trò chuyện, nên khi bộ ghi
+chậm, cuộc trò chuyện kế tiếp của cùng người có thể mất những lượt đầu khỏi
+ghi chú của nó, và một ghi chú mà lần kết thúc của cuộc trò chuyện trước, đã
+kết thúc trọn vẹn, vẫn còn trong hàng đợi cũng bị bỏ, nên lần kết thúc đó
+không giữ ghi chú nào. Cuộc trò chuyện kế tiếp được dọn như trước. Khi hàng đợi đầy thì dấu
 cũng không vào được: thời điểm mất được giữ lại, và mọi lần kết thúc đều bỏ
 dọn cho tới khi hàng đợi đã chạy hết (mọi lượt đã xếp hàng đều xong) và lần
 mất không muộn hơn lượt cuối của cuộc trò chuyện đang kết thúc. Cuộc trò
@@ -313,7 +317,9 @@ lamp-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc c
 chuyện trong nhật ký còn giữ từ 13:16 bị bỏ, #10058).
 Mỗi lần mất ghi một dòng, chỉ có số đếm:
 `exchange not journalled (why=busy marked=true lost=1)`, với `why` là
-`busy`, `poisoned`, `held`, `too_long` hoặc `queue_full`.
+`busy`, `poisoned`, `held`, `too_long` hoặc `queue_full`; `marked` cho biết
+dấu của nó đã vào hàng đợi chưa; `lost` đếm mọi lần mất từ khi worker khởi
+động.
 
 ## Điều được giữ là điều đã nói (`LAMP_MEMORY_KEEP_HEARD`)
 

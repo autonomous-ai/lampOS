@@ -98,7 +98,7 @@ pub struct Summaries {
     lineages: u64,
     /// The last version given to a kept note ([`Note::version`]).
     versions: u64,
-    /// Bumped for a scope whose conversation lost a line (#10058,
+    /// Bumped for a scope whose conversation's tidy-up was skipped (#10058,
     /// [`conversation_dropped`]): a job of that scope begun before it is
     /// never kept.
     drops: Vec<(Option<String>, u64)>,
@@ -134,9 +134,9 @@ impl Summaries {
         drops_in(&self.drops, whose)
     }
 
-    /// The scope's conversation lost a line (#10058): its note goes, and
-    /// any job of the scope begun before now is never kept. Whether it had
-    /// a note.
+    /// The scope's conversation's tidy-up was skipped (#10058): its note
+    /// goes, and any job of the scope begun before now is never kept.
+    /// Whether it had a note.
     fn drop_scope(&mut self, whose: Option<&str>) -> bool {
         let had = self
             .notes
@@ -652,8 +652,12 @@ pub fn conversation_ended(ended: Ended) {
 /// fold of the scope under way is never kept, and the thread's exchanges of
 /// the scope made by now and in no note yet are let go from the summary,
 /// so none of that talk reaches the scope's next talk note or observation.
-/// They stay in the thread, so in the chat history. On the caller's thread,
-/// never waits for the model. With the switch off, nothing. Counts only.
+/// They stay in the thread, so in the chat history. The lines go up to now,
+/// not the talk's last line, so with the writer behind, the same person's
+/// next talk can lose its first lines from its note, and a note whose
+/// earlier, cleanly ended talk's end is still queued goes too, that end then
+/// keeping no talk note. On the caller's thread, never waits for the model.
+/// With the switch off, nothing. Counts only.
 pub fn conversation_dropped(whose: Option<&str>) {
     if !on() {
         return;
@@ -849,7 +853,7 @@ fn summarize(
 ) {
     const FORGOTTEN: &str =
         "lamp-voice second: conversation summary: a forget came first; nothing kept";
-    const DROPPED_TALK: &str = "lamp-voice second: conversation summary: its talk lost a line and was dropped; nothing kept";
+    const DROPPED_TALK: &str = "lamp-voice second: conversation summary: its talk's tidy-up was skipped and it was dropped; nothing kept";
     let previous = {
         let Ok(mut summaries) = summaries.lock() else {
             return;
