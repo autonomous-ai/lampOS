@@ -148,7 +148,8 @@ pub struct Offered {
     pub why: Option<String>,
     /// What the person should do, for a photo not seen: `turn_more`,
     /// `other_way`, `bow_more`, `turned_while_bowing`, `look_straight` or
-    /// `no_face` (no face at all: no photo, only this).
+    /// `no_face` (no face at all: no photo, only this), or `two_faces` (two
+    /// people or more near most of the time: no photo of anyone, only this).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }

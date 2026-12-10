@@ -68,12 +68,21 @@ pub const OTHER_WAY_RIGHT: &str = "You're turning to the left; turn to the right
 pub const BOW_MORE: &str = "Look down a little more.";
 pub const STRAIGHT_DOWN: &str = "Look straight down, not to the side.";
 pub const NO_FACE: &str = "I can't see your face. Sit facing me, please.";
+/// Said when two or more faces are near (lamp-0c89, 10 Dec: the owner and a
+/// colleague side by side, so no frame was ever taken): only one person's
+/// photos are taken, never the other's.
+pub const TWO_FACES: &str =
+    "I can see two people. Only one of you in front of me, please; the other can step back a little.";
+/// Two or more faces near this long at the phase's start: [`TWO_FACES`] said
+/// once, then at most [`ONE_FACE_MOST_MS`] waited for one face.
+pub const TWO_FACES_AFTER_MS: u64 = 2_000;
+pub const ONE_FACE_MOST_MS: u64 = 10_000;
 /// Said once when the camera stops the photos ([`Action::Fault`]).
 pub const CAMERA_FAULT: &str = "My camera isn't working right now, so I can't take the photos.";
 
 /// Every fixed line of the phase, each in the walk's seven languages
 /// (`in_language::LINES`).
-pub const LINES: [&str; 19] = [
+pub const LINES: [&str; 20] = [
     INTRO,
     FRONT,
     LEFT,
@@ -93,6 +102,7 @@ pub const LINES: [&str; 19] = [
     STRAIGHT_DOWN,
     NO_FACE,
     LOOK_FIRST,
+    TWO_FACES,
 ];
 
 /// The line for an angle not seen, by the eyes' hint; `None`: [`AGAIN`].
@@ -105,6 +115,7 @@ pub fn hint_line(angle: Angle, hint: &str) -> Option<&'static str> {
         ("bow_more", Angle::Down) => BOW_MORE,
         ("turned_while_bowing", Angle::Down) => STRAIGHT_DOWN,
         ("no_face", _) => NO_FACE,
+        ("two_faces", _) => TWO_FACES,
         _ => return None,
     })
 }
@@ -715,7 +726,7 @@ pub const SKILL: &str = "face-photos";
 /// kept in the speech cache in the owner's language
 /// (`language::Language::fixed`).
 #[rustfmt::skip]
-pub const FIXED: [(&str, [&str; 6]); 19] = [
+pub const FIXED: [(&str, [&str; 6]); 20] = [
     (INTRO, [
         "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
         "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
@@ -846,6 +857,14 @@ pub const FIXED: [(&str, [&str; 6]); 19] = [
         "먼저 저를 다시 봐 주세요.",
         "Regardez-moi d'abord.",
         "Kig på mig først.",
+    ]),
+    (TWO_FACES, [
+        "Mình đang thấy hai người. Chỉ một người ngồi trước mình thôi nhé, người kia lùi ra một chút.",
+        "二人見えています。私の前には一人だけ座って、もう一人は少し下がってください。",
+        "我看到了两个人。请只留一个人在我面前，另一位稍微退后一点。",
+        "두 분이 보여요. 한 분만 제 앞에 앉아 주시고, 다른 분은 조금 뒤로 물러나 주세요.",
+        "Je vois deux personnes. Une seule devant moi, s'il vous plaît ; l'autre peut reculer un peu.",
+        "Jeg kan se to personer. Kun én af jer foran mig, tak; den anden kan træde lidt tilbage.",
     ]),
 ];
 
@@ -1375,6 +1394,7 @@ fn run(
         }
     };
     let _ = app_said();
+    one_face_first(eyes);
     let mut held: Option<std::time::Instant> = None;
     let mut kept = false;
     let mut fault: Option<String> = None;
@@ -1573,6 +1593,54 @@ fn run(
         set_heartbeat(beat, false);
     } else {
         set_heartbeat(beat, true);
+    }
+}
+
+/// Before the first cue: with two or more faces near for
+/// [`TWO_FACES_AFTER_MS`], says [`TWO_FACES`] once and waits at most
+/// [`ONE_FACE_MOST_MS`] for one face. No frame is taken while two are near,
+/// so without it every angle came back not seen (lamp-0c89, 10 Dec). Eyes
+/// that don't tell `faces` go on at once.
+fn one_face_first(eyes: &std::path::Path) {
+    let began = std::time::Instant::now();
+    let mut crowded_since: Option<std::time::Instant> = None;
+    let mut told: Option<std::time::Instant> = None;
+    loop {
+        let faces = crate::tools::exchange(
+            eyes,
+            &json!({"angle_facing": true}),
+            std::time::Duration::from_secs(1),
+        )
+        .as_ref()
+        .and_then(|answer| answer.get("faces"))
+        .and_then(Value::as_u64);
+        let Some(faces) = faces else { return };
+        if faces < 2 {
+            if told.is_some() {
+                eprintln!(
+                    "lamp-voice: face photos: one face near again after {} ms",
+                    began.elapsed().as_millis()
+                );
+            }
+            if told.is_some() || crowded_since.is_some() || began.elapsed().as_millis() >= 600 {
+                return;
+            }
+        } else {
+            let since = *crowded_since.get_or_insert_with(std::time::Instant::now);
+            match told {
+                None if since.elapsed().as_millis() as u64 >= TWO_FACES_AFTER_MS => {
+                    eprintln!("lamp-voice: face photos: {faces} faces near; asked for one");
+                    say(TWO_FACES);
+                    told = Some(std::time::Instant::now());
+                }
+                Some(at) if at.elapsed().as_millis() as u64 >= ONE_FACE_MOST_MS => {
+                    eprintln!("lamp-voice: face photos: still {faces} faces near after the ask; on");
+                    return;
+                }
+                _ => {}
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
     }
 }
 
@@ -1870,6 +1938,7 @@ mod tests {
         );
         assert_eq!(hint_line(Angle::Down, "turned_while_bowing"), Some(STRAIGHT_DOWN));
         assert_eq!(hint_line(Angle::Front, "look_straight"), None);
+        assert_eq!(hint_line(Angle::Right, "two_faces"), Some(TWO_FACES));
     }
 
     /// The owner, 9 Dec: a camera fault stops the photos, said once, told

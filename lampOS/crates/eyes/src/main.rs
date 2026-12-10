@@ -910,6 +910,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// Whether the near face looked at the lamp at the last look, and
         /// when (`angle_facing`): `None` before any look with one.
         angle_facing: Option<(bool, u64)>,
+        /// How many faces were near at the last look while the face photos
+        /// are on, and when: two or more and no frame is ever taken.
+        angle_near: Option<(usize, u64)>,
         /// How often each remembered person comes by is counted
         /// (`--visits on`, #1670).
         visits: bool,
@@ -1407,6 +1410,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 angle_taking: None,
                 angle_held: lamp_eyes::angles::Held::default(),
                 angle_facing: None,
+                angle_near: None,
                 visits: arguments.visits && !required_trial,
                 scored_looked: None,
                 zone: arguments
@@ -2502,7 +2506,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let facing = who.angle_facing.is_some_and(|(facing, at)| {
                             facing && now_us.saturating_sub(at) <= 1_000_000
                         });
-                        serde_json::json!({"facing": facing})
+                        let faces = who
+                            .angle_near
+                            .filter(|(_, at)| now_us.saturating_sub(*at) <= 1_000_000)
+                            .map_or(0, |(near, _)| near);
+                        serde_json::json!({"facing": facing, "faces": faces})
                     }
                     Some(Ask::RememberAngles { .. })
                         if who.taking.is_some() || who.angle_taking.is_some() =>
@@ -3921,6 +3929,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             let mut matched = None;
                             if who.angles_on {
                                 let near_face = near.map(|(_, (face, _))| face);
+                                who.angle_near = Some((
+                                    heights.iter().filter(|h| **h >= NEAR_ENOUGH).count(),
+                                    lamp_ipc::monotonic_us(),
+                                ));
                                 who.angle_facing = near_face.map(|face| {
                                     (
                                         lamp_eyes::angles::facing(&face.marks, lamp_eyes::angles::front()),

@@ -234,6 +234,9 @@ pub struct Capture {
     last_seen: Option<(f32, f32)>,
     /// Frames looked at while it ran: none is the camera giving no frames.
     looks: u32,
+    /// Of them, looks with two or more faces near: no frame is taken then,
+    /// so the other person is never photographed.
+    crowded: u32,
     /// The head crop nearest the asked angle so far, and how far it was
     /// ([`distance`]): shown to the app when the angle is not seen.
     closest: Option<(f32, Preview)>,
@@ -275,6 +278,7 @@ impl Capture {
             kept_pose: Vec::new(),
             last_seen: None,
             looks: 0,
+            crowded: 0,
             closest: None,
             nearest_pose: None,
             others: Vec::new(),
@@ -345,11 +349,33 @@ impl Capture {
     /// Why the angle was not seen, for the app and the lamp's line
     /// ([`hint`]).
     pub fn hint(&self) -> &'static str {
+        if self.mostly_crowded() {
+            return "two_faces";
+        }
         hint(self.angle, self.nearest_pose.map(|(_, pose)| pose))
     }
 
-    /// The closest head crop, once the angle was not seen.
+    /// Whether most of its looks had two or more faces near.
+    pub fn mostly_crowded(&self) -> bool {
+        self.looks > 0 && self.crowded.saturating_mul(2) > self.looks
+    }
+
+    /// The share of its looks with two or more faces near, in percent.
+    pub fn crowded_percent(&self) -> u32 {
+        if self.looks == 0 {
+            0
+        } else {
+            self.crowded.saturating_mul(100) / self.looks
+        }
+    }
+
+    /// The closest head crop, once the angle was not seen; none while it
+    /// was mostly two faces: no picture of anyone then.
     pub fn take_closest(&mut self) -> Option<Preview> {
+        if self.mostly_crowded() {
+            self.closest = None;
+            return None;
+        }
         self.closest.take().map(|(_, preview)| preview)
     }
 
@@ -360,7 +386,7 @@ impl Capture {
 
     /// The journal's line on the yaw and pitch it saw, numbers only.
     pub fn seen_line(&self) -> String {
-        match self.seen {
+        let pose = match self.seen {
             Some((least, most, bowed)) => format!(
                 "yaw {least:.0} to {most:.0} degrees, pitch to {bowed:.0} (front at {})",
                 front().map_or("none".to_owned(), |(yaw, pitch)| format!(
@@ -368,7 +394,12 @@ impl Capture {
                 ))
             ),
             None => "no face's yaw seen".to_owned(),
-        }
+        };
+        format!(
+            "{pose}; {}% of {} looks with two faces or more near",
+            self.crowded_percent(),
+            self.looks
+        )
     }
 
     /// The mean yaw and pitch at the frames kept.
@@ -396,6 +427,9 @@ impl Capture {
         preview: impl FnOnce() -> Option<Preview>,
     ) {
         self.looks = self.looks.saturating_add(1);
+        if near >= 2 {
+            self.crowded = self.crowded.saturating_add(1);
+        }
         // A frame at another missing angle, kept aside for it.
         if near == 1
             && let Some(pose) = pose.filter(|pose| *pose != self.angle)
@@ -1049,6 +1083,29 @@ mod tests {
         let mut two = Capture::new("f3a9c2d4e5b60718", Angle::Down, 0).unwrap();
         two.nearest(2, 1.0, (0.0, 0.0), crop);
         assert!(two.take_closest().is_none());
+    }
+
+    /// Two people near most of a capture (lamp-0c89, 10 Dec): no frame of
+    /// anyone, the hint `two_faces`, no crop shown, and the share logged.
+    #[test]
+    fn mostly_two_faces_near_is_its_own_hint_with_no_picture() {
+        let mut capture = Capture::new("f3a9c2d4e5b60718", Angle::Right, 0).unwrap();
+        let front = Some((0.0, 0.0));
+        capture.nearest(1, distance(Angle::Right, -5.0, 0.0, front), (-5.0, 0.0), crop);
+        for at in 0..3u64 {
+            capture.look(2, Some(Angle::Right), None, at * 1_000_000, crop);
+        }
+        capture.look(1, None, None, 4_000_000, crop);
+        assert!(capture.mostly_crowded());
+        assert_eq!(capture.hint(), "two_faces");
+        assert!(capture.take_closest().is_none());
+        assert_eq!(capture.crowded_percent(), 75);
+        assert!(capture.seen_line().contains("75% of 4 looks with two faces or more near"));
+        // One look in two crowded is not most: the pose's own hint.
+        let mut half = Capture::new("f3a9c2d4e5b60718", Angle::Right, 0).unwrap();
+        half.look(2, None, None, 0, crop);
+        half.look(1, None, None, 1, crop);
+        assert_ne!(half.hint(), "two_faces");
     }
 
     #[test]
