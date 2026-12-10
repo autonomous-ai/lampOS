@@ -64,7 +64,12 @@ def first_sound(play, group, totals):
     joined = dict(request=verdict["request"], session=None, cue_status="reported_absent",
                   route_offsets_ms={})
     basis, _, answer = pick_output(group, joined, header, totals)
-    row = dict(basis=basis)
+    row = dict(basis=basis, verdict_ms=ms(delta_ns(play, header, header["at_us"])))
+    scheduled = [(h, b) for h, b in group["voice/timing"]
+                 if b["request"] == verdict["request"] and b["event"] == "scheduled"]
+    if scheduled:
+        h, b = scheduled[0]
+        row["scheduled_ms"] = ms(delta_ns(play, h, b["first_audio_us"]))
     if answer:
         h, body = answer
         row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
@@ -83,15 +88,25 @@ def read(pulled, endpoints):
         m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals)
         row = dict(play=p["n"], clip=p["clip"], basis=m.get("basis"),
                    answer_start_ms=m.get("answer_start_ms"))
-        if m.get("answer_start_ms") is not None and p["last_word_ms"] is not None:
+        if p["last_word_ms"] is not None:
             tail = ms(p["mac_end"] - p["mac_start"] - p["last_word_ms"] * 1_000_000)
-            row["last_voiced_to_answer_start_ms"] = round(m["answer_start_ms"] + tail, 6)
+            for k, out in (("answer_start_ms", "last_voiced_to_answer_start_ms"),
+                           ("verdict_ms", "last_voiced_to_verdict_ms"),
+                           ("scheduled_ms", "last_voiced_to_scheduled_ms")):
+                if m.get(k) is not None:
+                    row[out] = round(m[k] + tail, 6)
         rows.append(row)
-    timed = [r["last_voiced_to_answer_start_ms"] for r in rows if r.get("last_voiced_to_answer_start_ms") is not None]
-    s = stats(timed)
+    timed_rows = [r for r in rows if r.get("last_voiced_to_answer_start_ms") is not None]
+    s = stats([r["last_voiced_to_answer_start_ms"] for r in timed_rows])
+    stages = {}
+    for name, a, b in (("last voiced -> turn decision", None, "last_voiced_to_verdict_ms"),
+                       ("turn decision -> first sample scheduled", "last_voiced_to_verdict_ms", "last_voiced_to_scheduled_ms"),
+                       ("scheduled -> first reply sound", "last_voiced_to_scheduled_ms", "last_voiced_to_answer_start_ms")):
+        vals = [r[b] - (r[a] if a else 0) for r in timed_rows if r.get(b) is not None and (a is None or r.get(a) is not None)]
+        stages[name] = stats(vals)
     return dict(plays=len(rows), measure="first answer playout" if exchange else
                 "first reply sound, a cue included (no voice/exchange)", bases=dict(Counter(r["basis"] for r in rows)),
-                last_voiced_to_answer_start=s, at_least_30=s["timed"] >= 30, rows=rows)
+                last_voiced_to_answer_start=s, at_least_30=s["timed"] >= 30, stages_on_timed=stages, rows=rows)
 
 
 if __name__ == "__main__":

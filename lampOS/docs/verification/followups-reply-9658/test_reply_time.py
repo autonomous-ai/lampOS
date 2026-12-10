@@ -49,6 +49,9 @@ class ReplyTime(unittest.TestCase):
             start = WALL / 1000
             got = r.read(kit / "s0", [HEAD + "\n", f"1\tq1\t2650\t{start:.3f}\t{start + 4:.3f}\tmatch\n"])
         self.assertEqual([row.get("last_voiced_to_answer_start_ms") for row in got["rows"]], [2550])
+        # The decision 0.4 s after the play's end, plus the 1.35 s tail.
+        self.assertEqual(got["rows"][0]["last_voiced_to_verdict_ms"], 1750)
+        self.assertEqual(got["stages_on_timed"]["last voiced -> turn decision"]["timed"], 1)
         self.assertIn("cue included", got["measure"])
 
     def test_a_play_with_two_windows_or_a_folder_without_bus_is_refused(self):
