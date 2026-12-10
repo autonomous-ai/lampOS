@@ -4,7 +4,8 @@
 //! tail, its noise floor and the canceller's residue, isn't silence to it.
 //! So at every line's end the second route sent `Finalize` and waited
 //! 270–300 ms for words it could have had already. With this, once the
-//! line has gone quiet for [`QUIET_BLOCKS`], the coordinator tells the
+//! line has gone quiet for [`QUIET_BLOCKS`] ([`SOON_QUIET_BLOCKS`] with
+//! `LAMP_SECOND_PAUSE_OFFER_SOON=on`), the coordinator tells the
 //! second route (`ProviderInput::Paused`), which asks for the words so far
 //! and keeps the stream open: speech that goes on comes as new finals, and
 //! at the end the words are usually there.
@@ -146,6 +147,22 @@ mod tests {
     #[test]
     fn three_short_pauses_in_one_line_ask_at_most_twice() {
         let mut early = EarlyFinalize::default();
+        let line = [
+            (true, 40),
+            (false, 20),
+            (true, 10),
+            (false, 20),
+            (true, 40),
+            (false, 20),
+        ];
+        assert_eq!(asks(&mut early, 1, &line), 2);
+    }
+
+    /// With `LAMP_SECOND_PAUSE_OFFER_SOON=on` the same line still asks at
+    /// most twice: the speech needed between asks is unchanged.
+    #[test]
+    fn soon_three_short_pauses_in_one_line_ask_at_most_twice() {
+        let mut early = EarlyFinalize::soon();
         let line = [
             (true, 40),
             (false, 20),
