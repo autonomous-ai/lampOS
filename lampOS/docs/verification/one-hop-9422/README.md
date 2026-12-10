@@ -112,7 +112,7 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   over all its timed plays, and whether that reaches 30. Whether a one-hop
   median counts toward #9658's goal is the first builder's ruling.
 
-Đo từ khung có tiếng cuối của câu hỏi đến lần phát đầu tiên có âm lượng (gồm cả tiếng chờ). Một cặp được tính khi cả hai lượt đều đo được, cùng một phiên bản máy chủ, và tuyến của từng nhánh đúng như đã định. Một bước tốt hơn nếu có ít nhất 20 cặp, trung vị phần tiết kiệm (thường − một bước) ≥ 100 ms, phân vị 90 của phần chậm hơn (một bước − thường) ≤ +200 ms, và số câu được trả lời không ít hơn quá một. Dưới 20 cặp: chưa kết luận.
+Đo từ khung có tiếng cuối của câu hỏi đến âm thanh đầu tiên của câu trả lời (bỏ qua tiếng chờ; các lượt có tiếng chờ vẫn được tính). Khối thứ năm (một bước, kết thúc trước 12:15) chỉ được tính vào trung vị và số lượt đo của nhánh một bước, không vào các cặp. Một cặp được tính khi cả hai lượt đều đo được, cùng một phiên bản máy chủ, và tuyến của từng nhánh đúng như đã định. Một bước tốt hơn nếu có ít nhất 20 cặp, trung vị phần tiết kiệm (thường − một bước) ≥ 100 ms, phân vị 90 của phần chậm hơn (một bước − thường) ≤ +200 ms, và số câu được trả lời không ít hơn quá một. Dưới 20 cặp: chưa kết luận.
 
 ## Reconstruct the 2 December bank
 
