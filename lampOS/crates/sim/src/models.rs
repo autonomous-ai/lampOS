@@ -88,8 +88,6 @@ pub(crate) fn ensure_through(
     let mut curl = crate::keys::command("curl");
     set(&mut curl);
     let status = curl
-        // A network that never answers is a failure in 20 s, not a lamp that waits.
-        .args(["--connect-timeout", "20"])
         .args(["--fail", "--silent", "--show-error", "--location"])
         .args(["--proto", "=https", "--proto-redir", "=https", "--max-time", "900"])
         .arg("--output")
