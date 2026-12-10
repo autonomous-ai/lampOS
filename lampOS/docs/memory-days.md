@@ -737,7 +737,10 @@ With only an unacknowledged write holding exchanges back, `why` is
 busy context, a full queue) are not in `not_journalled`; every loss has its
 own line (#10058, below). After `poisoned` the
 lock stays poisoned, so no later exchange is in `not_journalled`: each is
-counted in `lost=` and logged with `why=poisoned`. The lines carry no
+counted in `lost=` and logged with `why=poisoned` (with
+`LAMP_MEMORY_EXCHANGE_WAIT` on, one behind an exchange the waiting thread
+still holds is logged `why=busy` once its wait, `remember::EXCHANGE_WAIT`,
+runs out). The lines carry no
 word said or kept and no person's id. A journal that never stopped says
 nothing new (`remember::tests::a_journal_that_never_stopped_says_nothing_new`,
 `remember::tests::a_stopped_journal_says_why_and_how_many_it_held_back`).
@@ -783,7 +786,9 @@ busy; ... (closed=... busy=N)`.
 
 An exchange that is not journalled (the context busy or poisoned, the journal
 held back, longer than 60,000 bytes, or the queue full) marks its place in the queue
-with `DaysJob::Lost` (#10058). The writer takes it as an exchange whose write
+with `DaysJob::Lost` (#10058); with `LAMP_MEMORY_EXCHANGE_WAIT` on, one the
+waiting thread gives up on is marked when it gives up, as one it takes is
+queued then. The writer takes it as an exchange whose write
 failed: it ends what that line would have ended, and marks only the
 conversation it lands in incomplete. That conversation keeps no tidy-up,
 observation or talk note, and its folds are left. At every end whose
