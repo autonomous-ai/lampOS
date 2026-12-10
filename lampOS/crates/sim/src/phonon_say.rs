@@ -40,6 +40,26 @@ const FIRST_WITHIN: Duration = Duration::from_secs(5);
 /// How long one read of its answer may stall after that.
 const STALL: Duration = Duration::from_secs(4);
 
+/// The socket and voice to speak through: the container's, as its environment names them, else the one lamp-sim started. None when silent.
+fn chosen(
+    silent: bool,
+    socket: Option<std::ffi::OsString>,
+    voice: Option<String>,
+    started: Option<(PathBuf, &'static str)>,
+) -> Option<(PathBuf, &'static str)> {
+    if silent {
+        return None;
+    }
+    let Some(socket) = socket.filter(|value| !value.is_empty()) else {
+        return started;
+    };
+    let voice = voice
+        .and_then(|name| lamp_msgs::phonon::voice(&name))
+        .unwrap_or(lamp_msgs::phonon::VOICES[0])
+        .name;
+    Some((socket.into(), voice))
+}
+
 pub struct Phonon {
     socket: PathBuf,
     voice: &'static str,
@@ -51,18 +71,13 @@ pub struct Phonon {
 impl Phonon {
     /// Phonon as the environment asks, with its speaker topic declared; none when it is not asked for.
     pub fn from_environment(bus: &Bus) -> Option<Self> {
-        let Some(socket) = std::env::var_os(SOCKET_ENVIRONMENT).filter(|value| !value.is_empty())
-        else {
-            // The native virtual lamp's own, which lamp-sim started (phonon_run.rs).
-            let (socket, voice) = crate::phonon_run::started()?;
-            return Self::at(bus, socket, voice);
-        };
-        let voice = std::env::var(VOICE_ENVIRONMENT)
-            .ok()
-            .and_then(|name| lamp_msgs::phonon::voice(&name))
-            .unwrap_or(lamp_msgs::phonon::VOICES[0])
-            .name;
-        Self::at(bus, socket.into(), voice)
+        let (socket, voice) = chosen(
+            crate::phonon_run::silent(),
+            std::env::var_os(SOCKET_ENVIRONMENT),
+            std::env::var(VOICE_ENVIRONMENT).ok(),
+            crate::phonon_run::started(),
+        )?;
+        Self::at(bus, socket, voice)
     }
 
     pub(crate) fn at(bus: &Bus, socket: PathBuf, voice: &'static str) -> Option<Self> {
@@ -215,6 +230,20 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(dir.join("bus")).unwrap();
         (dir, bus)
+    }
+
+    #[test]
+    fn silent_there_is_no_phonon_to_speak_through() {
+        let socket = || Some(std::ffi::OsString::from("/c/phonon.sock"));
+        let own = || Some((PathBuf::from("/d/phonon.sock"), "Freya"));
+        assert_eq!(chosen(true, socket(), None, own()), None);
+        assert_eq!(chosen(true, None, None, own()), None);
+        assert_eq!(
+            chosen(false, socket(), None, own()).unwrap().0,
+            PathBuf::from("/c/phonon.sock")
+        );
+        assert_eq!(chosen(false, None, None, own()), own());
+        assert_eq!(chosen(false, None, None, None), None);
     }
 
     /// A stand-in for `lamp-phonon`: reads the request line, answers `reply`.

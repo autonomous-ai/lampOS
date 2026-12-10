@@ -6,6 +6,8 @@
 //! `phonon.failed` is left beside the socket and the stand-in speaks as before. The model (about 65 MB, every file checked against its pinned
 //! SHA-256 by lamp-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. A fetch that fails
 //! leaves the stand-in voice, and one line says so.
+//!
+//! `LAMP_SIM_SPEAKER=silent`: Phonon is not started, fetched or asked, so none of its sound reaches this computer's speaker or a page.
 use std::{
     fs,
     io::{self, Write},
@@ -62,6 +64,11 @@ fn player() -> bool {
     })
 }
 
+/// `LAMP_SIM_SPEAKER=silent` (`voice::silent()` once #10125 is in).
+pub(crate) fn silent() -> bool {
+    std::env::var_os("LAMP_SIM_SPEAKER").is_some_and(|value| value == "silent")
+}
+
 fn private(folder: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -72,6 +79,13 @@ fn private(folder: &Path) -> io::Result<()> {
 /// Starts `lamp-phonon` and keeps it started, if it is beside lamp-sim and its sound can be heard. `page`: the page is the speaker.
 /// True when the stand-in voice will speak through it.
 pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
+    start_with(bin, dir, page, silent())
+}
+
+fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bool> {
+    if silent {
+        return Ok(false);
+    }
     let program = bin.join(PROGRAM);
     if !program.is_file() {
         // A build from source with no lamp-phonon is as it was; said only to one who asked for it.
@@ -82,8 +96,7 @@ pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
         }
         return Ok(false);
     }
-    let silent = std::env::var("LAMP_SIM_SPEAKER").is_ok_and(|value| value == "silent");
-    if !page && !silent && !player() {
+    if !page && !player() {
         eprintln!(
             "lamp-sim: the lamp's own voice (Phonon) needs paplay, aplay or ffplay to be heard here (macOS: brew install ffmpeg): the stand-in voice speaks as before"
         );
@@ -190,6 +203,18 @@ mod tests {
         let dir = folder("none");
         assert!(!start(&dir, &dir, false).unwrap());
         assert!(!dir.join("phonon").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn silent_starts_no_lamp_phonon_for_the_host_or_a_page() {
+        let dir = folder("silent");
+        fs::write(dir.join(PROGRAM), "").unwrap();
+        for page in [false, true] {
+            assert!(!start_with(&dir, &dir, page, true).unwrap());
+        }
+        assert!(!dir.join("phonon").exists());
+        assert!(started().is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 
