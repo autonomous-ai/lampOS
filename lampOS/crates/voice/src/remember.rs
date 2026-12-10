@@ -18809,21 +18809,28 @@ fn go_on_as(
 /// first words, its room exchanges and kept things are moved to their scope
 /// (`adopt`), and the conversation, the sources in the provider's context and
 /// the writer's `current` go on as theirs. False, with nothing changed,
-/// otherwise: the caller ends the room's conversation as before. The journal
-/// has counts only.
+/// otherwise: the caller ends the room's conversation as before. Never
+/// while a loss with no marker waits (`unmarked`, [`HandOns::unmarked`],
+/// #10058): the talk may hold it, and ending it whole charges it. The
+/// journal has counts only.
 fn adopt_early(
     socket: &Path,
     conversation: &mut Conversation,
     to: Option<&str>,
     early: &Early<'_>,
     current: &Mutex<Current>,
+    unmarked: bool,
 ) -> bool {
     let Some(to) = to else { return false };
     let (exchanges, kept) = (conversation.sources.len(), conversation.kept.len());
     if conversation.person.is_some() || exchanges + kept == 0 {
         return false;
     }
-    let why = if conversation.overflow || conversation.incomplete || exchanges + kept > SOURCE_IDS {
+    let why = if conversation.overflow
+        || conversation.incomplete
+        || unmarked
+        || exchanges + kept > SOURCE_IDS
+    {
         Some("incomplete")
     } else {
         let now = Instant::now();
@@ -18873,6 +18880,7 @@ fn follow_face(
     anchor: u64,
     early: &Early<'_>,
     current: &Mutex<Current>,
+    unmarked: bool,
 ) -> Option<Conversation> {
     conversation.follow = None;
     if conversation.person.is_some() || conversation.lines.is_empty() {
@@ -18884,7 +18892,10 @@ fn follow_face(
             "lamp-voice provider: what the caller said before their face was known stays the room's: why={why} exchanges={exchanges} kept={kept}"
         );
     };
-    if conversation.overflow || conversation.incomplete || exchanges + kept > SOURCE_IDS {
+    // A loss with no marker waiting (#10058): the talk may hold it, so it
+    // is ended whole and charged, never split with the rest let go.
+    if conversation.overflow || conversation.incomplete || unmarked || exchanges + kept > SOURCE_IDS
+    {
         stays("incomplete");
         return None;
     }
@@ -18995,19 +19006,22 @@ fn go_on(conversation: &Conversation, current: &Mutex<Current>) {
 
 /// A face saved in the room's conversation ([`Conversation::follow`]): the
 /// caller's own lines follow them ([`follow_face`]), the rest is ended as
-/// the room's, and the conversation goes on as theirs. Nothing without one.
+/// the room's, and the conversation goes on as theirs. Nothing without one,
+/// or while a loss with no marker waits (`unmarked`, #10058).
 fn follow_saved(
     socket: &Path,
     conversation: &mut Conversation,
     early: &Early<'_>,
     current: &Mutex<Current>,
     end: &mut impl FnMut(&mut Conversation),
+    unmarked: bool,
 ) {
     let Some(Follow { to, anchor, .. }) = conversation.follow.clone().filter(|_| early.follows)
     else {
         return;
     };
-    if let Some(mut rest) = follow_face(socket, conversation, &to, anchor, early, current) {
+    if let Some(mut rest) = follow_face(socket, conversation, &to, anchor, early, current, unmarked)
+    {
         end(&mut rest);
         go_on(conversation, current);
     }
@@ -19341,7 +19355,15 @@ fn days_writer(
                                 .as_ref()
                                 .filter(|follow| follow.to == to)
                                 .map_or(request, |follow| follow.anchor);
-                            follow_face(socket, &mut conversation, to, anchor, early, current)
+                            follow_face(
+                                socket,
+                                &mut conversation,
+                                to,
+                                anchor,
+                                early,
+                                current,
+                                hand_ons.unmarked(),
+                            )
                         }
                         _ => None,
                     };
@@ -19361,6 +19383,7 @@ fn days_writer(
                                             person.as_deref(),
                                             early,
                                             current,
+                                            hand_ons.unmarked(),
                                         )
                                 })
                         }
@@ -19515,7 +19538,14 @@ fn days_writer(
             Ok(DaysJob::Close(session, person)) => {
                 if conversation.wait(idle).is_zero() {
                     if let Some(early) = &early {
-                        follow_saved(socket, &mut conversation, early, current, &mut end);
+                        follow_saved(
+                            socket,
+                            &mut conversation,
+                            early,
+                            current,
+                            &mut end,
+                            hand_ons.unmarked(),
+                        );
                     }
                     end(&mut conversation);
                 }
@@ -19615,13 +19645,27 @@ fn days_writer(
             }
             Ok(DaysJob::End) | Err(RecvTimeoutError::Timeout) => {
                 if let Some(early) = &early {
-                    follow_saved(socket, &mut conversation, early, current, &mut end);
+                    follow_saved(
+                        socket,
+                        &mut conversation,
+                        early,
+                        current,
+                        &mut end,
+                        hand_ons.unmarked(),
+                    );
                 }
                 end(&mut conversation);
             }
             Err(RecvTimeoutError::Disconnected) => {
                 if let Some(early) = &early {
-                    follow_saved(socket, &mut conversation, early, current, &mut end);
+                    follow_saved(
+                        socket,
+                        &mut conversation,
+                        early,
+                        current,
+                        &mut end,
+                        hand_ons.unmarked(),
+                    );
                 }
                 end(&mut conversation);
                 return;
@@ -19638,7 +19682,14 @@ fn days_writer(
             }) = conversation.follow
             && (Instant::now() >= by || !(early.fill)(anchor))
         {
-            follow_saved(socket, &mut conversation, early, current, &mut end);
+            follow_saved(
+                socket,
+                &mut conversation,
+                early,
+                current,
+                &mut end,
+                hand_ons.unmarked(),
+            );
         }
     }
 }
@@ -31604,6 +31655,8 @@ mod tests {
         forget: Held,
         /// `LAMP_FACE_STICKY` (T6).
         sticky: bool,
+        /// A loss with no marker waiting, from before the jobs (#10058).
+        unmarked: bool,
     }
 
     /// A forget said while the end is held, ordered against the saving
@@ -31630,6 +31683,7 @@ mod tests {
                 hold: None,
                 forget: Held::No,
                 sticky: false,
+                unmarked: false,
             }
         }
     }
@@ -31703,6 +31757,14 @@ mod tests {
         let current = Mutex::new(Current::default());
         let faces = Mutex::new(crate::early_words::Seen::default());
         let held = timing.hold.and_then(|_| jobs.pop());
+        let hand_ons = HandOns {
+            unmarked: Mutex::new(
+                timing
+                    .unmarked
+                    .then(|| (Instant::now() - Duration::from_secs(1), vec![None])),
+            ),
+            ..HandOns::default()
+        };
         let (send, receive) = sync_channel(16);
         for job in jobs {
             send.send(job).unwrap();
@@ -31777,7 +31839,7 @@ mod tests {
                 &receive,
                 Duration::from_secs(45),
                 &current,
-                &HandOns::default(),
+                &hand_ons,
                 follows.then_some(Early {
                     words: false,
                     follows: true,
@@ -31906,6 +31968,7 @@ mod tests {
                 hold: Some(Duration::from_millis(1500)),
                 forget: Held::No,
                 sticky: false,
+                unmarked: false,
             },
         );
         assert_eq!(adopted(&read), Some(json!([1, 7, 3])), "{read:?}");
@@ -31980,6 +32043,7 @@ mod tests {
                 hold: Some(Duration::from_millis(300)),
                 forget: Held::BeforePrint,
                 sticky: false,
+                unmarked: false,
             },
         );
         assert_eq!(adopted(&read), None, "{read:?}");
@@ -32015,6 +32079,7 @@ mod tests {
                 hold: Some(Duration::from_millis(300)),
                 forget: Held::AfterMove,
                 sticky: false,
+                unmarked: false,
             },
         );
         assert_eq!(adopted(&read), Some(json!([1, 7, 3])), "{read:?}");
@@ -32053,6 +32118,7 @@ mod tests {
                 hold: Some(Duration::from_millis(1500)),
                 forget: Held::No,
                 sticky: false,
+                unmarked: false,
             },
         );
         assert_eq!(adopted(&read), Some(json!([3])), "{read:?}");
@@ -32127,6 +32193,38 @@ mod tests {
         assert_eq!(read[4]["source_ids"], json!([2]));
         assert_eq!(read[5]["source_ids"], json!([101, 103]));
         assert!(gone);
+    }
+
+    /// #10058: a loss with no marker waiting (the queue was full) when a
+    /// face saved would follow: the talk may hold the lost line, so nothing
+    /// moves and the room's conversation ends whole, charged with the loss.
+    /// Splitting it let the room's rest take the loss away and Bramble's
+    /// followed talk keep its tidy-up, talk note and folds.
+    #[test]
+    fn with_follows_face_an_unmarked_loss_moves_nothing_and_tidies_nothing() {
+        let (read, _) = follows_conversation_timed(
+            "follows-unmarked",
+            4,
+            [
+                heard_line(Some(BRAMBLE), &[]),
+                heard_line(Some(SOMEONE_ELSE), &[]),
+                heard_line(Some(BRAMBLE_AGAIN), &["e/f1"]),
+            ],
+            true,
+            Timing {
+                unmarked: true,
+                ..Timing::default()
+            },
+        );
+        assert_eq!(
+            ops(&read),
+            [
+                "append_linked room",
+                "append_linked room",
+                "append_linked room",
+                "session_close room"
+            ]
+        );
     }
 
     /// Two faces seen speaking the saving line: the caller can't be told,
