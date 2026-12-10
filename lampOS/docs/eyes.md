@@ -4257,7 +4257,11 @@ with the known face's id the eyes keep beside the known file
     none landing, from the first failed second to the last 30 s apart
     (`asd::READS_LOST_AFTER_US`, counted across lines), a failure being
     lamp-npu refusing or failing a read (`asd_visual` or `asd_audio` not
-    loaded, its breaker open) or a due second with no sound for it. Each
+    loaded, its breaker open) or a due second with no sound for it, unless
+    the voice's MFCC socket is connected (it sends heard lines' sound only,
+    so a second with none is silence between lines; with
+    `LAMP_EYES_ASD_MFCC=own` the sound is made whatever the line, so one
+    with none counts). Each
     change is said once, each look read so counted on Light-ASD's minute
     line (`looks without SPAN for no read`), and SPAN reads again from the
     next read that lands. Host tests:
@@ -4265,7 +4269,9 @@ with the known face's id the eyes keep beside the known file
     `with_the_npu_lacking_light_asd_span_reads_as_without_it_and_counts_it`,
     `a_read_landing_again_brings_span_back`,
     `the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands`,
-    `due_seconds_with_no_sound_for_half_a_minute_lose_the_reads`.
+    `due_seconds_with_no_sound_for_half_a_minute_lose_the_reads`,
+    `with_the_voices_socket_connected_seconds_with_no_sound_lose_nothing`,
+    `a_face_through_a_minute_of_quiet_has_span_from_the_next_lines_first_look`.
     With `LAMP_EYES_SPEECH_OWN` too, the line is the union of the voice's
     line and the eyes' own span at each look (`Heard::own_span`), neither
     overwriting the other, and it began at the earlier of the two starts
