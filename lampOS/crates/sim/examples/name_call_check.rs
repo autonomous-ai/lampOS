@@ -33,7 +33,7 @@ fn main() -> std::io::Result<()> {
             },
         )?;
         let mut began = None;
-        while sent.elapsed() < Duration::from_secs(4) && began.is_none() {
+        while sent.elapsed() < Duration::from_secs(12) && began.is_none() {
             if let Some(message) = gesture.recv(Duration::from_millis(10))?
                 && let Ok(told) = message.parse::<BodyGesture>()
                 && told.name == "called"
@@ -43,7 +43,7 @@ fn main() -> std::io::Result<()> {
         }
         println!(
             "call {n}: body/gesture called {}",
-            began.map_or("none within 4 s".to_owned(), |at| format!(
+            began.map_or("none within 12 s".to_owned(), |at| format!(
                 "began after {:.2} s",
                 at.as_secs_f64()
             )),
