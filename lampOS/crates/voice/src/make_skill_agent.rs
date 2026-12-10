@@ -1224,16 +1224,8 @@ pub fn service_asked(
     words: &str,
     linked: impl FnOnce() -> Option<Vec<String>>,
 ) -> Option<&'static str> {
-    let words: Vec<String> = words
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let said = |phrase: &[&str]| {
-        words
-            .windows(phrase.len())
-            .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
-    };
+    let words = words_of(words);
+    let said = |phrase: &[&str]| says(&words, phrase);
     if let Some((code, _)) = SERVICE_WORDS.iter().find(|(_, phrase)| said(phrase)) {
         return Some(code);
     }
@@ -1249,22 +1241,42 @@ pub fn service_asked(
 /// by naming the grant (`LAMP_MAKE_NO_CANNOT`; the lead's rule, the first
 /// builder on #7261: the bare word decides nothing). None names none.
 pub fn service_hint(words: &str) -> Option<&'static str> {
-    let words: Vec<String> = words
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let said = |phrase: &[&str]| {
-        words
-            .windows(phrase.len())
-            .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
-    };
+    let words = words_of(words);
+    let said = |phrase: &[&str]| says(&words, phrase);
     let all = || SERVICE_WORDS.iter().chain(LINKED_WORDS);
     // A service's own name first ("Linear" over "issues"), then any word.
     all()
         .find(|(code, phrase)| code.starts_with(phrase[0]) && said(phrase))
         .or_else(|| all().find(|(_, phrase)| said(phrase)))
         .map(|(code, _)| *code)
+}
+
+/// Whether `words` name the service `code` by [`SERVICE_WORDS`] or
+/// [`LINKED_WORDS`], linked or not (#10046): a draft's grant of a service
+/// the request never names was copied from the services example
+/// (`make_skill_local::web_task_for_agent`). Whole words, any case.
+pub fn names_service(words: &str, code: &str) -> bool {
+    let words = words_of(words);
+    SERVICE_WORDS
+        .iter()
+        .chain(LINKED_WORDS)
+        .any(|(named, phrase)| *named == code && says(&words, phrase))
+}
+
+/// `words` as whole words, lowercase, for [`says`].
+fn words_of(words: &str) -> Vec<String> {
+    words
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether `words` ([`words_of`]) hold `phrase`, its words in order.
+fn says(words: &[String], phrase: &[&str]) -> bool {
+    words
+        .windows(phrase.len())
+        .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
 }
 
 /// lamp-tasks' code only, never the run's words.
@@ -1771,6 +1783,35 @@ pub(crate) mod tests {
             }),
             Some("gmail")
         );
+    }
+
+    /// #10046: whether the words name a service, linked or not, by either
+    /// list: a grant of one they never name was copied from the services
+    /// example.
+    #[test]
+    fn the_words_name_a_service_by_either_list_linked_or_not() {
+        assert!(names_service(
+            "read my GitHub notifications at nine",
+            "github"
+        ));
+        assert!(names_service("say my new issues at nine", "github"));
+        assert!(names_service(
+            "when I sit down, read my agenda",
+            "google_calendar"
+        ));
+        assert!(names_service(
+            "every morning at eight, read me my new mail",
+            "gmail"
+        ));
+        assert!(!names_service(
+            "when I say space news, tell me the latest SpaceX launch",
+            "github"
+        ));
+        assert!(!names_service(
+            "every morning at eight, read me the top Hacker News story",
+            "github"
+        ));
+        assert!(!names_service("read my GitHub notifications", "gmail"));
     }
 
     /// The first builder on #7261 (the lead's rule): the bare word never
