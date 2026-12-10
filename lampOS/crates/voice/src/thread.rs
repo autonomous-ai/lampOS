@@ -2255,18 +2255,36 @@ impl Thread {
         lineage: NoteVersion,
     ) {
         for exchange in &mut self.exchanges {
-            if exchange.whose.as_deref() == whose
-                && exchange.summarized
-                && !exchange.held
-                && given.iter().any(|(request, person, lamp)| {
-                    *request == exchange.request
-                        && person == exchange.person.trim()
-                        && lamp == exchange.lamp.trim()
-                })
-            {
+            if Self::is_given(exchange, whose, given) {
                 exchange.folded = Some(lineage);
             }
         }
+    }
+
+    /// A job of scope `whose` that gave `given` ([`Self::summary_due`]) never
+    /// reached the summary's thread, its queue full (#10062): those
+    /// exchanges are not given, so the next batch or the conversation's end
+    /// ([`Self::summary_rest`]) gives them, and they reach the note and the
+    /// talk note. The very exchanges given alone, as [`Self::folded`].
+    pub fn not_given(&mut self, whose: Option<&str>, given: &[(u64, String, String)]) {
+        for exchange in &mut self.exchanges {
+            if Self::is_given(exchange, whose, given) {
+                exchange.summarized = false;
+            }
+        }
+    }
+
+    /// Whether `exchange` is one of `given`, of scope `whose`: given to the
+    /// summary, not held, the same request and the same words.
+    fn is_given(exchange: &Exchange, whose: Option<&str>, given: &[(u64, String, String)]) -> bool {
+        exchange.whose.as_deref() == whose
+            && exchange.summarized
+            && !exchange.held
+            && given.iter().any(|(request, person, lamp)| {
+                *request == exchange.request
+                    && person == exchange.person.trim()
+                    && lamp == exchange.lamp.trim()
+            })
     }
 
     /// Whether `exchange` is held by the note of lineage and version

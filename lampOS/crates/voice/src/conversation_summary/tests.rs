@@ -572,6 +572,50 @@ fn a_conversations_end_keeps_its_note_with_the_rest_folded_in() {
     assert!(room.contains("room's") && !room.contains("Lima"), "{room}");
 }
 
+/// #10062: a batch the summary's thread never got, its queue full, is
+/// given back, so the conversation's end folds it into the talk note.
+/// Before, it stayed marked as given and was lost from the note and the
+/// talk note for good.
+#[test]
+fn a_batch_dropped_with_the_queue_full_still_reaches_the_talk_note() {
+    let summaries = own_summaries();
+    let start = Instant::now();
+    summaries.lock().unwrap().keep(
+        None,
+        "Current activity: none\nKey facts:\n- first".into(),
+        start,
+    );
+    // No room at all: every job is dropped, as with two already waiting.
+    let (jobs, _work) = sync_channel(0);
+    let queue = Queue { jobs, summaries };
+    let thread = Mutex::new(Thread::new());
+    // The fewest exchanges that make a batch due.
+    let due_at = Thread::KEPT_A_SCOPE as u64 - 1;
+    for request in 1..=due_at {
+        let at = start + Duration::from_secs(request);
+        exchange(
+            &mut thread.lock().unwrap(),
+            request,
+            &format!("I said line {request}"),
+            "Mm.",
+            None,
+            at,
+        );
+    }
+    let now = start + Duration::from_secs(due_at + 1);
+    let dropped = DROPPED.load(Ordering::Acquire);
+    queue.after_turn(&thread, now);
+    assert!(
+        DROPPED.load(Ordering::Acquire) > dropped,
+        "the batch was dropped"
+    );
+    let kept = ended_with(summaries, &thread, None, now, true, &folding).unwrap();
+    for request in 1..=due_at {
+        let line = format!("- I said line {request}");
+        assert!(kept.lines().any(|kept| kept == line), "{line}: {kept}");
+    }
+}
+
 /// A forget since the conversation began, or one while its end is made,
 /// keeps no talk note; a model that fails at the end keeps the note so far.
 #[test]
