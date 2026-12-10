@@ -2844,6 +2844,10 @@ struct Shared {
     /// A line that was only the lamp's name waits for the line after it,
     /// which is then said by it ([`Engine::carrying_the_name`]).
     name_carries: bool,
+    /// `LAMP_CALLED_NAME_JOINS` (#9784): under `LAMP_SIMPLE_CALL`, a line
+    /// begun in a called name's wait that nothing tells apart from it is
+    /// said by it ([`Engine::joining_a_called_names_line`]).
+    called_name_joins: bool,
     /// A line the coordinator ended as only the lamp's name (`Called`) is
     /// a call only while its heard words are none or only the name
     /// ([`call_stands`], `LAMP_CALL_WORDS_OVER_WAIT`, #8073,
@@ -6602,6 +6606,7 @@ impl Engine {
                 pause_kept: Mutex::new(None),
                 pause_cut: Mutex::new(None),
                 name_carries: false,
+                called_name_joins: false,
                 call_words_over_wait: false,
                 night_rest: None,
                 name_alone_looks: false,
@@ -8160,6 +8165,21 @@ impl Engine {
     pub fn carrying_the_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_carries = on;
+        }
+        self
+    }
+
+    /// `LAMP_CALLED_NAME_JOINS` (#9784), with `LAMP_SIMPLE_CALL` and
+    /// [`Self::carrying_the_name`]: a line begun in the wait of a name whose
+    /// own line the rule lets out as a call (lamp-name heard it at its
+    /// start), and that nothing tells apart from it (no two faces seen
+    /// speaking them, no two voice prints), is said by the name, as the
+    /// rule carries any line begun within 15 s of a call let out; without
+    /// it, only the name is answered in its place ("Yes?") and the question
+    /// is lost. Never asleep for the night. Before any turn only.
+    pub fn joining_a_called_names_line(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.called_name_joins = on;
         }
         self
     }
@@ -17282,6 +17302,9 @@ async fn said_by_the_name(
         }
         None => Joined::Not("nothing here tells whether one person said both".to_owned()),
     };
+    // Nothing told the two lines apart, nor is a print still to come
+    // (`LAMP_CALLED_NAME_JOINS`, below).
+    let no_sign = matches!(&said, Joined::Not(_)) && !said.told_apart();
     let why = match said {
         Joined::Same(why) => Ok(why.to_owned()),
         Joined::NoSecond(why) => Ok(why),
@@ -17324,7 +17347,7 @@ async fn said_by_the_name(
                 return None;
             }
             let asked = if name_first(&words) {
-                words
+                words.clone()
             } else {
                 CALLED_WORDS.to_owned()
             };
@@ -17338,6 +17361,25 @@ async fn said_by_the_name(
                     name.request
                 );
                 return None;
+            }
+            // `LAMP_CALLED_NAME_JOINS` (#9784): the name's own line is a call,
+            // and nothing tells this line apart from it: it is the call's
+            // question, as the rule carries any line begun within 15 s of a
+            // call let out, so it is said by the name rather than held, with
+            // only "Yes?" answered in its place (Finn, 10 Dec, scene B).
+            if shared.called_name_joins && shared.simple_call && no_sign {
+                eprintln!(
+                    "lamp-voice second: request {request} is said by the name of request {}: its own line is a call and nothing tells the two apart (LAMP_CALLED_NAME_JOINS)",
+                    name.request
+                );
+                let put_in = shared.wordless_by_own_words
+                    && (name.put_in || (called && words.trim().is_empty()));
+                return Some(SaidBy {
+                    said_from: name.said_from,
+                    words,
+                    called,
+                    put_in,
+                });
             }
             if let Ok(mut cut) = shared.cut.lock()
                 && cut.is_none()
@@ -17668,6 +17710,10 @@ pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
 /// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
 /// else.
 pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
+
+/// `on` exactly: a called name's line takes the line after it that nothing
+/// tells apart ([`Engine::joining_a_called_names_line`], #9784).
+pub const CALLED_NAME_JOINS_ENVIRONMENT: &str = "LAMP_CALLED_NAME_JOINS";
 
 /// Where the worker reads whether, right after a start, a line's room not
 /// yet known only for want of history is taken as quiet for a join when the
