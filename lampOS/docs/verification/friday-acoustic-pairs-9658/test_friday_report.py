@@ -111,6 +111,14 @@ class Report(unittest.TestCase):
         self.assertIn("speaker event", text.splitlines()[0])
         self.assertIn("the speaker event decides", text)
 
+    def test_the_run_without_exchange_names_its_measure_in_the_header_and_the_rule(self):
+        summary, ledger, cases, _ = inputs(pause_requests=2)
+        cases["measure"] = "first_sound_cue_included"
+        text = fr.render(summary, ledger, cases, None, None)
+        self.assertIn("first reply sound, a cue included median is", text.splitlines()[0])
+        self.assertIn("goal row's arm is **", text)
+        self.assertIn("on the speaker event: first reply sound, a cue included.", text)
+
     def test_without_first_words_the_speaker_events_decide(self):
         s, l, c, _ = inputs(pause_requests=2)
         for r in c["rows"]:

@@ -68,6 +68,19 @@ class Cases(unittest.TestCase):
         self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
         mine = [row for row in r["rows"] if row["clip"] == self.clip]
         self.assertTrue(all(row["measure"] == "first_sound_cue_included" for row in mine))
+        self.assertEqual(r["measure"], fc.FIRST_SOUND)
+
+    def test_one_segment_missing_exchange_is_missing_not_another_measure(self):
+        # Pipeline's HOLD: a run whose other segments have voice_exchange
+        # never mixes a first-sound case into the same medians.
+        off = next(c for c in self.mine if c["arm"] == "off")
+        (self.run_dir / "segments" / f"{off['attempt']:03d}" / "bus" / "voice_exchange.jsonl").unlink()
+        r = fc.report(self.run_dir, BASE)
+        self.assertEqual(r["measure"], fc.FIRST_ANSWER)
+        row = next(row for row in r["rows"] if row["attempt"] == off["attempt"])
+        self.assertEqual(row["basis"], "missing_segment")
+        self.assertEqual(r["arms"]["off"]["last_voiced_to_answer_start"]["timed"], 0)
+        self.assertEqual(r["arms"]["end"]["last_voiced_to_answer_start"]["median_ms"], 2350)
 
     def test_missing_segment_and_changed_ledger_are_reported_or_refused(self):
         os.unlink(self.run_dir / "segments" / f"{self.mine[1]['attempt']:03d}")

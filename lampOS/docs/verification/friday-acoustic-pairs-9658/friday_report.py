@@ -131,7 +131,13 @@ def render(summary, ledger, cases, words, quality):
     counts = ledger_counts(ledger, cases)
     paired = (words or cases)["paired_saving"]
     chosen, reasons = decide(words, cases, counts, quality)
-    measure = "first word" if words else "speaker event (no cleared first-word reader)"
+    if words:
+        measure = "first word"
+    elif cases.get("measure") == "first_sound_cue_included":
+        # Every case of a run without voice_exchange (friday_cases.run_measure).
+        measure = "speaker event: first reply sound, a cue included"
+    else:
+        measure = "speaker event: first answer playout"
     if words:
         median = words["arms"][chosen]["p50_ms"]
         n = words["arms"][chosen]["timed"]
@@ -185,7 +191,7 @@ def render(summary, ledger, cases, words, quality):
                 lines.append(f"| {a} | {q['judged']} | {q['both_pass']} | {q.get('spoken_discarded', 0)} |")
     else:
         lines += ["", "Quality: the judges' results are not in yet; the arm choice above holds only if they keep it."]
-    lines += ["", f"**Rule** (c7546142006): the goal row's arm is **{chosen}**."]
+    lines += ["", f"**Rule** (c7546142006): the goal row's arm is **{chosen}**, on the {measure}."]
     if chosen == "end" and reasons:
         lines.append("Pause stays out because: " + "; ".join(reasons) + ".")
     if unread:

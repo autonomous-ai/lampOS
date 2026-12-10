@@ -75,7 +75,22 @@ def tier(waits):
     return "complete" if longest <= 600 else "uncertain" if longest <= 1500 else "held"
 
 
-def case_row(case, ledger, segment, eligible, last):
+FIRST_ANSWER = "first_answer_playout"
+FIRST_SOUND = "first_sound_cue_included"
+
+
+def run_measure(run, order):
+    """One measure for the whole run (Pipeline's HOLD on c46d046e26): the
+    first answer playout when any recorded segment has `voice_exchange`, the
+    first reply sound (a cue included) only when none has. A segment missing
+    the topic in a run whose others have it is `missing_segment`, never mixed
+    into the same medians."""
+    buses = [run / "segments" / f"{c['attempt']:03d}" / "bus" for c in order]
+    buses = [b for b in buses if b.is_dir()]
+    return FIRST_ANSWER if any((b / "voice_exchange.jsonl").is_file() for b in buses) or not buses else FIRST_SOUND
+
+
+def case_row(case, ledger, segment, eligible, last, mode=FIRST_ANSWER):
     row = dict(attempt=case["attempt"], arm=case["arm"], phase=case["phase"], clip=case["clip"],
                endpoint_tier=tier((ledger or {}).get("endpoint_quiet_ms")))
     if not ledger or not ledger.get("played"):
@@ -90,7 +105,9 @@ def case_row(case, ledger, segment, eligible, last):
         start=(start + offset) // 1000, end=(end + offset) // 1000, whole=True,
     )
     s0_play = case["s0_play"]
-    if (segment / "bus" / "voice_exchange.jsonl").is_file():
+    if mode == FIRST_ANSWER:
+        if not (segment / "bus" / "voice_exchange.jsonl").is_file():
+            return dict(row, basis="missing_segment")
         groups, totals = native_groups(segment, [play], (*TOPICS, "voice/exchange"))
         measured = measure(play, groups[0], totals, s0_play in eligible)
     else:
@@ -124,8 +141,10 @@ def report(run, base):
         if (r["arm"], r["clip"], r["s0_play"]) != (c["arm"], c["clip"], c["s0_play"]):
             raise ValueError("ledger differs from the frozen order")
     eligible, last = reference_tables(base)
+    measure_of_run = run_measure(run, order)
     rows = [
-        case_row(c, ledger[c["attempt"]], run / "segments" / f"{c['attempt']:03d}", eligible, last)
+        case_row(c, ledger[c["attempt"]], run / "segments" / f"{c['attempt']:03d}", eligible, last,
+                 measure_of_run)
         for c in order
     ]
     timed = [r for r in rows if r.get("eligible") and r.get("last_voiced_to_answer_start_ms") is not None]
@@ -154,7 +173,7 @@ def report(run, base):
         paired[f"{a}_minus_{b}"] = dict(
             clips=len(diffs), p50_ms=nearest(diffs, 0.5), p90_ms=nearest(diffs, 0.9)
         )
-    return dict(order_sha256=ORDER_SHA, arms=arms, paired_saving=paired, rows=rows)
+    return dict(order_sha256=ORDER_SHA, measure=measure_of_run, arms=arms, paired_saving=paired, rows=rows)
 
 
 if __name__ == "__main__":
