@@ -446,8 +446,12 @@ impl Services for Script {
             .rev()
             .find(|message| message.role == "user")
             .and_then(Message::words);
+        // The line's own words only, as the look's force reads its first
+        // sentence: never the notes after it (a carried look's names what
+        // the look was asked).
+        let line = last.and_then(|last| last.split("\n\n").next());
         Some(
-            last.is_some_and(|last| last.contains(words))
+            line.is_some_and(|line| line.contains(words))
                 .then_some(name),
         )
     }
