@@ -1004,9 +1004,10 @@ pub struct SkillRun {
     /// make's runner reads it back from the run's own folder
     /// ([`Runner::tell_words`]). Never a make's or a fixed write's.
     pub tells: bool,
-    /// A watch's run that tells ([`HandOver::watch`], #10046): its words
-    /// end with [`WATCH_LINE`], on every runner's path, the gateway's
-    /// launcher's too (`crate::gateway::prompt`).
+    /// A watch's run that tells ([`HandOver::watch`], #10046, set only
+    /// with [`Self::tells`]): its words end with [`WATCH_LINE`], and the
+    /// gateway launcher's words carry it too (`crate::gateway::prompt`). A
+    /// run whose runner keeps no answer is never asked for it.
     pub watch: bool,
     /// Set to end the run at once, as at its deadline: by the lamp's own
     /// ask for task news's line (`crate::voice_ask`, `news`), by a person's

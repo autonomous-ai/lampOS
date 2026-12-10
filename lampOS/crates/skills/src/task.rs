@@ -1523,6 +1523,71 @@ pub fn unmarked_if_asked(line: &str, asked: bool) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// A `do.task`'s hand-over line as sent, and how its answer is read
+/// ([`watch_sent`], #10046): the one place a watch's mark and a voice ask
+/// meet, so the line and its reading never disagree.
+#[derive(Debug)]
+pub struct Sent<'a> {
+    /// The line to send: unmarked for a run asked by voice.
+    pub line: std::borrow::Cow<'a, str>,
+    /// Sent marked: read by [`watch_ran`].
+    watch: bool,
+    /// A watch's line unmarked as a voice asked its run: its agent was
+    /// never asked for the head, so its words never say it holds.
+    asked_watch: bool,
+}
+
+/// `line` as [`hand`] wrote it, for a run asked by voice (`asked`: its
+/// asked time is known, `take_yes_ask`, whatever its window): a watch's
+/// line goes unmarked ([`unmarked_if_asked`]) and its words are read as
+/// [`Ran::Unsure`] instead of holding ([`Sent::read`]), so the person who
+/// asked hears them within the asked window and, once it lapsed (a run
+/// that ended more than 5 minutes after the ask), they are never told
+/// unasked nor mark the watch told (the re-review's P2 on #10046).
+pub fn watch_sent(line: &str, asked: bool) -> Sent<'_> {
+    let marked = watch_marked(line);
+    let line = unmarked_if_asked(line, asked);
+    let watch = watch_marked(&line);
+    Sent {
+        line,
+        watch,
+        asked_watch: marked && !watch,
+    }
+}
+
+impl Sent<'_> {
+    /// How lamp-tasks' `answer` to this line ended and what of it can be
+    /// said: [`watch_ran`] for a marked line; else [`ran`] and [`told`], a
+    /// voice-asked watch's holding words [`Ran::Unsure`].
+    pub fn read(&self, answer: &str) -> (Ran, Option<Vec<String>>) {
+        if self.watch {
+            return watch_ran(answer);
+        }
+        match ran(answer) {
+            Ran::Words if self.asked_watch => (Ran::Unsure, told(answer)),
+            how => (how, told(answer)),
+        }
+    }
+}
+
+/// What a hand-over `line` carries that an earlier lamp-tasks refuses
+/// ([`without_getting_ready_if_refused`]), in the journal's words.
+pub fn refused_fields(line: &str) -> String {
+    let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(line) else {
+        return String::new();
+    };
+    [
+        ("tell_getting_ready", "the getting-ready notice"),
+        (ASKED_ALOUD, "the named-ask mark"),
+        (WATCH_MARK, "the watch's mark (#10046: its run stays quiet)"),
+    ]
+    .iter()
+    .filter(|(field, _)| fields.contains_key(*field))
+    .map(|(_, said)| *said)
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
 /// `text` after a leading [`HOLDS_HEAD`] (case, whitespace and any
 /// markdown before it aside), or none when it doesn't start with it.
 pub fn after_holds_head(text: &str) -> Option<&str> {
@@ -1536,7 +1601,8 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
 }
 
 /// How a watch's run marked [`WATCH_MARK`] ended, and what of it can be
-/// said ([`told`], without the head), from lamp-tasks' `answer` (#10046):
+/// said ([`told`], without the head: the one place it is left out), from
+/// lamp-tasks' `answer` (#10046):
 /// - its agent's answer starts with [`HOLDS_HEAD`] and has words after it:
 ///   [`Ran::Words`];
 /// - a lone dash or no words: [`Ran::Silent`], as [`ran`];
@@ -1560,8 +1626,18 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
         .get("answer")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    let found = told(answer);
-    let ran = match (after_holds_head(text).is_some(), &found) {
+    // The sign that it holds is never said: only here, so a run read any
+    // other way, and every run with the switch off, says its words as before.
+    let headed = after_holds_head(text).map(str::to_owned);
+    let found = match &headed {
+        Some(rest) => {
+            let mut value = value.clone();
+            value["answer"] = rest.as_str().into();
+            told(&value.to_string())
+        }
+        None => told(answer),
+    };
+    let ran = match (headed.is_some(), &found) {
         (true, Some(_)) => Ran::Words,
         (true, None) => Ran::Unsure,
         (false, None) => Ran::Silent,
@@ -1785,17 +1861,15 @@ pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 /// words, when its first sentence alone is longer) and fewer than
 /// [`MOST_TOLD_LINES`] sentences, and [`MORE_LINE`] said after it. None for
 /// any other answer, or one with no words (a lone dash: one the skill
-/// already said aloud). A leading [`HOLDS_HEAD`] is never said (#10046).
+/// already said aloud).
 pub fn told(answer: &str) -> Option<Vec<String>> {
     let answer: serde_json::Value = serde_json::from_str(answer.trim()).ok()?;
     if answer.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
         return None;
     }
-    let text = answer.get("answer")?.as_str()?;
-    // A watch's sign that it holds is never said (#10046), whatever run
-    // its words came from.
-    let text: String = after_holds_head(text)
-        .unwrap_or(text)
+    let text: String = answer
+        .get("answer")?
+        .as_str()?
         .chars()
         .map(|c| match c {
             '*' | '#' | '`' | '|' | '>' => ' ',
@@ -2638,8 +2712,9 @@ mod tests {
                 (Ran::Words, said.clone()),
                 "{text}"
             );
-            // Never said aloud, a run of any skill's.
-            assert_eq!(told(&answer(text)), said, "{text}");
+            // Left out only by `watch_ran`: any other reading, and every
+            // run with the switch off, is as before.
+            assert_ne!(told(&answer(text)), said, "{text}");
         }
         // The crossed mark worded as the made brief asks, with no head:
         // the judge's yes tells it; unjudged it stays quiet.
@@ -2664,6 +2739,15 @@ mod tests {
             json!({"ok": false, "error": "bad_request", "message": NOT_A_TASK_LINE}).to_string();
         let again = without_getting_ready_if_refused(&marked, &refused).unwrap();
         assert!(!watch_marked(&again));
+        // Journaled by what was taken off (the re-review's P3).
+        assert_eq!(
+            refused_fields(&marked),
+            "the watch's mark (#10046: its run stays quiet)"
+        );
+        assert_eq!(
+            refused_fields(&asking_getting_ready(&marked, true)),
+            "the getting-ready notice, the watch's mark (#10046: its run stays quiet)"
+        );
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&again).unwrap(),
             json!({"op": "skill_task", "skill": "solana"})

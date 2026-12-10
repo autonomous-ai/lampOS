@@ -6635,14 +6635,13 @@ fn hand_task(
             // carries, as `hand` hashed it; the skill may be replaced at
             // the same path before it returns.
             let ran_sha256 = lamp_skills::task::handed_sha256(line);
-            // A watch's run asked by voice now goes unmarked (#10046's
-            // P2): the person who asked hears what its agent found, never
-            // a lone dash because it doesn't hold.
-            let line = lamp_skills::task::unmarked_if_asked(line, asked_at.is_some());
-            let line: &str = &line;
-            // A watch's run marked for the holds head (#10046): read by
-            // `watch_ran`, holding only when its agent says so.
-            let watch = lamp_skills::task::watch_marked(line);
+            // A watch's run asked by voice goes unmarked (#10046's P2): the
+            // person who asked hears what its agent found, never a lone
+            // dash. One predicate for the line and its reading (the
+            // re-review's P2): its words are never read as holding, so a
+            // run that ends after the asked window says nothing unasked.
+            let sent_as = lamp_skills::task::watch_sent(line, asked_at.is_some());
+            let line: &str = &sent_as.line;
             // With `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342), the relay's day
             // used and the agent's chat tokens around the run, for
             // measuring a run's share of the day on a lamp. Numbers only.
@@ -6682,14 +6681,7 @@ fn hand_task(
                     |bytes| format!("{bytes} bytes of its agent's answer")
                 )
             );
-            let (how, words) = if watch {
-                lamp_skills::task::watch_ran(&answer)
-            } else {
-                (
-                    lamp_skills::task::ran(&answer),
-                    lamp_skills::task::told(&answer),
-                )
-            };
+            let (how, words) = sent_as.read(&answer);
             found.set(words);
             // A line with no version (none `hand` writes) marks nothing:
             // every run's words said, as for a plain report.
@@ -7496,7 +7488,8 @@ fn hand_over_asking(
     match lamp_skills::task::without_getting_ready_if_refused(line, &answer) {
         Some(plain) => {
             eprintln!(
-                "lamp-skills: do.task: lamp-tasks is from before the getting-ready notice: handed over again without it"
+                "lamp-skills: do.task: lamp-tasks is from before {}: handed over again without it",
+                lamp_skills::task::refused_fields(line)
             );
             hand_over(socket, &plain)
         }
@@ -11435,6 +11428,63 @@ mod tests {
             Some(unix_ms()),
         );
         assert_eq!(asked, (holds(), None));
+    }
+
+    /// The re-review's P2 on #10046: `hand_task`'s wiring for a watch's
+    /// run asked by voice ([`lamp_skills::task::watch_sent`], then
+    /// `watch_found` as `hand_task` calls them): sent unmarked, its words
+    /// read as unsure, said to the person who asked within the asked
+    /// window, and past it (`asked_now` lapsed, a run that ended more than
+    /// 5 minutes after the ask) neither told unasked nor marked told.
+    #[test]
+    fn a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet() {
+        use lamp_skills::task::{Ran, WATCH_MARK, watch_marked, watch_sent};
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let ran_as = watch_version(&folder, "70");
+        let marked = json!({"op": "skill_task", "skill": "solana-price-watch",
+                            "sha256": ran_as, WATCH_MARK: true})
+        .to_string();
+        let words =
+            json!({"ok": true, "id": 9, "answer": "Solana is at 60.28 dollars, under your 70."})
+                .to_string();
+        // Asked by voice: sent unmarked, its words never read as holding.
+        let asked = watch_sent(&marked, true);
+        assert!(!watch_marked(&asked.line));
+        let (how, found) = asked.read(&words);
+        assert_eq!(how, Ran::Unsure);
+        assert!(found.is_some());
+        let read = |found: Option<Vec<String>>, how: Ran, asked_at: Option<u64>| {
+            watch_found(
+                "solana-price-watch",
+                (&folder, true),
+                Some(&state),
+                found,
+                Some((how, ran_as.clone())),
+                asked_at,
+            )
+        };
+        // Ended within the asked window: the person who asked hears it.
+        let now = unix_ms();
+        assert_eq!(read(found.clone(), how, Some(now)), (found.clone(), None));
+        // Ended past it (lamp-tasks busy, a slow gateway): nothing said,
+        // no told mark set, so the next holding run unasked still tells.
+        assert_eq!(
+            read(found.clone(), how, Some(now - 6 * 60_000)),
+            (None, None)
+        );
+        let holds = Some(vec!["Solana is at 72 dollars.".to_owned()]);
+        let (said, mark) = read(holds.clone(), Ran::Words, None);
+        assert_eq!((said, mark.is_some()), (holds, true));
+        // Not asked: marked, read by `watch_ran`.
+        let unasked = watch_sent(&marked, false);
+        assert!(watch_marked(&unasked.line));
+        assert_eq!(unasked.read(&words).0, Ran::Unsure);
+        // A line with no mark (a report, or the switch off): as before.
+        let plain = json!({"op": "skill_task", "skill": "headlines"}).to_string();
+        assert_eq!(watch_sent(&plain, true).line, plain);
+        assert_eq!(watch_sent(&plain, true).read(&words).0, Ran::Words);
     }
 
     /// #10046 (Alex, 10 Dec, 19145): a watch's answer that never said it

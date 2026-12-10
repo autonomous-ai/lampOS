@@ -3828,8 +3828,11 @@ for each run, and is answered once the run ends
   thinking off, at most 8 s), and its verdict goes in the answer as
   `"holds": true|false`, none when unsure or not had; lamp-skills says
   such a run only when it holds (skills.md, "Told once until it stops
-  holding"). lamp-skills and lamp-tasks go on the same train: an earlier
-  lamp-tasks refuses the marked line.
+  holding"). The judge holds the run's hand-over, and so its lane, up to
+  8 s after the run ended (`watch_judge::MOST`). lamp-skills and
+  lamp-tasks go on the same train: an earlier lamp-tasks refuses the
+  marked line, and lamp-skills journals `lamp-tasks is from before the
+  watch's mark …` (`task::refused_fields`) as it sends it again unmarked.
   A run in a fresh home through the make's
   runner (`MakeHermes`: an uploaded agent skill's `scripts/SKILL.md` run,
   one given keys, or a `net` one's without the one run path), whose chat

@@ -8178,9 +8178,12 @@ the same code for both writers.
   because the agent happened to answer the dash. With the switch on,
   `task::hand` marks a `tell_once` step's line `"watch": true`
   (`task::WATCH_MARK`), but not a run asked by voice now
-  (`task::unmarked_if_asked`: the person who asked hears what the agent
-  found, never a lone dash). lamp-tasks (`HandOver::watch`) asks the
-  agent, on every runner's path, to start what is said with `holds:` only
+  (`task::watch_sent`: the person who asked hears what the agent found,
+  never a lone dash; its words are never read as holding, so one that
+  ends after the 5-minute asked window says nothing unasked and marks
+  nothing). For a watch run that tells (its runner keeps the agent's
+  answer), lamp-tasks (`HandOver::watch`) asks the agent to start what is
+  said with `holds:` only
   when what it checks holds now, else only a dash
   (`skill_task::WATCH_LINE`: last in the run's own words, after
   `TELL_LINE`; before the task's data in the gateway launcher's words,
@@ -8200,8 +8203,11 @@ the same code for both writers.
   before; words with no verdict, or the head alone, are `Ran::Unsure`:
   never told unasked, the told mark left as it was (journal `its watch's
   answer doesn't say it holds: nothing said`). A crossed mark worded
-  "Solana is at 72, over your 70" is told; one not crossed is not. No
-  run's words ever say the head aloud (`task::told` leaves it out).
+  "Solana is at 72, over your 70" is told; one not crossed is not. A dash,
+  or a verdict `false`, between two holding runs clears the told mark, so
+  the watch tells again when its mark is crossed again. The head is never
+  said aloud (`task::watch_ran` leaves it out; any other reading, and
+  every run with the switch off, says its words as before).
   **lamp-skills and lamp-tasks go on the same train:** an earlier
   lamp-tasks refuses the marked line (`deny_unknown_fields`); it is sent
   again without the mark (`task::without_getting_ready_if_refused`) and
@@ -8210,6 +8216,8 @@ the same code for both writers.
   Off, it is read as before (`task::ran`). Tests:
   `a_watch_holds_only_when_its_agent_or_the_judge_says_so`,
   `a_watchs_run_asked_by_voice_goes_unmarked`,
+  `a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet`,
+  `the_judge_asks_the_forwarder_and_reads_its_verdict`,
   `hand_marks_only_a_watchs_line_and_only_with_the_switch_on`,
   `a_watchs_answer_that_never_said_it_holds_is_not_told`,
   `a_watchs_run_asks_its_agent_for_the_holds_head`,

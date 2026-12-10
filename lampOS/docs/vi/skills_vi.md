@@ -4244,9 +4244,12 @@ cả hai người viết.
   `its watch holds: told once` và xếp hàng làm tin: báo động sai. Khi bật
   công tắc, `task::hand` đánh dấu dòng giao việc của bước `tell_once` là
   `"watch": true` (`task::WATCH_MARK`), trừ lần chạy được hỏi bằng giọng
-  nói lúc đó (`task::unmarked_if_asked`: người hỏi nghe điều agent tìm
-  được, không bao giờ một dấu gạch). lamp-tasks (`HandOver::watch`) bảo
-  agent, trên mọi đường chạy, chỉ mở đầu lời nói bằng `holds:` khi điều
+  nói (`task::watch_sent`: người hỏi nghe điều agent tìm được, không bao
+  giờ một dấu gạch; lời của nó không bao giờ được coi là điều kiện đúng,
+  nên lần chạy kết thúc sau cửa sổ hỏi 5 phút không nói gì khi không ai
+  hỏi và không đánh dấu). Với lần chạy của việc theo dõi có nói (runner
+  giữ câu trả lời của agent), lamp-tasks (`HandOver::watch`) bảo agent
+  chỉ mở đầu lời nói bằng `holds:` khi điều
   nó kiểm tra đang đúng, nếu không thì chỉ một dấu gạch
   (`skill_task::WATCH_LINE`: cuối lời giao việc, sau `TELL_LINE`; trước
   phần dữ liệu task trong lời của launcher gateway, `gateway::prompt`).
@@ -4260,8 +4263,11 @@ cả hai người viết.
   là đúng; dấu gạch, không có lời, hoặc `false` là không đúng (xoá dấu
   đã nói); lời không có kết quả, hay chỉ có đầu, là `Ran::Unsure`: không
   bao giờ nói khi không ai hỏi, dấu giữ nguyên (nhật ký `its watch's
-  answer doesn't say it holds: nothing said`). `holds:` không bao giờ được
-  đọc thành tiếng (`task::told` bỏ nó đi). **lamp-skills và lamp-tasks đi
+  answer doesn't say it holds: nothing said`). Dấu gạch, hoặc kết quả
+  `false`, giữa hai lần chạy điều kiện đúng sẽ xoá dấu đã nói, nên việc
+  theo dõi nói lại khi mốc bị vượt lần nữa. `holds:` không bao giờ được
+  đọc thành tiếng (`task::watch_ran` bỏ nó đi; mọi cách đọc khác, và mọi
+  lần chạy khi tắt công tắc, nói lời như trước). **lamp-skills và lamp-tasks đi
   cùng một chuyến tàu:** lamp-tasks cũ từ chối dòng có đánh dấu; dòng được
   gửi lại không có dấu và lần chạy im lặng: việc theo dõi có thể lỡ một
   báo động khi hai phần lệch một bản dựng, không bao giờ báo sai. Tắt công

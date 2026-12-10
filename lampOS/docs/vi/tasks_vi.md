@@ -573,8 +573,11 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder
   của lamp-cloud, `think::ask`, token cục bộ, tắt suy nghĩ, tối đa 8
   giây), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`,
-  không có khi không chắc. lamp-skills và lamp-tasks đi cùng một chuyến
-  tàu: lamp-tasks cũ từ chối dòng có đánh dấu. Một lần chạy trong home mới qua runner của việc
+  không có khi không chắc. Việc phán giữ lần giao việc, và làn của nó,
+  thêm tối đa 8 giây sau khi lần chạy kết thúc (`watch_judge::MOST`).
+  lamp-skills và lamp-tasks đi cùng một chuyến tàu: lamp-tasks cũ từ chối
+  dòng có đánh dấu, và lamp-skills ghi nhật ký `lamp-tasks is from before
+  the watch's mark …` (`task::refused_fields`) khi gửi lại không có dấu. Một lần chạy trong home mới qua runner của việc
   làm skill (`MakeHermes`: lần chạy `scripts/SKILL.md` của một agent skill
   tải lên, một lần chạy được cấp khóa, hoặc một lần chạy `net` không có
   đường chạy duy nhất), vốn không giữ câu trả lời chat, thay vào đó được bảo

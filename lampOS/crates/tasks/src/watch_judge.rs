@@ -62,18 +62,23 @@ pub fn verdict(reply: &str) -> Option<bool> {
     }
 }
 
-/// The verdict for `task`'s `answer`, asked of the forwarder with the
-/// token at `token` within [`MOST`]: none when it can't be had.
-pub fn holds_with(token: &Path, endpoint: &str, task: &str, answer: &str) -> Option<bool> {
+/// The verdict for `task`'s `answer`, asked of the forwarder at `endpoint`
+/// with the token at `token` within `wait` ([`MOST`] on a lamp): none when
+/// it can't be had.
+pub fn holds_with(
+    (token, endpoint, wait): (&Path, &str, Duration),
+    task: &str,
+    answer: &str,
+) -> Option<bool> {
     let token = crate::think::read_token(token).ok()?;
-    let client = crate::think::client(MOST).ok()?;
+    let client = crate::think::client(wait).ok()?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .ok()?;
     let reply = runtime.block_on(async {
         tokio::time::timeout(
-            MOST,
+            wait,
             crate::think::ask(&client, endpoint, &token, messages(task, answer)),
         )
         .await
@@ -94,8 +99,11 @@ pub fn holds_with(token: &Path, endpoint: &str, task: &str, answer: &str) -> Opt
 /// [`holds_with`] on a lamp: lamp-cloud's forwarder and its token.
 pub fn holds(task: &str, answer: &str) -> Option<bool> {
     holds_with(
-        Path::new(crate::hermes_config::TOKEN_PATH),
-        crate::think::ENDPOINT,
+        (
+            Path::new(crate::hermes_config::TOKEN_PATH),
+            crate::think::ENDPOINT,
+            MOST,
+        ),
         task,
         answer,
     )
@@ -104,6 +112,7 @@ pub fn holds(task: &str, answer: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::think::tests::{TOKEN, stub};
 
     /// #10046: only words with no `holds:` head are judged; the model's
     /// first word decides, and anything but yes or no is none.
@@ -137,8 +146,56 @@ mod tests {
     fn a_judge_not_reached_is_none() {
         let dir = tempfile::tempdir().unwrap();
         let token = dir.path().join("token");
-        assert_eq!(holds_with(&token, "http://127.0.0.1:9/x", "t", "a"), None);
-        std::fs::write(&token, "test_local_token_01234567890123456789").unwrap();
-        assert_eq!(holds_with(&token, "http://127.0.0.1:9/x", "t", "a"), None);
+        let nowhere = "http://127.0.0.1:9/x";
+        assert_eq!(holds_with((&token, nowhere, MOST), "t", "a"), None);
+        std::fs::write(&token, TOKEN).unwrap();
+        assert_eq!(holds_with((&token, nowhere, MOST), "t", "a"), None);
+    }
+
+    /// The re-review's P3 on #10046: the real `holds_with` against the
+    /// think lane's mock forwarder (`think::tests::stub`, which checks the
+    /// bearer token and `x-lamp-think-fast: 1`): the request is the system
+    /// [`ASK`] and the user's JSON of the task and the answer, on the
+    /// lamp's model; yes is true, no false, anything else none; an answer
+    /// later than the wait, none.
+    #[test]
+    fn the_judge_asks_the_forwarder_and_reads_its_verdict() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("token");
+        std::fs::write(&token, TOKEN).unwrap();
+        let reply = |text: &str| {
+            json!({"choices": [{"message": {"content": text}, "finish_reason": "stop"}]})
+                .to_string()
+        };
+        for (said, verdict) in [("yes", Some(true)), ("No.", Some(false)), ("unsure", None)] {
+            let (endpoint, worker) = stub("200 OK", &reply(said), 1, Duration::ZERO);
+            let judged = holds_with(
+                (&token, &endpoint, MOST),
+                "Tell me if Solana goes over $70",
+                "Solana is at $60.28.",
+            );
+            assert_eq!(judged, verdict, "{said}");
+            let sent = worker.join().unwrap();
+            assert_eq!(sent[0]["model"], crate::hermes_config::MODEL);
+            assert_eq!(
+                sent[0]["messages"][0],
+                json!({"role": "system", "content": ASK})
+            );
+            assert_eq!(sent[0]["messages"][1]["role"], "user");
+            let data: Value =
+                serde_json::from_str(sent[0]["messages"][1]["content"].as_str().unwrap()).unwrap();
+            assert_eq!(
+                data,
+                json!({"task": "Tell me if Solana goes over $70",
+                       "answer": "Solana is at $60.28."})
+            );
+        }
+        // Late: past the wait, none, never waited for longer.
+        let (endpoint, worker) = stub("200 OK", &reply("yes"), 1, Duration::from_millis(800));
+        let began = std::time::Instant::now();
+        let late = holds_with((&token, &endpoint, Duration::from_millis(200)), "t", "a");
+        assert_eq!(late, None);
+        assert!(began.elapsed() < Duration::from_millis(700));
+        let _ = worker.join();
     }
 }
