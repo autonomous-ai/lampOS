@@ -8141,10 +8141,11 @@ the same code for both writers.
   a send's and "a skill can't" go to the agent with `LAMP_AGENT_SERVICES`
   and the one run path; "message me on Slack if Bitcoin drops under ninety
   thousand" is a send, never a spoken watch, the Reviewer-lead's P2 on
-  #10065), and a draft whose last answer grants a service the request
-  means (`grants_a_service`, `service_meant` below: "tell me when my PRs go
-  over five", GitHub linked, is a service skill the agent makes, never a
-  watch granted only `net`). Judged no watch, unsure or late, as before
+  #10065), and a make any of whose drafts granted a service the request
+  means (`grants_a_service`, `service_meant` below; a later repair that
+  drops the grant never clears it: "tell me when my PRs go over five",
+  GitHub linked, is a service skill the agent makes, never a watch
+  granted only `net`). Judged no watch, unsure or late, as before
   (journal `DeepSeek's draft failed, and the request is a watch on the web
   by its meaning (judged in N ms): held as its watch for the middle form,
   not handed to the agent (#10046)`). (2) On a lamp whose agent writes a
@@ -8157,26 +8158,29 @@ the same code for both writers.
   watch; journal `DeepSeek's watch by its shape is no watch on the web by
   the request's meaning`); unsure or late, a watch as before. (3) On a
   lamp whose agent writes a web make as code, with or without #9798's
-  switch, #7742's web task (`web_task_for_agent`) is read in the round of
+  switch and whether or not the middle form's watch is taught (the switch
+  and `net_code` alone), #7742's web task (`web_task_for_agent`) is read in the round of
   repairs that follows DeepSeek's first answer too, not only in that
   answer, and a service's `-read`/`-write` grant counts as a linked
-  service only for a service the request means
-  (`make_skill_agent::service_meant`): its words name it (the same word
+  service only for a service of the lamp's catalog
+  (`made_skill::SERVICE_GRANT_CODES`; an invented `air-read` is none) the
+  request means (`make_skill_agent::service_meant`): its words name it (the same word
   lists as `service_asked`, linked or not), or `lamp-services` tells it
   linked now (read at most once a make, shared with `service_asked`'s
   route, `linked_services`; when it can't tell, down or late, every grant
   counts, as before), so "every morning at eight, read me my schedule"
   granted `google_calendar-read`, the calendar linked, stays a service
   skill, while `github-read` copied from the services example for "the
-  latest SpaceX launch", GitHub not linked, is a web task. With #9798's
-  switch on, such a line, which only these reads find (a web task first
+  latest SpaceX launch", GitHub not linked, is a web task. With the watch
+  taught and #9798's switch on, such a line, which only these reads find (a web task first
   written in a repair, or one whose grant the request never means), asks
   `WEB_WATCH_JUDGE`, never `WATCH_JUDGE`: a watch when all three parts are
   true (journal `DeepSeek's web task is a watch on the web by the
   request's meaning`), else handed to the agent as code. A real watch
   stays the middle form's. Off, every make is as before. **The host
   eval** (the OKR's 100 asks × Hermes and OpenClaw made by text on a
-  build host, 2 runs per arm, off 1, off 2 → on 1, on 2; per ask on
+  build host with gpt-4.1-mini through the relay as the lamp's model and
+  one chat call of it as the agent's stand-in, 2 runs per arm, off 1, off 2 → on 1, on 2; per ask on
   #10046: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7583456251): price
   watches f01-f18 35/36, 35/36 → 35/36, 36/36; o01-o10 reaching OpenClaw
   6/10, 5/10 → 10/10, 9/10; OpenClaw's route to the agent 45/50, 43/50 →
@@ -8187,8 +8191,10 @@ the same code for both writers.
   ask with fewer PASSes on had no #10046 route (read per ask on the
   comment). The judge took 811-1302 ms. A build host has no
   `lamp-services`, so the copied-grant rule can't show there; its tests
-  do. The lamp check owed is the kit-10046 spoken sample on art with
-  this branch.
+  do. No price-watch draft failed in the four runs, so (1) never held one
+  (0 of 400 on makes): its evidence is the unit tests alone. The lamp
+  check owed is the kit-10046 spoken sample on art with this branch, which
+  must include a failed price-watch draft.
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
   as words, silent (a lone dash or none) or failed (`task::ran`). Only a
