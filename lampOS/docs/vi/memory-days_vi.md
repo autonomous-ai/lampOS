@@ -2549,7 +2549,8 @@ với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last n
 «last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
 rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
-ghi), và không tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
+ghi) hay dòng chứa điều bí mật (mã PIN, mật mã), và không tìm thêm của căn
+phòng. Câu hỏi không nêu người hỏi («how was
 the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
 kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
 một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
