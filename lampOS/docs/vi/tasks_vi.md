@@ -574,8 +574,10 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó được phán theo
   nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder
   của lamp-cloud, `think::ask`, token cục bộ, tắt suy nghĩ, tối đa 8
-  giây), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`,
-  không có khi không chắc. Việc phán giữ lần giao việc, và làn của nó,
+  giây; "unsure" cho câu trả lời không có số đo), và kết quả đi vào câu
+  trả lời là `"holds": true` hoặc `false`, không có khi không chắc hay
+  không có được; lamp-skills chỉ nói lần chạy đó khi điều kiện đúng
+  (skills_vi.md, "Nói một lần cho tới khi điều kiện thôi đúng"). Việc phán giữ lần giao việc, và làn của nó,
   thêm tối đa 8 giây sau khi lần chạy kết thúc (`watch_judge::MOST`).
   lamp-skills và lamp-tasks đi cùng một chuyến tàu: lamp-tasks cũ từ chối
   dòng có đánh dấu, và lamp-skills ghi nhật ký `lamp-tasks is from before

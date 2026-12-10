@@ -1512,9 +1512,12 @@ pub fn watch_marked(line: &str) -> bool {
 }
 
 /// The hand-over `line` without its [`WATCH_MARK`] for a run asked by voice
-/// now (`asked`, #10046's P2): the person who asked hears what the agent
-/// found, never a lone dash because it doesn't hold. Any other line, as it
-/// is.
+/// now (`asked`, #10046's P2): lamp-tasks never asks the agent for the
+/// head or the dash, so the person who asked hears what it found. The
+/// made brief its script prints (`lamp_voice::make_no_cannot::SCRIPT`)
+/// still asks for a lone dash when it doesn't hold, so the agent may still
+/// answer one and the person hear nothing, as before #10046. Any other
+/// line, as it is.
 pub fn unmarked_if_asked(line: &str, asked: bool) -> std::borrow::Cow<'_, str> {
     match serde_json::from_str::<serde_json::Value>(line) {
         Ok(serde_json::Value::Object(mut fields)) if asked && fields.contains_key(WATCH_MARK) => {
@@ -1591,13 +1594,20 @@ pub fn refused_fields(line: &str) -> String {
 }
 
 /// `text` after a leading [`HOLDS_HEAD`], or none when it doesn't start
-/// with it: case, whitespace and markdown before the word aside, and
+/// with it: case, whitespace, markdown and a list or quote marker before
+/// the word aside (`- `, `* `, `> `, `1. `, the fourth read's P3), and
 /// markdown between the word and its colon (`**Holds**:`, the third
 /// read's P3). `lamp_tasks::watch_judge::asks` reads it the same way.
 pub fn after_holds_head(text: &str) -> Option<&str> {
-    let start = text.trim_start_matches(|c: char| {
-        c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'')
-    });
+    let marks =
+        |c: char| c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>');
+    let start = text.trim_start_matches(marks);
+    // A numbered item's `1.` or `1)`.
+    let start = start
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .strip_prefix(['.', ')'])
+        .filter(|_| start.starts_with(|c: char| c.is_ascii_digit()))
+        .map_or(start, |rest| rest.trim_start_matches(marks));
     let word = HOLDS_HEAD.trim_end_matches(':');
     let after = start
         .get(..word.len())
@@ -1658,7 +1668,21 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
         },
     };
     // Not holding: nothing of it to say (the third read's P2).
-    let found = found.filter(|_| ran != Ran::Silent);
+    let mut found = found.filter(|_| ran != Ran::Silent);
+    // Holding: a head the agent wrote in a shape not read above (a bullet
+    // the told words' marks don't drop) is still never said (the fourth
+    // read's P3).
+    if let Some(lines) = found.as_mut().filter(|_| ran == Ran::Words)
+        && let Some(first) = lines.first_mut()
+        && let Some(rest) = first
+            .find(|c: char| c.is_alphanumeric())
+            .and_then(|at| after_holds_head(&first[at..]))
+    {
+        *first = rest.trim_start().to_owned();
+        if first.is_empty() {
+            lines.remove(0);
+        }
+    }
     (ran, found)
 }
 
@@ -2672,9 +2696,11 @@ mod tests {
     /// and [`Ran::Silent`] judged no, as is one that couldn't tell
     /// (unjudged) or the head alone; read by [`ran`], each was holding, as
     /// before #10046. A crossed mark's words without the head, judged yes,
-    /// are [`Ran::Words`] (the coordinator's P2: never a missed alert for
-    /// the agent's wording). A lone dash or no words stays [`Ran::Silent`];
-    /// a failed run [`Ran::Failed`]. No run's words ever say the head.
+    /// are [`Ran::Words`] (the coordinator's P2: the agent's wording alone
+    /// doesn't miss an alert). A lone dash or no words stays
+    /// [`Ran::Silent`]; a failed run [`Ran::Failed`]. A watch's words read
+    /// by `watch_ran` never say the head, a list or quote marker before it
+    /// aside.
     #[test]
     fn a_watch_holds_only_when_its_agent_or_the_judge_says_so() {
         let answer = |text: &str| json!({"ok": true, "id": 8, "answer": text}).to_string();
@@ -2743,6 +2769,30 @@ mod tests {
             (Ran::Words, said.clone())
         );
         assert_eq!(watch_ran(&answer(crossed)).0, Ran::Unsure);
+        // A list or quote marker before the head (the fourth read's P3):
+        // read, and never said.
+        for text in [
+            "- holds: Solana is at $72.10, over your $70 mark.",
+            "> holds: Solana is at $72.10, over your $70 mark.",
+            "1. holds: Solana is at $72.10, over your $70 mark.",
+            "* **Holds**: Solana is at $72.10, over your $70 mark.",
+        ] {
+            assert_eq!(
+                watch_ran(&answer(text)),
+                (Ran::Words, said.clone()),
+                "{text}"
+            );
+        }
+        // A head in a shape not read (a bullet `•`), judged yes: said
+        // without it all the same.
+        assert_eq!(
+            watch_ran(&judged(
+                "• holds: Solana is at $72.10, over your $70 mark.",
+                true
+            )),
+            (Ran::Words, said.clone())
+        );
+        assert_eq!(after_holds_head("72. Solana"), None);
         // Not the head: another word, or no colon after it.
         for text in ["Holdsome: x.", "holds x.", "**Holds** x."] {
             assert_eq!(after_holds_head(text), None, "{text}");
@@ -2782,10 +2832,10 @@ mod tests {
         );
     }
 
-    /// #10046's P2: a watch's run asked by voice now goes unmarked, so the
-    /// person who asked hears what its agent found, never a lone dash; a
-    /// run nobody asked keeps its mark, and a line with none is as it was,
-    /// byte for byte.
+    /// #10046's P2: a watch's run asked by voice now goes unmarked, so
+    /// lamp-tasks never asks its agent for the head or the dash (the made
+    /// brief's own dash rule still stands, as before); a run nobody asked
+    /// keeps its mark, and a line with none is as it was, byte for byte.
     #[test]
     fn a_watchs_run_asked_by_voice_goes_unmarked() {
         let marked = json!({"op": "skill_task", "skill": "solana", WATCH_MARK: true}).to_string();

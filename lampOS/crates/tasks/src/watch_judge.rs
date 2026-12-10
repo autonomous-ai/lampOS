@@ -9,8 +9,9 @@
 //! the watch holds. Its verdict goes in the run's answer as `holds`
 //! (lamp-skills' `task::HOLDS_FIELD`): `true` tells the watch, `false`
 //! doesn't; unsure, late or not reached, none, and lamp-skills says nothing
-//! unasked. Never a false telling for the lamp's own fault, and never a
-//! missed one for the agent's wording.
+//! unasked. Never a false telling for the lamp's own fault. A judge late,
+//! not reached or answering oddly leaves that run quiet and its mark as it
+//! was; the watch's next run is judged again.
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -30,12 +31,19 @@ pub const ASK: &str = "A watch on the web checks a condition each time it runs a
 /// judge: it has a letter or a digit (not a lone dash, not empty) and does
 /// not start with `holds:`, which says so already. Read as lamp-skills'
 /// `task::after_holds_head` reads it (lamp-tasks does not depend on
-/// lamp-skills): case, whitespace and markdown before the word aside, and
-/// markdown between the word and its colon (`**Holds**:`).
+/// lamp-skills): case, whitespace, markdown and a list or quote marker
+/// (`- `, `* `, `> `, `1. `) before the word aside, and markdown between
+/// the word and its colon (`**Holds**:`).
 pub fn asks(answer: &str) -> bool {
-    let start = answer.trim_start_matches(|c: char| {
-        c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'')
-    });
+    let marks =
+        |c: char| c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>');
+    let start = answer.trim_start_matches(marks);
+    // A numbered item's `1.` or `1)`.
+    let start = start
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .strip_prefix(['.', ')'])
+        .filter(|_| start.starts_with(|c: char| c.is_ascii_digit()))
+        .map_or(start, |rest| rest.trim_start_matches(marks));
     let headed = start
         .get(..5)
         .filter(|word| word.eq_ignore_ascii_case("holds"))
@@ -136,6 +144,9 @@ mod tests {
             "**Holds:** it is.",
             "**Holds**: it is.",
             "_holds_: it is.",
+            "- holds: it is.",
+            "> holds: it is.",
+            "1. holds: it is.",
         ] {
             assert!(!asks(answer), "{answer:?}");
         }

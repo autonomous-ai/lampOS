@@ -8182,10 +8182,13 @@ the same code for both writers.
   Bitcoin and Ethereum watches that morning passed only because the
   agent happened to answer the dash. With the switch on, `task::hand`
   marks a `tell_once` step's line `"watch": true` (`task::WATCH_MARK`),
-  but not a run asked by voice (`task::watch_sent`: the person who asked
-  hears what the agent found, never a lone dash; its words are never read
-  as holding, so one that ends after the 5-minute asked window says
-  nothing unasked and marks nothing). For a watch run that tells (its
+  but not a run asked by voice (`task::watch_sent`: lamp-tasks never asks
+  its agent for the head or the dash, so the person who asked hears what
+  it found; the made brief its script prints still asks for a lone dash
+  when it doesn't hold, so the agent may still answer one and the person
+  hear nothing, as before #10046. Its words are never read as holding,
+  so one that ends after the 5-minute asked window says nothing unasked
+  and marks nothing). For a watch run that tells (its
   runner keeps the agent's answer), lamp-tasks (`HandOver::watch`) asks
   the agent to start what is said with `holds:` only when what it checks
   holds now; a single dash only when it is sure it doesn't hold now; and,
@@ -8201,10 +8204,12 @@ the same code for both writers.
   it gives a reading that shows it doesn't, unsure if it gives no
   reading) and puts the verdict in its answer as `"holds": true|false`
   (none when unsure, late or not reached; journal `its watch's answer
-  judged holding|not holding|unsure in N ms`, never the words).
+  judged holding|not holding|unsure in N ms`, never the words). A judge
+  late, not reached or odd leaves that run quiet and the told mark as it
+  was; the watch's next run is judged again.
   lamp-skills reads a marked run by `task::watch_ran`: `holds:` (case,
-  and markdown before the word or between it and its colon, `**Holds**:`,
-  aside) and words after it hold; without it, the verdict decides, `true`
+  markdown and a list or quote marker, `- `, `> `, `1. `, before the
+  word, and markdown between it and its colon, `**Holds**:`, aside) and words after it hold; without it, the verdict decides, `true`
   holds and `false` doesn't, with nothing to say (the mark cleared, as a
   dash clears it); a dash or no words don't hold, as before; words with
   no verdict (a run that couldn't tell), or the head alone, are

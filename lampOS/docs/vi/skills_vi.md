@@ -4250,10 +4250,13 @@ cả hai người viết.
   được chỉ vì agent tình cờ trả lời dấu gạch. Khi bật công tắc,
   `task::hand` đánh dấu dòng giao việc của bước `tell_once` là `"watch":
   true` (`task::WATCH_MARK`), trừ lần chạy được hỏi bằng giọng nói
-  (`task::watch_sent`: người hỏi nghe điều agent tìm được, không bao giờ
-  một dấu gạch; lời của nó không bao giờ được coi là điều kiện đúng, nên
-  lần chạy kết thúc sau cửa sổ hỏi 5 phút không nói gì khi không ai hỏi
-  và không đánh dấu). Với lần chạy của việc theo dõi có nói (runner giữ
+  (`task::watch_sent`: lamp-tasks không bảo agent dùng đầu `holds:` hay
+  dấu gạch, nên người hỏi nghe điều agent tìm được; brief đã làm mà
+  script in ra vẫn bảo trả lời một dấu gạch khi điều kiện không đúng, nên
+  agent vẫn có thể trả lời dấu gạch và người hỏi không nghe gì, như trước
+  #10046. Lời của nó không bao giờ được coi là điều kiện đúng, nên lần
+  chạy kết thúc sau cửa sổ hỏi 5 phút không nói gì khi không ai hỏi và
+  không đánh dấu). Với lần chạy của việc theo dõi có nói (runner giữ
   câu trả lời của agent), lamp-tasks (`HandOver::watch`) bảo agent chỉ mở
   đầu lời nói bằng `holds:` khi điều nó kiểm tra đang đúng; chỉ một dấu
   gạch khi chắc chắn điều đó không đúng; và khi không biết được (không có
@@ -4268,16 +4271,20 @@ cả hai người viết.
   đúng, no nếu nó đưa số đo cho thấy không đúng, unsure nếu không có số
   đo), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`
   (không có khi không chắc, trễ hay không tới được; nhật ký `its watch's
-  answer judged … in N ms`, không bao giờ ghi lời). lamp-skills đọc lần
+  answer judged … in N ms`, không bao giờ ghi lời). Việc phán trễ, không
+  tới được hay trả lời lạ để lần chạy đó im lặng và dấu đã nói giữ
+  nguyên; lần chạy sau của việc theo dõi được phán lại. lamp-skills đọc lần
   chạy có đánh dấu bằng `task::watch_ran`: có đầu `holds:` (bỏ qua chữ
-  hoa thường và markdown trước chữ hay giữa chữ và dấu hai chấm,
-  `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng; `false` là
+  hoa thường, markdown và dấu đầu dòng hay trích dẫn, `- `, `> `, `1. `,
+  trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng; `false` là
   không đúng và không có gì để nói (xoá dấu đã nói, như dấu gạch); dấu
   gạch hay không có lời là không đúng, như trước; lời không có kết quả
   (lần chạy không biết được), hay chỉ có đầu, là `Ran::Unsure`: không bao
   giờ nói khi không ai hỏi, dấu giữ nguyên (nhật ký `its watch's answer
   doesn't say it holds: nothing said`), nên lần chạy không biết được giữa
-  hai lần chạy điều kiện đúng không làm lần sau nói lại. Dấu gạch, hoặc
+  hai lần chạy điều kiện đúng không làm lần sau nói lại. Mốc đã vượt,
+  nói là "Solana is at 72, over your 70", thì được nói; mốc chưa vượt thì
+  không. Dấu gạch, hoặc
   kết quả `false`, giữa hai lần chạy điều kiện đúng sẽ xoá dấu đã nói,
   nên việc theo dõi nói lại khi mốc bị vượt lần nữa. Nhật ký chỉ ghi `its
   watch still holds, told already` cho lần chạy điều kiện đúng. `holds:`

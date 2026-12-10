@@ -11499,7 +11499,8 @@ mod tests {
     /// judge for no reading) is Unsure and keeps the told mark, so the
     /// next holding run does not tell again (#8089's repeat); a judged-no
     /// run has no words to say, with or without a state, and the journal
-    /// never says "still holds" for it.
+    /// never says "still holds" for it; it clears the mark, so a holding
+    /// run after it is said again (hold, no, hold).
     #[test]
     fn a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds() {
         use lamp_skills::task::{Ran, watch_ran};
@@ -11547,6 +11548,11 @@ mod tests {
         assert_eq!(no, (Ran::Silent, None));
         assert_eq!(read(None, no.clone()), (None, None));
         assert_eq!(read(Some(&state), no), (None, None));
+        // Hold, no, hold (the fourth read's P3): the judged-no run cleared
+        // the mark, so the next holding run is said again.
+        let (said, mark) = read(Some(&state), answer("holds: Bitcoin is at 86,000.", None));
+        assert_eq!(said, Some(vec!["Bitcoin is at 86,000.".to_owned()]));
+        assert!(mark.is_some());
         // "still holds" only for a holding run with words.
         assert_eq!(quiet_line(Ran::Silent, false), None);
         assert_eq!(quiet_line(Ran::Silent, true), None);
