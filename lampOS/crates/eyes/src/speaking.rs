@@ -135,13 +135,14 @@ pub const LIPS_EYES_SHARE: f32 = 0.8;
 /// in a quiet room (chewing, a smile, reading under its breath) is never
 /// read speaking; a face speaking is caught by either read. Development
 /// numbers on the downloaded sets, not the goal's live measure (#9157,
-/// lamp-vision-evals `data/attention-climb-20261208`): on the 2 to 4 Dec desk
-/// recordings, talk caught 16 of 31 two-second stretches today, 28 of 31 with
-/// this, and silent stretches read speaking 3 of 377 today, 0 with this (the
-/// gate simulated 0.7 s late, as the voice's first words come). It does not
-/// tell a listener's nods from talking while someone else speaks: on AMI's
-/// meetings (held out) silent stretches read speaking 9.1% today, 16.1% with
-/// this. Off: as before.
+/// lamp-vision-evals `data/attention-climb-20261208`, counted in
+/// `docs/verification/attention-20261208-10/heard-oneface/`): on the 2 to 4 Dec
+/// desk recordings, talk caught 16 of 31 two-second stretches today, 28 of
+/// 31 with this, and silent stretches read speaking 3 of 377 today, 0 with
+/// this (the gate simulated 0.7 s late, as the voice's first words come). It
+/// does not tell a listener's nods from talking while someone else speaks:
+/// on AMI's held-out meetings silent stretches read speaking 334 of 3687
+/// (9.1%) today, 595 (16.1%) with this. Off: as before.
 pub const HEARD_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_HEARD";
 /// With [`HEARD_ENVIRONMENT`] too (alone it is said once and changes
 /// nothing), `on`: while the voice hears a line and exactly one face is near
@@ -158,20 +159,23 @@ pub const HEARD_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_HEARD";
 /// Its `yes` is a guess from the voice, not a read of the lips, so it never
 /// anchors `LAMP_REMEMBER_SPEAKER` (`bus_out`).
 /// Development numbers (#9157, lamp-vision-evals
-/// `data/attention-climb-20261208/oneface-v2.txt`, the replays as recorded):
-/// on the 2 to 4 Dec desk recordings, talk caught 30 of 31 two-second
-/// stretches (28 of 31 with HEARD alone) and silent ones read speaking 0 of
-/// 377. **Its risk is speech the lamp hears that is not the visible face's:**
-/// a TV, a call on speaker, someone off camera. On AMI's meetings, the
+/// `data/attention-climb-20261208/oneface-v2.txt`, the replays as recorded,
+/// counted in `docs/verification/attention-20261208-10/heard-oneface/`): on
+/// the 2 to 4 Dec desk recordings, talk caught 30 of 31 two-second stretches
+/// (28 of 31 with HEARD alone) and silent ones read speaking 0 of 377. **Its
+/// risk is speech the lamp hears that is not the visible face's:** a TV, a
+/// call on speaker, someone off camera. On AMI's held-out meetings, the
 /// stand-in for it, a seated face silent while others speak is read
-/// speaking in 47.7% of its silent stretches (held-out meetings), against
-/// 16.1% with HEARD alone. An audio-visual speaker model (Light-ASD, #9827) is the
-/// route for that case. Off: as before.
+/// speaking in 1759 of its 3687 silent stretches (47.7%), against 595
+/// (16.1%) with HEARD alone. An audio-visual speaker model (Light-ASD, #9827)
+/// is the route for that case. Off: as before.
 pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ONE_FACE";
 /// `on` exactly, with [`HEARD_ENVIRONMENT`] (development, the live attention
 /// check, #9157): the climb's best rule so far, HEARD_SPAN exact with the
-/// Light-ASD running-mean veto, live. While the voice's own line is open by
-/// its speech marks ([`Mouths::set_span`], `mesh::Heard::span`), the one face
+/// Light-ASD running-mean veto, live. While its line is open
+/// ([`Mouths::set_span`], `mesh::Heard::span`: the voice's own line by its
+/// speech marks, joined with the eyes' own spans with
+/// `LAMP_EYES_SPEECH_OWN`), the one face
 /// near enough to be at the lamp ([`Mouths::set_alone`]) is read speaking
 /// (`from: heard`); with two or more, [`HEARD_ENVIRONMENT`]'s reading; with
 /// no line open, `no`. A `yes` is `no` when that face's Light-ASD reads since
@@ -182,7 +186,8 @@ pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ONE_FACE";
 /// TV or a call reading as the one face: with no Light-ASD read started (no
 /// head, a part missing), or its reads lost (`crate::asd::READS_LOST_AFTER_US`
 /// of failing ones, none landing: lamp-npu without `asd_visual` or
-/// `asd_audio`, or no sound for them), a look is read as without SPAN,
+/// `asd_audio`, or no sound for them while the voice's MFCC socket is not
+/// connected), a look is read as without SPAN,
 /// [`HEARD_ENVIRONMENT`]'s reading, and counted on the read's minute line;
 /// SPAN reads again from the next read that lands.
 pub const SPAN_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_SPAN";
@@ -198,13 +203,17 @@ pub const SPAN_ASD_VETO: f32 = -1.75;
 /// at most `asd::LAST_READ_FRESH_US` old; none fresh, no such veto) averages under
 /// [`LONG_SPAN_ASD_VETO`], beside the running mean's veto.
 /// Office babble holds a line open for minutes, and the mean since it began
-/// then stops vetoing. Re-scored offline on 9 Dec's two monitor runs with
-/// the reads as live (landing 0.5 to 1.5 s after their second, at most
-/// `asd::LAST_READ_FRESH_US` old): with babble 10 dB under the talk, the
-/// person's silent seconds read speaking 89-90% of the time without this and
-/// 17.5-23.2% with it, talk caught 82.5-87.7%; in the quiet room, talk
-/// caught 192-199 of 228 seconds, against 195-200 without it
-/// (lamp-vision-evals `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`).
+/// then stops vetoing. Re-scored offline on 9 Dec's two monitor runs (the
+/// played wav standing in for the microphone, the spans before those in
+/// force) with the reads as live (landing 0.5 to 1.5 s after their second,
+/// at most `asd::LAST_READ_FRESH_US` old): with babble 10 dB under the talk,
+/// the person's silent seconds read speaking 89-90% of the time without this
+/// (295-299 of 332) and 17.5-23.2% with it (58-77), talk caught 82.5-87.7%
+/// (188-200 of 228); with nothing mixed in, talk caught 192-199 of 228
+/// seconds, against 195-200 without it (lamp-vision-evals
+/// `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`; with the
+/// spans in force, 59-78 of 332 against 328-329, counted in
+/// `docs/verification/attention-20261208-10/span/`).
 /// That re-score judges each second once, at its end, and its Light-ASD reads
 /// are of the played sound, which has no babble: its false numbers are likely
 /// optimistic. Off: as before.
@@ -227,12 +236,14 @@ pub const LONG_SPAN_ASD_VETO: f32 = -1.0;
 /// in the room) pauses and comes back as a new line, which without this reads
 /// speaking until its first read lands. Re-scored offline on the monitor runs
 /// with the lamp's own microphone (lamp-vision-evals
-/// `attention-next-20261210/`), reads landing 1.0 s after their second: in
+/// `attention-next-20261210/cv/carry-p3.txt`, kept in
+/// `docs/verification/attention-20261208-10/carry/`), reads landing 1.0 s after
+/// their second: in
 /// 9 Dec's quiet room the silent face read speaking while others talk 4 of
 /// 183 seconds against 12, talk caught 199 of 221 and the person's silent
 /// seconds 24 of 324, both as without it; in the two office runs others' talk
-/// 16 of 187 and 15 of 178 against 22 and 17, talk caught 169 and 189 against
-/// 169 and 190; on 10 Dec's quiet run, held out, others' talk 5 of 196 against
+/// 16 of 187 and 15 of 178 against 22 and 17, talk caught 169 and 189 of 222
+/// against 169 and 190; on 10 Dec's quiet run, held out, others' talk 5 of 196 against
 /// 11, talk caught 208 of 228 against 209. Off: as before.
 pub const CARRY_ENVIRONMENT: &str = "LAMP_EYES_ASD_CARRY";
 /// [`CARRY_ENVIRONMENT`]: how long after the end of the newest read behind
@@ -250,10 +261,11 @@ pub const CARRY_SOUND_US: u64 = 2_000_000;
 /// the desk moves a silent face's mouth by 0.0023 at the median and 0.0138
 /// at the 95th percentile, while a talking face's moves by only 0.0038 at
 /// the median (the 2 to 4 Dec desk recordings, fit windows), and the NPU
-/// mesh adds up to 0.0036 of drift. 0.002 is the silent face's median: it
-/// leaves out about half of silent windows and keeps 30 of 31 talking ones
-/// (0.014, the silent face's 95th percentile, keeps 28 of 31, no better than
-/// HEARD alone).
+/// mesh adds up to 0.0036 of drift. 0.002, just under the silent face's
+/// median, leaves out 259 of 615 silent windows (42%) and 155 of 435
+/// talking ones, and talk is still caught in 30 of 31 two-second stretches
+/// (0.014, the silent face's 95th percentile, 28 of 31, no better than
+/// HEARD alone; counted in `docs/verification/attention-20261208-10/heard-oneface/`).
 pub const ONE_FACE_LEAST_MOVEMENT: f32 = 0.002;
 /// With [`ONE_FACE_ENVIRONMENT`], a face turned further than this, or whose
 /// turn was not measured, is not taken for the one speaking: the mesh read's

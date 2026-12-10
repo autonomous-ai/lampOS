@@ -3,11 +3,13 @@
 //! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`,
 //! and `LAMP_EYES_SPEAKING_ONE_FACE` with it) opens on the talk: the eyes'
 //! own spans, or the voice's own speech parts (`voice/activity`), in place of
-//! `voice/heard`'s finished lines. The voice's line detector is made for conversation
-//! turns: on the 9 Dec monitor runs its lines covered 73-86% of the played
-//! talk, opened late and missed short or quiet bursts, while the same rule
-//! with the talk itself as its lines caught 94.7-96% of the speaking seconds
-//! (lamp-vision-evals `data/attention-own-vad-20261209/`).
+//! `voice/heard`'s finished lines. The voice's line detector is made for
+//! conversation turns: on 9 Dec's first two monitor runs its lines covered
+//! 73% and 86% of the played talk (172 and 201 of 235 s), opened late and
+//! missed short or quiet bursts, while the same rule with the talk itself as
+//! its lines caught 95.0% of the speaking seconds (433 of 456; lamp-vision-evals
+//! `data/attention-own-vad-20261209/`, counted in
+//! `docs/verification/attention-20261208-10/own-speech/`).
 //!
 //! - **What:** Silero VAD v6, its 16 kHz ONNX at opset 15 ([`MODEL_FILE`],
 //!   pinned by [`MODEL_SHA256`]), run with tract on this process's own
