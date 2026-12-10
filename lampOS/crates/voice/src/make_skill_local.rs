@@ -304,27 +304,30 @@ fn watch_on_openclaw() -> bool {
 }
 
 /// #10046: a web make routed by what the request means where a DeepSeek
-/// draft's shape alone misroutes it (the host eval of 10 Dec, 2 runs of
-/// the OKR's 100 asks), with the middle form's watch taught and `net` on:
+/// draft's shape alone misroutes it (the OKR's asks made on a build host,
+/// both arms: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7582589240), with the middle form's watch taught and `net` on:
 /// - a draft that failed (refused after its repairs, or a `cannot:`) for a
 ///   request DeepSeek judges a watch on the web ([`web_watch_judgement`],
 ///   [`WEB_WATCH_JUDGE`]) is held as its watch, so the middle form keeps
-///   its clock watch, never handed to the agent (f04, f15, f18: no trigger,
-///   a spoken number, `air-read`, a `cannot:`; the agent kept a 15 min
-///   repeat or nothing); on a lamp whose agent writes a web make as code
+///   its clock watch, never handed to the agent (price watches whose drafts
+///   had no trigger, a spoken number, `air-read` or a `cannot:`, which the
+///   agent kept as a 15 min repeat or nothing); never a draft granting a
+///   service the request means, nor one of the brief's own refusals; on a lamp whose agent writes a web make as code
 ///   ([`net_code_by`]), only with [`WATCH_ON_OPENCLAW_ENVIRONMENT`] on,
 ///   which keeps such a watch the middle form's;
 /// - on a lamp whose agent writes a web make as code with
 ///   [`WATCH_ON_OPENCLAW_ENVIRONMENT`] on, a draft held as a watch by its
 ///   shape alone ([`web_watch`]) for a request judged no watch is held as
-///   its `internet:` line, handed to the agent as code (o02, o04, o07, o09:
-///   "every morning at seven, tell me the top BBC headline");
+///   its `internet:` line, handed to the agent as code ("every morning at
+///   seven, tell me the top BBC headline");
 /// - on a lamp whose agent writes a web make as code, #7742's web task
 ///   ([`web_task_for_agent`]) is read in DeepSeek's first round of repairs
 ///   too, a linked service's grant counted only for a service the request
 ///   means ([`crate::make_skill_agent::service_meant`]: its words name it,
-///   or it is linked on the lamp; o01, o02: `github-read` copied from the
-///   services example for SpaceX, GitHub not linked).
+///   or it is linked on the lamp: `github-read` copied from the services
+///   example for "the latest SpaceX launch", GitHub not linked, is none),
+///   and such a line #9798 never found asks [`WEB_WATCH_JUDGE`], never
+///   #9798's [`WATCH_JUDGE`].
 ///
 /// One judgement per make. `on`, and nothing else; off unless set.
 pub const WEB_JUDGED_ENVIRONMENT: &str = "LAMP_MAKE_WEB_JUDGED";
@@ -342,15 +345,17 @@ fn web_judged() -> bool {
 }
 
 thread_local! {
-    /// What [`linked_for_grants`] tells, as a test of this thread sets it.
+    /// What [`linked_services`] tells, as a test of this thread sets it.
     static LINKED_HERE: std::cell::RefCell<Option<Option<Vec<String>>>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// The codes of the services linked now, for a draft's service grant read
-/// with [`WEB_JUDGED_ENVIRONMENT`] (#10046): asked of `lamp-services`
-/// ([`crate::services::linked_codes`]), `None` when it can't tell.
-fn linked_for_grants() -> Option<Vec<String>> {
+/// The codes of the services linked now, asked of `lamp-services`
+/// ([`crate::services::linked_codes`]), `None` when it can't tell: read at
+/// most once a make, shared by a service ask's route
+/// ([`crate::make_skill_agent::service_asked`]) and, with
+/// [`WEB_JUDGED_ENVIRONMENT`] (#10046), a draft's service grant read.
+fn linked_services() -> Option<Vec<String>> {
     LINKED_HERE
         .with(|here| here.borrow().clone())
         .unwrap_or_else(|| {
@@ -376,17 +381,17 @@ anything the lamp's own sensors tell. Answer only one line of JSON and nothing e
 
 /// [`WATCH_JUDGE`] in three parts, for the reads of
 /// [`WEB_JUDGED_ENVIRONMENT`] (#10046; #9798's `internet:` line still asks
-/// [`WATCH_JUDGE`]): asked of a failed draft, the one-word judge called
-/// "when someone comes in after ten pm, dim the light" a watch on the web
-/// (the host eval, 10 Dec, f45), and "at six pm, tell me the day's top
-/// Reddit post" one (o09, 2 of 2). What is checked (`internet`), whether
+/// [`WATCH_JUDGE`]): asked of a failed draft while this was built, the
+/// one-word judge called "when someone comes in after ten pm, dim the
+/// light" a watch on the web, and "at six pm, tell me the day's top Reddit
+/// post" one. What is checked (`internet`), whether
 /// it checks on its own (`own`) and whether a mark is named (`mark`) are
 /// each answered: a failed draft is a watch when all three are; a draft a
 /// watch by its shape, which a trigger starts, is none when `internet` or
 /// `mark` is not. A mark is one however often it is checked (a two-part
-/// wording missed "Hourly, tell me if Aave drops under eighty", f17); a
-/// skill the person's words start never checks on its own (it called "when
-/// I say quake, tell me the latest big earthquake" one, o05). The lamp
+/// wording missed "Hourly, tell me if Aave drops under eighty"); a skill
+/// the person's words start never checks on its own (it called "when I say
+/// quake, tell me the latest big earthquake" one). The lamp
 /// reads no word of the request for it.
 const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by \
 what the request means, in any language. Answer three things. internet: whether what the skill \
@@ -527,6 +532,18 @@ fn agents_own_scripts(system: &str) -> String {
 const AGENT_SERVICES_SCRIPT: &str =
     "print(\"The lamp's agent does this task with its lamp-services tools.\")";
 
+/// Whether a skill's `table` grants a linked service's `-read` or `-write`
+/// for a service `meant` (by its code) says the request means.
+fn grants_a_service(table: Option<&toml::Table>, meant: impl Fn(&str) -> bool) -> bool {
+    table
+        .and_then(|table| table.get("grants")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter(|grant| grant.ends_with("-read") || grant.ends_with("-write"))
+        .any(|grant| meant(grant.rsplit_once('-').map_or("", |(code, _)| code)))
+}
+
 /// Whether DeepSeek's `answer` is a skill for the web made as a task for
 /// the lamp's agent, with no linked service's `-read` or `-write` grant:
 /// its one script only prints a line handing the task to the agent (the
@@ -547,14 +564,7 @@ fn web_task_for_agent(answer: &str, meant: impl Fn(&str) -> bool) -> bool {
         return false;
     };
     let table = files.toml.parse::<toml::Table>().ok();
-    let service = table
-        .as_ref()
-        .and_then(|table| table.get("grants").and_then(toml::Value::as_array).cloned())
-        .into_iter()
-        .flatten()
-        .filter_map(|grant| grant.as_str().map(str::to_owned))
-        .filter(|grant| grant.ends_with("-read") || grant.ends_with("-write"))
-        .any(|grant| meant(grant.rsplit_once('-').map_or("", |(code, _)| code)));
+    let service = grants_a_service(table.as_ref(), meant);
     let says_net = files
         .scripts
         .iter()
@@ -5118,6 +5128,12 @@ fn made_and_journaled_by(
     // with no linked service ([`web_task_for_agent`]) needs the internet,
     // as its `internet:` line does. Never the agent's own answers.
     let web_task_held = std::cell::Cell::new(false);
+    // #10046: whether DeepSeek's repairs are read for #7742's web task, so a
+    // line only #10046's reads find is judged by [`WEB_WATCH_JUDGE`]; and
+    // whether DeepSeek's last answer grants a service the request means
+    // ([`grants_a_service`]), never then a failed watch for the middle form.
+    let repairs_read = std::cell::Cell::new(false);
+    let service_draft = std::cell::Cell::new(false);
     // #8079 (lamp-c0a4, 30 Nov, 3 of 3): with the middle form's watch
     // taught ([`crate::make_no_cannot::watch_taught`]) and `net` on, an
     // answer of DeepSeek's that is a watch on the web ([`web_watch`]) is
@@ -5171,7 +5187,7 @@ fn made_and_journaled_by(
     let service_meant = |code: &str| {
         web_words.as_deref().is_none_or(|words| {
             crate::make_skill_agent::service_meant(words, code, || {
-                linked_now.get_or_init(linked_for_grants).clone()
+                linked_now.get_or_init(linked_services).clone()
             })
         })
     };
@@ -5180,6 +5196,14 @@ fn made_and_journaled_by(
     // `agent_kept` below.
     let kept_by = |answer: Result<String, String>, asked: &made_skill::Asked<'_>| {
         models_cannot.set(matches!(&answer, Ok(text) if made_skill::says_cannot(text)));
+        if asked.made_with == made_skill::MadeWith::DeepSeek && web_judged() {
+            service_draft.set(answer.as_ref().is_ok_and(|text| {
+                let table = made_skill::files(text)
+                    .ok()
+                    .and_then(|files| files.toml.parse::<toml::Table>().ok());
+                grants_a_service(table.as_ref(), service_meant)
+            }));
+        }
         let (line, watch) = match &answer {
             Ok(text) if net => {
                 // The watch first (Sixth's HOLD on #8706 at b28170ca1b): a
@@ -5269,6 +5293,18 @@ fn made_and_journaled_by(
                         not_a_web_watch(text)
                     );
                 }
+                // #10046: a line only #10046's reads find (a web task first
+                // written in a repair, or one whose service grant the
+                // request never means) asks [`WEB_WATCH_JUDGE`], a watch
+                // when all three parts are true, never #9798's one-word
+                // judge, which called a timed lookup a watch.
+                let judged_line = line
+                    && !unwatched
+                    && !(crate::make_no_cannot::says_needs_net(text)
+                        || asked_task
+                        || (web_task_held.get()
+                            && !repairs_read.get()
+                            && web_task_for_agent(text, |_| true)));
                 // #9798: on a lamp whose agent writes a web make as code,
                 // with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, DeepSeek's
                 // `internet:` line (its bare line or #7742's web task) for
@@ -5284,7 +5320,22 @@ fn made_and_journaled_by(
                         && asked.made_with == made_skill::MadeWith::DeepSeek
                         && net_code_lamp.get()
                         && watch_on_openclaw()
-                        && watch_judged(Arc::clone(&chat), asked.request));
+                        && if judged_line {
+                            let (judged, ms) = judge_web();
+                            let watch = judged
+                                .is_some_and(|judged| judged.internet && judged.own && judged.mark);
+                            eprintln!(
+                                "lamp-voice: a skill made here: DeepSeek's web task is {} by the                                  request's meaning (judged in {ms} ms) (#10046)",
+                                if watch {
+                                    "a watch on the web"
+                                } else {
+                                    "no watch, or unsure,"
+                                }
+                            );
+                            watch
+                        } else {
+                            watch_judged(Arc::clone(&chat), asked.request)
+                        });
                 (line, watch)
             }
             _ => (false, false),
@@ -5445,7 +5496,7 @@ fn made_and_journaled_by(
         .then(|| {
             let words = format!("{request}\n{}", heard.unwrap_or_default());
             crate::make_skill_agent::service_asked(&words, || {
-                crate::services::linked_codes(std::path::Path::new(crate::services::FOLDER))
+                linked_now.get_or_init(linked_services).clone()
             })
         })
         .flatten();
@@ -5640,6 +5691,7 @@ fn made_and_journaled_by(
     };
     // #10046: DeepSeek's repairs read for #7742's web task too.
     web_task_held.set(net_code && web_judged());
+    repairs_read.set(true);
     // Judged not what was asked (#7621): no repair, no agent, asked again.
     if matches!(&made, Err(Refused(why, _)) if why == made_skill::UNRELATED) {
         let line = kept_line(&made, false, began.elapsed().as_millis());
@@ -5660,11 +5712,12 @@ fn made_and_journaled_by(
     };
     made = deepseek_repaired_at(made, Duration::ZERO, most);
     web_task_held.set(false);
+    repairs_read.set(false);
     if let Some(why) = repaired_away() {
         return middle_form(&why);
     }
-    // #10046 (f04, f15, f18 on the host eval): DeepSeek's draft for a watch
-    // on the web its shape never showed (no trigger, a spoken number, a
+    // #10046 (the OKR's price watches on a build host): DeepSeek's draft
+    // for a watch on the web its shape never showed (no trigger, a spoken number, a
     // grant the lamp lacks, a `cannot:`), still refused after its repairs,
     // went to the agent, which kept a 15 min repeat or nothing. Judged a
     // watch by the request's meaning, it is held as its watch: the middle
@@ -5674,8 +5727,11 @@ fn made_and_journaled_by(
     // skill can't" too, which go to the agent as before with
     // `LAMP_AGENT_SERVICES` or the one run path ("message me on Slack if
     // Bitcoin drops under ninety thousand" is a send, never a spoken
-    // watch; the Reviewer-lead's P2 on #10065). Judged no watch, unsure or
-    // late, as before. On a lamp whose agent writes a web make as code,
+    // watch; the Reviewer-lead's P2 on #10065); and a draft whose last
+    // answer grants a service the request means ([`grants_a_service`]):
+    // "tell me when my PRs go over five", GitHub linked, is a service skill
+    // the agent makes, never a watch granted only `net`. Judged no watch,
+    // unsure or late, as before. On a lamp whose agent writes a web make as code,
     // only with #9798's switch on: off, the guard below hands a watch to
     // the agent as code anyway, so it is never judged.
     let failed_watch = engine.is_some()
@@ -5687,7 +5743,8 @@ fn made_and_journaled_by(
         && matches!(&made, Err(Refused(why, _))
             if why != made_skill::VALUE_LEFT_OUT_HELD
                 && !made_skill::their_ask(why)
-                && !made_skill::briefs_own_refusal(why));
+                && !made_skill::briefs_own_refusal(why))
+        && !service_draft.get();
     if failed_watch {
         match judge_web() {
             (Some(judged), ms) if judged.internet && judged.own && judged.mark => {
@@ -18644,7 +18701,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     const JUDGED_SENSED: &str = "{\"internet\": false, \"own\": true, \"mark\": true}";
     const JUDGED_ASKED: &str = "{\"internet\": true, \"own\": false, \"mark\": true}";
 
-    /// #10046, class 1 (the host eval of 10 Dec: f04, f15, f18): a DeepSeek
+    /// #10046, class 1 (the OKR's price watches on a build host): a DeepSeek
     /// draft for a watch whose shape shows none, still refused after its
     /// repairs (no trigger), or a `cannot:`, went to the agent, which kept
     /// a 15 min repeat or nothing. With `LAMP_MAKE_WEB_JUDGED` on and the
@@ -18667,9 +18724,9 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ("openclaw", true, false, drafts.clone(), None),
             ("hermes", true, true, vec![cannot], Some(JUDGED_WATCH)),
             ("hermes", true, true, drafts.clone(), Some(JUDGED_NO_WATCH)),
-            // f45 on the host eval: a mark on what the lamp senses.
+            // "When someone comes in after ten pm": a mark on what the lamp senses.
             ("hermes", true, true, drafts.clone(), Some(JUDGED_SENSED)),
-            // o05: started by the person's words, never on its own.
+            // "When I say quake": started by the person's words, never on its own.
             ("hermes", true, true, drafts.clone(), Some(JUDGED_ASKED)),
             ("hermes", false, true, drafts, None),
         ]
@@ -18801,6 +18858,70 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(None);
     }
 
+    /// The pre-review on #10065 at 4721ef433d: "tell me when my PRs go over
+    /// five", GitHub linked, a draft granted `github-read` still refused
+    /// after its repairs is a service skill the agent makes, never the
+    /// middle form's watch granted only `net`: with `LAMP_MAKE_WEB_JUDGED`
+    /// on it is never judged, and is handed to the agent once. GitHub not
+    /// linked, the grant is none the request means, and it is judged.
+    #[test]
+    fn with_the_switch_a_failed_draft_granting_a_service_meant_is_never_judged() {
+        const PRS: &str = "Tell me when my PRs go over five.";
+        lamp_c0a4_here(Some(true));
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
+        WEB_JUDGED_HERE.with(|here| here.set(Some(true)));
+        let refused = untriggered(&presence_web_answer(
+            "\"github-read\", \"speak\"",
+            URLLIB_SAYS,
+        ));
+        for (at, linked) in [vec!["github".to_owned()], Vec::new()]
+            .into_iter()
+            .enumerate()
+        {
+            let judged = linked.is_empty();
+            LINKED_HERE.with(|here| here.replace(Some(Some(linked))));
+            let (root, keeping) = keeping(&format!("service-draft-judged-{at}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some("hermes"),
+                std::sync::Arc::new(|_: &str| None),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN)
+            };
+            let mut replies = vec![(200, refused.clone()); 1 + REPAIRS_BEFORE_AGENT];
+            let drafted = replies.len();
+            if judged {
+                replies.push((200, JUDGED_NO_WATCH.to_owned()));
+            }
+            let (url, served) = service_sent(replies);
+            // Each chat begun: the judge would be one more.
+            let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let counted = Arc::clone(&asked);
+            let chat = chat_at(url);
+            let counting = move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                chat()
+            };
+            let told = make_with_by(0, None, PRS, &keeping, counting, NOW, || None, Some(&agent));
+            let sent = served.join().unwrap();
+            assert_eq!(
+                (
+                    asked.load(std::sync::atomic::Ordering::SeqCst),
+                    sent.iter().any(|body| asks(body, WEB_WATCH_JUDGE)),
+                    tasks.hand_overs()
+                ),
+                (drafted + usize::from(judged), judged, 1),
+                "{at}: {told}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        LINKED_HERE.with(|here| here.replace(None));
+        WEB_JUDGED_HERE.with(|here| here.set(None));
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+    }
+
     /// OpenClaw's answer for a web make written as code granted `net`
     /// (#7742), and its stub agent; the agent's rules not read.
     fn openclaw_writing_net_code() -> crate::make_skill_agent::tests::StubTasks {
@@ -18818,11 +18939,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         )
     }
 
-    /// The host eval's o07 (10 Dec, 2 of 2): "Every morning at seven, tell
-    /// me the top BBC headline."
+    /// One of the OKR's asks (o07): "Every morning at seven, tell me the top
+    /// BBC headline."
     const BBC: &str = "Every morning at seven, tell me the top BBC headline.";
 
-    /// #10046, class 2b (o02, o04, o07, o09): on an OpenClaw lamp writing
+    /// #10046, class 2b: on an OpenClaw lamp writing
     /// web makes as code with #9798's switch on, DeepSeek's clock skill
     /// whose script says its `internet:` line is a watch by its shape
     /// alone ([`web_watch`]), so a daily lookup became the middle form's
@@ -18901,10 +19022,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(None);
     }
 
-    /// The host eval's o01 (10 Dec, 2 of 2).
+    /// One of the OKR's asks (o01).
     const SPACE_NEWS: &str = "When I say space news, tell me the latest SpaceX launch.";
 
-    /// DeepSeek's answer for [`SPACE_NEWS`] on the host eval: the services
+    /// DeepSeek's answer for [`SPACE_NEWS`] on a build host: the services
     /// example copied, `github-read` granted, its one-line hand-over.
     fn space_news_draft(grants: &str, script: &str) -> String {
         format!(
@@ -18930,11 +19051,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// #10046, class 2a: a service's grant counts as a linked service for
     /// #7742's web task only when the request means that service: its words
     /// name it, or it is linked on the lamp; switch off, any does, as before.
-    /// A copied `github-read` for SpaceX with GitHub not linked (o01, o02,
-    /// o06) is a web task; "read me my schedule" granted
+    /// A copied `github-read` for SpaceX with GitHub not linked is a web
+    /// task; "read me my schedule" granted
     /// `google_calendar-read`, the calendar linked, is a service skill. With
     /// no list told (`lamp-services` down or late), any grant counts, as
-    /// before (the Reviewer-lead's P3 on #10065).
+    /// before (the pre-review on #10065 at 840efd2721).
     #[test]
     fn a_web_task_with_a_service_grant_the_request_never_means_is_still_a_web_task() {
         made_skill::set_scripts_here(Some(true));
@@ -18982,12 +19103,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_scripts_here(None);
     }
 
-    /// #10046, class 2a (o01, o06 on the host eval): on an OpenClaw lamp
-    /// writing web makes as code, DeepSeek's web lookup kept as its own:
-    /// `github-read` copied from the services example for SpaceX, or a
-    /// task whose script prints its `internet:` line first written in a
-    /// repair. With `LAMP_MAKE_WEB_JUDGED` on, each is #7742's web task,
-    /// judged no watch (#9798) and handed to OpenClaw as code.
+    /// #10046, class 2a: on an OpenClaw lamp writing web makes as code,
+    /// DeepSeek's web lookup kept as its own: `github-read` copied from the
+    /// services example for SpaceX, or a task whose script prints its
+    /// `internet:` line first written in a repair. With
+    /// `LAMP_MAKE_WEB_JUDGED` on, each is #7742's web task, judged no watch
+    /// by [`WEB_WATCH_JUDGE`] (never #9798's one-word [`WATCH_JUDGE`], which
+    /// only a line #9798 already found asks) and handed to OpenClaw as code.
     #[test]
     fn with_the_switch_on_openclaw_a_copied_service_grant_or_a_repairs_web_task_goes_to_it() {
         if made_skill::a_python_here().is_none() {
@@ -18997,7 +19119,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(Some(true));
         WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
         WEB_JUDGED_HERE.with(|here| here.set(Some(true)));
-        // Nothing linked, as on the host eval; never the real socket.
+        // Nothing linked; never the real socket.
         LINKED_HERE.with(|here| here.replace(Some(Some(Vec::new()))));
         made_skill::set_code_at_once_here(Some(false));
         let copied = space_news_draft("\"github-read\"", AGENT_SERVICES_SCRIPT);
@@ -19014,7 +19136,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             };
             let mut replies: Vec<(u16, String)> =
                 deepseeks.into_iter().map(|answer| (200, answer)).collect();
-            replies.push((200, "{\"watch\": false}".to_owned()));
+            replies.push((200, JUDGED_ASKED.to_owned()));
             let calls = replies.len();
             let (url, served) = service_sent(replies);
             let told = make_with_by(
@@ -19029,7 +19151,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             );
             let sent = served.join().unwrap();
             assert_eq!((sent.len(), tasks.hand_overs()), (calls, 1), "{at}: {told}");
-            assert!(asked_watch_judge(&sent[calls - 1]), "{at}: {sent:?}");
+            assert!(
+                asks(&sent[calls - 1], WEB_WATCH_JUDGE) && !asks(&sent[calls - 1], WATCH_JUDGE),
+                "{at}: {sent:?}"
+            );
             assert_eq!(told["made"], "photo-booth", "{at}: {told}");
             let _ = std::fs::remove_dir_all(&root);
         }
