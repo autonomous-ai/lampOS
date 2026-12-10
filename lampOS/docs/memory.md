@@ -2053,12 +2053,13 @@ before, byte for byte. Its cost is time before the model's first word: at
 p50 279-288 / p90 332-387 ms with it on, against 30-33 / 41-43 ms on the arm
 without meaning search (+289 to +346 ms at p90), and 3 of 107 ON corpus asks
 (2.8%) were cut at the bound and told nothing (memory-builder
-`score-v2/R6-1208j.md`:25-27). The night kit's ON arms already ran it, and
+`score-v2/R6-1208j.md`:25-29). The night kit's ON arms already ran it, and
 only the heard clock's first-audio p90 ON−OFF holds its cost (the kit's
 clock starts after the hits search, `score-v2/HEARD-P90.md`:15): 1208h
-corpus4 +358 ms, over the +300 ms bar, corpus5 +224 ms (same file, :87-88);
-corpus5 time-matched +237 ms, or +385 ms with pairs n≥5 (same file,
-:74-75).
+corpus4 +358 ms, corpus5 +224 ms (same file, :87-88); corpus5
+time-matched +237 ms, or +385 ms with pairs n≥5 (same file, :74-75); all
+under the release bar of +700 ms (memory-builder `score-owner/pr_row.py`:55,
+Leo 10 Dec).
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388, off unless `on`; on in the product's
 lamp-voice unit; the voice's, passed to the second route's worker) is what
@@ -2073,7 +2074,8 @@ sharing a word keep the places the asker's own lines sharing a word leave,
 as before, so a marked line never takes a place a line sharing a word
 held, in either scope. With `LAMP_MEMORY_LOOKUP_FOCUS` the cap is its 6
 (`FOCUS_JOURNAL`), and a noticed preference, promise or thread takes a place
-as a line sharing a word does; an overall ask's lines
+as a line sharing a word does, as does a marked line
+`LAMP_MEMORY_TOLD_RANKED` tells by a root it shares, on the side holding it; an overall ask's lines
 (`LAMP_MEMORY_OVERALL_SPAN`) are each told, never left out for a free place
 (#9996 with #9972 and #9921). The window, the conversation going on,
 `private_line` and the told-kept-thing dedupe hold for it as for any line;
@@ -2085,12 +2087,14 @@ voice sends the search once more without it (`remember::send_with_stem`). Why: o
 the turn's own search ranked the asked line 1-5 with no shared word in 17 of
 97 owner asks and 16 were never told (memory-builder
 `score-v2/C-MISSES-1208j-partial.md`, R7a). A replay on those journals at the
-cap of 3 tells the asked line in 3 of the 7 such misses, with no line sharing
-a word pushed out in either scope; of the other 4, 2 had the places full and
-2 had their 2 marked places taken by earlier lines only meaning found. Off, the request and the told lines byte for byte as
+product's cap of 6 (`LAMP_MEMORY_LOOKUP_FOCUS`) tells the asked line in 5 of the 7
+such misses, with no line sharing a word pushed out in either scope; of the
+other 2, 1 had the places full and 1 had its 2 marked places taken by earlier
+lines only meaning found (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Off, the request and the told lines byte for byte as
 before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
 `told_meaning_asks_marks_on_their_own_fused_search_only`,
 `told_meaning_keeps_the_rooms_places_and_tells_meant_lines_last`,
+`told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor`,
 `an_older_memory_refusing_meant_still_tells_their_lines`;
 `semantic::tests::hits_meant_marks_only_the_line_meaning_alone_found`).
 
