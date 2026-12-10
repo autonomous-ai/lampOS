@@ -4306,21 +4306,27 @@ with the known face's id the eyes keep beside the known file
     back as a new line, and a line with no Light-ASD read of its own reads
     the one near face speaking until its first read lands, 1 to 2 s later.
     With it on, while the line has no read of its own, a `yes` is `no`
-    (reason `asd_carried_veto`) when the face's running mean at its last
-    look judged on reads, at most 8 s before (`CARRY_US`) and over at least
-    2 reads (`CARRY_READS`: a short line of the person's own is often
-    vetoed on its one read), is under -1.75 (`SPAN_ASD_VETO`). The line's
-    own first read then decides as before. Re-scored offline on 9 Dec's
-    three monitor runs with the lamp's own microphone, the reads landing
-    1.0 s after their second (lamp-vision-evals `attention-next-20261210/`):
-    in the quiet room the silent face read speaking while others talk 3 of
-    183 seconds against 12, talk caught 199 of 221 and the person's silent
-    seconds 24 of 324, both as without it; in the two office runs others'
-    talk 13 of 187 and 14 of 178 against 22 and 17, talk caught 169 and 189
-    against 169 and 190. On 10 Dec's quiet run, held out (scored after the
-    settings were fixed): others' talk 5 of 196 seconds against 11, the
-    person's silent seconds 32 of 332 against 33, talk caught 208 of 228
-    against 209. Without SPAN in force it is said once at start and nothing
+    (reason `asd_carried_veto`) when the lone face's own reads at its last
+    look judged on reads (`asd::Verdicts::evidence`) average under -1.75
+    (`SPAN_ASD_VETO`), the newest of them ended at most 8 s before
+    (`CARRY_US`: reads that stop let it lapse, however many looks are made)
+    and they read at least 2 s of its sound (`CARRY_SOUND_US`, the union of
+    their seconds, so 1 s reads and the half-second ones of
+    `LAMP_EYES_ASD_FAST_READS` count alike; a short line of the person's own
+    is often vetoed on its one second). The evidence goes when the lone face
+    changes, a second near face comes or none is near, and when the camera
+    closes (`Verdicts::cleared`). The line's own first read then decides as
+    before. Re-scored offline on the monitor runs with the lamp's own
+    microphone, reads landing 1.0 s after their second (lamp-vision-evals
+    `attention-next-20261210/`): in 9 Dec's quiet room the silent face read
+    speaking while others talk 4 of 183 seconds against 12, talk caught 199
+    of 221 and the person's silent seconds 24 of 324, both as without it; in
+    the two office runs others' talk 16 of 187 and 15 of 178 against 22 and
+    17, talk caught 169 and 189 against 169 and 190; on 10 Dec's quiet run,
+    held out, others' talk 5 of 196 against 11, talk caught 208 of 228
+    against 209. With fast reads, others' talk 4, 16, 9 and 7 seconds against
+    8, 17, 11 and 9, talk caught as without it but 205 of 228 against 206 on
+    10 Dec. Without SPAN in force it is said once at start and nothing
     changes.
   - **A look waits for Light-ASD's NPU read (`LAMP_EYES_ASD_LOOK_WAITS=on`;
     development only, #9157).** A look due while the NPU thread asks

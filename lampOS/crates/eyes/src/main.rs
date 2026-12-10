@@ -1568,10 +1568,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     {
         if span_on {
             eprintln!(
-                "lamp-eyes: {}=on: a SPAN line with no Light-ASD read of its own yet is no while the one near face's mean at its last look judged on reads, at most {} s before and over at least {} reads, is under {}",
+                "lamp-eyes: {}=on: a SPAN line with no Light-ASD read of its own yet is no while the lone face's own reads at its last look judged on them, the newest at most {} s old and {} s of its sound or more, average under {}",
                 lamp_eyes::speaking::CARRY_ENVIRONMENT,
                 lamp_eyes::speaking::CARRY_US / 1_000_000,
-                lamp_eyes::speaking::CARRY_READS,
+                lamp_eyes::speaking::CARRY_SOUND_US / 1_000_000,
                 lamp_eyes::speaking::SPAN_ASD_VETO
             );
         } else {
