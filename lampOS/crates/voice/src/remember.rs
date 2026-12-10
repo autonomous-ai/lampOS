@@ -34802,6 +34802,95 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
+    /// #9996 with #9921 (#9388): `LAMP_MEMORY_TOLD_MEANING` beside
+    /// `LAMP_MEMORY_TOLD_RANKED`. A marked line sharing a root with the ask
+    /// is a line sharing a word: told on the side holding the root (the
+    /// lamp's here), counted against the marked lines' free places and never
+    /// limited by them. Under `LAMP_MEMORY_LOOKUP_FOCUS`, "What did Mark say
+    /// about the exam?" gives "I marked forty essays tonight." no root
+    /// (#9921's floor fix), so marked it is a line only meaning found: on its
+    /// heard side, only in a free place.
+    #[test]
+    fn told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let line = |id: u64, heard: &str, said: &str, meant: bool| {
+            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
+                "heard":heard,"said":said});
+            if meant {
+                entry["meant"] = json!(true);
+            }
+            entry
+        };
+        let told = |answer: &Value, heard: &str, most: usize| {
+            journal_told(
+                answer,
+                heard,
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                most,
+                false,
+            )
+        };
+        let ids = |told: Option<(String, HitsCount, Vec<u64>)>| told.map(|(_, _, ids)| ids);
+        set_hits_told_for_test(true);
+        set_told_meaning_for_test(true);
+        set_told_ranked_for_test(true);
+        let getting = "what am I getting Roisin now?";
+        let rooted = json!({"ok":true,"entries":[
+            line(1, "We booked the old mill", "Lovely.", true),
+            line(2, "The cake is lemon", "Lovely.", true),
+            line(115, "Okay.", "Then I'll get her a scarf.", true)
+        ]});
+        assert_eq!(
+            ids(told(&rooted, getting, 1)),
+            Some(vec![115]),
+            "the root line holds the one place, no marked line is free"
+        );
+        assert_eq!(
+            ids(told(&rooted, getting, 2)),
+            Some(vec![1, 115]),
+            "one free place: one marked line, the root line beside it"
+        );
+        let (lines, _, _) = told(&rooted, getting, 1).unwrap();
+        assert!(
+            lines.starts_with("- Then I'll get her a scarf. (you said"),
+            "{lines}"
+        );
+        set_told_ranked_for_test(false);
+        assert_eq!(
+            ids(told(&rooted, getting, 1)),
+            Some(vec![1]),
+            "ranked off: the root line is only a marked line"
+        );
+        set_told_ranked_for_test(true);
+        set_lookup_focus_for_test(true);
+        let mark = "What did Mark say about the exam?";
+        let floor = json!({"ok":true,"entries":[
+            line(3, "The exam is on Friday", "Good luck.", false),
+            line(4, "We booked the old mill", "Lovely.", true),
+            line(5, "I marked forty essays tonight.", "Okay.", true)
+        ]});
+        assert_eq!(
+            ids(told(&floor, mark, 2)),
+            Some(vec![3, 4]),
+            "no root: the marked line waits for a free place"
+        );
+        let (lines, _, ids) = told(&floor, mark, 3).unwrap();
+        assert_eq!(ids, [3, 4, 5]);
+        assert!(
+            lines.contains("- I marked forty essays tonight. (they said"),
+            "{lines}"
+        );
+        set_lookup_focus_for_test(false);
+        set_told_ranked_for_test(false);
+        set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+    }
+
     /// #9388's `LAMP_MEMORY_TOLD_MEANING` across scopes: the room's lines
     /// sharing a word keep the places their own lines sharing a word leave,
     /// as before; their lines only meaning found take only what both leave.
