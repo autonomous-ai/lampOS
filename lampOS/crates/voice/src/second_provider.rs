@@ -6085,14 +6085,18 @@ fn name_alone(text: &str) -> bool {
 /// The most words a greeted name may have ([`greeted_name_alone`]).
 const GREETED_NAME_MOST: usize = 4;
 
-/// Whether a line's words are only the lamp's name after one or more of the
-/// greetings the attention passes over ([`crate::attention::GREETINGS`]:
-/// "Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp", "Hey hey Lamp"), the name
-/// perhaps said twice ("Lamp, Lamp.") or heard as "Lamb", at most
+/// Whether a line's words are only the lamp's name after greetings the
+/// attention passes over ([`crate::attention::GREETINGS`]) that include a
+/// calling one ([`crate::attention::HEY_GREETINGS`]: "Hi Lamp.", "Hello,
+/// Lamp.", "Oh hi Lamp", "Hey hey Lamp"), the name perhaps said twice
+/// ("Hi Lamp, Lamp.") or heard as "Lamb" after it ("Hi Lamb."), at most
 /// [`GREETED_NAME_MOST`] words, set off as a call
 /// ([`crate::attention::begins_with_the_name`]); and [`name_alone`]
-/// (`LAMP_NAME_ALONE_GREETED`, #9995). Never a line with any other word:
-/// "Hi Lamp, what time is it?", "Hello there", "Lamp is broken".
+/// (`LAMP_NAME_ALONE_GREETED`, #9995). Never a line with any other word
+/// ("Hi Lamp, what time is it?", "Hello there", "Lamp is broken"), nor a
+/// bare "Lamb." or "Okay, lamb.": "ok", "okay" and "oh" are everyday words,
+/// and "lamb" is food (#2191's "Lamb for dinner tonight?"; the
+/// Reviewer-lead's P2-1 on #10037).
 fn greeted_name_alone(text: &str) -> bool {
     if name_alone(text) {
         return true;
@@ -6102,11 +6106,16 @@ fn greeted_name_alone(text: &str) -> bool {
         .filter(|word| !word.is_empty())
         .collect();
     let is = |word: &&str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
-    let names: Vec<&&str> = words
+    let greetings = words
         .iter()
-        .skip_while(|word| is(word, crate::attention::GREETINGS))
-        .collect();
+        .take_while(|word| is(word, crate::attention::GREETINGS))
+        .count();
+    let called = words[..greetings]
+        .iter()
+        .any(|word| is(word, crate::attention::HEY_GREETINGS));
+    let names = &words[greetings..];
     words.len() <= GREETED_NAME_MOST
+        && called
         && !names.is_empty()
         && names
             .iter()
@@ -7801,16 +7810,18 @@ impl Engine {
     }
 
     /// With `LAMP_NAME_ALONE_GREETED=on` (#9995): a line whose words are only
-    /// the lamp's name after any greeting the attention takes ("Hi Lamp.",
-    /// "Hello, Lamp.", "Oh hi Lamp", the name heard as "Lamb";
-    /// [`greeted_name_alone`]) is the name alone, as a call. [`name_alone`]
-    /// passes over "hey" and "ok" only, so in the 20 s window, where no
-    /// call's wait ends the line and the coordinator sends no `Called`, "Hi
-    /// Lamp." was answered at once as a window line and its reply landed on
-    /// the question said after a pause (Finn, 9 Dec: 5 of B-9941's 11
-    /// name-alone talk-overs came through the window). Now it waits for the
-    /// line after it as a call does, and with
-    /// [`Engine::looking_at_its_name`] it is held, a look and no reply.
+    /// the lamp's name after a calling greeting ("Hi Lamp.", "Hello,
+    /// Lamp.", "Oh hi Lamp", "Hi Lamb."; never a bare "Lamb." or "Okay,
+    /// lamb."; [`greeted_name_alone`]) is the name alone, as a call.
+    /// [`name_alone`] passes over "hey" and "ok" only, so in the 20 s
+    /// window, where no call's wait ends the line and the coordinator sends
+    /// no `Called`, "Hi Lamp." is answered at once as a window line (the
+    /// code's behaviour, shown by the test; no such line is known to have
+    /// been heard). With it, it waits for the line after it as a call does,
+    /// and with [`Engine::looking_at_its_name`] it is held, a look and no
+    /// reply. Seventh's 5 window talk-overs on Finn (of B-9941's 11) were one
+    /// word whose text was not kept (#9995, 08:32); this is not known to
+    /// reach them.
     /// Needs [`Engine::carrying_the_name`]. Before any turn only.
     pub fn greeting_its_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -13262,8 +13273,8 @@ async fn spoken(
     // wait ("Lamp?" once more, or a call lamp-name heard: "Hi Lamp.",
     // "Life.") is still only the name: it waits again, a look and no reply,
     // so the question after it is still said by it.
-    // `LAMP_NAME_ALONE_GREETED` (#9995): the name after any greeting ("Hi
-    // Lamp.") is the name alone, as a call, though no call's wait ended it:
+    // `LAMP_NAME_ALONE_GREETED` (#9995): the name after a calling greeting
+    // ("Hi Lamp.") is the name alone, as a call, though no call's wait ended it:
     // in the 20 s window it waits for the line after it, and is held with
     // `LAMP_NAME_ALONE_LOOKS`, as the same words are when lamp-name's call
     // opened the line.
