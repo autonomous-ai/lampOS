@@ -7422,9 +7422,10 @@ impl Engine {
     /// code's behaviour, shown by the test; no such line is known to have
     /// been heard). With it, it waits for the line after it as a call does,
     /// and with [`Engine::looking_at_its_name`] it is held, a look and no
-    /// reply. Seventh's 5 window talk-overs on Finn (of B-9941's 11) were one
-    /// word whose text was not kept (#9995, 08:32); this is not known to
-    /// reach them.
+    /// reply. Seventh's 5 window talk-overs on Finn (of B-9941's 11) had
+    /// heard word counts 3, 2, 2, 1, 1 (oc_dbg.py over the B1 blocks); their
+    /// text was not kept. The two 1-word cases are a misheard name this does
+    /// not catch; whether the 2-3-word ones were greeted names is not known.
     /// Needs [`Engine::carrying_the_name`]. Before any turn only.
     pub fn greeting_its_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {

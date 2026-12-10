@@ -42,9 +42,10 @@ hỏi tiếp sau một quãng ngừng; đây là hành vi của code (bài test 
 phải một câu đã nghe được trên đèn. Trên Finn (cặp 1–7 của B-9941), 5 trong 11
 lần trả lời cho tên rơi vào câu hỏi là đi qua cửa sổ 20 s, không phải lời gọi
 (thư mục cặp của Seventh out-b028-1209-190540-live đến out-b028-1210-033453-live,
-bộ phân loại overlap_causes.py O1). Từ nghe được của 5 lần đó không được giữ lại:
-theo phát hiện 08:32 của Seventh, mỗi lần là một từ, tên bị nghe nhầm, mà công
-tắc này không bắt được. Mặc định
+bộ phân loại overlap_causes.py O1). Số từ nghe được của 5 lần đó là 3, 2, 2, 1, 1
+(oc_dbg.py trên các khối B1); nội dung từ không được giữ lại. Hai lần một từ là tên
+bị nghe nhầm mà công tắc này không bắt được; chưa biết các lần 2–3 từ có phải tên
+sau lời chào hay không. Mặc định
 cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
 
 ## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
