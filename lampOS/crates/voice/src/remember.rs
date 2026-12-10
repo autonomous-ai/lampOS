@@ -9634,7 +9634,11 @@ pub struct DaysClient {
     /// Held while a rule is counted and kept ([`crate::rules::admit`]).
     keeping: Mutex<()>,
     jobs: SyncSender<DaysJob>,
-    lost: Arc<AtomicU64>,
+    /// Exchanges not journalled, whatever the cause, since this client was
+    /// made: never reset (the memory probe's drain refuses any). The writer
+    /// learns of each from its [`DaysJob::Lost`] or
+    /// [`HandOns::unmarked`], never from this count (#10058).
+    lost: AtomicU64,
     /// [`THREADS_ENVIRONMENT`], read when the client is made.
     threads: AtomicBool,
     /// [`EVENTS_ENVIRONMENT`], read when the client is made (#1693).
@@ -9712,9 +9716,13 @@ struct HandOns {
     /// written after it, so "forget that" as the line that cuts an answer
     /// reaches that answer, and "forget everything" what is queued.
     forgotten: AtomicU64,
-    /// Exchanges queued, and those the writer is done with.
+    /// Exchanges queued ([`DaysJob::Lost`] too), and those the writer is
+    /// done with.
     queued: AtomicU64,
     done: AtomicU64,
+    /// When the latest exchange lost with no [`DaysJob::Lost`] to mark its
+    /// place (the queue full) was lost (#10058): see [`Self::unmarked_loss`].
+    unmarked: Mutex<Option<Instant>>,
     /// Answers whose hand-on is held ([`hold`]), with what each turn's end
     /// knew, newest last.
     held: Mutex<VecDeque<Held>>,
@@ -9751,6 +9759,37 @@ impl HandOns {
         while self.done.load(Ordering::Acquire) < queued && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    /// Whether a loss no marker could carry is still to be charged.
+    fn unmarked(&self) -> bool {
+        self.unmarked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+    }
+
+    /// At a conversation's end, last line finished at `last`: whether a loss
+    /// no marker could carry is charged to it (#10058). Its conversation is
+    /// unknown, so every end skips its tidy-up until the loss is known to be
+    /// behind: the queue drained and the loss no later than this
+    /// conversation's last line, so it was in this conversation or an
+    /// earlier one, all of them charged. Then it is let go, and a later
+    /// conversation keeps its talk note (it was kept until a restart).
+    fn unmarked_loss(&self, last: Option<Instant>) -> bool {
+        let mut unmarked = self
+            .unmarked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(at) = *unmarked else {
+            return false;
+        };
+        if self.done.load(Ordering::Acquire) >= self.queued.load(Ordering::Acquire)
+            && last.is_some_and(|last| at <= last)
+        {
+            *unmarked = None;
+        }
+        true
     }
 }
 
@@ -12636,6 +12675,17 @@ enum DaysJob {
     },
     Close(String, Option<String>),
     End,
+    /// An exchange that could not be queued ([`DaysClient::queue_exchange`],
+    /// #10058), in its place in the queue: never written, it goes through
+    /// the writer as an exchange whose write failed, so it ends what its
+    /// boundary ends and marks only the conversation it lands in incomplete
+    /// (no tidy-up, its folds left), never a later one.
+    Lost {
+        request: u64,
+        at_unix_ms: u64,
+        finished: Instant,
+        person: Option<String>,
+    },
     /// A line carried as `person`'s conversation going on, finished at
     /// `finished`, with `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]):
     /// never written, it keeps the writer's conversation of that same
@@ -12715,8 +12765,6 @@ impl DaysClient {
             crate::process::boot_text(crate::process::new_boot()?)
         );
         let (jobs, work) = sync_channel(QUEUE);
-        let lost = Arc::new(AtomicU64::new(0));
-        let lost_worker = Arc::clone(&lost);
         let path = socket.clone();
         let name = prefix.clone();
         let current = Arc::new(Mutex::new(Current::default()));
@@ -12749,16 +12797,7 @@ impl DaysClient {
                     faces: &crate::early_words::SEEN,
                     context: &moving,
                 });
-                days_writer(
-                    &path,
-                    &name,
-                    &work,
-                    idle,
-                    &lost_worker,
-                    &writing,
-                    &handing,
-                    early,
-                );
+                days_writer(&path, &name, &work, idle, &writing, &handing, early);
             })?;
         Ok(Self {
             socket,
@@ -12766,7 +12805,7 @@ impl DaysClient {
             context,
             keeping: Mutex::new(()),
             jobs,
-            lost,
+            lost: AtomicU64::new(0),
             threads: AtomicBool::new(
                 std::env::var(THREADS_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
@@ -15830,21 +15869,27 @@ impl DaysClient {
         person: Option<&str>,
         (held, request): (Option<Held>, Option<u64>),
     ) -> bool {
+        let lose = |why, finished| {
+            self.lose(why, (request.unwrap_or(0), at_unix_ms, finished), person);
+            false
+        };
+        let finished_now = || {
+            held.as_ref()
+                .map_or_else(Instant::now, |held| held.finished)
+        };
         let Ok(mut context) = self.context.try_lock() else {
-            self.lost.fetch_add(1, Ordering::Relaxed);
-            return false;
+            return lose("busy", finished_now());
         };
         if context.journal_inhibited || context.uncertain_writes != 0 {
-            self.lost.fetch_add(1, Ordering::Relaxed);
             context.held_back = context.held_back.saturating_add(1);
             let said = context.held_back_line();
             drop(context);
             say(said);
-            return false;
+            return lose("held", finished_now());
         }
         if heard.len().saturating_add(said.len()) > 60_000 {
-            self.lost.fetch_add(1, Ordering::Relaxed);
-            return false;
+            drop(context);
+            return lose("too_long", finished_now());
         }
         let mine = |all: &[(Option<String>, u64)]| -> Vec<u64> {
             all.iter()
@@ -15923,9 +15968,42 @@ impl DaysClient {
         if sent {
             self.hand_ons.queued.fetch_add(1, Ordering::AcqRel);
         } else {
-            self.lost.fetch_add(1, Ordering::Relaxed);
+            lose("queue_full", finished);
         }
         sent
+    }
+
+    /// An exchange of `person`'s, for `request` (0: none known), not
+    /// journalled for `why` (#10058): counted, said with counts only, and
+    /// its place in the queue marked by a [`DaysJob::Lost`], so only the
+    /// conversation it lands in skips its tidy-up. With the queue full, no
+    /// marker either: kept as [`HandOns::unmarked`].
+    fn lose(
+        &self,
+        why: &str,
+        (request, at_unix_ms, finished): (u64, u64, Instant),
+        person: Option<&str>,
+    ) {
+        let lost = self.lost.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        let marked = self
+            .jobs
+            .try_send(DaysJob::Lost {
+                request,
+                at_unix_ms,
+                finished,
+                person: person.map(str::to_owned),
+            })
+            .is_ok();
+        if marked {
+            self.hand_ons.queued.fetch_add(1, Ordering::AcqRel);
+        } else {
+            *self
+                .hand_ons
+                .unmarked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+        }
+        eprintln!("{NOT_JOURNALLED} (why={why} marked={marked} lost={lost})");
     }
 
     /// Optional explicit boundary for a caller that knows the conversation
@@ -17272,6 +17350,10 @@ pub const FOLD_LEFT: &str =
 /// The journal's line for a conversation whose every exchange a fold
 /// observed: its end sends none again.
 pub const FOLDS_OBSERVED_ALL: &str = "lamp-voice provider: observation pass: every exchange of the conversation was observed at a fold; none sent at its end";
+/// The journal's line for an exchange not journalled ([`DaysClient::lose`],
+/// #10058), with why (`busy`, `held`, `too_long`, `queue_full`), whether
+/// its place was marked, and the count so far; never a word of it.
+pub const NOT_JOURNALLED: &str = "lamp-voice provider: exchange not journalled";
 
 /// With [`OBSERVE_FOLDS_ENVIRONMENT`] (#9399): the exchanges of the
 /// conversation going on that the running summary folded, `requests` of
@@ -17281,7 +17363,8 @@ pub const FOLDS_OBSERVED_ALL: &str = "lamp-voice provider: observation pass: eve
 /// (`tidy_apply`) and forget count, so a forget said in the talk closes it
 /// unsent. On the writer's thread, never a turn's. At most
 /// [`OBSERVE_FOLDS_MOST`] a conversation; a fold past them, of an
-/// incomplete talk (`lost`), of the room's under
+/// incomplete talk (a line lost in it, or `unmarked`: a loss no marker
+/// carried, [`HandOns::unmarked`]), of the room's under
 /// `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, is left for the end,
 /// which sends every exchange no fold observed. The journal has counts only.
 fn observe_fold(
@@ -17290,7 +17373,7 @@ fn observe_fold(
     conversation: &mut Conversation,
     (person, requests): (Option<&str>, &[u64]),
     context: &Mutex<DaysContext>,
-    lost: bool,
+    unmarked: bool,
 ) {
     if OBSERVER.get().is_none() {
         return;
@@ -17303,7 +17386,7 @@ fn observe_fold(
     if conversation.folds >= OBSERVE_FOLDS_MOST {
         return left("most");
     }
-    if conversation.overflow || conversation.incomplete || lost {
+    if conversation.overflow || conversation.incomplete || unmarked {
         return left("incomplete");
     }
     if !needs_face::observes(person, needs_face::on()) {
@@ -18103,7 +18186,6 @@ fn days_writer(
     prefix: &str,
     jobs: &Receiver<DaysJob>,
     idle: Duration,
-    lost: &AtomicU64,
     current: &Mutex<Current>,
     hand_ons: &HandOns,
     early: Option<Early<'_>>,
@@ -18146,12 +18228,11 @@ fn days_writer(
         {
             lines.forget_through(ended.last_request);
         }
-        // A foreground loss can belong to a later conversation still in this
-        // queue. There is no ordered marker for a failed enqueue, so never
-        // consume that evidence while ending an earlier conversation. After
-        // any admission loss this worker keeps journalling, but skips tidy-up
-        // until a fresh worker starts with an empty queue.
-        let incomplete = ended.incomplete || lost.load(Ordering::Relaxed) != 0;
+        // A line lost in it was marked in its place ([`DaysJob::Lost`]), so
+        // it is this conversation's alone; a loss with no marker (the queue
+        // full) is charged to every end until it is behind (#10058). Never
+        // to an earlier conversation alone while a later one keeps its note.
+        let incomplete = hand_ons.unmarked_loss(ended.finished) || ended.incomplete;
         if ended.sources.is_empty() {
             return;
         }
@@ -18335,6 +18416,34 @@ fn days_writer(
             None => wait,
         };
         let job = jobs.recv_timeout(wait);
+        // A line lost on its way here (#10058) goes as an exchange whose
+        // write failed, a forget said since or not: it ends what its
+        // boundary ends and marks the conversation it lands in incomplete.
+        let (job, unwritten) = match job {
+            Ok(DaysJob::Lost {
+                request,
+                at_unix_ms,
+                finished,
+                person,
+            }) => (
+                Ok(DaysJob::Exchange {
+                    request,
+                    at_unix_ms,
+                    finished,
+                    heard: String::new(),
+                    said: String::new(),
+                    sources: Vec::new(),
+                    rules: Vec::new(),
+                    person,
+                    forgotten: u64::MAX,
+                    observe_forgets: OBSERVE_FORGETS.load(Ordering::Acquire),
+                    keeper: None,
+                    guest: false,
+                }),
+                true,
+            ),
+            job => (job, false),
+        };
         if let Some(early) = follows {
             let forgets = early.forgets.load(Ordering::Acquire);
             if forgets != forgets_seen {
@@ -18431,11 +18540,15 @@ fn days_writer(
                     line["keeper"] = json!(keeper);
                     line["keeper_ids"] = json!(ids);
                 }
-                let answer = send_with_speaker(&hand_ons.room_speaker, line, |line| {
-                    send_with_keeper(line.clone(), |line| {
-                        bounded_exchange(socket, line, WRITER_DEADLINE)
+                let answer = (!unwritten)
+                    .then(|| {
+                        send_with_speaker(&hand_ons.room_speaker, line, |line| {
+                            send_with_keeper(line.clone(), |line| {
+                                bounded_exchange(socket, line, WRITER_DEADLINE)
+                            })
+                        })
                     })
-                });
+                    .flatten();
                 // A source or rule it cites was forgotten outside this voice
                 // ([`source_gone`]): as a forget said here, journalling
                 // stops and the talk so far ends whole. The line is never
@@ -18462,7 +18575,9 @@ fn days_writer(
                     .and_then(|answer| answer["id"].as_u64())
                     .filter(|id| *id > 0 && *id <= i64::MAX as u64);
                 conversation.person = person;
-                report(id.is_some());
+                if !unwritten {
+                    report(id.is_some());
+                }
                 if let Some(id) = id {
                     // What the memory wrote, under its own id, to the
                     // account's history with `LAMP_HISTORY_SEND` (#7771):
@@ -18595,6 +18710,8 @@ fn days_writer(
                 }
             }
             Ok(DaysJob::Kept { .. }) => {}
+            // Made an exchange whose write failed, above.
+            Ok(DaysJob::Lost { .. }) => {}
             Ok(DaysJob::FaceSaved {
                 request,
                 to,
@@ -18637,7 +18754,7 @@ fn days_writer(
                     &mut conversation,
                     (person.as_deref(), &requests),
                     &hand_ons.context,
-                    lost.load(Ordering::Relaxed) != 0,
+                    hand_ons.unmarked(),
                 );
             }
             #[cfg(any(test, lamp_memory_probe))]
@@ -28590,7 +28707,7 @@ mod tests {
             context: Arc::new(Mutex::new(DaysContext::default())),
             keeping: Mutex::new(()),
             jobs,
-            lost: Arc::new(AtomicU64::new(0)),
+            lost: AtomicU64::new(0),
             threads: AtomicBool::new(true),
             events: AtomicBool::new(true),
             room_not_asker: AtomicBool::new(false),
@@ -29502,7 +29619,12 @@ mod tests {
             assert!(!client.finished_exchange(NOW, "heard", "said"));
             said.push(client.context.lock().unwrap().held_back_line());
         }
-        assert!(work.try_recv().is_err());
+        // Each held line's place is marked for the writer (#10058), while
+        // the queue of four has room.
+        let marked: Vec<_> = work.try_iter().collect();
+        assert_eq!(marked.len(), 4);
+        assert!(marked.iter().all(|job| matches!(job, DaysJob::Lost { .. })));
+        assert!(client.hand_ons.unmarked());
         assert_eq!(client.lost.load(Ordering::Relaxed), 5);
         let line = |n| {
             Some(format!(
@@ -29551,6 +29673,7 @@ mod tests {
             ..DaysContext::default()
         });
         assert!(!client.finished_exchange(NOW, "heard", "said"));
+        assert!(matches!(work.try_recv(), Ok(DaysJob::Lost { .. })));
         assert!(work.try_recv().is_err());
         let context = client.context.lock().unwrap();
         assert_eq!(context.stopped_by, None);
@@ -29816,7 +29939,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &HandOns::default(),
             None,
@@ -29961,7 +30083,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &HandOns::default(),
             None,
@@ -29990,6 +30111,8 @@ mod tests {
         assert!(!folded(Some("p-a"), vec![1, 2, 3]));
     }
 
+    /// A loss no marker carried (#10058) that happened during B, after A's
+    /// last line: A's end, before it, never lets it go, and B's skips too.
     #[test]
     fn an_earlier_conversation_cannot_consume_a_later_queued_loss() {
         let (socket, served) = memory("days-backlog-loss", 3, |request| {
@@ -30028,9 +30151,11 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(1),
-            &AtomicU64::new(1),
             &Mutex::new(Current::default()),
-            &HandOns::default(),
+            &HandOns {
+                unmarked: Mutex::new(Some(now - Duration::from_secs(1))),
+                ..HandOns::default()
+            },
             None,
         );
         let read = served.join().unwrap();
@@ -30041,6 +30166,173 @@ mod tests {
             ["append_linked", "append_linked", "session_close"]
         );
         std::fs::remove_file(socket).unwrap();
+    }
+
+    /// The memory's answers for the loss tests (#10058): exchange "xN" is
+    /// written as id N; an end is told there is no model.
+    fn written_as_named(request: &Value) -> Value {
+        match request["heard"]
+            .as_str()
+            .and_then(|heard| heard.strip_prefix('x'))
+        {
+            Some(n) => json!({"ok":true,"id":n.parse::<u64>().unwrap()}),
+            None => json!({"ok":true,"submitted":false,"reason":"model_unconfigured"}),
+        }
+    }
+
+    /// The ops the memory was asked, each end with its exchanges.
+    fn ops_of(read: &[Value]) -> Vec<String> {
+        read.iter()
+            .map(|request| match request["op"].as_str().unwrap() {
+                "append_linked" => format!("append {}", request["heard"].as_str().unwrap()),
+                op => format!("{op} {}", request["source_ids"]),
+            })
+            .collect()
+    }
+
+    /// #10058: a line lost to a busy context marks its place in the queue,
+    /// so only the conversation it was said in skips its tidy-up; the next
+    /// conversation is tidied (and keeps its talk note) as before. It used
+    /// to be skipped too, and every one after it until a restart.
+    #[test]
+    fn a_busy_loss_skips_only_its_own_conversations_tidy_up() {
+        let (socket, served) = memory_within("days-loss-busy", 3, written_as_named);
+        let (client, work) = client_with(DaysContext::default());
+        assert!(client.finished_exchange_for(NOW, "x1", "answer", Some("p-a")));
+        {
+            let _busy = client.context.lock().unwrap();
+            assert!(!client.finished_exchange_for(NOW, "x2", "answer", Some("p-a")));
+        }
+        assert!(client.finished_exchange_for(NOW, "x3", "answer", Some("p-b")));
+        assert!(client.end_conversation());
+        assert_eq!(client.lost.load(Ordering::Relaxed), 1);
+        let hand_ons = Arc::clone(&client.hand_ons);
+        drop(client);
+        days_writer(
+            &socket,
+            "voice-test",
+            &work,
+            Duration::from_secs(45),
+            &Mutex::new(Current::default()),
+            &hand_ons,
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        assert_eq!(
+            ops_of(&read),
+            ["append x1", "append x3", "conversation_end [3]"]
+        );
+        assert_eq!(read[2]["person"], "p-b");
+    }
+
+    /// #10058, the common cause on lamps: a `sources_limit` stop in a
+    /// turn holds its exchange back. Only that conversation skips; once the
+    /// journal resumes at a fresh session ([`take_opened`]), the next
+    /// conversation is tidied (and keeps its talk note and folds) as before.
+    #[test]
+    fn a_held_back_line_skips_only_its_own_conversation_after_the_journal_resumes() {
+        let (socket, served) = memory_within("days-loss-held", 3, written_as_named);
+        let (client, work) = client_with(DaysContext::default());
+        assert!(client.finished_exchange_for(NOW, "x1", "answer", Some("p-a")));
+        assert_eq!(
+            client
+                .context
+                .lock()
+                .unwrap()
+                .include(None, &(1..=65).collect::<Vec<_>>()),
+            Some(stopped_line(Stopped::SourcesLimit))
+        );
+        assert!(!client.finished_exchange_for(NOW, "x2", "answer", Some("p-a")));
+        // A fresh session resumes the journal, as `take_opened` does.
+        {
+            let mut context = client.context.lock().unwrap();
+            context.journal_inhibited = false;
+            context.stopped_by = None;
+            context.held_back = 0;
+        }
+        assert!(client.finished_exchange_for(NOW, "x3", "answer", Some("p-b")));
+        assert!(client.end_conversation());
+        assert_eq!(client.lost.load(Ordering::Relaxed), 1);
+        let hand_ons = Arc::clone(&client.hand_ons);
+        drop(client);
+        days_writer(
+            &socket,
+            "voice-test",
+            &work,
+            Duration::from_secs(45),
+            &Mutex::new(Current::default()),
+            &hand_ons,
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        assert_eq!(
+            ops_of(&read),
+            ["append x1", "append x3", "conversation_end [3]"]
+        );
+    }
+
+    /// #10058: a line lost with the queue full has no marker: every end
+    /// skips its tidy-up until the queue has drained past the loss (the
+    /// conversation ending then included), and the next conversation is
+    /// tidied. It used to be skipped until a restart.
+    #[test]
+    fn a_queue_full_loss_skips_every_end_until_the_queue_drains() {
+        let (socket, served) = memory_within("days-loss-full", 7, written_as_named);
+        // A queue of four, full with A's lines: the fifth is lost unmarked.
+        let (client, work) = client_with(DaysContext::default());
+        for n in 1..=4 {
+            assert!(client.finished_exchange_for(NOW, &format!("x{n}"), "answer", Some("p-a")));
+        }
+        assert!(!client.finished_exchange_for(NOW, "x5", "answer", Some("p-a")));
+        assert_eq!(client.lost.load(Ordering::Relaxed), 1);
+        assert!(client.hand_ons.unmarked());
+        let writer = {
+            let (socket, hand_ons) = (socket.clone(), Arc::clone(&client.hand_ons));
+            std::thread::spawn(move || {
+                days_writer(
+                    &socket,
+                    "voice-test",
+                    &work,
+                    Duration::from_secs(45),
+                    &Mutex::new(Current::default()),
+                    &hand_ons,
+                    None,
+                );
+            })
+        };
+        let barrier = |client: &DaysClient| {
+            let (done, wait) = sync_channel(1);
+            client.jobs.send(DaysJob::Barrier(done)).unwrap();
+            wait.recv_timeout(Duration::from_secs(10)).unwrap();
+        };
+        barrier(&client);
+        // B, after the loss: A's end skips, and so does B's, at which the
+        // queue is drained past the loss and it is let go.
+        assert!(client.finished_exchange_for(NOW, "x6", "answer", Some("p-b")));
+        assert!(client.end_conversation());
+        barrier(&client);
+        assert!(!client.hand_ons.unmarked());
+        // C: tidied.
+        assert!(client.finished_exchange_for(NOW, "x7", "answer", Some("p-c")));
+        assert!(client.end_conversation());
+        drop(client);
+        writer.join().unwrap();
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        assert_eq!(
+            ops_of(&read),
+            [
+                "append x1",
+                "append x2",
+                "append x3",
+                "append x4",
+                "append x6",
+                "append x7",
+                "conversation_end [7]"
+            ]
+        );
     }
 
     /// The room's exchange and a thing kept in it, then the exchange of A
@@ -30118,7 +30410,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &current,
             &HandOns::default(),
             early.then_some(Early {
@@ -30400,7 +30691,6 @@ mod tests {
                 "voice-test",
                 &receive,
                 Duration::from_secs(45),
-                &AtomicU64::new(0),
                 &current,
                 &HandOns::default(),
                 follows.then_some(Early {
@@ -31113,7 +31403,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &current,
             &HandOns::default(),
             None,
@@ -33587,7 +33876,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &HandOns::default(),
             None,
@@ -35853,7 +36141,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &HandOns::default(),
             None,
@@ -35964,7 +36251,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &HandOns::default(),
             None,
@@ -36037,7 +36323,7 @@ mod tests {
             context: Arc::new(Mutex::new(context)),
             keeping: Mutex::new(()),
             jobs,
-            lost: Arc::new(AtomicU64::new(0)),
+            lost: AtomicU64::new(0),
             threads: AtomicBool::new(false),
             events: AtomicBool::new(false),
             room_not_asker: AtomicBool::new(false),
@@ -36340,7 +36626,7 @@ mod tests {
             context: Arc::new(Mutex::new(DaysContext::default())),
             keeping: Mutex::new(()),
             jobs,
-            lost: Arc::new(AtomicU64::new(0)),
+            lost: AtomicU64::new(0),
             threads: AtomicBool::new(false),
             events: AtomicBool::new(false),
             room_not_asker: AtomicBool::new(false),
@@ -36641,7 +36927,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(60),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &hand_ons,
             None,
@@ -36826,7 +37111,7 @@ mod tests {
             context: Arc::new(Mutex::new(DaysContext::default())),
             keeping: Mutex::new(()),
             jobs,
-            lost: Arc::new(AtomicU64::new(0)),
+            lost: AtomicU64::new(0),
             threads: AtomicBool::new(false),
             events: AtomicBool::new(false),
             room_not_asker: AtomicBool::new(false),
@@ -40316,7 +40601,6 @@ mod tests {
                     "voice-test",
                     &work,
                     Duration::from_secs(45),
-                    &AtomicU64::new(0),
                     &Mutex::new(Current::default()),
                     &hand_ons,
                     None,
@@ -40474,7 +40758,6 @@ mod tests {
             "voice-test",
             &receive,
             Duration::from_secs(45),
-            &AtomicU64::new(0),
             &Mutex::new(Current::default()),
             &HandOns::default(),
             None,

@@ -273,6 +273,26 @@ hạn (`closed=N`), lệnh kết thúc bị memory từ chối vì vượt giớ
 32 KiB của lượt quan sát (`why=too_large too_large=N`), và job bị đóng không
 gửi vì hàng đợi quan sát đã đầy (`busy=N`).
 
+## Một lượt không ghi được chỉ bỏ dọn cuộc trò chuyện của nó (#10058)
+
+Một lượt không được ghi vào nhật ký (ngữ cảnh đang bận, nhật ký đang dừng,
+dài quá 60.000 byte, hoặc hàng đợi đã đầy) để lại một dấu `DaysJob::Lost`
+đúng chỗ của nó trong hàng đợi. Bộ ghi coi dấu đó như một lượt ghi bị lỗi:
+nó kết thúc đúng những gì lượt ấy lẽ ra kết thúc, và chỉ đánh dấu cuộc trò
+chuyện chứa nó là không trọn. Cuộc trò chuyện đó không được dọn, không có
+lượt quan sát và không có ghi chú cuộc trò chuyện, các lần gộp của nó bị để
+lại; cuộc trò chuyện kế tiếp được dọn như trước. Khi hàng đợi đầy thì dấu
+cũng không vào được: thời điểm mất được giữ lại, và mọi lần kết thúc đều bỏ
+dọn cho tới khi hàng đợi đã chạy hết (mọi lượt đã xếp hàng đều xong) và lần
+mất không muộn hơn lượt cuối của cuộc trò chuyện đang kết thúc. Cuộc trò
+chuyện đó cũng bị bỏ dọn, rồi lần mất được bỏ đi. Một lần mất không bao giờ
+chỉ tính cho cuộc trò chuyện trước trong khi cuộc sau vẫn giữ ghi chú. Trước
+đây một lần mất làm bỏ dọn và bỏ ghi chú của mọi cuộc trò chuyện cho tới khi
+lamp-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc bị bỏ).
+Mỗi lần mất ghi một dòng, chỉ có số đếm:
+`exchange not journalled (why=busy marked=true lost=1)`, với `why` là
+`busy`, `held`, `too_long` hoặc `queue_full`.
+
 ## Điều được giữ là điều đã nói (`LAMP_MEMORY_KEEP_HEARD`)
 
 `LAMP_MEMORY_KEEP_HEARD=on` (#2176; tắt nếu không đặt, cả hai đường voice)
