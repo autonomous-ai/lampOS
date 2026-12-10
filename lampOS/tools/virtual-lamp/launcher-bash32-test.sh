@@ -9,11 +9,11 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/home"
 cat > "$T/bin/docker" <<'S'
 #!/bin/sh
-case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; exit 0;; *) exit 0;; esac
+case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; case "$*" in *"--entrypoint test "*) exit "${STUB_HAS:-0}";; esac; exit 0;; *) exit 0;; esac
 S
 printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
 chmod +x "$T/bin/docker" "$T/bin/uname"
-run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
+run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} ${PH_IN:+-e LAMPOS_PHONON=$PH_IN} ${HAS_IN:+-e STUB_HAS=$HAS_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
 fail() { echo "launcher-bash32-test: FAIL: $*" >&2; exit 1; }
 v=$(docker run --rm bash:3.2 bash -c 'echo $BASH_VERSION') || fail "no bash:3.2 image"
 case "$v" in 3.2*) ;; *) fail "not Bash 3.2: $v";; esac
@@ -44,4 +44,12 @@ printf '#!/bin/sh\necho /usr/share/zoneinfo/Europe/Paris\n' > "$T/bin/readlink";
 TZ_IN='<+07>-7' run >"$T/out6" 2>&1 || fail "launch with a POSIX TZ died: $(tail -n 3 "$T/out6")"
 grep -q -- '-e TZ=Europe/Paris' "$T/docker.log" || fail "a rejected TZ must fall through to /etc/localtime's name: $(cat "$T/docker.log")"
 rm -f "$T/bin/readlink"
+: > "$T/docker.log"
+PH_IN=on HAS_IN=1 run >"$T/out7" 2>&1 || fail "a launch with Phonon on and an image without it died: $(tail -n 3 "$T/out7")"
+grep -q 'has no Phonon' "$T/out7" && grep -q -- '-e LAMP_PHONON=on' "$T/docker.log" || fail "an image without Phonon must be said, and the lamp still started: $(cat "$T/out7")"
+PH_IN=on HAS_IN=0 run >"$T/out8" 2>&1 || fail "a launch with Phonon on died: $(tail -n 3 "$T/out8")"
+grep -q 'has no Phonon' "$T/out8" && fail "no warning for an image that has Phonon: $(cat "$T/out8")"
+: > "$T/docker.log"
+run >"$T/out9" 2>&1 || fail "launch died: $(tail -n 3 "$T/out9")"
+grep -q -- '--entrypoint test' "$T/docker.log" && fail "with Phonon off the image must not be asked: $(cat "$T/docker.log")"
 echo "launcher-bash32-test: OK (Bash $v, normal launch and keys path)"
