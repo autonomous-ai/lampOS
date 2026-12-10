@@ -911,6 +911,15 @@ said.
   - soak B (5 Dec 22:19 to 7 Dec 12:41): 39,993 looks on the NPU, 0 back
     on the CPU.
 
+**Light-ASD's encoders (`,asd`, #9157).** `,asd` after `shadow` or `on`
+(the same line in both units) is lamp-npu's: its `faces` socket then also
+answers Light-ASD's `asd_visual` and `asd_audio` (npu.md, "`asd_visual` and
+`asd_audio`"). The looks, meshes and prints above are asked and used as
+without it, save that a look's op lamp-npu answers `busy` while an encoder
+runs is made on the CPU (never against the breaker). In the eyes `,asd` is
+one of what `LAMP_EYES_SPEAKING_ASD` needs ("Light-ASD while a line is
+heard", below); without that switch the eyes ask nothing of the encoders.
+
 **When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
 back to the eyes' own CPU model for that look, face or check, whatever the
 failure; no look is skipped. The CPU models (the detector, `--mouth-model`,
