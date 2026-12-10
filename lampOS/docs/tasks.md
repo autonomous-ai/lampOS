@@ -2262,6 +2262,25 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     I'll look into that."), never "giving that to the lamp", and one not set
     up "That isn't set up here yet."
     (`the_lamps_own_work_is_handed_over_in_the_first_person`).
+  - **An answer in words is `ask_agent`'s (First's tie-break on #9961,
+    10 Dec).** While `ask_agent` is offered beside it
+    (`LAMP_HARD_ASKS_TO_AGENT=on` with a tasks part, [switches.md](switches.md)),
+    `start_agent_task`'s description ends: "ask_agent is offered too: an ask
+    for an answer told in words now (a plan, research, working something
+    out, finding something out: it names nothing to make or change, as
+    "plan a three-day trip") is ask_agent's, never this. This is only for
+    work that makes or changes something (a file, a message, a booking,
+    code), as "write the plan into a note"." (`agent_tasks::ASK_AGENT_TOLD`,
+    added in `tools::core_tools` before `MAKE_TOLD`, within each route's
+    bound as `MAKE_TOLD` is). `ask_agent`'s own description says the same
+    from its side, and the first line after the lamp's news is told
+    `worker::AFTER_NEWS_ASK_NOTE` with no forced round
+    ([second-voice.md](second-voice.md)). On Finn on 10 Dec, with
+    `ask_agent` offered, "Hello Lamp, plan a three-day trip to Hue." called
+    `start_agent_task` on both the Codex and the Claude Code default. The
+    model still judges; no word is matched. Off, every description and note
+    is as before, byte for byte. Test:
+    `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`.
   - **A make is `make_skill`'s (#8022 case 2).** While `make_skill` is
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
     when the two still fit each route's own bound for a description: Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is
