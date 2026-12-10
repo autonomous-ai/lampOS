@@ -76,7 +76,9 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
     a, b = virtual["actions"], real["actions"]
     names = lambda actions: [f"{x['kind']} {x['name']}" for x in actions]  # noqa: E731
     if names(a) != names(b):
-        return [f"actions: {names(a)} virtual, {names(b)} real"]
+        i = next((i for i, (x, y) in enumerate(zip(names(a), names(b))) if x != y), min(len(a), len(b)))
+        one = lambda side: names(side)[i] if i < len(side) else "nothing"  # noqa: E731
+        return [f"actions: {len(a)} virtual, {len(b)} real; first differ at [{i}]: {one(a)} virtual, {one(b)} real"]
     for i, (x, y) in enumerate(zip(a, b)):
         _same(x["payload"], y["payload"], "", f"actions[{i}] {x['name']}", found)
         if i:
@@ -85,7 +87,8 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
             if gap_b > gap_a and i - 1 < len(commands):
                 allowed += link * commands[i - 1]  # the real lamp's longer gap, by what its link costs a command
             if abs(gap_a - gap_b) > allowed:
-                found.append(f"actions[{i}] {x['name']}: after {gap_a:.1f} s virtual, {gap_b:.1f} s real")
+                found.append(f"actions[{i}] {x['name']}: after {gap_a:.2f} s virtual, {gap_b:.2f} s real"
+                             f" (allowed {allowed:.2f} s)")
     if virtual["exit"] != real["exit"]:
         found.append(f"exit: {virtual['exit']!r} virtual, {real['exit']!r} real")
     end_a, end_b = virtual["end"], real["end"]
@@ -95,7 +98,8 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
     elif ja is not None:
         for name in sorted(set(ja) | set(jb)):
             if name not in ja or name not in jb or abs(math.degrees(ja[name] - jb[name])) > DEGREES:
-                found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real")
+                found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real radians"
+                             f" (allowed {DEGREES} degrees)")
     seen = lambda light: light and {k: light.get(k) for k in ("on", "colour")}  # noqa: E731 (level is the person's)
     _same(seen(end_a.get("light")), seen(end_b.get("light")), "light", "light at the end", found)
     return found
