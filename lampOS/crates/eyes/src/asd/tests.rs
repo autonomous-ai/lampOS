@@ -1841,6 +1841,82 @@ fn with_the_voices_socket_connected_seconds_with_no_sound_lose_nothing() {
     assert!(!verdicts.reads_lost());
 }
 
+/// The voice closes its MFCC socket on privacy, mute, sleep or a mic break,
+/// and the reader connects again a second later: a second with no sound in
+/// that gap is no failed read, so two closes half a minute apart in a quiet
+/// room, with no read landing between, lose nothing. A socket gone past
+/// `SOCKET_GONE_GRACE_US` is the sound's source missing, and half a minute
+/// of that loses the reads.
+#[test]
+fn a_reconnect_gap_of_the_voices_socket_loses_no_reads() {
+    let (width, height, bytes) = synthetic();
+    let grey = Grey {
+        width,
+        height,
+        bytes: &bytes,
+    };
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 50.0,
+            y1: 30.0,
+            x2: 110.0,
+            y2: 90.0,
+        },
+    )];
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let verdicts = Arc::new(Verdicts::default());
+    let mut reader = Reader::new(
+        see_through_head(),
+        StandIn {
+            audio: 0.0,
+            fail: false,
+            asked: 0,
+        },
+        verdicts.clone(),
+        counts.clone(),
+    )
+    .with_smoothing(past_only());
+    let mut lines = |sound: &Sound, starts: &[u64]| {
+        for &start in starts {
+            for frame in 0..30u64 {
+                assert!(
+                    reader
+                        .frame(
+                            start + frame * FRAME_US,
+                            &grey,
+                            (0, 0),
+                            (width, height),
+                            &faces,
+                            true,
+                            sound,
+                        )
+                        .is_empty()
+                );
+            }
+        }
+    };
+    // Each line's second ends 1 s after its socket closed.
+    for start in [50_000_000u64, 50_000_000 + READS_LOST_AFTER_US] {
+        let mut sound = Sound::default();
+        sound.set_voice_connected(true);
+        sound.voice_gone(start);
+        assert!(!sound.no_sound_fails(start + SOCKET_GONE_GRACE_US));
+        assert!(sound.no_sound_fails(start + SOCKET_GONE_GRACE_US + 1));
+        let mut copy = Sound::default();
+        copy.copy_from(&sound);
+        lines(&copy, &[start]);
+    }
+    assert_eq!(counts.lock().unwrap().no_sound, 2);
+    assert!(!verdicts.reads_lost());
+    // Gone past the grace for half a minute: the reads are lost.
+    let mut gone = Sound::default();
+    gone.voice_gone(100_000_000);
+    let start = 100_000_000 + SOCKET_GONE_GRACE_US;
+    lines(&gone, &[start, start + READS_LOST_AFTER_US]);
+    assert!(verdicts.reads_lost());
+}
+
 /// The minute line counts the looks SPAN read as without it.
 #[test]
 fn the_minute_line_counts_the_looks_without_span() {

@@ -927,7 +927,23 @@ pub struct Sound {
     /// lines, not a read that failed ([`Cropper`]). The connection's, not
     /// sound: a clear keeps it.
     voice_connected: bool,
+    /// When the voice's socket last closed ([`Sound::voice_gone`]), while it
+    /// stays closed: until [`SOCKET_GONE_GRACE_US`] past it a second with no
+    /// sound is a reconnect's gap, not a failed read
+    /// ([`Sound::no_sound_fails`]). None while connected, and before the
+    /// socket ever connected.
+    gone_since_us: Option<u64>,
 }
+
+/// How long after the voice's MFCC socket closes a due second with no sound
+/// is still not a failed read. The voice closes it on privacy, mute, sleep
+/// or a mic break, and the reader connects again a second after
+/// ([`spawn_sound_reader`]), so each close would count at least one failed
+/// second: two closes half a minute apart in a quiet room, where no read
+/// lands between, would lose the reads ([`READS_LOST_AFTER_US`]). A socket
+/// gone longer than this is the sound's source missing. A design bound, not
+/// measured: the reader's 1 s wait with room for the voice to listen again.
+pub const SOCKET_GONE_GRACE_US: u64 = 5_000_000;
 
 impl Sound {
     pub fn push(&mut self, record: &MfccRecord) {
@@ -957,11 +973,34 @@ impl Sound {
     pub fn copy_from(&mut self, other: &Sound) {
         self.frames.clone_from(&other.frames);
         self.voice_connected = other.voice_connected;
+        self.gone_since_us = other.gone_since_us;
     }
 
-    /// The voice's MFCC socket connected or gone ([`Sound::voice_connected`]).
+    /// The voice's MFCC socket connected or not ([`Sound::voice_connected`]),
+    /// with no close to time: a second with no sound while it is not
+    /// connected fails at once.
     pub fn set_voice_connected(&mut self, connected: bool) {
         self.voice_connected = connected;
+        self.gone_since_us = None;
+    }
+
+    /// The voice's MFCC socket, connected, closed at `at_us` (CLOCK_MONOTONIC
+    /// µs, the frames' clock): [`SOCKET_GONE_GRACE_US`] of grace follows.
+    pub fn voice_gone(&mut self, at_us: u64) {
+        self.voice_connected = false;
+        self.gone_since_us = Some(at_us);
+    }
+
+    /// Whether a due second ending at `end_us` with no sound is a failed
+    /// read: never while the voice's socket is connected (silence between
+    /// its lines), nor up to [`SOCKET_GONE_GRACE_US`] after it closed (a
+    /// reconnect's gap); otherwise, the sound's source missing, it is. With
+    /// `LAMP_EYES_ASD_MFCC=own` the socket is never read, so it always is.
+    pub fn no_sound_fails(&self, end_us: u64) -> bool {
+        !self.voice_connected
+            && self
+                .gone_since_us
+                .is_none_or(|gone| end_us.saturating_sub(gone) > SOCKET_GONE_GRACE_US)
     }
 
     /// Whether the voice's MFCC socket is connected now: a second with no
@@ -1082,7 +1121,7 @@ pub fn spawn_sound_reader(
                         // The line's sound is not kept past its connection.
                         let mut sound = sound.lock().expect("sound");
                         sound.clear();
-                        sound.set_voice_connected(false);
+                        sound.voice_gone(lamp_ipc::monotonic_us());
                     }
                     Err(error) => {
                         if !said_missing {
@@ -1160,9 +1199,10 @@ pub struct Verdicts {
 /// (`asd_visual` or `asd_audio` not loaded, its breaker open, the head's
 /// numbers refused) or a due second with no sound for it, unless the
 /// voice's MFCC socket is connected ([`Sound::voice_connected`]: it sends
-/// heard lines' sound only, so a second with none is silence); with
-/// `LAMP_EYES_ASD_MFCC=own` the sound is made whatever the line, so a second
-/// with none counts. A second with too
+/// heard lines' sound only, so a second with none is silence) or closed at
+/// most [`SOCKET_GONE_GRACE_US`] before (a reconnect's gap,
+/// [`Sound::no_sound_fails`]); with `LAMP_EYES_ASD_MFCC=own` the sound is
+/// made whatever the line, so a second with none counts. A second with too
 /// few frames of a face says nothing of the reads. Counted across lines: on
 /// a lamp without the models every line's reads fail, and a line half a
 /// minute after the first failure is read without SPAN.
@@ -1946,10 +1986,12 @@ impl Cropper {
                 // only), not a failed read: counted as one, half a minute of
                 // a face in a quiet room would lose the reads, and the next
                 // line, however short, would read without SPAN until one
-                // landed (#10092's HOLD P2). With the socket gone, or the
-                // eyes' own sound (made whatever the line), it is the sound's
-                // source missing.
-                if !sound.voice_connected()
+                // landed (#10092's HOLD P2). Just after the socket closed it
+                // is the reconnect's gap, not a failed read either
+                // ([`SOCKET_GONE_GRACE_US`]). With the socket gone longer, or
+                // the eyes' own sound (made whatever the line), it is the
+                // sound's source missing.
+                if sound.no_sound_fails(at_us)
                     && self
                         .verdicts
                         .as_ref()
