@@ -66,15 +66,18 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   - both plays are timed;
   - both were served by one serving release and speech configuration
     (Backend's receipts);
-  - `route_marks.py` labels the on play `all_relay` and the off play
-    anything but a relay route.
-- **Statistic.** For each counted pair, *d* = one hop − ordinary. The median
-  is the nearest rank (the lower of the two middle values for an even
-  count), as in #9658's rule (c7546142006), and so is the 90th percentile.
+  - `route_marks.py` labels the on play `all_relay`, and the off play has
+    no `route_marks.py` row or the label `no_line_socket` (`mixed_speech` or
+    `unresolved` does not count).
+- **Statistic.** For each counted pair, the saving *s* = ordinary − one hop
+  and the slowdown *d* = one hop − ordinary. Both are read at the nearest
+  rank (the lower of the two middle values for an even count), as in #9658's
+  rule (c7546142006): the median on *s*, the 90th percentile on *d*. So with
+  10 savings of 90 ms and 10 of 110 ms the median saving is 90 ms.
 - **One hop is better** only if all of these hold:
   - at least 20 counted pairs;
-  - the median of *d* is −100 ms or less;
-  - the 90th percentile of *d* is +200 ms or less, the tail guard;
+  - the median saving *s* is 100 ms or more;
+  - the 90th percentile of the slowdown *d* is +200 ms or less, the tail guard;
   - the one-hop arm answers no more than one fewer of its 40 plays than the
     ordinary arm.
 
@@ -84,7 +87,7 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   over all its timed plays, and whether that reaches 30. Whether a one-hop
   median counts toward #9658's goal is the first builder's ruling.
 
-Đo từ khung có tiếng cuối của câu hỏi đến lần phát đầu tiên có âm lượng (gồm cả tiếng chờ). Một cặp được tính khi cả hai lượt đều đo được, cùng một phiên bản máy chủ, và tuyến của từng nhánh đúng như đã định. Một bước tốt hơn nếu có ít nhất 20 cặp, trung vị chênh lệch ≤ −100 ms, phân vị 90 ≤ +200 ms, và số câu được trả lời không ít hơn quá một. Dưới 20 cặp: chưa kết luận.
+Đo từ khung có tiếng cuối của câu hỏi đến lần phát đầu tiên có âm lượng (gồm cả tiếng chờ). Một cặp được tính khi cả hai lượt đều đo được, cùng một phiên bản máy chủ, và tuyến của từng nhánh đúng như đã định. Một bước tốt hơn nếu có ít nhất 20 cặp, trung vị phần tiết kiệm (thường − một bước) ≥ 100 ms, phân vị 90 của phần chậm hơn (một bước − thường) ≤ +200 ms, và số câu được trả lời không ít hơn quá một. Dưới 20 cặp: chưa kết luận.
 
 ## Reconstruct the 2 December bank
 
