@@ -34,7 +34,8 @@
 # decides it.
 #
 # The main board is HAT v1 or HAT v2, read at the start (input-check.py
-# --detect, recorded as HAT=); on v2 the prompts play on the ReSpeaker Lite
+# --detect, recorded as HAT=); on v2 the prompts play on its speaker (the
+# ReSpeaker Lite, or the basic variant's USB DAC)
 # for this run only, the inputs are v2's lines, and the pins file is left as
 # it is (lampOS reads v1's), but for its privacy section: v2's is recorded
 # (PRIVACY_MAP) and written from V2_PRIVACY_FROM_BUILD on (PRIVACY_PINS).
@@ -219,7 +220,8 @@ r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u
 # (input-check.py --detect; HAT=v1|v2 sets it). input-check.py and
 # servo-calibrate.py read the inputs on its lines. v2 has no C-Media speaker
 # (a ReSpeaker Lite, or a USB DAC on the HAT) and lampOS has no v2 audio yet:
-# the speaker step below plays this run's prompts on the ReSpeaker Lite (the
+# the speaker step below plays this run's prompts on the ReSpeaker Lite or the
+# basic variant's USB DAC (the
 # one before it, factory_run_start, is silent on v2).
 # A lamp set up by hatv2-setup.sh before (a rerun): its own holders of v2's
 # lines (37: lamp-amp-auto; PL9 and PL4: lamp-dev-privacy; PL5: lamp-hatv2-reset)
@@ -292,9 +294,17 @@ else
   # HOME whose .asoundrc replaces device_speaker; lampOS's /etc/asound.conf is
   # not touched. lamp-controls holds line 37 as a v1 pad on v2, so it is
   # held off for the rest of this boot (cleanup above).
+  # The basic variant (the handoff's asound.conf.basic) has a USB DAC in the
+  # ReSpeaker's place, driving the same amp: the AB17X (001f:0b23, lamp-1baa,
+  # 10 Dec), named lamp_dac by the kit's hatv2/udev-90-lamp-hat-dac.rules. Its
+  # prompts play there, through a softvol on the HDMI card at LAMP_VOLUME as
+  # lampOS's speaker will (asound-basic.conf), the DAC's own level at 100%, and
+  # the amp unmuted while lamp_dac plays.
   V2_AUDIO=$DIR/hat-v2-audio
   mkdir -p "$V2_AUDIO/bin"
-  cat >"$V2_AUDIO/.asoundrc" <<'EOF'
+  if [[ -e /proc/asound/Lite ]]; then
+    V2_VARIANT=respeaker; AMP_CARD=Lite
+    cat >"$V2_AUDIO/.asoundrc" <<'EOF'
 # factory-run.sh (HAT v2): device_speaker on the ReSpeaker Lite, as hat-v2/code/config/asound.conf.respeaker
 pcm.!device_speaker { type plug slave.pcm "hat_softvol" }
 pcm.hat_softvol {
@@ -307,6 +317,31 @@ pcm.hat_softvol {
 }
 ctl.!device_speaker { type hw card Lite }
 EOF
+  else
+    install -m 644 "$HOME_DIR/hatv2/udev-90-lamp-hat-dac.rules" /etc/udev/rules.d/90-lamp-hat-dac.rules \
+      || fail "HAT v2: the DAC's udev rule could not be installed"
+    if [[ ! -e /proc/asound/lamp_dac ]]; then
+      udevadm control --reload; udevadm trigger --action=change --subsystem-match=sound; udevadm settle -t 10
+    fi
+    if [[ ! -e /proc/asound/lamp_dac ]]; then
+      usb=$(for c in /proc/asound/card[0-9]*; do [[ -e $c/usbid ]] && printf ' %s %s' "$(cat "$c/id")" "$(cat "$c/usbid")"; done)
+      fail "HAT v2: no ReSpeaker Lite (card Lite) and no USB DAC (AB17X 001f:0b23 as card lamp_dac); USB sound cards:${usb:- none}"
+    fi
+    V2_VARIANT=basic; AMP_CARD=lamp_dac
+    cat >"$V2_AUDIO/.asoundrc" <<'EOF'
+# factory-run.sh (HAT v2, basic): device_speaker on the USB DAC, as hatv2/asound-basic.conf
+pcm.!device_speaker {
+    type softvol
+    slave.pcm { type plug slave.pcm "hw:CARD=lamp_dac,DEV=0" }
+    control { name "Speaker Playback Volume" card allwinnerhdmi }
+    min_dB -30.0
+    max_dB 0.0
+    resolution 101
+}
+ctl.!device_speaker { type hw card allwinnerhdmi }
+EOF
+  fi
+  rec "HAT_V2_AUDIO=$V2_VARIANT (card $AMP_CARD$([[ $AMP_CARD == lamp_dac ]] && echo ", $(cat /proc/asound/lamp_dac/usbid)"))"
   printf '#!/bin/sh\nHOME=%s exec /usr/bin/aplay "$@"\n' "$V2_AUDIO" >"$V2_AUDIO/bin/aplay"
   chmod 0755 "$V2_AUDIO/bin/aplay"
   export PATH=$V2_AUDIO/bin:$PATH
@@ -327,7 +362,7 @@ EOF
   rec "CONTROLS=held off until the next boot (HAT v2: lampOS reads v1's lines, line 100 as reset; #9865)"
   # The holder says READY once line 37 is its own (muted); its error, if any, goes to amp.err.
   rm -f "$V2_AUDIO/amp.ready" "$V2_AUDIO/amp.err"
-  READY=$V2_AUDIO/amp.ready python3 - 2>"$V2_AUDIO/amp.err" <<'EOF' &
+  AMP_CARD=$AMP_CARD READY=$V2_AUDIO/amp.ready python3 - 2>"$V2_AUDIO/amp.err" <<'EOF' &
 import fcntl, glob, os, signal, struct, sys, time
 def iowr(nr, size): return (3 << 30) | (size << 16) | (0xB4 << 8) | nr
 req = bytearray(592)                         # struct gpio_v2_line_request
@@ -362,7 +397,7 @@ signal.signal(signal.SIGINT, end)
 muted, last = 1, 0.0
 while True:
     playing = False
-    for path in glob.glob("/proc/asound/Lite/pcm*p/sub*/status"):
+    for path in glob.glob("/proc/asound/%s/pcm*p/sub*/status" % os.environ["AMP_CARD"]):
         try:
             with open(path) as f:
                 s = f.read()
@@ -392,11 +427,28 @@ EOF
     fail "HAT v2: the amp's mute (line 37) could not be held, the prompts would be silent: ${why:-the holder was not ready in 8 s}"
   fi
   # The softvol control comes with the first open: a second of silence, then the level.
-  aplay -q -D device_speaker -t raw -f S16_LE -r 16000 -c 2 -d 1 /dev/zero 2>/dev/null \
-    || fail "the HAT v2 speaker (ReSpeaker Lite, card Lite) cannot be opened"
-  amixer -q -c Lite sset HAT "$LAMP_VOLUME%" || fail "the HAT v2 speaker cannot be set to $LAMP_VOLUME%"
-  spk=$(amixer -c Lite sget HAT | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
-  rec "SPEAKER_LEVEL=$spk (HAT v2: ReSpeaker Lite, softvol HAT Volume, this run only)" "LAMP_VOLUME=not set (HAT v2: lampOS has no v2 audio)"
+  # A card just renamed by udev (basic: lamp_dac) can refuse its first open
+  # for a moment (lamp-1baa, 10 Dec; the same open worked by hand after): 5 tries.
+  opened=no
+  for _ in 1 2 3 4 5; do
+    aplay -q -D device_speaker -t raw -f S16_LE -r 16000 -c 2 -d 1 /dev/zero 2>"$V2_AUDIO/open.err" && { opened=yes; break; }
+    sleep 1
+  done
+  [[ $opened == yes ]] || fail "the HAT v2 speaker ($V2_VARIANT, card $AMP_CARD) cannot be opened: $(tail -1 "$V2_AUDIO/open.err")"
+  if [[ $V2_VARIANT == respeaker ]]; then
+    amixer -q -c Lite sset HAT "$LAMP_VOLUME%" || fail "the HAT v2 speaker cannot be set to $LAMP_VOLUME%"
+    spk=$(amixer -c Lite sget HAT | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
+    rec "SPEAKER_LEVEL=$spk (HAT v2: ReSpeaker Lite, softvol HAT Volume, this run only)" "LAMP_VOLUME=not set (HAT v2: lampOS has no v2 audio)"
+  else
+    ctl=""; for c in Headset PCM Speaker; do amixer -c lamp_dac sget "$c" >/dev/null 2>&1 && { ctl=$c; break; }; done
+    [[ -n $ctl ]] || fail "HAT v2: the DAC (card lamp_dac) has no Headset, PCM or Speaker control"
+    amixer -q -c lamp_dac sset "$ctl" 100% || fail "HAT v2: the DAC's $ctl cannot be set to 100%"
+    amixer -q -c allwinnerhdmi cset name="Speaker Playback Volume" "$LAMP_VOLUME,$LAMP_VOLUME" \
+      || fail "the lamp volume cannot be set to $LAMP_VOLUME"
+    spk=$(amixer -c lamp_dac sget "$ctl" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
+    vol=$(amixer -c allwinnerhdmi cget name="Speaker Playback Volume" | sed -n 's/.*: values=\([0-9]*\).*/\1/p')
+    rec "SPEAKER_LEVEL=$spk (HAT v2 basic: the DAC's $ctl)" "LAMP_VOLUME=$vol (asked $LAMP_VOLUME, softvol on the HDMI card)"
+  fi
 fi
 sleep 5; quiet_voice
 speak factory_checks_done
@@ -554,9 +606,9 @@ systemctl is-active -q lamp-body || fail "lamp-body did not start on the new lam
 
 # HAT v2: lampOS has no v2 support yet (#9865), so a passed v2 lamp is left
 # what it needs to run lampOS (hatv2/hatv2-setup.sh: the overlays, the amp,
-# the fan, the sound on the ReSpeaker Lite, the inputs on v2's lines and the
+# the fan, the sound on the ReSpeaker Lite or the USB DAC, the inputs on v2's lines and the
 # privacy slide the lead's way), which the reset and lampOS updates keep. It
-# runs after the last prompt, since the voice holds the Lite once it runs, and
+# runs after the last prompt, since the voice holds the speaker once it runs, and
 # the run's amp holder lets line 37 go to lamp-amp-auto first.
 spoke_done=no
 if [[ $HAT == v2 ]]; then

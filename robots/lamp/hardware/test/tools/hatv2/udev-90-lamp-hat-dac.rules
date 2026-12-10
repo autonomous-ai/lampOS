@@ -1,0 +1,5 @@
+# HAT v2, basic audio variant: the USB DAC that drives the TPA3138 amp, as card lamp_dac (the
+# handoff's code/config/udev-90-lamp-hat.rules, with the DAC's real ids). Installed by factory-run.sh
+# and hatv2-setup.sh; lampOS's own 99-lamp-device.rules names its cards on "change" the same way.
+# AB17X USB Audio (001f:0b23): lamp-1baa and lamp-b841, 10 Dec 2026.
+SUBSYSTEM=="sound", ACTION=="change", ATTRS{idVendor}=="001f", ATTRS{idProduct}=="0b23", ATTR{id}="lamp_dac"
