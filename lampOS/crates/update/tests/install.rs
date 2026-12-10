@@ -1913,6 +1913,31 @@ fn the_product_keeps_said_details_overnight() {
     }
 }
 
+/// Art 1208m: NOTICED_IN_RANK, HITS_PLACES_20 and TOLD_LATER_HOLDS on in
+/// the voice's unit, ABOUT_ME_MORE in lamp-memory's: each set `=on` exactly
+/// once in its own unit and named by no other product unit.
+#[test]
+fn the_art_1208m_switches_are_on_in_their_own_units() {
+    for (switch, own) in [
+        ("LAMP_MEMORY_NOTICED_IN_RANK", "lamp-voice.service"),
+        ("LAMP_MEMORY_HITS_PLACES_20", "lamp-voice.service"),
+        ("LAMP_MEMORY_TOLD_LATER_HOLDS", "lamp-voice.service"),
+        ("LAMP_MEMORY_ABOUT_ME_MORE", "lamp-memory.service"),
+    ] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service").iter().filter(|set| **set == line).count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == own);
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
 /// C109): the owner's yes on 16 Nov. A chapter is written only in the
 /// nightly pass's thread, from its kept items, so the unit sets the nightly

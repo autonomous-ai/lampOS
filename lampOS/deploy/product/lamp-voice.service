@@ -716,6 +716,10 @@ Environment=LAMP_MEMORY_RECALL_FUSED=on
 # (#9933) and a same-build lamp-memory.
 Environment=LAMP_MEMORY_HITS_MEANING=on
 Environment=LAMP_MEMORY_TOLD_MEANING=on
+# NOTICED_IN_RANK, HITS_PLACES_20, TOLD_LATER_HOLDS (art 1208m): their rows in docs/switches.md; act with HITS_TOLD.
+Environment=LAMP_MEMORY_NOTICED_IN_RANK=on
+Environment=LAMP_MEMORY_HITS_PLACES_20=on
+Environment=LAMP_MEMORY_TOLD_LATER_HOLDS=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).
