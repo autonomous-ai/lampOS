@@ -7011,14 +7011,21 @@ fn watch_found(
             (found, None)
         }
         lamp_skills::task::Watch::Quiet => {
-            if found.is_some() {
-                eprintln!(
-                    "lamp-skills: skill:{skill}: do.task: its watch still holds, told already: not said again"
-                );
+            if let Some(why) = quiet_line(ran, found.is_some()) {
+                eprintln!("lamp-skills: skill:{skill}: do.task: {why}");
             }
             (None, None)
         }
     }
+}
+
+/// What the journal says of a watch's run `watch_tells` kept quiet, run
+/// `ran` with words to say or not (`found`): "still holds" only for a
+/// holding run with words, never for one that doesn't hold (a judged-no
+/// run, the third read's P2 on #10046) or failed.
+fn quiet_line(ran: lamp_skills::task::Ran, found: bool) -> Option<&'static str> {
+    (ran == lamp_skills::task::Ran::Words && found)
+        .then_some("its watch still holds, told already: not said again")
 }
 
 /// Marks a holding watch's run told ([`lamp_skills::task::watch_told`],
@@ -11485,6 +11492,67 @@ mod tests {
         let plain = json!({"op": "skill_task", "skill": "headlines"}).to_string();
         assert_eq!(watch_sent(&plain, true).line, plain);
         assert_eq!(watch_sent(&plain, true).read(&words).0, Ran::Words);
+    }
+
+    /// The third read's P2s on #10046: a run that couldn't tell (a dash
+    /// only when it surely doesn't hold, `WATCH_LINE`; "unsure" from the
+    /// judge for no reading) is Unsure and keeps the told mark, so the
+    /// next holding run does not tell again (#8089's repeat); a judged-no
+    /// run has no words to say, with or without a state, and the journal
+    /// never says "still holds" for it.
+    #[test]
+    fn a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds() {
+        use lamp_skills::task::{Ran, watch_ran};
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let ran_as = watch_version(&folder, "88k");
+        let answer = |text: &str, holds: Option<bool>| {
+            let mut answer = json!({"ok": true, "id": 1, "answer": text});
+            if let Some(holds) = holds {
+                answer["holds"] = json!(holds);
+            }
+            watch_ran(&answer.to_string())
+        };
+        let read = |state: Option<&Path>, (how, found): (Ran, Option<Vec<String>>)| {
+            watch_found(
+                "bitcoin-watch",
+                (&folder, true),
+                state,
+                found,
+                Some((how, ran_as.clone())),
+                None,
+            )
+        };
+        // Run 1 holds at 88k: told, marked.
+        let (said, mark) = read(Some(&state), answer("holds: Bitcoin is at 88,000.", None));
+        assert!(said.is_some());
+        watch_told_once(
+            "bitcoin-watch",
+            &state,
+            (&folder, &mark.unwrap()),
+            Some("told"),
+        );
+        // Run 2 couldn't tell (rate-limited), judged unsure: quiet, mark kept.
+        let cant = answer("I couldn't get the price right now.", None);
+        assert_eq!(cant.0, Ran::Unsure);
+        assert_eq!(read(Some(&state), cant), (None, None));
+        // Run 3 holds at 87k: told already, not again.
+        assert_eq!(
+            read(Some(&state), answer("holds: Bitcoin is at 87,000.", None)),
+            (None, None)
+        );
+        // Judged no: nothing to say, with a state or without.
+        let no = answer("Bitcoin is at 91,000, above your mark.", Some(false));
+        assert_eq!(no, (Ran::Silent, None));
+        assert_eq!(read(None, no.clone()), (None, None));
+        assert_eq!(read(Some(&state), no), (None, None));
+        // "still holds" only for a holding run with words.
+        assert_eq!(quiet_line(Ran::Silent, false), None);
+        assert_eq!(quiet_line(Ran::Silent, true), None);
+        assert_eq!(quiet_line(Ran::Unsure, true), None);
+        assert_eq!(quiet_line(Ran::Failed, false), None);
+        assert!(quiet_line(Ran::Words, true).is_some());
     }
 
     /// #10046 (Alex, 10 Dec, 19145): a watch's answer that never said it

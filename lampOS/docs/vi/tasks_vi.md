@@ -567,7 +567,9 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   lamp-skills đánh dấu `"watch": true` khi bật `LAMP_WATCH_HOLDS`,
   `HandOver::watch`) có nói thì lời giao việc kết thúc thêm bằng
   `WATCH_LINE`: chỉ mở đầu lời nói bằng `holds:` khi điều nó kiểm tra đang
-  đúng, nếu không thì chỉ một dấu gạch; lời của launcher gateway
+  đúng, chỉ một dấu gạch khi chắc chắn không đúng, và một câu ngắn không
+  có cả hai khi không biết được (giữ dấu đã nói của việc theo dõi); lời
+  của launcher gateway
   (`gateway::prompt`) cũng mang nó, trước phần dữ liệu task
   (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó được phán theo
   nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder

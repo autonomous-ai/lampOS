@@ -1494,7 +1494,9 @@ pub const WATCH_MARK: &str = "watch";
 
 /// How a watch's agent starts its answer when, and only when, what it
 /// checks holds now (#10046): the lamp's sign that it holds, never said
-/// ([`told`] leaves it out of any run's words).
+/// ([`watch_ran`] leaves it out of a marked watch's words; [`told`] is as
+/// before, so a run read any other way says its words unchanged). Read by
+/// [`after_holds_head`], markdown around the word aside (`**Holds**:`).
 pub const HOLDS_HEAD: &str = "holds:";
 
 /// The field of lamp-tasks' answer for a marked watch's run whose words
@@ -1588,16 +1590,22 @@ pub fn refused_fields(line: &str) -> String {
     .join(", ")
 }
 
-/// `text` after a leading [`HOLDS_HEAD`] (case, whitespace and any
-/// markdown before it aside), or none when it doesn't start with it.
+/// `text` after a leading [`HOLDS_HEAD`], or none when it doesn't start
+/// with it: case, whitespace and markdown before the word aside, and
+/// markdown between the word and its colon (`**Holds**:`, the third
+/// read's P3). `lamp_tasks::watch_judge::asks` reads it the same way.
 pub fn after_holds_head(text: &str) -> Option<&str> {
     let start = text.trim_start_matches(|c: char| {
         c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'')
     });
-    start
-        .get(..HOLDS_HEAD.len())
-        .filter(|head| head.eq_ignore_ascii_case(HOLDS_HEAD))
-        .map(|_| &start[HOLDS_HEAD.len()..])
+    let word = HOLDS_HEAD.trim_end_matches(':');
+    let after = start
+        .get(..word.len())
+        .filter(|head| head.eq_ignore_ascii_case(word))
+        .map(|_| &start[word.len()..])?;
+    after
+        .trim_start_matches(['*', '_', '`', '"', '\''])
+        .strip_prefix(':')
 }
 
 /// How a watch's run marked [`WATCH_MARK`] ended, and what of it can be
@@ -1607,10 +1615,12 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
 ///   [`Ran::Words`];
 /// - a lone dash or no words: [`Ran::Silent`], as [`ran`];
 /// - other words: lamp-tasks' judge's [`HOLDS_FIELD`] decides, `true`
-///   [`Ran::Words`], `false` [`Ran::Silent`]; absent (unsure, late, not
+///   [`Ran::Words`], `false` [`Ran::Silent`] with nothing to say; absent
+///   (unsure: an answer that couldn't tell, with no reading; late, not
 ///   reached, or an earlier lamp-tasks), and the head alone,
-///   [`Ran::Unsure`]: the lamp can't know it holds, so it never says so
-///   unasked;
+///   [`Ran::Unsure`]: the lamp can't know whether it holds, so it never
+///   says so unasked, nor clears the told mark (the third read's P2: a
+///   run that couldn't tell between two holding ones never tells twice);
 /// - a failed run: [`Ran::Failed`].
 ///
 /// Before #10046 any words were holding, and "Solana is at 60 dollars" was
@@ -1647,6 +1657,8 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
             None => Ran::Unsure,
         },
     };
+    // Not holding: nothing of it to say (the third read's P2).
+    let found = found.filter(|_| ran != Ran::Silent);
     (ran, found)
 }
 
@@ -2685,7 +2697,12 @@ mod tests {
                 "read by `ran`, it held: {text}"
             );
             assert_eq!(watch_ran(&answer(text)).0, Ran::Unsure, "{text}");
-            assert_eq!(watch_ran(&judged(text, false)).0, Ran::Silent, "{text}");
+            // Judged no: not holding, and nothing of it to say.
+            assert_eq!(
+                watch_ran(&judged(text, false)),
+                (Ran::Silent, None),
+                "{text}"
+            );
         }
         for text in [
             "I couldn't find a reliable price for Solana right now.",
@@ -2706,6 +2723,8 @@ mod tests {
             "holds: Solana is at $72.10, over your $70 mark.",
             "  HOLDS: Solana is at $72.10, over your $70 mark.",
             "**Holds:** Solana is at $72.10, over your $70 mark.",
+            "**Holds**: Solana is at $72.10, over your $70 mark.",
+            "_holds_: Solana is at $72.10, over your $70 mark.",
         ] {
             assert_eq!(
                 watch_ran(&answer(text)),
@@ -2724,6 +2743,15 @@ mod tests {
             (Ran::Words, said.clone())
         );
         assert_eq!(watch_ran(&answer(crossed)).0, Ran::Unsure);
+        // Not the head: another word, or no colon after it.
+        for text in ["Holdsome: x.", "holds x.", "**Holds** x."] {
+            assert_eq!(after_holds_head(text), None, "{text}");
+        }
+        // Couldn't tell (rate-limited, no reading): with no verdict, or
+        // the judge's unsure, it stays Unsure, never Silent, so the told
+        // mark is kept (the third read's P2).
+        let cant = "I couldn't get a price for Solana right now.";
+        assert_eq!(watch_ran(&answer(cant)).0, Ran::Unsure);
         // The head anywhere but first is no sign it holds.
         assert_eq!(
             watch_ran(&answer("Solana is at $60. holds: no.")).0,

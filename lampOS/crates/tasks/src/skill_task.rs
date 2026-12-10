@@ -1039,13 +1039,18 @@ pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the 
 /// What a watch's run that tells is asked last (#10046, [`HandOver::watch`]):
 /// lamp-skills reads its answer as holding only when it starts with
 /// `holds:` (`lamp_skills::task::HOLDS_HEAD`, said without it); any other
-/// words are never told unasked. A lone dash (the brief a make writes,
-/// `lamp_voice::make_no_cannot::SCRIPT`) says it doesn't hold now. Before,
-/// any words were holding, and an agent's "Solana is at 60 dollars, under
-/// your 70" was told as Solana over 70 (Alex, 10 Dec).
+/// words are judged ([`HOLDS_FIELD`]) and never told unasked otherwise. A
+/// lone dash (the brief a make writes, `lamp_voice::make_no_cannot::SCRIPT`)
+/// says it surely doesn't hold now, and clears the watch's told mark; so a
+/// run that couldn't tell (no reading, a rate limit) says so in words with
+/// no head, which leave the mark as it is (the third read's P2: a dash for
+/// "can't tell" between two holding runs made the second tell again).
+/// Before, any words were holding, and an agent's "Solana is at 60
+/// dollars, under your 70" was told as Solana over 70 (Alex, 10 Dec).
 pub const WATCH_LINE: &str = "This task is a watch: only when what it checks holds now, start \
-     what is said with holds: and then say what holds. When it doesn't hold now, or you can't \
-     tell for sure, what is said is only a single dash (-), never words.";
+     what is said with holds: and then say what holds. Only when you are sure it doesn't hold \
+     now, what is said is a single dash (-). When you can't tell (no reading, an error), say so \
+     in a short sentence, without holds: and without the dash.";
 
 /// [`TELL_LINE`] for a run through a make's runner, which keeps no chat
 /// answer: what it writes to `answer` (its own folder's `answer.md`) is
@@ -5816,6 +5821,11 @@ mod tests {
             prompts[0]
         );
         assert!(prompts[1].ends_with(TELL_LINE) && !prompts[1].contains(WATCH_LINE));
+        // The dash only when it surely doesn't hold; can't tell is words
+        // with no head, which keep the told mark (the third read's P2).
+        assert!(WATCH_LINE.contains("Only when you are sure it doesn't hold now"));
+        assert!(WATCH_LINE.contains("When you can't tell"));
+        assert!(!WATCH_LINE.contains("or you can't tell for sure, what is said is only"));
         let hermes = runner(&tokens, Ok(0));
         asked(&|value| value["watch"] = json!(true), &hermes);
         assert!(

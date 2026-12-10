@@ -3820,12 +3820,15 @@ for each run, and is answered once the run ends
   `"watch": true` by lamp-skills with `LAMP_WATCH_HOLDS` on,
   `HandOver::watch`) that tells ends its words with `WATCH_LINE` after
   them: start what is said with `holds:` only when what it checks holds
-  now, else only a dash; the gateway launcher's words
+  now, a lone dash only when it is sure it doesn't, and a short sentence
+  with neither when it can't tell (which keeps the watch's told mark);
+  the gateway launcher's words
   (`gateway::prompt`), which stand in for the run's own, carry it too,
   before the task's data (`SkillRun::watch`). An answer with words but no
   head is judged by meaning (`watch_judge::holds`, `Agent::judge`: one
   chat through lamp-cloud's forwarder, `think::ask`, the local token,
-  thinking off, at most 8 s), and its verdict goes in the answer as
+  thinking off, at most 8 s; "unsure" for an answer with no reading),
+  and its verdict goes in the answer as
   `"holds": true|false`, none when unsure or not had; lamp-skills says
   such a run only when it holds (skills.md, "Told once until it stops
   holding"). The judge holds the run's hand-over, and so its lane, up to
