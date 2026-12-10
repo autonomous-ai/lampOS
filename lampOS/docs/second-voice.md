@@ -10704,6 +10704,18 @@ f05, o06 and f46 each answered in words once), rule controls 15 of 15,
 reminders 8 of 9 ("Every weekday at 7 remind me to stretch." made once),
 question-shaped 9 of 9, one-off 18 of 18.
 
+At the sixth pre-review's fixes (every make in `after_already_on`
+answered as the product answers it: `already_on` with the switch on, a
+made skill's `{"made", "on"}` answer off), 3 runs each: off, standing 78
+of 114 (71 / 7), rule controls 15 of 15, reminder and timer 5 of 6,
+one-off 18 of 18; on, standing 108 of 114 (108 / 0; c01 kept a rule 2 of
+3, f46 answered in words 2 of 3, f47 and l01 once each), rule controls 15
+of 15, reminder and timer 6 of 6, question-shaped 9 of 9, one-off 18 of
+18. After the make, scored on the words: on, 5 of 6 pass (Welcome back
+named with "make my own instead", no call after; the sixth made nothing
+and said "Done — you'll get a welcome when you come home."); off, 1 of 6
+made (it then said its made line) and 5 promised with no call.
+
 **After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
 on, the model's make answered as `make_core_offer::already_on` answers it,
 at most two rounds after): on, 5 of 6 made and then said one line naming

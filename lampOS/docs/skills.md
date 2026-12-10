@@ -7893,7 +7893,8 @@ the same code for both writers.
   web value passing a mark, a lamp act or a fetch on a phrase the person
   says) is a make; words said to them at a time or every day ("every day
   at nine, say good morning") stay a reminder (`REMINDER_TOLD`); an ask
-  a built-in skill does is a make too, and `make_core_offer::before_make`
+  a built-in skill does is a make too (the greeter, Welcome back, named
+  when on and never made twice; any other built-in turned on when off), and `make_core_offer::before_make`
   decides it (`LAMP_MAKE_CORE_OFFER`): a matching core skill turned off is
   turned on with its undo (#7747); one of the core greeters already on
   (`make_core_offer::GREETERS`, Welcome back, #2825's one hello), with this

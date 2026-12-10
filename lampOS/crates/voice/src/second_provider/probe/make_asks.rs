@@ -582,56 +582,80 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
     lines
 }
 
-/// #10046's fifth pre-review: c01 and c02 with Welcome back on. The
-/// model's make is answered as `make_core_offer::already_on` answers it,
-/// and its next round is recorded: `nothing`, `keep_rule`, `make_skill`
-/// again, or another call; at most two rounds after it, so it never loops.
-pub async fn after_already_on(chat: &Chat, system: &str, said: &str) -> net::Result<String> {
+/// What a `make_skill` call is answered with in [`after_already_on`], as
+/// the product answers it: with the standing switch on, the core offer's
+/// [`crate::make_core_offer::already_on`] for Welcome back on, every time;
+/// off, a made skill's answer (`{"made", "on"}`, the shape the make's own
+/// tests keep), with its line.
+fn make_answer(standing: bool) -> String {
+    if standing {
+        crate::make_core_offer::already_on("welcome-back").to_string()
+    } else {
+        serde_json::json!({
+            "made": "greet-on-return",
+            "on": true,
+            "next": "Say exactly this line, nothing more: \"I made greet on return, and it's on.\""
+        })
+        .to_string()
+    }
+}
+
+/// #10046: c01 and c02 with Welcome back on, every `make_skill` call
+/// answered as the product answers it ([`make_answer`]), any other call
+/// `{"ok":true}`; at most [`ROUNDS`] rounds, so it never loops. Scored on
+/// the words after the first make: `pass` names Welcome back and the undo
+/// ("make my own") with no call after (switch on), or says the made line
+/// (switch off); the calls after it are shown.
+pub async fn after_already_on(
+    chat: &Chat,
+    system: &str,
+    said: &str,
+    standing: bool,
+) -> net::Result<String> {
     let mut messages = opening(system, said);
-    let mut after: Option<Vec<String>> = None;
+    let (mut made, mut after) = (false, Vec::new());
     for _ in 0..ROUNDS {
         let (text, calls) = round(chat, &messages).await?;
-        if let Some(seen) = after.as_mut() {
-            if calls.is_empty() {
-                seen.push(format!(
-                    "words: {}",
-                    text.chars().take(80).collect::<String>()
-                ));
-                break;
-            }
-            seen.extend(calls.iter().map(|call| call.name.clone()));
-            if seen.len() >= 2 {
-                break;
-            }
-        }
         if calls.is_empty() {
-            if after.is_none() {
+            if !made {
                 return Ok(format!(
-                    "no make: {}",
+                    "MISS no make: {}",
                     text.chars().take(80).collect::<String>()
                 ));
             }
-            break;
+            let lower = text.to_lowercase();
+            let pass = after.is_empty()
+                && if standing {
+                    lower.contains("welcome back") && lower.contains("make my own")
+                } else {
+                    lower.contains("made")
+                };
+            return Ok(format!(
+                "{} after the make: calls [{}], words: {}",
+                if pass { "pass" } else { "MISS" },
+                after.join(","),
+                text.chars().take(80).collect::<String>()
+            ));
+        }
+        if made {
+            after.extend(calls.iter().map(|call| call.name.clone()));
         }
         let words = (!text.is_empty()).then(|| text.clone());
         messages.push(Message::assistant_calls(words, &calls));
         for call in &calls {
-            let answer = if crate::make_skill_local::makes_a_skill(&call.name, &call.args)
-                && after.is_none()
-            {
-                after = Some(Vec::new());
-                crate::make_core_offer::already_on("welcome-back").to_string()
+            let answer = if crate::make_skill_local::makes_a_skill(&call.name, &call.args) {
+                made = true;
+                make_answer(standing)
             } else {
                 r#"{"ok":true}"#.to_owned()
             };
             messages.push(Message::tool(call.id.clone(), answer));
         }
     }
-    Ok(match after {
-        Some(seen) if seen.is_empty() => "after already_on: nothing".to_owned(),
-        Some(seen) => format!("after already_on: {}", seen.join(", ")),
-        None => "no make".to_owned(),
-    })
+    Ok(format!(
+        "MISS no end in {ROUNDS} rounds: calls [{}]",
+        after.join(",")
+    ))
 }
 
 /// The probe: the relay key from standard input, the rest as the module
@@ -758,7 +782,9 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     }
     for said in [ASKS_C01, ASKS_C02] {
         for _ in 0..runs {
-            match after_already_on(&chat, &system, said).await {
+            match after_already_on(&chat, &system, said, crate::skill_recurring::standing_on())
+                .await
+            {
                 Ok(seen) => println!("make already-on \"{said}\": {seen}"),
                 Err(error) => println!("make already-on failed: {error}"),
             }
