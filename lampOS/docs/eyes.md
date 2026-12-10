@@ -1877,13 +1877,17 @@ With the switch:
   face?", "Do you know my face?") is no ask: answer it from who you see now,
   never with this call. With names checked (`LAMP_NAMES=checked`, as in the
   product), before that line it says every clear ask to
-  remember them is a call in any turn, also when their face was kept
-  earlier in the conversation (the handler answers that it already knows
-  them, below) and before they said their name (with an empty name, told
+  remember them is a call in any language and any turn, also an ask again
+  after their face was kept in the conversation (called again rather than
+  answered that they are already known: the handler answers that, below)
+  and before they said their name (with an empty name, told
   `There was no name in that for me to keep.` before any look) (#8053,
   row-8053q on lamp-52e6, 21 Nov: such asks called it 17 of 30 after a
   save, and an ask with no name rarely after a greeting or after the lamp
-  asked a name; `known_faces::ASK_IS_A_CALL`). The line's words are never judged in the handler:
+  asked a name; row-8053r, 21 Nov: Vietnamese asks after a save 5 of 18
+  with the first wording, and one question called it 2 of 12 while it said
+  the call "tells you if you already know them", 0 of 12 without;
+  `known_faces::ASK_IS_A_CALL`). The line's words are never judged in the handler:
   whether a line asks or only wonders is the model's call. In the handler
   (`known_faces::run_switched`), before any name check, a call with no
   `replace` past setup's first save, whatever the line says:

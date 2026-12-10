@@ -2286,16 +2286,22 @@ const MOST_NAME_BYTES: usize = 120;
 /// With [`FaceSwitches::face_question`] and names checked, before
 /// [`QUESTION_NOT_ASK`] (unchecked, the description asks for a told name,
 /// so this would contradict it): a
-/// clear ask is a call in any turn, also after their face was kept earlier
-/// in the conversation, or before they said their name (#8053, row-8053q on
+/// clear ask is a call in any language and any turn, also an ask again
+/// after their face was kept in the conversation (a call, not a reply that
+/// they are known), or before they said their name (#8053, row-8053q on
 /// lamp-52e6, 21 Nov: such asks called it 17 of 30 after a save, and an ask
-/// with no name 0 of 3 to 3 of 3 by line after a greeting). Both are
-/// answered here before any look: a face known by that name is told so
-/// ([`face_question_first`]), and no name is told [`NO_NAME`]
+/// with no name 0 of 3 to 3 of 3 by line after a greeting; row-8053r, 21
+/// Nov: Vietnamese asks after a save 5 of 18 with the first wording or
+/// without it; and with its "it tells you if you already know them",
+/// which can read as a way to find out, the probe's line 16, Vietnamese for
+/// "so you remember my face now?", called it 2 of 12, 0 of 12 without).
+/// Both are answered here before any look: a face known by that name is
+/// told so ([`face_question_first`]), and no name is told [`NO_NAME`]
 /// ([`run_switched`]). Never judged by words here.
-const ASK_IS_A_CALL: &str = " Call it for every clear ask to remember them, in any turn: also when you kept \
-     their face earlier in this conversation (it tells you if you already know them), and before they have \
-     said their name (call it with an empty name: it says there was no name, so then ask for it).";
+const ASK_IS_A_CALL: &str = " Call it for every clear ask to remember them, in any language and in any turn: \
+     also when they ask again after you kept their face in this conversation (call it again rather than \
+     replying that you already know them: it answers that itself), and before they have said their name \
+     (call it with an empty name: it says there was no name, so then ask for it).";
 
 /// With [`FaceSwitches::face_question`], at the end of [`REMEMBER`]'s
 /// description, checked or not: a question whether the lamp knows them is
@@ -8106,8 +8112,18 @@ mod tests {
             // #8053: an ask is a call in any turn, after a save or before
             // a name, and a question still never is (it comes last).
             assert!(ASK_IS_A_CALL.contains("every clear ask"), "{on}");
-            assert!(ASK_IS_A_CALL.contains("kept their face earlier"), "{on}");
+            assert!(ASK_IS_A_CALL.contains("after you kept their face"), "{on}");
             assert!(ASK_IS_A_CALL.contains("empty name"), "{on}");
+            // row-8053r: a Vietnamese ask after a save called it 5 of 18,
+            // with this line or without it; the line names any language
+            // and an ask again, and says a reply that they are known is
+            // no call. It never says the call tells whether they are
+            // known: a question then called it (2 of 12, never without).
+            assert!(ASK_IS_A_CALL.contains("in any language"), "{on}");
+            assert!(ASK_IS_A_CALL.contains("ask again"), "{on}");
+            assert!(ASK_IS_A_CALL.contains("rather than replying"), "{on}");
+            assert!(!ASK_IS_A_CALL.contains("it tells you if"), "{on}");
+            assert!(on.len() <= 1_024, "{}", on.len());
             assert!(!off.contains("every clear ask"), "{off}");
             assert!(on.find(ASK_IS_A_CALL) < on.find(QUESTION_NOT_ASK), "{on}");
         }
