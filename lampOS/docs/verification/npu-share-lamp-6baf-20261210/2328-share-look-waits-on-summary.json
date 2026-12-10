@@ -1,0 +1,59 @@
+{
+ "mode": "a",
+ "run": "2328-share-look-waits-on",
+ "asd": {
+  "minutes": 14,
+  "seconds": 754,
+  "refused": 0,
+  "failed": 10,
+  "skipped": 0,
+  "landing_mean_ms": null,
+  "landing_most_ms": 0.0,
+  "npu_busy_share_asd": 0.0
+ },
+ "looks": {
+  "faces_npu": 2322,
+  "faces_cpu": 0,
+  "mesh_npu": 1955,
+  "mesh_cpu": 0,
+  "print_npu": 345,
+  "print_cpu": 17
+ },
+ "looks_on_npu_share": 1.0,
+ "board_heat": {
+  "levels": {},
+  "c_most": null,
+  "zone": null,
+  "trip_c": null
+ },
+ "face_looks_a_minute": 163.9,
+ "asd_reads_a_minute": 53.9,
+ "looks_on_npu_share_all_ops": 0.9963,
+ "print_share": 0.156,
+ "looks_cpu_why": {},
+ "eyes_turns_a_look_waited": 0,
+ "npu_looks_first": {
+  "minutes": 14,
+  "looks_asks": 4585,
+  "held": 2,
+  "held_mean_ms": 0,
+  "held_most_ms": 1,
+  "looks_busy": 0,
+  "encoder_runs": 1505,
+  "runs_waited": 751,
+  "runs_waited_mean_ms": 270,
+  "runs_busy": 10,
+  "runs_busy_audio": 0,
+  "shares": 748,
+  "shares_used": 747,
+  "looks_busy_short": 0,
+  "run_spread_ms (most minute's p95, most)": {
+   "audio_p95_ms": 3.4,
+   "audio_most_ms": 69.3,
+   "visual_p95_ms": 372.3,
+   "visual_most_ms": 389.1
+  },
+  "op_gap_most_ms": 77,
+  "op_gaps_past_burst": 0
+ }
+}

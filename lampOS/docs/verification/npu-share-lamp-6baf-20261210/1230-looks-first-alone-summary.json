@@ -1,0 +1,50 @@
+{
+ "mode": "a",
+ "run": "1230-looks-first-alone",
+ "asd": {
+  "minutes": 10,
+  "seconds": 0,
+  "refused": 574,
+  "failed": 0,
+  "skipped": 0,
+  "landing_mean_ms": null,
+  "landing_most_ms": 0.0,
+  "npu_busy_share_asd": 0.0
+ },
+ "looks": {
+  "faces_npu": 2326,
+  "faces_cpu": 0,
+  "mesh_npu": 2083,
+  "mesh_cpu": 0,
+  "print_npu": 275,
+  "print_cpu": 9
+ },
+ "looks_on_npu_share": 1.0,
+ "board_heat": {
+  "levels": {
+   "ok": 120
+  },
+  "c_most": 76.582,
+  "zone": "cpul_thermal_zone",
+  "trip_c": 90.0
+ },
+ "face_looks_a_minute": 232.6,
+ "asd_reads_a_minute": 0.0,
+ "looks_on_npu_share_all_ops": 0.9981,
+ "looks_cpu_why": {},
+ "eyes_turns_a_look_waited": 0,
+ "npu_looks_first": {
+  "minutes": 10,
+  "looks_asks": 4640,
+  "held": 0,
+  "held_mean_ms": null,
+  "held_most_ms": 0,
+  "looks_busy": 0,
+  "encoder_runs": 566,
+  "runs_waited": 350,
+  "runs_waited_mean_ms": 71,
+  "runs_busy": 566,
+  "op_gap_most_ms": 65,
+  "op_gaps_past_burst": 0
+ }
+}
