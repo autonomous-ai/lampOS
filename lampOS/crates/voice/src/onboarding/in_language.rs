@@ -1396,6 +1396,14 @@ pub(super) const LINES: &[Line] = &[
         "D'accord, on terminera plus tard. Ouvrez l'application quand vous serez prêt.",
         "Okay, vi gør det færdigt senere. Åbn appen, når du er klar.",
     ]),
+    ("Your photos are already taken, so let's go on.", [
+        "Ảnh của bạn đã chụp xong rồi, mình làm tiếp nhé.",
+        "写真はもう撮ってあるので、先に進みましょう。",
+        "你的照片已经拍好了，我们继续吧。",
+        "사진은 이미 찍었으니 계속할게요.",
+        "Vos photos sont déjà prises, alors continuons.",
+        "Dine billeder er allerede taget, så lad os fortsætte.",
+    ]),
     ("Okay, we'll skip the rest. You can set me up again from the app.", [
         "Được rồi, mình bỏ qua phần còn lại nhé. Bạn có thể cài đặt lại cho mình trong ứng dụng.",
         "わかりました、残りは飛ばします。アプリからいつでも設定し直せます。",

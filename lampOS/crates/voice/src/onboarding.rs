@@ -392,6 +392,19 @@ thread_local! {
     /// The names the photos were settled under (`None`: let go).
     static SIT_PHOTOS_SETTLED: std::cell::RefCell<Vec<Option<String>>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// A test's pending photos: all four kept for the walk or not.
+    static SIT_PHOTOS_COMPLETE_FOR_TEST: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Whether all four angles are kept pending for walk `walk_id`
+/// ([`face_angles::pending_complete`]).
+fn sit_photos_complete(walk_id: Option<u64>) -> bool {
+    #[cfg(test)]
+    if let Some(complete) = SIT_PHOTOS_COMPLETE_FOR_TEST.get() {
+        return complete && walk_id.is_some();
+    }
+    walk_id.is_some_and(face_angles::pending_complete)
 }
 
 /// What [`Onboarding::app_gate`] lets the walk lead now.
@@ -6238,6 +6251,37 @@ impl Onboarding {
                     self.app.by_app = true;
                     self.redo_step(step, now_us);
                     self.app.by_app = false;
+                } else if step == Step::WhereYouSit
+                    && face_photos_on()
+                    && !self.walk_v2
+                    && self.sit_photos == SitPhotos::Idle
+                    && sit_photos_complete(self.desired.walk_id)
+                {
+                    // "Where you sit" cut by `stop closed` with all four
+                    // photos already kept this walk: done at once, not
+                    // taken again (Mobile's question on #9839, 10 Dec).
+                    eprintln!(
+                        "lamp-voice: onboarding: where_you_sit: the four photos are kept from before: done"
+                    );
+                    self.records.push(json!({"kind":"onboarding_sit_photos",
+                        "state":"kept_from_before","at_us":now_us}));
+                    self.sit_photos = SitPhotos::Taken;
+                    self.finish(step, Outcome::Done, None, now_us);
+                    self.owed = Some(app_leads::PHOTOS_ALREADY.to_owned());
+                    // The name already confirmed: kept under it at once.
+                    if self
+                        .desired
+                        .steps
+                        .get(Step::WhoYouAre.name())
+                        .is_some_and(|kept| kept.outcome == Outcome::Done)
+                        && self.desired.owner.is_some()
+                    {
+                        self.settle_sit_photos(Outcome::Done);
+                        self.sit_photos = SitPhotos::Idle;
+                    }
+                    self.records.push(json!({"kind":"onboarding_app",
+                        "command":format!("{command:?}"),"at_us":now_us}));
+                    return;
                 }
                 self.app.permitted = Some(step);
             }
@@ -6297,7 +6341,8 @@ impl Onboarding {
         let led = self.drop_led();
         self.app.permitted = None;
         if self.sit_photos == SitPhotos::Running {
-            face_angles::stop();
+            // Paused, the angles kept so far stay pending for this walk.
+            face_angles::stop(!skipped);
             self.sit_photos = SitPhotos::Idle;
         }
         let stopped = cut
@@ -17888,6 +17933,75 @@ mod tests {
             pending.steps_ended
         );
         assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// Mobile's question on #9839, 10 Dec: `stop closed` while the photos
+    /// run, then the app's `go` of "where you sit": with all four kept this
+    /// walk the step is done at once with one line, never taken again, and
+    /// the photos are kept under the name; with some missing it is asked
+    /// again and they begin (the missing angles only, `face_angles`).
+    #[test]
+    fn where_you_sit_again_after_a_pause_reuses_the_photos_kept() {
+        use app_leads::Command;
+        set_face_photos_for_test(Some(true));
+        for complete in [true, false] {
+            SIT_PHOTOS_FOR_TEST.set(Some(true));
+            SIT_PHOTOS_SETTLED.with(|settled| settled.borrow_mut().clear());
+            let mut room = Room::new(if complete { "sit-again-all" } else { "sit-again-some" });
+            room.walk.app.on = true;
+            room.walk
+                .app_command(Command::Lead { walk_id: 60 }, room.at);
+            room.walk.app_command(
+                Command::Go {
+                    step: Step::WhereYouSit,
+                },
+                room.at,
+            );
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+            room.wait(8 * S, Some(NEAR_MIDDLE));
+            assert_eq!(room.walk.sit_photos, SitPhotos::Running);
+            room.walk
+                .app_command(Command::Stop { skipped: false }, room.at);
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
+            assert_eq!(room.walk.sit_photos, SitPhotos::Idle);
+            assert_eq!(room.outcome(Step::WhereYouSit), None);
+            SIT_PHOTOS_COMPLETE_FOR_TEST.set(Some(complete));
+            room.walk
+                .app_command(Command::Lead { walk_id: 60 }, room.at);
+            room.walk.app_command(
+                Command::Go {
+                    step: Step::WhereYouSit,
+                },
+                room.at,
+            );
+            if complete {
+                assert_eq!(room.walk.sit_photos, SitPhotos::Taken);
+                let notes = room.wait(4 * S, Some(NEAR_MIDDLE));
+                assert_eq!(notes, [app_leads::PHOTOS_ALREADY], "{notes:?}");
+                assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Done));
+                room.walk.app_command(
+                    Command::Go {
+                        step: Step::WhoYouAre,
+                    },
+                    room.at,
+                );
+                room.wait(4 * S, Some(NEAR_MIDDLE));
+                name_confirmed(&room.walk.file, "Minh");
+                room.wait(2 * S, Some(NEAR_MIDDLE));
+                assert_eq!(
+                    SIT_PHOTOS_SETTLED.with(|settled| settled.borrow().clone()),
+                    [Some("Minh".to_owned())]
+                );
+            } else {
+                assert_eq!(room.outcome(Step::WhereYouSit), None);
+                let notes = room.wait(8 * S, Some(NEAR_MIDDLE));
+                assert_eq!(notes.first().map(String::as_str), Some(SIT_NOTE), "{notes:?}");
+                assert_eq!(room.walk.sit_photos, SitPhotos::Running, "they begin again");
+            }
+            SIT_PHOTOS_COMPLETE_FOR_TEST.set(None);
+            SIT_PHOTOS_FOR_TEST.set(None);
+        }
+        set_face_photos_for_test(None);
     }
 
     /// The owner, 9 Dec: the face photos are taken in "where you sit", the

@@ -197,6 +197,46 @@ impl Flow {
         )
     }
 
+    /// The phase begun again for walk `walk_id` with the angles in `kept`
+    /// already taken and kept this walk (pending a name): only the others
+    /// are taken, from the first of them, with no privacy line (it was said
+    /// when they were taken). With all four kept it goes straight to keeping
+    /// them (the app's `go` of "where you sit" after `stop closed`, Mobile
+    /// on #9839, 10 Dec).
+    pub fn start_from(
+        walk_id: u64,
+        now_ms: u64,
+        mint: Box<dyn FnMut() -> String + Send>,
+        kept: Vec<(Angle, String)>,
+    ) -> (Self, Vec<Action>) {
+        let (mut flow, _) = Self::start(walk_id, now_ms, mint);
+        for (angle, _) in &kept {
+            flow.outcomes.insert(*angle, Outcome::Kept);
+        }
+        flow.kept = kept;
+        flow.at = 0;
+        while flow.at < Angle::ALL.len() && flow.has(Angle::ALL[flow.at]) {
+            flow.at += 1;
+        }
+        if flow.at >= Angle::ALL.len() {
+            flow.phase = Phase::Remembering;
+            let kept = flow.kept.clone();
+            return (flow, vec![Action::Remember(kept)]);
+        }
+        let actions = flow.cue();
+        (flow, actions)
+    }
+
+    /// Whether `angle` is kept already.
+    fn has(&self, angle: Angle) -> bool {
+        self.kept.iter().any(|(kept, _)| *kept == angle)
+    }
+
+    /// The captures kept so far, with their angles.
+    pub fn kept(&self) -> &[(Angle, String)] {
+        &self.kept
+    }
+
     fn angle(&self) -> Angle {
         Angle::ALL[self.at.min(Angle::ALL.len() - 1)]
     }
@@ -403,6 +443,9 @@ impl Flow {
 
     fn next(&mut self) -> Vec<Action> {
         self.at += 1;
+        while self.at < Angle::ALL.len() && self.has(Angle::ALL[self.at]) {
+            self.at += 1;
+        }
         self.attempt = 1;
         self.not_seen_tries = 0;
         if self.at < Angle::ALL.len() {
@@ -677,12 +720,18 @@ pub fn running() -> bool {
 
 /// Asked to end the phase now (the app's `onboarding.stop`).
 static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The stop keeps what was taken pending (`closed`, a pause), or lets it go
+/// (`skipped`).
+static STOP_KEEPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The phase running ended at its next turn (the app stopped the walk,
-/// Mobile on #9839, 10 Dec): nothing kept, the app told `saved` false, and
-/// "where you sit" not ended by it.
-pub fn stop() {
+/// Mobile on #9839, 10 Dec): nothing saved, the app told `saved` false, and
+/// "where you sit" not ended by it. With `keep` (`closed`, a pause) the
+/// angles kept so far stay pending for this walk, so the app's `go` of
+/// "where you sit" takes only the others; without, they are let go.
+pub fn stop(keep: bool) {
     if running() {
+        STOP_KEEPS.store(keep, std::sync::atomic::Ordering::SeqCst);
         STOP.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
@@ -827,6 +876,71 @@ pub const BY_PHOTOS: &str = "face_photos";
 /// socket they are held at.
 static PENDING: std::sync::Mutex<Option<(std::path::PathBuf, Vec<(Angle, String)>)>> =
     std::sync::Mutex::new(None);
+/// The walk the pending photos were taken in: only that walk's "where you
+/// sit" takes them up again ([`pending_angles`]).
+static PENDING_WALK: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+
+/// The angles kept pending for walk `walk_id` (none for another walk's,
+/// or none pending).
+pub fn pending_angles(walk_id: u64) -> Vec<Angle> {
+    if PENDING_WALK.lock().ok().and_then(|walk| *walk) != Some(walk_id) {
+        return Vec::new();
+    }
+    PENDING
+        .lock()
+        .ok()
+        .and_then(|pending| {
+            pending
+                .as_ref()
+                .map(|(_, captures)| captures.iter().map(|(angle, _)| *angle).collect())
+        })
+        .unwrap_or_default()
+}
+
+/// Whether all four angles are kept pending for walk `walk_id`.
+pub fn pending_complete(walk_id: u64) -> bool {
+    let angles = pending_angles(walk_id);
+    Angle::ALL.iter().all(|angle| angles.contains(angle))
+}
+
+/// Keeps `captures` pending for walk `walk_id`, held since `since`.
+fn keep_pending(
+    eyes: &std::path::Path,
+    walk_id: u64,
+    captures: Vec<(Angle, String)>,
+    since: std::time::Instant,
+) {
+    if let Ok(mut pending) = PENDING.lock() {
+        *pending = Some((eyes.to_path_buf(), captures));
+    }
+    if let Ok(mut walk) = PENDING_WALK.lock() {
+        *walk = Some(walk_id);
+    }
+    if let Ok(mut held) = PENDING_SINCE.lock() {
+        *held = Some(since);
+    }
+}
+
+/// Takes the pending captures for walk `walk_id` out, with when they were
+/// first held; another walk's are let go.
+fn take_pending(
+    eyes: &std::path::Path,
+    walk_id: u64,
+) -> Option<(Vec<(Angle, String)>, std::time::Instant)> {
+    if PENDING_WALK.lock().ok().and_then(|walk| *walk) != Some(walk_id) {
+        discard_pending(eyes);
+        return None;
+    }
+    let since = PENDING_SINCE
+        .lock()
+        .ok()
+        .and_then(|mut since| since.take())?;
+    let (_, captures) = PENDING.lock().ok().and_then(|mut pending| pending.take())?;
+    if let Ok(mut walk) = PENDING_WALK.lock() {
+        *walk = None;
+    }
+    (!captures.is_empty()).then_some((captures, since))
+}
 /// When the pending photos were taken: let go once the eyes no longer hold
 /// them ([`PENDING_FOR`]).
 static PENDING_SINCE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
@@ -961,15 +1075,19 @@ pub fn begin(eyes: &std::path::Path, walk: &std::path::Path, save: Save) -> bool
     {
         return false;
     }
-    // Photos taken again in "where you sit": any still pending are let go.
-    if save.pending {
-        discard_pending(eyes);
-    }
+    // Photos taken again in "where you sit": those still pending from this
+    // walk are kept and only the other angles taken; another walk's are let
+    // go.
+    let resumed = if save.pending {
+        take_pending(eyes, walk_id_of(walk))
+    } else {
+        None
+    };
     let (eyes, walk) = (eyes.to_path_buf(), walk.to_path_buf());
     let spawned = std::thread::Builder::new()
         .name("face-photos".into())
         .spawn(move || {
-            run(&eyes, &walk, &save);
+            run(&eyes, &walk, &save, resumed);
             RUNNING.store(false, Ordering::SeqCst);
         });
     if spawned.is_err() {
@@ -1003,16 +1121,39 @@ const LONGEST: std::time::Duration = std::time::Duration::from_secs(6 * 60);
 /// walk's hold (`FACE_SAVE_HELD_US`, 45 s).
 const HOLD_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
 
-fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
-    let walk_id = std::fs::read(walk)
+/// The walk's id in its file, or now when it has none.
+fn walk_id_of(walk: &std::path::Path) -> u64 {
+    std::fs::read(walk)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .and_then(|progress| progress["walk_id"].as_u64())
-        .unwrap_or_else(now_ms);
+        .unwrap_or_else(now_ms)
+}
+
+fn run(
+    eyes: &std::path::Path,
+    walk: &std::path::Path,
+    save: &Save,
+    resumed: Option<(Vec<(Angle, String)>, std::time::Instant)>,
+) {
+    let walk_id = walk_id_of(walk);
+    // Held since the first capture this walk, as the eyes time theirs.
     let began = std::time::Instant::now();
-    let (mut flow, mut todo) = Flow::start(walk_id, now_ms(), Box::new(mint));
+    let held_since = resumed.as_ref().map_or(began, |(_, since)| *since);
+    let (mut flow, mut todo) = match resumed {
+        Some((kept, _)) => {
+            eprintln!(
+                "lamp-voice: face photos: {} angles kept from before; the others begin",
+                kept.len()
+            );
+            Flow::start_from(walk_id, now_ms(), Box::new(mint), kept)
+        }
+        None => {
+            eprintln!("lamp-voice: face photos: the four angles begin");
+            Flow::start(walk_id, now_ms(), Box::new(mint))
+        }
+    };
     let _ = app_said();
-    eprintln!("lamp-voice: face photos: the four angles begin");
     let mut held: Option<std::time::Instant> = None;
     let mut kept = false;
     let mut fault: Option<String> = None;
@@ -1058,14 +1199,8 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
                 // Taken before any name (`Save::pending`): kept pending in
                 // the eyes for "who you are"'s name, nothing saved now.
                 Action::Remember(captures) if save.pending => {
-                    if let Ok(mut pending) = PENDING.lock() {
-                        *pending = Some((eyes.to_path_buf(), captures));
-                        // Timed from the phase's start, as the eyes time
-                        // their first capture.
-                        if let Ok(mut since) = PENDING_SINCE.lock() {
-                            *since = Some(began);
-                        }
-                    }
+                    // Timed from the first capture, as the eyes time theirs.
+                    keep_pending(eyes, walk_id, captures, held_since);
                     kept = true;
                     events.push(Event::Remembered(true));
                 }
@@ -1148,9 +1283,27 @@ fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
     // (`face.capture.done` with `saved` false), never left waiting.
     flow.give_up();
     if stopped {
-        // Stopped by the app: whatever was taken is let go, nothing ends.
-        eprintln!("lamp-voice: face photos: stopped by the app");
-        discard_pending(eyes);
+        // Stopped by the app: nothing ends. Paused (`closed`), the angles
+        // kept so far stay pending for this walk's "where you sit" again;
+        // given up (`skipped`), they are let go.
+        let keep = STOP_KEEPS.swap(false, std::sync::atomic::Ordering::SeqCst);
+        if keep && save.pending && !flow.kept().is_empty() {
+            eprintln!(
+                "lamp-voice: face photos: stopped by the app; {} angles kept pending for this walk",
+                flow.kept().len()
+            );
+            keep_pending(eyes, walk_id, flow.kept().to_vec(), held_since);
+        } else {
+            eprintln!("lamp-voice: face photos: stopped by the app");
+            discard_pending(eyes);
+            for (_, id) in flow.kept() {
+                let _ = crate::tools::exchange(
+                    eyes,
+                    &drop_line(id),
+                    std::time::Duration::from_secs(2),
+                );
+            }
+        }
         kept = false;
     } else if save.pending
         && let Some(why) = &fault
@@ -1223,6 +1376,9 @@ fn say(line: &'static str) {
 mod tests {
     use super::*;
 
+    /// The pending photos are one lamp-wide store: its tests take turns.
+    static PENDING_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn flow(now: u64) -> (Flow, Vec<Action>) {
         let mut count = 0u64;
         Flow::start(
@@ -1253,6 +1409,84 @@ mod tests {
         };
         let next = flow.step(event, now);
         (capture_id, next)
+    }
+
+    fn resumed(kept: Vec<(Angle, String)>) -> (Flow, Vec<Action>) {
+        let mut count = 100u64;
+        Flow::start_from(
+            77,
+            0,
+            Box::new(move || {
+                count += 1;
+                format!("{count:016x}")
+            }),
+            kept,
+        )
+    }
+
+    /// Mobile on #9839, 10 Dec: "where you sit" again after `stop closed`
+    /// takes only the angles not kept: no privacy line, the first missing
+    /// angle's cue, the kept ones never asked again, `angles_total` still
+    /// four, and all of them remembered at the end.
+    #[test]
+    fn begun_again_only_the_missing_angles_are_taken() {
+        let kept = vec![
+            (Angle::Front, "00000000000000aa".to_owned()),
+            (Angle::Right, "00000000000000bb".to_owned()),
+        ];
+        let (mut flow, first) = resumed(kept.clone());
+        assert_eq!(first, vec![Action::Say(LEFT)]);
+        flow.step(Event::Reach(false), 0);
+        let (left, next) = capture(&mut flow, 1_000, false, true);
+        assert_eq!(next, vec![Action::Say(DOWN)], "right is kept: skipped");
+        let (down, next) = capture(&mut flow, 2_000, false, true);
+        let Some(Action::Remember(all)) = next.first().cloned() else {
+            panic!("{next:?}");
+        };
+        let mut want = kept;
+        want.push((Angle::Left, left));
+        want.push((Angle::Down, down));
+        assert_eq!(all, want);
+        let beat = flow.heartbeat();
+        assert!(beat.ended.iter().all(|ended| matches!(ended.angle, Angle::Left | Angle::Down)));
+        assert_eq!(flow.step(Event::Remembered(true), 3_000).len(), 1);
+        let done = flow.heartbeat().done.unwrap();
+        assert_eq!(done.len(), 4);
+        assert_eq!(done[&Angle::Front], Outcome::Kept);
+    }
+
+    /// All four kept already: nothing is taken, they are remembered at once.
+    #[test]
+    fn begun_again_with_all_four_kept_takes_none() {
+        let kept: Vec<_> = Angle::ALL
+            .iter()
+            .enumerate()
+            .map(|(at, angle)| (*angle, format!("{at:016x}")))
+            .collect();
+        let (_, first) = resumed(kept.clone());
+        assert_eq!(first, vec![Action::Remember(kept)]);
+    }
+
+    /// The angles kept pending belong to one walk: another walk's are none.
+    #[test]
+    fn pending_angles_are_the_walks_own() {
+        let _turn = PENDING_TESTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let eyes = std::path::PathBuf::new();
+        let kept = vec![(Angle::Front, "00000000000000cc".to_owned())];
+        keep_pending(&eyes, 9, kept, std::time::Instant::now());
+        assert_eq!(pending_angles(9), [Angle::Front]);
+        assert!(pending_angles(10).is_empty());
+        assert!(!pending_complete(9));
+        let all: Vec<_> = Angle::ALL
+            .iter()
+            .enumerate()
+            .map(|(at, angle)| (*angle, format!("{at:016x}")))
+            .collect();
+        keep_pending(&eyes, 9, all, std::time::Instant::now());
+        assert!(pending_complete(9));
+        let (taken, _) = take_pending(&eyes, 9).unwrap();
+        assert_eq!(taken.len(), 4);
+        assert!(pending_angles(9).is_empty());
     }
 
     /// An angle never reached: the lamp's two retries (each [`AGAIN`], the
@@ -1341,6 +1575,7 @@ mod tests {
     /// heartbeat says so (saved false, no longer pending).
     #[test]
     fn pending_photos_are_let_go_after_ten_minutes() {
+        let _turn = PENDING_TESTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut beat = Flow::start(1, 0, Box::new(|| "0000000000000001".into()))
             .0
             .heartbeat();

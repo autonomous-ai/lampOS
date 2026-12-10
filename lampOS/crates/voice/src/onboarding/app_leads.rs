@@ -54,6 +54,9 @@ pub const STOPPED_CLOSED: &str = "(Say only this, nothing before or after it: \"
 /// What the lamp says when the app skips the rest of the walk (`stop`
 /// `skipped`), instead of the closing.
 pub const STOPPED_SKIPPED: &str = "(Say only this, nothing before or after it: \"Okay, we'll skip the rest. You can set me up again from the app.\")";
+/// "Where you sit" asked again by the app with its four photos already
+/// kept this walk (after `stop closed`): said once, the step done.
+pub const PHOTOS_ALREADY: &str = "(Say only this, nothing before or after it: \"Your photos are already taken, so let's go on.\")";
 /// The outcome the step a `stop` cut is told with (`onboarding.step`).
 pub const STOPPED: &str = "stopped";
 
