@@ -2889,6 +2889,14 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   switch, not `LAMP_MEMORY_NIGHTLY_SUMMARY` (as a sketch here once had it):
   that one's row (Kai, 4 Dec) measured the night alone, and the note's
   bytes, tokens and turns need their own row before it is on.
+- **`about_me`** `{"person"}` (#9774, read by the voice's
+  `LAMP_MEMORY_ABOUT_ME_TOLD`): `{"ok":true,"summary":{…}|null,"entries":
+  [{"id","at_unix_ms","text"}]}`: `summary`'s answer and up to 6
+  (`summaries::ABOUT_ME_LINES`) of the person's own active kept things and
+  observations of category `preference` or `profile`, newest first, no
+  app's fact. One request for an ask about the asker themself. A known
+  person's own scope only: the room, a rules scope and an unknown speaker
+  are `bad_person`.
 - **Privacy:** a known person's own scope only: the room, a rules scope and
   an unknown speaker are `bad_person` on all three ops. Any row going that
   a summary rests on by a forget takes it (`days::erase`): a forget of an

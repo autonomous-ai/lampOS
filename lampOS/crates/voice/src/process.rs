@@ -3689,6 +3689,10 @@ fn second_route_worker_environment(
         crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
         // And an overall ask ("how has my week been?") as its span's lines.
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
+        // And an ask about the asker told their own summary (#9774).
+        crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
+        // Only for an ask about them as a whole, beside the search.
+        crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -3763,6 +3767,8 @@ fn second_route_worker_environment(
         crate::dont_know::ENVIRONMENT,
         // A don't-know the hits miss runs the recall tool's recall (#9390).
         crate::dont_know::RECALL_TOOL_ENVIRONMENT,
+        // That recall's bound, a number of ms or `hits` the worker reads.
+        crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
         // A keep with a near spelling of a heard word asks first (C37).
@@ -4268,6 +4274,7 @@ mod tests {
             crate::second_provider::NAMED_ALWAYS_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
+            crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::heard::NEAR_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
@@ -4331,6 +4338,8 @@ mod tests {
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
+            crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
+            crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5719,6 +5728,8 @@ mod tests {
                     "150"
                 } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
                     "250"
+                } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
+                    "400"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
@@ -5888,6 +5899,8 @@ mod tests {
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
+                    || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
+                    || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6146,12 +6159,15 @@ mod tests {
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
+                    "LAMP_MEMORY_ABOUT_ME_NARROW=on",
+                    "LAMP_MEMORY_ABOUT_ME_TOLD=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on",
+                    "LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_FOLLOWS_FACE=on",

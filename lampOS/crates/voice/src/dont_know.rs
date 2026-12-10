@@ -36,7 +36,8 @@
 //! the model said "nothing kept" (no `recall` called) over facts a recall
 //! finds. With [`RECALL_TOOL_ENVIRONMENT`] too, a don't-know the hits found
 //! nothing for runs the `recall` tool's own recall once, for the same
-//! person, within its own bound ([`DONT_KNOW_RECALL_WITHIN`]), and keeps
+//! person, within its own bound ([`recall_within`]: 300 ms unless
+//! [`WITHIN_MS_ENVIRONMENT`] sets it), and keeps
 //! only that person's own found things
 //! (`crate::remember::dont_know_recalled`, [`found_or_recalled`]). Nothing
 //! found there either, or none in time: the held words go on as they
@@ -64,6 +65,36 @@ pub const RECALL_TOOL_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL";
 /// ms). Spent only on a held don't-know the hits found nothing for; out of
 /// time, the held words go on as they came.
 pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// That recall's bound set (BOUNDS-AUDIT 8 Dec, item 6): a whole number of
+/// milliseconds, 20 through 1,000, or `hits` for the turn's memory searches'
+/// own (`crate::remember::hits_within`). Unset, not a number or out of that
+/// range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
+/// 300 ms in 6 of 44 on the 1208f corpus rows.
+pub const WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_WITHIN_MS";
+
+/// The don't-know recall's bound: [`WITHIN_MS_ENVIRONMENT`], else
+/// [`DONT_KNOW_RECALL_WITHIN`].
+pub fn recall_within() -> std::time::Duration {
+    recall_within_from(
+        std::env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
+        crate::remember::hits_within,
+    )
+}
+
+/// [`WITHIN_MS_ENVIRONMENT`]'s `value` as a bound, `hits` read from `hits`.
+pub fn recall_within_from(
+    value: Option<&str>,
+    hits: impl FnOnce() -> std::time::Duration,
+) -> std::time::Duration {
+    match value {
+        Some("hits") => hits(),
+        value => value
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|ms| (20..=1000).contains(ms))
+            .map_or(DONT_KNOW_RECALL_WITHIN, std::time::Duration::from_millis),
+    }
+}
 
 /// Whether [`RECALL_TOOL_ENVIRONMENT`] is on in this process's environment.
 pub fn recall_tool_on() -> bool {
@@ -295,6 +326,36 @@ pub fn opens_dont_know(held: &str, whole: bool) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BOUNDS-AUDIT 8 Dec, item 6: `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` sets the
+    /// don't-know recall's bound, `hits` follows the hits' bound, and
+    /// anything else leaves the 300 ms as before.
+    #[test]
+    fn the_dont_know_recall_bound_reads_its_setting() {
+        use std::time::Duration;
+        let hits = || Duration::from_millis(400);
+        assert_eq!(WITHIN_MS_ENVIRONMENT, "LAMP_MEMORY_DONT_KNOW_WITHIN_MS");
+        for (value, ms) in [("450", 450), ("20", 20), ("1000", 1000), ("hits", 400)] {
+            let within = recall_within_from(Some(value), hits);
+            assert_eq!(within, Duration::from_millis(ms), "{value}");
+        }
+        for value in [
+            None,
+            Some(""),
+            Some("on"),
+            Some("19"),
+            Some("1001"),
+            Some("-5"),
+        ] {
+            let within = recall_within_from(value, hits);
+            assert_eq!(within, DONT_KNOW_RECALL_WITHIN, "{value:?}");
+        }
+        assert_eq!(DONT_KNOW_RECALL_WITHIN, Duration::from_millis(300));
+        // Read from this process's environment (unset in the tests).
+        if std::env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
+            assert_eq!(recall_within(), DONT_KNOW_RECALL_WITHIN);
+        }
+    }
 
     #[test]
     fn a_dont_know_is_known_from_its_opening() {
