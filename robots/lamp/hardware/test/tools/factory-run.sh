@@ -557,7 +557,9 @@ fi
 echo "$out"
 mapfile -t inputs < <(sed -n 's/^RECORD //p' <<<"$out")
 rec "${inputs[@]}"
-[[ $rc == 0 ]] || fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"
+# Only touches that passed are kept for a rerun: lamp-17f0 got new pads (10 Dec),
+# and its old ones' failed touches would have failed it again.
+[[ $rc == 0 ]] || { rm -f "$DIR/cal-touch.json"; fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"; }
 rec "FACTORY_4C2=PASS"
 
 # HAT v2's privacy slide (kyle-aus 9 Dec, read on lamp-9e5f): privacy ON is
