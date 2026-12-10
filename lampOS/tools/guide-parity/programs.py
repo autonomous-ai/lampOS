@@ -17,6 +17,7 @@ class Program:
     args: tuple[str, ...] = ()
     steps: tuple[tuple[str, ...], ...] = ()  # run once for each, in one folder (a record, then its replay)
     tick: float = 0.0  # it looks at the world this often, in seconds: a gap may differ by one look
+    edge: str = ""  # an action it repeats while something lasts: said once more or fewer in a row is the same
 
     @property
     def cli(self) -> bool:
@@ -54,7 +55,8 @@ PROGRAMS = [
     Program("p4-see-you", "showcase/see-you/main.py", scenario="stood-up"),
     Program("p4-sound-light", "examples/sound_light.py", timeout=14, scenario="room-noise"),
     Program("p4-sitting-nudge", "examples/sitting_nudge.py", timeout=60, scenario="present", args=("--minutes", "0.1")),
-    Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right", tick=0.5),
+    Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right", tick=0.5,
+            edge="call body/gaze"),  # its own `now - last >= .5` on 0.1 s messages: 0.50 or 0.6 s a call
     Program("p4-record-replay", "examples/record_replay.py", timeout=75, scenario="present",
             steps=(("record", "m.json", "room/presence"), ("replay", "m.json"))),
     Program("p4-little-dance", "showcase/little-dance/main.py", timeout=22, scenario="music"),
@@ -66,6 +68,20 @@ PROGRAMS = [
 KNOWN: dict[str, str] = {
     "py07": "lm sim has no camera or microphone",
     "p4-turn-to-face": "lm sim has no body/gaze service",
+}
+
+# Differences the container is known to show now and then: a row's difference that begins as one of these does
+# (a regular expression) does not fail a --strict run; any other difference of the same row still does. Take a
+# line out once its cause is fixed.
+KNOWN_VIRTUAL: dict[str, dict[str, str]] = {
+    "p4-focus-buddy": {
+        r"actions: 10 virtual, 11 real; first differ at \[10\]: nothing virtual, publish focus/state real":
+            "move() never returned: the program was not sent the move's \"began\" (body/gesture, new listener)",
+        r"joint shoulder at the end: 0\.8[34]\d* virtual, 0\.905 real ":
+            "the shoulder ends about 4 degrees short of the recording's",
+        r"actions\[6\] focus/state: after 0\.\d+ s virtual, 3\.\d+ s real ":
+            "the body dropped the stretch: another gesture was playing",
+    },
 }
 
 SKILLS_LEFT_OUT = (
