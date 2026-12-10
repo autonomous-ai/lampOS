@@ -7681,6 +7681,7 @@ fn skill_run(deadline: Duration) -> SkillRun {
         answer: Default::default(),
         net: false,
         tells: false,
+        watch: false,
         cancel: Default::default(),
     }
 }

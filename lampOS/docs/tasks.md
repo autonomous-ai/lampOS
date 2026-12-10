@@ -3816,7 +3816,15 @@ for each run, and is answered once the run ends
   (`TELL_LINE` for Harness's), so the agent ends with only a short spoken
   answer, one to three plain sentences, and with a lone dash (`-`) when
   the skill already said it aloud through the lamp, which lamp-skills
-  says nothing of. A run in a fresh home through the make's
+  says nothing of. A watch's run (#10046: its hand-over line marked
+  `"watch": true` by lamp-skills with `LAMP_WATCH_HOLDS` on,
+  `HandOver::watch`) that tells ends its words with `WATCH_LINE` after
+  them: start what is said with `holds:` only when what it checks holds
+  now, else only a dash; the gateway launcher's words
+  (`gateway::prompt`), which stand in for the run's own, end with it too
+  (`SkillRun::watch`). lamp-skills says such a run only when its answer
+  has that head (skills.md, "Told once until it stops holding").
+  A run in a fresh home through the make's
   runner (`MakeHermes`: an uploaded agent skill's `scripts/SKILL.md` run,
   one given keys, or a `net` one's without the one run path), whose chat
   answer goes nowhere, is asked instead to write what to tell to its own

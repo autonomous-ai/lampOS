@@ -2221,7 +2221,7 @@ pub fn fence_args(
 /// The Harness task's words for a gateway agent's run: the launcher with
 /// the run's id, the skill's task as data, never the token.
 pub fn prompt(launcher: &Path, run: &SkillRun) -> String {
-    format!(
+    let prompt = format!(
         "Run `{launcher} {id}` once, exactly as written, with nothing added: it runs the script of the skill `{skill}` \
          the owner said yes to, and it is the only command this run may run. \
          Do not read, print, copy or change any file. \
@@ -2230,7 +2230,14 @@ pub fn prompt(launcher: &Path, run: &SkillRun) -> String {
         id = run.run,
         skill = run.skill,
         task = run.task,
-    )
+    );
+    // A watch's run (#10046): its holds head asked here too, as this
+    // prompt stands in for the run's own words.
+    if run.watch {
+        format!("{prompt}\n{}", crate::skill_task::WATCH_LINE)
+    } else {
+        prompt
+    }
 }
 
 #[cfg(test)]
@@ -3882,6 +3889,7 @@ mod tests {
             not_made: Default::default(),
             net: false,
             tells: false,
+            watch: false,
             cancel: Default::default(),
         }
     }

@@ -394,6 +394,12 @@ pub struct HandOver {
     /// and every line before it: none, and each write keeps its yes.
     #[serde(default)]
     pub asked_aloud: bool,
+    /// A watch told once while it holds (#10046, lamp-skills'
+    /// `task::WATCH_MARK`, with its `LAMP_WATCH_HOLDS` on): its run that
+    /// tells asks its agent for [`WATCH_LINE`]. Absent, as every other
+    /// run's line and every line before it: false.
+    #[serde(default)]
+    pub watch: bool,
 }
 
 /// The line's `op`: `skill_task`, a task for the lamp's agent; or
@@ -998,6 +1004,10 @@ pub struct SkillRun {
     /// make's runner reads it back from the run's own folder
     /// ([`Runner::tell_words`]). Never a make's or a fixed write's.
     pub tells: bool,
+    /// A watch's run that tells ([`HandOver::watch`], #10046): its words
+    /// end with [`WATCH_LINE`], on every runner's path, the gateway's
+    /// launcher's too (`crate::gateway::prompt`).
+    pub watch: bool,
     /// Set to end the run at once, as at its deadline: by the lamp's own
     /// ask for task news's line (`crate::voice_ask`, `news`), by a person's
     /// ask that comes while it runs (#7765's follow-up's make cancel,
@@ -1024,6 +1034,17 @@ impl SkillRun {
 pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the lamp, word for word: \
      end with only a short spoken answer, one to three plain sentences, with no list, link or \
      markdown. If the skill already said it aloud through the lamp, end with only a single dash (-).";
+
+/// What a watch's run that tells is asked last (#10046, [`HandOver::watch`]):
+/// lamp-skills reads its answer as holding only when it starts with
+/// `holds:` (`lamp_skills::task::HOLDS_HEAD`, said without it); any other
+/// words are never told unasked. A lone dash (the brief a make writes,
+/// `lamp_voice::make_no_cannot::SCRIPT`) says it doesn't hold now. Before,
+/// any words were holding, and an agent's "Solana is at 60 dollars, under
+/// your 70" was told as Solana over 70 (Alex, 10 Dec).
+pub const WATCH_LINE: &str = "This task is a watch: only when what it checks holds now, start \
+     what is said with holds: and then say what holds. When it doesn't hold now, or you can't \
+     tell for sure, what is said is only a single dash (-), never words.";
 
 /// [`TELL_LINE`] for a run through a make's runner, which keeps no chat
 /// answer: what it writes to `answer` (its own folder's `answer.md`) is
@@ -1132,6 +1153,7 @@ impl SkillRun {
             answer: std::sync::OnceLock::new(),
             net: false,
             tells: false,
+            watch: false,
             cancel: Default::default(),
         }
     }
@@ -1643,6 +1665,11 @@ pub fn answer_for(
                 made.prompt,
                 runner.tell_words(made.start_in.as_deref())
             );
+            // A watch's (#10046): asked for the holds head, last.
+            if hand.watch {
+                made.watch = true;
+                made.prompt = format!("{} {WATCH_LINE}", made.prompt);
+            }
         }
         Ok((made, fresh))
     });
@@ -5716,6 +5743,54 @@ mod tests {
         let hand = HandOver::parse(&line(gmail), skills()).unwrap();
         assert!(!SkillRun::prompt(&hand).contains(TELL_LINE));
         assert_eq!(told_answer(&"a ".repeat(4_000)).len(), MOST_TOLD_BYTES - 1);
+    }
+
+    /// #10046: a watch's run that tells (its line marked `"watch": true`)
+    /// ends its words with [`WATCH_LINE`] after [`TELL_LINE`], and so does
+    /// the gateway launcher's prompt that stands in for them; a run not
+    /// marked, or one that tells nothing, is asked as before. A line
+    /// without the field parses as no watch.
+    #[test]
+    fn a_watchs_run_asks_its_agent_for_the_holds_head() {
+        let tokens = FakeTokens {
+            yes: Some(vec!["camera".into(), "light".into()]),
+            ..Default::default()
+        };
+        let asked = |edit: &dyn Fn(&mut Value), runner: &dyn Runner| {
+            answer_agent(
+                &line(edit),
+                true,
+                skills(),
+                &tokens,
+                runner,
+                &Agent::default(),
+            );
+        };
+        let ran = Answering(
+            "holds: Bitcoin is under 90,000 dollars.",
+            RefCell::default(),
+        );
+        asked(&|value| value["watch"] = json!(true), &ran);
+        asked(&|_| {}, &ran);
+        let prompts = ran.1.borrow();
+        assert!(
+            prompts[0].ends_with(&format!("{TELL_LINE} {WATCH_LINE}")),
+            "{}",
+            prompts[0]
+        );
+        assert!(prompts[1].ends_with(TELL_LINE) && !prompts[1].contains(WATCH_LINE));
+        let hermes = runner(&tokens, Ok(0));
+        asked(&|value| value["watch"] = json!(true), &hermes);
+        assert!(
+            !hermes.seen.borrow()[0].0.contains(WATCH_LINE),
+            "it tells nothing"
+        );
+        assert!(!HandOver::parse(&line(|_| {}), skills()).unwrap().watch);
+        let mut run = skill_run("t", Duration::from_secs(1));
+        let launcher = Path::new(crate::skill_start::LAUNCHER);
+        assert!(!crate::gateway::prompt(launcher, &run).contains(WATCH_LINE));
+        run.watch = true;
+        assert!(crate::gateway::prompt(launcher, &run).ends_with(WATCH_LINE));
     }
 
     /// A run granted `net` with the net grant on is a read of the web: it

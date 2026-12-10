@@ -8166,6 +8166,35 @@ the same code for both writers.
   `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
   `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
   `a_runs_version_is_the_one_its_hand_over_line_carries`).
+  **Holding only when the agent says so (#10046, `LAMP_WATCH_HOLDS`, on
+  in the product unit):** before, any words in a watch's answer were
+  holding, so the lamp counted on its agent to answer a lone dash when
+  the condition didn't hold (the brief's `make_no_cannot::SCRIPT`). On
+  Alex at 19145 (10 Dec) the agent answered in words instead, 118 to 261
+  bytes ("Solana is at 60.28 dollars, under your 70", Litecoin under 30 at
+  35.98, Cardano over 0.15 at 0.13, Chainlink under 6 at 7.43), and each
+  was journaled `its watch holds: told once` and queued as news, a false
+  alert; the Bitcoin and Ethereum watches that morning passed only
+  because the agent happened to answer the dash. With the switch on,
+  `task::hand` marks a `tell_once` step's line `"watch": true`
+  (`task::WATCH_MARK`); lamp-tasks (`HandOver::watch`) ends the agent's
+  words with `skill_task::WATCH_LINE`, on every runner's path, the
+  gateway launcher's too (`gateway::prompt`, whose words otherwise stand
+  in for the run's own): start what is said with `holds:` only when what
+  it checks holds now, else only a dash. lamp-skills reads a marked run
+  by `task::watch_ran`: `holds:` (case and markdown before it aside) and
+  words after it hold, said without the head; a dash or no words don't
+  hold and clear the mark, as before; any other words, or the head alone,
+  are `Ran::Unsure`: never told unasked, the told mark left as it was
+  (journal `its watch's answer doesn't say it holds: nothing said`); a
+  run asked by voice now still says its words. An earlier lamp-tasks
+  refuses the marked line (`deny_unknown_fields`); it is sent again
+  without the mark (`task::without_getting_ready_if_refused`) and the
+  run, read as marked, stays quiet: a watch may miss an alert while the
+  two parts are a build apart, never give a false one. Off, it is read
+  as before (`task::ran`). Tests: `a_watch_holds_only_when_its_agent_says_so`,
+  `a_watchs_answer_that_never_said_it_holds_is_not_told`,
+  `a_watchs_run_asks_its_agent_for_the_holds_head`.
   **A no-net refusal once a day:** on a lamp whose agent can't reach the
   internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
   for a run nobody asked by voice (`task::refusal_said_today`, kept in
