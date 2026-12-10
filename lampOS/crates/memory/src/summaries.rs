@@ -37,6 +37,17 @@ pub const OWNER_BYTES: usize = 4_096;
 pub const OTHER_BYTES: usize = 1_024;
 /// `about_me`'s lines at most (#9774).
 pub const ABOUT_ME_LINES: usize = 6;
+/// `about_me`'s lines at most with [`ABOUT_ME_MORE_SWITCH`]: the same
+/// newest first, so the first [`ABOUT_ME_LINES`] are as without it. 24, not
+/// 12: on the 1208k corpus stores a person held 11 to 21 such lines, and
+/// a line from the first things they told about themselves sat as far
+/// down as 17th.
+pub const ABOUT_ME_MORE_LINES: usize = 24;
+/// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388, 1208j replay, 1208k ids dump):
+/// `about_me` answers up to [`ABOUT_ME_MORE_LINES`]. The voice tells them
+/// while they fit its bytes (`remember::ABOUT_ME_BYTES`), cutting only the
+/// tail. Off unless [`Days::enable_about_me_more`].
+pub const ABOUT_ME_MORE_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_MORE";
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -267,16 +278,22 @@ impl Days {
 
     /// `about_me` (#9774, the voice's `LAMP_MEMORY_ABOUT_ME_TOLD`): a known
     /// person's own current summary ([`Self::summary`]'s, or null) and up to
-    /// [`ABOUT_ME_LINES`] of their own kept things, preferences and profile
-    /// lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
+    /// [`ABOUT_ME_LINES`] ([`ABOUT_ME_MORE_LINES`] with
+    /// [`ABOUT_ME_MORE_SWITCH`]) of their own kept things, preferences and
+    /// profile lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
     /// answer.
     /// Only their own scope: the room, a rules scope and an unknown speaker
     /// are `bad_person`. An app's fact is not theirs (as `kept`).
     pub fn about_me(&mut self, person: &Person) -> Result<Value> {
         let summary = self.summary(person)?;
+        let most = if self.about_me_more {
+            ABOUT_ME_MORE_LINES
+        } else {
+            ABOUT_ME_LINES
+        };
         let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
         let lines = statement
-            .query_map(params![person.as_str(), ABOUT_ME_LINES as i64], |r| {
+            .query_map(params![person.as_str(), most as i64], |r| {
                 Ok(
                     json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
                     "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
@@ -1075,6 +1092,42 @@ mod tests {
             )
             .to_string();
         assert!(on.contains("\"kind\":\"feeling\""), "{on}");
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388): 24 lines, newest first, whose
+    /// first six are the six without it; off, six.
+    #[test]
+    fn about_me_more_answers_twenty_four_lines_the_first_six_as_before() {
+        let mut s = Scratch::new("about-me-more");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        for n in 0..30 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai kept thing {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        let texts = |s: &mut Scratch| -> Vec<String> {
+            let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+            got["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let off = texts(&mut s);
+        assert_eq!(off.len(), ABOUT_ME_LINES, "{off:?}");
+        s.1.enable_about_me_more();
+        let on = texts(&mut s);
+        assert_eq!(on.len(), ABOUT_ME_MORE_LINES, "{on:?}");
+        assert_eq!(on[..ABOUT_ME_LINES], off[..]);
+        assert_eq!(on[0], "Mai kept thing 29.");
+        // The 16th newest: past twelve, where the 1208k dump found a
+        // person's first-told lines.
+        assert_eq!(on[15], "Mai kept thing 14.");
+        assert_eq!(on[23], "Mai kept thing 6.");
     }
 
     #[test]

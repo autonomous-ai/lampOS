@@ -716,3 +716,16 @@ này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi
 memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
 `LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
 tắt) quyết định có giữ bật hay không.
+
+## Tới 24 dòng về chính mình (#9388, `LAMP_MEMORY_ABOUT_ME_MORE`)
+
+Tắt trừ khi đặt đúng `on`, không có trong unit sản phẩm nào; lamp-memory tự đọc
+từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
+không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
+thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
+nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên chỉ phần
+đuôi bị cắt. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
+gia đình, sở thích) nằm cuối: trên kho corpus 1208k một người có 11 tới 21 dòng
+như vậy, dòng câu hỏi cần nằm ở vị trí 9-10, 15-16, có khi 17; 12 dòng chỉ tới
+được lần đầu. Tắt thì 6 dòng, từng byte như trước. Tắt cho tới khi một hàng
+corpus cho thấy câu hỏi về chính mình tốt lên mà không rò.

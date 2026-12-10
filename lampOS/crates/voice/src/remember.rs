@@ -35491,6 +35491,24 @@ mod tests {
         );
     }
 
+    /// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388): with a 1,748-byte summary, as on
+    /// the 1208k corpus store, and 24 lines of 72 bytes, more than 12 lines
+    /// are told, the answer's first ones in its order, and the byte cut
+    /// drops only the tail.
+    #[test]
+    fn the_about_me_note_tells_past_twelve_lines_beside_a_corpus_sized_summary() {
+        const NOW: u64 = 1_792_000_000_000;
+        let summary = "s".repeat(1_748);
+        let lines: Vec<Value> = (0..24)
+            .map(|n| json!({"id":n,"at_unix_ms":NOW,"text":"x".repeat(72)}))
+            .collect();
+        let answer = json!({"ok":true,"summary":{"text":summary},"entries":lines});
+        let (note, _, kept) = about_me_note(&answer, NOW, None);
+        assert!(note.unwrap().len() <= ABOUT_ME_BYTES);
+        assert!(kept.len() > 12 && kept.len() < 24, "{kept:?}");
+        assert_eq!(kept, (0..kept.len() as u64).collect::<Vec<_>>());
+    }
+
     /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): a known person's turn reads what
     /// they told over the keep window, not a week, with no day span (the
     /// store holds a span to 14 days), then the room's in what is left of
