@@ -776,6 +776,21 @@ pub const CONVERSATION_CARRIED_SAVES_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARR
 /// another voice ([`Engine::scoping_by_one_face`]).
 pub const PERSON_SCOPE_ONE_FACE_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE";
 
+/// With [`PERSON_SCOPE_ONE_FACE_ENVIRONMENT`], a line whose keep is a known
+/// person's by the one-face rule has its exchange journalled in their record,
+/// not the room's (`remember::one_face_writes`; #5522, the lead's ruling (a):
+/// a lone known face counts for writes into their own memory, never for
+/// reads or forgets). `on`, and nothing else; off, the room's, as before.
+pub const PERSON_SCOPE_ONE_FACE_WRITES_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE_WRITES";
+
+/// [`PERSON_SCOPE_ONE_FACE_WRITES_ENVIRONMENT`] on, read once.
+pub(crate) fn person_scope_one_face_writes() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var(PERSON_SCOPE_ONE_FACE_WRITES_ENVIRONMENT).as_deref() == Ok("on")
+    })
+}
+
 /// A known person's line narrowed to the room for want of a face seen
 /// speaking it is still *named* for its reply when no face at all was seen
 /// speaking it, their own known face was the one face in view through it by

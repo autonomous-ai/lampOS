@@ -680,6 +680,23 @@ voice.
 A line kept as yours while you were the only face in view can include words
 someone else said out of view.
 
+**Their words land in their record too** (`LAMP_PERSON_SCOPE_ONE_FACE_WRITES=on`,
+on in the product; #5522, the lead's ruling (a) of 6 Nov): on lamp-52e6 every
+line of the lead's, his face the only one in frame, logged `read speaking in
+0`, so only a `remember` reached his memory and the talk itself went to the
+room's journal. Now such a line's finished exchange, which the thread files
+as the room's, is journalled in the person's own record, the same line the
+keep goes to (`memory_scope::one_face_line`, read as the request ends by
+`remember::one_face_writes`): a write only, so what memory later learns
+from the talk is theirs. Nothing reads by it: the thread, its running
+summary and talk notes, recall, hits, notes, context and every forget stay
+as above, and the room's line it was is no longer in the room's journal. A
+narrow after it (another voice, two faces seen speaking) unmarks the line,
+and it is the room's. Off, the exchange is the room's, as before. Risk left,
+the keep's own: a guest off camera, the person silent and alone in view,
+with no print to tell the voices apart, is journalled as theirs; nothing of
+it is read back to that voice.
+
 **Their reminders on such a line** (`LAMP_ONE_FACE_REMINDERS=on`, on in the
 product, the memory owner's call on 4 Nov): the line's keep decides its
 reminder reads too. Its `list_reminders`, `cancel_reminder` and

@@ -4885,6 +4885,21 @@ pub(crate) fn kept_out(request: u64) -> bool {
         .is_ok_and(|kept_out| kept_out.contains(&request))
 }
 
+/// With `on` (`LAMP_PERSON_SCOPE_ONE_FACE_WRITES`): each room's exchange
+/// whose line was a known person's keep by the one-face rule
+/// ([`crate::memory_scope::one_face_line`], the write scope the lease kept
+/// for it, unmarked by any narrow after) is journalled in that person's
+/// record (#5522, the lead's ruling (a)). A write only: the thread keeps it
+/// as the room's, so nothing reads it as theirs. Off, as given.
+pub(crate) fn one_face_writes(mut done: Vec<FinishedExchange>, on: bool) -> Vec<FinishedExchange> {
+    if on {
+        for exchange in done.iter_mut().filter(|exchange| exchange.whose.is_none()) {
+            exchange.whose = crate::memory_scope::one_face_line(exchange.request);
+        }
+    }
+    done
+}
+
 /// The request is over: hand every finished exchange not handed on before
 /// to the writer, preserving each exchange's response-bound scope. Never
 /// waits; does nothing without a memory.
@@ -4897,6 +4912,7 @@ pub fn finished(request: u64) {
             Ok(mut thread) => thread.finished(request, Instant::now()),
             Err(_) => return,
         };
+        let done = one_face_writes(done, crate::second_provider::person_scope_one_face_writes());
         hand_on_days(done, wall_ms(), client);
         // What its calls gave and no exchange took (one kept out) is
         // dropped (#2176 finding 14).
@@ -4908,6 +4924,7 @@ pub fn finished(request: u64) {
         Ok(mut thread) => thread.finished(request, Instant::now()),
         Err(_) => return,
     };
+    let done = one_face_writes(done, crate::second_provider::person_scope_one_face_writes());
     hand_on(done, unix_ms(), jobs);
 }
 
@@ -17836,6 +17853,50 @@ mod tests {
         );
         assert!(asked(&work).is_empty(), "once");
         assert!(client.context.lock().unwrap().asking.is_empty());
+    }
+
+    /// #5522, the lead's ruling (a): a room's exchange whose line was a lone
+    /// known face's by the one-face rule is journalled in that person's
+    /// record with `LAMP_PERSON_SCOPE_ONE_FACE_WRITES` ([`one_face_writes`]);
+    /// off, the room's. A line the rule let go (another voice narrowed it)
+    /// stays the room's, and one already someone's own stays theirs.
+    #[test]
+    fn a_one_face_lines_exchange_is_journalled_in_their_record_with_the_switch() {
+        let keeper = person_id("One Face Writes K");
+        let other = person_id("One Face Writes O");
+        // Requests no other test names.
+        let (theirs, let_go, own) = (u64::MAX - 5522, u64::MAX - 5523, u64::MAX - 5524);
+        crate::memory_scope::mark_one_face_line(theirs, Some(&keeper));
+        crate::memory_scope::mark_one_face_line(let_go, Some(&keeper));
+        crate::memory_scope::mark_one_face_line(let_go, None);
+        crate::memory_scope::mark_one_face_line(own, Some(&keeper));
+        let done = || {
+            [(theirs, None), (let_go, None), (own, Some(other.clone()))]
+                .into_iter()
+                .map(|(request, whose)| FinishedExchange {
+                    request,
+                    age: Duration::from_secs(1),
+                    heard: "My sister's flight lands at nine.".to_owned(),
+                    said: "Got it, nine.".to_owned(),
+                    whose,
+                })
+                .collect::<Vec<_>>()
+        };
+        for (on, expected) in [
+            (true, [Some(keeper.clone()), None, Some(other.clone())]),
+            (false, [None, None, Some(other.clone())]),
+        ] {
+            let (client, work) = asking_client();
+            hand_on_days(one_face_writes(done(), on), NOW, &client);
+            let journalled: Vec<Option<String>> = work
+                .try_iter()
+                .filter_map(|job| match job {
+                    DaysJob::Exchange { person, .. } => Some(person),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(journalled, expected, "switch {on}");
+        }
     }
 
     /// Reviewer-two's P2 on #2894: a remember turn's reply is kept out of

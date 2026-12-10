@@ -1871,6 +1871,8 @@ fn second_route_worker_environment(
         // An earlier turn's calls told with its words (lamp build 9699).
         crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
         crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
+        // A one-face line's talk journalled in its person's record (#5522).
+        crate::second_provider::PERSON_SCOPE_ONE_FACE_WRITES_ENVIRONMENT,
         // A narrowed line named for its reply by the one-face count (5 Nov).
         crate::second_provider::NAME_ONE_FACE_ENVIRONMENT,
         // A one-face line's reminder reads are its person's (lamp-29e7).

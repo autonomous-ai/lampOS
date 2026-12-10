@@ -2525,6 +2525,105 @@ async fn a_guest_off_camera_asking_about_a_silent_one_face_reads_nothing_of_thei
     }
 }
 
+/// #5522, the lead's ruling (a): A's known face the one face in every look,
+/// read speaking in none (lamp-52e6, 6 Nov: `read speaking in 0`), no other
+/// voice, says something worth keeping and asks about it in the same line.
+/// Writes are A's: the `remember` reaches the memory in A's scope, and the
+/// line's exchange is journalled in A's record
+/// (`LAMP_PERSON_SCOPE_ONE_FACE_WRITES`, `remember::one_face_writes`; off,
+/// the room's as before). Reads are not: the same line's `recall` runs in the
+/// room's scope, and it is told no A context or note.
+#[tokio::test]
+async fn a_lone_known_face_never_read_speaking_writes_its_words_in_their_memory_and_record() {
+    let a = crate::remember::person_id("A");
+    let base = 9_905_522_000;
+    let socket = memory_socket(base);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (memory, serving) = memory_at(&socket, stop.clone());
+    let real = Real {
+        socket: socket.clone(),
+        said: vec!["Noted. Have a good trip."],
+        base,
+    };
+    let got = lines_known(
+        "one-face-writes",
+        vec![(
+            "I'm flying to Tokyo next week, did I tell you before?".to_owned(),
+            vec![("f1", false)],
+            0,
+        )],
+        vec![
+            vec![
+                Ok(ChatEvent::ToolCalls(vec![
+                    call(
+                        "m1",
+                        crate::remember::REMEMBER,
+                        json!({"text": "Flying to Tokyo next week."}),
+                    ),
+                    call("r1", crate::remember::RECALL, json!({"query": "Tokyo"})),
+                ])),
+                Ok(ChatEvent::Done),
+            ],
+            vec![text("Noted. Have a good trip."), Ok(ChatEvent::Done)],
+        ],
+        (BOOT, true, true),
+        None,
+        None,
+        true,
+        false,
+        None,
+        Voice::One,
+        (false, &[]),
+        |_, _| {},
+        (false, None, Some(&real)),
+    )
+    .await;
+    stop.store(true, Ordering::Release);
+    serving.join().unwrap();
+    let _ = std::fs::remove_file(&socket);
+    assert_eq!(
+        got.calls,
+        [Some(a.clone()), None],
+        "the keep is A's, the recall the room's"
+    );
+    let memory = memory.lock().unwrap().clone();
+    let op = |op: &str| -> Vec<Value> {
+        memory
+            .iter()
+            .filter(|ask| ask["op"] == op)
+            .cloned()
+            .collect()
+    };
+    let kept = op("remember");
+    assert_eq!(kept.len(), 1, "{memory:?}");
+    assert_eq!(kept[0]["person"], json!(a), "kept in A's memory: {memory:?}");
+    assert!(
+        op("recall").iter().all(|ask| ask["person"] != json!(a)),
+        "the recall reads nothing of A's: {memory:?}"
+    );
+    assert_eq!(got.lease, None, "told and read as the room's");
+    assert_eq!(got.told, Message::system("for None"), "no A context");
+    assert!(
+        got.noted.iter().all(|(person, _)| person.is_none()),
+        "no A note: {:?}",
+        got.noted
+    );
+    // The line's exchange, as the thread files it (the room's), is
+    // journalled in A's record with the switch, the room's without.
+    let request = base + 1;
+    let exchange = || crate::thread::FinishedExchange {
+        request,
+        age: Duration::from_secs(1),
+        heard: "I'm flying to Tokyo next week, did I tell you before?".to_owned(),
+        said: "Noted. Have a good trip.".to_owned(),
+        whose: None,
+    };
+    for (on, whose) in [(true, Some(a.clone())), (false, None)] {
+        let journalled = crate::remember::one_face_writes(vec![exchange()], on);
+        assert_eq!(journalled[0].whose, whose, "switch {on}");
+    }
+}
+
 /// A second face, a face the eyes don't know as A's, no face at all, another
 /// voice before it or in it, or the switch off: as today, the room's (or
 /// carried, in A's conversation going on, with no other face).

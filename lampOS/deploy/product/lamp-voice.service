@@ -403,6 +403,10 @@ Environment=LAMP_PERSON_SCOPE_SEEN=on
 # does not wait on the same-voice check, so a keep can hold words said out of view. A second face, another voice or
 # no face in view, and it is as above; a held forget's yes still needs their face seen saying it.
 Environment=LAMP_PERSON_SCOPE_ONE_FACE=on
+# And such a line's talk is journalled in the person's own record, not the room's (#5522, the lead's ruling (a) of
+# 6 Nov: on lamp-52e6 every line of the lead's, his face the only one in frame, logged "read speaking in 0", and only
+# a remember reached his memory). Writes only: reads, reminders and forgets are as above.
+Environment=LAMP_PERSON_SCOPE_ONE_FACE_WRITES=on
 # And on such a line, "what reminders do I have?" and the cancel and snooze lookups hear the person's own reminders
 # with the room's, never another person's (lamp-29e7 on 3 Nov: their face alone in 17 of 17 looks, read speaking in
 # 0, and their own reminder left out of the list). Memory's reads stay the room's. Known risk, accepted by the

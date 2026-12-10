@@ -2031,6 +2031,27 @@ fn the_product_keeps_a_keep_theirs_with_one_known_face_in_view() {
     }
 }
 
+/// A one-face line's talk is journalled in its person's own record, not the
+/// room's (`LAMP_PERSON_SCOPE_ONE_FACE_WRITES`, #5522, the lead's ruling (a)):
+/// on lamp-52e6 on 6 Nov every line of the lead's, his face the only one in
+/// frame, read speaking in 0, and only a keep reached his memory. Writes
+/// only. Beside the one-face keep it acts with.
+#[test]
+fn the_product_journals_a_one_face_lines_talk_as_its_persons() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        "Environment=LAMP_PERSON_SCOPE_ONE_FACE_WRITES=on",
+        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
+}
+
 /// A one-face line's reminder reads are its person's own and the room's
 /// (`LAMP_ONE_FACE_REMINDERS`): on lamp-29e7 on 3 Nov the person's face was
 /// alone in 17 of 17 looks, read speaking in 0, and "What reminders do I
