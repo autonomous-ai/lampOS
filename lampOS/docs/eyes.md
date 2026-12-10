@@ -4818,7 +4818,12 @@ given, with `--mouth-model`).** lamp-eyes subscribes to `voice/heard` and
 runs the mesh from a line's first words until 2 s after it is finished
 (the speaking judge's window), or 15 s after its last words if its end
 never comes (`mesh::Heard`). Otherwise the mesh is not run, and the corners
-judge as before. A quiet room, or one with faces and nobody speaking, costs
+judge as before. Since #9796 it reads the lines through the same
+`mesh::Heard` as `LAMP_EYES_SPEAKING_HEARD`, with that switch on or off: a
+late piece of a line already finished (its request finished) opens nothing,
+and the voice restarting or `voice/heard` losing its source clears the
+line. With `LAMP_EYES_SPEECH_OWN` in force the mesh follows the eyes' own
+spans instead, and `voice/heard` is not read. A quiet room, or one with faces and nobody speaking, costs
 the mesh nothing. The first look or two of a line are judged on the corners,
 since the words reach the bus after they start; a line is timed by when
 the voice heard it (its header's `at_us`), so lines that waited while the
