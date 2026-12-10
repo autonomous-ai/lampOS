@@ -743,7 +743,8 @@ lần nhìn đến hạn phải chờ nó tối đa 100 ms, không bao giờ tro
 nhìn đang chạy hay trong 120 ms sau câu trả lời của lần nhìn. Trong lúc đèn
 nghe một câu, mắt nhận một phần chia mỗi giây: câu trả lời của một lần nhìn
 nói lần nhìn kế tiếp đến sau lượt chạy của bộ mã hóa hình (`next_after_ms`,
-tối đa 640 ms), nên lần nhìn đó đến muộn hơn khoảng 330 ms nhưng vẫn trên NPU.
+tối đa 640 ms), nên lần nhìn đó đến muộn hơn khoảng 330 ms (400 ms với lượt
+chạy 450 ms) nhưng vẫn trên NPU.
 Lượt chạy ngắn (tối đa 25 ms, của bộ mã hóa âm thanh) được chen vào giữa các
 bước của một lần nhìn. Mỗi phút journal của lamp-npu ghi một dòng đếm: lần
 nhìn, lượt chạy, phần chia đã cho và đã dùng, p95 và lâu nhất của mỗi bộ mã
@@ -759,7 +760,7 @@ Số liệu trên lamp-6baf, 10/12 (bản thay thế màn hình: clip AMI trên 
 đèn nhìn vào và từ loa của Mac, không ai ngồi ở bàn; mắt đọc mỗi 1 s, trừ lần
 12:45), đếm từ các dòng journal của lamp-eyes và lamp-npu, có trong
 [verification/npu-share-lamp-6baf-20261210/](../verification/npu-share-lamp-6baf-20261210/)
-cùng bản build và công tắc của từng lần chạy:
+cùng bản build và công tắc của từng lần chạy (mục tiêu: 99,9% lần nhìn trên NPU):
 
 - **23:28**, 14 phút, `LAMP_EYES_ASD_LOOK_WAITS` bật như sản phẩm ghép chúng,
   build tại `3de7667306`: lần nhìn khuôn mặt trên NPU 2.322/2.322; mọi thao tác

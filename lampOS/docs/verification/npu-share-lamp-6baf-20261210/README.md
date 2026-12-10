@@ -15,7 +15,8 @@ Each figure there can be recounted from the line files here.
 - **Light-ASD's sound:** at 12:30, 12:45 and 21:26 the voice's MFCCs came from a development stand-in
   (`lamp-eyes-mfcc-standin`); at 23:28 the eyes made their own (`LAMP_EYES_ASD_MFCC=own`). Each `*-run.txt` says
   which.
-- **The counts:** lamp-eyes' and lamp-npu's own journal lines, copied with their stamps and nothing else. Each
+- **The counts:** lamp-eyes' and lamp-npu's own journal lines, copied with their stamps; only the host name and the
+  process id are left out of each line. Each
   `*-run.txt` also has the SHA-256 of every staged file.
 
 ## The runs
@@ -45,7 +46,8 @@ them).
 - **The burst:** no look's `mesh` or `print` came past it in any minute line (0 in 10, 10, 10 and 14 lines). The lines
   give the longest gap each minute, not how many gaps they measured, so 120 ms is a chosen margin, not one sized from
   a count.
-- **The board at 21:26:** at most 80.8 °C in its 121 `board/heat` reports, all `ok` (trip 90 °C;
+- **The board at 21:26:** at most 80.8 °C in its 121 `board/heat` reports, all `ok` (trip 90 °C, 100 °C in the one
+  report from `cpub_idle_zone`;
   `2126-share-board-heat.txt`).
 - **The old and new counts of shares used:** 21:26's lamp-npu counted a share used for any visual run within 640 ms
   of it; from `b138321c76` on, only the shared ask's own run ending within its window counts, as at 23:28.
@@ -60,7 +62,10 @@ them).
 - Light-ASD: the `LAMP_EYES_SPEAKING_ASD, last minute` lines' `N seconds read`, `refused N more` and `the NPU N`.
 - Looks first: lamp-npu's `LAMP_NPU_LOOKS_FIRST N looks' asks` minute lines, field by field.
 - Each `*-summary.json` is the vision evals' summary of the same lines (`summarize_lf.py`), with the Mac's paths and
-  the thermal zones left out; a recount of the line files gives the same numbers.
+  the thermal zones left out; a recount of the line files gives the same numbers, except the 12:30 and 12:45
+  summaries' `board_heat`, which no figure cites and no line file here holds.
+- Light-ASD's refusals at 12:30 and 12:45: the docs give lamp-npu's count of encoder asks it told `busy` (566 and
+  756, its minute lines); the eyes' own minute lines count 574 and 768 refused, over their own minutes.
 
 ## What is left out, on purpose
 

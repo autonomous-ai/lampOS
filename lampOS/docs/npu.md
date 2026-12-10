@@ -531,7 +531,7 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
       its 121 heat reports;
     - **the share with `LAMP_EYES_ASD_LOOK_WAITS` on, as the product pairs
       them** (23:28, the 14-minute quiet monitor run, the eyes' 1 s reads;
-      lamp-npu and lamp-eyes built at `3de7667306`, the same as here): face
+      lamp-npu and lamp-eyes built at `3de7667306`, their code as here): face
       looks 2,322 of 2,322 on the NPU; all ops 4,622 of 4,639 (99.63 %),
       the 17 others prints, 16 at a bar and 1 as the NPU failed; Light-ASD
       read 754 seconds (53.9 a minute), 10 reads failed as lamp-npu told 10
