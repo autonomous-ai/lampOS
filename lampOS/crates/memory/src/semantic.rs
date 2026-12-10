@@ -43,6 +43,11 @@ pub const TOKENIZER_SHA256: &str = "LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256";
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
 
+/// The rest of a find whose question's embedding already runs
+/// ([`Semantic::find_later`]): called with the Days database, it waits for
+/// the embedding and answers as [`Semantic::find`] would have.
+pub type Later = Box<dyn FnOnce(&Connection) -> Result<Vec<(u64, f32)>>>;
+
 /// A meaning search's backend. A person is always a known person's own
 /// scope: never the room's, a guest's or a rules scope.
 pub trait Semantic: Send {
@@ -78,6 +83,20 @@ pub trait Semantic: Send {
         _within: std::time::Duration,
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.find(db, person, query, k).map(Some)
+    }
+    /// [`Self::find`] in two halves (`LAMP_MEMORY_EMBED_OVERLAP`): the
+    /// question's embedding starts now, off the request's thread, and the
+    /// returned [`Later`] answers once the caller's keyword search is done.
+    /// A backend that can't split answers whole now.
+    fn find_later(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+    ) -> Result<Later> {
+        let found = self.find(db, person, query, k)?;
+        Ok(Box::new(move |_| Ok(found)))
     }
 }
 
@@ -178,19 +197,8 @@ impl Days {
         limit: usize,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
-        if !known(person) {
-            return Err(Error::new(
-                "bad_person",
-                "only a known person's own kept things are found by meaning",
-            ));
-        }
-        if query.trim().is_empty() {
-            return Err(Error::new("bad_request", "a semantic search needs a query"));
-        }
-        let limit = limit.min(MOST_FOUND);
-        let Some(backend) = self.semantic.as_mut() else {
-            return Err(Error::new("unknown_op", "the memory operation is unknown"));
-        };
+        let limit = asked(person, query, limit)?;
+        let backend = self.semantic.as_mut().ok_or_else(unknown_op)?;
         let found = match within {
             None => backend.find(&self.db, person, query, limit)?,
             Some(within) => match backend.find_within(&self.db, person, query, limit, within)? {
@@ -198,20 +206,23 @@ impl Days {
                 None => return Ok(None),
             },
         };
-        let mut own = self.db.prepare(
-            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind='kept' AND active=1)",
-        )?;
-        let mut answer = Vec::new();
-        for (id, score) in found {
-            if answer.len() < limit
-                && own.query_row(rusqlite::params![person.as_str(), id], |r| {
-                    r.get::<_, bool>(0)
-                })?
-            {
-                answer.push((id, score));
-            }
-        }
-        Ok(Some(answer))
+        own(&self.db, person, found, limit).map(Some)
+    }
+
+    /// [`Self::semantic_find`] in two halves ([`Semantic::find_later`],
+    /// `LAMP_MEMORY_EMBED_OVERLAP`): the question's embedding starts now and
+    /// the returned [`Later`] answers, after the caller's keyword search.
+    pub(crate) fn semantic_find_later(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+    ) -> Result<Later> {
+        let limit = asked(person, query, limit)?;
+        let backend = self.semantic.as_mut().ok_or_else(unknown_op)?;
+        let later = backend.find_later(&self.db, person, query, limit)?;
+        let person = person.clone();
+        Ok(Box::new(move |db| own(db, &person, later(db)?, limit)))
     }
 
     /// Tells the backend the known people's kept things removed since the
@@ -248,6 +259,49 @@ impl Days {
             }
         }
     }
+}
+
+/// A find of `query` for `person`: its limit, or why none is asked.
+fn asked(person: &Person, query: &str, limit: usize) -> Result<usize> {
+    if !known(person) {
+        return Err(Error::new(
+            "bad_person",
+            "only a known person's own kept things are found by meaning",
+        ));
+    }
+    if query.trim().is_empty() {
+        return Err(Error::new("bad_request", "a semantic search needs a query"));
+    }
+    Ok(limit.min(MOST_FOUND))
+}
+
+/// Meaning search is off.
+fn unknown_op() -> Error {
+    Error::new("unknown_op", "the memory operation is unknown")
+}
+
+/// Of what a backend found, only ids that are still `person`'s active kept
+/// things, at most `limit`.
+fn own(
+    db: &Connection,
+    person: &Person,
+    found: Vec<(u64, f32)>,
+    limit: usize,
+) -> Result<Vec<(u64, f32)>> {
+    let mut own = db.prepare(
+        "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind='kept' AND active=1)",
+    )?;
+    let mut answer = Vec::new();
+    for (id, score) in found {
+        if answer.len() < limit
+            && own.query_row(rusqlite::params![person.as_str(), id], |r| {
+                r.get::<_, bool>(0)
+            })?
+        {
+            answer.push((id, score));
+        }
+    }
+    Ok(answer)
 }
 
 #[cfg(test)]
@@ -1452,6 +1506,82 @@ mod tests {
         }
         assert!(panics.load(std::sync::atomic::Ordering::SeqCst) >= 2);
         assert_eq!(vectors(&store), 1, "no vector for the line that panics");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// `LAMP_MEMORY_EMBED_OVERLAP`: a later find starts its question's
+    /// embedding and returns without waiting for it (the embedding is still
+    /// held when the call returns); its other half answers once it is let
+    /// go. One that waited would have found the embedding done.
+    #[test]
+    fn a_later_find_starts_its_embedding_without_waiting_for_it() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let held = Arc::new(AtomicBool::new(true));
+        let holding = held.clone();
+        let gated = move |text: &str| {
+            if text == A18 {
+                let _ = gate.recv_timeout(std::time::Duration::from_secs(10));
+                holding.store(false, SeqCst);
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("later");
+        store
+            .enable_semantic(Box::new(Local::new("gated", Box::new(gated))))
+            .unwrap();
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        ready(&mut store);
+        let later = store.semantic_find_later(&olivia(), A18, 5).unwrap();
+        assert!(held.load(SeqCst), "the call waited for the embedding");
+        release.send(()).unwrap();
+        assert_eq!(ids(later(&store.db).unwrap()), [crab]);
+        assert!(!held.load(SeqCst));
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// `LAMP_MEMORY_EMBED_OVERLAP`: a fused recall answers the same, the
+    /// line sharing no word found by meaning beside the keyword one, with
+    /// its question embedded off the request's thread (off: on it). A
+    /// turn's hits (`meaning_within_ms`) answer as before.
+    #[test]
+    fn an_overlapped_recall_answers_the_same_with_its_question_embedded_aside() {
+        let query = format!("{A18} blue");
+        let threads = Arc::new(Mutex::new(Vec::new()));
+        let (seen, asked) = (threads.clone(), query.clone());
+        let recorded = move |text: &str| {
+            if text == asked {
+                seen.lock().unwrap().push(std::thread::current().id());
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("overlap");
+        store
+            .enable_semantic(Box::new(Local::new("recorded", Box::new(recorded))))
+            .unwrap();
+        store.enable_recall_fused();
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        let recall = format!(
+            r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{query}","limit":6,"fused":true}}"#
+        );
+        let (before, hits_before) = (answered(&mut store, &recall), hits(&mut store, ""));
+        store.enable_embed_overlap();
+        let (after, hits_after) = (answered(&mut store, &recall), hits(&mut store, ""));
+        assert_eq!(after, before);
+        assert!(
+            after.0.contains(&crab) && after.0.contains(&car),
+            "{after:?}"
+        );
+        assert_eq!(hits_after, hits_before);
+        let here = std::thread::current().id();
+        let threads = threads.lock().unwrap().clone();
+        assert_eq!(threads.len(), 4, "one embedding per search");
+        assert_eq!(threads[0], here, "off: on the request's thread");
+        assert_ne!(threads[2], here, "on: beside it");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

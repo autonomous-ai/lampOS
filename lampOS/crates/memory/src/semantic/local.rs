@@ -9,7 +9,7 @@
 //! person's, everything, the days kept running out, any later path) removes
 //! its vector in the same transaction; a factory reset wipes the file both
 //! live in.
-use super::Semantic;
+use super::{Later, Semantic};
 use crate::{
     days::{Error, Result},
     store::Person,
@@ -367,6 +367,41 @@ impl Semantic for Local {
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.found(db, person, query, k, Some(within))
     }
+
+    /// The question is embedded on its own thread from now, as
+    /// [`Self::vector`] would on the request's; the settle and the missing
+    /// scan run meanwhile, and the returned half waits for it.
+    // ponytail: a thread per recall (tens of us against a ~160 ms embed);
+    // a standing question thread if a lamp shows the spawn.
+    fn find_later(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+    ) -> Result<Later> {
+        let (embed, text) = (self.embed.clone(), query.to_owned());
+        self.asking.store(true, Ordering::Release);
+        // Owned by the thread, so it is let go when the embed ends or panics.
+        let lowered = Lowered(self.asking.clone());
+        let (done, vector) = sync_channel(1);
+        std::thread::spawn(move || {
+            let made = embed_caught(&embed, &text);
+            drop(lowered);
+            let _ = done.send(made);
+        });
+        self.ready(db, person)?;
+        let (model, person) = (self.model.clone(), person.clone());
+        Ok(Box::new(move |db: &Connection| {
+            let asked = vector
+                .recv()
+                .ok()
+                .flatten()
+                .and_then(|made| made.ok())
+                .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))?;
+            nearest(db, &model, &person, &asked, k)
+        }))
+    }
 }
 
 impl Local {
@@ -380,6 +415,20 @@ impl Local {
         k: usize,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.ready(db, person)?;
+        let asked = match within {
+            None => self.vector(query)?,
+            Some(within) => match self.vector_within(query, within)? {
+                Some(asked) => asked,
+                None => return Ok(None),
+            },
+        };
+        nearest(db, &self.model, person, &asked, k).map(Some)
+    }
+
+    /// Before a find: the vectors made are written, and what has none is
+    /// queued.
+    fn ready(&mut self, db: &Connection, person: &Person) -> Result<()> {
         self.settle(db)?;
         // What has no vector of this model yet: kept before the switch was
         // on, moved to this person, dropped from a full queue or still in
@@ -408,35 +457,40 @@ impl Local {
                 self.pending.len()
             );
         }
-        let asked = match within {
-            None => self.vector(query)?,
-            Some(within) => match self.vector_within(query, within)? {
-                Some(asked) => asked,
-                None => return Ok(None),
-            },
-        };
-        // ponytail: brute-force cosine over one person's active kept things
-        // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
-        // versions); an ANN index only if a scope ever holds far more.
-        let mut found: Vec<(u64, f32)> = db
-            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND v.model=?2")?
-            .query_map(params![person.as_str(), self.model], |r| {
-                Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
-            })?
-            .map(|row| {
-                row.map(|(id, blob)| {
-                    let vector: Vec<f32> = blob
-                        .chunks_exact(4)
-                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                        .collect();
-                    (id, cosine(&asked, &vector))
-                })
-            })
-            .collect::<rusqlite::Result<_>>()?;
-        found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        found.truncate(k);
-        Ok(Some(found))
+        Ok(())
     }
+}
+
+/// At most `k` of `person`'s active kept things with a vector of `model`,
+/// closest to `asked` first.
+fn nearest(
+    db: &Connection,
+    model: &str,
+    person: &Person,
+    asked: &[f32],
+    k: usize,
+) -> Result<Vec<(u64, f32)>> {
+    // ponytail: brute-force cosine over one person's active kept things
+    // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
+    // versions); an ANN index only if a scope ever holds far more.
+    let mut found: Vec<(u64, f32)> = db
+        .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND v.model=?2")?
+        .query_map(params![person.as_str(), model], |r| {
+            Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
+        })?
+        .map(|row| {
+            row.map(|(id, blob)| {
+                let vector: Vec<f32> = blob
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect();
+                (id, cosine(asked, &vector))
+            })
+        })
+        .collect::<rusqlite::Result<_>>()?;
+    found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    found.truncate(k);
+    Ok(found)
 }
 
 /// Lowers its flag when dropped, on a panic too.

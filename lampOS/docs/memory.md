@@ -2043,6 +2043,13 @@ lookups in 17 runs were cut at the kit's `LAMP_MEMORY_HITS_WITHIN_MS=400`,
 against hits p50 ~240 and p90 ~390 ms (same file, :158). Off, the search as
 before, byte for byte.
 
+`LAMP_MEMORY_EMBED_OVERLAP` (lamp-memory's, off unless `on`, in no product
+unit): a fused recall embeds its question on its own thread while the
+keyword search and the names' scan run, then waits for it, instead of one
+after the other. The same lists and the same answer; the recall's memory time
+drops by what the keyword side took (memory-builder
+`score-v2/EMBED-LATENCY-FIX.md`). A turn's hits are unchanged.
+
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
 Off unless set. The product's units set `shadow`, in lamp-memory's and

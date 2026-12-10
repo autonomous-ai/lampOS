@@ -341,6 +341,13 @@ bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và
 ~390 ms (cùng file, :158). Tắt thì lần
 tìm như trước, từng byte.
 
+`LAMP_MEMORY_EMBED_OVERLAP` (của lamp-memory; tắt trừ khi đặt đúng `on`, không
+unit sản phẩm nào đặt): một lần truy xuất gộp nhúng câu hỏi trên một luồng
+riêng trong lúc tìm theo từ và quét tên chạy, rồi mới chờ nó, thay vì làm lần
+lượt. Cùng danh sách, cùng câu trả lời; thời gian trí nhớ của lần truy xuất
+giảm đúng bằng phần tìm theo từ (memory-builder
+`score-v2/EMBED-LATENCY-FIX.md`). Gợi ý một lượt không đổi.
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
 ## Bộ nhớ hằng đêm

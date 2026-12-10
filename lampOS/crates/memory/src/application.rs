@@ -326,6 +326,12 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_recall_fused();
             log("recall fused=on");
         }
+        // A fused recall's question embedded while its keyword search runs,
+        // off unless the exact `on`.
+        if std::env::var(lamp_memory::days::EMBED_OVERLAP_ENVIRONMENT).as_deref() == Ok("on") {
+            store.enable_embed_overlap();
+            log("embed overlap=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

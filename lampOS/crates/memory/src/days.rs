@@ -27,6 +27,10 @@ pub const DATABASE: &str = "memory-days.sqlite3";
 /// anything else leaves the search as before. lamp-voice reads the same
 /// name to stop asking meaning search a second time after it.
 pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
+/// `on` (the exact value): a fused recall's question is embedded while its
+/// keyword search runs ([`Days::enable_embed_overlap`]); anything else, one
+/// after the other, as before.
+pub const EMBED_OVERLAP_ENVIRONMENT: &str = "LAMP_MEMORY_EMBED_OVERLAP";
 /// A follow-up's observation is at least this old: not the same conversation.
 pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
 /// And at most this old: a wedding three weeks ago isn't asked about.
@@ -255,6 +259,25 @@ pub struct Wider<'a> {
     pub meaning_within: Option<std::time::Duration>,
 }
 
+/// A fused search's meaning ids (#9681), closest first: found before its
+/// keyword search, or ([`Days::enable_embed_overlap`]) waited on after it
+/// and the names' scan, its question's embedding running meanwhile.
+pub(crate) enum Meant {
+    Found(Vec<u64>),
+    Later(crate::semantic::Later),
+}
+
+/// A meaning search's ids with any likeness at all.
+// ponytail: any likeness counts; a floor score if a corpus shows far-off
+// lines crowding the answer.
+fn likely(found: Vec<(u64, f32)>) -> Vec<u64> {
+    found
+        .into_iter()
+        .filter(|&(_, score)| score > 0.0)
+        .map(|(id, _)| id)
+        .collect()
+}
+
 /// The switch lamp-memory reads from its own environment (#9762).
 pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 
@@ -324,6 +347,8 @@ pub struct Days {
     rank_match_first: bool,
     /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
+    /// [`EMBED_OVERLAP_ENVIRONMENT`]: off unless [`Self::enable_embed_overlap`].
+    embed_overlap: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -458,6 +483,7 @@ impl Days {
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
+            embed_overlap: false,
             semantic: None,
             _held: held,
         };
@@ -611,6 +637,15 @@ impl Days {
     /// the names and places it names together ([`search::fused`], #9681).
     pub fn enable_recall_fused(&mut self) {
         self.recall_fused = true;
+    }
+
+    /// A fused recall's meaning search embeds its question on its own
+    /// thread while the keyword search and the names' scan run, then waits
+    /// for it ([`crate::semantic::Semantic::find_later`]): the same answer,
+    /// one wait instead of two in a row. A turn's hits (`meaning_within`)
+    /// are unchanged.
+    pub fn enable_embed_overlap(&mut self) {
+        self.embed_overlap = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1412,10 +1447,17 @@ impl Days {
         let meant = if !fused {
             None
         } else if self.semantic.is_none() {
-            Some(Vec::new())
+            Some(Meant::Found(Vec::new()))
+        } else if self.embed_overlap && wider.meaning_within.is_none() {
+            // The question's embedding runs while the keyword search does.
+            let query = ask.query.unwrap_or_default();
+            Some(
+                match self.semantic_find_later(person, query, crate::semantic::MOST_FOUND) {
+                    Ok(later) => Meant::Later(later),
+                    Err(_) => Meant::Found(Vec::new()),
+                },
+            )
         } else {
-            // ponytail: any likeness counts; a floor score if a corpus shows
-            // far-off lines crowding the answer.
             let query = ask.query.unwrap_or_default();
             match self.semantic_find_within(
                 person,
@@ -1423,13 +1465,7 @@ impl Days {
                 crate::semantic::MOST_FOUND,
                 wider.meaning_within,
             ) {
-                Ok(Some(found)) => Some(
-                    found
-                        .into_iter()
-                        .filter(|&(_, score)| score > 0.0)
-                        .map(|(id, _)| id)
-                        .collect(),
-                ),
+                Ok(Some(found)) => Some(Meant::Found(likely(found))),
                 // A turn's hits past their meaning bound: the keyword hits
                 // alone, as a search without `fused` gives them.
                 Ok(None) => {
@@ -1437,11 +1473,10 @@ impl Days {
                     eprintln!("lamp-memory: hits meaning cut at {cut} ms, keywords told");
                     None
                 }
-                Err(_) => Some(Vec::new()),
+                Err(_) => Some(Meant::Found(Vec::new())),
             }
         };
-        let (records, more) =
-            self.find_more_fused(person, ask, true, history, wider, meant.as_deref())?;
+        let (records, more) = self.find_more_fused(person, ask, true, history, wider, meant)?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
@@ -1574,7 +1609,7 @@ impl Days {
         observations: bool,
         history: bool,
         wider: Wider,
-        meant: Option<&[u64]>,
+        meant: Option<Meant>,
     ) -> Result<(Vec<Record>, bool)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
         let expression = query.and_then(|query| {
@@ -1614,12 +1649,13 @@ impl Days {
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
         let fused = meant.filter(|_| expression.is_some());
+        let is_fused = fused.is_some();
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
             let by_match = self.rank_match_first && expression.is_some();
             let asked = if by_match {
                 RANK_POOL
-            } else if fused.is_some() {
+            } else if is_fused {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
                 51
@@ -1685,10 +1721,12 @@ impl Days {
             found.into_iter().map(|(id, _)| id).collect()
         };
         let names = search::names(query.unwrap_or_default());
-        if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
-            // The keyword search's own filter, without its words. ponytail:
-            // reads every such line of the person's to match names, a few
-            // ms for thousands; an index of names if a store grows past it.
+        // The keyword search's own filter, without its words: the lines a
+        // fused list may hold, and those naming the query's names, most
+        // first. ponytail: reads every such line of the person's to match
+        // names, a few ms for thousands; an index of names if a store grows
+        // past it.
+        let scan = || -> Result<(std::collections::HashSet<u64>, Vec<u64>)> {
             let mut lines = self.db.prepare(
                 "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
             )?;
@@ -1714,17 +1752,36 @@ impl Days {
                 }
             }
             named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            Ok((eligible, named.into_iter().map(|(id, _)| id).collect()))
+        };
+        let (meant, scanned) = match fused {
+            None => (None, None),
+            Some(Meant::Found(meant)) => (Some(meant), None),
+            // The scan while the question's embedding still runs, then the
+            // wait for it.
+            Some(Meant::Later(wait)) => {
+                let scanned = scan()?;
+                // Failing, none, as a find that fails before.
+                (
+                    Some(wait(&self.db).map(likely).unwrap_or_default()),
+                    Some(scanned),
+                )
+            }
+        };
+        if let Some(meant) = meant.filter(|meant| !meant.is_empty() || !names.is_empty()) {
+            let (eligible, named) = match scanned {
+                Some(scanned) => scanned,
+                None => scan()?,
+            };
             let meant: Vec<u64> = meant
-                .iter()
-                .copied()
+                .into_iter()
                 .filter(|id| eligible.contains(id))
                 .collect();
-            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             ids = search::fused(&[&ids, &meant, &named]);
             // Fusion's order replaces the keyword one.
             ranked = None;
         }
-        if fused.is_some() {
+        if is_fused {
             ids.truncate(limit + 1);
             more = ids.len() > limit;
         }
