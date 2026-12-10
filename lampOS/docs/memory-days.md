@@ -744,19 +744,23 @@ held back, longer than 60,000 bytes, or the queue full) marks its place in the q
 with `DaysJob::Lost` (#10058). The writer takes it as an exchange whose write
 failed: it ends what that line would have ended, and marks only the
 conversation it lands in incomplete. That conversation keeps no tidy-up,
-observation or talk note, and its folds are left. Its running note goes
-too, with its lines not yet in a note, and a fold of it under way is never
-kept (`conversation_summary::conversation_dropped`), so none of that talk
-reaches the same person's next talk note or observation; its lines stay in
-the chat history. The next conversation is tidied as before. With the queue full there is no room for the marker
+observation or talk note, and its folds are left. At every end whose
+tidy-up is skipped (a line lost or a write failed in it, a loss with no
+marker charged to it, or the source bound), its running note goes too, with
+its lines not yet in a note, and a fold of it under way is never kept
+(`conversation_summary::conversation_dropped`), so none of that talk reaches
+the same person's next talk note or observation; its lines stay in the chat
+history. The next conversation is tidied as before. With the queue full there is no room for the marker
 either: the loss's time is kept, and every end skips its tidy-up until the
 queue has drained (every queued exchange done) and the loss came no later
 than the ending conversation's last line. That conversation is skipped too,
-and the loss is let go
+and the loss is let go; the talk of each person whose line it was is dropped
+then as well, a person none of whose lines reached the writer included
+(`remember::tests::a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk`)
 (`remember::tests::an_unmarked_loss_is_kept_while_the_queue_is_not_drained`). A loss is never charged to an earlier conversation
 alone while a later one keeps its note. Before, one loss skipped every
 tidy-up and talk note until lamp-voice restarted (lamp-52e6, 10 Dec: 8 of 8
-conversation ends in the journal kept from 13:16 to 14:25 skipped, #10058). Each loss logs one line, counts only:
+conversation ends in the journal kept from 13:16 skipped, #10058). Each loss logs one line, counts only:
 
     lamp-voice provider: exchange not journalled (why=busy marked=true lost=1)
 
