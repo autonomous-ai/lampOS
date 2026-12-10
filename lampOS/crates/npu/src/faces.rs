@@ -803,6 +803,8 @@ pub struct Counts {
     pub runs_waited: AtomicU64,
     pub runs_waited_us: AtomicU64,
     pub runs_busy: AtomicU64,
+    /// Of those, the audio encoder's.
+    pub runs_busy_audio: AtomicU64,
     /// The longest a look's `mesh` or `print` came after the op before it
     /// was answered, and how many came past the burst
     /// ([`looks_first::LooksFirst::burst`]).
@@ -1597,6 +1599,9 @@ impl Faces {
                 Plan::Busy => {
                     turns.waiting = None;
                     self.counts.runs_busy.fetch_add(1, Ordering::Relaxed);
+                    if !visual {
+                        self.counts.runs_busy_audio.fetch_add(1, Ordering::Relaxed);
+                    }
                     return Err(Refused::new(
                         "busy",
                         "the eyes' looks go first, and no gap between them came in time for this run",
@@ -1622,13 +1627,14 @@ impl Faces {
         let waited = take(&counts.runs_waited);
         let waited_us = take(&counts.runs_waited_us);
         let runs_busy = take(&counts.runs_busy);
+        let runs_busy_audio = take(&counts.runs_busy_audio);
         let gap_most_us = take(&counts.op_gap_most_us);
         let gaps_past = take(&counts.op_gaps_past_burst);
         let shares = take(&counts.shares);
         let after_most_us = take(&counts.share_after_most_us);
         let mean_ms = |us: u64, of: u64| us.checked_div(of).map_or(0, |mean| mean / 1000);
         Some(format!(
-            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them; a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst; {shares} shares, the next look at most {} ms after a look's answer",
+            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them ({runs_busy_audio} audio); a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst; {shares} shares, the next look at most {} ms after a look's answer",
             looks_first::SWITCH,
             mean_ms(held_us, held),
             held_most_us / 1000,

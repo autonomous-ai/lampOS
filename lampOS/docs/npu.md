@@ -459,19 +459,24 @@ them, only a development lamp runs them, by path.
     the look's last op and its burst. A visual ask whose turn it is not and
     that can never fit at the eyes' said cadence (fast reads' other ask, a
     second face's) is told `busy` at once, so the next read is not held up
-    behind it. A minute of a heard line simulated with the planner
-    (`looks_first::tests`: looks every 250 ms, a 380 ms visual run asked
-    each second, a mesh 20 ms after a look's answer and a print 85 ms after
-    the mesh in one look of eight): 60 reads, 0 looks on the CPU, the look
-    after a share at most 328 ms later than due (398 ms with a 450 ms run),
-    a look after one that also printed held at most 51 ms, on the NPU;
-    about three looks a second while a line is heard against four. Each run
-    25 ms longer than expected: 60 reads, held at most 76 ms, none on the
-    CPU. The mesh 110 ms late as well: none on the CPU, about 35 reads (a
-    look with a print then leaves its run no room, and that read waits).
-    Two faces read each second in the same order: about 30 reads each. Fast
-    reads: about 50, the other ask each second `busy`. While one face sits
-    still (500 ms) no share, the run in the gap.
+    behind it. A run expected at most 25 ms (`short`: the audio encoder's,
+    about 7 ms, which the eyes ask before the visual one) goes as it comes
+    between a look's ops, burst or not: an op that finds it running waits
+    at most that, inside the hold; kept to the gaps, it would never go when
+    every look prints (a look's ops and burst then outlast the 250 ms
+    between looks). A minute of a heard line simulated with the planner
+    (`looks_first::tests`: looks every 250 ms, the audio then a 380 ms
+    visual run asked each second, a mesh 20 ms after a look's answer and a
+    print 85 ms after the mesh in one look of eight): 60 reads, 0 looks on
+    the CPU, the look after a share at most 328 ms later than due (402 ms
+    with a 450 ms run), a look after one that also printed held at most
+    51 ms, on the NPU; about three looks a second while a line is heard
+    against four. Each run 25 ms longer than expected and the mesh 110 ms
+    late: 60 reads, held at most 72 ms, none on the CPU. A print on every
+    look 95 ms after its mesh: 60 reads, no audio run refused. Two faces
+    read each second in the same order: about 30 reads each. Fast reads:
+    about 50, the other ask each second `busy`. While one face sits still
+    (500 ms) no share, the run in the gap.
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
   silent): against the Mac's ONNX of the same weights, features within
