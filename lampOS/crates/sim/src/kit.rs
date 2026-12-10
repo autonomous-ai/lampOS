@@ -90,6 +90,33 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
     Ok(run)
 }
 
+/// lamp-actions for the kit's `actions/call` (the lights among them), if it is beside lamp-sim: its program and arguments, its folder made
+/// private. `RUN/lampos-actions` leads there.
+pub fn actions(
+    bin: &Path,
+    bus_root: &Path,
+    dir: &Path,
+) -> io::Result<Option<(PathBuf, Vec<String>)>> {
+    let program = bin.join("lamp-actions");
+    if !program.is_file() {
+        return Ok(None);
+    }
+    let folder = dir.join("actions");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
+    let given = [
+        "--dir",
+        &folder.display().to_string(),
+        "--bus-root",
+        &bus_root.display().to_string(),
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    Ok(Some((program, given)))
+}
+
 /// The bridge's arguments: loopback only, this lamp's bus and run folder, no deploys.
 pub fn arguments(port: u16, bus_root: &Path, run: &Path) -> Vec<String> {
     [
@@ -152,6 +179,19 @@ mod tests {
         ] {
             assert_eq!(std::fs::read_link(run.join(at)).unwrap(), dir.join(to));
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn actions_start_only_where_the_program_is() {
+        let dir = std::env::temp_dir().join(format!("lamp-sim-kit-act-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = dir.join("bus");
+        assert!(actions(&dir, &bus, &dir).unwrap().is_none());
+        std::fs::write(dir.join("lamp-actions"), b"").unwrap();
+        let (_, given) = actions(&dir, &bus, &dir).unwrap().unwrap();
+        assert_eq!(given[1], dir.join("actions").display().to_string());
+        assert!(dir.join("actions").is_dir());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
