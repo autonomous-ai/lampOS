@@ -2387,18 +2387,21 @@ mod tests {
     }
 
     /// Rule 7: the body's loop calls `offer` and `gesture` and never waits;
-    /// with `lamp/did` on, its cost is the same. The slowest and the mean of
-    /// 20,000 calls of each, on and off, are printed and bounded.
+    /// with `lamp/did` on, its cost is the same. Of 20,000 calls of each, on
+    /// and off, the mean and the 99.9th percentile are bounded, and the
+    /// slowest is only printed: one call is as slow as the machine left this
+    /// thread off a core (12 ms with the core shared by three busy
+    /// programs), while a call that waits for the bus slows many.
     #[test]
     fn the_loops_calls_cost_the_same_with_did_on_and_off() {
-        fn time(did: bool) -> (Duration, Duration) {
+        fn time(did: bool) -> (Duration, Duration, Duration) {
             let root =
                 std::path::PathBuf::from(format!("/tmp/lb-didtime-{}-{did}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
             let bus = Bus::new(&root).unwrap();
             let mut out = BusOut::on_told(&bus, did).unwrap();
-            let mut slowest = Duration::ZERO;
+            let mut calls = Vec::with_capacity(20_000);
             let started = Instant::now();
             for step in 0..20_000u64 {
                 let call = Instant::now();
@@ -2406,19 +2409,20 @@ mod tests {
                 if step % 100 == 0 {
                     out.gesture("tilt_left", GestureState::Over);
                 }
-                slowest = slowest.max(call.elapsed());
+                calls.push(call.elapsed());
             }
             let mean = started.elapsed() / 20_000;
+            calls.sort_unstable();
             drop(out);
             std::fs::remove_dir_all(root).unwrap();
-            (mean, slowest)
+            (mean, calls[calls.len() - 21], calls[calls.len() - 1])
         }
-        let (off_mean, off_slowest) = time(false);
-        let (on_mean, on_slowest) = time(true);
+        let (off_mean, off_most, off_slowest) = time(false);
+        let (on_mean, on_most, on_slowest) = time(true);
         eprintln!(
-            "loop-side calls, 20,000 steps: off mean {off_mean:?} slowest {off_slowest:?}; on mean {on_mean:?} slowest {on_slowest:?}"
+            "loop-side calls, 20,000 steps: off mean {off_mean:?} 99.9th {off_most:?} slowest {off_slowest:?}; on mean {on_mean:?} 99.9th {on_most:?} slowest {on_slowest:?}"
         );
         assert!(on_mean < Duration::from_micros(50), "{on_mean:?}");
-        assert!(on_slowest < Duration::from_millis(5), "{on_slowest:?}");
+        assert!(on_most < Duration::from_millis(5), "{on_most:?}");
     }
 }
