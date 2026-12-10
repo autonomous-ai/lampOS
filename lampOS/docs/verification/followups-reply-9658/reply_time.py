@@ -15,7 +15,13 @@ each play is its own row. Without `bus/voice_exchange.jsonl`, each play is
 timed to the answered request's first positive playout instead, a cue
 included, and the output says so.
 
-    python3.12 -I reply_time.py PULLED ENDPOINTS.tsv > reply-time.json
+    python3.12 -I reply_time.py PULLED ENDPOINTS.tsv [STAGES.jsonl] > reply-time.json
+
+With STAGES (the voice's answer_stages, numbers only: the first builder's stage
+read's {"a": …} rows), a play without voice/exchange is timed to the answer's
+own first sound, a wait sound skipped through pick_output as for c, and cued
+plays stay in; the first reply sound with the cue counted is given beside it
+(the goal's measure for #9422 and Friday, the first builder 10 Dec 14:35).
 """
 
 import csv
@@ -51,7 +57,23 @@ def plays_of(lines):
     return sorted(plays.values(), key=lambda p: (p["mac_start"], p["n"]))
 
 
-def first_sound(play, group, totals):
+def stage_rows(lines):
+    """answer_stages rows, numbers only: the first builder's stage read ({"a": …})
+    or the voice's own records (kind answer_stages)."""
+    out = []
+    for line in lines:
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        if isinstance(r.get("a"), dict):
+            r = r["a"]
+        elif r.get("kind") != "answer_stages":
+            continue
+        out.append(r)
+    return out
+
+
+def first_sound(play, group, totals, stages=None):
     """Without voice/exchange: the answered request's first positive playout,
     through the reviewed `pick_output` with no cue reported. It is the lamp's
     first reply sound, a cue included if one was played."""
@@ -72,6 +94,27 @@ def first_sound(play, group, totals):
     if scheduled:
         h, b = scheduled[0]
         row["scheduled_ms"] = ms(delta_ns(play, h, b["first_audio_us"]))
+    if answer:
+        h, body = answer
+        row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
+    if stages is None:
+        return row
+    # The goal's measure (the first builder, 10 Dec 14:35): the answer's own first
+    # sound, a wait sound skipped, cued plays kept; the first reply sound, the cue
+    # counted, beside it. The play's stage is its request's, decided within 2 ms of
+    # the bus verdict, giving pick_output the cue and answer offsets as for c.
+    row["first_sound_start_ms"] = row.pop("answer_start_ms", None)
+    mine = [s for s in stages if s.get("turn") == verdict["request"]
+            and s.get("decided_at_us") is not None and abs(s["decided_at_us"] - header["at_us"]) <= 2000]
+    if len(mine) != 1 or mine[0].get("first_answer_audio_ms") is None:
+        row["basis"] = "no_answer_stages"
+        return row
+    row["cued"] = mine[0].get("cue_ms") is not None
+    joined = dict(request=verdict["request"], session=None,
+                  cue_status="present" if row["cued"] else "reported_absent",
+                  route_offsets_ms={"cue_ms": mine[0].get("cue_ms"),
+                                    "first_answer_audio_ms": mine[0]["first_answer_audio_ms"]})
+    row["basis"], _, answer = pick_output(group, joined, header, totals)
     if answer:
         h, body = answer
         row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
@@ -128,7 +171,9 @@ def by_restart(pulled, topics, into):
     return runs
 
 
-def read(pulled, endpoints):
+def read(pulled, endpoints, stages=None):
+    """`stages`: answer_stages rows (`stage_rows`), or None. With them, a play without
+    voice/exchange is timed to the answer's first sound, a wait sound skipped."""
     if not (pulled / "bus").is_dir():
         raise ValueError("pulled folder lacks bus/")
     plays = plays_of(endpoints)
@@ -153,27 +198,30 @@ def read(pulled, endpoints):
             if id(p) not in taken:
                 rows.append(dict(play=p["n"], clip=p["clip"], basis="no_run"))
         for p, g, totals in sorted(paired, key=lambda x: x[0]["mac_start"]):
-            rows.append(row_of(p, g, totals, exchange))
+            rows.append(row_of(p, g, totals, exchange, stages))
     rows.sort(key=lambda r: r["play"])
-    return summary(rows, exchange)
+    return summary(rows, exchange, stages is not None)
 
 
-def row_of(p, g, totals, exchange):
-    m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals)
+def row_of(p, g, totals, exchange, stages=None):
+    m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals, stages)
     row = dict(play=p["n"], clip=p["clip"], basis=m.get("basis"),
                answer_start_ms=m.get("answer_start_ms"),
                request=m.get("request"), verdict_at_us=m.get("verdict_at_us"))
+    if "cued" in m:
+        row["cued"] = m["cued"]
     if p["last_word_ms"] is not None:
         tail = ms(p["mac_end"] - p["mac_start"] - p["last_word_ms"] * 1_000_000)
         for k, out in (("answer_start_ms", "last_voiced_to_answer_start_ms"),
                        ("verdict_ms", "last_voiced_to_verdict_ms"),
-                       ("scheduled_ms", "last_voiced_to_scheduled_ms")):
+                       ("scheduled_ms", "last_voiced_to_scheduled_ms"),
+                       ("first_sound_start_ms", "last_voiced_to_first_sound_ms")):
             if m.get(k) is not None:
                 row[out] = round(m[k] + tail, 6)
     return row
 
 
-def summary(rows, exchange=False):
+def summary(rows, exchange=False, from_stages=False):
     timed_rows = [r for r in rows if r.get("last_voiced_to_answer_start_ms") is not None]
     s = stats([r["last_voiced_to_answer_start_ms"] for r in timed_rows])
     stages = {}
@@ -182,14 +230,27 @@ def summary(rows, exchange=False):
                        ("scheduled -> first reply sound", "last_voiced_to_scheduled_ms", "last_voiced_to_answer_start_ms")):
         vals = [r[b] - (r[a] if a else 0) for r in timed_rows if r.get(b) is not None and (a is None or r.get(a) is not None)]
         stages[name] = stats(vals)
-    return dict(plays=len(rows), measure="first answer playout" if exchange else
-                "first reply sound, a cue included (no voice/exchange)", bases=dict(Counter(r["basis"] for r in rows)),
-                last_voiced_to_answer_start=s, at_least_30=s["timed"] >= 30, stages_on_timed=stages, rows=rows)
+    measure = ("first answer playout" if exchange else
+               "the answer's first sound, a wait sound skipped (from answer_stages)" if from_stages else
+               "first reply sound, a cue included (no voice/exchange)")
+    out = dict(plays=len(rows), measure=measure, bases=dict(Counter(r["basis"] for r in rows)),
+               last_voiced_to_answer_start=s, at_least_30=s["timed"] >= 30, stages_on_timed=stages)
+    if from_stages:
+        # Beside the goal's measure: the first reply sound with a wait sound counted.
+        out["last_voiced_to_first_sound"] = stats([r["last_voiced_to_first_sound_ms"] for r in rows
+                                                    if r.get("last_voiced_to_first_sound_ms") is not None])
+        out["cued"] = sum(1 for r in rows if r.get("cued"))
+    out["rows"] = rows
+    return out
 
 
 if __name__ == "__main__":
     pulled, endpoints = Path(sys.argv[1]), Path(sys.argv[2])
+    stages = None
+    if len(sys.argv) > 3:
+        with open(sys.argv[3]) as f:
+            stages = stage_rows(f)
     with endpoints.open() as e:
-        out = read(pulled, e)
+        out = read(pulled, e, stages)
     json.dump(out, sys.stdout, indent=1)
     sys.stdout.write("\n")

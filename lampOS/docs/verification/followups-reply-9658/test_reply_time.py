@@ -1,4 +1,5 @@
 """reply_time reads every play of one recording, each from its own window."""
+import json
 import sys
 import tempfile
 import unittest
@@ -93,6 +94,39 @@ class ReplyTime(unittest.TestCase):
                                       f"3\tA0\t2650\t{start + 240:.3f}\t{start + 244:.3f}\tmatch\n"])
         self.assertEqual([row.get("last_voiced_to_answer_start_ms") for row in got["rows"]], [2550, 2550, 3050])
         self.assertNotIn("repeated_verdict_request", got["bases"])
+
+    def test_with_stages_the_answer_is_timed_after_its_cue_and_cued_plays_stay_in(self):
+        """The first builder's 14:35: the answer's first sound, a wait sound skipped."""
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = Path(tmp) / "kit"
+            (kit / "s0/bus").mkdir(parents=True)
+            records(kit, "voice/turn", [(MONO + 4_400_000, dict(request=1, verdict="answered")),
+                                        (MONO + 64_400_000, dict(request=2, verdict="answered")),
+                                        (MONO + 124_400_000, dict(request=3, verdict="answered"))])
+            # Play 1: a wait sound at 5.0 s, the answer 600 ms later. Play 2: no cue. Play 3: no stage.
+            records(kit, "voice/playout", [play(1, 1, 5_000_000, 0.3), play(2, 1, 5_600_000, 0.2),
+                                           play(3, 2, 65_200_000, 0.2), play(4, 3, 125_200_000, 0.2)])
+            records(kit, "voice/timing", [])
+            start = WALL / 1000
+            lines = [HEAD + "\n"] + [f"{n}\tq{n}\t2650\t{start + 60 * (n - 1):.3f}\t{start + 60 * (n - 1) + 4:.3f}\tmatch\n"
+                                     for n in (1, 2, 3)]
+            stages = r.stage_rows([
+                json.dumps({"counts": {}}),
+                json.dumps({"a": dict(turn=1, decided_at_us=MONO + 4_400_000, cue_ms=200, first_answer_audio_ms=800)}),
+                json.dumps({"a": dict(turn=2, decided_at_us=MONO + 64_400_000, cue_ms=None, first_answer_audio_ms=1400)}),
+                json.dumps({"b": dict(request=1, connection="reused")}),
+            ])
+            got = r.read(kit / "s0", lines, stages)
+        rows = {row["play"]: row for row in got["rows"]}
+        self.assertEqual((rows[1]["basis"], rows[1]["cued"]), ("cue_separated", True))
+        self.assertEqual(rows[1]["last_voiced_to_answer_start_ms"] - rows[1]["last_voiced_to_first_sound_ms"], 600)
+        self.assertEqual(rows[2]["last_voiced_to_answer_start_ms"], rows[2]["last_voiced_to_first_sound_ms"])
+        self.assertEqual(rows[3]["basis"], "no_answer_stages")
+        self.assertNotIn("last_voiced_to_answer_start_ms", rows[3])
+        self.assertIsNotNone(rows[3]["last_voiced_to_first_sound_ms"])
+        self.assertEqual((got["last_voiced_to_answer_start"]["timed"], got["last_voiced_to_first_sound"]["timed"], got["cued"]),
+                         (2, 3, 1))
+        self.assertIn("a wait sound skipped", got["measure"])
 
     def test_a_play_with_two_windows_or_a_folder_without_bus_is_refused(self):
         with self.assertRaises(ValueError):
