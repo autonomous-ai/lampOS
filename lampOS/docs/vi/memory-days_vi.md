@@ -2572,8 +2572,10 @@ các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lầ
 trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
 trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
 hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
-biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự. Tắt thì giữ nguyên
-từng byte.
+biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng
+quát: 2 dòng mỗi ngày của nó được đọc theo thứ hạng, nên vào một ngày đã đủ
+dòng, một điều đã nhận thấy xếp hạng thấp nhường chỗ cho dòng xếp trên nó. Tắt
+thì giữ nguyên từng byte.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 

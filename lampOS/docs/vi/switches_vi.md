@@ -496,7 +496,10 @@ hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ nhữ
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
 `LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
-lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ, và
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
+`LAMP_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
+hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
+đếm chỗ trống), và
 một dòng được đánh dấu mà `LAMP_MEMORY_TOLD_RANKED` kể nhờ một gốc từ chung
 cũng vậy, ở phía chứa gốc đó; các
 dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
