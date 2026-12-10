@@ -278,7 +278,8 @@ với hẹn giờ là "Your timer is done.", theo ngôn ngữ của chủ, rồi
 lời, nên coordinator hoàn tất mục đó như với câu của chat. Nhắc việc trễ, nhắc
 việc ghép và lần nói lại vẫn do chat diễn đạt như trước; hẹn giờ một mình cũng
 được nói bằng câu cố định, vì món uống nước trong cảnh nói chuyện là hẹn giờ và
-câu chỉ-cho-nhắc-việc bật 0 lần trong 4/4 block (Nova, 10/12). Journal ghi
+câu chỉ-cho-nhắc-việc bật 0 lần trong 2/2 block có bật công tắc (Nova, 10/12,
+~/lamp-rows/seventh-9784/out-74ff-1210-090714-live). Journal ghi
 `request N: a due reminder is said as the lamp's own line, no chat asked
 (LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
 

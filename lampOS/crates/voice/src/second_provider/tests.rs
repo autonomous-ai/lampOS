@@ -6596,8 +6596,8 @@ async fn a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch() {
 /// `LAMP_REMINDER_SAID_FIXED` (#9784): a timer on time and alone is said as
 /// the lamp's own line too, with the ring's timer words; the experience
 /// eval's room-talk water item is a timer, so a reminder-only line never
-/// fired there (Nova, 10 Dec: 0 in 4 of 4 blocks). A timer with others
-/// joined is still phrased by the chat.
+/// fired there (Nova, 10 Dec: 0 in the 2 of 2 blocks with the switch on).
+/// A timer with others joined is still phrased by the chat.
 #[tokio::test]
 async fn a_plain_due_timer_is_said_as_a_fixed_line_with_the_switch() {
     let timer = |request, also: Vec<String>| ProviderInput::Reminder {
