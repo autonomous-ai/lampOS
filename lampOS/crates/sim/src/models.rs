@@ -65,6 +65,15 @@ fn is_pinned(path: &Path, bytes: u64, sha256: &str) -> bool {
 
 /// `name` in `folder`: there already and pinned, else fetched from the product's release. The path of the kept file.
 pub fn ensure(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    ensure_through(folder, name, &|_| {})
+}
+
+/// [`ensure`], with `set` given the fetching command before it runs.
+pub(crate) fn ensure_through(
+    folder: &Path,
+    name: &str,
+    set: &dyn Fn(&mut std::process::Command),
+) -> Result<PathBuf, String> {
     let pin = pin_of(name)?;
     let at = folder.join(name);
     if is_pinned(&at, pin.bytes, &pin.sha256) {
@@ -76,7 +85,11 @@ pub fn ensure(folder: &Path, name: &str) -> Result<PathBuf, String> {
         "lamp-sim: fetching {name} ({} bytes) from the product's model release, once: {}",
         pin.bytes, pin.url
     );
-    let status = crate::keys::command("curl")
+    let mut curl = crate::keys::command("curl");
+    set(&mut curl);
+    let status = curl
+        // A network that never answers is a failure in 20 s, not a lamp that waits.
+        .args(["--connect-timeout", "20"])
         .args(["--fail", "--silent", "--show-error", "--location"])
         .args(["--proto", "=https", "--proto-redir", "=https", "--max-time", "900"])
         .arg("--output")

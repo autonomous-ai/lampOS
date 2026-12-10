@@ -160,15 +160,50 @@ pub fn give_yes(dir: &Path) -> std::io::Result<PathBuf> {
 
 /// The weights, fetched once and pinned: the folder they are in.
 pub fn ensure_weights(folder: &Path) -> Result<(), String> {
+    ensure_weights_through(folder, |_| {})
+}
+
+/// [`ensure_weights`] with a say in the fetching command (a test gives it a proxy that is closed).
+fn ensure_weights_through(
+    folder: &Path,
+    set: impl Fn(&mut std::process::Command),
+) -> Result<(), String> {
     for file in YAMNET.iter().chain(NAME_FILES.iter()) {
-        crate::models::ensure(folder, file)?;
+        crate::models::ensure_through(folder, file, &set)?;
     }
     Ok(())
+}
+
+/// The one line said when the weights cannot be had: what failed, what the lamp does without them, and how to try again.
+pub fn without_weights(why: &str) -> String {
+    format!(
+        "lamp-sim: {SWITCH}=on is off for this run: {why}. The lamp goes on without room sounds or the name; check the network (or the proxy) and start again to retry"
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fetch_that_cannot_connect_is_one_line_with_the_why_and_the_retry_and_keeps_no_file() {
+        let folder = crate::test_root().join(format!("lamp-sim-noweights-{}", std::process::id()));
+        // Nothing listens on port 9: curl is refused at once, with no network used.
+        let why = ensure_weights_through(&folder, |command| {
+            command
+                .env("https_proxy", "http://127.0.0.1:9")
+                .env("HTTPS_PROXY", "http://127.0.0.1:9")
+                .env_remove("no_proxy")
+                .env_remove("NO_PROXY");
+        })
+        .unwrap_err();
+        let line = without_weights(&why);
+        assert!(line.contains("curl could not fetch https://"), "{line}");
+        assert!(line.contains("start again to retry"), "{line}");
+        assert!(!line.contains('\n'), "{line}");
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn only_the_exact_word_turns_it_on() {
