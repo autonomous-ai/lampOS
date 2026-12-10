@@ -2071,7 +2071,11 @@ its heard side, in the answer's order, and only in places the lines sharing
 a word leave free under the cap of 3, the room's included: the room's lines
 sharing a word keep the places the asker's own lines sharing a word leave,
 as before, so a marked line never takes a place a line sharing a word
-held, in either scope. The window, the conversation going on,
+held, in either scope. With `LAMP_MEMORY_LOOKUP_FOCUS` the cap is its 6
+(`FOCUS_JOURNAL`), and a noticed preference, promise or thread takes a place
+as a line sharing a word does; an overall ask's lines
+(`LAMP_MEMORY_OVERALL_SPAN`) are each told, never left out for a free place
+(#9996 with #9972 and #9921). The window, the conversation going on,
 `private_line` and the told-kept-thing dedupe hold for it as for any line;
 the room's search is never fused, so the room's lines are never marked. It
 acts with `LAMP_MEMORY_HITS_TOLD` or `LAMP_MEMORY_HITS_JOURNAL`, and the

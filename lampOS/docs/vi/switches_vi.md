@@ -494,7 +494,11 @@ tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ t
 câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
 hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
-bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Cửa sổ ngày, cuộc
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
+`LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ; các
+dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
+bao giờ bị bỏ vì thiếu chỗ (#9996 cùng #9972 và #9921). Cửa sổ ngày, cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
 không bao giờ được đánh dấu. Nó có tác dụng với `LAMP_MEMORY_HITS_TOLD` hoặc
