@@ -53,10 +53,11 @@ use std::{
 
 /// `on` exactly: the speaking read uses Light-ASD while a line is heard.
 pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ASD";
-/// The head's weights (`asd_head_f32.bin`, from the Store's `asd/` folder
-/// as lamp-npu keeps it); for development, another path.
+/// The head's weights (`asd_head_f32.bin`); for development, another path.
 pub const HEAD_ENVIRONMENT: &str = "LAMP_EYES_ASD_HEAD";
-pub const HEAD_FILE: &str = "/var/lib/lampos-npu/models/asd/asd_head_f32.bin";
+/// Where `lamp-update install` places the head (`deploy/product/models.json`,
+/// from `models-2026-12-11`).
+pub const HEAD_FILE: &str = "/opt/lampOS/eyes/models/asd_head_f32.bin";
 /// The head's pin: the GRUs and classifier of the same fine-tune as the
 /// encoders lamp-npu pins (#9821, Light-ASD on 14 AMI meetings;
 /// `asd_head_export.py`). Another head beside those encoders scores wrong
