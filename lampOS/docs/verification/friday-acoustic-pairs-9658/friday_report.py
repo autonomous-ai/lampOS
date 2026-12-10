@@ -133,9 +133,10 @@ def render(summary, ledger, cases, words, quality):
     chosen, reasons = decide(words, cases, counts, quality)
     if words:
         measure = "first word"
-    elif cases.get("measure") == "first_sound_cue_included":
-        # Every case of a run without voice_exchange (friday_cases.run_measure).
-        measure = "speaker event: first reply sound, a cue included"
+    elif cases.get("measure") == "first_answer_playout_from_stages":
+        # A run without voice_exchange (friday_cases.run_measure): the answer's own
+        # first sound, a wait sound skipped, from each case's answer_stages.
+        measure = "speaker event: the answer's first sound, a wait sound skipped"
     else:
         measure = "speaker event: first answer playout"
     if words:
@@ -180,6 +181,14 @@ def render(summary, ledger, cases, words, quality):
         lines += ["", "First words not timed: " + "; ".join(
             f"{a} {refused(a, True)} with a sound just before the word, {refused(a, False)} for other reasons"
             for a in ARMS) + "."]
+    if cases.get("measure") == "first_answer_playout_from_stages":
+        beside = "; ".join(
+            f"{a} {ms(cases['arms'][a]['last_voiced_to_first_sound']['nearest_rank_p50_ms'])} / "
+            f"{ms(cases['arms'][a]['last_voiced_to_first_sound']['p90_ms'])} "
+            f"({cases['arms'][a]['last_voiced_to_first_sound']['timed']}), {cases['arms'][a]['cued']} cued"
+            for a in ARMS)
+        lines += ["", "The goal's measure is the answer's first sound (a wait sound skipped; cued cases stay in). "
+                  "Beside it, the first reply sound with a wait sound counted, p50 / p90 (n): " + beside + "."]
     lines += ["", "| Paired by clip | Clips | p50 | p90 |", "|---|---:|---:|---:|"]
     for k, v in paired.items():
         lines.append(f"| {k.replace('_minus_', ' − ')} | {v['clips']} | {ms(v['p50_ms'])} | {ms(v['p90_ms'])} |")

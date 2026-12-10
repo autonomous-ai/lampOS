@@ -100,7 +100,8 @@ class Lamp:
         if not re.fullmatch(re.escape(STAGE) + "[A-Za-z0-9]{6}", stage):
             raise Stop("unexpected staging path")
         self.stage = stage
-        sources = {name: (BASE / name).read_bytes() for name in ("arm_settings.py", "endpoint_tiers.py")}
+        sources = {name: (BASE / name).read_bytes()
+                   for name in ("arm_settings.py", "endpoint_tiers.py", "case_stages.py")}
         if self.guard is not None:
             guard = Path(self.guard).read_bytes()
             if sha256(guard) != GUARD_SHA:
@@ -142,12 +143,15 @@ class Lamp:
             "/chat is begun on the line.s early words/{b++} "
             "/chat begun on its early words is kept/{k++} "
             "/chat begun on its early words is dropped/{d++} "
-            "END{print n+0, f+0, b+0, k+0, d+0, s+0}'",
+            "/made a sound while its chat had not begun/{c++} "
+            "END{print n+0, f+0, b+0, k+0, d+0, s+0, c+0}'",
             timeout=timeout,
         ).split()
-        if len(out) != 6 or not all(x.isdigit() for x in out):
+        if len(out) != 7 or not all(x.isdigit() for x in out):
             raise Stop("the journal counts could not be read")
-        keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped", "speech_near")
+        # cued: the wait sound played before chat began (CUE_AFTER), which the
+        # first-reply-sound measure takes as the reply's start.
+        keys = ("chat_near", "fallback", "early_begun", "early_kept", "early_dropped", "speech_near", "cued")
         return dict(zip(keys, map(int, out)))
 
     def chat_usage(self, since_s, timeout=10):
@@ -206,6 +210,18 @@ class Lamp:
         if not waits or not all(type(w) is int and w >= 0 for w in waits):
             raise Stop("the endpoint waits could not be read")
         return waits
+
+    def answer_stages(self, invocation, since_s, timeout=10):
+        """This case's answer stages since its start (turn, decided_at_us, cue_ms,
+        first_answer_audio_ms; numbers only): they mark a wait sound and the
+        answer's own first audio, so the goal's measure can skip the cue."""
+        out = json.loads(self.run(
+            f"cd {self.stage} && python3 -I case_stages.py {invocation} {int(since_s)}", timeout=timeout
+        ))
+        stages = out["stages"]
+        if not isinstance(stages, list) or not all(isinstance(s, dict) for s in stages):
+            raise Stop("the answer stages could not be read")
+        return stages
 
     def observe(self):
         return json.loads(self.run(f"cd {self.stage} && python3 -I arm_settings.py observe"))
@@ -355,6 +371,10 @@ def run(args):
                 endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"], case_since_s)
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
                 endpoint_quiet_ms = None
+            try:
+                answer_stages = lamp.answer_stages(before["invocation"], case_since_s)
+            except (Stop, subprocess.SubprocessError, ValueError, KeyError):
+                answer_stages = None  # unread: the case's answer start stays untimed
 
             files = {}
             for name, receipt in (("before", before), ("after", after)):
@@ -377,6 +397,7 @@ def run(args):
                     chat_usage=chat_usage,
                     chat_requests=chat_requests,
                     speech_first=speech_first,
+                    answer_stages=answer_stages,
                 )
             )
             played.append((case["arm"], before, after))

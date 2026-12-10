@@ -76,6 +76,11 @@ def tier(waits):
 
 
 FIRST_ANSWER = "first_answer_playout"
+# Without voice/exchange: the answer's own first playout, a wait sound skipped,
+# from the case's answer_stages record (cue_ms, first_answer_audio_ms); the
+# first reply sound, the cue included, is kept beside it (the first builder,
+# 10 Dec 13:34: the goal measures to the answer; cued cases stay in).
+FROM_STAGES = "first_answer_playout_from_stages"
 FIRST_SOUND = "first_sound_cue_included"
 
 
@@ -87,7 +92,37 @@ def run_measure(run, order):
     into the same medians."""
     buses = [run / "segments" / f"{c['attempt']:03d}" / "bus" for c in order]
     buses = [b for b in buses if b.is_dir()]
-    return FIRST_ANSWER if any((b / "voice_exchange.jsonl").is_file() for b in buses) or not buses else FIRST_SOUND
+    return FIRST_ANSWER if any((b / "voice_exchange.jsonl").is_file() for b in buses) or not buses else FROM_STAGES
+
+
+def from_stages(play, group, totals, eligible, stages):
+    """The answer's own first playout without voice/exchange: the case's
+    answer_stages record (its request's, its decision within 2 ms of the bus
+    verdict) gives cue_ms and first_answer_audio_ms to the reviewed
+    `pick_output`, which skips a wait sound as for c. Also the first reply
+    sound, the cue included (`first_sound`)."""
+    sound = first_sound(play, group, totals, eligible)
+    row = dict(sound, measure=FROM_STAGES, first_sound_start_ms=sound.get("answer_start_ms"))
+    row.pop("answer_start_ms", None)
+    if sound["basis"] in ("no_answer", "multiple_verdicts"):
+        return row
+    header, verdict = next((h, b) for h, b in group["voice/turn"] if b["verdict"] == "answered")
+    mine = [s for s in (stages or []) if s.get("turn") == verdict["request"]
+            and s.get("decided_at_us") is not None and abs(s["decided_at_us"] - header["at_us"]) <= 2000]
+    if len(mine) != 1 or mine[0].get("first_answer_audio_ms") is None:
+        return dict(row, basis="no_answer_stages")
+    stage = mine[0]
+    row["cued"] = stage.get("cue_ms") is not None
+    joined = dict(request=verdict["request"], session=None,
+                  cue_status="present" if row["cued"] else "reported_absent",
+                  route_offsets_ms={"cue_ms": stage.get("cue_ms"),
+                                    "first_answer_audio_ms": stage["first_answer_audio_ms"]})
+    basis, _, answer = pick_output(group, joined, header, totals)
+    row["basis"] = basis
+    if answer:
+        h, body = answer
+        row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
+    return row
 
 
 def case_row(case, ledger, segment, eligible, last, mode=FIRST_ANSWER):
@@ -112,14 +147,17 @@ def case_row(case, ledger, segment, eligible, last, mode=FIRST_ANSWER):
         measured = measure(play, groups[0], totals, s0_play in eligible)
     else:
         groups, totals = native_groups(segment, [play], TOPICS)
-        measured = first_sound(play, groups[0], totals, s0_play in eligible)
+        measured = from_stages(play, groups[0], totals, s0_play in eligible, ledger.get("answer_stages"))
     row.update({k: v for k, v in measured.items() if k not in ("play",)})
     ref_clip, last_ms = last.get(s0_play, (None, None))
     if ref_clip != case["clip"]:
         raise ValueError("last-word reference differs from the played clip")
-    if "answer_start_ms" in row and last_ms is not None:
+    if last_ms is not None:
         tail = ms(end - start - last_ms * 1_000_000)
-        row["last_voiced_to_answer_start_ms"] = round(row["answer_start_ms"] + tail, 6)
+        if "answer_start_ms" in row:
+            row["last_voiced_to_answer_start_ms"] = round(row["answer_start_ms"] + tail, 6)
+        if row.get("first_sound_start_ms") is not None:
+            row["last_voiced_to_first_sound_ms"] = round(row["first_sound_start_ms"] + tail, 6)
     return row
 
 
@@ -159,6 +197,10 @@ def report(run, base):
             answered=sum(1 for r in mine if r.get("eligible") and r.get("answered")),
             reasons=dict(Counter(r.get("basis") for r in mine if r.get("eligible"))),
             last_voiced_to_answer_start=stats(values),
+            # Beside the goal's measure: the first reply sound, a wait sound counted.
+            last_voiced_to_first_sound=stats([r["last_voiced_to_first_sound_ms"] for r in mine
+                                              if r.get("eligible") and r.get("last_voiced_to_first_sound_ms") is not None]),
+            cued=sum(1 for r in mine if r.get("cued")),
             at_least_30=len(values) >= 30,
             endpoint_tiers_timed=dict(Counter(
                 r["endpoint_tier"] for r in timed if r["arm"] == arm and r["endpoint_tier"]

@@ -84,12 +84,14 @@ class DryRun(unittest.TestCase):
         self.assertEqual([r["attempt"] for r in ledger], list(range(1, 160)))
         self.assertTrue(all(r["played"] and r["recorder_stopped"] for r in ledger))
         self.assertTrue(all(r["endpoint_quiet_ms"] == [400] for r in ledger))
+        self.assertTrue(all(r["answer_stages"] == [{"turn": 1, "decided_at_us": 4400000, "cue_ms": None,
+                                                    "first_answer_audio_ms": 1400}] for r in ledger))
         self.assertTrue(all(r["chat_requests"] == [{"bytes": 23040, "messages": 4, "tools": 17, "answer_began_ms": 812}]
                             for r in ledger))
         self.assertTrue(all(r["speech_first"] == [{"connection": "reused", "first_audio_ms": 690}] for r in ledger))
         self.assertTrue(all(r["chat_usage"] == [{"first_ms": 900, "prompt_tokens": 2400, "cached_tokens": 2176}]
                             for r in ledger))
-        self.assertTrue(all(r["routes"] == {"chat_near": 1, "fallback": 0, "early_begun": 1, "early_kept": 1, "early_dropped": 0, "speech_near": 0} for r in ledger))
+        self.assertTrue(all(r["routes"] == {"chat_near": 1, "fallback": 0, "early_begun": 1, "early_kept": 1, "early_dropped": 0, "speech_near": 0, "cued": 0} for r in ledger))
         self.assertEqual([r["arm"] for r in ledger], [c["arm"] for c in self.order])
         self.assertFalse((state / "dropin.conf").exists())
         # One guarded restart a block, never a bare one; and one guarded restore.

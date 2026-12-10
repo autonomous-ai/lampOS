@@ -36,9 +36,11 @@ def main(state, command, stdin):
         print("present" if dropin.exists() else "absent")
     elif m := re.fullmatch(r"umask 077; mktemp -d (/var/lib/9658-friday\.)XXXXXX", command):
         print(m.group(1) + "abc123")
-    elif m := re.fullmatch(r"cd (\S+) && cat > (arm_settings|endpoint_tiers|guard_fri)\.py && sha256sum \2\.py", command):
+    elif m := re.fullmatch(r"cd (\S+) && cat > (arm_settings|endpoint_tiers|case_stages|guard_fri)\.py && sha256sum \2\.py", command):
         (state / f"{m.group(2)}.py").write_bytes(stdin)
         print(hashlib.sha256(stdin).hexdigest(), f"{m.group(2)}.py")
+    elif re.fullmatch(r"cd (\S+) && python3 -I case_stages.py [a-f0-9]{32} [0-9]+", command):
+        print(json.dumps({"stages": [{"turn": 1, "decided_at_us": 4400000, "cue_ms": None, "first_answer_audio_ms": 1400}]}))
     elif re.fullmatch(r"cd (\S+) && python3 -I endpoint_tiers.py [a-f0-9]{32} [0-9]+", command):
         print(json.dumps({"quiet_ms": [] if fault == "no_endpoint_records" else [400]}))
     elif re.fullmatch(r"cd (\S+) && python3 -I guard_fri\.py arm-env \|\| true", command):
@@ -76,7 +78,7 @@ def main(state, command, stdin):
     elif command.startswith("journalctl -u lamp-voice.service --since @") and "chat answer" in command:
         print("900 2400 2176")
     elif command.startswith("journalctl -u lamp-voice.service --since @"):
-        print("1 0 1 1 0 0")
+        print("1 0 1 1 0 0 0")
     elif re.fullmatch(r"rm -rf /var/lib/9658-friday\.\w{6}", command):
         pass
     else:

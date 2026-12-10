@@ -113,11 +113,15 @@ class Report(unittest.TestCase):
 
     def test_the_run_without_exchange_names_its_measure_in_the_header_and_the_rule(self):
         summary, ledger, cases, _ = inputs(pause_requests=2)
-        cases["measure"] = "first_sound_cue_included"
+        cases["measure"] = "first_answer_playout_from_stages"
+        for a, v in (("off", 2800), ("end", 2400), ("pause", 2250)):
+            cases["arms"][a]["last_voiced_to_first_sound"] = dict(timed=35, nearest_rank_p50_ms=v, p90_ms=v + 900)
+            cases["arms"][a]["cued"] = 3
         text = fr.render(summary, ledger, cases, None, None)
-        self.assertIn("first reply sound, a cue included median is", text.splitlines()[0])
-        self.assertIn("goal row's arm is **", text)
-        self.assertIn("on the speaker event: first reply sound, a cue included.", text)
+        self.assertIn("the answer's first sound, a wait sound skipped median is", text.splitlines()[0])
+        self.assertIn("on the speaker event: the answer's first sound, a wait sound skipped.", text)
+        self.assertIn("The goal's measure is the answer's first sound", text)
+        self.assertIn("pause 2,250 / 3,150 (35), 3 cued", text)
 
     def test_without_first_words_the_speaker_events_decide(self):
         s, l, c, _ = inputs(pause_requests=2)

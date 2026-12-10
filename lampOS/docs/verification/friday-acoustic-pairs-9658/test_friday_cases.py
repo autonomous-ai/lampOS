@@ -59,16 +59,48 @@ class Cases(unittest.TestCase):
         self.assertEqual({a: r["arms"][a]["endpoint_tiers_timed"] for a in fc.ARMS},
                          {"off": {"complete": 1}, "end": {"uncertain": 1}, "pause": {"held": 1}})
 
-    def test_without_exchange_each_case_is_timed_to_its_first_sound(self):
-        # A recorder that keeps no topic carrying words: no voice_exchange.
-        for c in self.mine:
-            (self.run_dir / "segments" / f"{c['attempt']:03d}" / "bus" / "voice_exchange.jsonl").unlink()
+    def without_exchange(self, stages_of):
+        """Remove voice_exchange from this clip's segments and give each case's ledger
+        row the answer_stages `stages_of(case)` returns."""
+        rows = [json.loads(l) for l in (self.run_dir / "ledger.jsonl").read_text().splitlines()]
+        for r in rows:
+            if r["played"]:
+                r["answer_stages"] = stages_of(r)
+                (self.run_dir / "segments" / f"{r['attempt']:03d}" / "bus" / "voice_exchange.jsonl").unlink()
+        (self.run_dir / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def test_without_exchange_the_answer_is_timed_from_its_stages(self):
+        stage = lambda r: [dict(turn=1, decided_at_us=MONO + 4_400_000, cue_ms=None, first_answer_audio_ms=1400)]
+        self.without_exchange(stage)
         r = fc.report(self.run_dir, BASE)
+        self.assertEqual(r["measure"], fc.FROM_STAGES)
         got = {a: r["arms"][a]["last_voiced_to_answer_start"]["median_ms"] for a in fc.ARMS}
         self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
-        mine = [row for row in r["rows"] if row["clip"] == self.clip]
-        self.assertTrue(all(row["measure"] == "first_sound_cue_included" for row in mine))
-        self.assertEqual(r["measure"], fc.FIRST_SOUND)
+        sound = {a: r["arms"][a]["last_voiced_to_first_sound"]["median_ms"] for a in fc.ARMS}
+        self.assertEqual(sound, got)
+
+    def test_a_cued_case_is_timed_to_the_answer_after_its_cue_and_stays_in(self):
+        off = next(c for c in self.mine if c["arm"] == "off")
+        # The off case: a wait sound at 1.0 s after the play's end, the answer 600 ms after it.
+        root = self.run_dir / f"kit-{off['attempt']}"
+        records(root, "voice/playout", [play(1, 1, 5_000_000, 0.3), play(2, 1, 5_600_000, 0.2)])
+        cued = dict(turn=1, decided_at_us=MONO + 4_400_000, cue_ms=200, first_answer_audio_ms=800)
+        plain = dict(turn=1, decided_at_us=MONO + 4_400_000, cue_ms=None, first_answer_audio_ms=1400)
+        self.without_exchange(lambda r: [cued] if r["attempt"] == off["attempt"] else [plain])
+        r = fc.report(self.run_dir, BASE)
+        row = next(x for x in r["rows"] if x["attempt"] == off["attempt"])
+        self.assertEqual((row["basis"], row["cued"]), ("cue_separated", True))
+        self.assertEqual(row["last_voiced_to_answer_start_ms"] - row["last_voiced_to_first_sound_ms"], 600)
+        self.assertEqual(r["arms"]["off"]["cued"], 1)
+        self.assertEqual(r["arms"]["off"]["last_voiced_to_answer_start"]["timed"], 1)
+
+    def test_a_case_without_its_stage_is_untimed_for_the_goal_but_keeps_its_first_sound(self):
+        self.without_exchange(lambda r: [])
+        r = fc.report(self.run_dir, BASE)
+        mine = [x for x in r["rows"] if x["clip"] == self.clip]
+        self.assertTrue(all(x["basis"] == "no_answer_stages" for x in mine))
+        self.assertEqual(r["arms"]["end"]["last_voiced_to_answer_start"]["timed"], 0)
+        self.assertEqual(r["arms"]["end"]["last_voiced_to_first_sound"]["median_ms"], 2350)
 
     def test_one_segment_missing_exchange_is_missing_not_another_measure(self):
         # Pipeline's HOLD: a run whose other segments have voice_exchange
