@@ -155,10 +155,24 @@ impl Sentences {
 
     /// The text written so far, when it ends in `!` or `?` with nothing
     /// after it yet: an answer's first piece that need not wait for the
-    /// whitespace the next piece brings (`LAMP_SECOND_FIRST_AT_MARK`, #9658).
+    /// whitespace the next piece brings (#9658).
     /// A `.` waits as before ("3.5" may be split across pieces).
     pub fn at_mark(&mut self) -> Option<String> {
-        None
+        if !matches!(self.text.chars().last(), Some('!' | '?')) {
+            return None;
+        }
+        // Only the last word waits to be decided ([`Self::unlist`]); a word
+        // ending in a mark is never a list marker, so it is decided here.
+        let word = self.text[self.decided..].trim_start();
+        if word.contains(char::is_whitespace) || !word.chars().any(char::is_alphanumeric) {
+            return None;
+        }
+        let piece = self.text.trim().to_owned();
+        self.last = self.text.chars().last();
+        let all = self.text.len();
+        self.decided = all;
+        self.take(all);
+        Some(piece)
     }
 
     /// The text written so far that no sentence, clause or first words
