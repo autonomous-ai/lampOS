@@ -689,15 +689,20 @@ when it is today; the 14 days to today for "fortnight", "couple of weeks",
 "two weeks"; "yesterday", "last night" and "last week" as the told search
 reads them; to today with "since"), and tells up to 6 of them newest first,
 at most 2 of one day, never the person's questions (a line ending in "?", as
-speech to text punctuates it) nor a line holding a secret (a line naming a
-PIN, a code or a login is never told on an overall ask, so neither is "I
+speech to text punctuates it) nor a line holding a secret (a line with,
+e.g., a PIN, a code, a login, an OTP/CVV/IBAN, or any number of 6+ digits
+but an amount, a time, a reading or a date is never told on an overall ask, so neither is "I
 wrote code for the robot all week."; a word ask is unchanged), with no
 room's search after it. An ask that
 names no asker ("how was the week?", "how have things been lately?"), or
 names a topic, the news, a plan, the lamp, someone else, "this" or "that",
 the household ("we"), another month, year or date (any digit), or no time
 asks as before (memory.md, "An overall ask is its days' lines";
-`remember::overall_span`). Off, as before.
+`remember::overall_span`). The recall is the span's 50 newest lines (the
+memory's most) before questions are left out and the 2-a-day cap applies, so
+a person with 50 or more other lines in the span's last day or two is told at
+most 2 to 4 lines of those days and none of the span's earlier days. Off, as
+before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
