@@ -44,7 +44,10 @@
 //!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
 //!   while its newest window is speech, any later time: a look asked while
 //!   the talk goes on is in it, and a look in a pause is not until the talk
-//!   comes back.
+//!   comes back. `LAMP_EYES_SPEAKING_SPAN`'s line and its veto's start are
+//!   [`Spans::span_at`]: the eyes' own span joined with the voice's line by
+//!   its speech marks, kept here since the look's thread reads no
+//!   `voice/activity` with this switch on.
 //! - **Privacy:** the sound is in memory only, a window at a time (576
 //!   samples and the model's 256 numbers of state), and never written,
 //!   logged, sent or said on the bus. What is kept is the spans' times of
@@ -358,6 +361,11 @@ pub struct Spans {
     voice_from_us: Option<u64>,
     /// The part going on's last `speaking` mark.
     voice_last_us: u64,
+    /// The voice's line by its speech marks, as `mesh::Heard::activity` keeps
+    /// it: its request, that request's first `speaking` mark and its last
+    /// ([`Spans::voice_line_mark`]). [`Spans::span_at`] joins it with the eyes'
+    /// own span: `LAMP_EYES_SPEAKING_SPAN`'s line and where its veto begins.
+    voice_line: Option<(u64, u64, u64)>,
     /// Spans opened since start, for the journal.
     pub opened: u64,
 }
@@ -484,16 +492,57 @@ impl Spans {
         }
     }
 
-    /// The start of the span [`Spans::speech_at`] finds at `at_us`, if any.
+    /// One `voice/activity` message as the detector's thread takes it, at
+    /// `at_us`, its mark (`speaking`, `request`) if it parsed: the voice's
+    /// parts ([`Spans::voice_message`], the line gate) and its line
+    /// ([`Spans::voice_line_mark`], `LAMP_EYES_SPEAKING_SPAN`'s) alike.
+    pub fn voice_activity(&mut self, restarted: bool, mark: Option<(bool, u64)>, at_us: u64) {
+        self.voice_message(restarted, mark.map(|(speaking, _)| speaking), at_us);
+        self.voice_line_mark(restarted, mark, at_us);
+    }
+
+    /// One `voice/activity` message's mark for the voice's line, as
+    /// `mesh::Heard::activity` takes it: a voice that restarted drops its line
+    /// (its requests count from 0 again); a `speaking` mark of a new request
+    /// starts a line, of the same request moves its last mark on; a pause mark
+    /// changes nothing.
+    pub fn voice_line_mark(&mut self, restarted: bool, mark: Option<(bool, u64)>, at_us: u64) {
+        if restarted {
+            self.voice_line = None;
+        }
+        if let Some((true, request)) = mark {
+            self.voice_line = match self.voice_line {
+                Some((held, first, _)) if held == request => Some((request, first, at_us)),
+                _ => Some((request, at_us, at_us)),
+            };
+        }
+    }
+
+    /// The start of `LAMP_EYES_SPEAKING_SPAN`'s line at `at_us`, if one holds
+    /// it: the earlier of the eyes' own span covering it and the voice's line
+    /// (from its request's first speech mark to [`VOICE_HOLD_US`] past its
+    /// last, `mesh::SPAN_HOLD_US`'s shape). With `LAMP_EYES_SPEECH_OWN` the
+    /// eyes read neither `voice/heard` nor `voice/activity` on the look's own
+    /// thread, so `mesh::Heard::span`'s own voice line is never fed: this is
+    /// where the voice's line joins the union.
     pub fn span_at(&self, at_us: u64) -> Option<u64> {
-        self.open_from_us
+        let own = self
+            .open_from_us
             .filter(|from| *from <= at_us && (at_us < self.open_until_us || self.ongoing))
             .or_else(|| {
                 self.closed
                     .iter()
                     .find(|(from, end)| *from <= at_us && at_us < *end)
                     .map(|(from, _)| *from)
-            })
+            });
+        let voice = self
+            .voice_line
+            .filter(|(_, first, last)| *first <= at_us && at_us <= last + VOICE_HOLD_US)
+            .map(|(_, first, _)| first);
+        match (own, voice) {
+            (Some(own), Some(voice)) => Some(own.min(voice)),
+            (own, voice) => own.or(voice),
+        }
     }
 
     /// Whether a span is open now.
@@ -842,12 +891,13 @@ pub fn start(model: &Path) -> Result<Shared> {
                 if let Some(marks) = marks.as_mut() {
                     while let Ok(Some(message)) = marks.recv(Duration::ZERO) {
                         let at_us = message.header.at_us.min(now_us);
-                        let speaking = message
+                        let mark = message
                             .parse::<lamp_msgs::PersonActivity>()
                             .ok()
-                            .map(|mark| mark.speaking);
+                            .map(|mark| (mark.speaking, mark.request));
+                        let speaking = mark.map(|(speaking, _)| speaking);
                         spans.with(|spans| {
-                            spans.voice_message(message.publisher_restarted, speaking, at_us)
+                            spans.voice_activity(message.publisher_restarted, mark, at_us)
                         });
                         if speaking.is_some() {
                             last_mark_us = at_us;

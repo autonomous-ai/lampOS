@@ -844,3 +844,62 @@ fn tract_reads_the_made_up_signal_as_onnx_runtime_does() {
     let again = vad.probability(&samples[..WINDOW]).unwrap();
     assert!((f64::from(again) - expected[0]).abs() < 1e-4);
 }
+
+/// SPAN's line is the voice's line too, from its request's first speech
+/// mark to VOICE_HOLD_US past its last, joined with the eyes' own span at
+/// the earlier start: a pause mark changes nothing, a new request starts a
+/// new line, and a voice that restarted drops it.
+#[test]
+fn the_span_line_joins_the_voices_line_from_its_requests_first_mark() {
+    let mut spans = Spans::default();
+    assert_eq!(spans.span_at(1_000_000), None);
+    spans.voice_line_mark(false, Some((true, 7)), 1_000_000);
+    spans.voice_line_mark(false, Some((false, 7)), 1_300_000);
+    spans.voice_line_mark(false, Some((true, 7)), 1_600_000);
+    assert_eq!(spans.span_at(999_999), None);
+    assert_eq!(spans.span_at(1_300_000), Some(1_000_000));
+    assert_eq!(spans.span_at(1_600_000 + VOICE_HOLD_US), Some(1_000_000));
+    assert_eq!(spans.span_at(1_600_001 + VOICE_HOLD_US), None);
+    // The eyes' own span beside it: the earlier start.
+    spans.open(1_200_000, 1_900_000);
+    assert_eq!(spans.span_at(1_500_000), Some(1_000_000));
+    spans.open(900_000, 1_900_000);
+    assert_eq!(spans.span_at(1_500_000), Some(900_000));
+    // Its own span alone past the voice's hold, while it goes on.
+    assert_eq!(spans.span_at(2_200_000), Some(900_000));
+    // It ends; a new request is a new line.
+    spans.close(900_000, 1_900_000, 2_300_000);
+    assert_eq!(spans.span_at(2_300_000), None);
+    spans.voice_line_mark(false, Some((true, 8)), 3_000_000);
+    assert_eq!(spans.span_at(3_100_000), Some(3_000_000));
+    // A message that does not parse changes nothing; a restarted voice
+    // drops the line.
+    spans.voice_line_mark(false, None, 3_200_000);
+    assert_eq!(spans.span_at(3_200_000), Some(3_000_000));
+    spans.voice_line_mark(true, None, 3_300_000);
+    assert_eq!(spans.span_at(3_300_000), None);
+}
+
+/// The live fault this fixes (lamp-vision-evals `attention-next-20261210/`,
+/// 9 and 10 Dec quiet runs): with LAMP_EYES_SPEECH_OWN the look's own thread
+/// reads no voice/activity, so `mesh::Heard::span` had only the eyes' own
+/// span and a look only the voice held was `no`. Now the voice's line reaches
+/// SPAN through `feed_heard`, with its start as the veto's.
+#[test]
+fn a_look_only_the_voices_line_holds_reaches_spans_line() {
+    let shared = Shared::default();
+    // The marks as the detector's thread takes them off voice/activity.
+    shared.with(|spans| {
+        spans.voice_activity(false, Some((true, 3)), 1_000_000);
+        spans.voice_activity(false, Some((true, 3)), 1_400_000);
+        spans.voice_activity(false, Some((false, 3)), 1_480_000);
+    });
+    let mut heard = Heard::default();
+    feed_heard(Some(&shared), &mut heard, 1_700_000, 1_750_000);
+    // The line gate and SPAN's line both hold the look, from the request's
+    // first mark (the veto's start).
+    assert!(heard.speech(1_750_000));
+    assert_eq!(heard.span(1_750_000), Some(1_000_000));
+    feed_heard(Some(&shared), &mut heard, 2_000_000, 2_050_000);
+    assert_eq!(heard.span(2_050_000), None);
+}

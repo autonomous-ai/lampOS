@@ -4257,6 +4257,19 @@ with the known face's id the eyes keep beside the known file
     `a_look_only_the_voices_line_holds_is_in_the_span`,
     `the_spans_start_is_the_earlier_of_the_two_sources`,
     `both_sources_on_do_not_clobber_each_other`.
+    With the eyes' own detector on, the look's own thread reads neither
+    `voice/heard` nor `voice/activity`, so `Heard`'s voice line is never fed
+    there: the detector's thread, which reads every `voice/activity` mark,
+    keeps the voice's line too (`Spans::voice_line_mark`: from its request's
+    first speech mark to 0.5 s past its last, a pause mark changing nothing)
+    and joins it with the eyes' own span in `Spans::span_at`, the start
+    `feed_heard` gives `Heard::own_span`. Before that, the lamp's SPAN line
+    was the eyes' own spans alone: on 9 and 10 Dec's quiet monitor runs the
+    lamp caught 77-87% of the talk seconds on its own looks, as the mirror
+    with no voice line does (78.3% and 87.3%), against 90.0% and 91.7% with
+    it (lamp-vision-evals `attention-next-20261210/scripts/livegap.py`).
+    Host tests: `the_span_line_joins_the_voices_line_from_its_requests_first_mark`,
+    `a_look_only_the_voices_line_holds_reaches_spans_line`.
   - **A long line's last read (`LAMP_EYES_ASD_LONG_SPAN=on`, with
     `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Office babble
     holds SPAN's line open for minutes, and the mean of the reads since it
