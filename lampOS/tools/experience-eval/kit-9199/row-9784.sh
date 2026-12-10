@@ -200,7 +200,8 @@ art() { local A=$KIT_HOME/art-${AB_HEAD:0:10} r st co hs nm ex dg l u w k s sums
 back_sh() { cat <<EOF
 #!/bin/sh
 # ee9784-ab put-back (seventh, row-9784 AB=1 on $LAMP): only the kit's own $CONF drop-ins and $SD. Safe twice.
-# Nothing is removed on the lamp (house rule): what goes is moved aside under /var/lib/ee9784-aside (same disk as $SD, so a rename), never over a file.
+# Nothing is removed on the lamp (house rule): what goes is moved aside under /var/lib/ee9784-aside, never over a file: $SD
+# moves there by rename (both under /var/lib); /run files are copied across. Its size is said at each put-back.
 AS=/var/lib/ee9784-aside/\$(date +%s%N); install -d -m 0700 \$AS
 for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ -e \$f ] && mv -n \$f \$AS/\$u.$CONF; done
 # An emptied /run/systemd/system/<unit>.service.d is left: systemd reads nothing from it, /run is gone at boot, and the state read
@@ -210,6 +211,7 @@ systemctl restart $AB_UNITS lamp-update
 [ -e $SD ] && mv -n $SD \$AS/staged
 echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/orangepi/loans.txt
 echo UNSTAGED
+echo "ASIDE \$(du -sh /var/lib/ee9784-aside 2>/dev/null | cut -f1)"
 EOF
 }
 # pre (read only): nothing of ours left, lamp-update holdable, each unit started from /opt/lampOS/<part>/current/<unit>
