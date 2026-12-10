@@ -2565,8 +2565,8 @@ dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trư�
 một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
 không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
 
-Với `LAMP_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, không có trong unit
-sản phẩm, đi cùng `LAMP_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
+Với `LAMP_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
+sản phẩm `lamp-voice.service` nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật, đi cùng `LAMP_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
 các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
 điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
 trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
