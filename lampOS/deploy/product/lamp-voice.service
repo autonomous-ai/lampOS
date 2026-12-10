@@ -442,7 +442,7 @@ Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
 Environment=LAMP_MAKE_CORE_OFFER=on
 Environment=LAMP_SKILL_KEYTERM=on
 Environment=LAMP_SKILL_RECURRING_TOLD=on
-# #10046: a standing ask ("when I say X, …", "tell me if …") told a make, never a remember or a search; a promise on a phrase with no make is held.
+# #10046: a standing ask ("when I say X, …", "tell me if …") told a make in four functions' words; second worker only; no reply is read.
 Environment=LAMP_MAKE_STANDING_TOLD=on
 # A skill run needs no folder yes; a send's yes is freed only for the owner's named ask, a half match runs no task (#8475, #8535); same line in lamp-control, lamp-skills, lamp-services.
 Environment=LAMP_TASK_NO_YES=on

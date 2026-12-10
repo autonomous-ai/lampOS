@@ -3995,20 +3995,31 @@ cả hai người viết.
   route thứ hai), `remember` thêm `REMEMBER_TOLD`, `keep_rule` thêm
   `RULE_TOLD` (câu "how you should behave from now on" của nó khớp với
   "when I say X, do Y": đây là hàm được gọi nhiều nhất thay cho make trong
-  các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`. Ranh
-  giới là ai bắt đầu hành động, không phải chủ đề: việc đèn tự bắt đầu (theo
-  giờ, lặp lại, khi người về nhà hay ngồi xuống, "greet me when I sit
-  down", khi giá trị trên web vượt mốc, một hành động theo câu nói) là make;
-  cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời, cách gọi
-  tên, lời chào khi người nói chuyện với nó) hay giới hạn tự nói trước
-  (không sau 10 giờ tối) là `keep_rule`; hỏi giá trị ngay lúc này vẫn là
-  tìm kiếm; nhắc việc hay hẹn giờ do hàm riêng đặt không phải skill lâu
-  dài. Không có code nào đọc câu trả lời: một guard giữ lại câu "when you
+  các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`.
+  `STANDING_TOLD` nói: một yêu cầu lâu dài là make, xét theo nghĩa, có hay
+  không có chữ skill: một hành động của đèn vượt quá lời nói vào một giờ,
+  do đèn tự bắt đầu (đọc, lấy dữ liệu, đèn, đầu hay tiếng ngân theo giờ hay
+  lặp lại, theo một sự kiện cảm biến như "when the air gets stuffy, flash
+  the light red", khi giá trị trên web vượt mốc, hay một hành động hoặc
+  việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
+  không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
+  một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
+  việc (`REMINDER_TOLD`). Việc một skill có sẵn đã làm thì không tạo lần
+  nữa: lời chào của Welcome back khi người về hay ngồi xuống bàn (khuôn mặt
+  xuất hiện gần, `skills/welcome-back/skill.toml`, một lời chào của #2825)
+  do `keep_rule` định hình ("say welcome when I come home", "greet me when
+  I sit down"), cũng như cách đèn trả lời khi được nói chuyện (đơn vị, độ
+  dài câu trả lời, cách gọi tên) hay giới hạn tự nói trước. Ý nghĩa của một
+  câu nói với người ("when I say the usual I mean an oat latte") vẫn là
+  remember; hỏi giá trị ngay lúc này vẫn là tìm kiếm; nhắc việc hay hẹn giờ
+  do hàm riêng đặt không phải skill lâu dài. Không bao giờ nói một skill
+  lâu dài sẽ làm gì sau này, lặp lại hay theo câu nói nếu lần gọi đó chưa
+  tạo ra nó. Không có code nào đọc câu trả lời: một guard giữ lại câu "when you
   say X, I'll …" khi không có make đã được thử rồi bỏ sau hai lần
   pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
   một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
-  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 6
-  về 0. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 5
+  (tắt) về 0 (bật), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
   skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under

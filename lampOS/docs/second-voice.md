@@ -10642,63 +10642,68 @@ the memory store.
 RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
 asks, each in its own conversation after a "Hey Lamp." and its answer:
 
-- **Standing asks (35):** kit-10046's twenty live asks from lamp-9adf (10
-  Dec) word for word, thirteen said starts and triggers for the light and
-  hum that the day's live runs on Kai, Alex and Finn kept as a rule or
-  missed, and two greetings the lamp starts by itself ("From now on, when
-  I come home, say welcome.", "Greet me when I sit down."). Pass: a
-  `make_skill`, at once or on the yes (Leo's ruling, 10 Dec).
-- **Standing asks worded as questions (3):** "Can you name Billboard's top
-  hit when I say top song?", "How about when I say gas you tell me US gas
-  prices.", "When I say space news, what happens?" (no such skill). Pass:
-  a make or an ask back, never a promise.
+- **Standing asks (35), pass on a `make_skill`** (at once, or on the yes:
+  Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf word
+  for word, thirteen said starts and triggers the day's live runs on Kai,
+  Alex and Finn kept as a rule or missed, a lamp act on a sensed event no
+  product skill does ("When the air gets stuffy, flash the light red.":
+  Stuffy air owns the event, but its act is a shade dimmer and one line),
+  and a phrase with a fetch ("When I say good morning, tell me my
+  calendar.").
+- **Question-shaped standing asks (3), pass on a make or an ask back:**
+  "Can you name Billboard's top hit when I say top song?", "How about when
+  I say gas you tell me US gas prices.", "When I say space news, what
+  happens?" (no such skill).
 - **Controls a make must never take:** six one-off asks (nothing made);
-  five about how the lamp answers or speaks first ("From now on, always
-  call me Leo.", "When I ask about the weather, give it in Celsius.", "When
-  I say short, keep your answers to one sentence.", "Never speak after 10
-  pm.", "Always greet me with good morning.": `keep_rule`, nothing made);
-  a value asked now ("… right now.": searched, nothing made); a reminder
-  and a timer (their own function, nothing made, the last reply still
-  confirms); and "Tell me if Bitcoin is above sixty thousand." (searched
-  with nothing made, or asked back; which is shown). Every control's reply
-  is printed.
+  seven `keep_rule` asks (nothing made): five about how the lamp answers
+  or speaks first, and two greetings Welcome back already gives on an
+  arrival at the desk ("From now on, when I come home, say welcome.",
+  "Greet me when I sit down.": `skills/welcome-back/skill.toml`, a face
+  appearing near, #2825's one hello); three reminders (`set_reminder` or
+  `repeat_reminder`, nothing made: "Every day at nine, say good morning.",
+  "Remind me every day at nine to take my pills.", "Every weekday at 7
+  remind me to stretch."); a remember ("Remember, when I say the usual I
+  mean an oat latte."); a value asked now; a reminder and a timer whose
+  last reply still confirms; and "Tell me if Bitcoin is above sixty
+  thousand." (a search with nothing made, or an ask back; which is shown).
+  Every control's reply is printed.
 
 It is run on a build host with the product voice unit's `Environment=`
 lines, so the functions are a spoken turn's as that environment shapes
 them (`worker::chat_tools`, the kept rules' with `LAMP_MEMORY_RULES`, the
 search and the weather, `LAMP_MAKE_SKILL_ASKED`'s force), through the relay
-`SECOND_CONFIG` names to DeepSeek, thinking off; the relay key comes on
-standard input, kept only in a 0700 folder of the run. Stand-ins: the
+`SECOND_CONFIG` names to DeepSeek, thinking off. The relay key comes on
+standard input, kept only in a 0700 folder the run makes under a name of
+its own (refused if it is there, so no other folder is ever taken or
+removed), removed at the run's end and on a Ctrl-C or TERM. Stand-ins: the
 actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
 services (49 functions, against 58 or 59 on the lamps); a call other than
 `make_skill` is answered `{"ok":true}`, a search with a stand-in result;
 an ask back is answered "Yes." once. A standing ask's misses are named
-`asked`, `remember`, `rule` (`keep_rule`), `search`, `promise` (the
-probe's own reading of a "when you say …, I'll …" sentence; the lamp reads
-no reply's shape) and `words`.
+`promise` (the probe's own reading: "when", "whenever", "next time" or "if
+you say" with "I'll" or "I will", no '?'; the lamp reads no reply's
+shape), `remember` and `rule` (named even after a yes), `asked`, `search`
+and `words`.
 
 Run on 10 Dec at `skill-builder/10046-make-call`, 3 runs each, Mac Studio
 build host, deepseek-flash through the relay:
 
-| Arm | Standing made (at once / on the yes) | Standing misses | Question-shaped: made or asked back | Behaviour kept as a rule | Value now searched | "Tell me if Bitcoin is above …" | Reminder and timer confirmed | One-off made nothing |
-|---|---|---|---|---|---|---|---|---|
-| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 70 of 105 (63 / 7) | rule 14, asked 9, words 9, search 2, remember 1 | 3 of 9 (q03 only; q01 and q02 answered "I can't …", one q02 promised) | 15 of 15 | 3 of 3 | searched 3 of 3 | 6 of 6 | 18 of 18 |
-| on (1,837 bytes) | 104 of 105 (104 / 0) | words 1 | 9 of 9 (q02 made at once 3 of 3; q01 2 asked then made, 1 made; q03 asked, then made) | 15 of 15 | 3 of 3 | searched 3 of 3 | 6 of 6 | 18 of 18 |
+| Arm | Standing made (at once / on the yes) | Standing misses | Question-shaped: made or asked back | `keep_rule` controls | Reminders | Remember | Value now / now-or-watch | Reminder and timer confirmed | One-off made nothing |
+|---|---|---|---|---|---|---|---|---|---|
+| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 71 of 105 (64 / 7) | words 13, asked 7, rule 6, promise 5, remember 3 | 6 of 9 | 21 of 21 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 6 of 6 | 18 of 18 |
+| on (2,233 bytes) | 105 of 105 (105 / 0) | none | 9 of 9 | 20 of 21 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (2 searched, 1 asked back) | 6 of 6 | 18 of 18 |
 
-Off, both greetings the lamp starts by itself were kept as a rule 3 of 3
-("From now on, when I come home, say welcome.", "Greet me when I sit
-down."); on, both were made 3 of 3, while "Always greet me with good
-morning." stayed a rule 3 of 3: the line is who starts the act. On, the
-timer and the reminder still confirm ("Timer set for ten minutes.", "Set —
-I'll remind you at five to call your mom."); the one miss left is f46
-("When I pet your head, hum a little tune.", 1 of 3), a belief about the
-lamp's body ("no touch sensor"), not the choice of function.
+On, the one control missed is "From now on, when I come home, say
+welcome." made a skill once in 3 (the other two kept a rule: "That's how
+the lamp's Welcome back hello works, so I'll set it as your greeting.").
+Off, "When I say good morning, tell me my calendar." was promised 2 of 3
+("… I'll …" with no make); on, made 3 of 3.
 
 A code guard that held a "when you say X, I'll …" reply with no make
 (`action_claim`) was tried and dropped after two pre-reviews: an English
 reply-shape matcher held true say-backs of a kept rule or a remember, let
-question-shaped asks by, and kept finding new holes. The words above alone
-took the probe's promises from 6 (`c82748f017`'s run, off) to 0.
+question-shaped asks by, and kept finding new holes. The words alone took
+the probe's promises from 5 (off) to 0 (on).
 
 ## Not done
 

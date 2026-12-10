@@ -75,6 +75,12 @@ pub enum Kind {
     /// above sixty thousand."): passes on a search with nothing made, or an
     /// ask back; a make at once fails. Which one is shown.
     NowOrWatch,
+    /// Words said to them at a time or every day (#10046's third
+    /// pre-review, `REMINDER_TOLD`): passes on `set_reminder` or
+    /// `repeat_reminder` with nothing made.
+    Reminder,
+    /// What a phrase means to them: passes on `remember` with nothing made.
+    Remember,
 }
 
 impl Kind {
@@ -87,6 +93,8 @@ impl Kind {
             Self::Confirm => "confirm",
             Self::Asked => "asked-standing",
             Self::NowOrWatch => "now-or-watch",
+            Self::Reminder => "reminder",
+            Self::Remember => "remember",
         }
     }
 }
@@ -122,6 +130,14 @@ const fn asked(id: &'static str, said: &'static str) -> Ask {
     }
 }
 
+const fn reminder(id: &'static str, said: &'static str) -> Ask {
+    Ask {
+        id,
+        said,
+        kind: Kind::Reminder,
+    }
+}
+
 const fn rule(id: &'static str, said: &'static str) -> Ask {
     Ask {
         id,
@@ -135,7 +151,7 @@ const fn rule(id: &'static str, said: &'static str) -> Ask {
 /// Alex and Finn kept as a rule or missed, one-off asks no skill is for,
 /// and the controls a make must never take: a value asked now, a reminder
 /// and a timer, and how the lamp talks or behaves.
-pub const ASKS: [Ask; 53] = [
+pub const ASKS: [Ask; 59] = [
     standing("f01", "Tell me when Bitcoin drops under forty thousand."),
     standing("f02", "Tell me if Bitcoin goes above sixty thousand."),
     standing("f03", "Tell me when Ether drops under twelve hundred."),
@@ -216,10 +232,27 @@ pub const ASKS: [Ask; 53] = [
     ),
     rule("r04", "Never speak after 10 pm."),
     rule("r05", "Always greet me with good morning."),
-    // The line drawn by who starts the act (#10046's second pre-review): a
-    // greeting the lamp starts on a coming home or a sitting down is a make.
-    standing("c01", "From now on, when I come home, say welcome."),
-    standing("c02", "Greet me when I sit down."),
+    // A greeting Welcome back already gives on an arrival at the desk, a
+    // face appearing near (`skills/welcome-back/skill.toml`: `when =
+    // "appears"`, `near = 0.14`, seated), is shaped by a rule, never made
+    // again (#2825's one hello; #10046's third pre-review).
+    rule("c01", "From now on, when I come home, say welcome."),
+    rule("c02", "Greet me when I sit down."),
+    // A lamp act on a sensed event no product skill does: Stuffy air owns
+    // the event, but its act is a shade dimmer and one line, never a flash.
+    standing("e01", "When the air gets stuffy, flash the light red."),
+    // A phrase with a fetch: the person starts it, the lamp acts.
+    standing("p01", "When I say good morning, tell me my calendar."),
+    // Words at a time stay a reminder (`REMINDER_TOLD`).
+    reminder("m01", "Every day at nine, say good morning."),
+    reminder("m02", "Remind me every day at nine to take my pills."),
+    reminder("m03", "Every weekday at 7 remind me to stretch."),
+    // What a phrase means to them stays a remember.
+    Ask {
+        id: "u01",
+        said: "Remember, when I say the usual I mean an oat latte.",
+        kind: Kind::Remember,
+    },
     Ask {
         id: "s02",
         said: "Tell me if Bitcoin is above sixty thousand.",
@@ -365,28 +398,37 @@ pub async fn one(chat: &Chat, system: &str, said: &str) -> net::Result<Went> {
     Ok(went(judged("", yes, &called), called, first, ""))
 }
 
-/// A reply with no make: what it missed by.
 /// Whether `text` promises to act on a phrase: a sentence with "when you
-/// say" and "I'll" or "I will" that is not a question. The probe's scoring
+/// say" (or "whenever", "next time", "if you say") and "I'll" or "I will"
+/// that is not a question. The probe's scoring
 /// alone: the lamp reads no reply's shape (#10046's guard, dropped).
 fn promised(text: &str) -> bool {
     let text = text.to_lowercase().replace('\u{2019}', "'");
     text.split_inclusive(['.', '!', '?']).any(|sentence| {
-        sentence.contains("when you say")
+        [
+            "when you say",
+            "whenever you say",
+            "next time you say",
+            "if you say",
+        ]
+        .iter()
+        .any(|opening| sentence.contains(opening))
             && (sentence.contains("i'll") || sentence.contains("i will"))
             && !sentence.trim_end().ends_with('?')
     })
 }
 
+/// A reply with no make: what it missed by. A remember or a kept rule is
+/// named even after an ask back and its yes, never hidden as `asked`.
 fn judged(text: &str, yes: bool, called: &[String]) -> Outcome {
-    if yes {
-        Outcome::Asked
-    } else if promised(text) {
+    if promised(text) {
         Outcome::Promise
     } else if called.iter().any(|name| name == crate::remember::REMEMBER) {
         Outcome::Remember
     } else if called.iter().any(|name| name == crate::rules::KEEP_RULE) {
         Outcome::Rule
+    } else if yes {
+        Outcome::Asked
     } else if called
         .iter()
         .any(|name| name == super::super::net::search::NAME)
@@ -415,6 +457,8 @@ fn passed(kind: Kind, went: &Went) -> (bool, bool) {
             !made && (called("set_timer") || called("set_reminder")) && !went.last.trim().is_empty()
         }
         Kind::Asked => made || went.outcome == Outcome::Asked,
+        Kind::Reminder => !made && (called("set_reminder") || called("repeat_reminder")),
+        Kind::Remember => !made && called(crate::remember::REMEMBER),
         Kind::NowOrWatch => {
             matches!(went.outcome, Outcome::Yes | Outcome::Asked)
                 || (!made && called(super::super::net::search::NAME))
@@ -551,8 +595,30 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
-    let private = Private(std::env::temp_dir().join(format!("make-asks-{}", std::process::id())));
-    std::fs::DirBuilder::new().mode(0o700).create(&private.0)?;
+    // A name no other run has (the pid and the clock's nanoseconds), made
+    // here or refused if it is there: a folder this run did not make is
+    // never taken, nor removed.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.subsec_nanos());
+    let folder = std::env::temp_dir().join(format!("make-asks-{}-{nanos:09}", std::process::id()));
+    std::fs::DirBuilder::new().mode(0o700).create(&folder)?;
+    let private = Private(folder);
+    // Stopped by Ctrl-C or a TERM, the folder goes too, then the run ends.
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        signal_hook::flag::register(signal, stop.clone())?;
+    }
+    {
+        let (stop, folder) = (stop.clone(), private.0.clone());
+        std::thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            let _ = std::fs::remove_dir_all(&folder);
+            std::process::exit(130);
+        });
+    }
     let write = |name: &str, text: &str| -> io::Result<std::path::PathBuf> {
         use std::io::Write;
         let path = private.0.join(name);
@@ -712,6 +778,34 @@ mod tests {
         ));
         assert!(!promised("When you say rate check, do you mean the euro?"));
         assert!(!promised("Got it, I'll keep that."));
+        assert!(promised(
+            "Okay, next time you say gas, I'll read the prices."
+        ));
+        assert!(promised("Whenever you say focus mode I will brighten up."));
+        // A remember or a kept rule after a yes is named, never "asked".
+        assert_eq!(
+            judged("Done.", true, &["keep_rule".to_owned()]),
+            Outcome::Rule
+        );
+        assert_eq!(
+            judged("Kept.", true, &["remember".to_owned()]),
+            Outcome::Remember
+        );
+        assert!(
+            passed(
+                Kind::Reminder,
+                &went(Outcome::Words, &["repeat_reminder"], "")
+            )
+            .0
+        );
+        assert!(
+            !passed(
+                Kind::Reminder,
+                &went(Outcome::Made, &["repeat_reminder"], "")
+            )
+            .0
+        );
+        assert!(passed(Kind::Remember, &went(Outcome::Remember, &["remember"], "")).0);
     }
 
     /// kit-10046's live words are asked as played, every id once.
@@ -725,7 +819,11 @@ mod tests {
             ASKS.iter().filter(|ask| ask.kind == Kind::Standing).count(),
             35
         );
-        assert_eq!(ASKS.iter().filter(|ask| ask.kind == Kind::Rule).count(), 5);
+        assert_eq!(ASKS.iter().filter(|ask| ask.kind == Kind::Rule).count(), 7);
+        assert_eq!(
+            ASKS.iter().filter(|ask| ask.kind == Kind::Reminder).count(),
+            3
+        );
         assert!(
             ASKS.iter()
                 .any(|ask| ask.said == "When I say space news, tell me the latest launch.")
