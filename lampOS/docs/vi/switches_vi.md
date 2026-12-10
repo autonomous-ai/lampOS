@@ -380,6 +380,24 @@ kiệm ít.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Kéo theo thay đổi về sau (#9813, `LAMP_MEMORY_CORRECTION_PULL`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm `lamp-memory.service`;
+lamp-memory tự đọc từ môi trường của nó khi khởi động (cần `--memory-days`),
+giọng nói không truyền gì. Khi bật, lần tìm và truy xuất của một người đã biết
+đưa thêm, ngay trước mỗi dòng tìm thấy, tối đa 2 lượt về sau của chính người đó
+trong 30 ngày có dấu hiệu sửa lại ("Saturday instead") và chung một từ riêng
+với dòng đó; một thay đổi đã tìm thấy nhưng xếp dưới dòng đó được chuyển lên
+ngay trước nó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
+
+Chi phí tính vào giới hạn hits của lượt, 60 ms (`remember::HITS_WITHIN`):
+bench đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn đó. Khi bật
+`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm quá giới hạn
+bị bỏ cả, lượt đó chỉ kể những điều đã nhớ. Hôm nay chưa unit sản phẩm nào bật
+hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |

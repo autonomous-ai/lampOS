@@ -435,6 +435,30 @@ thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) t
 gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
 trước.
 
+Khi đặt `LAMP_MEMORY_CORRECTION_PULL=on` trong môi trường của lamp-memory
+(#9813, tắt nếu không đặt đúng `on`; bật trong unit sản phẩm
+`lamp-memory.service`; giọng nói không truyền gì), lần tìm (`search`) và
+truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
+dòng tìm thấy mà từ khóa bỏ sót: với mỗi dòng tìm thấy, tối đa 2 lượt hội
+thoại về sau của chính người đó trong vòng 30 ngày, có một dấu hiệu sửa lại
+(`search::CORRECTION_CUES`: "instead", "actually", "no longer"...) và chung
+ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
+đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
+lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
+Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
+trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
+trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
+(`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
+nào. Thời gian kéo tính vào giới hạn hits của lượt, 60 ms
+(`remember::HITS_WITHIN`), chung với danh sách đã nhớ và lần tìm: khi bật
+`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm trả lời quá
+giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
+đã nhớ. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
+nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
+hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
+(`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn

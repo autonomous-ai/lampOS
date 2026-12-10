@@ -13,7 +13,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -261,6 +261,19 @@ pub struct Wider<'a> {
     pub day_lines: bool,
 }
 
+/// The switch lamp-memory reads from its own environment: a found line's
+/// later change joins the answer ([`Days::enable_correction_pull`]).
+pub const CORRECTION_PULL_SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+/// At most this many later changes pulled in per found line.
+const PULL_PER_LINE: usize = 2;
+/// A change is pulled in only within this long after the line it changes.
+const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
+/// At most this many later exchanges read for one search's pull: it runs
+/// inside the turn's bounded hits search (#9813, Rule 7).
+/// ponytail: a fixed cap, oldest after the first found line first; an SQL
+/// prefilter on the cue words if a store's month outgrows it.
+const PULL_SCAN_MOST: usize = 200;
+
 /// The switch lamp-memory reads from its own environment (#9762).
 pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 
@@ -364,6 +377,9 @@ pub struct Days {
     /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
     /// [`Self::enable_fused_interleave`].
     fused_interleave: bool,
+    /// [`CORRECTION_PULL_SWITCH`]: off unless
+    /// [`Self::enable_correction_pull`].
+    correction_pull: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -500,6 +516,7 @@ impl Days {
             taste_rules: false,
             recall_fused: false,
             semantic: None,
+            correction_pull: false,
             _held: held,
         };
         this.import()?;
@@ -659,6 +676,15 @@ impl Days {
     /// meaning found ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
+    }
+
+    /// Switches [`CORRECTION_PULL_SWITCH`] on: a known person's search or
+    /// recall also gives, for each line found, up to [`PULL_PER_LINE`] of
+    /// their later lines within [`PULL_WITHIN_MS`] that change it
+    /// ([`search::follows_up`]), each just before the line it changes; the
+    /// same limit and bytes, cut from the tail.
+    pub fn enable_correction_pull(&mut self) {
+        self.correction_pull = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1934,6 +1960,16 @@ impl Days {
             room -= entry.bytes();
             result.push(entry);
         }
+        // A known person's own lines only, as `newer_first` below.
+        if self.correction_pull && person.as_str() != Person::EVERYONE {
+            more |= self.pull_corrections(
+                person,
+                &mut result,
+                limit,
+                ask.max_bytes.min(16384),
+                wider.not_ids,
+            )?;
+        }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
         if wider.newer_first && person.as_str() != Person::EVERYONE {
@@ -1945,6 +1981,152 @@ impl Days {
                 .collect();
         }
         Ok((result, more, meant_only))
+    }
+
+    /// [`Self::enable_correction_pull`] over `result`: the person's later
+    /// exchanges that change a found line ([`search::follows_up`]), the
+    /// newest first, each just before that line (one already in `result`
+    /// below it moved there), then `limit` and `room` cut from the tail.
+    /// Whether the cut left any out.
+    fn pull_corrections(
+        &self,
+        person: &Person,
+        result: &mut Vec<Record>,
+        limit: usize,
+        room: usize,
+        not_ids: &[u64],
+    ) -> Result<bool> {
+        let Some(first) = result.iter().map(|record| record.at_unix_ms).min() else {
+            return Ok(false);
+        };
+        let last = result
+            .iter()
+            .map(|record| record.at_unix_ms)
+            .max()
+            .unwrap_or(first);
+        let started = std::time::Instant::now();
+        let later = self.pull_scan(
+            person,
+            first,
+            last.saturating_add(PULL_WITHIN_MS),
+            not_ids,
+            PULL_SCAN_MOST,
+        )?;
+        // Counts and time only, never a word.
+        eprintln!(
+            "lamp-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
+            later.len(),
+            started.elapsed().as_millis()
+        );
+        if later.is_empty() {
+            return Ok(false);
+        }
+        // A change already found below its line (so cut from the model's
+        // top few) moves to just before it, as a pulled one does; one
+        // already above it stays where it is (#9813).
+        let found: BTreeMap<u64, usize> = result
+            .iter()
+            .enumerate()
+            .map(|(rank, record)| (record.id, rank))
+            .collect();
+        let mut taken: BTreeSet<u64> = found.keys().copied().collect();
+        let mut moved = BTreeSet::new();
+        let picks: BTreeMap<u64, Vec<u64>> = person_lines(result)
+            .into_iter()
+            .enumerate()
+            .map(|(rank, (at, line, words))| {
+                let ids = later
+                    .iter()
+                    .filter(|(id, later_at, heard)| {
+                        *later_at > at
+                            && *later_at <= at.saturating_add(PULL_WITHIN_MS)
+                            && search::follows_up(words, heard)
+                            && match found.get(id) {
+                                Some(&below) => below > rank && moved.insert(*id),
+                                None => taken.insert(*id),
+                            }
+                    })
+                    .take(PULL_PER_LINE)
+                    .map(|(id, _, _)| *id)
+                    .collect();
+                (line, ids)
+            })
+            .collect();
+        let order: Vec<u64> = result.iter().map(|record| record.id).collect();
+        let mut records: BTreeMap<u64, Record> = std::mem::take(result)
+            .into_iter()
+            .map(|record| (record.id, record))
+            .collect();
+        for &id in picks.values().flatten() {
+            if let std::collections::btree_map::Entry::Vacant(slot) = records.entry(id) {
+                slot.insert(
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))?,
+                );
+            }
+        }
+        // A line after its picks, and a moved pick after its own picks; a
+        // pick is always later than its line, so this ends.
+        fn put(
+            id: u64,
+            picks: &BTreeMap<u64, Vec<u64>>,
+            records: &mut BTreeMap<u64, Record>,
+            pulled: &mut Vec<Record>,
+        ) {
+            for &pick in picks.get(&id).into_iter().flatten() {
+                put(pick, picks, records, pulled);
+            }
+            pulled.extend(records.remove(&id));
+        }
+        let mut pulled = Vec::with_capacity(records.len());
+        for id in order {
+            if !moved.contains(&id) {
+                put(id, &picks, &mut records, &mut pulled);
+            }
+        }
+        let given = pulled.len();
+        let mut used = 0;
+        let kept = pulled
+            .iter()
+            .take(limit)
+            .take_while(|record| {
+                used += record.bytes();
+                used <= room
+            })
+            .count();
+        pulled.truncate(kept);
+        *result = pulled;
+        Ok(kept < given)
+    }
+
+    /// [`Self::pull_corrections`]'s read: `person`'s active exchanges after
+    /// `after` up to `until`, never one of `not_ids` (the conversation going
+    /// on, so a change said moments ago is not told back as a memory), at
+    /// most `most` of them, the oldest first; given newest first.
+    fn pull_scan(
+        &self,
+        person: &Person,
+        after: u64,
+        until: u64,
+        not_ids: &[u64],
+        most: usize,
+    ) -> Result<Vec<(u64, u64, String)>> {
+        let not_ids = serde_json::to_string(not_ids).expect("ids are JSON");
+        let mut later = self
+            .db
+            .prepare(
+                "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND at_unix_ms>?2 AND at_unix_ms<=?3 AND id NOT IN (SELECT value FROM json_each(?4)) ORDER BY at_unix_ms,id LIMIT ?5",
+            )?
+            .query_map(params![person.as_str(), after, until, not_ids, most], |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, u64>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        later.reverse();
+        Ok(later)
     }
 
     /// For `newer_first`: which of `records` a later one of them corrects
@@ -5186,6 +5368,346 @@ mod tests {
         );
         assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
         assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
+    }
+
+    /// `LAMP_MEMORY_CORRECTION_PULL`: the question matches the old plan,
+    /// not its later change. Off, only the old line; on, the change just
+    /// before it, in search and recall.
+    #[test]
+    fn correction_pull_puts_a_later_change_before_the_old_line() {
+        let now = 1_791_892_800_000;
+        for on in [false, true] {
+            let dir = std::env::temp_dir().join(format!(
+                "lamp-days-correction-pull-{on}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            let mut store = Days::open(options, now).unwrap();
+            if on {
+                store.enable_correction_pull();
+            }
+            let reg = Person::new("mai").unwrap();
+            let old = store
+                .append(
+                    &reg,
+                    now - 22 * DAY_MS,
+                    "Wednesday dinner at the Fox with Reg",
+                    "Lovely.",
+                    &[],
+                )
+                .unwrap();
+            let change = store
+                .append(
+                    &reg,
+                    now - 21 * DAY_MS,
+                    "Reg says Saturday instead",
+                    "Noted.",
+                    &[],
+                )
+                .unwrap();
+            let ask = Ask {
+                query: Some("when is the dinner at the Fox?"),
+                day: None,
+                limit: 8,
+                max_bytes: 4096,
+            };
+            let search: Vec<u64> = store
+                .search(&reg, &ask, false)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect();
+            let recall: Vec<u64> = store
+                .recall(&reg, &ask)
+                .unwrap()
+                .iter()
+                .map(Entry::id)
+                .collect();
+            if on {
+                assert_eq!(search, [change, old], "on");
+                assert!(recall.contains(&change), "on: {recall:?}");
+            } else {
+                assert_eq!(search, [old], "off");
+                assert!(!recall.contains(&change), "off: {recall:?}");
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// #9813 (the 9 Dec replay, class R3): a change the search already
+    /// found, ranked below the line it changes, moves to just before that
+    /// line; one ranked above it stays. Off, the index's order. Moving adds
+    /// nothing: the same lines, so the limit and bytes still hold.
+    #[test]
+    fn correction_pull_moves_a_found_change_up_to_its_old_line() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-move-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 21 * DAY_MS,
+                "Reg says the dinner is Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        for day in [12, 11, 10] {
+            store
+                .append(
+                    &reg,
+                    now - day * DAY_MS,
+                    "the Fox put a new dinner menu up at the Fox",
+                    "Nice.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let search = |store: &mut Days, query: &str, limit: usize, max_bytes: usize| {
+            let ask = Ask {
+                query: Some(query),
+                day: None,
+                limit,
+                max_bytes,
+            };
+            store.search(&reg, &ask, false).unwrap()
+        };
+        let ids = |records: &[Record]| records.iter().map(|r| r.id).collect::<Vec<_>>();
+        let at = |records: &[Record], id: u64| records.iter().position(|r| r.id == id).unwrap();
+        // Below: the old line ranks above its change.
+        let below = "when is the Wednesday dinner at the Fox?";
+        let off = search(&mut store, below, 8, 4096);
+        let (old_at, change_at) = (at(&off, old), at(&off, change));
+        assert!(old_at < change_at, "the setup: {:?}", ids(&off));
+        store.enable_correction_pull();
+        let mut want = ids(&off);
+        want.remove(change_at);
+        want.insert(old_at, change);
+        assert_eq!(ids(&search(&mut store, below, 8, 4096)), want, "moved");
+        // The limit and bytes: the same lines, so the same cut.
+        let room = off.iter().map(Record::bytes).sum::<usize>();
+        let on = search(&mut store, below, off.len(), room);
+        assert_eq!(ids(&on), want, "limit and bytes");
+        // Above: the change already ranks above the old line, as off.
+        let above = "is it Saturday instead for dinner with Reg?";
+        let on = search(&mut store, above, 8, 4096);
+        assert!(at(&on, change) < at(&on, old), "the setup: {:?}", ids(&on));
+        store.correction_pull = false;
+        assert_eq!(ids(&on), ids(&search(&mut store, above, 8, 4096)), "above");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL's P2): a change in `not_ids`, the conversation going on,
+    /// is never pulled in: said moments ago, it is not a memory to tell.
+    #[test]
+    fn correction_pull_never_pulls_the_conversation_going_on() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-not-ids-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        store.enable_correction_pull();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 1_000,
+                "Reg says Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        let ask = Ask {
+            query: Some("when is the dinner at the Fox?"),
+            day: None,
+            limit: 8,
+            max_bytes: 4096,
+        };
+        let ids = |store: &mut Days, not_ids: &[u64]| -> Vec<u64> {
+            let wider = Wider {
+                not_ids,
+                ..Wider::default()
+            };
+            store
+                .search_wider(&reg, &ask, false, wider)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect()
+        };
+        assert_eq!(ids(&mut store, &[]), [change, old]);
+        assert_eq!(ids(&mut store, &[change]), [old]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL's P2, Rule 7): the pull's read stops at its bound, the
+    /// oldest after the found line kept, given newest first; the bound is
+    /// small.
+    #[test]
+    fn correction_pull_scan_stops_at_its_bound() {
+        const { assert!(PULL_SCAN_MOST <= 200) };
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-bound-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let ids: Vec<u64> = (0..5u64)
+            .map(|n| {
+                store
+                    .append(&reg, now - (10 - n) * DAY_MS, "a line", "Noted.", &[])
+                    .unwrap()
+            })
+            .collect();
+        let read = |most: usize| -> Vec<u64> {
+            store
+                .pull_scan(&reg, now - 11 * DAY_MS, now, &[], most)
+                .unwrap()
+                .into_iter()
+                .map(|(id, _, _)| id)
+                .collect()
+        };
+        assert_eq!(read(3), [ids[2], ids[1], ids[0]]);
+        assert_eq!(read(PULL_SCAN_MOST).len(), 5);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL): what the pull adds to a search, on a store of 5,000 of
+    /// one person's lines over 30 days (one in ten a change), the same 200
+    /// searches off then on. Run by hand:
+    /// `cargo test -p lamp-memory --lib -- correction_pull_cost --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn correction_pull_cost() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-cost-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let mai = Person::new("mai").unwrap();
+        let names = [
+            "Reg", "Ines", "Tomas", "Priya", "Kofi", "Lena", "Arlo", "Nadia",
+        ];
+        let things = [
+            "dinner",
+            "football",
+            "dentist",
+            "train",
+            "concert",
+            "garden",
+            "yoga",
+            "book club",
+        ];
+        let days = ["Monday", "Wednesday", "Friday", "Saturday", "Sunday"];
+        let lines = 5_000u64;
+        for n in 0..lines {
+            let (name, thing, day) = (
+                names[n as usize % names.len()],
+                things[(n / 3) as usize % things.len()],
+                days[(n / 7) as usize % days.len()],
+            );
+            let heard = if n % 10 == 9 {
+                format!("{name} says the {thing} is {day} instead")
+            } else {
+                format!("{thing} with {name} on {day}, line {n}")
+            };
+            let at = now - 30 * DAY_MS + n * (29 * DAY_MS / lines);
+            store.append(&mai, at, &heard, "Okay.", &[]).unwrap();
+        }
+        let asks: Vec<String> = (0..200)
+            .map(|n| {
+                format!(
+                    "when is the {} with {}?",
+                    things[n % things.len()],
+                    names[(n / 2) % names.len()]
+                )
+            })
+            .collect();
+        let time = |store: &mut Days| -> (u128, u128) {
+            let mut took: Vec<u128> = asks
+                .iter()
+                .map(|query| {
+                    let ask = Ask {
+                        query: Some(query),
+                        day: None,
+                        limit: 10,
+                        max_bytes: 4096,
+                    };
+                    let started = std::time::Instant::now();
+                    store.search(&mai, &ask, false).unwrap();
+                    started.elapsed().as_micros()
+                })
+                .collect();
+            took.sort_unstable();
+            (took[took.len() / 2], took[took.len() * 9 / 10])
+        };
+        let off = time(&mut store);
+        store.enable_correction_pull();
+        let on = time(&mut store);
+        eprintln!(
+            "correction pull cost, 5000 lines, 200 searches: off p50 {} us p90 {} us; on p50 {} us p90 {} us",
+            off.0, off.1, on.0, on.1
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// #844: retention counts New York's local days, as the journal store

@@ -53,6 +53,9 @@ Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f746
 Environment=LAMP_MEMORY_SEMANTIC=on
 Environment=LAMP_MEMORY_SEMANTIC_EXCHANGES=on
 Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
+# LAMP_MEMORY_CORRECTION_PULL: a found line's later change ("Saturday instead") joins a known person's search and
+# recall, just before it (#9813). Its why and rules are its row in docs/switches.md; the voice passes nothing.
+Environment=LAMP_MEMORY_CORRECTION_PULL=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s
