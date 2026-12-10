@@ -12450,8 +12450,9 @@ fn hits_with_journal_told(
 /// someone here for the room's, or you, the lamp) and when (with
 /// [`HITS_TOLD_ENVIRONMENT`], "said earlier on" its day); one sharing
 /// none is not told, unless `every` (an overall ask's span,
-/// [`overall_span`]): then each is told but a question or a secret, the
-/// person's side when none is shared. Nothing when none is left. With [`lookup_focus_on`], the words
+/// [`overall_span`]): then each is told but a question or a secret, its
+/// person's side whatever it shares, the lamp's only when the person said
+/// nothing. Nothing when none is left. With [`lookup_focus_on`], the words
 /// asked are `heard`'s [`focus_words`], as its search asked them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told(
