@@ -777,6 +777,14 @@ impl BusOut {
         }
     }
 
+    /// `LAMP_EYES_SPEAKING_SPAN` dropped: its line can't be read
+    /// (`speaking::Mouths::drop_span`).
+    pub fn drop_speaking_span(&mut self) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.drop_span();
+        }
+    }
+
     /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
     /// (`speaking::Mouths::set_asd`).
     pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
@@ -804,6 +812,14 @@ impl BusOut {
     pub fn set_line_heard(&mut self, heard: bool) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_line_heard(heard);
+        }
+    }
+
+    /// When the voice's line open at this look began, by its speech marks
+    /// (`speaking::Mouths::set_span`, `LAMP_EYES_SPEAKING_SPAN`).
+    pub fn set_span(&mut self, began: Option<u64>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_span(began);
         }
     }
 
