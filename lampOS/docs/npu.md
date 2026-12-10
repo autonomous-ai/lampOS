@@ -435,8 +435,10 @@ them, only a development lamp runs them, by path.
     the longest a look's `mesh` or `print` came after the op before it, with
     how many came past the burst: the measure to size the burst by (10 Dec
     12:30: at most 65 and 85 ms, none past it; 120 ms keeps room above
-    that, as a share starts its run at the burst's end), and the shares
-    with the longest a look's answer put the next look off
+    that, as a share starts its run at the burst's end), the shares with
+    the longest a look's answer put the next look off and how many were
+    used (their visual run went in the window), the looks told `busy`
+    behind a short run, and each encoder's run p95 and most
     (`Faces::looks_first_line`);
   - **a share while a line is heard** (10 Dec 12:30 on lamp-6baf: looks
     first alone kept every look on the NPU and Light-ASD read nothing, the
