@@ -7849,6 +7849,29 @@ mod tests {
         assert_eq!(off, (json!("codex"), None));
         assert_eq!(not_fenced, (json!("codex"), None));
         assert_eq!(on_openclaw, (json!("openclaw"), None));
+        // Claude Code the same: direct only on its fenced direct session.
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::tests::put_fenced(
+            root.path(),
+            EngineKind::Claude,
+            &crate::direct::tests::fenced_wrapper(EngineKind::Claude),
+            crate::direct::tests::FENCED_SCRIPT,
+        );
+        let direct = std::sync::Arc::new(crate::direct::Direct::new(
+            Box::new(crate::direct::tests::Fake::of(
+                lamp_agent_gateway::Engine::Claude,
+            )),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        ));
+        let mut claude = lamp_engine_rig(vec![EngineKind::Claude], Some(EngineKind::Claude));
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let off = lamp_direct(&mut claude);
+        crate::direct::set_test_lamp(Some(direct));
+        let on = lamp_direct(&mut claude);
+        crate::direct::set_test_lamp(None);
+        crate::direct::set_test_root(None);
+        assert_eq!(on, (json!("claude"), Some(json!(true))));
+        assert_eq!(off, (json!("claude"), None));
     }
 
     /// #8697: the person's default agent on a computer is kept in its own
