@@ -494,8 +494,14 @@ pub const ONE_PATH_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_ONE_PATH";
 /// With [`ONE_PATH_ENVIRONMENT`] on, the engines a make is handed to:
 /// lamp-tasks takes each through the one run path (#7133), Codex and Claude
 /// Code on their direct path only while their program is lamp-update's
-/// namespaced one, refused there otherwise (#9646, #9647).
+/// namespaced one, as its targets answer says ([`DIRECT_ONLY_ENGINES`]),
+/// refused there otherwise (#9646, #9647).
 pub const ONE_PATH_ENGINES: [&str; 4] = [MAKE_ENGINE, "OpenClaw", "Codex", "Claude Code"];
+/// Of [`ONE_PATH_ENGINES`], those handed a make only while lamp-tasks says
+/// it takes theirs on their direct path (the targets answer's
+/// `"direct":true`, [`Agent::takes`]): off, as before this path (#9646,
+/// #9647).
+pub const DIRECT_ONLY_ENGINES: [&str; 2] = ["Codex", "Claude Code"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
 /// where lamp-tasks merges the lamp's provider in at its start
@@ -986,14 +992,16 @@ impl Agent {
     /// Who the lamp's agent is, as the person calls it ("Hermes",
     /// "OpenClaw"), from the tasks part's targets; none without one.
     pub fn engine(&self) -> Option<&'static str> {
-        self.lamp_agent().0
+        self.lamp_agent().0.map(|(engine, _)| engine)
     }
 
-    /// The lamp's agent ([`Agent::engine`]) and whether there is surely
-    /// none, from one targets ask (#7375): `(None, true)` only when the
-    /// tasks part answered its targets with no `lamp` one; down, slow or
-    /// refused, it is `(None, false)`, not known.
-    pub fn lamp_agent(&self) -> (Option<&'static str>, bool) {
+    /// The lamp's agent ([`Agent::engine`]) with whether lamp-tasks takes
+    /// its make on its direct path (`"direct":true`, Codex or Claude Code,
+    /// #9646, #9647, [`Agent::takes`]), and whether there is surely none,
+    /// from one targets ask (#7375): `(None, true)` only when the tasks part
+    /// answered its targets with no `lamp` one; down, slow or refused, it is
+    /// `(None, false)`, not known.
+    pub fn lamp_agent(&self) -> (Option<(&'static str, bool)>, bool) {
         let Some(answer) = agent_tasks::ask(
             &self.tasks.join("request.sock"),
             &json!({"op":"targets"}),
@@ -1002,7 +1010,8 @@ impl Agent {
             return (None, false);
         };
         (
-            agent_tasks::lamp_target_in(&answer),
+            agent_tasks::lamp_target_in(&answer)
+                .map(|engine| (engine, agent_tasks::lamp_direct_in(&answer))),
             agent_tasks::surely_no_lamp_target(&answer),
         )
     }
@@ -1023,15 +1032,19 @@ impl Agent {
     }
 
     pub fn hermes(&self) -> Option<&'static str> {
-        self.takes(self.engine()?)
+        let (engine, direct) = self.lamp_agent().0?;
+        self.takes(engine, direct)
     }
 
-    /// [`Agent::hermes`] for the lamp's agent `engine`, as [`Agent::engine`]
-    /// gave it: so a make asks the tasks part once, and tells a lamp with
+    /// [`Agent::hermes`] for the lamp's agent `engine`, as [`Agent::lamp_agent`]
+    /// gave it with `direct`: so a make asks the tasks part once, and tells a lamp with
     /// no agent ([`Agent::engine`] none) from one whose agent isn't taken.
     /// Hermes with no AI provider ([`hermes_has_no_provider`]) is never
-    /// handed a make: DeepSeek makes it alone, with its repairs.
-    pub fn takes(&self, engine: &'static str) -> Option<&'static str> {
+    /// handed a make: DeepSeek makes it alone, with its repairs. Codex and
+    /// Claude Code ([`DIRECT_ONLY_ENGINES`]) only with `direct`: lamp-tasks
+    /// takes their make on their direct path alone, so without it the make
+    /// is as before (#9646, #9647, P2 on #9947).
+    pub fn takes(&self, engine: &'static str, direct: bool) -> Option<&'static str> {
         if engine == MAKE_ENGINE && hermes_has_no_provider() {
             eprintln!(
                 "lamp-voice: a skill made here: the lamp's agent is {engine}, with no AI provider \
@@ -1041,6 +1054,12 @@ impl Agent {
         }
         if engine == MAKE_ENGINE {
             return Some(engine);
+        }
+        if self.one_path && DIRECT_ONLY_ENGINES.contains(&engine) && !direct {
+            eprintln!(
+                "lamp-voice: a skill made here: the lamp's agent is {engine}, whose make lamp-tasks takes only on its direct path, not on here: not handed over, DeepSeek makes it alone"
+            );
+            return None;
         }
         if self.one_path && ONE_PATH_ENGINES.contains(&engine) {
             eprintln!(
@@ -1408,13 +1427,23 @@ pub(crate) mod tests {
                         }
                         "targets" => match engine {
                             Some(engine) => {
+                                let engine_was = Some(engine);
                                 let engine = match engine {
                                     "old" | "not_held_off" | "no_namespace" | "busy"
                                     | "run_failed" | "not_ready" => "hermes",
-                                    CODEX_NOT_TAKEN => "codex",
+                                    CODEX_NOT_TAKEN | CODEX_NOT_DIRECT => "codex",
                                     engine => engine,
                                 };
-                                json!({"ok":true,"targets":[{"alias":"lamp","engine":engine}]})
+                                let mut lamp = json!({"alias":"lamp","engine":engine});
+                                // lamp-tasks' Codex or Claude Code on its
+                                // direct path (#9646, #9647); not so with
+                                // its direct switch off.
+                                if matches!(engine, "codex" | "claude")
+                                    && engine_was != Some(CODEX_NOT_DIRECT)
+                                {
+                                    lamp["direct"] = json!(true);
+                                }
+                                json!({"ok":true,"targets":[lamp]})
                             }
                             None => json!({"ok":true,"targets":[]}),
                         },
@@ -1432,7 +1461,9 @@ pub(crate) mod tests {
                         {
                             json!({"ok":false,"error":engine.unwrap(),"message":"no"})
                         }
-                        "skill_make" if engine == Some(CODEX_NOT_TAKEN) => {
+                        "skill_make"
+                            if matches!(engine, Some(CODEX_NOT_TAKEN | CODEX_NOT_DIRECT)) =>
+                        {
                             json!({"ok":false,"error":"not_taken","message":"no"})
                         }
                         "skill_make" => {
@@ -1576,9 +1607,40 @@ pub(crate) mod tests {
         assert_eq!(asked["text"], WAITING_LINE);
     }
 
-    /// A stub whose lamp's agent is Codex and whose lamp-tasks takes no make
-    /// for it (`not_taken`: off its direct path or outside its namespace).
+    /// A stub whose lamp's agent is Codex on its direct path by its targets
+    /// answer, yet whose lamp-tasks refuses the make `not_taken` (its
+    /// wrapper replaced between the two asks).
     pub(crate) const CODEX_NOT_TAKEN: &str = "codex_not_taken";
+    /// A stub whose lamp's agent is Codex with its direct switch off: its
+    /// targets answer has no `"direct":true`, and a make is `not_taken`.
+    pub(crate) const CODEX_NOT_DIRECT: &str = "codex_not_direct";
+
+    /// #9646, #9647 (P2 on #9947): with the one run path on, a Codex lamp
+    /// whose lamp-tasks takes no make on its direct path (its targets
+    /// answer without `"direct":true`) is not taken ([`Agent::hermes`]
+    /// none), as before Codex was a one-path engine. With `"direct":true`,
+    /// it is.
+    #[test]
+    fn a_codex_lamp_with_its_direct_path_off_is_not_handed_a_make() {
+        let off = stub(Some(CODEX_NOT_DIRECT), Arc::new(|_: &str| Some("x".into())));
+        let agent = Agent {
+            one_path: true,
+            ..off.agent()
+        };
+        assert_eq!(agent.lamp_agent(), (Some(("Codex", false)), false));
+        assert_eq!(agent.engine(), Some("Codex"));
+        assert_eq!(agent.hermes(), None);
+        assert_eq!(agent.takes("Claude Code", false), None);
+        assert_eq!(agent.takes("OpenClaw", false), Some("OpenClaw"));
+        let on = stub(Some("codex"), Arc::new(|_: &str| Some("x".into())));
+        let agent = Agent {
+            one_path: true,
+            ..on.agent()
+        };
+        assert_eq!(agent.lamp_agent(), (Some(("Codex", true)), false));
+        assert_eq!(agent.hermes(), Some("Codex"));
+        assert_eq!(agent.takes("Claude Code", true), Some("Claude Code"));
+    }
 
     /// #9646, #9647 (P2-3 on #9947): with the one run path on, a make on a
     /// Codex lamp whose lamp-tasks takes none (`not_taken`) is
@@ -1625,7 +1687,10 @@ pub(crate) mod tests {
         let none = stub(None, Arc::new(|_: &str| None));
         assert_eq!(none.agent().lamp_agent(), (None, true));
         let hermes = stub(Some("hermes"), Arc::new(|_: &str| None));
-        assert_eq!(hermes.agent().lamp_agent(), (Some("Hermes"), false));
+        assert_eq!(
+            hermes.agent().lamp_agent(),
+            (Some(("Hermes", false)), false)
+        );
         let refused = stub(Some(UNANSWERED), Arc::new(|_: &str| None));
         assert_eq!(refused.agent().lamp_agent(), (None, false));
         assert_eq!(refused.agent().engine(), None);

@@ -271,7 +271,10 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 /// script reaches the web from its own skill-start fence, and Codex and
 /// Claude Code (#9646, #9647), whose makes lamp-tasks takes only on their
 /// direct path, where a run granted `net` goes through that same fence
-/// (`lamp_tasks::direct`, `skill_task`'s `gateway_way_out`); with
+/// (`lamp_tasks::direct`, `skill_task`'s `gateway_way_out`); `engine` is
+/// only ever one [`crate::make_skill_agent::Agent::takes`] gave, so Codex
+/// or Claude Code only while lamp-tasks says it takes their make there
+/// (its targets answer's `"direct":true`); with
 /// `LAMP_TASK_NET_GATEWAY` on (`skill_task_yes::gateway_net_on`) and the
 /// `internet:` make on ([`crate::make_no_cannot::net_by_agent`]). Else
 /// (Hermes) the make is told and checked as before, held by #8079.
@@ -5145,7 +5148,10 @@ fn made_and_journaled_by(
     // One targets ask per make: the lamp's agent, and whether there is
     // surely none.
     let seen = agent.map(|agent| (agent, agent.lamp_agent()));
-    let engine = seen.and_then(|(agent, (seen, _))| Some((agent, agent.takes(seen?)?)));
+    let engine = seen.and_then(|(agent, (seen, _))| {
+        let (engine, direct) = seen?;
+        Some((agent, agent.takes(engine, direct)?))
+    });
     // With the one run path (#7245), a lamp with no agent at all (lamp-tasks
     // answered its targets with no `lamp` one): a make the agent would have
     // taken is told so in one sentence ([`made_skill::AGENT_MISSING`], the
@@ -16100,6 +16106,72 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_code_at_once_here(None);
         net_make_here(None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #9646, #9647 (P2 on #9947): a Codex lamp whose lamp-tasks takes no
+    /// make on its direct path (its targets answer without `"direct":true`,
+    /// the direct switch off as in the product) makes a web make as before
+    /// Codex was a one-path engine: DeepSeek is asked as on Hermes (no
+    /// [`net_not_agent_task_told`]), nothing is handed over, and DeepSeek
+    /// keeps all its [`MOST_REPAIRS`]. With `"direct":true`, the net-code
+    /// way and the hand-over, as on OpenClaw.
+    #[test]
+    fn a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before() {
+        net_make_here(Some(true));
+        crate::skill_task_yes::set_gateway_net_here(Some(true));
+        made_skill::set_code_at_once_here(Some(false));
+        for (engine, direct) in [
+            (crate::make_skill_agent::tests::CODEX_NOT_DIRECT, false),
+            ("codex", true),
+        ] {
+            let (root, keeping) = keeping(&format!("net-codex-{direct}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some(engine),
+                std::sync::Arc::new(|_: &str| Some(good())),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                ..tasks.agent()
+            };
+            let (url, served) = service_sent(vec![(200, "internet: the Bitcoin price".to_owned())]);
+            let told = make_with_by(
+                0,
+                None,
+                BITCOIN,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(
+                sent[0].contains(&net_not_agent_task_told()),
+                direct,
+                "{engine}: {told}"
+            );
+            assert_eq!(tasks.hand_overs() > 0, direct, "{engine}: {told}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        // Not taken, a refused draft keeps DeepSeek's repairs, never
+        // [`REPAIRS_BEFORE_AGENT`] then a hand-over.
+        let (root, keeping) = keeping("repairs-codex-not-direct");
+        let tasks = crate::make_skill_agent::tests::stub(
+            Some(crate::make_skill_agent::tests::CODEX_NOT_DIRECT),
+            std::sync::Arc::new(|_: &str| Some(good())),
+        );
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        let (url, served) = service(vec![(200, faces()); 1 + MOST_REPAIRS]);
+        let told = made_by(&keeping, url, Some(&agent), NOW);
+        assert_eq!(served.join().unwrap(), 1 + MOST_REPAIRS, "{told}");
+        assert_eq!(tasks.hand_overs(), 0, "{told}");
+        let _ = std::fs::remove_dir_all(&root);
+        crate::skill_task_yes::set_gateway_net_here(None);
+        made_skill::set_code_at_once_here(None);
+        net_make_here(None);
     }
 
     /// #9646, #9647 (Finn 10 Dec): with the watch taught (#8079) and Claude

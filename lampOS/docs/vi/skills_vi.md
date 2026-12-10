@@ -3710,8 +3710,15 @@ cả hai người viết.
     (`made_with` codex hoặc claude), không bao giờ bị #8079 giữ lại thành
     dòng `internet:` để DeepSeek làm lại (trước đó Claude Code được bảo
     `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
-    DeepSeek làm lại). Hermes vẫn như trước. Test:
-    `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`.
+    DeepSeek làm lại). Hermes vẫn như trước. Chỉ khi công tắc direct của
+    chúng bật (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, tắt
+    trong bản product) và wrapper có namespace của chúng có mặt: khi đó câu
+    trả lời targets của lamp-tasks ghi `"direct":true` cho đèn
+    (`agent_tasks::lamp_direct_in`); thiếu nó, một lần tạo trên đèn Codex
+    hoặc Claude Code vẫn như trước, không bao giờ được giao đi
+    (`make_skill_agent::Agent::takes`, `DIRECT_ONLY_ENGINES`). Test:
+    `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`,
+    `a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before`.
     Theo quyết định của chủ đèn ngày
     18/11, `made_skill::code_held` và `put_on_scripts` khi đó cho phép `net`
     cùng code riêng của kỹ năng được tạo, bất kể ai viết, cả lúc lưu lẫn lúc
