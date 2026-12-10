@@ -4288,8 +4288,13 @@ cả hai người viết.
   kết quả `false`, giữa hai lần chạy điều kiện đúng sẽ xoá dấu đã nói,
   nên việc theo dõi nói lại khi mốc bị vượt lần nữa. Nhật ký chỉ ghi `its
   watch still holds, told already` cho lần chạy điều kiện đúng. `holds:`
-  không bao giờ được đọc thành tiếng (`task::watch_ran` bỏ nó đi; mọi
-  cách đọc khác, và mọi lần chạy khi tắt công tắc, nói lời như trước).
+  agent viết như một đầu (ở đầu câu trả lời, đầu bất kỳ dòng nào, hay sau
+  dấu chấm hết câu, dấu phẩy, hai chấm hoặc chấm phẩy, kể cả dấu đầu dòng
+  trước nó) không bao giờ được đọc thành tiếng
+  (`task::without_holds_heads`, `task::watch_ran` áp dụng trên câu trả
+  lời gốc trước khi nói); `holds` trong lời của chính agent được giữ
+  ("Solana holds: above 70 now"). Mọi cách đọc khác, và mọi lần chạy khi
+  tắt công tắc, nói lời như trước.
   **lamp-skills và lamp-tasks đi cùng một chuyến tàu:** lamp-tasks cũ từ
   chối dòng có đánh dấu; dòng được gửi lại không có dấu và lần chạy im
   lặng: việc theo dõi có thể lỡ một báo động khi hai phần lệch một bản

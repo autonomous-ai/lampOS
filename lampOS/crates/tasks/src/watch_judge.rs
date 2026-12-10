@@ -32,11 +32,12 @@ pub const ASK: &str = "A watch on the web checks a condition each time it runs a
 /// not start with `holds:`, which says so already. Read as lamp-skills'
 /// `task::after_holds_head` reads it (lamp-tasks does not depend on
 /// lamp-skills): case, whitespace, markdown and a list or quote marker
-/// (`- `, `* `, `> `, `1. `) before the word aside, and markdown between
+/// (`- `, `* `, `> `, `• `, `1. `) before the word aside, and markdown between
 /// the word and its colon (`**Holds**:`).
 pub fn asks(answer: &str) -> bool {
-    let marks =
-        |c: char| c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>');
+    let marks = |c: char| {
+        c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>' | '•')
+    };
     let start = answer.trim_start_matches(marks);
     // A numbered item's `1.` or `1)`.
     let start = start
@@ -147,6 +148,7 @@ mod tests {
             "- holds: it is.",
             "> holds: it is.",
             "1. holds: it is.",
+            "• holds: it is.",
         ] {
             assert!(!asks(answer), "{answer:?}");
         }

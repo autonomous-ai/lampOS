@@ -8220,9 +8220,15 @@ the same code for both writers.
   told; one not crossed is not. A dash, or a verdict `false`, between two
   holding runs clears the told mark, so the watch tells again when its
   mark is crossed again. The journal says `its watch still holds, told
-  already` only for a holding run. The head is never said aloud
-  (`task::watch_ran` leaves it out; any other reading, and every run with
-  the switch off, says its words as before).
+  already` only for a holding run. A head the agent wrote as one is never
+  said aloud: at the answer's start, at the start of any line, or after a
+  sentence's end, a comma, a colon or a semicolon ("Checked it, holds:
+  …", "Update:" then "holds: …" on the next line), a list or quote marker
+  before it included (`task::without_holds_heads`, applied by
+  `task::watch_ran` to the raw answer before it is told). `holds` in the
+  agent's own words is kept ("Solana holds: above 70 now", "The shelf
+  holds three books."). Any other reading, and every run with the switch
+  off, says its words as before.
   **lamp-skills and lamp-tasks go on the same train:** an earlier
   lamp-tasks refuses the marked line (`deny_unknown_fields`); it is sent
   again without the mark (`task::without_getting_ready_if_refused`) and

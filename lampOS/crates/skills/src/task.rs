@@ -1595,12 +1595,13 @@ pub fn refused_fields(line: &str) -> String {
 
 /// `text` after a leading [`HOLDS_HEAD`], or none when it doesn't start
 /// with it: case, whitespace, markdown and a list or quote marker before
-/// the word aside (`- `, `* `, `> `, `1. `, the fourth read's P3), and
+/// the word aside (`- `, `* `, `> `, `• `, `1. `, the fourth read's P3), and
 /// markdown between the word and its colon (`**Holds**:`, the third
 /// read's P3). `lamp_tasks::watch_judge::asks` reads it the same way.
 pub fn after_holds_head(text: &str) -> Option<&str> {
-    let marks =
-        |c: char| c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>');
+    let marks = |c: char| {
+        c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>' | '•')
+    };
     let start = text.trim_start_matches(marks);
     // A numbered item's `1.` or `1)`.
     let start = start
@@ -1616,6 +1617,36 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
     after
         .trim_start_matches(['*', '_', '`', '"', '\''])
         .strip_prefix(':')
+}
+
+/// `text` without any [`HOLDS_HEAD`] the agent wrote as one (RL's P2 on
+/// #10101): at its start, at the start of any line, or after a sentence's
+/// end, a comma, a colon or a semicolon ("Checked it, holds: …",
+/// "Update:\nholds: …", "Checked it. 1. holds: …"), each with any list or
+/// quote marker before it ([`after_holds_head`]). `holds:` inside a
+/// sentence ("Solana holds: above 70 now") is the agent's words and kept.
+pub fn without_holds_heads(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut boundary = true;
+    loop {
+        if boundary && let Some(after) = after_holds_head(rest) {
+            if !out.is_empty() && !after.starts_with(char::is_whitespace) {
+                out.push(' ');
+            }
+            rest = after;
+            boundary = false;
+            continue;
+        }
+        let Some(c) = rest.chars().next() else {
+            return out;
+        };
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+        boundary = c == '\n'
+            || (matches!(c, '.' | ',' | ':' | ';' | '!' | '?')
+                && rest.starts_with(char::is_whitespace));
+    }
 }
 
 /// How a watch's run marked [`WATCH_MARK`] ended, and what of it can be
@@ -1648,16 +1679,11 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
         .unwrap_or_default();
     // The sign that it holds is never said: only here, so a run read any
     // other way, and every run with the switch off, says its words as before.
-    let headed = after_holds_head(text).map(str::to_owned);
-    let found = match &headed {
-        Some(rest) => {
-            let mut value = value.clone();
-            value["answer"] = rest.as_str().into();
-            told(&value.to_string())
-        }
-        None => told(answer),
-    };
-    let ran = match (headed.is_some(), &found) {
+    let headed = after_holds_head(text).is_some();
+    let mut cleaned = value.clone();
+    cleaned["answer"] = without_holds_heads(text).into();
+    let found = told(&cleaned.to_string());
+    let ran = match (headed, &found) {
         (true, Some(_)) => Ran::Words,
         (true, None) => Ran::Unsure,
         (false, None) => Ran::Silent,
@@ -1668,25 +1694,7 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
         },
     };
     // Not holding: nothing of it to say (the third read's P2).
-    let mut found = found.filter(|_| ran != Ran::Silent);
-    // Holding: a head the agent wrote in a shape or place not read above (a
-    // bullet the told words' marks don't drop, or after a first sentence,
-    // "Checked it. holds: …") is still never said: the first told line
-    // that starts with one loses the head alone (the fourth read's P3 and
-    // the Lead's).
-    if let Some(lines) = found.as_mut().filter(|_| ran == Ran::Words)
-        && let Some((at, rest)) = lines.iter().enumerate().find_map(|(at, line)| {
-            line.find(|c: char| c.is_alphanumeric())
-                .and_then(|start| after_holds_head(&line[start..]))
-                .map(|rest| (at, rest.trim_start().to_owned()))
-        })
-    {
-        if rest.is_empty() {
-            lines.remove(at);
-        } else {
-            lines[at] = rest;
-        }
-    }
+    let found = found.filter(|_| ran != Ran::Silent);
     (ran, found)
 }
 
@@ -2816,6 +2824,44 @@ mod tests {
             watch_ran(&judged("Holds steady at 72.", true)),
             (Ran::Words, Some(vec!["Holds steady at 72.".to_owned()]))
         );
+        // RL's P2 on #10101: a head after a comma or colon preface, on any
+        // line, or after a sentence with a list marker, is never said,
+        // judged yes or unjudged; nor a stray `1.` left of it.
+        for text in [
+            "Checked it, holds: Solana is at $72.10, over your $70 mark.",
+            "Update:\nholds: Solana is at $72.10, over your $70 mark.",
+            "## Result\nholds: Solana is at $72.10, over your $70 mark.",
+            "I checked the price\nholds: Solana is at $72.10, over your $70 mark.",
+            "Checked it. 1. holds: Solana is at $72.10, over your $70 mark.",
+            "Checked it. holds: Solana is at $72.10, over your $70 mark.",
+        ] {
+            for (read, want) in [
+                (watch_ran(&judged(text, true)), Ran::Words),
+                (watch_ran(&answer(text)), Ran::Unsure),
+            ] {
+                assert_eq!(read.0, want, "{text:?}");
+                let said = read.1.unwrap().join(" ");
+                assert!(!said.to_lowercase().contains("holds"), "{text:?}: {said}");
+                assert!(!said.contains("1."), "{text:?}: {said}");
+                assert!(
+                    said.ends_with("Solana is at $72.10, over your $70 mark."),
+                    "{said}"
+                );
+            }
+        }
+        // `holds` in the agent's own words is kept, judged or not.
+        for text in [
+            "Solana holds: above 70 now.",
+            "The shelf holds three books.",
+            "Holds steady at 72.",
+        ] {
+            assert_eq!(without_holds_heads(text), text);
+            assert_eq!(
+                watch_ran(&judged(text, true)).1,
+                Some(vec![text.to_owned()])
+            );
+            assert_eq!(watch_ran(&answer(text)).1, Some(vec![text.to_owned()]));
+        }
         // Not the head: another word, or no colon after it.
         for text in ["Holdsome: x.", "holds x.", "**Holds** x."] {
             assert_eq!(after_holds_head(text), None, "{text}");
