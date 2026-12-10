@@ -143,7 +143,9 @@ if [ "${LAMPOS_PHONON:-off}" = on ]; then
   has=0; docker run --rm --entrypoint test "$image" -x /usr/local/bin/lamp-phonon >/dev/null || has=$?
   [ "$has" != 1 ] || echo "virtual-lamp-docker: LAMPOS_PHONON=on, but the image $image has no Phonon, so this lamp will not talk with it. Get a newer image (docker pull $image) or build one from this checkout (--build)." >&2
 fi
-docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
+# The same-voice check (on by default, LAMPOS_SAME_VOICE=off leaves it out; docs/simulator-lamp.md): its model (about 30 MB, the product's pinned release, checked by size and SHA-256) is kept in $LAMPOS_VIRTUAL_HOME/models, so only the first start fetches it.
+samearg=(); case "${LAMPOS_SAME_VOICE:-on}" in on|'') mkdir -p "$folder/models" && chmod 700 "$folder/models"; samearg=(-v "$folder/models:/models");; off) samearg=(-e LAMP_SAME_VOICE=off);; *) echo "LAMPOS_SAME_VOICE is on or off" >&2; exit 2;; esac
+docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${samearg[@]+"${samearg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
