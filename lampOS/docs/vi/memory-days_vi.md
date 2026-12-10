@@ -394,6 +394,24 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
+Một lần `search` có thể kèm `also` (#9773, `LAMP_MEMORY_RECALL_ALSO` của giọng
+nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
+hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
+Giới hạn và số byte giữ nguyên (lamp-memory không giới hạn byte của từng từ;
+giọng nói không gửi từ nào quá 60 byte). Khi bật `LAMP_MEMORY_RANK_MATCH_FIRST`
+của lamp-memory (tắt trong sản phẩm), danh sách gộp được xếp lại theo số từ
+khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
+dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+đều không có từ tìm được; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
+câu hỏi rỗng thì lấy danh sách không từ khóa (các bản ghi mới nhất của phạm vi,
+như `recall` không có câu hỏi) làm kết quả của chính nó rồi gộp với kết quả các
+từ khác. Giọng nói không bao giờ gửi trường hợp đó: recall không có từ là
+`recall`, không phải `search` có `also`. Không có `also` thì như trước; bản
+lamp-memory cũ từ chối trường này và giọng nói hỏi lại một lần không có nó. Mỗi
+lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
+`lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
+
 Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt, bật trong
 unit lamp-memory của sản phẩm; đọc khi khởi động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
 biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa) mà danh sách gộp có một
