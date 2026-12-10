@@ -8,8 +8,7 @@
 //! lamp-6baf and the eyes' Light-ASD thread gives its ask 1.2 s
 //! (`lamp_eyes::npu::asd::WAIT`). Off, a look that finds an encoder running
 //! is `busy` at once and done on the eyes' CPU, and an encoder runs as soon
-//! as it is asked (10 Dec's monitor stand-in: 0.2 to 0.8 % of looks on the
-//! CPU, against the NPU goal's 0.1 %).
+//! as it is asked.
 //!
 //! With `,asd` in their switch the eyes say, with each `faces` ask, when
 //! their next look is due (`next_ms`, from the ask), and never look before
@@ -38,10 +37,13 @@
 //!
 //! **A share while a line is heard.** Light-ASD asks only while the voice
 //! hears a line, and while the eyes look four times a second a visual run
-//! never fits between two looks: on lamp-6baf (10 Dec 12:30, the monitor
-//! stand-in's talk10) the looks stayed all on the NPU and Light-ASD read
-//! nothing. So eyes that say their due and take a share (`"shares":true`
-//! on their `faces` ask) are given one: at a look's answer, with a visual
+//! never fits between two looks: on lamp-6baf, looks first alone (10 Dec
+//! 12:30 and 12:45, 10 minutes each of the monitor stand-in's talk10) kept
+//! 2,326 of 2,326 and 2,334 of 2,334 face looks on the NPU, and Light-ASD
+//! read 0 seconds in either
+//! (`docs/verification/npu-share-lamp-6baf-20261210/`). So eyes that say
+//! their due and take a share (`"shares":true` on their `faces` ask) are
+//! given one: at a look's answer, with a visual
 //! encoder's ask waiting that cannot fit before the due look and whose turn
 //! it is in its read cycle ([`Cycle`]: one share each
 //! [`LooksFirst::share_every`], going round the faces read in it), the
@@ -50,10 +52,11 @@
 //! [`LooksFirst::share_margin`] on (`next_after_ms`), and the run starts
 //! after the look's last op and its burst. The eyes put their next look
 //! there: it waits for the run instead of finding the NPU held, so no look
-//! is done on the CPU for it; after a look that also printed (its print up
-//! to 85 ms after its mesh) the next one may be held for the rest of the
-//! run, within the hold. The look after one share comes at most the window
-//! less the cadence later than it would have. A run expected past
+//! is done on the CPU for it; after a look that also printed (its print
+//! comes after its mesh, so its tail is longer) the next one may be held
+//! for the rest of the run, within the hold. The look after one share comes
+//! at most the window less the cadence later than it would have. A run
+//! expected past
 //! [`LooksFirst::share_run_most`] is given none, and so is one the encoder's
 //! heat budget would refuse (`faces`, before it waits). Outside a line
 //! there is no encoder's ask, so nothing of it happens.
@@ -77,10 +80,11 @@ pub const SWITCH: &str = "LAMP_NPU_LOOKS_FIRST";
 /// An encoder's runs kept for its expected length: the longest of them.
 pub const RUNS_KEPT: usize = 8;
 /// The visual encoder's expected run with none kept: above its p95 on
-/// lamp-6baf (354 to 392 ms, 8 and 9 Dec).
+/// lamp-6baf (each minute's p95 333 to 372 ms in 10 Dec 23:28's 14 minute
+/// lines, `docs/verification/npu-share-lamp-6baf-20261210/`).
 pub const VISUAL_RUN_GUESS: Duration = Duration::from_millis(400);
 /// Any other model's expected run with none kept (the audio encoder's p95
-/// was 6.8 ms).
+/// was at most 3.4 ms in each of those 14 minute lines).
 pub const RUN_GUESS: Duration = Duration::from_millis(20);
 /// The longest `next_ms` taken; one past it is none.
 pub const MOST_NEXT_MS: u64 = 10_000;
@@ -89,8 +93,9 @@ pub const MOST_NEXT_MS: u64 = 10_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LooksFirst {
     /// The longest a look waits behind an encoder, from its arrival: the
-    /// eyes give the whole ask 150 ms, and its own run (12 ms at p95 beside
-    /// an encoder), its frame and its answer fit in the rest.
+    /// eyes give the whole ask 150 ms, and its own run, its frame and its
+    /// answer fit in the rest (the eyes' NPU time for a look was at most
+    /// 15.7 ms at p95 in each of 10 Dec 23:28's 85 ten-second lines).
     pub hold: Duration,
     /// After a look's op is answered, how long the same look's next op may
     /// still follow it: the eyes decode, crop and run a CPU print between
@@ -130,10 +135,9 @@ pub struct LooksFirst {
     /// is never put off by more than [`LooksFirst::longest_share`].
     pub share_run_most: Duration,
     /// What a share keeps past the tail and the expected run: a run a
-    /// little longer than expected (the visual run's spread, 354 to 397 ms)
-    /// still ends before the next look.
+    /// little longer than expected still ends before the next look.
     pub share_margin: Duration,
-    /// A run expected this short (the audio encoder's, about 7 ms) goes as
+    /// A run expected this short (the audio encoder's, a few ms) goes as
     /// it comes outside a look's op, burst or not: a look's op that finds
     /// it running waits at most this, well inside the hold. With a print on
     /// every look a look's ops and burst outlast the 250 ms between looks,
@@ -146,9 +150,11 @@ impl Default for LooksFirst {
     fn default() -> Self {
         Self {
             hold: Duration::from_millis(100),
-            // 10 Dec 12:30 on lamp-6baf: a look's next op came at most 65
-            // and 85 ms after the one before (two runs of 10 min); with
-            // room, as a share starts its run at the burst's end.
+            // A chosen margin, not sized from a count: lamp-npu's minute
+            // line gives the longest gap and how many came past the burst,
+            // not how many it measured. On lamp-6baf (10 Dec) none came
+            // past it in any of four runs' 44 minute lines
+            // (`docs/verification/npu-share-lamp-6baf-20261210/`).
             burst: Duration::from_millis(120),
             stopped: Duration::from_secs(1),
             early: Duration::from_millis(5),
@@ -158,8 +164,8 @@ impl Default for LooksFirst {
             share_every: Duration::from_millis(900),
             share_apart: Duration::from_millis(750),
             share_lead: Duration::from_millis(30),
-            // The visual run's p95 was 354 to 392 ms (8 and 9 Dec), its
-            // most 397 ms.
+            // Each minute's longest visual run was at most 389 ms in 10 Dec
+            // 23:28's 14 minute lines.
             share_run_most: Duration::from_millis(450),
             share_margin: Duration::from_millis(40),
             short: Duration::from_millis(25),
