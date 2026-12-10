@@ -531,7 +531,9 @@ session opens fresh by this same path (`why=sources_near_bound`), so a
 `recall` no longer crosses it inside a turn and loses that turn's exchange
 ([memory.md](memory.md), "A fresh session before the sources bound"). The context's lock is never held across I/O, so these steps
 wait for it: a busy context never leaves a forget about's write counted and
-its stop undone (#10061). Forget also invalidates the local recap;
+its stop undone (#10061), never refuses a remember or a forget as "not
+answering", and never skips the stop after a named forget found nothing
+(#10064). Forget also invalidates the local recap;
 this code cannot retract words already delivered to a cloud provider.
 A targeted forget of a kept fact or observation removes its versions, its
 evidence exchanges and, by the fact's distinctive words
