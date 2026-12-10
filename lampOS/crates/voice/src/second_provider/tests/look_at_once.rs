@@ -21,6 +21,8 @@ struct Went {
     looked: Option<Option<String>>,
     /// Whether the turn ended failed.
     failed: bool,
+    /// Each `LookAtOnce` the route told, by `taken_back`.
+    at_once: Vec<bool>,
 }
 
 impl Went {
@@ -79,6 +81,7 @@ async fn turn_went(engine: &mut Engine) -> Went {
             .expect("the turn ends");
         match event {
             ProviderOutput::LookAsked { dropped, .. } => went.looked = Some(dropped),
+            ProviderOutput::LookAtOnce { taken_back, .. } => went.at_once.push(taken_back),
             ProviderOutput::Transcript {
                 request: Some(_),
                 text,
@@ -138,6 +141,8 @@ async fn a_forced_line_hears_the_phrase_as_its_round_is_asked() {
         assert_eq!(went.looked, Some(None), "the call looks: {went:?}");
         assert!(!went.failed);
         assert_eq!(script.asked.lock().unwrap().len(), 1, "no round after it");
+        // The coordinator is told the phrase is this line's, once.
+        assert_eq!(went.at_once, [false], "{went:?}");
     }
 }
 
@@ -155,6 +160,7 @@ async fn a_line_not_forced_and_the_switch_off_say_it_after_the_call() {
             "forced {forced}, on {on}: {went:?}"
         );
         assert_eq!(went.looked, Some(None));
+        assert!(went.at_once.is_empty(), "nothing told: {went:?}");
     }
 }
 
@@ -531,6 +537,8 @@ struct Refused {
     looked: bool,
     down: bool,
     failed: bool,
+    /// Each `LookAtOnce` the route told, by `taken_back`.
+    at_once: Vec<bool>,
 }
 
 /// An engine with the switch on, keeping the look's ask, saying its down
@@ -576,6 +584,10 @@ async fn refused(engine: &mut Engine, request: u64) -> Refused {
                 ..
             } if of == request && !text.is_empty() => went.said.push(text.trim().to_owned()),
             ProviderOutput::LookAsked { .. } => went.looked = true,
+            ProviderOutput::LookAtOnce {
+                request: of,
+                taken_back,
+            } if of == request => went.at_once.push(taken_back),
             ProviderOutput::DownLineSaid { request: of } if of == request => went.down = true,
             ProviderOutput::TurnFailed { request: of, .. } if of == request => {
                 went.failed = true;
@@ -603,6 +615,11 @@ async fn a_refused_round_says_its_refusal_and_asks_no_look() {
         let went = refused(&mut engine, 1).await;
         assert_eq!(went.said, [PHRASE], "{name}: {went:?}");
         assert!(!went.looked, "{name}: no look asked for a refused round");
+        assert_eq!(
+            went.at_once,
+            [false, true],
+            "{name}: the coordinator told the phrase, then the look taken back"
+        );
         assert!(went.failed, "{name}: the turn fails as a refused one does");
         if name == "limit" {
             assert!(went.down, "the limit's line is said and told");
@@ -615,46 +632,58 @@ async fn a_refused_round_says_its_refusal_and_asks_no_look() {
     }
 }
 
-/// The second review's P2: the usage limit hit again in its run. The run's
-/// first line heard the limit's line; a later line forced to look, named or
-/// not, hears "Let me look." at once, its round refused with the limit
-/// before any event, and `say_limit` says nothing more, by design: the lamp
-/// says "I couldn't get a good look.", never the phrase and then silence,
-/// and asks no look.
+/// Two lines, the run's first not forced to look and the second forced
+/// ([`LINE`]), each refused with `error` before any event.
+async fn refused_twice(error: fn() -> net::Error) -> (Refused, Refused) {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Hey Lamp, what time is it?".to_owned()),
+                Ok(LINE.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![Err(error())], vec![Err(error())]].into()),
+        forced: Some(("what is this", LOOK_CALL)),
+        ..Script::default()
+    });
+    let mut engine = engine_down(script).await;
+    let first = refused(&mut engine, 1).await;
+    engine.retire_through(1);
+    (first, refused(&mut engine, 2).await)
+}
+
+/// The second review's P2: a refusal after the phrase whose own line says
+/// nothing (the can't-answer line said to the line before, not due again):
+/// the lamp says "I couldn't get a good look.", never the phrase and then
+/// silence, and asks no look.
 #[tokio::test]
-async fn the_limit_hit_again_after_the_phrase_is_never_silence() {
-    for line in [LINE, "What is this?"] {
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                [
-                    Ok("Hey Lamp, what time is it?".to_owned()),
-                    Ok(line.to_owned()),
-                ]
-                .into(),
-            ),
-            chats: Mutex::new(
-                [
-                    vec![Err(net::Error::UsageLimit(None))],
-                    vec![Err(net::Error::UsageLimit(None))],
-                ]
-                .into(),
-            ),
-            forced: Some(("is this", LOOK_CALL)),
-            ..Script::default()
-        });
-        let mut engine = engine_down(script).await;
-        let first = refused(&mut engine, 1).await;
-        assert!(first.down && first.said.is_empty(), "{line}: {first:?}");
-        engine.retire_through(1);
-        let went = refused(&mut engine, 2).await;
-        assert_eq!(
-            went.said,
-            [PHRASE.to_owned(), COULD_NOT_LOOK.to_owned()],
-            "{line}: {went:?}"
-        );
-        assert!(!went.looked, "{line}");
-        assert!(!went.failed, "{line}: answered");
-    }
+async fn a_refusal_saying_nothing_after_the_phrase_says_it_could_not_look() {
+    let (first, went) = refused_twice(|| net::Error::Status(401)).await;
+    assert!(first.said.is_empty() && first.failed, "{first:?}");
+    assert_eq!(
+        went.said,
+        [PHRASE.to_owned(), COULD_NOT_LOOK.to_owned()],
+        "{went:?}"
+    );
+    assert_eq!(went.at_once, [false, true], "{went:?}");
+    assert!(!went.looked);
+    assert!(!went.failed, "answered");
+}
+
+/// The third review's P3: the usage limit known (its line said to the run's
+/// first line) and `LAMP_LIMIT_LOCAL_ASKS` off: a line the force makes look
+/// hears no phrase at once, its chat is refused, and it hears nothing more,
+/// as #7362 rules for every later ask; never "Let me look." and a
+/// could-not-look line.
+#[tokio::test]
+async fn a_known_limit_says_no_phrase_at_once() {
+    let (first, went) = refused_twice(|| net::Error::UsageLimit(None)).await;
+    assert!(first.down && first.said.is_empty(), "{first:?}");
+    assert!(went.said.is_empty(), "{went:?}");
+    assert!(went.at_once.is_empty(), "nothing told: {went:?}");
+    assert!(went.down && went.failed, "as #7362 rules: {went:?}");
+    assert!(!went.looked);
 }
 
 /// The independent review's P3: the look phrase said at once marks only
