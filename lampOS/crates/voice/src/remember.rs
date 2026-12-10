@@ -9959,8 +9959,9 @@ struct HandOns {
     queued: AtomicU64,
     done: AtomicU64,
     /// When the latest exchange lost with no [`DaysJob::Lost`] to mark its
-    /// place (the queue full) was lost (#10058): see [`Self::unmarked_loss`].
-    unmarked: Mutex<Option<Instant>>,
+    /// place (the queue full) was lost, and whose each such loss was
+    /// (`None`: the room's) (#10058): see [`Self::unmarked_loss`].
+    unmarked: Mutex<Option<(Instant, Vec<Option<String>>)>>,
     /// Answers whose hand-on is held ([`hold`]), with what each turn's end
     /// knew, newest last.
     held: Mutex<VecDeque<Held>>,
@@ -10013,21 +10014,25 @@ impl HandOns {
     /// behind: the queue drained and the loss no later than this
     /// conversation's last line, so it was in this conversation or an
     /// earlier one, all of them charged. Then it is let go, and a later
-    /// conversation keeps its talk note (it was kept until a restart).
-    fn unmarked_loss(&self, last: Option<Instant>) -> bool {
+    /// conversation keeps its talk note (it was kept until a restart). With
+    /// it let go, whose the losses were: a person whose every line of a
+    /// talk was lost has no conversation of their own to end, so the caller
+    /// drops their talk too ([`crate::conversation_summary::conversation_dropped`]).
+    fn unmarked_loss(&self, last: Option<Instant>) -> (bool, Vec<Option<String>>) {
         let mut unmarked = self
             .unmarked
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(at) = *unmarked else {
-            return false;
+        let Some(at) = unmarked.as_ref().map(|(at, _)| *at) else {
+            return (false, Vec::new());
         };
         if self.done.load(Ordering::Acquire) >= self.queued.load(Ordering::Acquire)
             && last.is_some_and(|last| at <= last)
         {
-            *unmarked = None;
+            let released = unmarked.take().map(|(_, whose)| whose).unwrap_or_default();
+            return (true, released);
         }
-        true
+        (true, Vec::new())
     }
 }
 
@@ -18203,11 +18208,17 @@ impl ExchangeParts {
         if marked {
             self.hand_ons.queued.fetch_add(1, Ordering::AcqRel);
         } else {
-            *self
+            let mut unmarked = self
                 .hand_ons
                 .unmarked
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut whose = unmarked.take().map(|(_, whose)| whose).unwrap_or_default();
+            let person = person.map(str::to_owned);
+            if !whose.contains(&person) {
+                whose.push(person);
+            }
+            *unmarked = Some((Instant::now(), whose));
         }
         eprintln!("{NOT_JOURNALLED} (why={why} marked={marked} lost={lost})");
         let text = match why {
@@ -20465,7 +20476,13 @@ fn days_writer(
         // it is this conversation's alone; a loss with no marker (the queue
         // full) is charged to every end until it is behind (#10058). Never
         // to an earlier conversation alone while a later one keeps its note.
-        let incomplete = hand_ons.unmarked_loss(ended.finished) || ended.incomplete;
+        let (unmarked, released) = hand_ons.unmarked_loss(ended.finished);
+        // Whose those losses were: each one's talk goes too, a person none
+        // of whose lines reached the writer included.
+        for whose in released.iter().filter(|whose| **whose != ended.person) {
+            crate::conversation_summary::conversation_dropped(whose.as_deref());
+        }
+        let incomplete = unmarked || ended.incomplete;
         if ended.overflow || incomplete {
             if !ended.sources.is_empty() {
                 eprintln!(
@@ -32440,7 +32457,7 @@ mod tests {
             Duration::from_secs(1),
             &Mutex::new(Current::default()),
             &HandOns {
-                unmarked: Mutex::new(Some(now - Duration::from_secs(1))),
+                unmarked: Mutex::new(Some((now - Duration::from_secs(1), Vec::new()))),
                 ..HandOns::default()
             },
             None,
@@ -32513,8 +32530,7 @@ mod tests {
         assert_eq!(read[2]["person"], "p-b");
     }
 
-    /// #10058, the common cause on lamps: a `sources_limit` stop in a
-    /// turn holds its exchange back. Only that conversation skips; once the
+    /// #10058: a `sources_limit` stop in a turn holds its exchange back. Only that conversation skips; once the
     /// journal resumes at a fresh session ([`take_opened`]), the next
     /// conversation is tidied (and keeps its talk note and folds) as before.
     #[test]
@@ -32678,6 +32694,91 @@ mod tests {
         assert_eq!(ops[total], "session_close null");
     }
 
+    const LOSS_SUMMARY_CHILD: &str = "LAMP_MEMORY_LOSS_SUMMARY_TEST_CHILD";
+
+    /// #10058: with the queue full, a line of Q's, none of whose lines
+    /// reached the writer, is lost with no marker. When that loss is let go,
+    /// Q's talk is dropped too, so Q's next talk note never holds it. Runs
+    /// in a child with `LAMP_CONVERSATION_SUMMARY`: the notes are the
+    /// process's.
+    #[test]
+    fn a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk() {
+        const NAME: &str = "a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk";
+        if std::env::var(LOSS_SUMMARY_CHILD).ok().as_deref() != Some("1") {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    &format!("remember::tests::{NAME}"),
+                    "--nocapture",
+                ])
+                .env(LOSS_SUMMARY_CHILD, "1")
+                .env(crate::conversation_summary::ENVIRONMENT, "on")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        // Q's running note holds what Q said in the talk being lost.
+        let echo = |input: &str| Some(input.to_owned());
+        crate::conversation_summary::summarize_with(Box::new(echo));
+        crate::conversation_summary::fold(
+            Some("p-q".into()),
+            vec![(1, "synthetic: the lost words".into(), "Mm.".into())],
+        );
+        let until = Instant::now() + Duration::from_secs(10);
+        while crate::conversation_summary::for_scope(Some("p-q"), Instant::now()).is_none() {
+            assert!(Instant::now() < until, "the note was never made");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let (socket, served) = memory_within("days-loss-whose", 5, written_as_named);
+        // A queue of four, full with A's lines: Q's line is lost unmarked.
+        let (client, work) = client_with(DaysContext::default());
+        for n in 1..=4 {
+            assert!(client.finished_exchange_for(NOW, &format!("x{n}"), "answer", Some("p-a")));
+        }
+        let lost = "synthetic: the lost words";
+        assert!(!client.finished_exchange_for(NOW, lost, "answer", Some("p-q")));
+        let writer = {
+            let (socket, hand_ons) = (socket.clone(), Arc::clone(&client.hand_ons));
+            std::thread::spawn(move || {
+                days_writer(
+                    &socket,
+                    "voice-test",
+                    &work,
+                    Duration::from_secs(45),
+                    &Mutex::new(Current::default()),
+                    &hand_ons,
+                    None,
+                );
+            })
+        };
+        let barrier = |client: &DaysClient| {
+            let (done, wait) = sync_channel(1);
+            client.jobs.send(DaysJob::Barrier(done)).unwrap();
+            wait.recv_timeout(Duration::from_secs(10)).unwrap();
+        };
+        barrier(&client);
+        // A's line after the loss, then the end that lets it go.
+        assert!(client.finished_exchange_for(NOW, "x6", "answer", Some("p-a")));
+        assert!(client.end_conversation());
+        barrier(&client);
+        assert!(!client.hand_ons.unmarked());
+        drop(client);
+        writer.join().unwrap();
+        served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        assert_eq!(
+            crate::conversation_summary::for_scope(Some("p-q"), Instant::now()),
+            None,
+            "Q's talk was dropped with the loss"
+        );
+    }
+
     /// #10058: a loss no marker carried is let go only once the queue has
     /// drained: an end while a queued line is still to come keeps it, even
     /// with the loss before that conversation's last line.
@@ -32706,7 +32807,7 @@ mod tests {
         drop(send);
         // Two lines queued: one is this, the other still to come.
         let hand_ons = HandOns {
-            unmarked: Mutex::new(Some(now - Duration::from_secs(1))),
+            unmarked: Mutex::new(Some((now - Duration::from_secs(1), Vec::new()))),
             queued: AtomicU64::new(2),
             ..HandOns::default()
         };
