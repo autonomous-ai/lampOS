@@ -2785,10 +2785,16 @@ struct Shared {
     look_before_words: bool,
     /// [`Engine::saying_looks_at_once`] (`LAMP_LOOK_SAYS_AT_ONCE`).
     look_says_at_once: bool,
-    /// The session whose spoken line said the look's phrase as its round was
-    /// asked last (`LAMP_LOOK_SAYS_AT_ONCE`), read by its look turns
-    /// ([`said_at_once_for`]).
-    look_said_at_once: Mutex<Option<u64>>,
+    /// The spoken line that said the look's phrase as its round was asked
+    /// last (`LAMP_LOOK_SAYS_AT_ONCE`), with its session: only that line's
+    /// look turns read it ([`Engine::look_turn_at_once`]), and it is let go
+    /// once another look is asked or a later spoken line begins with that
+    /// look no longer to come ([`let_go_said_at_once`]).
+    look_said_at_once: Mutex<Option<(u64, u64)>>,
+    /// The look turn begun last that goes on from such a line's look, read
+    /// by its answer ([`said_at_once_for`]): set as it is begun, before its
+    /// task, so the answer never races the mark.
+    look_turn_at_once: Mutex<Option<u64>>,
     /// `LAMP_LOOK_ASKED_FORCED=on` ([`Engine::telling_spoken_turns`]):
     /// whether the request asked now is a person's spoken line, which alone
     /// the look's force reads.
@@ -6568,6 +6574,7 @@ impl Engine {
                 look_before_words: false,
                 look_says_at_once: false,
                 look_said_at_once: Mutex::new(None),
+                look_turn_at_once: Mutex::new(None),
                 look_spoken: None,
                 skill_look: None,
                 search_pushed: None,
@@ -6974,6 +6981,19 @@ impl Engine {
         if waited {
             crate::remember::finished(ask.request);
         }
+    }
+
+    /// `LAMP_LOOK_SAYS_AT_ONCE`: whether a look turn in `session` going on
+    /// from the look `asker` asked (its ask taken, or the look the coordinator
+    /// names; `None` when neither is known) follows the line that said the
+    /// look's phrase at once: only that line's look, never a later one's.
+    fn look_turn_at_once(&self, session: u64, asker: Option<u64>) -> bool {
+        self.shared.look_says_at_once
+            && self.shared.look_said_at_once.lock().is_ok_and(|said| {
+                said.is_some_and(|(of, line)| {
+                    of == session && asker.is_none_or(|asker| asker == line)
+                })
+            })
     }
 
     /// A parked look (`LAMP_LOOK_OUTLASTS_WORDLESS`) for the look turn
@@ -11081,6 +11101,18 @@ impl Engine {
                 // asker's scope, read before the asker's turn is let go
                 // (`LAMP_LOOK_TOLD`, `LAMP_LOOK_KEPT_WITH_ASK`).
                 let look_turn = self.look_turn(request, session, look, look_of);
+                // `LAMP_LOOK_SAYS_AT_ONCE`: whether this look turn goes on
+                // from the look of the line that said its phrase at once,
+                // kept before its task begins.
+                let at_once = look
+                    && !search
+                    && self.look_turn_at_once(
+                        session,
+                        look_turn.as_ref().map(|turn| turn.ask.request).or(look_of),
+                    );
+                if let Ok(mut kept) = self.shared.look_turn_at_once.lock() {
+                    *kept = at_once.then_some(request);
+                }
                 // What it took, kept while it is answered: a newer line that
                 // cuts it first parks them again (`LAMP_LOOK_ANSWER_OUTLASTS`).
                 let answering = look.then(|| LookAnswering {
@@ -19625,19 +19657,65 @@ fn begun_session(shared: &Shared, request: u64) -> Option<u64> {
         .map(|(_, session)| session)
 }
 
-/// `LAMP_LOOK_SAYS_AT_ONCE`: whether `request`, a look turn, is in the
-/// session of a spoken line that said the look's phrase as its round was
-/// asked. Read, not taken: a look turn sent again for its cut answer
-/// (`LAMP_LOOK_ANSWER_OUTLASTS`) reads it too, and any later look turn of
-/// that session follows a look phrase said as well.
+/// `LAMP_LOOK_SAYS_AT_ONCE`: whether `request`, a look turn, goes on from
+/// the look of a spoken line that said the look's phrase as its round was
+/// asked ([`Engine::look_turn_at_once`], set as it was begun).
 fn said_at_once_for(shared: &Shared, request: u64) -> bool {
-    let Some(session) = begun_session(shared, request) else {
-        return false;
-    };
     shared
-        .look_said_at_once
+        .look_turn_at_once
         .lock()
-        .is_ok_and(|said| *said == Some(session))
+        .is_ok_and(|turn| *turn == Some(request))
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE`: whether the look of `asker`, a line that said
+/// the look's phrase at once, may still come in a look turn: its ask kept,
+/// parked or carried, or its cut answer parked (`LAMP_LOOK_ANSWER_OUTLASTS`).
+fn at_once_look_to_come(shared: &Shared, asker: u64) -> bool {
+    shared
+        .look_asked
+        .lock()
+        .is_ok_and(|asked| asked.as_ref().is_some_and(|ask| ask.request == asker))
+        || shared
+            .look_parked
+            .lock()
+            .is_ok_and(|parked| parked.as_ref().is_some_and(|(ask, _)| ask.request == asker))
+        || shared.look_carrying.lock().is_ok_and(|carrying| {
+            carrying
+                .as_ref()
+                .is_some_and(|carried| carried.ask.request == asker)
+        })
+        || shared
+            .look_answer_parked
+            .lock()
+            .is_ok_and(|parked| parked.as_ref().is_some_and(|parked| parked.look == asker))
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE`: the mark of the line that said the look's phrase
+/// at once is let go (the independent review's P3: it covered every later
+/// look of the session, unforced ones too, and was never cleared), when
+/// `request` asks a look of its own (`asked`), or is a later spoken line
+/// begun with that line's look no longer to come; a later look then says
+/// its own phrase as before.
+fn let_go_said_at_once(shared: &Shared, request: u64, asked: bool) {
+    let Ok(mut said) = shared.look_said_at_once.lock() else {
+        return;
+    };
+    let Some((_, asker)) = *said else {
+        return;
+    };
+    if asker == request || (!asked && at_once_look_to_come(shared, asker)) {
+        return;
+    }
+    *said = None;
+    eprintln!(
+        "lamp-voice second: request {request}: request {asker}'s look phrase said at once is let go: {} ({})",
+        if asked {
+            "a look of its own is asked"
+        } else {
+            "a later line began with its look no longer to come"
+        },
+        crate::look_at_once::ENVIRONMENT
+    );
 }
 
 /// `LAMP_LOOK_SAYS_AT_ONCE`: round 1 of a spoken line whose look phrase was
@@ -19690,11 +19768,12 @@ fn look_first_for_round(
 
 /// `LAMP_LOOK_BEFORE_WORDS`'s journal line for a round whose answer said it
 /// would look: how many characters of the model's words after them were not
-/// said, and how the round ends. Counts only, never the words.
-fn look_first_line(request: u64, round: usize, held: usize, ends: &str) {
+/// said, and how the round ends, tagged with the switch that made the hold
+/// (`by`: it, or `LAMP_LOOK_SAYS_AT_ONCE` for a round whose phrase the lamp
+/// said as it was asked). Counts only, never the words.
+fn look_first_line(request: u64, round: usize, held: usize, ends: &str, by: &str) {
     eprintln!(
-        "lamp-voice second: request {request} chat round {round}: its words said it would look; {held} characters after them not said before the picture; {ends} ({})",
-        crate::look_first::ENVIRONMENT
+        "lamp-voice second: request {request} chat round {round}: its words said it would look; {held} characters after them not said before the picture; {ends} ({by})"
     );
 }
 
@@ -19751,6 +19830,10 @@ async fn ask_look(
     // is never taken for this one's (`LAMP_LOOK_OUTLASTS_WORDLESS`).
     if dropped.is_none() && session.is_some() {
         shared.let_go_parked_for_newer_look(request);
+        // Another line's look phrase said at once is not this look's.
+        if shared.look_says_at_once {
+            let_go_said_at_once(shared, request, true);
+        }
     }
     // Kept before the coordinator hears of the look, so its turn finds it.
     if dropped.is_none()
@@ -23793,6 +23876,11 @@ async fn answer(
     // A stop said over a parked look ends it with no still sent
     // ([`stop_parked_look`]); any other line may carry it.
     let stop_line = heard && says_stop(&said);
+    // `LAMP_LOOK_SAYS_AT_ONCE`: a later spoken line lets go an earlier line's
+    // look phrase said at once, unless that look may still come.
+    if heard && shared.look_says_at_once {
+        let_go_said_at_once(shared, request, false);
+    }
     let found = match (&picture, &spoken) {
         (None, Some(turn)) if heard && !stop_line => {
             carry_parked_look(shared, request, turn.session, scope.as_ref())
@@ -25248,6 +25336,10 @@ async fn answer(
         // none of them, nor the round's text, ever has those words.
         let mut look_first = (shared.look_before_words && shared.look_by_call && heard)
             .then(crate::look_first::LookFirst::default);
+        // The switch that made the hold, for its journal lines: this one, or
+        // `LAMP_LOOK_SAYS_AT_ONCE` for a round whose phrase was said as it
+        // was asked.
+        let mut look_first_by = crate::look_first::ENVIRONMENT;
         // `LAMP_LOOK_SAYS_AT_ONCE` ([`crate::look_at_once`]): whether this
         // spoken line said the look's phrase as its round 1 was asked; whether
         // this is the look turn after such a line; and, for either, the
@@ -25296,6 +25388,7 @@ async fn answer(
                         round,
                         held,
                         "the round was asked again, so the hold starts over",
+                        look_first_by,
                     );
                 }
                 // Where `LAMP_LOOK_BEFORE_WORDS` made the hold; one made only
@@ -25305,6 +25398,7 @@ async fn answer(
                     shared.look_before_words && shared.look_by_call && heard,
                     look_called_earlier,
                 );
+                look_first_by = crate::look_first::ENVIRONMENT;
             }
             if let Some(note) = keep_claim_note.take() {
                 messages.push(Message::system(note));
@@ -25483,13 +25577,14 @@ async fn answer(
                     if let Some(session) = begun_session(shared, request)
                         && let Ok(mut said) = shared.look_said_at_once.lock()
                     {
-                        *said = Some(session);
+                        *said = Some((session, request));
                     }
                 }
                 // Held whatever `LAMP_LOOK_BEFORE_WORDS` says: words before
                 // the picture, in any language, never follow the phrase, and
                 // a round with no call ends in the look its words would ask.
                 look_first = Some(crate::look_first::LookFirst::said_already());
+                look_first_by = crate::look_at_once::ENVIRONMENT;
                 // Watched afresh as round 1 is asked (again): a round's own
                 // words held, or a later round's first words, never open
                 // with a second look phrase.
@@ -26623,6 +26718,26 @@ async fn answer(
                 && let Some(first) = look_first.as_mut()
             {
                 rest = first.piece(rest).unwrap_or_default();
+            }
+            // The lamp said its look phrase already: the round's last words,
+            // and what was held of its opening, go through the same watch as
+            // its streamed words (`LAMP_LOOK_SAYS_AT_ONCE`, the independent
+            // review's P3).
+            if let Some(said) = look_said.as_mut() {
+                let before = said.dropped();
+                let mut kept = if rest.is_empty() {
+                    String::new()
+                } else {
+                    said.piece(rest).unwrap_or_default()
+                };
+                kept.push_str(&said.finish());
+                if !before && said.dropped() {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: its answer's own look phrase is not said again ({})",
+                        crate::look_at_once::ENVIRONMENT
+                    );
+                }
+                rest = kept;
             }
             if !rest.is_empty() {
                 text.push_str(&rest);
@@ -27871,7 +27986,13 @@ async fn answer(
                     queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
                 }
                 if let Some(first) = look_first.as_ref().filter(|first| first.said()) {
-                    look_first_line(request, round, first.held(), "its take_a_look call looks");
+                    look_first_line(
+                        request,
+                        round,
+                        first.held(),
+                        "its take_a_look call looks",
+                        look_first_by,
+                    );
                 }
                 // The round asked from the picture alone looked instead
                 // ("Let me look." and its call): its end journalled here too
@@ -28087,6 +28208,7 @@ async fn answer(
                     round,
                     first.held(),
                     "no call: the look is asked as its call would ask it",
+                    look_first_by,
                 );
                 let asked_look =
                     ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;
@@ -28175,6 +28297,7 @@ async fn answer(
                         "it called {} other function(s), so the hold is let go for the rounds after",
                         calls.len()
                     ),
+                    look_first_by,
                 );
             }
             if std::mem::take(&mut seeing) {
