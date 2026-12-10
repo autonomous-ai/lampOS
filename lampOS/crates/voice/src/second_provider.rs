@@ -13396,6 +13396,21 @@ async fn spoken(
         }
         _ => None,
     };
+    // `LAMP_NAME_ALONE_LOOKS` with `LAMP_SIMPLE_CALL`: a line said by a
+    // called name that was held with the look is that call's. The held name
+    // is never let out, so the rule's carry after a call (`called_at`) never
+    // starts, and the question would be held as no call (Finn, 10 Dec,
+    // scene B: 30 of 40 calls not answered against 13 without the switch,
+    // #9941 + #10037 on 19145).
+    if heeded == Some(SIMPLE_HELD)
+        && name_of.as_ref().is_some_and(|name| name.called)
+        && name_alone_held(&shared).is_some()
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"
+        );
+        heeded = None;
+    }
     // In a busy room, a line going on waits for the Policy's decision
     // (`LAMP_GOING_ON_ASKS`, #1522), as the Live worker keeps such a line's
     // first output; a chat begun on its early words goes on meanwhile. The
