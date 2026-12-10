@@ -96,18 +96,36 @@ player = None
 
 def speak(key, wait=True):
     """One prompt at a time on the lamp's speaker; a missing prompt is silence."""
-    global player
+    global player, number
     path = f"{PROMPTS}/{key}.wav"
     print(f"servo-calibrate: say {key}", flush=True)
     if player is not None:
         player.wait()
-    player = None
+    player = number = None
     if not os.path.exists(path):
         return
     player = subprocess.Popen(["aplay", "-q", "-D", "device_speaker", path],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if wait:
         player.wait(); player = None
+
+
+number = None                                  # the head pad whose number plays, or None
+
+
+def say_pad(n):
+    """A head pad's number ("one", "two") as it is touched, as input-check.py's
+    Voice.pad: it cuts a prompt short, and never repeats over itself."""
+    global player, number
+    path = f"{PROMPTS}/factory_number_{n}.wav"
+    playing = player is not None and player.poll() is None
+    if not os.path.exists(path) or (playing and number == n):
+        return
+    if playing:
+        player.terminate(); player.wait()
+    player = subprocess.Popen(["aplay", "-q", "-D", "device_speaker", path],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    number = n
 
 
 def limits():
@@ -207,6 +225,7 @@ def calibrate(secs):
     # change, the longest held and whether it is still away at the end.
     seen = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False} for k in inputs}
     since = {k: None for k in inputs}
+    numbers = input_check().pad_numbers(inputs)
     print("servo-calibrate: inputs " + ", ".join(inputs), flush=True)
     for i in range(1, 6):
         write(i, 40, [0])                      # torque off: the joints move by hand
@@ -228,6 +247,8 @@ def calibrate(secs):
                 c["changes"] += 1
                 if on:
                     c["pulses"] += 1; since[k] = now
+                    if k in numbers:
+                        say_pad(numbers[k])
                     print(f"servo-calibrate: {now:5.1f} s {k.lower()} pressed ({c['pulses']})", flush=True)
                     if k == end_press and now >= 5:
                         reset_pressed = True

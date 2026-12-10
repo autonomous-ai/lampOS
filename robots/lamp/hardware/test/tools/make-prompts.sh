@@ -75,6 +75,10 @@ factory_all_done|All steps done. Thank you.
 factory_inputs_wait|Input test. Touch any head pad or press my button to begin.
 factory_inputs_touch|Thirty seconds. Touch each head pad, press my button, and press the reset button briefly. Any order, as many times as you like.
 factory_padcheck_10|Ten seconds left.
+factory_number_1|[[slnc 120]]One.
+factory_number_2|[[slnc 120]]Two.
+factory_number_3|[[slnc 120]]Three.
+factory_number_4|[[slnc 120]]Four.
 factory_padcheck_rest|Now hands off me for thirty seconds. Do not touch.
 factory_inputs_done|Inputs recorded.
 factory_inputs_fail|Input test failed. Please check the laptop.

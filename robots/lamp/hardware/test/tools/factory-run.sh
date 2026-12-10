@@ -449,7 +449,14 @@ EOF
     # dac.sh waited for the renamed card to answer (lamp-879b, 10 Dec: no
     # control found 1 s after the rename) and picked its playback level, if any.
     if [[ -n $DAC_CTL ]]; then
-      amixer -q -c lamp_dac sset "$DAC_CTL" 100% || fail "HAT v2: the DAC's $DAC_CTL cannot be set to 100%"
+      # The AB17X can drop off USB for a second as the amp is first unmuted
+      # (lamp-17f0, 10 Dec): up to 10 s for it to come back, and the drop recorded.
+      tries=0
+      until amixer -q -c lamp_dac sset "$DAC_CTL" 100%; do
+        (( ++tries < 20 )) || fail "HAT v2: the DAC's $DAC_CTL cannot be set to 100%"
+        sleep 0.5
+      done
+      (( tries == 0 )) || rec "DAC_DROPPED=yes: card lamp_dac gone as its level was set, back after $tries tries (0.5 s apart)"
       lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (HAT v2 basic: the DAC's $DAC_CTL)"
     else
       lvl="none (HAT v2 basic: the DAC has no level of its own)"
@@ -461,6 +468,14 @@ EOF
   fi
 fi
 sleep 5; quiet_voice
+# HAT v2: which card each mic is, and that both hear, before anything moves
+# (hatv2/mics.py); hatv2-setup.sh writes the mapping at the end of a passed run.
+if [[ $HAT == v2 ]]; then
+  status "RUNNING mics"
+  mics=$(python3 "$HOME_DIR/hatv2/mics.py" 2>"$V2_AUDIO/mics.err") || fail "HAT v2: $(tail -1 "$V2_AUDIO/mics.err")"
+  eval "$mics"
+  rec "MIC_1=$MIC1" "MIC_2=$MIC2"
+fi
 speak factory_checks_done
 
 # Servo calibration, spoken (kyle-aus 6 Nov, a replaced servo on lamp-a0ae):

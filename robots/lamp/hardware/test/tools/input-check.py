@@ -46,6 +46,9 @@
 #    after the lamp says hands off (touches finishing late count as touches);
 #    then any change on a pad is counted against it, and an input still
 #    pressed at the end is stuck.
+# Each touch of a pad in the touch window is answered with its number, "one" or
+# "two" (Voice.pad; servo-calibrate.py does the same), so a person hears at
+# once which pad the lamp felt.
 # A pad: a driven candidate touched twice or held 0.5 s, still when quiet, as
 # steps.sh judges. Its head_rest "reads" (#1700, lamp-7271 against lamp-340d,
 # 1 Dec): "pulses" only when its touches came as fast pulses, every gap
@@ -245,18 +248,44 @@ def slide_state(pl9, pl4):
             (0, 0): "SHORT (both ends low)"}[(pl9, pl4)]
 
 
+def pad_numbers(names):
+    """Each head pad's number as it is said when touched, by its input's name:
+    1, 2 in the order they are held (v2: Touch 1, Touch 2; v1: by line)."""
+    return {k: i for i, k in enumerate((k for k in names if k.startswith("pad")), 1)}
+
+
 class Voice:
+    """The lamp's prompts, one at a time: the speaker is held by whichever
+    plays, and a second player would find it busy and stay silent."""
+
     def __init__(self, args):
         self.args = args
+        self.player, self.number = None, None
+
+    def playing(self):
+        return self.player is not None and self.player.poll() is None
 
     def say(self, key, wait=False):
         path = os.path.join(self.args.prompts, key + ".wav")
         if self.args.no_voice or not os.path.exists(path):
             return
-        p = subprocess.Popen([APLAY, "-q", "-D", self.args.speaker, path],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if self.playing():
+            self.player.terminate()
+            self.player.wait(timeout=5)
+        self.number = None
+        self.player = subprocess.Popen([APLAY, "-q", "-D", self.args.speaker, path],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if wait:
-            p.wait(timeout=20)
+            self.player.wait(timeout=20)
+
+    def pad(self, n):
+        """A head pad's number ("one", "two") as it is touched (kyle-aus, 10 Dec).
+        It cuts a prompt short, so no touch is silent; the same pad again
+        waits for its own number to end, as a flickering pad would stutter."""
+        if self.playing() and self.number == n:
+            return
+        self.say(f"factory_number_{n}")
+        self.number = n
 
 
 # lamp-controls' touch.rs: a pulse pad stays touched PULSE_GAP_US after its
@@ -289,11 +318,12 @@ def note_short(values, window, at):
             SLIDE_SHORT["first"] = (window, round(at, 2))
 
 
-def watch(inputs, seconds, every=0.01, cue=None, settle=None, window="watch"):
+def watch(inputs, seconds, every=0.01, cue=None, settle=None, window="watch", on_touch=None):
     """Poll every input for seconds. inputs: name -> (Line, rest level).
     Per input: completed pulses away from rest, the longest, every change,
     and whether it is away from rest at the end. cue: (at s, callable) once.
     settle: end early once every input has been at rest that many seconds.
+    on_touch: called with an input's name as it leaves its rest.
     Every poll also checks v2's slide for a short (SLIDE_SHORT)."""
     out = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False, "gaps": []} for k in inputs}
     away = {k: None for k in inputs}
@@ -314,6 +344,8 @@ def watch(inputs, seconds, every=0.01, cue=None, settle=None, window="watch"):
                 out[k]["changes"] += 1
                 if v != rest:
                     away[k] = now
+                    if on_touch:
+                        on_touch(k)
                     # The gap since its last release, when short enough to be
                     # the same hand still there.
                     if back[k] is not None and now - back[k] < GAP_SAME_HAND_S:
@@ -430,7 +462,14 @@ def main():
             pass
         elif started:
             # The first touch is still under the hand: watch() starts from rest, so it counts.
-            touch = watch(held, args.touch_seconds, window="touch",
+            # The prompt just started answers it; each later touch of a pad says its number.
+            numbers, opened = pad_numbers(held), time.monotonic()
+
+            def touched(k):
+                if k in numbers and time.monotonic() - opened > 0.3:
+                    voice.pad(numbers[k])
+
+            touch = watch(held, args.touch_seconds, window="touch", on_touch=touched,
                           cue=(args.touch_seconds - 10, lambda: voice.say("factory_padcheck_10")))
             voice.say("factory_padcheck_rest")
             # Touches finishing after "hands off" are touches: the quiet window

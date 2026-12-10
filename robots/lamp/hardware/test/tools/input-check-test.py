@@ -4,13 +4,13 @@
 # on v2 in either slide position, floating on v1, HAT= over both, a busy line
 # unknown); that v2 reads only its own lines (pads 99/98 with a pull-up, BT_2,
 # BT_3 and the slide's two ends on chip 1) and never 37, 96, 97, 100 or PK24;
-# that a v2 run passes with both pads, BT_2 and BT_3 and leaves the pins file
+# that a touched pad says its number; that a v2 run passes with both pads, BT_2 and BT_3 and leaves the pins file
 # as it is, fails on a BT_3 never pressed and on a shorted slide, and names a
 # slide end that never moved; that a v1 run still writes the head pads; and
 # that servo-calibrate.py ends a v2 calibration on BT_3.
 #
 #   python3 input-check-test.py
-import ast, contextlib, errno, importlib.util, io, json, os, sys, tempfile
+import argparse, ast, contextlib, errno, importlib.util, io, json, os, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -232,6 +232,60 @@ def main():
     Board(V1_REST).install()
     held, _, _, _ = ic.open_inputs("v1", V1_PINS)
     ok &= check("v1 inputs read as they are", not any(isinstance(l, ic.Filtered) for l, _ in held.values()))
+
+    # Each pad says its number as it is touched: Touch 1 "one", Touch 2 "two".
+    ok &= check("v2 pad numbers", ic.pad_numbers(v2_touched) == {"pad99": 1, "pad98": 2}, str(ic.pad_numbers(v2_touched)))
+    ok &= check("v1 pad numbers by line", ic.pad_numbers(held) == {"pad96": 1, "pad98": 2}, str(ic.pad_numbers(held)))
+
+    class Steps:
+        """A pad's line that reads each level in turn, then the last one."""
+
+        def __init__(self, *levels):
+            self.levels = list(levels)
+
+        def value(self):
+            return self.levels.pop(0) if len(self.levels) > 1 else self.levels[0]
+
+    said = []
+    ic.watch({"pad99": (Steps(1, 0, 0, 1, 0, 1), 1), "pad98": (Steps(1, 1, 1, 1, 1, 0), 1)}, 0.1, on_touch=said.append)
+    ok &= check("on_touch at each touch, not at a release", said == ["pad99", "pad99", "pad98"], str(said))
+
+    class Player:
+        """A stand-in aplay that plays until it is told to stop."""
+        log = []
+
+        def __init__(self, cmd, **_):
+            self.name, self.on = os.path.basename(cmd[-1])[:-len(".wav")], True
+            Player.log.append(self.name)
+
+        def poll(self):
+            return None if self.on else 0
+
+        def terminate(self):
+            self.on = False
+            Player.log.append("cut " + self.name)
+
+        def wait(self, timeout=None):
+            self.on = False
+
+    popen = ic.subprocess.Popen
+    with tempfile.TemporaryDirectory() as d:
+        for k in ("factory_inputs_touch", "factory_padcheck_rest", "factory_number_1", "factory_number_2"):
+            open(os.path.join(d, k + ".wav"), "w").close()
+        voice = ic.Voice(argparse.Namespace(prompts=d, speaker="x", no_voice=False))
+        ic.subprocess.Popen = Player
+        try:
+            voice.say("factory_inputs_touch")
+            voice.pad(1); voice.pad(1); voice.pad(2)
+            voice.say("factory_padcheck_rest")
+            voice.player.wait(); voice.pad(2)
+            voice.player.wait(); voice.pad(2); voice.pad(3)
+        finally:
+            ic.subprocess.Popen = popen
+    ok &= check("a pad's number cuts a prompt short and never itself; a prompt cuts a number short", Player.log == [
+        "factory_inputs_touch", "cut factory_inputs_touch", "factory_number_1", "cut factory_number_1",
+        "factory_number_2", "cut factory_number_2", "factory_padcheck_rest", "factory_number_2", "factory_number_2"],
+        " ".join(Player.log))
 
     # servo-calibrate.py ends a v2 calibration on BT_3, v1's on the reset. It
     # opens the servo port as it loads, so only its open_inputs is compiled
