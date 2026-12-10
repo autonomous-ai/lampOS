@@ -333,6 +333,7 @@ fn speaker_stream(
         {
             heard += 1;
             samples += (bytes.len() / 2) as u64;
+            crate::page::sound(bytes);
             if let Some(queue) = &feed {
                 match queue.try_send(bytes.to_vec()) {
                     Ok(()) => {}
@@ -383,7 +384,13 @@ fn say(
     };
     // A computer's own sound for the speaker (`speaker.stream`): not a line to say.
     if asked["stream"].is_object() {
-        return speaker_stream(stream, &asked, bus, speaker_player());
+        // A page that speaks for the lamp (`--page`) plays it; the host's player is not started then.
+        let player = if crate::page::has_speaker() {
+            None
+        } else {
+            speaker_player()
+        };
+        return speaker_stream(stream, &asked, bus, player);
     }
     // Phonon asked for but never yet up: say so, rather than "spoken" with no sound.
     if asked["text"].is_string() && phonon.is_some_and(crate::phonon_say::Phonon::not_ready) {
@@ -435,12 +442,18 @@ fn say(
     match (asked["text"].as_str(), asked["clip"].as_str()) {
         // Phonon first when it is up; not up, or failing before a sound, the host's engine or the silent wait as before.
         (Some(text), _) => {
-            if !phonon.is_some_and(|phonon| phonon.say(text, &cancelled)) {
+            if !crate::page::say(text, &cancelled, silent_time(text))
+                && !phonon.is_some_and(|phonon| phonon.say(text, &cancelled))
+            {
                 speak(text, &cancelled);
             }
         }
         // A computer's clip, played by the host: the door gives the path of a clip it checked.
-        (None, Some(clip)) => play(clip, &cancelled),
+        (None, Some(clip)) => {
+            if !(playable(clip) && crate::page::clip(clip, &cancelled)) {
+                play(clip, &cancelled);
+            }
+        }
         // The lamp's own hum: a short while of sound.
         (None, None) => wait(Duration::from_millis(600), &cancelled),
     }
