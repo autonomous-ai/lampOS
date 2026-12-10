@@ -19604,7 +19604,41 @@ fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
         )
     {
         eprintln!("lamp-voice provider: {logged}");
+        if let Some(days) = lookup_days_line(answer, crate::local_time::system()) {
+            eprintln!("lamp-voice provider: {days}");
+        }
     }
+}
+
+/// Beside each [`lookup_line`], the days its entries would be told with
+/// (RNA-FIX, score-v2: a "when" answer one day off could not be told
+/// apart from a wrongly dated line, the told text not being journalled):
+/// for each entry answered, in rank order, its id, the lamp's local day it
+/// was said (the day a told line says it was said), and each day
+/// `LAMP_TOLD_DATES` dates into its heard (`h`) or said (`s`) side
+/// ([`dates::told_days`]; a span as first~last). Ids and days only, never
+/// an entry's text. `None` with no answer.
+fn lookup_days_line(answer: Option<&Value>, zone: Option<&LocalTime>) -> Option<String> {
+    let entries = answer.filter(|answer| answer["ok"] == true)?["entries"].as_array()?;
+    let told = dates::told_on();
+    let days: Vec<String> = entries
+        .iter()
+        .filter_map(|entry| {
+            let (id, at) = (entry["id"].as_u64()?, entry["at_unix_ms"].as_u64()?);
+            let mut line = format!("{id}:{}", day_name(local_day(at, zone)));
+            for (side, field) in [("h", "heard"), ("s", "said")] {
+                let text = entry[field].as_str().unwrap_or_default();
+                for (from, to) in dates::told_days(text, told, at, zone) {
+                    line.push_str(&format!(" {side}{}", day_name(from)));
+                    if to != from {
+                        line.push_str(&format!("~{}", day_name(to)));
+                    }
+                }
+            }
+            Some(line)
+        })
+        .collect();
+    Some(format!("memory lookup days=[{}]", days.join(",")))
 }
 
 /// One memory lookup (a `search` or a `recall`: a turn's hits, the recall
@@ -24465,6 +24499,47 @@ mod tests {
             lookup_line(&json!({"op":"kept"}), Some(&answer), HITS_WITHIN, "s1"),
             None
         );
+    }
+
+    /// The lookup's days line (RNA-FIX): per entry its id, the local day it
+    /// was said and, with `LAMP_TOLD_DATES`, the days dated into each side
+    /// as told; never a word. Off, only the said day.
+    #[test]
+    fn a_lookups_days_are_logged_with_no_entry_text() {
+        // Friday 4 December 2026, 12:00 UTC.
+        let at =
+            (crate::local_time::day_of("2026-12-04").unwrap() as u64 * 86_400 + 12 * 3_600) * 1_000;
+        let answer = json!({"ok":true,"entries":[
+            {"id":1192,"kind":"exchange","at_unix_ms":at,
+                "heard":"the plumber came yesterday","said":"See you tomorrow."},
+            {"id":7,"kind":"exchange","at_unix_ms":at - 86_400_000,
+                "heard":"we are away this weekend","said":"noted"},
+            {"id":9,"kind":"kept","at_unix_ms":at,"text":"a leopard gecko named Noodle"}
+        ]});
+        dates::set_told_for_test(true);
+        let logged = lookup_days_line(Some(&answer), None).unwrap();
+        dates::set_told_for_test(false);
+        assert_eq!(
+            logged,
+            "memory lookup days=[1192:2026-12-04 h2026-12-03 s2026-12-05,\
+             7:2026-12-03 h2026-12-05~2026-12-06,9:2026-12-04]"
+        );
+        for text in [
+            "plumber",
+            "yesterday",
+            "tomorrow",
+            "weekend",
+            "gecko",
+            "Noodle",
+        ] {
+            assert!(!logged.contains(text), "{text} in {logged}");
+        }
+        assert_eq!(
+            lookup_days_line(Some(&answer), None).unwrap(),
+            "memory lookup days=[1192:2026-12-04,7:2026-12-03,9:2026-12-04]"
+        );
+        assert_eq!(lookup_days_line(None, None), None);
+        assert_eq!(lookup_days_line(Some(&json!({"ok":false})), None), None);
     }
 
     /// The turn's memory searches' bound (`LAMP_MEMORY_HITS_WITHIN_MS`):

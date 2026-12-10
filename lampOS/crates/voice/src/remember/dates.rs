@@ -103,7 +103,24 @@ pub fn told_text<'a>(
     if !on {
         return Cow::Borrowed(text);
     }
-    dated(text, at_unix_ms, zone, Rules::Told)
+    dated(text, at_unix_ms, zone, Rules::Told, &mut Vec::new())
+}
+
+/// The days [`told_text`] puts into `text`, in order, each a first and a
+/// last day since 1970-01-01 (the same for one day): for the lookup
+/// journal (`remember::lookup_days_line`), days only, never a word. None
+/// with `on` off.
+pub fn told_days(
+    text: &str,
+    on: bool,
+    at_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> Vec<(i64, i64)> {
+    let mut days = Vec::new();
+    if on {
+        dated(text, at_unix_ms, zone, Rules::Told, &mut days);
+    }
+    days
 }
 
 /// A told line's text with the dates [`told_text`] put in taken out again:
@@ -194,16 +211,18 @@ pub fn keep_text<'a>(
     if !on {
         return Cow::Borrowed(text);
     }
-    dated(text, now_unix_ms, zone, rules)
+    dated(text, now_unix_ms, zone, rules, &mut Vec::new())
 }
 
 /// `text` with each relative day word, by `rules`, followed by its date
-/// from the lamp's local day of `now_unix_ms` in `zone`.
+/// from the lamp's local day of `now_unix_ms` in `zone`; each date put
+/// in also pushed to `days`.
 fn dated<'a>(
     text: &'a str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
     rules: Rules,
+    days: &mut Vec<(i64, i64)>,
 ) -> Cow<'a, str> {
     let today = super::local_day(now_unix_ms, zone);
     let mut spans = Vec::new();
@@ -238,8 +257,12 @@ fn dated<'a>(
         let end = spans[last].1;
         if !text[end..].trim_start().starts_with('(') {
             let told = match meant {
-                Meant::Day(day) => day_told(day, vi),
+                Meant::Day(day) => {
+                    days.push((day, day));
+                    day_told(day, vi)
+                }
                 Meant::Span(from, to) => {
+                    days.push((from, to));
                     format!("{}–{}", day_told(from, vi), day_told(to, vi))
                 }
             };
