@@ -301,11 +301,16 @@ impl Ruler {
         }
         // A late hearing's own read, only for a line its start does not
         // make a call already (`LAMP_NAME_WORDS_LATE=on`; its shadow waits
-        // for nothing).
+        // for nothing). The start as the rule rules it, with
+        // `LAMP_NAME_WORDS_MORE` too.
         if self.late() != LateRule::On
-            || self
-                .ruled()
-                .calls_now(began_us, line.as_ref(), &self.kept.bars)
+            || self.ruled().start_calls_now(
+                request,
+                began_us,
+                line.as_ref(),
+                &self.kept.bars,
+                self.kept.more,
+            )
         {
             return;
         }
@@ -1005,6 +1010,52 @@ mod tests {
             // (13.4 s) to 0.45 s after.
             assert_eq!(taken.lock().unwrap().iter().sum::<usize>(), 16 * 1_850);
             assert_eq!(ruler.missed(), (0, 0));
+        }
+    }
+
+    /// The Reviewer-lead's P2 on #10018: with `LAMP_NAME_WORDS_MORE=on` the
+    /// rule rules a line's start on the hearing's best over its whole sound,
+    /// so Play 128's late steps (0.914, none in the first 2.5 s) make a line
+    /// whose own words open with the call ([`Path::Line`]), or, from
+    /// [`super::name_rule::ANOTHER_BAR`], with a greeting and another name
+    /// ([`Path::LineAnother`]), a call at its start. The settle rules the
+    /// start the same, so the line waits for no late hearing's read, and
+    /// the rule's ruling is the start's.
+    #[tokio::test(start_paused = true)]
+    async fn with_more_on_a_line_its_start_rules_waits_for_no_late_read() {
+        let another: Vec<(u64, f32)> = PLAY_128
+            .iter()
+            .map(|(at, score)| (*at, if *score > 0.9 { 0.96 } else { *score }))
+            .collect();
+        for (steps, words, ruled) in [
+            (
+                &PLAY_128[..],
+                "Hey Lamp, what time is it?",
+                (0.914, Ok(Path::Line)),
+            ),
+            (
+                &another[..],
+                "Hey Sam, what time is it?",
+                (0.96, Ok(Path::LineAnother)),
+            ),
+        ] {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = Ruler::unread_more(Bars::FROZEN, More::On);
+            ruler.ruling_late(LateRule::On);
+            for (at, score) in steps {
+                ruler.step(*at, *score);
+            }
+            ruler.sound_heard_by(
+                &fake(Some("Hey Lamp."), 300, &taken),
+                7,
+                &vec![3; 16_000 * 5],
+                16_500_000,
+            );
+            ruler.words(7, words);
+            let began = tokio::time::Instant::now();
+            ruler.settle(7, 10_000_000).await;
+            assert_eq!(began.elapsed(), Duration::ZERO, "{words}");
+            assert_eq!(ruler.rule(7, 10_000_000), Some(ruled), "{words}");
         }
     }
 
