@@ -1656,3 +1656,138 @@ fn the_switch_is_on_only_for_on_exactly() {
         assert!(!on_for(off), "{off:?}");
     }
 }
+
+/// The review's P2 on the switch-on: reads failing for half a minute with
+/// none landing are lost, a clear keeps that, and one landing brings them
+/// back; each change is said once.
+#[test]
+fn reads_failing_for_half_a_minute_with_none_landing_are_lost_until_one_lands() {
+    let verdicts = Verdicts::default();
+    assert!(!verdicts.reads_lost());
+    assert!(!verdicts.read_failed(5_000_000));
+    assert!(!verdicts.read_failed(5_000_000 + READS_LOST_AFTER_US - 1));
+    assert!(!verdicts.reads_lost());
+    // Counted from the first failure to the last, across lines.
+    assert!(verdicts.read_failed(5_000_000 + READS_LOST_AFTER_US));
+    assert!(verdicts.reads_lost());
+    assert!(!verdicts.read_failed(90_000_000), "said once");
+    verdicts.clear();
+    assert!(
+        verdicts.reads_lost(),
+        "a clear is the faces', not the reads'"
+    );
+    assert!(verdicts.read_landed());
+    assert!(!verdicts.reads_lost());
+    assert!(!verdicts.read_landed(), "back is said once");
+    // A read landing between failures starts the count again.
+    assert!(!verdicts.read_failed(100_000_000));
+    assert!(!verdicts.read_landed());
+    assert!(!verdicts.read_failed(100_000_000 + READS_LOST_AFTER_US));
+    assert!(!verdicts.reads_lost());
+}
+
+/// lamp-npu refusing Light-ASD's encoders (not loaded): its reads lost after
+/// half a minute of them, back with the first that lands.
+#[test]
+fn the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands() {
+    let verdicts = Arc::new(Verdicts::default());
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut asker = Asker::new(
+        see_through_head(),
+        StandIn {
+            audio: 0.0,
+            fail: true,
+            asked: 0,
+        },
+        verdicts.clone(),
+        counts.clone(),
+    );
+    let ask = |end_us: u64| Ask {
+        id: 1,
+        end_us,
+        crops: vec![128u8; FRAMES * SIDE * SIDE],
+        mfcc: vec![0.0; MFCC_FRAMES * MFCC],
+        generation: 0,
+    };
+    for second in [1u64, 16, 30] {
+        assert!(asker.ask(&ask(second * 1_000_000)).is_none());
+        assert!(!verdicts.reads_lost());
+    }
+    assert!(asker.ask(&ask(31_000_000)).is_none());
+    assert!(verdicts.reads_lost());
+    assert_eq!(counts.lock().unwrap().npu_failed, 4);
+    asker.encoders.fail = false;
+    assert!(asker.ask(&ask(40_000_000)).is_some());
+    assert!(!verdicts.reads_lost());
+}
+
+/// No sound for the reads (the MFCCs' source missing): a due second with
+/// none is a failed read, so a lamp without them loses its reads too.
+#[test]
+fn due_seconds_with_no_sound_for_half_a_minute_lose_the_reads() {
+    let (width, height, bytes) = synthetic();
+    let grey = Grey {
+        width,
+        height,
+        bytes: &bytes,
+    };
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 50.0,
+            y1: 30.0,
+            x2: 110.0,
+            y2: 90.0,
+        },
+    )];
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let verdicts = Arc::new(Verdicts::default());
+    let mut reader = Reader::new(
+        see_through_head(),
+        StandIn {
+            audio: 0.0,
+            fail: false,
+            asked: 0,
+        },
+        verdicts.clone(),
+        counts.clone(),
+    )
+    .with_smoothing(past_only());
+    let silent = Sound::default();
+    // Two lines half a minute apart, each a little over a second of frames.
+    for start in [50_000_000u64, 50_000_000 + READS_LOST_AFTER_US] {
+        for frame in 0..30u64 {
+            assert!(
+                reader
+                    .frame(
+                        start + frame * FRAME_US,
+                        &grey,
+                        (0, 0),
+                        (width, height),
+                        &faces,
+                        true,
+                        &silent,
+                    )
+                    .is_empty()
+            );
+        }
+    }
+    assert_eq!(counts.lock().unwrap().no_sound, 2);
+    assert!(verdicts.reads_lost());
+}
+
+/// The minute line counts the looks SPAN read as without it.
+#[test]
+fn the_minute_line_counts_the_looks_without_span() {
+    let counts = Counts {
+        span_fell_back: 3,
+        ..Counts::default()
+    };
+    assert!(
+        counts
+            .line()
+            .ends_with("; 3 looks without SPAN for no read"),
+        "{}",
+        counts.line()
+    );
+}

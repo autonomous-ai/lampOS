@@ -109,6 +109,10 @@ pub const FORGET_US: u64 = RING_US;
 /// Jobs that may wait for the worker: a few frames; a frame past that is
 /// dropped and counted, never waited for.
 pub const QUEUE: usize = 4;
+/// `on` exactly (development): each read's mean score and share over the
+/// bar, said in the journal, numbers only; and the frames' size when it
+/// changes.
+pub const LOG_ENVIRONMENT: &str = "LAMP_EYES_ASD_LOG";
 
 use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
@@ -1093,13 +1097,153 @@ pub struct Verdict {
 #[derive(Debug, Default)]
 pub struct Verdicts {
     by_face: Mutex<HashMap<u32, Verdict>>,
+    /// Each face's reads of the last [`HISTORY_US`]: when each second ended,
+    /// the sum of its frames' scores and how many there were, for the
+    /// running mean since a line began ([`Verdicts::running_mean`]).
+    history: Mutex<HashMap<u32, Reads>>,
+    /// The reads failing since the last one landed ([`Verdicts::reads_lost`]).
+    /// Not a face's: a clear keeps it.
+    failing: Mutex<Option<Failing>>,
+    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it while the reads
+    /// were lost, since the minute line last took them.
+    span_fell_back: std::sync::atomic::AtomicU64,
 }
+
+/// Light-ASD's reads failing, with none landing, from the first such second
+/// to the last this long apart: the reads are lost ([`Verdicts::reads_lost`]),
+/// and `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading
+/// until one lands. A failure is lamp-npu refusing or failing a read
+/// (`asd_visual` or `asd_audio` not loaded, its breaker open, the head's
+/// numbers refused) or a due second with no sound for it; a second with too
+/// few frames of a face says nothing of the reads. Counted across lines: on
+/// a lamp without the models every line's reads fail, and a line half a
+/// minute after the first failure is read without SPAN.
+pub const READS_LOST_AFTER_US: u64 = 30_000_000;
+
+/// The reads failing since the last landed: the first failed second and the
+/// last, and whether they are lost.
+#[derive(Clone, Copy, Debug)]
+struct Failing {
+    first_us: u64,
+    last_us: u64,
+    lost: bool,
+}
+
+/// Says once that the reads are lost, or back.
+fn say_reads(lost: bool) {
+    if lost {
+        eprintln!(
+            "lamp-eyes: {ENVIRONMENT}: no Light-ASD read landed for {} s of failing ones (lamp-npu's asd_visual and asd_audio, or the sound for them): LAMP_EYES_SPEAKING_SPAN, if on, gives LAMP_EYES_SPEAKING_HEARD's reading until one lands",
+            READS_LOST_AFTER_US / 1_000_000
+        );
+    } else {
+        eprintln!(
+            "lamp-eyes: {ENVIRONMENT}: a Light-ASD read landed again: LAMP_EYES_SPEAKING_SPAN, if on, reads as before"
+        );
+    }
+}
+
+/// One face's reads: when each second ended, its frames' summed score and
+/// their count.
+type Reads = VecDeque<(u64, f32, u32)>;
+
+/// How old a face's last read may be for `LAMP_EYES_ASD_LONG_SPAN`'s veto
+/// ([`Verdicts::last_read`]), counted from the end of its second: a read is
+/// due each second and lands 0.5 to 1.5 s after its second ends (the crop's
+/// 0.2 s lookahead, the NPU and its queue), so a last read older than this
+/// means the reads stopped (lamp-npu down, no sound, too few frames), and it
+/// is no evidence of this second. [`FRESH_US`] (1.5 s) would leave a read
+/// landing 1 s late fresh for half a second and one landing 1.5 s late not
+/// at all: offline with that delay the veto stopped working (babble false
+/// 56-74%, against 17-23% with this; lamp-vision-evals
+/// `attention-own-vad-20261209/causal/live-delay*.txt`).
+pub const LAST_READ_FRESH_US: u64 = 2_500_000;
+
+/// The mean of the read that ended last after `since_us` and by `until_us`,
+/// if it is fresh then: at most [`LAST_READ_FRESH_US`] old.
+fn latest<'a>(
+    reads: impl Iterator<Item = &'a (u64, f32, u32)>,
+    since_us: u64,
+    until_us: u64,
+) -> Option<f32> {
+    reads
+        .filter(|(at, _, n)| {
+            *at > since_us && *at <= until_us && until_us - *at <= LAST_READ_FRESH_US && *n > 0
+        })
+        .max_by_key(|(at, _, _)| *at)
+        .map(|(_, sum, n)| sum / *n as f32)
+}
+
+/// How long a face's reads are kept for [`Verdicts::running_mean`]: a line
+/// longer than this is judged on its last minute.
+pub const HISTORY_US: u64 = 60_000_000;
 
 impl Verdicts {
     pub fn set(&self, id: u32, verdict: Verdict) {
         let mut by_face = self.by_face.lock().expect("verdicts");
         by_face.retain(|_, v| verdict.at_us.saturating_sub(v.at_us) <= FORGET_US);
         by_face.insert(id, verdict);
+    }
+
+    /// One read of face `id`: the second ending at `end_us` and its frames'
+    /// scores (`LAMP_EYES_SPEAKING_SPAN`'s veto reads their running mean).
+    pub fn record(&self, id: u32, end_us: u64, scores: &[f32]) {
+        if scores.is_empty() {
+            return;
+        }
+        let mut history = self.history.lock().expect("history");
+        history.retain(|_, reads| {
+            reads
+                .back()
+                .is_some_and(|(at, _, _)| end_us.saturating_sub(*at) <= HISTORY_US)
+        });
+        let reads = history.entry(id).or_default();
+        while reads
+            .front()
+            .is_some_and(|(at, _, _)| end_us.saturating_sub(*at) > HISTORY_US)
+        {
+            reads.pop_front();
+        }
+        reads.push_back((end_us, scores.iter().sum(), scores.len() as u32));
+    }
+
+    /// The same over every face's reads ([`Verdicts::running_mean`]), for the
+    /// one near face whatever its passing ids since `since_us`.
+    pub fn running_mean_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        let (sum, n) = history
+            .values()
+            .flatten()
+            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
+            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
+        (n > 0).then(|| sum / n as f32)
+    }
+
+    /// The mean score of every frame of face `id`'s reads whose second ended
+    /// after `since_us` and by `until_us`; none without one.
+    pub fn running_mean(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        let (sum, n) = history
+            .get(&id)?
+            .iter()
+            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
+            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
+        (n > 0).then(|| sum / n as f32)
+    }
+
+    /// The mean frame score of face `id`'s latest read whose second ended
+    /// after `since_us` and by `until_us`, at most [`LAST_READ_FRESH_US`] before it
+    /// (`LAMP_EYES_ASD_LONG_SPAN`'s veto); none without one.
+    pub fn last_read(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        latest(history.get(&id)?.iter(), since_us, until_us)
+    }
+
+    /// The same over every face's reads ([`Verdicts::last_read`]), for the
+    /// one near face whatever its passing ids.
+    pub fn last_read_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        latest(history.values().flatten(), since_us, until_us)
     }
 
     /// Face `id`'s verdict, if it is fresh at `now_us` ([`FRESH_US`]).
@@ -1112,9 +1256,58 @@ impl Verdicts {
             .filter(|v| now_us.saturating_sub(v.at_us) <= FRESH_US && v.at_us <= now_us + FRESH_US)
     }
 
+    /// A read that could not be made, for the second ending at `at_us`:
+    /// `true` when it makes the reads lost ([`READS_LOST_AFTER_US`]).
+    pub fn read_failed(&self, at_us: u64) -> bool {
+        let mut failing = self.failing.lock().expect("failing");
+        let failing = failing.get_or_insert(Failing {
+            first_us: at_us,
+            last_us: at_us,
+            lost: false,
+        });
+        failing.first_us = failing.first_us.min(at_us);
+        failing.last_us = failing.last_us.max(at_us);
+        if !failing.lost && failing.last_us - failing.first_us >= READS_LOST_AFTER_US {
+            failing.lost = true;
+            return true;
+        }
+        false
+    }
+
+    /// A read landed: `true` when the reads had been lost.
+    pub fn read_landed(&self) -> bool {
+        self.failing
+            .lock()
+            .expect("failing")
+            .take()
+            .is_some_and(|failing| failing.lost)
+    }
+
+    /// Whether the reads are lost: failing for [`READS_LOST_AFTER_US`] with
+    /// none landing since.
+    pub fn reads_lost(&self) -> bool {
+        self.failing
+            .lock()
+            .expect("failing")
+            .is_some_and(|failing| failing.lost)
+    }
+
+    /// One look `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost.
+    pub fn span_fell_back(&self) {
+        self.span_fell_back
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The looks [`Verdicts::span_fell_back`] counted since the last take.
+    pub fn take_span_fell_back(&self) -> u64 {
+        self.span_fell_back
+            .swap(0, std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Every verdict goes (the camera closed, privacy).
     pub fn clear(&self) {
         self.by_face.lock().expect("verdicts").clear();
+        self.history.lock().expect("history").clear();
     }
 }
 
@@ -1145,13 +1338,16 @@ pub struct Counts {
     /// Reads that waited so long their oldest crop passed [`RING_US`]:
     /// dropped unasked.
     pub aged: u64,
+    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost
+    /// ([`Verdicts::reads_lost`]).
+    pub span_fell_back: u64,
 }
 
 impl Counts {
     /// The minute's line, numbers only.
     pub fn line(&self) -> String {
         format!(
-            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records",
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read",
             self.frames,
             self.dropped,
             self.undecoded,
@@ -1170,6 +1366,7 @@ impl Counts {
             self.few_frames,
             self.npu_failed,
             self.mfcc_records,
+            self.span_fell_back,
         )
     }
 }
@@ -1442,6 +1639,8 @@ pub fn verdict(scores: &[f32], at_us: u64) -> Verdict {
 pub struct Cropper {
     faces: HashMap<u32, Face>,
     pub counts: Arc<Mutex<Counts>>,
+    /// Told of a due second with no sound ([`Verdicts::read_failed`]).
+    verdicts: Option<Arc<Verdicts>>,
     smoothing: Smoothing,
     /// Frames waiting for the [`Smoothing::lookahead`] frames after them.
     pending: VecDeque<Pending>,
@@ -1454,6 +1653,7 @@ impl Cropper {
         Self {
             faces: HashMap::new(),
             counts,
+            verdicts: None,
             smoothing: Smoothing::default(),
             pending: VecDeque::new(),
             offered: 0,
@@ -1462,6 +1662,12 @@ impl Cropper {
 
     pub fn with_smoothing(mut self, smoothing: Smoothing) -> Self {
         self.smoothing = smoothing;
+        self
+    }
+
+    /// The verdicts a due second with no sound is a failed read for.
+    pub fn with_verdicts(mut self, verdicts: Arc<Verdicts>) -> Self {
+        self.verdicts = Some(verdicts);
         self
     }
 
@@ -1640,6 +1846,13 @@ impl Cropper {
             let start = at_us - WINDOW_US;
             let Some(mfcc) = sound.second(start) else {
                 self.counts.lock().expect("counts").no_sound += 1;
+                if self
+                    .verdicts
+                    .as_ref()
+                    .is_some_and(|verdicts| verdicts.read_failed(at_us))
+                {
+                    say_reads(true);
+                }
                 continue;
             };
             self.counts.lock().expect("counts").filled += filled as u64;
@@ -1749,13 +1962,22 @@ impl<E: Encoders> Asker<E> {
         let took = began.elapsed().as_micros() as u64;
         let (Ok(audio), Some(Ok(visual))) = (audio, visual) else {
             self.counts.lock().expect("counts").npu_failed += 1;
+            if self.verdicts.read_failed(ask.end_us) {
+                say_reads(true);
+            }
             return None;
         };
         self.audio_cache = Some((start, audio.clone()));
         let Ok(scores) = self.head.scores(&audio, &visual) else {
             self.counts.lock().expect("counts").npu_failed += 1;
+            if self.verdicts.read_failed(ask.end_us) {
+                say_reads(true);
+            }
             return None;
         };
+        if self.verdicts.read_landed() {
+            say_reads(false);
+        }
         self.last_read
             .retain(|_, (end, _)| ask.end_us.saturating_sub(*end) <= FORGET_US);
         let v = verdict(
@@ -1772,6 +1994,14 @@ impl<E: Encoders> Asker<E> {
             }
         }
         self.verdicts.set(ask.id, v);
+        self.verdicts.record(ask.id, ask.end_us, &scores);
+        if std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on") {
+            let mean = scores.iter().sum::<f32>() / scores.len().max(1) as f32;
+            eprintln!(
+                "lamp-eyes: asd read f{} ending {} us: mean {mean:.3}, {:.2} over the bar",
+                ask.id, ask.end_us, v.share
+            );
+        }
         Some((ask.id, v, scores))
     }
 
@@ -1799,7 +2029,7 @@ impl<E: Encoders> Reader<E> {
         counts: Arc<Mutex<Counts>>,
     ) -> Self {
         Self {
-            cropper: Cropper::new(counts.clone()),
+            cropper: Cropper::new(counts.clone()).with_verdicts(verdicts.clone()),
             asker: Asker::new(head, encoders, verdicts, counts),
         }
     }
@@ -2011,6 +2241,8 @@ pub struct Asd {
     oldest: Arc<std::sync::atomic::AtomicU64>,
     /// The reads waiting for the NPU's thread.
     asks: Arc<AskQueue>,
+    /// Whether the NPU's thread is asking lamp-npu now ([`Asd::asking`]).
+    asking: Arc<std::sync::atomic::AtomicBool>,
     reported_at: Instant,
 }
 
@@ -2041,6 +2273,8 @@ impl Asd {
         let ask_generation = generation.clone();
         let ask_counts = counts.clone();
         let ask_queue = asks.clone();
+        let asking = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ask_asking = asking.clone();
         std::thread::Builder::new()
             .name("asd-npu".to_owned())
             .spawn(move || {
@@ -2066,7 +2300,9 @@ impl Asd {
                         }
                         continue;
                     }
+                    ask_asking.store(true, Ordering::SeqCst);
                     asker.ask_while(&ask, &go_on);
+                    ask_asking.store(false, Ordering::SeqCst);
                     // A clear while it was asked: its verdict goes too.
                     if ask_generation.load(Ordering::SeqCst) != ask.generation {
                         asker.forget();
@@ -2075,7 +2311,7 @@ impl Asd {
             })?;
         // The crop thread: decode, crop, and a due second handed on, never
         // waited for.
-        let mut cropper = Cropper::new(counts.clone());
+        let mut cropper = Cropper::new(counts.clone()).with_verdicts(verdicts.clone());
         let crop_sound = sound.clone();
         let crop_counts = counts.clone();
         let crop_generation = generation.clone();
@@ -2085,6 +2321,8 @@ impl Asd {
         std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
+                let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
+                let mut logged_size: Option<(usize, usize)> = None;
                 let mut seen = 0u64;
                 loop {
                     let job = jobs.recv_timeout(Duration::from_micros(IDLE_CHECK_US));
@@ -2137,6 +2375,17 @@ impl Asd {
                         bytes: &decoded.bytes,
                     };
                     let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
+                    if log_reads && logged_size != Some(decoded.frame) {
+                        logged_size = Some(decoded.frame);
+                        eprintln!(
+                            "lamp-eyes: asd frames now {} x {}, the faces' region {} x {} at {:?}",
+                            decoded.frame.0,
+                            decoded.frame.1,
+                            decoded.width,
+                            decoded.height,
+                            decoded.origin
+                        );
+                    }
                     {
                         let mut counts = crop_counts.lock().expect("counts");
                         counts.frames += 1;
@@ -2176,8 +2425,15 @@ impl Asd {
             held,
             oldest,
             asks,
+            asking,
             reported_at: Instant::now(),
         })
+    }
+
+    /// Whether lamp-npu is being asked for a read now: a look then would find
+    /// the NPU busy and fall to the CPU (`LAMP_EYES_ASD_LOOK_WAITS`).
+    pub fn asking(&self) -> bool {
+        self.asking.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The generation a job offered now carries.
@@ -2239,6 +2495,7 @@ impl Asd {
         }
         self.reported_at = now;
         let mut counts = self.counts.lock().expect("counts");
+        counts.span_fell_back = self.verdicts.take_span_fell_back();
         let line = counts.line();
         *counts = Counts::default();
         Some(line)

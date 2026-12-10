@@ -196,9 +196,16 @@ pub fn more_faces(spent: std::time::Duration, last: std::time::Duration) -> bool
 pub struct Heard {
     until_us: Option<u64>,
     speech_until_us: Option<u64>,
-    /// The requests whose line has finished, the last few: a piece of one
-    /// that comes late is not a new line.
-    finished: std::collections::VecDeque<u64>,
+    /// The voice's own line by its speech marks ([`Heard::span`]): its
+    /// request, when its first speech mark came, and its last.
+    span: Option<(u64, u64, u64)>,
+    /// The eyes' own span's start at the last look's frame
+    /// (`LAMP_EYES_SPEECH_OWN`, [`Heard::own_span`]), kept apart from the
+    /// voice's line: [`Heard::span`] is the union of the two.
+    own_began: Option<u64>,
+    /// The requests whose line has finished, the last few, each with when it
+    /// finished: a piece of one that comes late is not a new line.
+    finished: std::collections::VecDeque<(u64, u64)>,
 }
 
 /// How long after a line is finished the mouth is still read: the speaking
@@ -214,19 +221,28 @@ pub const LINE_MOST_US: u64 = 15_000_000;
 pub const SPEECH_AFTER_PIECE_US: u64 = 3_000_000;
 /// The finished requests kept to tell a late piece from a new line.
 const FINISHED_KEPT: usize = 16;
+/// `on` exactly (development, the live attention check; #9157): the voice's
+/// own detector, `voice/activity`, opens the line too. The product voice says
+/// a line on `voice/heard` only once it is finished, so without it the
+/// speaking read's gate opens after the words, not while they come.
+pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "LAMP_EYES_HEARD_ACTIVITY";
+/// [`Heard::span`]: a line stays open this long past its last speech mark, so
+/// the voice's marks (about every 80 ms while it hears speech) and a short
+/// breath keep it; a longer pause closes it until the line's next speech.
+pub const SPAN_HOLD_US: u64 = 500_000;
 
 impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
     /// voice's request id, if the piece carries one.
     pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
-        if request.is_some_and(|request| self.finished.contains(&request)) {
+        if request.is_some_and(|request| self.finished.iter().any(|(done, _)| *done == request)) {
             return;
         }
         if finished && let Some(request) = request {
             if self.finished.len() == FINISHED_KEPT {
                 self.finished.pop_front();
             }
-            self.finished.push_back(request);
+            self.finished.push_back((request, now_us));
         }
         let (mesh, speech) = if finished {
             (AFTER_LINE_US, AFTER_LINE_US)
@@ -237,10 +253,63 @@ impl Heard {
         self.speech_until_us = Some(now_us + speech);
     }
 
-    /// The voice restarted or its topic has no source: no line is heard.
+    /// The voice's own detector (`voice/activity`, [`HEARD_ACTIVITY_ENVIRONMENT`]):
+    /// a `speaking` mark opens the line, for the speaking read and the mesh
+    /// gate alike, until [`SPEECH_AFTER_PIECE_US`] past the last mark (never
+    /// shortening a longer tail already given), or [`AFTER_LINE_US`] past its
+    /// finish on `voice/heard`. A pause mark changes nothing, nor does a mark
+    /// made at or before its request's finish (one read late); a mark after
+    /// it counts, since the voice can give a late transcript the next turn's
+    /// number.
+    pub fn activity(&mut self, speaking: bool, request: u64, now_us: u64) {
+        if !speaking
+            || self
+                .finished
+                .iter()
+                .any(|(done, at)| *done == request && now_us <= *at)
+        {
+            return;
+        }
+        let until = now_us + SPEECH_AFTER_PIECE_US;
+        self.until_us = Some(self.until_us.map_or(until, |held| held.max(until)));
+        self.speech_until_us = Some(self.speech_until_us.map_or(until, |held| held.max(until)));
+        // The line by its speech marks: a new request is a new line; the same
+        // one's speech after a pause goes on the same line.
+        self.span = match self.span {
+            Some((held, began, _)) if held == request => Some((request, began, now_us)),
+            _ => Some((request, now_us, now_us)),
+        };
+    }
+
+    /// `LAMP_EYES_SPEAKING_SPAN`'s line, when it began, while it is open:
+    /// the union of the voice's own line by its speech marks (from its
+    /// request's first speech mark until [`SPAN_HOLD_US`] past its last; the
+    /// live form of the climb's HEARD_SPAN, lamp-vision-evals
+    /// `attention-climb-20261208`) and, with `LAMP_EYES_SPEECH_OWN`, the
+    /// eyes' own span at the last look ([`Heard::own_span`]). Its start, where
+    /// the Light-ASD veto's mean begins, is the earlier of the two that hold
+    /// now: the own-VAD re-score's union (`joint_veto.py`'s `union_looks`,
+    /// 87.3 / 8.0 / 6.6 on 9 Dec's quiet run, matched by lamp-vision-evals
+    /// `attention-live-20261209/scripts/mirror_union.py`).
+    pub fn span(&self, now_us: u64) -> Option<u64> {
+        let voice = self
+            .span
+            .filter(|(_, _, last)| now_us <= last + SPAN_HOLD_US)
+            .map(|(_, began, _)| began);
+        match (voice, self.own_began) {
+            (Some(voice), Some(own)) => Some(voice.min(own)),
+            (voice, own) => voice.or(own),
+        }
+    }
+
+    /// The voice restarted or its topic has no source: no line is heard, and
+    /// the finished requests go too (a restarted voice counts from 0 again).
     pub fn clear(&mut self) {
         self.until_us = None;
         self.speech_until_us = None;
+        self.span = None;
+        self.own_began = None;
+        self.finished.clear();
     }
 
     /// Whether the mouth is to be read now (`--mouth-on-heard`).
@@ -265,6 +334,14 @@ impl Heard {
         } else {
             self.speech_until_us = None;
         }
+    }
+
+    /// With `LAMP_EYES_SPEECH_OWN`, at each look: the start of the eyes' own
+    /// span at its frame, if one covers it (none, none from this source).
+    /// [`Heard::span`] joins it with the voice's line; neither overwrites the
+    /// other.
+    pub fn own_span(&mut self, began: Option<u64>) {
+        self.own_began = began;
     }
 }
 
@@ -668,6 +745,125 @@ mod tests {
         // A new request is a new line.
         heard.words(false, Some(8), 6_000_000);
         assert!(heard.speech(6_000_000));
+    }
+
+    #[test]
+    fn the_voices_own_detector_opens_the_line_while_the_words_come() {
+        let mut heard = Heard::default();
+        // A pause mark before any speech opens nothing.
+        heard.activity(false, 3, 1_000_000);
+        assert!(!heard.speech(1_000_000));
+        // Speech opens it at once, and each speech mark renews it.
+        heard.activity(true, 3, 2_000_000);
+        assert!(heard.speech(2_000_000));
+        heard.activity(true, 3, 4_000_000);
+        heard.activity(false, 3, 4_500_000);
+        assert!(heard.speech(4_000_000 + SPEECH_AFTER_PIECE_US));
+        assert!(!heard.speech(4_000_001 + SPEECH_AFTER_PIECE_US));
+        // The line's finish on voice/heard gives the window's tail, and a
+        // speech mark made before the finish but read after it changes nothing.
+        heard.words(true, Some(3), 5_000_000);
+        assert!(heard.speech(5_000_000 + AFTER_LINE_US));
+        heard.activity(true, 3, 4_900_000);
+        assert!(!heard.speech(5_000_001 + AFTER_LINE_US));
+        // The mesh gate, too, ends a speech mark's tail at 3 s, not 15.
+        assert!(!heard.hears(5_000_001 + AFTER_LINE_US));
+        // The next request is a new line, and a mark after a finish counts.
+        heard.activity(true, 4, 9_000_000);
+        assert!(heard.speech(9_000_000));
+        heard.activity(true, 3, 20_000_000);
+        assert!(heard.speech(20_000_000));
+        // A voice that restarted counts from 0 again: its old finishes go.
+        heard.words(true, Some(5), 30_000_000);
+        heard.clear();
+        heard.words(false, Some(5), 31_000_000);
+        assert!(heard.speech(31_000_000));
+    }
+
+    #[test]
+    fn the_span_runs_from_a_lines_first_speech_mark_to_just_past_its_last() {
+        let mut heard = Heard::default();
+        assert_eq!(heard.span(0), None);
+        // Speech marks of request 7 from 1 s to 3 s.
+        for at in (1_000_000..=3_000_000).step_by(80_000) {
+            heard.activity(true, 7, at);
+        }
+        let last = 1_000_000 + 25 * 80_000;
+        assert_eq!(heard.span(2_000_000), Some(1_000_000));
+        assert_eq!(heard.span(last + SPAN_HOLD_US), Some(1_000_000));
+        // A pause longer than the hold closes it; the same line's next speech
+        // opens it again from the line's own start.
+        assert_eq!(heard.span(last + SPAN_HOLD_US + 1), None);
+        heard.activity(false, 7, last + 400_000);
+        assert_eq!(heard.span(last + SPAN_HOLD_US + 1), None);
+        heard.activity(true, 7, 5_000_000);
+        assert_eq!(heard.span(5_000_000), Some(1_000_000));
+        // A new request is a new line.
+        heard.activity(true, 8, 9_000_000);
+        assert_eq!(heard.span(9_000_000), Some(9_000_000));
+        // A mark made before its request's finish opens nothing.
+        heard.words(true, Some(9), 12_000_000);
+        heard.activity(true, 9, 11_900_000);
+        assert_eq!(heard.span(12_000_000), None);
+        heard.clear();
+        assert_eq!(heard.span(9_000_000), None);
+    }
+
+    /// SPAN's line is the union of the eyes' own spans and the voice's line
+    /// (the own-VAD re-score's `union_looks`, lamp-vision-evals
+    /// `attention-own-vad-20261209/scripts/joint_veto.py`): a look the
+    /// voice's line holds is in it with no own span at its frame.
+    #[test]
+    fn a_look_only_the_voices_line_holds_is_in_the_span() {
+        let mut heard = Heard::default();
+        heard.activity(true, 7, 1_000_000);
+        heard.own_span(None);
+        assert_eq!(heard.span(1_200_000), Some(1_000_000));
+    }
+
+    /// The line's start, where the veto's mean begins, is the earlier of the
+    /// two sources': the own span's start or the voice line's first mark.
+    #[test]
+    fn the_spans_start_is_the_earlier_of_the_two_sources() {
+        let mut heard = Heard::default();
+        heard.activity(true, 7, 1_000_000);
+        heard.own_span(Some(800_000));
+        assert_eq!(heard.span(1_100_000), Some(800_000));
+        let mut heard = Heard::default();
+        heard.activity(true, 8, 500_000);
+        heard.activity(true, 8, 900_000);
+        heard.own_span(Some(800_000));
+        assert_eq!(heard.span(1_000_000), Some(500_000));
+    }
+
+    /// Both on (LAMP_EYES_HEARD_ACTIVITY and LAMP_EYES_SPEECH_OWN), neither
+    /// overwrites the other: each ends only by its own rule.
+    #[test]
+    fn both_sources_on_do_not_clobber_each_other() {
+        let mut heard = Heard::default();
+        heard.own_span(Some(2_000_000));
+        // A new request's first mark: the own span's earlier start stands.
+        heard.activity(true, 9, 2_500_000);
+        assert_eq!(heard.span(2_500_000), Some(2_000_000));
+        // The own span ends at the next look: the voice's line goes on from
+        // its first mark.
+        heard.own_span(None);
+        assert_eq!(heard.span(2_600_000), Some(2_500_000));
+        // The voice's line closes past its hold; a new own span holds alone.
+        heard.own_span(Some(3_200_000));
+        assert_eq!(heard.span(3_300_000), Some(3_200_000));
+        // And the voice's next mark of the same request starts no new line.
+        heard.activity(true, 9, 3_400_000);
+        assert_eq!(heard.span(3_400_000), Some(2_500_000));
+    }
+
+    #[test]
+    fn the_eyes_own_span_is_the_span_at_each_look() {
+        let mut heard = Heard::default();
+        heard.own_span(Some(1_000_000));
+        assert_eq!(heard.span(2_000_000), Some(1_000_000));
+        heard.own_span(None);
+        assert_eq!(heard.span(2_300_000), None);
     }
 
     #[test]
