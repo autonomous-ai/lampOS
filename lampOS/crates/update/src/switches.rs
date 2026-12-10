@@ -421,15 +421,15 @@ mod tests {
                 .any(|line| line == "Environment=LAMP_PRESENCE_VOICE=addressed")
         );
         // On in the product (#8964): the eyes' faces, mesh and print on the
-        // NPU, the same value in lamp-npu's unit, which loads only the
-        // models that value names.
+        // NPU, and Light-ASD's encoders (#9157), the same value in lamp-npu's
+        // unit, which loads only the models that value names.
         let (_, npu) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "lamp-npu.service")
             .unwrap();
         assert_eq!(
             environment(eyes).get("LAMP_EYES_NPU"),
-            Some("on,mesh,print")
+            Some("on,mesh,print,asd")
         );
         assert_eq!(
             environment(npu).get("LAMP_EYES_NPU"),

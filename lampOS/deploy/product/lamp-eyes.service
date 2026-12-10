@@ -48,14 +48,34 @@ Environment=LAMP_PRESENCE_VOICE=addressed
 # The head's own moves left out of the speaking read, and a meshed face read from 16 px (#4558): the
 # memory owner's yes (#4710, 4 Nov), after Sixth's lamp-52e6 check.
 Environment=LAMP_EYES_SPEAKING_STEADY=on
+# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio
+# joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is
+# open (SPAN), unless Light-ASD says its lips don't match the sound (SPEAKING_ASD, its MFCCs made here from
+# mic2/audio, ASD_MFCC=own; its last veto carried to a new line, ASD_CARRY); a due look waits for Light-ASD's NPU
+# read (ASD_LOOK_WAITS) and each camera read runs at real-time priority 21, under LimitRTPRIO (CAMERA_READ_RT).
+# Their rows in docs/switches.md. lamp-eyes uses 42-51% of a core with a talking face, against about 17.5% before
+# (lamp-6baf, 10 Dec): the owner's rule is quality first. The two models are named at the paths models.json places
+# them, so a new pin restarts the eyes; without a read to veto by, SPAN reads as without it (docs/eyes.md).
+Environment=LAMP_EYES_SPEAKING_HEARD=on
+Environment=LAMP_EYES_HEARD_ACTIVITY=on
+Environment=LAMP_EYES_SPEECH_OWN=on
+Environment=LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx
+Environment=LAMP_EYES_SPEAKING_SPAN=on
+Environment=LAMP_EYES_SPEAKING_ASD=on
+Environment=LAMP_EYES_ASD_MFCC=own
+Environment=LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/models/asd_head_f32.bin
+Environment=LAMP_EYES_ASD_CARRY=on
+Environment=LAMP_EYES_ASD_LOOK_WAITS=on
+Environment=LAMP_EYES_CAMERA_READ_RT=21
+LimitRTPRIO=21
 # LAMP_EYES_PITCH_GAZE (head pitch from YuNet's marks, and gaze) is off until measured on the body with real people,
 # 95% or more (the product owner, 26 Nov 2026: gaze is not used, and no sensor holds a line until then). Its row in
 # docs/switches.md.
 # LAMP_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of lamp-npu's
 # /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in
 # lamp-npu.service, which fetches the models from the Store. Soak B on lamp-6baf: 38 h, 0 looks back on the CPU.
-# Its why and rules are its row in docs/switches.md.
-Environment=LAMP_EYES_NPU=on,mesh,print
+# Its why and rules are its row in docs/switches.md. `,asd`: Light-ASD's two encoders too (#9821, #9157).
+Environment=LAMP_EYES_NPU=on,mesh,print,asd
 # The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
 # each miss removed the known file with their face still in view, the voice went cold and named nobody, and
 # their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).
