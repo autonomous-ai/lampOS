@@ -552,14 +552,33 @@ fn exchange_gated(
         return Err(Failure::Withdrawn);
     }
     let mut writer = &stream;
-    writeln!(writer, "{line}")
-        .and_then(|()| writer.write_all(bytes))
-        .map_err(|error| failed(format!("ask: {error}")))?;
+    let wrote = writeln!(writer, "{line}").and_then(|()| writer.write_all(bytes));
     let mut reader = BufReader::new(Within {
         stream: &stream,
         until,
     });
     let mut answer = String::new();
+    if let Err(error) = wrote {
+        // lamp-npu answers a refusal it can give from the line alone (three
+        // of Light-ASD's asks already waiting, `busy`; an op not served)
+        // before it reads the bytes, then closes: the rest of the write
+        // fails (EPIPE), and its answer waits to be read. A refusal read
+        // within the wait is that answer, counted as its code; anything else
+        // is the write's failure.
+        let refused = (&mut reader)
+            .take(MOST_LINE_BYTES)
+            .read_line(&mut answer)
+            .ok()
+            .filter(|_| answer.ends_with('\n'))
+            .and_then(|_| serde_json::from_str::<Value>(answer.trim_end()).ok())
+            .filter(|answer| answer["ok"] != true);
+        return Err(match refused {
+            Some(answer) => {
+                Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned())
+            }
+            None => failed(format!("ask: {error}")),
+        });
+    }
     (&mut reader)
         .take(MOST_LINE_BYTES)
         .read_line(&mut answer)

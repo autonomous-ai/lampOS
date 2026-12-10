@@ -253,6 +253,44 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_answered_before_the_crops_are_read_is_busy_not_a_failure() {
+        // lamp-npu with three of Light-ASD's asks already waiting answers
+        // `busy` from the line alone and closes, the 1.25 MB of crops unread:
+        // the write fails, and the answer is still read, so the ask is `busy`
+        // (never against the breaker), not a failure.
+        let folder = folder();
+        let socket = folder.join("faces.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let handle = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let mut writer = &stream;
+            writeln!(
+                writer,
+                "{}",
+                json!({"ok": false, "code": "busy", "why": "3 of Light-ASD's asks already wait", "retry_ms": 100})
+            )
+            .unwrap();
+        });
+        let asked = ask_visual(&socket, &vec![0.5; FRAMES * SIDE * SIDE], WAIT);
+        handle.join().unwrap();
+        assert_eq!(asked, Err(Failure::Refused("busy".to_owned())));
+        assert!(!asked.unwrap_err().counts());
+        // A peer that closes with no answer at all is still a failure.
+        let mute = folder.join("mute.sock");
+        let listener = UnixListener::bind(&mute).unwrap();
+        let handle = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+        });
+        let asked = ask_visual(&mute, &vec![0.5; FRAMES * SIDE * SIDE], WAIT);
+        handle.join().unwrap();
+        assert!(matches!(asked, Err(Failure::Failed(_))), "{asked:?}");
+    }
+
+    #[test]
     fn an_ask_withdrawn_after_connecting_writes_not_one_byte() {
         let folder = folder();
         let socket = folder.join("faces.sock");

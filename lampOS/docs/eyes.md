@@ -923,7 +923,11 @@ op also has its own breaker (`npu::Breaker`):
 - **Trying again:** then one ask tries the NPU. An answer closes the
   breaker; a failure opens it for another 30 s.
 - **What counts:** a refusal that shows lamp-npu alive (`rate`, `busy`,
-  `private`) falls back but does not count.
+  `private`) falls back but does not count. A refusal lamp-npu gives from
+  the ask's line alone, before it reads the bytes (three of Light-ASD's
+  asks already waiting: `busy`), and then closes under the eyes' write is
+  still read once the write fails, and counts as its code, not as a failed
+  ask (`npu::exchange_gated`).
 - **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
   a lamp-npu whose queue is full fails at once.
 
