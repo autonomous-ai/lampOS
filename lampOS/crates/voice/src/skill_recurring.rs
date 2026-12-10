@@ -104,10 +104,17 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// told in the four functions' own words: `make_skill`'s description
 /// ([`STANDING_TOLD`], within the second route's 16,384 bytes, past Live's
 /// 1,024), `remember` ([`REMEMBER_TOLD`]), `keep_rule` ([`RULE_TOLD`]) and `web_search`
-/// ([`SEARCH_TOLD`]); and a reply that promises to act each time the person
-/// says a phrase, with no `make_skill` in its turn, is held as an action
-/// claim (`action_claim::standing_claim`, with `LAMP_ACTION_CLAIM_CHECKED`).
-/// The model judges what was meant: nothing here matches the person's words.
+/// ([`SEARCH_TOLD`]). The line between a make and a rule is who starts the
+/// act: something the lamp starts by itself (a time, a repeat, someone
+/// coming home or sitting down, a web value, an action on a phrase) is a
+/// make; how it answers when spoken to is a rule. The model judges what was
+/// meant: nothing here matches the person's words, and no code reads the
+/// reply. A guard that held a "when you say X, I'll …" reply with no make
+/// (`action_claim`) was tried and dropped (the coordinator, 10 Dec, after
+/// two pre-reviews): an English reply-shape matcher held true say-backs of
+/// a kept rule or a remember, let question-shaped asks by, and kept finding
+/// new holes, while the words alone took the promises in `probe-tools
+/// --make` from 6 to 0.
 pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
 
 #[cfg(test)]
@@ -131,32 +138,35 @@ pub(crate) fn set_standing_here(on: Option<bool>) {
 }
 
 /// What `make_skill`'s description adds with [`STANDING_ENVIRONMENT`] on:
-/// a standing ask, by its meaning, is a make, in each of the three shapes
-/// kit-10046 heard go elsewhere, and a promise to act later needs the call.
+/// a standing ask, by its meaning, is a make, in each of the shapes
+/// kit-10046 heard go elsewhere, the line drawn by who starts the act, and
+/// a promise to act later needs the call.
 pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, with or without \
-     the word skill: something for the lamp to do later, on a repeat (\"every morning at eight, \
-     read me the top headline\"), when a web value passes a mark (\"tell me if Bitcoin goes above \
-     sixty thousand\") or each time they say a phrase (\"when I say space news, tell me the latest \
-     launch\": a skill hears its phrase, and may read the web). Call this for it now: never \
-     remember it, search it once or answer it now in its place. How you talk or behave with them \
-     (units, answer length, what to call them, greetings, quiet hours), even on a phrase, stays \
-     keep_rule's. Never say a standing skill will act later, on a repeat or on their phrase unless \
-     this call made it; a reminder or timer its own function set is none.";
+     the word skill: something the lamp starts by itself, at a time, on a repeat (\"every \
+     morning at eight, read me the top headline\"), when someone comes home or sits down (\"greet \
+     me when I sit down\"), when a web value passes a mark (\"tell me if Bitcoin goes above sixty \
+     thousand\") or each time they say a phrase with an action (\"when I say space news, tell me \
+     the latest launch\": a skill hears its phrase, and may read the web). Call this for it now: \
+     never remember it, search it once or answer it now in its place. How you answer when they \
+     speak to you (units, answer length, what to call them) is keep_rule's. Never say a standing \
+     skill will act later, on a repeat or on their phrase unless this call made it; a reminder or \
+     timer its own function set is none.";
 
 /// What `remember`'s description adds with [`STANDING_ENVIRONMENT`] on.
-pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself act later, on a repeat, \
-     when a web value passes a mark, or do something each time they say a phrase (\"when I say \
-     space news, tell me the latest launch\"): that is make_skill's.";
+pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself start something later, on \
+     a repeat, when someone comes or sits down, when a web value passes a mark, or each time they \
+     say a phrase (\"when I say space news, tell me the latest launch\"): that is make_skill's.";
 
 /// What `keep_rule`'s description adds with [`STANDING_ENVIRONMENT`] on:
 /// its "how you should behave from now on" fit "when I say X, do Y" (the
 /// coordinator's count of kit-10046's live runs, 10 Dec 16:3x: `keep_rule`
 /// 10 of 35 words-no-call on Alex, Kai and Finn, the most of any).
-pub const RULE_TOLD: &str = " How you talk or behave with them stays a rule, even on a phrase \
-     (units, answer length, what to call them, greetings, not speaking after 10 pm). The lamp acting \
-     on its own later, on a repeat, when a web value passes a mark, or doing something each time \
-     they say a phrase (\"when I say movie time, dim the light\", \"every morning at eight, read \
-     me the headline\") is make_skill's, never this.";
+pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, even on a \
+     phrase (units, answer length, what to call them, the words you greet them with when they talk \
+     to you), or a limit on speaking first (not after 10 pm). Something the lamp starts by itself \
+     is make_skill's, never this: at a time, on a repeat, when someone comes home or sits down \
+     (\"greet me when I sit down\"), when a web value passes a mark, or an action each time they \
+     say a phrase (\"when I say movie time, dim the light\").";
 
 /// What `web_search`'s description adds with [`STANDING_ENVIRONMENT`] on.
 pub const SEARCH_TOLD: &str = " An ask to be told when or if a value passes a mark, on a repeat, \
@@ -301,7 +311,7 @@ mod tests {
             "every morning at eight",
             "never remember it, search it once or answer it now",
             "Never say a standing skill will act later",
-            "stays keep_rule's",
+            "How you answer when they speak to you",
         ] {
             assert!(STANDING_TOLD.contains(shape), "{shape}");
         }
@@ -310,7 +320,14 @@ mod tests {
         assert!(RULE_TOLD.contains("make_skill's"));
         // #10046's P2: how the lamp talks or behaves stays a rule; no told
         // text sends a repeat to a make by "again".
-        assert!(RULE_TOLD.starts_with(" How you talk or behave with them stays a rule"));
+        assert!(RULE_TOLD.starts_with(" A rule is how you answer when they speak to you"));
+        // Drawn by who starts the act, never the topic: a greeting the lamp
+        // starts on a sitting down is a make in both texts.
+        assert!(RULE_TOLD.contains("is make_skill's, never this"));
+        assert!(RULE_TOLD.contains("greet me when I sit down"));
+        assert!(STANDING_TOLD.contains("greet me when I sit down"));
+        assert!(!STANDING_TOLD.contains("greetings"));
+        assert!(!RULE_TOLD.contains("greetings"));
         for told in [STANDING_TOLD, REMEMBER_TOLD, RULE_TOLD, SEARCH_TOLD] {
             assert!(!told.contains(" again"), "{told}");
         }
