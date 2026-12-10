@@ -4004,7 +4004,9 @@ cả hai người viết.
   việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
   không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
   một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
-  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make,
+  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make
+  (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
+  skill có sẵn khác thì được bật khi đang tắt),
   và `make_core_offer::before_make` quyết định (`LAMP_MAKE_CORE_OFFER`):
   skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
   chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
@@ -4025,8 +4027,8 @@ cả hai người viết.
   say X, I'll …" khi không có make đã được thử rồi bỏ sau hai lần
   pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
   một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
-  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 7
-  (tắt) về 0 (bật) trong lần chạy 10/12 ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 4
+  (tắt) về 0 (bật) trong lần chạy ở 6e2427b0d1 ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
   skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under

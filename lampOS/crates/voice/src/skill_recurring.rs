@@ -118,8 +118,8 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// two pre-reviews): an English reply-shape matcher held true say-backs of
 /// a kept rule or a remember, let question-shaped asks by, and kept finding
 /// new holes, while the words alone took the promises in `probe-tools
-/// --make` from 7 (off) to 0 (on) in its 10 Dec run (docs/second-voice.md),
-/// in the probe's own reading of a reply.
+/// --make` from 4 (off) to 0 (on) in its run at 6e2427b0d1
+/// (docs/second-voice.md), in the probe's own reading of a reply.
 pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
 
 #[cfg(test)]
