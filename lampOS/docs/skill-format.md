@@ -37,7 +37,9 @@ shares, the author's own, carrying their public key (`lamp-skills pack
 is refused: script skills are a later format, except the `scripts/` of a skill whose `[[do]]` has a
 `task = { task, run }` (with an optional `tell = "once_while_holding"`: what the agent found is
 told once while it holds and again only after a run finds it not holding, the agent answering a
-lone dash; written by a voice make for a watch on the lamp's clock, its draft's shape or, with
+lone dash; with `LAMP_WATCH_HOLDS` on, the product's, it holds only when the agent's answer starts
+with `holds:` (not followed by a denial such as "no" or "not yet") or the lamp's model judges its words say so, and unsure words are never told
+unasked, #10046; written by a voice make for a watch on the lamp's clock, its draft's shape or, with
 `LAMP_MAKE_WEB_JUDGED`, the request's meaning telling it a watch (#10046), and any skill may write it,
 #8079; skills.md, "Told once until it stops holding") or a `run = "scripts/main.py"` step
 (in either format, with its top-level `grants`; skills.md, "A skill's task" and "A skill's `run` step"):
