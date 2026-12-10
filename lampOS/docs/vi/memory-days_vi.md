@@ -455,7 +455,9 @@ giọng nói không gửi từ nào quá 60 byte). Khi bật `LAMP_MEMORY_RANK_M
 của lamp-memory (bật trong sản phẩm), danh sách gộp được xếp lại theo số từ
 khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
 dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
-đều không có từ tìm được; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
+đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
+và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
+không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
 câu hỏi rỗng thì lấy danh sách không từ khóa (các bản ghi mới nhất của phạm vi,
 như `recall` không có câu hỏi) làm kết quả của chính nó rồi gộp với kết quả các
 từ khác. Giọng nói không bao giờ gửi trường hợp đó: recall không có từ là

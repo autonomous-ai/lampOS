@@ -1475,10 +1475,13 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        // Nothing to search for in the query nor in any other word.
+        // Nothing to search for in the query nor in any other word, except
+        // a day asked with `day_lines`: the day's lines ([`Self::find_more`],
+        // RL's P2-1 on #9706).
         let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
         if ask.query.is_none()
-            || words().all(|query| search::query_with(query, wider.second).is_none())
+            || (words().all(|query| search::query_with(query, wider.second).is_none())
+                && !(wider.day_lines && ask.day.is_some()))
         {
             return Ok((Vec::new(), false));
         }
@@ -1704,7 +1707,9 @@ impl Days {
             .map(|word| words(Some(word)))
             .collect::<Result<Vec<_>>>()?;
         let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
-        if query.is_some() && !any_expression {
+        // All common words: nothing, except a day asked with `day_lines`,
+        // whose lines the no-word query gives below (RL's P2-1 on #9706).
+        if query.is_some() && !any_expression && !(wider.day_lines && ask.day.is_some()) {
             return Ok((vec![], false));
         }
         let day = ask.day.map(|d| d.to_string());
@@ -1818,9 +1823,11 @@ impl Days {
         // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
         // or span asked with words none of its lines share gives that
         // span's lines, by the no-word query of the same `person` (and the
-        // same guest rule): never another person's.
+        // same guest rule): never another person's. Words asked but none
+        // searchable give no keyword hits (`keyword`), so the no-word query
+        // runs here for them too.
         let mut words = any_expression;
-        if found.is_empty() && wider.day_lines && words && day.is_some() {
+        if found.is_empty() && wider.day_lines && query.is_some() && day.is_some() {
             found = find(&None)?;
             words = false;
         }

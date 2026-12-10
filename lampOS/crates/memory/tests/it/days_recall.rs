@@ -669,6 +669,23 @@ mod day_lines_no_word {
         assert_eq!(ids(&send(&mut store, ask)), Vec::<u64>::new());
     }
 
+    /// #9773 with #9706: a day asked with only common words gives its lines
+    /// with `also` (the voice's `LAMP_MEMORY_RECALL_ALSO`) too, whether the
+    /// other words are common as well or name something the day's lines
+    /// never say; without `day_lines`, nothing, as before.
+    #[test]
+    fn a_day_asked_with_only_common_words_and_also_gives_its_lines() {
+        let (_scratch, mut store, crab) = seeded("a18-common-also");
+        let mut ask = spanned(true);
+        ask["query"] = json!("what did I tell you");
+        ask["also"] = json!(["what you told me", "tell me"]);
+        assert_eq!(ids(&send(&mut store, ask.clone())), [crab], "common also");
+        ask["also"] = json!(["porridge"]);
+        assert_eq!(ids(&send(&mut store, ask.clone())), [crab], "missing also");
+        ask.as_object_mut().unwrap().remove("day_lines");
+        assert_eq!(ids(&send(&mut store, ask)), Vec::<u64>::new());
+    }
+
     /// Without the field, today's behaviour: the words miss, nothing.
     #[test]
     fn without_day_lines_a_missed_day_gives_nothing() {
