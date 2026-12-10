@@ -1053,12 +1053,12 @@ fn stand_alone(counted: bool) -> &'static [&'static str] {
 }
 
 /// Greetings that may come before the name of a call ("Hey Lamp,").
-const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "oh", "hello"];
+pub(crate) const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "oh", "hello"];
 
 /// The greetings "Hey Lamp" opens with as speech to text writes it ("Hey,
 /// Lamp.", "Hey man", "Hi, Lynn", "Hello?"), for `LAMP_NAME_HEY_ONLY`. Not
 /// "ok" or "okay": said all day, and not the call the product owner named.
-const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
+pub(crate) const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
 
 /// How far into a line a hearing of the name may begin and still be "Hey
 /// Lamp" at its start, with `LAMP_NAME_HEY_ONLY`, when the word after the

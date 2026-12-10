@@ -825,6 +825,204 @@ async fn asleep_for_the_night_a_held_name_carries_for_the_stirs_hold() {
     );
 }
 
+/// `LAMP_NAME_ALONE_LOOKS=on` (#9784): by day, the lamp's name alone is
+/// held back as at night, so its reply never lands on the question said
+/// after a pause (Finn, 9 Dec: 10 of B-9820's 44 talk-overs). The lamp
+/// only looks. "What time is it?" 3.5 s after the name, past
+/// [`NAME_CARRIES_FOR`], is said by it and asked; the name alone, or with a
+/// wordless sound after it, is never answered; with the switch off it is
+/// answered as a call after 2.5 s, as before.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after_it_answered() {
+    // The name alone, by day: held back, not asked, through the stir's hold.
+    for (name, coordinator_called) in [("Lamp.", false), ("Hey Lamp", false), ("Lamp", true)] {
+        let alone = script(&[name]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&alone, true, &judged);
+        let mut engine = engine.looking_at_its_name(true);
+        say_the_name(&mut engine, coordinator_called, true);
+        tokio::time::sleep(Duration::from_millis(4_900)).await;
+        assert_eq!(
+            turn(&mut engine).await.last().unwrap(),
+            "complete",
+            "{name:?}"
+        );
+        assert!(asked(&alone).is_empty(), "{name:?}: answered");
+    }
+    // The question 3.5 s after the name: said by it and asked once.
+    let played = script(&["Lamp.", "What time is it?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = engine.looking_at_its_name(true);
+    say_the_name(&mut engine, false, true);
+    say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let asked_once = asked(&played);
+    assert_eq!(asked_once.len(), 1, "the line after the held name is asked");
+    assert_eq!(
+        last_words(&asked_once[0]),
+        Some(&Message::user("Lamp. What time is it?"))
+    );
+    // A sound with no words after the name: nothing is asked.
+    let wordless = script(&["Lamp.", ""]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&wordless, true, &judged);
+    let mut engine = engine.looking_at_its_name(true);
+    say_the_name(&mut engine, false, true);
+    say_after(&mut engine, &now, Duration::from_millis(1_500)).await;
+    // Still only the name: it waits again, a look and no reply.
+    turn_within(&mut engine, Duration::from_secs(6)).await;
+    assert!(asked(&wordless).is_empty(), "{:?}", asked(&wordless));
+    // Off: the name alone is answered as a call after the 2.5 s wait.
+    let called = Message::system(crate::provider_worker::CALLED_NOTE);
+    let alone = script(&["Lamp."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&alone, true, &judged);
+    let mut engine = engine.looking_at_its_name(false);
+    say_the_name(&mut engine, false, true);
+    tokio::time::sleep(Duration::from_millis(2_400)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let asked = asked(&alone);
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains(&called), "{:?}", asked[0]);
+}
+
+/// The Reviewer-lead's HOLD on #9941: with `LAMP_NAME_ALONE_LOOKS=on`, the
+/// name said again 2 s into the held name's wait ("Lamp?") waits again, a
+/// look and no reply, and the question 3 s after it is said by it: one
+/// answer, to the question. Off, the name said again is answered, as before.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_name_said_again_waits_again() {
+    async fn line(
+        engine: &mut Engine,
+        now: &Arc<Mutex<Instant>>,
+        request: u64,
+        at_ms: u64,
+        after: Duration,
+    ) {
+        tokio::time::sleep(after).await;
+        *now.lock().unwrap() += after;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, NAME_READ_US + at_ms * 1_000));
+        engine.submit(ended(request, true));
+    }
+    for looks in [true, false] {
+        let played = script(&["Lamp.", "Lamp?", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(looks);
+        say_the_name(&mut engine, false, true);
+        line(&mut engine, &now, 2, 2_000, Duration::from_millis(2_000)).await;
+        line(&mut engine, &now, 3, 5_000, Duration::from_millis(3_000)).await;
+        tokio::time::sleep(Duration::from_millis(6_000)).await;
+        let asked = asked(&played);
+        if looks {
+            assert_eq!(asked.len(), 1, "{asked:?}");
+            assert!(
+                last_words(&asked[0])
+                    .and_then(Message::words)
+                    .is_some_and(|words| words.ends_with("What time is it?")),
+                "{asked:?}"
+            );
+        } else {
+            assert!(
+                asked.iter().any(|ask| last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| !words.contains("What time is it?"))),
+                "off: the name said again is answered, {asked:?}"
+            );
+        }
+    }
+}
+
+/// The Reviewer-lead's HOLD at 59add16cf5: the name said again as a call
+/// lamp-name heard ("Life.", `Called`), not the bare name, also waits
+/// again, so the question 3 s after it is said by it: one answer, to the
+/// question. Off, the repeat is answered, as before.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_called_repeat_waits_again() {
+    for looks in [true, false] {
+        let played = script(&["Lamp.", "Life.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(looks);
+        say_the_name(&mut engine, false, true);
+        tokio::time::sleep(Duration::from_millis(2_000)).await;
+        *now.lock().unwrap() += Duration::from_millis(2_000);
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+        engine.submit(ProviderInput::Called {
+            request: 2,
+            privacy_generation: 1,
+        });
+        engine.submit(ended(2, true));
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        *now.lock().unwrap() += Duration::from_millis(3_000);
+        engine.submit(start(3));
+        engine.submit(audio_at(3, NAME_READ_US + 5_000_000));
+        engine.submit(ended(3, true));
+        tokio::time::sleep(Duration::from_millis(6_000)).await;
+        let asked = asked(&played);
+        if looks {
+            assert_eq!(asked.len(), 1, "{asked:?}");
+            assert!(
+                last_words(&asked[0])
+                    .and_then(Message::words)
+                    .is_some_and(|words| words.ends_with("What time is it?")),
+                "{asked:?}"
+            );
+        } else {
+            assert!(
+                asked.iter().any(|ask| last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| !words.contains("What time is it?"))),
+                "off: the called repeat is answered, {asked:?}"
+            );
+        }
+    }
+}
+
+/// #9995 (Finn, 9-10 Dec: 5 of B-9941's 11 talk-overs on a held name came
+/// through the 20 s window): with `LAMP_SIMPLE_CALL`, a line begun within
+/// 20 s of the lamp's words is let out as the conversation going on, with no
+/// call. The rule here lets every line with words out, as that window does.
+/// A bare "Lamp." lamp-name did not call still only gets the look, and the
+/// question 3.5 s after it is said by it: one answer, to the question. A
+/// one-word reply that is not the name ("Yes.") is still answered.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
+    fn in_the_window(engine: Engine) -> Engine {
+        engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| None))
+            .looking_at_its_name(true)
+    }
+    let played = script(&["Lamp.", "What time is it?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = in_the_window(engine);
+    say_the_name(&mut engine, false, true);
+    say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let first = asked(&played);
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert!(
+        last_words(&first[0])
+            .and_then(Message::words)
+            .is_some_and(|words| words.ends_with("What time is it?")),
+        "{first:?}"
+    );
+    let reply = script(&["Yes."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&reply, true, &judged);
+    let mut engine = in_the_window(engine);
+    engine.submit(start(1));
+    engine.submit(audio_at(1, NAME_READ_US));
+    engine.submit(ended(1, false));
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    assert_eq!(asked(&reply).len(), 1, "the reply is answered");
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]
@@ -1453,5 +1651,137 @@ async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
             answered,
             "{name:?} {own}: {asked:?}"
         );
+    }
+}
+
+/// `LAMP_NAME_ALONE_GREETED=on` (#9995). The code's own behaviour, shown
+/// here, not what was heard on a lamp: a line in the 20 s window gets no
+/// `Called` (no call's wait ends it), so a greeted name alone is answered at
+/// once. Played with no `Called`, "Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp"
+/// and "Hi Lamb.", each a line and not a short sound, are held with the
+/// switch, a look and no reply, and the question 3.5 s after it is said by
+/// it and asked once. A greeting with a question in it is asked as it is, at
+/// once; "Lamb." and "Okay, lamb." are answered as themselves. Off, "Hi
+/// Lamp." is answered at once, before the question, as before. Seventh's
+/// 5 window cases on Finn (of B-9941's 11) had heard word counts 3, 2, 2,
+/// 1, 1 (oc_dbg.py over the B1 blocks); their text was not kept. The two
+/// 1-word cases are a misheard name this switch does not catch; whether the
+/// 2-3-word ones were greeted names is not known.
+#[tokio::test(start_paused = true)]
+async fn greeting_its_name_a_greeted_name_in_the_window_waits_for_the_question() {
+    let words = |ask: &[Message]| {
+        last_words(ask)
+            .and_then(Message::words)
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    for name in ["Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp", "Hi Lamb."] {
+        // The greeted name alone: held, not asked, through the stir's hold.
+        let alone = script(&[name]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&alone, true, &judged);
+        let mut engine = engine.looking_at_its_name(true).greeting_its_name(true);
+        say_the_name(&mut engine, false, false);
+        tokio::time::sleep(Duration::from_millis(4_900)).await;
+        assert_eq!(
+            turn(&mut engine).await.last().unwrap(),
+            "complete",
+            "{name:?}"
+        );
+        assert!(asked(&alone).is_empty(), "{name:?}: answered");
+        // The question 3.5 s after it: said by it, asked once.
+        let played = script(&[name, "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(true).greeting_its_name(true);
+        say_the_name(&mut engine, false, false);
+        say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+        let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "{name:?}: {asked:?}");
+        assert!(
+            words(&asked[0]).ends_with("What time is it?"),
+            "{name:?}: {asked:?}"
+        );
+    }
+    // A greeting with a question in it: asked as it is, at once.
+    let whole = script(&["Hi Lamp, what time is it?"]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&whole, true, &judged);
+    let mut engine = engine.looking_at_its_name(true).greeting_its_name(true);
+    say_the_name(&mut engine, false, false);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let asked_whole = asked(&whole);
+    assert_eq!(asked_whole.len(), 1, "{asked_whole:?}");
+    assert_eq!(words(&asked_whole[0]), "Hi Lamp, what time is it?");
+    // An answer that is food, or an everyday word and food ("chicken or
+    // lamb?"), in the window as the rule lets it out: answered as itself, at
+    // once, switch on (the Reviewer-lead's P2-1 on #10037).
+    for answer in ["Lamb.", "Okay, lamb.", "Oh, lamb."] {
+        let played = script(&[answer]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&played, true, &judged);
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| None))
+            .looking_at_its_name(true)
+            .greeting_its_name(true);
+        say_the_name(&mut engine, false, false);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "{answer:?}: answered within 0.5 s");
+        assert_eq!(words(&asked[0]), answer);
+    }
+    // Off: "Hi Lamp." is answered at once, before any question after it.
+    let played = script(&["Hi Lamp."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&played, true, &judged);
+    let mut engine = engine.looking_at_its_name(true).greeting_its_name(false);
+    say_the_name(&mut engine, false, false);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        asked(&played).len(),
+        1,
+        "off: answered within 0.5 s, before the question"
+    );
+    assert_eq!(words(&asked(&played)[0]), "Hi Lamp.");
+}
+
+/// [`greeted_name_alone`]: the name after a calling greeting, said once or
+/// twice or heard as "Lamb" after one, is the name alone; any other word is
+/// not, nor "Lamb" bare or after "ok", "okay" or "oh".
+#[test]
+fn a_greeted_name_is_the_name_alone_and_nothing_more_is() {
+    for alone in [
+        "Lamp.",
+        "Hey Lamp",
+        "Hi Lamp.",
+        "Hello, Lamp.",
+        "Oh hi Lamp",
+        "Hi Lamb.",
+        "Hello Lamp, Lamp.",
+    ] {
+        assert!(greeted_name_alone(alone), "{alone:?}");
+    }
+    for not in [
+        "Hi Lamp, what time is it?",
+        "Hello there",
+        "Hi",
+        "Lamp is broken.",
+        "Hi there Lamp",
+        "Turn the lamp off.",
+        "Hello hello hi hey Lamp",
+        "",
+        // Food, and everyday words before it (the Reviewer-lead's P2-1).
+        "Lamb.",
+        "Lamb!",
+        "Lamb, lamb.",
+        "Okay, lamb.",
+        "Ok lamb",
+        "Oh, lamb.",
+        "Oh. Lamb?",
+    ] {
+        assert!(!greeted_name_alone(not), "{not:?}");
     }
 }
