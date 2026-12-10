@@ -2,10 +2,7 @@
 //! as it is written, then the tool calls the model asked for. The caller
 //! runs the tools and sends their results back as `tool` messages.
 use super::watch::{Opens, Watch};
-use super::{
-    Error, Result, STALL, chat_client, chunk, fresh_client_watched, openai_base,
-    post_reading_the_key,
-};
+use super::{Error, Result, STALL, chat_client, chunk, fresh_client_watched, openai_base};
 use crate::second_config::SecondConfig;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1006,6 +1003,8 @@ impl ChatStream {
         asked: std::time::Instant,
     ) -> Self {
         Self {
+            // The lamp made no chat HTTP POST for a relay-carried round.
+            wire: None,
             source: Source::Carried(carried),
             lines: Lines::default(),
             deltas: Deltas::default(),
