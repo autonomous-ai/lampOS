@@ -2055,11 +2055,15 @@ without meaning search (+289 to +346 ms at p90), and 3 of 107 ON corpus asks
 (2.8%) were cut at the bound and told nothing (memory-builder
 `score-v2/R6-1208j.md`:25-29). The night kit's ON arms already ran it, and
 only the heard clock's first-audio p90 ON−OFF holds its cost (the kit's
-clock starts after the hits search, `score-v2/HEARD-P90.md`:15): 1208h
-corpus4 +358 ms, corpus5 +224 ms (same file, :87-88); corpus5
-time-matched +237 ms, or +385 ms with pairs n≥5 (same file, :74-75); all
-under the release bar of +700 ms (memory-builder `score-owner/pr_row.py`:55,
-Leo 10 Dec).
+clock starts after the hits search, `score-v2/HEARD-P90.md`:15): the fixed
+metric, `night_report.py`'s HEARD p90 ON−OFF at 1208h, is corpus4 +358 ms
+(n 135/132) and corpus5 +224 ms (n 136/133) (same file, :87-88), both under
+the release bar of +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo
+10 Dec). The same file's table B has corpus4 cells over that bar: untimed
++825 ms (n 113/109, :71) and time-matched +2713 ms (n 42/68, :72; 3 pairs,
+morning only); corpus5 time-matched is +237 ms, or +385 ms with pairs n≥5
+(:74-75). Each ON arm carries all the ON switches, not
+`LAMP_MEMORY_HITS_MEANING` alone.
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388, off unless `on`; on in the product's
 lamp-voice unit; the voice's, passed to the second route's worker) is what
