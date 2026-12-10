@@ -19474,14 +19474,7 @@ fn look_asked_by_call(
     if !(shared.look_told || shared.look_kept) {
         return;
     }
-    let Some(session) = shared
-        .begun
-        .lock()
-        .ok()
-        .and_then(|begun| *begun)
-        .filter(|(of, _)| *of == request)
-        .map(|(_, session)| session)
-    else {
+    let Some(session) = begun_session(shared, request) else {
         return;
     };
     eprintln!(
@@ -19489,6 +19482,69 @@ fn look_asked_by_call(
         if args.question.is_some() { "yes" } else { "no" },
         if args.told.is_some() { "yes" } else { "no" },
     );
+    keep_look_ask(shared, (request, session), lease, args, heard);
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE`: the look's ask kept as its phrase is said, before
+/// round 1's call, as [`look_asked_by_call`] keeps a look the line's words
+/// asked with no call (no arguments, the line's words its question): so a
+/// line that cuts in before the call parks it (`LAMP_LOOK_OUTLASTS_WORDLESS`)
+/// and may carry its still (`LAMP_LOOK_CARRIES_STILL`) as it would a called
+/// look's (the independent review's P2: the look was dropped, and the line
+/// that cut in answered alone). The call, when it comes, keeps its own
+/// arguments in its place.
+fn look_asked_at_once(
+    shared: &Shared,
+    request: u64,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    heard: &str,
+) {
+    if !(shared.look_told || shared.look_kept) {
+        return;
+    }
+    let Some(session) = begun_session(shared, request) else {
+        return;
+    };
+    eprintln!(
+        "lamp-voice second: request {request}: the look's ask is kept as its phrase is said, the line's words its question, before any call ({})",
+        crate::look_at_once::ENVIRONMENT
+    );
+    keep_look_ask(
+        shared,
+        (request, session),
+        lease,
+        crate::look_told::LookArgs::default(),
+        heard,
+    );
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE`: the ask [`look_asked_at_once`] kept for
+/// `request`, taken back with its exchange let go, for a round 1 the chat
+/// refused: no look goes for it, parked, carried or sent.
+fn look_ask_taken_back(shared: &Shared, request: u64) {
+    let taken = shared
+        .look_asked
+        .lock()
+        .ok()
+        .and_then(|mut asked| asked.take_if(|ask| ask.request == request));
+    if taken.is_some()
+        && let Ok(mut thread) = crate::thread::THREAD.lock()
+    {
+        thread.look_let_go(request);
+    }
+}
+
+/// The route's own look's ask kept for `session`'s look turn
+/// ([`Shared::look_asked`]), with the asker's scope from its own lease, and,
+/// with `LAMP_LOOK_KEPT_WITH_ASK`, its asking exchange waiting in the thread
+/// for the look's words ([`look_asked_by_call`]).
+fn keep_look_ask(
+    shared: &Shared,
+    (request, session): (u64, u64),
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    args: crate::look_told::LookArgs,
+    heard: &str,
+) {
     // The asker's scope now, from the asking turn's own lease: by the look
     // turn the authority has retired this turn (Twelve's P1 on #8019).
     let asker = lease.map(|lease| crate::look_told::AskerScope {
@@ -25416,6 +25472,10 @@ async fn answer(
                         },
                         crate::look_at_once::ENVIRONMENT
                     );
+                    // The look's ask kept now, before the phrase is pushed:
+                    // a line that cuts in before the call parks it as it
+                    // would a called look's.
+                    look_asked_at_once(shared, request, scope.as_ref(), &heard_words);
                     match clip {
                         Some(clip) => queue.push_clip(line, clip).await?,
                         None => queue.push(line.to_owned()).await?,
@@ -25965,8 +26025,19 @@ async fn answer(
                         }
                         // `LAMP_LOOK_SAYS_AT_ONCE`: after the look's phrase a
                         // round 1 that fails ends in the look as one not begun
-                        // in time does, never in silence after the phrase.
-                        if round == 1 && said_at_once {
+                        // in time does, never in silence after the phrase. One
+                        // the chat refused before any event (a usage limit, a
+                        // 4xx) goes on to the refusal's own line below, and no
+                        // look is asked for it (the independent review's P3).
+                        let refused_at_once = round == 1
+                            && said_at_once
+                            && first
+                            && match &error {
+                                net::Error::UsageLimit(_) => true,
+                                net::Error::Status(status) => (400..500).contains(status),
+                                _ => false,
+                            };
+                        if round == 1 && said_at_once && !refused_at_once {
                             // A call streamed before the failure keeps its
                             // question and what they told for the look turn.
                             let args = calls
@@ -25984,6 +26055,17 @@ async fn answer(
                             )
                             .await?;
                             return Ok(());
+                        }
+                        // The look its phrase promised is taken back: its ask
+                        // goes, and the coordinator lets the look its words
+                        // asked go as the turn fails, so no still is sent for
+                        // a refused round.
+                        if refused_at_once {
+                            eprintln!(
+                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase was said at once: its refusal's line is said, and no look is asked for it ({})",
+                                crate::look_at_once::ENVIRONMENT
+                            );
+                            look_ask_taken_back(shared, request);
                         }
                         // A chat that answers with a refusal before any word
                         // is as down as one that never begins: a line, not
