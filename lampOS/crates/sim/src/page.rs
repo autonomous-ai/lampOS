@@ -161,6 +161,10 @@ impl Eyes {
 
 /// The lamp's picture goes to `sight`; one left by an earlier run is removed.
 pub fn sight_at(sight: &Path, warp: Option<Warp>) {
+    // The kit's copy too, if a lamp that could not clean up left one.
+    if let Some(dir) = sight.parent() {
+        crate::kit_stand_ins::forget_kit_picture(&dir.join("kit-run").join("lampos-eyes"));
+    }
     let mut eyes = locked(&EYES);
     eyes.sight = Some((sight.to_owned(), warp));
     eyes.forget();

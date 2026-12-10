@@ -223,7 +223,6 @@ fn pump(mut out: ChildStdout, sight: &Path, warp: Option<&Warp>, stop: &AtomicBo
 /// One picture from the page's camera (`--page`) as the lamp's sight: turned with the head as the host camera's is, written whole, 0600.
 /// A picture that is not one is passed over.
 pub(crate) fn sight_from(jpeg: &[u8], sight: &Path, warp: Option<&Warp>) {
-    use std::os::unix::fs::OpenOptionsExt;
     if frame(jpeg) != Some((0, jpeg.len())) {
         return;
     }
@@ -233,17 +232,20 @@ pub(crate) fn sight_from(jpeg: &[u8], sight: &Path, warp: Option<&Warp>) {
         Some(None) => return,
         None => jpeg,
     };
-    let temp = sight.with_extension("jpg.tmp");
-    let _ = std::fs::remove_file(&temp);
-    let written = std::fs::OpenOptions::new()
+    let _ = put_private(&sight.with_extension("jpg.tmp"), sight, bytes);
+}
+
+/// `bytes` as the file `at`, whole and for this account only (0600): written beside it at `temp`, then renamed over it.
+pub(crate) fn put_private(temp: &Path, at: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = std::fs::remove_file(temp);
+    let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(&temp)
-        .and_then(|mut file| std::io::Write::write_all(&mut file, bytes));
-    if written.is_ok() {
-        let _ = std::fs::rename(&temp, sight);
-    }
+        .open(temp)?;
+    std::io::Write::write_all(&mut file, bytes)?;
+    std::fs::rename(temp, at)
 }
 
 pub fn frame(bytes: &[u8]) -> Option<(usize, usize)> {
