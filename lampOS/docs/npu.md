@@ -330,8 +330,10 @@ them, only a development lamp runs them, by path.
   weights fine-tuned on 14 AMI meetings cut the way the lamp cuts frames
   (9 Dec; `training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
   picked on validation only, the held-out IS1009a and ES2004a read 75.4 and
-  75.1% of speaking seconds at 2.6 and 2.4% false (gated by heard lines),
-  against 69.3 and 68.4% for the earlier 2-meeting fine-tune.
+  75.1% of speaking seconds (494 of 655 and 538 of 716) at 2.6 and 2.4%
+  false (67 of 2,535 and 79 of 3,334 silent seconds; gated by heard lines),
+  against 69.3 and 68.4% (454 of 655 and 490 of 716) for the earlier
+  2-meeting fine-tune (sources below).
   - `asd_visual_conv3d_int16.nb`, 24,684,624 bytes, SHA-256
     `d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f`: the
     authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
@@ -418,6 +420,14 @@ them, only a development lamp runs them, by path.
     heard line, so about three looks in four are told `busy` and run on the
     eyes' CPU meanwhile (with one face, about one in three). The eyes' read
     (part 3) is to measure that CPU against the NPU goal's bound.
+- **The sources of these figures** are in
+  `docs/verification/npu-light-asd-lamp-6baf-20261208/`, its README giving
+  each figure's file and line: the held-out seconds (`asd_sec_eval.py`
+  re-run on the saved replays, n of N), the lamp's `vpm_run` comparisons of
+  8 and 9 Dec, the bar check at 0 and 0.4, and the socket run of 8 Dec. The
+  two runs beside a look (the table above, and `vpm_run`'s YuNet beside the
+  visual encoder) kept no output: their scripts are there, and their figures
+  are as #9821's comment of 8 Dec 15:58 gives them.
 
 ### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
 
