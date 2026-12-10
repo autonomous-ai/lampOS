@@ -3836,10 +3836,11 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   4.0, in `light-asd.NOTICE.txt`) and Silero VAD's
   `silero_vad_16k_op15.onnx` (`59892301…`, 1,250,932 bytes, MIT), is in
   `models-2026-12-11`, placed in `/opt/lampOS/eyes/models`, the paths
-  `asd::HEAD_FILE` and `own_speech::MODEL_FILE` read. Those three earlier
-  releases are published (`models-2026-10-16` since 26 Oct); `models-2026-11-11`
-  and `models-2026-12-08` must be before a build listing them is promoted (lampos-promote refuses a
-  model whose release or asset is absent). **`models-2026-12-11` must be
+  `asd::HEAD_FILE` and `own_speech::MODEL_FILE` read. Every release named
+  above but `models-2026-12-11` is published: `models-2026-10-16` (26 Oct),
+  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-11-11`
+  (12 Nov), `models-2026-12-01` (1 Dec) and `models-2026-12-08` (8 Dec), UTC
+  (lampos-promote refuses a model whose release or asset is absent). **`models-2026-12-11` must be
   published before the change listing it merges into `lamp-voice`:** a
   round fetches a build's models all or none, so while it is a draft every
   lamp on the `lamp-voice` channel with `LAMP_UPDATE_MODELS=on` refuses
