@@ -1,0 +1,9 @@
+capture lamp-vision-evals/data/attention-live-20261209/monitor-quiet/run-20261211-054747: 2564 looks (looks.jsonl), 756 step seconds; mapping flashes (rate 1.000039)
+no replay-fix-off to compare with
+
+== heard = all lines (as heard): 57 lines (live rows only; no replay, no ASD)
+rule                          alone talk caught   alone silent false         tv false
+test build live (bus)       208/228    91.2%    23/332     6.9%    4/196    2.0%
+  same, at the looks' frames  210/228    92.1%    21/332     6.3%    4/196    2.0%   (bus stamp after the frame: median 106 ms)
+  left out, no face in half the looks: {}
+  looks with no bus message: 18 of 2564
