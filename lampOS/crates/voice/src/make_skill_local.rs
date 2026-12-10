@@ -352,29 +352,36 @@ one: a lookup said each time it runs, a report at a time or every while whatever
 anything the lamp's own sensors tell. Answer only one line of JSON and nothing else: \
 {\"watch\": true or false}.";
 
-/// [`WATCH_JUDGE`] in two parts, with [`WEB_JUDGED_ENVIRONMENT`] on
+/// [`WATCH_JUDGE`] in three parts, with [`WEB_JUDGED_ENVIRONMENT`] on
 /// (#10046): asked of a failed draft too, the one-word judge called "when
 /// someone comes in after ten pm, dim the light" a watch on the web (the
 /// host eval, 10 Dec, f45), and "at six pm, tell me the day's top Reddit
-/// post" one (o09, 2 of 2). What is checked and whether a mark is named
-/// are each answered; a watch is both. A mark is one however often it is
-/// checked (a first wording missed "Hourly, tell me if Aave drops under
-/// eighty", f17). The lamp reads no word of the request for it.
+/// post" one (o09, 2 of 2). What is checked, whether it checks on its own
+/// and whether a mark is named are each answered; a watch is all three. A
+/// mark is one however often it is checked (a two-part wording missed
+/// "Hourly, tell me if Aave drops under eighty", f17), and a skill the
+/// person's words start is never a watch (it called "when I say quake,
+/// tell me the latest big earthquake" one, o05). The lamp reads no word of
+/// the request for it.
 const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by \
-what the request means, in any language. Answer two things. internet: whether what the skill \
+what the request means, in any language. Answer three things. internet: whether what the skill \
 checks is a value only the internet tells (a price, an exchange rate, the weather, a score, a web \
 page, a count on an online service); false for anything the lamp senses itself (someone coming, \
 sitting or leaving, a face, a sound, a touch, the room's light or air) or the time of day alone. \
+own: whether the skill keeps checking on its own, again and again, with no word from the person \
+each time (\"tell me when Bitcoin drops under ninety thousand\" does); false when it runs only \
+when the person says its words or asks (\"when I say quake, tell me the latest earthquake\"). \
 mark: whether the person names a mark or a condition that value must pass for them to be told \
 (under ninety thousand, above two dollars, when it starts to rain), however often it is checked \
 (\"hourly, tell me if it drops under eighty\" names one); false when they want the value or the \
 news told each time whatever it is (\"at six pm, tell me the top post\", \"every morning, read me \
 the headline\"). Answer only one line of JSON and nothing else: {\"internet\": true or false, \
-\"mark\": true or false}.";
+\"own\": true or false, \"mark\": true or false}.";
 
 /// DeepSeek's judgement of whether `request` is a watch on the web
 /// ([`WATCH_JUDGE`], or [`WEB_WATCH_JUDGE`] with [`WEB_JUDGED_ENVIRONMENT`]
-/// on: a watch when both its parts are) from the make's own chat, within
+/// on: a watch when all three of its parts are) from the make's own chat,
+/// within
 /// [`REACTION_JUDGE_WITHIN`], and its time in ms: `None` when it is unsure,
 /// late or failed. Asked once per make; each reader journals it.
 fn watch_judgement(
@@ -395,7 +402,7 @@ fn watch_judgement(
         let judged = serde_json::from_str::<serde_json::Value>(json).ok()?;
         let said = |key: &str| judged.get(key)?.as_bool();
         match parts {
-            true => Some(said("internet")? && said("mark")?),
+            true => Some(said("internet")? && said("own")? && said("mark")?),
             false => said("watch"),
         }
     });
@@ -18546,9 +18553,9 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
 
     /// [`WEB_WATCH_JUDGE`]'s answers, as DeepSeek gives them: a watch,
     /// and a lookup on the web with no mark.
-    const JUDGED_WATCH: &str = "{\"internet\": true, \"mark\": true}";
-    const JUDGED_NO_WATCH: &str = "{\"internet\": true, \"mark\": false}";
-    const JUDGED_SENSED: &str = "{\"internet\": false, \"mark\": true}";
+    const JUDGED_WATCH: &str = "{\"internet\": true, \"own\": true, \"mark\": true}";
+    const JUDGED_NO_WATCH: &str = "{\"internet\": true, \"own\": true, \"mark\": false}";
+    const JUDGED_SENSED: &str = "{\"internet\": false, \"own\": true, \"mark\": true}";
 
     /// #10046, class 1 (the host eval of 10 Dec: f04, f15, f18): a DeepSeek
     /// draft for a watch whose shape shows none, still refused after its
