@@ -1023,6 +1023,38 @@ async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
     assert_eq!(asked(&reply).len(), 1, "the reply is answered");
 }
 
+/// Finn, 10 Dec (#9941 + #10037 on 19145, scene B): "Hey Lamp", 2 s of
+/// pause, then a 2.5 s question. The question began inside the held name's
+/// wait (~4.75 s) but was heard only after it ran out, and was held: 30 of
+/// 40 calls not answered against 13 without the switch. A line begun inside
+/// the wait is the name's, however late its end.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_question_begun_in_the_wait_and_ended_after_it_is_answered() {
+    let played = script(&["Lamp.", "What time is it?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = engine.looking_at_its_name(true);
+    say_the_name(&mut engine, false, true);
+    let begins = Duration::from_millis(2_000);
+    tokio::time::sleep(begins).await;
+    *now.lock().unwrap() += begins;
+    engine.submit(start(2));
+    engine.submit(audio_at(2, NAME_READ_US + begins.as_micros() as u64));
+    let speaks = Duration::from_millis(3_200);
+    tokio::time::sleep(speaks).await;
+    *now.lock().unwrap() += speaks;
+    engine.submit(ended(2, false));
+    turn_within(&mut engine, Duration::from_secs(6)).await;
+    let asked = asked(&played);
+    assert_eq!(asked.len(), 1, "the question is asked once: {asked:?}");
+    assert!(
+        last_words(&asked[0])
+            .and_then(Message::words)
+            .is_some_and(|words| words.ends_with("What time is it?")),
+        "{asked:?}"
+    );
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]
