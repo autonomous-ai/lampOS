@@ -5041,6 +5041,30 @@ pub fn serve(
             );
             engine = engine.looking_before_words(true);
         }
+        // The look's phrase said as the round the look's force makes call
+        // it is asked, not after the call (`LAMP_LOOK_SAYS_AT_ONCE`,
+        // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
+        // question, the phrase waiting 1.6 s on the model's round).
+        let says_at_once = crate::look_at_once::on(
+            std::env::var(crate::look_at_once::ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        );
+        if crate::look_at_once::wanted(says_at_once, crate::look_asked::on(), look_by_call) {
+            eprintln!(
+                "lamp-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
+                crate::second_provider::LOOK_CALL,
+                crate::second_provider::LOOKING,
+                crate::look_at_once::ENVIRONMENT
+            );
+            engine = engine.saying_looks_at_once(true);
+        } else if says_at_once {
+            eprintln!(
+                "lamp-voice second: {} does nothing without {}",
+                crate::look_at_once::ENVIRONMENT,
+                crate::look_asked::ENVIRONMENT
+            );
+        }
         if crate::sight::look_outlasts_wordless_on() {
             eprintln!(
                 "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"

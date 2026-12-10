@@ -8654,6 +8654,36 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   read-10 said "I'll look." and nothing more). On the quiet run cc-06
   ("Color is this?") and cc-12 ("What colors are these?") were answered
   with no look (`forced=none`, `calls=none`).
+- **"Let me look." as the forced round is asked, with
+  `LAMP_LOOK_SAYS_AT_ONCE=on`** (off unless set; only with
+  `LAMP_LOOK_ASKED_FORCED=on` and the look by its own call;
+  `crate::look_at_once`). On lamp-6baf on 11 Dec (01:55, request 14) the
+  force had decided as the words were heard that round 1 must call
+  `take_a_look`, yet the route's own "Let me look." went to the voice only
+  once the call came, 1647 ms after the words, and its first audio 391 ms
+  later: about 4.2 s from the question's end to the first sound. With the
+  switch, a person's spoken line whose round 1 the force makes call the
+  look (`Services::forced` on round 1's messages) hears `LOOKING` as that
+  round is asked, once a turn, from its clip rendered ahead when there is
+  one (`FixedClips`), else through the voice; the model's call then goes
+  on as before, and the phrase after the call is not said, since one was.
+  The round's own words are all held, as a round that opened with the
+  phrase holds them under `LAMP_LOOK_BEFORE_WORDS`, with that switch or
+  without it, and a round with no look call ends in the look asked as the
+  call would ask it; a later round's leading look phrase is dropped
+  (`look_at_once::LookSaid`), and so is that of every look turn of the same
+  session (`said_at_once_for`). No wait sound
+  follows the phrase. The coordinator reads the phrase as the lamp's words
+  for a look, so the still is asked as it plays; the call's ask joins that
+  look, taken once. Round 1 not begun in time, or failed after the
+  retries it already makes, ends in the look as a "Let me look." with no
+  call does (`look_after_its_phrase`), with no down line after the phrase;
+  the look turn after it that fails before any word, or says nothing but a
+  look phrase of its own, says "I couldn't get a good look.", as one not
+  begun in time does. The journal says, numbers only, `request N chat
+  round 1: the force makes it call take_a_look: "Let me look." said as the
+  round is asked, M ms after the words were heard[, from its clip rendered
+  ahead] (LAMP_LOOK_SAYS_AT_ONCE)`. Off: every turn byte for byte as before.
 - **Nothing after "Let me look." before the picture, with
   `LAMP_LOOK_BEFORE_WORDS=on`** (off unless set; only with the look by its
   own call; `crate::look_first`). In lamp-6baf's take-a-look run on

@@ -3913,6 +3913,8 @@ fn second_route_worker_environment(
         crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
         crate::look_told::CANT_TELL_ENVIRONMENT,
         crate::look_asked::ENVIRONMENT,
+        // A forced look's phrase is said as its round is asked.
+        crate::look_at_once::ENVIRONMENT,
         // A picture round says it is still looking at 5 s and waits to 12 s.
         crate::second_provider::LOOK_WAITS_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
@@ -4391,6 +4393,7 @@ mod tests {
             crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
             crate::look_told::CANT_TELL_ENVIRONMENT,
             crate::look_asked::ENVIRONMENT,
+            crate::look_at_once::ENVIRONMENT,
             crate::second_provider::LOOK_WAITS_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
@@ -5954,6 +5957,7 @@ mod tests {
                     || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
                     || name == crate::look_told::CANT_TELL_ENVIRONMENT
                     || name == crate::look_asked::ENVIRONMENT
+                    || name == crate::look_at_once::ENVIRONMENT
                     || name == crate::second_provider::LOOK_WAITS_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
@@ -6160,6 +6164,7 @@ mod tests {
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
                     "LAMP_LOOK_ODD_WORDS=on",
                     "LAMP_LOOK_OUTLASTS_WORDLESS=on",
+                    "LAMP_LOOK_SAYS_AT_ONCE=on",
                     "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_LOOK_WAITS_LONGER=on",
