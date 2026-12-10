@@ -12492,6 +12492,22 @@ async fn spoken(
             return;
         }
         though_held.await;
+        // `LAMP_CUT_IN_UNTIED` (#8637): a cut-in held as people's talk picks
+        // the lamp's answer up again at its cut, as a wordless cut's resume
+        // does ([`say_wordless`]), never silence: a wrong hold costs a repeat.
+        if heeded == Some(crate::untied_going_on::CUT_IN_HELD) && marks.over_the_lamps_voice {
+            let rest = shared.cut_rest(request);
+            eprintln!(
+                "lamp-voice second: request {request}: held as people's talk over the lamp's answer: the answer goes on, the rest {} (LAMP_CUT_IN_UNTIED)",
+                match &rest {
+                    CutRest::Nothing => "none",
+                    CutRest::Rest(_) => "kept",
+                    CutRest::Model => "not kept: the model goes on",
+                }
+            );
+            say_wordless(&shared, request, scope, times, None, rest).await;
+            return;
+        }
         // Held as unclear: the coordinator asks again, or hums, as for the
         // Live route (#926, #828). Told once, before the turn completes.
         if heeded.is_some()

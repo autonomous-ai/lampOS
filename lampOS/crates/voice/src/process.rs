@@ -3382,6 +3382,8 @@ fn second_route_worker_environment(
         crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
         // Untied talk keeps no conversation going (#3882).
         crate::untied_going_on::ENVIRONMENT,
+        // An untied cut-in is held and the answer goes on (#8637).
+        crate::untied_going_on::CUT_IN_ENVIRONMENT,
         // With `held`, a grace after the lamp's answer (#5124).
         crate::untied_going_on::GRACE_ENVIRONMENT,
         // With `held`, the caller's face seen speaking (#5124).
@@ -3815,6 +3817,7 @@ mod tests {
             crate::second_provider::SKILL_LOOK_ENVIRONMENT,
             crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
             crate::untied_going_on::ENVIRONMENT,
+            crate::untied_going_on::CUT_IN_ENVIRONMENT,
             crate::untied_going_on::GRACE_ENVIRONMENT,
             crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
@@ -5050,6 +5053,7 @@ mod tests {
                     || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT
                     || name == crate::untied_going_on::ENVIRONMENT
+                    || name == crate::untied_going_on::CUT_IN_ENVIRONMENT
                     || name == crate::untied_going_on::GRACE_ENVIRONMENT
                     || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT

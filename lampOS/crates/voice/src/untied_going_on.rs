@@ -92,6 +92,18 @@ pub const CALLER_SPEAKING_KEPT: &str = "the eyes saw the conversation's caller's
 /// What an untied line is held as, with `LAMP_UNTIED_GOING_ON=held`.
 pub const HELD: &str = "a conversation with the lamp is going on, but the line has no tie to the lamp: no reply to its question, no word of its last answer, no ask of the lamp";
 
+/// Where the worker reads `LAMP_CUT_IN_UNTIED` (#8637): `on` only.
+pub const CUT_IN_ENVIRONMENT: &str = "LAMP_CUT_IN_UNTIED";
+
+/// What an untied cut-in is held as, with `LAMP_CUT_IN_UNTIED=on`; the
+/// lamp's answer then goes on from its cut.
+pub const CUT_IN_HELD: &str = "a line said over the lamp's answer with no tie to it: no name, no stop, no look, no word of the last exchange, no ask of the lamp: people's talk, and the answer goes on (LAMP_CUT_IN_UNTIED)";
+
+/// Whether `LAMP_CUT_IN_UNTIED=on` is in this process's environment.
+pub fn cut_in() -> bool {
+    std::env::var(CUT_IN_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
 /// Whether the switch is on in this process's environment (`on` or `held`).
 pub fn on() -> bool {
     on_for(std::env::var(ENVIRONMENT).ok().as_deref())

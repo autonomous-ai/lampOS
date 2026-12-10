@@ -6067,6 +6067,16 @@ pub fn serve(
                 heeding.not_renewing_untied();
             }
         }
+        // A cut-in with no tie to the lamp is held, and the answer goes on
+        // (`LAMP_CUT_IN_UNTIED=on`, #8637).
+        if crate::untied_going_on::cut_in() {
+            eprintln!(
+                "lamp-voice second: a line said over the lamp's answer, let out only as the conversation going on, with no tie to the lamp, is held as people's talk, and the answer goes on from its cut (LAMP_CUT_IN_UNTIED)"
+            );
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.holding_untied_cut_ins();
+            }
+        }
         // A line the model declines carries no conversation
         // (`LAMP_DECLINE_SILENT=on`, read above).
         if declines_silent && let Ok(mut heeding) = heeding.lock() {
@@ -8713,6 +8723,8 @@ pub(crate) struct Heeding {
     /// ([`crate::untied_going_on`]): told it may be people's talk, and its
     /// answer is in `chain`.
     untied_line: Option<u64>,
+    /// `LAMP_CUT_IN_UNTIED=on` ([`Self::holding_untied_cut_ins`]).
+    cut_in_untied: bool,
     /// The requests in `chain` put there only for having no tie to the
     /// lamp, for the journal ([`Self::chain_by`]).
     chain_untied: Vec<u64>,
@@ -10008,6 +10020,7 @@ impl Heeding {
             began_in_grace: None,
             caller_speaking: false,
             untied_line: None,
+            cut_in_untied: false,
             chain_untied: Vec::new(),
             busy_called_strict: false,
             remark_about_it: false,
@@ -10253,6 +10266,18 @@ impl Heeding {
     pub(crate) fn holding_untied(&mut self) {
         self.untied = true;
         self.untied_held = true;
+    }
+
+    /// `LAMP_CUT_IN_UNTIED=on` (#8637): a line begun over the lamp's own
+    /// answer, let out only as the conversation going on, with no tie to
+    /// the lamp ([`crate::untied_going_on::tied_read`]) is held as people's
+    /// talk, and the engine picks the cut answer up again. On lamp-52e6 on
+    /// 25 Nov (row-8637c, 16102) a second voice's room line at room level
+    /// over a story ("We should stop at the store on the way home.") cut it
+    /// and was answered, 3 of 3. Only cut-ins: `LAMP_UNTIED_GOING_ON`'s
+    /// rule for every other line is as it is set.
+    pub(crate) fn holding_untied_cut_ins(&mut self) {
+        self.cut_in_untied = true;
     }
 
     /// `LAMP_UNTIED_ANSWER_GRACE=on` with `held` (#5124): a line begun
@@ -13568,7 +13593,9 @@ impl Heeding {
         } else {
             None
         };
-        let tied = !self.untied
+        // `LAMP_CUT_IN_UNTIED` (#8637): a cut-in's tie is read too.
+        let cut_in_read = self.cut_in_untied && self.began_over == Some(request);
+        let tied = !(self.untied || cut_in_read)
             || held_tie.is_some()
             || (!self.untied_held
                 && (seen.lamp_asked || self.tied_to_the_lamp(request, &seen.heard, false)));
@@ -13628,6 +13655,18 @@ impl Heeding {
                     "lamp-voice second: request {request}: let out only as the conversation going on, and not held as untied: {why} (LAMP_UNTIED_GOING_ON=held, #5110)"
                 );
             }
+        }
+        // `LAMP_CUT_IN_UNTIED` (#8637): a cut-in with no tie to the lamp is
+        // people's talk; the engine picks the answer up again at its cut.
+        if cut_in_read
+            && alone
+            && !tied
+            && !stop_over_the_lamp
+            && matches!(verdict, Some(crate::attention::Verdict::Play(_)))
+        {
+            verdict = Some(crate::attention::Verdict::Hold(
+                crate::untied_going_on::CUT_IN_HELD,
+            ));
         }
         // A reply to nothing the lamp asked, said over its answer, is
         // someone else's (#2136): "Yes, give me five minutes." to B, over
@@ -22577,6 +22616,78 @@ mod tests {
             ),
             [true, true, false, false, false]
         );
+    }
+
+    /// #8637 (lamp-52e6, 16102, 25 Nov, row-8637c): over the lamp's story,
+    /// a second voice's room line at room level cut it and was answered, 3
+    /// of 3, as the asker's own follow-ups were. With `LAMP_CUT_IN_UNTIED=on`
+    /// a cut-in let out only as the conversation going on, with no tie to
+    /// the lamp, is held as people's talk; one that asks the lamp, refers
+    /// back or shares a word of the exchange is answered as before, a stop
+    /// stops, the same words not over the lamp are not held by it, and off,
+    /// nothing changes.
+    #[test]
+    fn with_cut_in_untied_a_cut_in_with_no_tie_is_held_and_a_real_one_is_not() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let _clock = clock_with_history();
+        let ask = "Hey Lamp, tell me a long story about a lighthouse keeper.";
+        let story = "Once upon a time, a lighthouse keeper named Elias lived alone on a rocky island near a small fishing village, and every night he climbed the tower to light the lamp.";
+        // The verdict a line `heard` gets 8 s into the story, begun over it
+        // or not, with the switch on or off: None when let out.
+        let verdict = |on: bool, heard: &str, over: bool| -> Option<&'static str> {
+            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+            let mut heeding = Heeding::new(true, true, None, None);
+            heeding.as_the_only_voice(false, true, false);
+            heeding.hearing_spoken_stops();
+            if on {
+                heeding.holding_untied_cut_ins();
+            }
+            heeding.hear(
+                1,
+                crate::second_provider::Heard::Began {
+                    over_the_lamps_voice: false,
+                },
+            );
+            assert_eq!(heeding.heed(1, (10_000_000, 13_000_000), ask, None), None);
+            let then = Instant::now() - Duration::from_secs(8);
+            let mut thread = crate::thread::Thread::new();
+            thread.person(ask, true, then);
+            thread.lamp(1, story, then);
+            *crate::thread::THREAD.lock().unwrap() = thread;
+            heeding.lamp_did(crate::second_provider::Did::Said(1, monotonic_us() + 20_000_000));
+            heeding.hear(
+                2,
+                crate::second_provider::Heard::Began {
+                    over_the_lamps_voice: over,
+                },
+            );
+            let held = heeding.heed(2, (18_000_000, 20_500_000), heard, None);
+            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+            held
+        };
+        let held = Some(crate::untied_going_on::CUT_IN_HELD);
+        for room in [
+            "We should stop at the store on the way home.",
+            "Don't stop now, you're almost done.",
+            "The bus stop is just around the corner.",
+        ] {
+            assert_eq!(verdict(true, room, true), held, "{room}");
+            assert_ne!(verdict(true, room, false), held, "{room}, not over the lamp");
+            assert_ne!(verdict(false, room, true), held, "{room}, off");
+        }
+        for follow_up in [
+            "Wait, set a timer for five minutes.",
+            "Sorry, what time is it?",
+            "Can you turn the light down?",
+            "Wait, what was the keeper's name?",
+            "Hold on, why did she leave the village?",
+        ] {
+            assert_eq!(verdict(true, follow_up, true), None, "{follow_up}");
+        }
+        for stop in ["Hey Lamp, stop.", "Lamp, stop.", "Stop, stop."] {
+            assert_ne!(verdict(true, stop, true), held, "{stop}");
+        }
     }
 
     /// #3882, lamp-06c1's desk-kit-2 rounds of 28 October (made voices, no
