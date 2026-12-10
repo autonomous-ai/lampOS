@@ -79,6 +79,96 @@ pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at 
 pub const READ_TOLD: &str = "This reads now. When the person wants it read later or on a \
      repeat (\"every morning at nine, read me my new emails\"), call make_skill instead.";
 
+/// Where the standing asks' switch is read (`LAMP_MAKE_STANDING_TOLD`,
+/// #10046): only the exact value `on`; off unless set.
+///
+/// On lamp-9adf (Alex, build 19145, 10 Dec, kit-10046's live row) five
+/// spoken standing asks were answered with no `make_skill`: "When I say
+/// space news, tell me the latest launch." called `remember` and said "Got
+/// it — when you say "space news," I'll tell you the latest launch."; "When
+/// I say top song, name Billboard's top hit." called nothing and said the
+/// same kind of promise; "When I say rate check, tell me the euro to dollar
+/// rate." called `web_search` and read a rate once; "Tell me if Bitcoin
+/// goes above sixty thousand." searched and asked "Want me to set that
+/// up?". `make_skill`'s description named the triggers a skill has (a time,
+/// someone coming or going, a pat …) but not a said phrase nor a web value,
+/// and what it can do (light, head, words, hum, a linked service) but not a
+/// read of the web; the watch was told only on its `request` parameter
+/// ([`REQUEST_TOLD`]), since the description sat at 1,018 of Gemini Live's
+/// 1,024 bytes. `remember`'s "keep it in mind for later" fit a phrase's
+/// standing rule, and `web_search`'s "a price" fit a watch. Nothing told the
+/// model that a promise to act later needs the make: the action claims'
+/// "I'll tell you when …" is no claim (`action_claim`'s `PROMISED`).
+///
+/// With the switch, and only while `make_skill` is declared, the model is
+/// told in the four functions' own words: `make_skill`'s description
+/// ([`STANDING_TOLD`], within the second route's 16,384 bytes, past Live's
+/// 1,024), `remember` ([`REMEMBER_TOLD`]), `keep_rule` ([`RULE_TOLD`]) and `web_search`
+/// ([`SEARCH_TOLD`]); and a reply that promises to act each time the person
+/// says a phrase, with no `make_skill` in its turn, is held as an action
+/// claim (`action_claim::standing_claim`, with `LAMP_ACTION_CLAIM_CHECKED`).
+/// The model judges what was meant: nothing here matches the person's words.
+pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
+
+#[cfg(test)]
+thread_local! {
+    static STANDING_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`STANDING_ENVIRONMENT`] is on in this process.
+pub fn standing_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = STANDING_HERE.with(std::cell::Cell::get) {
+        return on;
+    }
+    std::env::var(STANDING_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// [`standing_on`] for this test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_standing_here(on: Option<bool>) {
+    STANDING_HERE.with(|here| here.set(on));
+}
+
+/// What `make_skill`'s description adds with [`STANDING_ENVIRONMENT`] on:
+/// a standing ask, by its meaning, is a make, in each of the three shapes
+/// kit-10046 heard go elsewhere, and a promise to act later needs the call.
+pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, with or without \
+     the word skill: something for the lamp to do later, on a repeat (\"every morning at eight, \
+     read me the top headline\"), when a web value passes a mark (\"tell me if Bitcoin goes above \
+     sixty thousand\") or each time they say a phrase (\"when I say space news, tell me the latest \
+     launch\": a skill hears its phrase, and may read the web). Call this for it now: never \
+     remember it, search it once or answer it now in its place. Never say you will do something \
+     later, again or on their phrase unless this call made it.";
+
+/// What `remember`'s description adds with [`STANDING_ENVIRONMENT`] on.
+pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself do something later, \
+     again or each time they say a phrase (\"when I say space news, tell me the latest launch\"): \
+     that is make_skill's.";
+
+/// What `keep_rule`'s description adds with [`STANDING_ENVIRONMENT`] on:
+/// its "how you should behave from now on" fit "when I say X, do Y" (the
+/// coordinator's count of kit-10046's live runs, 10 Dec 16:3x: `keep_rule`
+/// 10 of 35 words-no-call on Alex, Kai and Finn, the most of any).
+pub const RULE_TOLD: &str = " Never for an ask that the lamp itself do something later, again \
+     or each time they say a phrase (\"when I say movie time, dim the light\", \"every morning at \
+     eight, read me the headline\"): that is make_skill's.";
+
+/// What `web_search`'s description adds with [`STANDING_ENVIRONMENT`] on.
+pub const SEARCH_TOLD: &str = " An ask to be told when or if a value passes a mark, on a repeat, \
+     or each time they say a phrase is make_skill's: call it, never this alone.";
+
+/// Each of `tools` named `name` told `told` after its own words, once, when
+/// the two still fit `most`, the route's bound for a description; one that
+/// would not is left as it was.
+pub fn tell(tools: &mut [Tool], name: &str, told: &str, most: usize) {
+    for tool in tools.iter_mut().filter(|tool| tool.name == name) {
+        if !tool.description.contains(told.trim()) && tool.description.len() + told.len() <= most {
+            tool.description.push_str(told);
+        }
+    }
+}
+
 /// The reminders told, by name.
 const REMINDERS: [&str; 2] = ["set_reminder", "repeat_reminder"];
 
@@ -178,6 +268,40 @@ mod tests {
         // Within the bytes #8002 left it: the reminder's and the read's own
         // words say "never a reminder" and "never a read now".
         assert!(REQUEST_TOLD.len() <= 197, "{}", REQUEST_TOLD.len());
+    }
+
+    /// #10046: the standing asks' switch is its own, off unless `on`, and
+    /// a function is told once, only by its name, only within the bound.
+    #[test]
+    fn a_standing_ask_is_told_once_by_name_within_the_bound() {
+        set_standing_here(None);
+        assert!(!standing_on());
+        set_standing_here(Some(true));
+        assert!(standing_on());
+        set_standing_here(None);
+        let mut tools = vec![
+            tool("remember", "Keep it."),
+            tool("recall", "Find it."),
+            tool("remember", &"x".repeat(1_000)),
+        ];
+        tell(&mut tools, "remember", REMEMBER_TOLD, 1_024);
+        tell(&mut tools, "remember", REMEMBER_TOLD, 1_024);
+        assert_eq!(tools[0].description, format!("Keep it.{REMEMBER_TOLD}"));
+        assert_eq!(tools[1].description, "Find it.");
+        assert_eq!(tools[2].description.len(), 1_000);
+        // Each told shape the live row missed is named, by meaning.
+        for shape in [
+            "when I say space news, tell me the latest launch",
+            "tell me if Bitcoin goes above sixty thousand",
+            "every morning at eight",
+            "never remember it, search it once or answer it now",
+            "Never say you will do something later",
+        ] {
+            assert!(STANDING_TOLD.contains(shape), "{shape}");
+        }
+        assert!(SEARCH_TOLD.contains("make_skill's"));
+        assert!(REMEMBER_TOLD.contains("make_skill's"));
+        assert!(RULE_TOLD.contains("make_skill's"));
     }
 
     #[test]
