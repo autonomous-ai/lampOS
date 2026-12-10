@@ -32,7 +32,9 @@ a thermal FAIL: the guard protects the board without hiding a bad heatsink or
 a stopped fan.
 
 **Exit codes.** 0 PASS, 1 FAIL, 2 could not run, 3 INCOMPLETE: a stage was
-skipped or stopped. A skipped or stopped stage is never a pass.
+skipped or stopped. A skipped or stopped stage is never a pass. The record
+written after the memory stage says INCOMPLETE until the run ends, so a board
+that crashes later is never read as a pass.
 
 A run moves no part of the lamp, but it heats the board and writes to the SD
 card: on a lamp, only with its person's yes.

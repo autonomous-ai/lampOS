@@ -45,7 +45,8 @@ do_burn(){ # id ip
   local id=$1 ip=$2
   placekey $ip
   ev "BURN $id: burn-in --quick"
-  bash $S/burn.sh $id $ip > $A/$id-burn.out 2>&1
+  bash $S/burn.sh $id $ip > $A/$id-burn.out 2>&1 || {
+    ev "ERROR $id: burn-in did not run to its end (see $id-burn.out) - left as is"; mark $id failed; return 1; }
   local r; r=$(rscript $ip $S/remote/burnrec.sh $id | grep '^BURNREC|' | tail -1)
   IFS='|' read -r _ kind v pk m s t sent <<<"$r"
   case "$kind" in

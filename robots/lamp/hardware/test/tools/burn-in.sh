@@ -232,7 +232,9 @@ GUARD=$!
 
 FAIL_RAM=0; FAIL_STORAGE=0; FAIL_THERMAL=0
 RAM_ERRORS=0; MAX_TEMP=0
-STATUS_RAM="PASS"; STATUS_STORAGE="PASS"; STATUS_THERMAL="PASS"
+# Storage and heat stay PENDING until their stage starts, so the snapshot written
+# after memory is INCOMPLETE: a board that crashes later never reads as a pass.
+STATUS_RAM="PASS"; STATUS_STORAGE="PENDING"; STATUS_THERMAL="PENDING"
 STORAGE_MBPS_W=0; STORAGE_MBPS_R=0
 
 # write_result snapshots the verdict to disk. Called as soon as memory is known
@@ -241,7 +243,7 @@ write_result() {
   local verdict all="${STATUS_RAM} ${STATUS_STORAGE} ${STATUS_THERMAL}"
   case "$all" in
     *FAIL*)          verdict=FAIL ;;
-    *STOPPED*|*SKIP*) verdict=INCOMPLETE ;;
+    *STOPPED*|*SKIP*|*PENDING*) verdict=INCOMPLETE ;;
     *)               verdict=PASS ;;
   esac
   cat > "$JSON" <<EOF
@@ -338,6 +340,7 @@ head2 "2/3  STORAGE"
 if [ "$SKIP_STORAGE" -eq 1 ]; then
   warn "not run"; STATUS_STORAGE="SKIP"
 else
+  STATUS_STORAGE="PASS"
   FS_STATE=$(dumpe2fs -h "$ROOT_DEV" 2>/dev/null | awk -F': *' '/Filesystem state/{print $2}')
   LIFETIME=$(dumpe2fs -h "$ROOT_DEV" 2>/dev/null | awk -F': *' '/Lifetime writes/{print $2}')
   say "filesystem  state=${FS_STATE:-unknown}  lifetime writes=${LIFETIME:-unknown}"
@@ -405,6 +408,7 @@ if [ "$SKIP_THERMAL" -eq 1 ]; then
 elif [ "$(hottest_c)" -eq 0 ]; then
   warn "no thermal zone exposed — cannot measure"; STATUS_THERMAL="SKIP"
 else
+  STATUS_THERMAL="PASS"
   say "loading ${CPU_WORKERS} workers for ${SOAK_S}s from $(hottest_c)°C, logging every 10s"
   if command -v stress >/dev/null 2>&1; then
     stress --cpu "$CPU_WORKERS" --timeout "${SOAK_S}s" >/dev/null 2>&1 &
