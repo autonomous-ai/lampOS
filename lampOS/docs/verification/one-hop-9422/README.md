@@ -14,41 +14,77 @@ These labels describe the worker's service path. The measuring ledger must also 
 
 Kết quả cho biết yêu cầu nào dùng máy chủ chuyển tiếp và yêu cầu nào dùng tuyến phát âm thanh thông thường. Ghép bản ghi với đúng lần khởi động, tiến trình, mã yêu cầu và khoảng thời gian phát câu hỏi. Nếu bằng chứng thiếu hoặc lẫn hai tuyến, giữ lượt thử trong nhóm đã định và ghi rõ phần chưa xác định. Giờ nghe thấy từ đầu tiên vẫn cần đo trong phòng.
 
-## Thursday's Mac 2 bank
+## The frozen bank v2 (Fri 11 Dec run)
 
-The 10 December crossover uses local **bank v2**. The original 20 PCM
-identities survive on the builder Mac. Mac 2 could not reproduce A0 on
-its current renderer, and the two machines have no approved transfer path.
-The original manifest below remains the 2 December record.
-[Holder decision](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540174387)
+The run on Fri 11 Dec uses **bank v2**, rendered once on Mac 2 on 9 Dec and
+frozen. **Do not render it again.** The original 20 PCM identities stay the
+2 December record. [Holder decision](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540174387) · [v2 receipt](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7540799447)
 
-On Mac 2 use the original `fixtures.py` and `scenes.json` from
-`f9309027fbb4ff8506897be3b4203f68058f91d6`. Render A0 through A19
-using their original text, voice and order. Record the source SHA-256
-values, local renderer versions, and the local PCM lengths and SHA-256
-values before the read. The existing `scene_order.py` accepts the new
-inventory. Its columns are `scene_index` (1 for A0 through 20 for A19),
-`wav` and `pcm_sha256`. Pass the new inventory's SHA-256.
+| Frozen file | SHA-256 |
+|---|---|
+| v2 inventory (`scene_index`, `wav` A0.wav…A19.wav, `pcm_sha256`) | `a85941f74c8dc889c515dbffb53fe721ef1a181d0231682cf252044088808d8f` |
+| v2 order (`scene_order.py` on that inventory) | `619985caf444fedcc0c6c02ea075c7bf90eec144c2081a7d5f179d4eef3c4a94` |
+
+Before playback, on the holder, with the frozen WAVs:
 
 ```sh
-python3.12 -I scene_order.py LOCAL_V2_BANK V2_INVENTORY_TSV V2_INVENTORY_SHA256 > v2-order.json
-shasum -a 256 V2_INVENTORY_TSV v2-order.json
-python3.12 -I verify_frozen_order.py V2_INVENTORY_TSV V2_INVENTORY_SHA256 v2-order.json V2_ORDER_SHA256
+python3.12 -I scene_order.py LOCAL_V2_BANK V2_INVENTORY_TSV a85941f74c8dc889c515dbffb53fe721ef1a181d0231682cf252044088808d8f > v2-order.json
+echo '619985caf444fedcc0c6c02ea075c7bf90eec144c2081a7d5f179d4eef3c4a94  v2-order.json' | shasum -a 256 -c -
+python3.12 -I verify_frozen_order.py V2_INVENTORY_TSV a85941f74c8dc889c515dbffb53fe721ef1a181d0231682cf252044088808d8f v2-order.json 619985caf444fedcc0c6c02ea075c7bf90eec144c2081a7d5f179d4eef3c4a94
 ```
 
-Post the v2 inventory and order digests on #9422 before playback. Each
-of the four blocks uses the same local 20 files. Each of the 40 pairs
-must match on scene, raw PCM hash and frame count, in the original
-off/on/on/off order. Keep the v2 result separate from the 2 December
-timings. The new hashes are expected to differ from the historical ones.
-The last command needs only the inventory and order. It checks every
-scheduled arm, scene and matched pair against the original frozen
-crossover, along with consistent frame counts and PCM hashes within v2.
-The preceding command on the holder checks the actual WAV bytes.
+The first command checks the actual WAV bytes. The last needs only the
+inventory and order: it checks every scheduled arm, scene and matched pair
+against the original frozen crossover, with consistent frame counts and PCM
+hashes within v2. Each of the four blocks plays the same 20 files; each of
+the 40 pairs matches on scene, raw PCM hash and frame count, in the
+original off/on/on/off order. Keep the v2 result apart from the 2 December
+timings; its hashes differ from the historical ones by design.
 
-Thử nghiệm ngày 10 tháng 12 dùng bộ v2 tạo tại Mac 2. Ghi mã băm, số mẫu
-và thứ tự trước khi đọc bộ thử. Hai nhánh phát cùng tệp cho từng cặp.
-Kết quả v2 chỉ dùng cho phép so sánh này.
+Lần chạy thứ Sáu 11/12 dùng bộ v2 đã cố định (tạo một lần tại Mac 2 ngày 9/12). Không tạo lại. Kiểm tra hai mã băm ở bảng trên trước khi phát. Hai nhánh phát cùng tệp cho từng cặp. Kết quả v2 chỉ dùng cho phép so sánh này.
+
+## Measure and decision rule (set before the run)
+
+Set on 10 Dec, before any play, so the 40 pairs are not read after their
+numbers are seen (Reviewer 1's HOLD, c7573725337).
+
+- **Recorder.** The holder's v3 steps record `voice/turn`, `voice/timing` and
+  `voice/playout` only (the first builder's yes, 10 Dec). No microphone audio
+  is kept, so the first-word reader (`independent_word.py`) does not run on
+  this trial.
+- **Measure.** The speaker event: the first positive playout of the answered
+  request, from the played question's last voiced frame, a cue included
+  (there is no `voice/exchange`). Read with `reply_time.py` from
+  `second/9658-followups-reply` at `71f2719c53`, which reads each voice run of
+  the recording apart (the voice restarts between blocks). Last voiced frames
+  come from `last_voiced.py` (same commit) on the 20 frozen WAVs: the c
+  baseline's rule, the end of the last 10 ms frame within 35 dB of the
+  loudest and above −60 dBFS.
+- **A counted pair.** Pair *k* is scene *k* in block 1 (off) and block 2 (on)
+  for *k* ≤ 20, and in block 3 (on) and block 4 (off) for *k* > 20
+  (`scene_order.py`). It counts only if:
+  - both plays are timed;
+  - both were served by one serving release and speech configuration
+    (Backend's receipts);
+  - `route_marks.py` labels the on play `all_relay` and the off play
+    anything but a relay route.
+- **Statistic.** For each counted pair, *d* = one hop − ordinary. The median
+  is the nearest rank (the lower of the two middle values for an even
+  count), as in #9658's rule (c7546142006), and so is the 90th percentile.
+- **One hop is better** only if all of these hold:
+  - at least 20 counted pairs;
+  - the median of *d* is −100 ms or less;
+  - the 90th percentile of *d* is +200 ms or less, the tail guard;
+  - the one-hop arm answers no more than one fewer of its 40 plays than the
+    ordinary arm.
+
+  With fewer than 20 counted pairs the result is **inconclusive**, and is
+  reported with every count. Otherwise ordinary stands.
+- **Also reported, outside the rule:** each arm's median, p90 and timed count
+  over all its timed plays, and whether that reaches 30. Whether a one-hop
+  median counts toward #9658's goal is the first builder's ruling.
+
+Đo từ khung có tiếng cuối của câu hỏi đến lần phát đầu tiên có âm lượng (gồm cả tiếng chờ). Một cặp được tính khi cả hai lượt đều đo được, cùng một phiên bản máy chủ, và tuyến của từng nhánh đúng như đã định. Một bước tốt hơn nếu có ít nhất 20 cặp, trung vị chênh lệch ≤ −100 ms, phân vị 90 ≤ +200 ms, và số câu được trả lời không ít hơn quá một. Dưới 20 cặp: chưa kết luận.
 
 ## Reconstruct the 2 December bank
 
@@ -105,7 +141,22 @@ serving release or speech configuration leaves the planned single-release
 comparison inconclusive. Report any verified within-release subset separately.
 If the regular route
 has only a time-window deployment record, use it only when it identifies
-one serving release throughout the request. [Backend release reporting](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539851321)
+one serving release throughout the request.
+
+**Near routes (10 Dec).** Since 08:51 on 10 Dec the relay names near chat,
+near speech and near listening for lamp-dbda (#9658 c7572343122). The
+ordinary arm's clients follow them; the one-hop socket opens under the
+configured listening base (`Net::one_hop_parts`), the normal relay. The arms
+then differ in relay as well as in route (c7573445410). **The first
+builder chose (10 Dec, 10:16): Backend answers normal routes for lamp-dbda
+Fri 10:00–12:15**, so both arms use the normal relay and the rule above
+applies as written. The voice reads its routes at start and every
+`ttl_seconds`; the holder's install restarts it after 10:00, so every block
+starts on the normal answer. A play whose worker read a near route in the
+window (`routes: chat near` or `speech near` in its invocation's journal)
+does not count in a pair, and is reported with its count.
+
+The running setting's receipt names the relay each arm used. [Backend release reporting](https://github.com/autonomous-ai/lampOS/issues/9422#issuecomment-7539851321)
 
 Use `arm_settings.py` from the sibling `friday-acoustic-pairs-9658` directory
 with `--one-hop`. The observer reads the active voice digest, boot,
