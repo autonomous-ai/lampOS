@@ -2521,7 +2521,12 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
 tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
 ("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
-cho câu của đèn). Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, câu hỏi được đọc theo cùng
+luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở dạng
+đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng "Mark" không
+khớp "marked", "résumé" cũng không khớp "resumed";
+`remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`).
+Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
