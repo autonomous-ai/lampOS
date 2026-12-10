@@ -198,6 +198,20 @@ pub fn turned_on_line(name: &str) -> String {
     format!("{spoken} already does that, so I turned it on. Say 'make my own instead' to undo.")
 }
 
+/// What the model is told for a make a skill already on the lamp does
+/// (#10046): nothing made; one line naming it, and the ask's own words for
+/// what it says kept as a rule (`keep_rule`) that shapes it.
+pub fn already_on(name: &str) -> Value {
+    let spoken = crate::made_skill::spoken_name(name);
+    json!({
+        "not_made": "nothing was made: a skill on the lamp already does this, and it is on",
+        "already_on": name,
+        "next": format!(
+            "Say in one short line that {spoken} already does that, naming it. If their words ask it to say something of their own (\"say welcome\"), call keep_rule now with that wording as a rule; else call nothing."
+        ),
+    })
+}
+
 /// A `make_skill` call's `args` before a make, with the switch on, in the
 /// voice's request `request`: when `judge` names one of the [`candidates`]
 /// `skills` reads that is turned off by voice or in the app, and `turn`
@@ -245,6 +259,17 @@ pub fn before_make(
         );
         return None;
     };
+    // Already on, with `LAMP_MAKE_STANDING_TOLD` (#10046's fourth
+    // pre-review): never made a second time (a second greeter beside
+    // Welcome back would break #2825's one hello). The lamp says the skill
+    // already does it; words that change what it says are kept as a rule
+    // that shapes it. Off, made as asked, as before.
+    if skill.state == State::On && !skill.made_here && crate::skill_recurring::standing_on() {
+        eprintln!(
+            "lamp-voice: request {request}: a skill on the lamp does it and is on: nothing made (#7747, #10046)"
+        );
+        return Some(already_on(&skill.name));
+    }
     if skill.state != State::TurnedOff {
         eprintln!(
             "lamp-voice: request {request}: a skill on the lamp does it but can't be turned on here, made as asked (#7747)"
@@ -573,11 +598,69 @@ mod tests {
         assert_eq!((only_theirs, unreadable), (None, None));
     }
 
+    /// #10046's fourth pre-review: c01 and c02 with Welcome back on are
+    /// never made a second time: the lamp names it, and the wording goes to
+    /// a rule; turned off, it is turned on as any core skill (#7747). With
+    /// the standing switch off, one on is made as asked, as before.
+    #[test]
+    fn a_greeting_welcome_back_gives_is_never_made_again() {
+        let lamp = |state| {
+            vec![skill(
+                "welcome-back",
+                "The hello when someone is back at their desk.",
+                state,
+                false,
+            )]
+        };
+        for request in [
+            "From now on, when I come home, say welcome.",
+            "Greet me when I sit down.",
+        ] {
+            crate::skill_recurring::set_standing_here(Some(true));
+            let (told, turned, kept) = made(lamp(State::On), request, Some("welcome-back"), Ok(()));
+            let told = told.expect("told it is on");
+            assert_eq!(told["already_on"], "welcome-back", "{request}");
+            assert!(told["next"].as_str().unwrap().contains("keep_rule"));
+            assert_eq!((turned, kept), (None, None), "{request}");
+            let (told, turned, _) = made(
+                lamp(State::TurnedOff),
+                request,
+                Some("welcome-back"),
+                Ok(()),
+            );
+            assert_eq!(told.unwrap()["turned_on"], "welcome-back", "{request}");
+            assert_eq!(turned.as_deref(), Some("welcome-back"));
+            crate::skill_recurring::set_standing_here(Some(false));
+            let (told, _, _) = made(lamp(State::On), request, Some("welcome-back"), Ok(()));
+            assert_eq!(told, None, "{request}: off, made as before");
+            crate::skill_recurring::set_standing_here(None);
+        }
+        // "When I leave, turn off the light": Light out is installed off in
+        // the product (`PRODUCT_SKILLS_OFF`), off in its files, so it can't
+        // be turned on here: made as asked, as before.
+        crate::skill_recurring::set_standing_here(Some(true));
+        let light_out = vec![skill(
+            "light-out",
+            "The light goes out when nobody is at the desk.",
+            State::InstalledOff,
+            false,
+        )];
+        let (told, turned, _) = made(
+            light_out,
+            "When I leave, turn off the light.",
+            Some("light-out"),
+            Ok(()),
+        );
+        crate::skill_recurring::set_standing_here(None);
+        assert_eq!((told, turned), (None, None));
+    }
+
     /// A match that can't be turned on (already on, off in its files, or the
     /// helper refused) goes straight on to make as asked: nothing told of
     /// it, nothing kept for an undo.
     #[test]
     fn a_match_that_cant_be_turned_on_is_made_as_asked_and_never_named() {
+        crate::skill_recurring::set_standing_here(Some(false));
         for (sip, request, named, turn) in [
             (State::On, SAT, "sip-of-water", Ok(())),
             (State::Snoozed, SAT, "sip-of-water", Ok(())),
