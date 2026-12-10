@@ -1455,3 +1455,68 @@ async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
         );
     }
 }
+
+/// `LAMP_CALLED_NAME_JOINS` (#9784, the PM 16:38): under `LAMP_SIMPLE_CALL`,
+/// "Hey Lamp." lamp-name heard, the question 2 s after it, and nothing
+/// shows one person said both (a voice from a speaker, no face seen): on,
+/// the question is said by the name and asked; off, only the name is
+/// answered in its place (Finn, 10 Dec, scene B: the question lost). Two
+/// faces seen speaking them, the name's own line not let out as a call, or
+/// the lamp asleep for the night: as off, or nothing.
+#[tokio::test(start_paused = true)]
+async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart() {
+    let no_sign =
+        || Joined::Not("no voice check, and no one face was seen speaking both".to_owned());
+    let two_faces = || Joined::Not(crate::second_provider::TWO_FACES_SPEAKING.to_owned());
+    let night = |asleep: bool| -> crate::second_provider::NightRest { Arc::new(move || asleep) };
+    // (switch, the one-speaker verdict, the name's line let out, asleep, asked)
+    type Case = (bool, fn() -> Joined, bool, bool, Option<&'static str>);
+    let cases: [Case; 6] = [
+        (false, no_sign, true, false, Some("Hey Lamp.")),
+        (
+            true,
+            no_sign,
+            true,
+            false,
+            Some("Hey Lamp. What time is it?"),
+        ),
+        (true, two_faces, true, false, Some("Hey Lamp.")),
+        (true, no_sign, false, false, None),
+        (true, no_sign, true, true, None),
+        (
+            false,
+            || ONE_FACE,
+            true,
+            false,
+            Some("Hey Lamp. What time is it?"),
+        ),
+    ];
+    for (on, said, let_out, asleep, expected) in cases {
+        let played = script(&["Hey Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(&played, true, &judged, Some(said()), &Kept::default());
+        let mut engine = engine
+            .taking_simple_calls()
+            .joining_a_called_names_line(on)
+            .judging_kept_lines(Arc::new(move |_, _, _| let_out));
+        if asleep {
+            engine = engine.resting_through_sounds(night(true));
+        }
+        say_the_name(&mut engine, true, true);
+        say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        let asked = asked(&played);
+        let case = format!("on {on}, {:?}, let out {let_out}, asleep {asleep}", said());
+        match expected {
+            Some(words) => {
+                assert_eq!(asked.len(), 1, "{case}: {asked:?}");
+                assert_eq!(
+                    last_words(&asked[0]).and_then(Message::words),
+                    Some(words),
+                    "{case}"
+                );
+            }
+            None => assert!(asked.is_empty(), "{case}: {asked:?}"),
+        }
+    }
+}
