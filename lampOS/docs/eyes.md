@@ -4272,8 +4272,12 @@ with the known face's id the eyes keep beside the known file
     overwriting the other, and it began at the earlier of the two starts
     that hold the look: the own-VAD re-score's union (`joint_veto.py`'s
     `union_looks`), 87.3 / 8.0 / 6.6 on 9 Dec's quiet run with the
-    long-span veto and 90.0 / 8.0 / 6.6 without, as lamp-vision-evals
-    `attention-live-20261209/scripts/mirror_union.py` scores it. Host tests:
+    long-span veto (193 of 221, 26 of 324, 12 of 183) and 90.0 / 8.0 / 6.6
+    without (199 of 221). With the voice's parts held to their last mark as
+    the lamp holds them, as lamp-vision-evals
+    `attention-live-20261209/scripts/mirror_union.py` now scores it, silent
+    false is 7.4% (24 of 324) both ways
+    ([verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)). Host tests:
     `a_look_only_the_voices_line_holds_is_in_the_span`,
     `the_spans_start_is_the_earlier_of_the_two_sources`,
     `both_sources_on_do_not_clobber_each_other`.
@@ -4288,9 +4292,11 @@ with the known face's id the eyes keep beside the known file
     with the eyes' own span in `Spans::span_at`, the start `feed_heard` gives
     `Heard::own_span`; with it off, SPAN's line is the eyes' own spans. Before that, the lamp's SPAN line
     was the eyes' own spans alone: on 9 and 10 Dec's quiet monitor runs the
-    lamp caught 77-87% of the talk seconds on its own looks, as the mirror
-    with no voice line does (78.3% and 87.3%), against 90.0% and 91.7% with
-    it (lamp-vision-evals `attention-next-20261210/scripts/livegap.py`).
+    lamp caught 77-87% of the talk seconds on its own looks (171 of 221 and
+    198 of 228), as the mirror with no voice line does (78.3% and 87.3%, 173
+    and 199), against 90.0% and 91.7% with it (199 and 209)
+    (lamp-vision-evals `attention-next-20261210/scripts/livegap.py`,
+    recounted in [verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)).
     Host tests: `the_span_line_joins_the_voices_line_from_its_requests_first_mark`,
     `a_look_only_the_voices_line_holds_reaches_spans_line`,
     `with_heard_activity_off_the_voices_line_is_not_joined`,
@@ -4306,12 +4312,18 @@ with the known face's id the eyes keep beside the known file
     there is no such veto), averages under -1.0 (`LONG_SPAN_ASD_VETO`;
     `asd::Verdicts::last_read`, pooled over every passing id for the one
     near face), beside the running mean's veto. Re-scored offline on 9 Dec's
-    two monitor runs with the reads as live (landing 0.5 to 1.5 s after
-    their second): with babble 10 dB under the talk, the person's silent
-    seconds read speaking 89-90% of the time without it and 17.5-23.2% with
-    it, talk caught 82.5-87.7%; in the quiet room, talk caught 192-199 of 228
+    two monitor runs (00:24 quiet room, 12:30 noisy office, the played wav
+    standing in for the microphone) with the reads as live (landing 0.5 to
+    1.5 s after their second) and the earlier spans (on 0.3, not those in
+    force): with babble 10 dB under the talk, the person's silent seconds
+    read speaking 89-90% of the time without it (295-299 of 332) and
+    17.5-23.2% with it (58-77), talk caught 82.5-87.7% (188-200 of 228);
+    on the played wav with nothing mixed in, talk caught 192-199 of 228
     seconds, against 195-200 without it (lamp-vision-evals
-    `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`). That
+    `attention-own-vad-20261209/causal/live-delay-fresh2.5.txt`). With the
+    spans in force: 59-78 of 332 with it against 328-329 without, talk
+    194-202 of 228; with nothing mixed in, 191-197 of 228 against 194-198
+    ([verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)). That
     re-score judges each second once, at its end, and its Light-ASD reads
     are of the played sound, which has no babble: its false numbers are
     likely optimistic. Without SPAN in force it is
@@ -4469,32 +4481,43 @@ with the known face's id the eyes keep beside the known file
   the switch. The sound is in memory only, a window at a time, never
   written, logged or said on
   the bus; the journal says counts once a minute. Why: the voice's line
-  detector is made for conversation turns; on the 9 Dec monitor runs its
-  lines covered 73-86% of the played talk, opened late and missed short or
-  quiet bursts, while the rule with the talk itself as its lines caught
-  95%. Development numbers only, offline, with the PLAYED wav standing in
-  for the microphone (lamp-vision-evals `data/attention-own-vad-20261209/`):
-  each look scored with the spans as they stood when it asked (lead 0),
-  with the Light-ASD running-mean veto at -1.75: see the first round in
-  lamp-vision-evals. The settings now in force were chosen on the lamp's
-  own microphone, over the three live monitor runs that kept it, tuned on
-  two and tested on the third each way (`lampmic-cv/`), scored as the
-  live attention read is, per look (reads landing 1 s late); the settings in force
-  are those tuned on the two offices. Held out (each run by the settings
-  tuned on the other two, re-scored with Silero restarted after each hold
-  and no span before reading began again, `joint-r7/`), alone talk seconds
-  caught, alone silent seconds read speaking and TV, with today's veto:
-  quiet room 87.3%, 8.0%, 6.6% (the spans alone before: 77.8%, 7.7%,
-  13.1%; the voice's lines alone 78.7%, 6.5%, 12.6%); noisy office 69.4%,
-  3.3%, 11.8%; loud office 79.7%, 20.1%, 12.4%. The hold while the lamp speaks is in
-  those numbers: without it the quiet room reads 8 more silent seconds
-  speaking. Tuned with the spans, Light-ASD's veto (#9827's bars) gains
-  catch with a lower bar and no veto on long lines (held out,
-  quiet 90.5%, 8.3%, 9.3%) but reads more of the TV as speaking; the
-  quiet room's remaining false seconds are talk edges (17 of 25) and
-  short room sounds over before a read lands (5). With office babble mixed in 10 dB under
-  the talk the gate stays open and the running-mean
-  veto lets about 90% of alone silent seconds through. Host tests
+  detector is made for conversation turns; on 9 Dec's first two monitor
+  runs its lines covered 73% and 86% of the played talk (172 and 201 of
+  235 s), opened late and missed short or quiet bursts, while the rule with
+  the talk itself as its lines caught 95.0% of the speaking seconds (433 of
+  456; HEARD_SPAN with the running-mean veto at -1.75). Development numbers
+  only, offline; every count is in
+  [verification/attention-20261208-10/own-speech](verification/attention-20261208-10/own-speech/README.md).
+  **Which sound:** those two figures, the first rounds and the babble figure
+  below are from the PLAYED wav standing in for the microphone (9 Dec's
+  first two runs kept no microphone; lamp-vision-evals
+  `data/attention-own-vad-20261209/`); every held-out figure is from the
+  lamp's own microphone. The settings now in force were chosen on the
+  lamp's own microphone, mic2 as lamp-6baf recorded it over the three live
+  monitor runs that kept it (9 Dec: quiet room 20:45, noisy office 13:34,
+  loud office 15:14), Light-ASD reading the same sound, tuned on two and
+  tested on the third each way (`lampmic-cv/`), scored as the live
+  attention read is, per look (reads landing 1 s late); the settings in
+  force are those tuned on the two offices. Held out (each run by the
+  settings tuned on the other two, re-scored with Silero restarted after
+  each hold and no span before reading began again, `joint-r7/`), alone
+  talk seconds caught, alone silent seconds read speaking and TV seconds
+  read speaking, with today's veto: quiet room 87.3% (193 of 221), 8.0% (26
+  of 324), 6.6% (12 of 183) (the spans alone before: 77.8%, 7.7%, 13.1%,
+  172, 25 and 24; the voice's lines alone 78.7%, 6.5%, 12.6%, 174, 21 and
+  23); noisy office 69.4% (154 of 222), 3.3% (11 of 329), 11.8% (22 of
+  187); loud office 79.7% (177 of 222), 20.1% (65 of 323), 12.4% (22 of
+  178). The hold while the lamp speaks is in those numbers: without it the
+  quiet room reads 6 more silent seconds speaking (32 of 324). Tuned with
+  the spans, Light-ASD's veto (#9827's bars) gains catch with a lower bar
+  and no veto on long lines (held out, quiet 90.5%, 8.3%, 9.3%: 200, 27
+  and 17) but reads more of the TV as speaking; that setting's remaining
+  false seconds in the quiet room are talk edges (17 of 27) and short room
+  sounds over before a read lands (6). With office babble mixed in 10 dB
+  under the talk (the played wav through a simulated room, the eyes' spans
+  alone) the gate stays open and the running-mean veto lets 329 and 328 of
+  332 alone silent seconds through on the two runs, about 99% (about 90%
+  with the second round's spans). Host tests
   (`own_speech::tests`; with the model, which is not in git, tract
   against ONNX Runtime to 1e-4); not played on a lamp.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless

@@ -1,0 +1,8 @@
+# hold_counts.py: the quiet 20:45 run, spans (0.98, 0.05, 2, 640, 96, 0, 0.3) joined with the voice's parts + 0.5 s,
+# with and without the hold while the lamp speaks. Silero restarted after holds (reset) only exists with the hold.
+quiet 20:45 probs reset      veto (-2.0, None, None, 'line')   lamp hold on : caught 200/221  silent false 27/324  tv false 17/183
+quiet 20:45 probs reset      veto (-1.75, 10.0, -1.0, 'line')  lamp hold on : caught 193/221  silent false 26/324  tv false 12/183
+quiet 20:45 probs continuous veto (-2.0, None, None, 'line')   lamp hold on : caught 199/221  silent false 25/324  tv false 17/183
+quiet 20:45 probs continuous veto (-2.0, None, None, 'line')   lamp hold off: caught 201/221  silent false 33/324  tv false 17/183
+quiet 20:45 probs continuous veto (-1.75, 10.0, -1.0, 'line')  lamp hold on : caught 192/221  silent false 24/324  tv false 12/183
+quiet 20:45 probs continuous veto (-1.75, 10.0, -1.0, 'line')  lamp hold off: caught 192/221  silent false 32/324  tv false 12/183
