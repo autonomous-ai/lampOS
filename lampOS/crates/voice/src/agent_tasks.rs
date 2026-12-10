@@ -1825,7 +1825,7 @@ fn where_description(computer: bool) -> String {
         " Leave it out and it goes into an earlier session of theirs that fits by its name or its work, the lamp's own first, else to a new one here on the lamp, done by the lamp's own agent."
     };
     format!(
-        "Where the work is done. Hand over what takes you over 10 s: research, code or files, several steps, or what you have no function for.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
+        "Where the work is done. Hand over {WHERE_OVER_TEN} or what you have no function for.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
     )
 }
 
@@ -2847,8 +2847,8 @@ fn on_the_lamp_description(place: &Place, staff: &[Member]) -> String {
     // says it hands work to a computer before the call is refused.
     let none_paired = if staff.is_empty() { NONE_PAIRED } else { "" };
     format!(
-        "Hand work over: the lamp's own{or_computer}.{none_paired} Call it for what takes \
-         you over 10 s (research, code, files, several steps), what is asked of an agent, and \
+        "Hand work over: the lamp's own{or_computer}.{none_paired} Call it for {OVER_TEN}, \
+         what is asked of an agent, and \
          what you have no function for: hand it over, never say you can't. Never for a quick \
          answer, a story or joke told aloud, or your functions (light, volume, timers, \
          reminders, time, weather, memory, skills). {NO_AGENT_NAME_UNLESS_ASKED} For new work leave out \
@@ -2890,6 +2890,39 @@ pub const ASK_AGENT_TOLD: &str = " ask_agent is offered too: an ask for an answe
      make or change, as \"plan a three-day trip\") is ask_agent's, never this. This is only for \
      work that makes or changes something (a file, a message, a booking, code), as \"write the \
      plan into a note\".";
+
+/// What [`START`]'s description and its `where` say is handed over
+/// ([`on_the_lamp_description`], [`where_description`]), and what they say
+/// instead while `ask_agent` is offered ([`tell_ask_agent`], #9961): a plan
+/// or research is then ask_agent's, so neither names it.
+const OVER_TEN: &str = "what takes you over 10 s (research, code, files, several steps)";
+const MAKES_OR_CHANGES: &str =
+    "work that makes or changes something (code, files, a message, a booking)";
+const WHERE_OVER_TEN: &str = "what takes you over 10 s: research, code or files, several steps,";
+const WHERE_MAKES_OR_CHANGES: &str =
+    "work that makes or changes something: code, files, a message, a booking,";
+
+/// `tools`' [`START`] while `ask_agent` is offered beside it (#9961): its
+/// description and `where` say it is for work that makes or changes
+/// something, never research or several steps (the description only when
+/// it still fits `most`), and then [`ASK_AGENT_TOLD`] ([`tell_start`]).
+pub fn tell_ask_agent(tools: &mut [Tool], most: usize) {
+    for tool in tools.iter_mut().filter(|tool| tool.name == START) {
+        let made = tool.description.replace(OVER_TEN, MAKES_OR_CHANGES);
+        if made.len() <= most {
+            tool.description = made;
+        }
+        if let Some(said) = tool
+            .parameters
+            .as_mut()
+            .and_then(|parameters| parameters.pointer_mut("/properties/where/description"))
+            && let Some(text) = said.as_str()
+        {
+            *said = json!(text.replace(WHERE_OVER_TEN, WHERE_MAKES_OR_CHANGES));
+        }
+    }
+    tell_start(tools, ASK_AGENT_TOLD, most);
+}
 
 /// `told` ([`MAKE_TOLD`], [`ASK_AGENT_TOLD`]) put after [`START`]'s own
 /// words in `tools`, once, when the two still fit `most`; one that would

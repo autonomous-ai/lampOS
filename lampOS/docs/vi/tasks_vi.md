@@ -4963,13 +4963,18 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (`LAMP_HARD_ASKS_TO_AGENT=on` và có phần tasks), mô tả của
   `start_agent_task` kết thúc bằng `agent_tasks::ASK_AGENT_TOLD` (thêm trong
   `tools::core_tools` trước `MAKE_TOLD`, trong giới hạn mô tả của từng tuyến
-  như `MAKE_TOLD`): một yêu cầu cần câu trả lời nói bằng lời ngay (một kế
+  như `MAKE_TOLD`; với target riêng của đèn, chính mô tả và `where` cũng
+  nói vậy qua `agent_tasks::tell_ask_agent`: "research, several steps" được
+  thay bằng "work that makes or changes something (code, files, a message,
+  a booking)"): một yêu cầu cần câu trả lời nói bằng lời ngay (một kế
   hoạch, tìm hiểu, tính toán, tra cứu: không nêu thứ gì cần tạo hay sửa,
   như "plan a three-day trip") là của `ask_agent`; hàm này chỉ dành cho việc
   tạo ra hoặc thay đổi một thứ (một file, một tin nhắn, một lượt đặt chỗ,
   code), như "write the plan into a note". Mô tả của `ask_agent` nói điều
   tương tự từ phía nó, và câu đầu tiên sau tin của đèn được kèm
-  `worker::AFTER_NEWS_ASK_NOTE`, không ép vòng nào. Trên Finn ngày 10/12, khi
+  `worker::AFTER_NEWS_ASK_NOTE`, không ép vòng nào (chỉ cho việc mới như
+  trước: câu hỏi nhanh, chuyện phiếm và điều khiển của chính đèn vẫn là của
+  đèn). Trên Finn ngày 10/12, khi
   có `ask_agent`, "Hello Lamp, plan a three-day trip to Hue." vẫn gọi
   `start_agent_task` với cả agent mặc định Codex lẫn Claude Code. Model vẫn
   tự phán đoán; không khớp từ nào. Tắt: mọi mô tả và ghi chú giữ nguyên từng
