@@ -8476,7 +8476,29 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   reply ends, never before it, so the still holds up no answer; the
   picture goes in the look turn after it (`lamp_looks`) to this route's own
   session. A person who speaks first takes the turn and the look is
-  dropped (`look_dropped`). Only with a full look; without one the switch
+  dropped (`look_dropped`). With `LAMP_LOOK_OUTLASTS_WORDLESS=on` a line
+  begun first parks the look instead (`look_parked`, the coordinator's
+  `ParkedLook`, the route's `Shared::look_parked`). If that line, and any
+  begun after it, ends with nothing played, the look goes on
+  (`look_resumed`), its still asked again and what was asked and its note
+  kept. One that plays an answer drops it, and so do lines not over within
+  15 s (`sight::PARKED_LOOK_WAITS`). A look that goes on has its own 15 s
+  to begin, counted afresh (`sight::LOOK_BEGINS_WITHIN`); parked again by
+  a line begun before it went, it keeps its first park's time
+  (`coordinator::park_look`), so all its waits together stay within
+  15 s however the lines come. If another look was asked meanwhile, such
+  as a skill's walk step, that one goes, and the parked one is dropped and
+  said so. A skill's search look is never parked: the route keeps no ask
+  for it and lets its note go as a line begins, so a line begun first
+  drops it, as before. A push on the body ends a look about to go
+  (#2904): no still and no look turn follow.
+  The route lets a parked ask go after 35 s, the two waits and 5 s for the
+  look turn to reach it (`PARKED_ASK_KEPT`), and at a stop, a privacy close
+  or a mute. Letting it go lets go only the note kept with it, never one
+  a newer look set since. On
+  lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
+  and were then dropped by room sound that came to no words. Only with a
+  full look; without one the switch
   says so at the start and does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
   `lamp_skills::told`; at most 1024 bytes, none without those words) is
