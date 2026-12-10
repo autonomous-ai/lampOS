@@ -36,6 +36,9 @@ import sys
 from pathlib import Path
 
 ARMS = {"b1": "off", "b2": "on", "b3": "on", "b4": "off"}
+# An optional fifth block, one hop on (A0..A19 again; #9422 c7582106649): it counts
+# only in the one-hop arm's median and timed count, never in the pairs or the rule.
+EXTRA = {"b5": "on"}
 MATCH_US = 30_000_000
 TIMED = "last_voiced_to_answer_start_ms"
 NOT_ANSWERED = ("no_answer", "no_run")
@@ -67,11 +70,12 @@ def plays(block):
 
 
 def decide(manifest):
-    if set(manifest) != set(ARMS):
-        raise ValueError("the manifest needs b1, b2, b3 and b4")
-    read = {b: plays(manifest[b]) for b in ARMS}
-    blocks = {b: read[b][0] for b in ARMS}
-    replays = {b: read[b][1] for b in ARMS}
+    if not set(ARMS) <= set(manifest) <= set(ARMS) | set(EXTRA):
+        raise ValueError("the manifest needs b1, b2, b3 and b4, and may add b5")
+    every = {b: a for b, a in {**ARMS, **EXTRA}.items() if b in manifest}
+    read = {b: plays(manifest[b]) for b in every}
+    blocks = {b: read[b][0] for b in every}
+    replays = {b: read[b][1] for b in every}
     pairs = []
     for k in range(1, 41):
         off_b, on_b = ("b1", "b2") if k <= 20 else ("b4", "b3")
@@ -103,6 +107,7 @@ def decide(manifest):
     d = [-x for x in s]
     answered = {arm: sum(1 for b, a in ARMS.items() if a == arm for row in blocks[b].values()
                          if row.get("basis") not in NOT_ANSWERED) for arm in ("off", "on")}
+    # The arm stats (outside the rule) take the fifth block too.
     median_s, p90_d = nearest(s, 0.5), nearest(d, 0.9)
     if len(counted) < 20:
         verdict = "inconclusive"
@@ -112,7 +117,7 @@ def decide(manifest):
         verdict = "ordinary stands"
     arms = {}
     for arm in ("off", "on"):
-        timed = [row[TIMED] for b, a in ARMS.items() if a == arm for row in blocks[b].values()
+        timed = [row[TIMED] for b, a in every.items() if a == arm for row in blocks[b].values()
                  if row.get(TIMED) is not None]
         arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
                          answered=answered[arm], at_least_30=len(timed) >= 30)

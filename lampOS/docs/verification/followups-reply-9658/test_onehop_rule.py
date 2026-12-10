@@ -83,6 +83,23 @@ class OneHopRule(unittest.TestCase):
             got = r.decide(manifest(tmp, [2400.0] * 40, config=("v", "w", "v", "v")))
         self.assertEqual(got["not_counted"], {"speech_config": 20})
 
+    def test_a_fifth_block_counts_only_in_the_one_hop_arms_stats(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = manifest(tmp, [2400.0] * 40)
+            base = r.decide(m)
+            rows = [dict(play=k + 1, clip=f"A{k}", basis="cue_free", request=k + 1, verdict_at_us=9_000_000_000 + k,
+                         **{r.TIMED: 1800.0}) for k in range(20)]
+            (Path(tmp) / "reply-b5.json").write_text(json.dumps(dict(rows=rows)))
+            (Path(tmp) / "routes-b5.json").write_text(json.dumps(dict(rows=[])))
+            m["b5"] = dict(reply=str(Path(tmp) / "reply-b5.json"), routes=str(Path(tmp) / "routes-b5.json"),
+                           release="x", speech_config="v", near_reads=0)
+            got = r.decide(m)
+        self.assertEqual((got["arms"]["on"]["timed"], base["arms"]["on"]["timed"]), (60, 40))
+        self.assertEqual((got["counted_pairs"], got["median_saving_ms"], got["verdict"]),
+                         (base["counted_pairs"], base["median_saving_ms"], base["verdict"]))
+        with self.assertRaises(ValueError):
+            r.decide({k: v for k, v in m.items() if k != "b2"})
+
     def test_a_replayed_clip_is_taken_at_its_first_play(self):
         with tempfile.TemporaryDirectory() as tmp:
             got = r.decide(manifest(tmp, [2400.0] * 40, replay_b2=True))
