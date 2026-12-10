@@ -33,9 +33,10 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Crates: in `crates/voice`, the going-on window and the switches that decide
   whether talk inside it is answered (`LAMP_GOING_ON_MAY_DECLINE`, the carry
-  `LAMP_GOING_ON_CARRY_MAY_DECLINE`, the 20 s window's renewal). The call rule's
-  bars are `hear`'s; a change to them is read by both. A new product default goes
-  through the first builder.
+  `LAMP_GOING_ON_CARRY_MAY_DECLINE`, `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`, the 20 s
+  window's renewal). The call rule's bars are `hear`'s; a change to them is read
+  by both. A change to the decline switches is also read by `fourth`, whose goal is
+  follow-ups answered. A new product default goes through the first builder.
 - Deploy folders: none
 - Log: `lampOS/docs/work-log-quiet.md` on `lamp-quiet`
 - Tasks: the `builder:quiet` issues, in the order of the Queue issue
