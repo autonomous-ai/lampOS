@@ -11316,11 +11316,15 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// Only the exact value `on` (#9388, 1208j replay S2): the person's own
 /// told search ([`hits_with_journal_told`]) asks [`HITS_PLACES_ASKED`]
 /// entries in [`HITS_PLACES_BYTES`], not the 10 (8 unstemmed) in 4,096
-/// bytes, so a line ranked 11 to 20 can still be told. Those extra places
-/// only fill told places the first ones leave free ([`journal_told`]): a
-/// line in the first places is never pushed out by a noticed line from
-/// the extra ones. The room's search is never widened. Off, byte for byte
-/// as before. Read once.
+/// bytes, so a line ranked 11 to 20 can still be told. Never an overall
+/// ask's recall. The extra places are told last, in tiers: the first
+/// places' lines decide the room's places, and then their own told places
+/// with [`TOLD_MEANING_ENVIRONMENT`]'s free places, exactly as without the
+/// switch; the extra places' lines fill only the told places all of that
+/// leaves ([`journal_told_up_to`]). So no line told without the switch,
+/// theirs or the room's, is pushed out, as long as the memory's first
+/// places are the same in the wider answer. The room's search is never
+/// widened. Off, byte for byte as before. Read once.
 pub const HITS_PLACES_20_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_PLACES_20";
 static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The person's own told search with [`HITS_PLACES_20_ENVIRONMENT`].
@@ -12493,6 +12497,7 @@ fn hits_with_journal_told(
         (answer, cut)
     };
     let mut cut = 0;
+    let places_20 = hits_places_20_on() && overall.is_none();
     let journal = if person.is_none() {
         None
     } else {
@@ -12507,7 +12512,7 @@ fn hits_with_journal_told(
         // [`HITS_PLACES_20_ENVIRONMENT`]: theirs only (the room's below asks
         // `search` as it is), and never an overall ask's recall, which has
         // its own [`OVERALL_ASKED`] (art 1208m).
-        if hits_places_20_on() && overall.is_none() {
+        if places_20 {
             own["limit"] = json!(HITS_PLACES_ASKED);
             own["max_bytes"] = json!(HITS_PLACES_BYTES);
         }
@@ -12531,8 +12536,17 @@ fn hits_with_journal_told(
         journal: vec![],
         kept: kept_ids,
     };
-    let own_told = |most, meant| {
-        journal.as_ref().and_then(|answer| {
+    // [`HITS_PLACES_20_ENVIRONMENT`]: their answer's first places alone,
+    // which decide the room's places as without the switch.
+    let first_places = journal.as_ref().filter(|_| places_20).map(|answer| {
+        let mut answer = answer.clone();
+        if let Some(entries) = answer["entries"].as_array_mut() {
+            entries.truncate(hits_first_places());
+        }
+        answer
+    });
+    let own_told_in = |journal: Option<&Value>, most, meant| {
+        journal.and_then(|answer| {
             journal_told_up_to(
                 answer,
                 heard,
@@ -12547,9 +12561,13 @@ fn hits_with_journal_told(
             )
         })
     };
+    let own_told = |most, meant| own_told_in(journal.as_ref(), most, meant);
     // Their lines sharing a word first: the room's get the places they
-    // leave, as before [`TOLD_MEANING_ENVIRONMENT`].
-    let mut lines = own_told(most, 0);
+    // leave, as before [`TOLD_MEANING_ENVIRONMENT`]. With
+    // [`HITS_PLACES_20_ENVIRONMENT`], their first places' lines alone: the
+    // extra places fill only what the room's leave (below), so a room's
+    // line told without the switch is still told.
+    let mut lines = own_told_in(first_places.as_ref().or(journal.as_ref()), most, 0);
     let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
     if let Some((_, _, told)) = &lines {
         ids.journal.extend(told);
@@ -12593,10 +12611,17 @@ fn hits_with_journal_told(
         }
     }
     // [`TOLD_MEANING_ENVIRONMENT`]: their lines only meaning found, only
-    // in places both scopes' lines sharing a word leave free.
-    if person.is_some() && told_meaning_on() {
+    // in places both scopes' lines sharing a word leave free. With
+    // [`HITS_PLACES_20_ENVIRONMENT`], their extra places' lines in what is
+    // left after that ([`journal_told_up_to`]).
+    if person.is_some() && (told_meaning_on() || places_20) {
         let room_told = room_lines.as_ref().map_or(0, |(_, count)| count.told);
-        lines = own_told(most.saturating_sub(room_told), TOLD_MEANING_MOST);
+        let meant = if told_meaning_on() {
+            TOLD_MEANING_MOST
+        } else {
+            0
+        };
+        lines = own_told(most.saturating_sub(room_told), meant);
         let room_ids = ids.journal.split_off(own);
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
@@ -12880,16 +12905,9 @@ fn journal_told_up_to(
     // Noticed things first (stable: each kind in the memory's order). With
     // `LAMP_MEMORY_NOTICED_IN_RANK`, only once the first `most` ranked are
     // taken (after `every` and the free places, which see rank order).
-    // With `LAMP_MEMORY_HITS_PLACES_20`, the places past the first ones
-    // come after all of those, so they only fill told places left free
-    // (with NOTICED_IN_RANK: in rank order before the cut, art 1208m).
     let in_rank = noticed_in_rank_on();
-    let first = hits_places_20_on().then(hits_first_places);
-    let extra = |place: usize| first.is_some_and(|first| place >= first);
-    if in_rank {
-        found.sort_by_key(|line| extra(line.7));
-    } else {
-        found.sort_by_key(|line| (extra(line.7), !line.0));
+    if !in_rank {
+        found.sort_by_key(|(noticed, ..)| !noticed);
     }
     // `every`: at most [`OVERALL_PER_DAY`] of one day.
     if every {
@@ -12906,17 +12924,34 @@ fn journal_told_up_to(
     // [`TOLD_MEANING_ENVIRONMENT`]: a meant line only in a place the lines
     // sharing a word leave free under `most`; noticed things count as
     // sharing, and an overall ask's lines all share, so none is dropped.
-    let sharing = found.iter().filter(|line| line.6).count();
-    let mut free = meant.min(most.saturating_sub(sharing));
-    let mut found: Vec<_> = found
+    fn placed<'a>(found: Vec<Found<'a>>, most: usize, meant: usize) -> Vec<Found<'a>> {
+        let sharing = found.iter().filter(|line| line.6).count();
+        let mut free = meant.min(most.saturating_sub(sharing));
+        found
+            .into_iter()
+            .filter(|line| {
+                let place = line.6 || free > 0;
+                free -= usize::from(!line.6 && place);
+                place
+            })
+            .take(most)
+            .collect()
+    }
+    // [`HITS_PLACES_20_ENVIRONMENT`], never an overall ask's recall (its
+    // own [`OVERALL_ASKED`] places): the first places' lines are told
+    // first, free places and all, exactly as without the switch; the extra
+    // places' lines, by the same rule, only in what that leaves.
+    let first = (hits_places_20_on() && !every).then(hits_first_places);
+    let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
-        .filter(|line| {
-            let place = line.6 || free > 0;
-            free -= usize::from(!line.6 && place);
-            place
-        })
-        .take(most)
-        .collect();
+        .partition(|line| first.is_none_or(|first| line.7 < first));
+    let mut found = placed(found, most, meant);
+    let meant_told = found.iter().filter(|line| !line.6).count();
+    found.extend(placed(
+        extra,
+        most.saturating_sub(found.len()),
+        meant.saturating_sub(meant_told),
+    ));
     if in_rank {
         found.sort_by_key(|(noticed, ..)| !noticed);
     }
@@ -37102,6 +37137,217 @@ mod tests {
                 "max_bytes":HITS_PLACES_BYTES,"person":"p-1"})
         );
         assert_eq!(asked[2], room, "the room's search is never widened");
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` with `LAMP_MEMORY_TOLD_MEANING` (#9388
+    /// pre-review P1): the extra places' lines sharing a word never take a
+    /// free place from a line only meaning found in the first places. The
+    /// meant line at place 1 is told as without the switch; four sharing
+    /// lines at places 10 to 13 fill only the three places left.
+    #[test]
+    fn the_places_20_switch_keeps_a_meant_first_place_line_told() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let entries: Vec<Value> = (0..14u64)
+            .map(|place| {
+                let heard = match place {
+                    0 | 2 | 10..=13 => format!("the kayak trip {place} is on Sunday"),
+                    1 => "We booked the river day".to_owned(),
+                    _ => "the weather is fine".to_owned(),
+                };
+                json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                    "heard":heard,"said":"Okay.","meant":place == 1})
+            })
+            .collect();
+        // Off, the search asks the first 10 places alone.
+        let told = |places: bool| {
+            let asked = if places { 14 } else { 10 };
+            let answer = json!({"ok":true,"entries":entries[..asked]});
+            set_hits_told_for_test(true);
+            set_recall_stem_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_hits_places_20_for_test(places);
+            let told = journal_told_up_to(
+                &answer,
+                "kayak",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                false,
+                TOLD_MEANING_MOST,
+            );
+            set_hits_places_20_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_recall_stem_for_test(false);
+            set_hits_told_for_test(false);
+            told.unwrap().2
+        };
+        assert_eq!(told(false), [1, 2, 3], "off: the first places only");
+        assert_eq!(told(true), [1, 2, 3, 11, 12, 13], "the meant line 2 kept");
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` on the product's path, with
+    /// `LAMP_MEMORY_NOTICED_IN_RANK` and `LAMP_MEMORY_TOLD_MEANING` and
+    /// without `LAMP_MEMORY_RECALL_STEM` (first places 8): four noticed
+    /// lines at places 8 to 11 never push out the meant line at place 1.
+    #[test]
+    fn the_places_20_switch_keeps_a_meant_line_with_noticed_in_rank() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let entries: Vec<Value> = (0..12u64)
+            .map(|place| match place {
+                8..=11 => json!({"id":place + 1,"kind":"observation",
+                    "at_unix_ms":NOW - place * 60_000,"active":true,
+                    "category":"preference","text":format!("Likes kayak spot {place}.")}),
+                _ => {
+                    let heard = match place {
+                        0 | 2 => format!("the kayak trip {place} is on Sunday"),
+                        1 => "We booked the river day".to_owned(),
+                        _ => "the weather is fine".to_owned(),
+                    };
+                    json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                        "heard":heard,"said":"Okay.","meant":place == 1})
+                }
+            })
+            .collect();
+        // Off, the search asks the first 8 places alone.
+        let told = |places: bool| {
+            let asked = if places { 12 } else { 8 };
+            let answer = json!({"ok":true,"entries":entries[..asked]});
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_noticed_in_rank_for_test(true);
+            set_told_meaning_for_test(true);
+            set_hits_places_20_for_test(places);
+            let told = journal_told(
+                &answer,
+                "kayak",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                false,
+            );
+            set_hits_places_20_for_test(false);
+            set_told_meaning_for_test(false);
+            set_noticed_in_rank_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            told.unwrap().2
+        };
+        assert_eq!(told(false), [1, 2, 3], "off: the first places only");
+        assert_eq!(
+            told(true),
+            [9, 10, 11, 1, 2, 3],
+            "the meant line 2 kept, noticed first after the cut"
+        );
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P2): their extra
+    /// places fill only what the room's lines leave, so a room's line told
+    /// without the switch is still told. Their own line at place 0 and three
+    /// at places 8 to 10 share a word; the room's one line does too.
+    #[test]
+    fn the_places_20_switch_keeps_the_rooms_line_told() {
+        const NOW: u64 = 1_792_000_000_000;
+        fn answer(request: &Value) -> Value {
+            if request["op"] != "search" {
+                return json!({"ok":true,"entries":[]});
+            }
+            if request["person"] != "p-1" {
+                return json!({"ok":true,"entries":[{"id":40,"kind":"exchange",
+                    "at_unix_ms":NOW - 60_000,"heard":"the kayak is at the lake",
+                    "said":"Okay."}]});
+            }
+            let limit = request["limit"].as_u64().unwrap();
+            let entries: Vec<Value> = (0..limit.min(20))
+                .map(|place| {
+                    let heard = match place {
+                        0 | 8..=10 => format!("the kayak trip {place} is on Sunday"),
+                        _ => "the weather is fine".to_owned(),
+                    };
+                    json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                        "heard":heard,"said":"Okay."})
+                })
+                .collect();
+            json!({"ok":true,"entries":entries})
+        }
+        let heard = "Where is my kayak?";
+        let run = |places: bool| {
+            let (socket, served) = memory_within(
+                if places {
+                    "places-20-room-on"
+                } else {
+                    "places-20-room-off"
+                },
+                3,
+                answer,
+            );
+            set_hits_told_for_test(true);
+            set_hits_places_20_for_test(places);
+            let (_, journal, ids) =
+                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
+            set_hits_places_20_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = served.join();
+            let _ = std::fs::remove_file(&socket);
+            assert_eq!(journal.told, ids.journal.len());
+            ids.journal
+        };
+        assert_eq!(run(false), [1, 40], "off: theirs, then the room's");
+        assert_eq!(run(true), [1, 9, 40], "the room's line 40 kept");
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
+    /// recall (`every`, up to [`OVERALL_ASKED`] places) is told as without
+    /// the switch: a noticed line at place 11 still comes first.
+    #[test]
+    fn the_places_20_switch_leaves_an_overall_ask_as_it_is() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let entries: Vec<Value> = (0..12u64)
+            .map(|place| match place {
+                11 => json!({"id":99,"kind":"observation","at_unix_ms":NOW - DAY,
+                    "text":"Prefers the wedding in spring.","category":"preference",
+                    "active":true}),
+                _ => json!({"id":place + 1,"kind":"exchange",
+                    "at_unix_ms":NOW - (place + 1) * DAY,
+                    "heard":format!("We walked to the market on day {place}"),
+                    "said":"Lovely."}),
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let told = |places: bool| {
+            set_hits_told_for_test(true);
+            set_recall_stem_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_hits_places_20_for_test(places);
+            let told = journal_told_up_to(
+                &answer,
+                "the wedding",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                true,
+                0,
+            );
+            set_hits_places_20_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_recall_stem_for_test(false);
+            set_hits_told_for_test(false);
+            told.unwrap().2
+        };
+        assert_eq!(told(false), [99, 1, 2, 3, 4, 5]);
+        assert_eq!(told(true), told(false));
     }
 
     /// #9390 lookup focus: a kept thing is a hit by a word's root too
