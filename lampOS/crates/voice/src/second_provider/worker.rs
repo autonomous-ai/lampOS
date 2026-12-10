@@ -5184,6 +5184,17 @@ pub fn serve(
             );
             engine = engine.greeting_its_name(true);
         }
+        // `LAMP_CALLED_NAME_JOINS` (#9784): under the simple call, a called
+        // name's line takes the line after it that nothing tells apart.
+        if crate::second_provider::simple_call_on()
+            && std::env::var(crate::second_provider::CALLED_NAME_JOINS_ENVIRONMENT)
+                .is_ok_and(|value| value == "on")
+        {
+            eprintln!(
+                "lamp-voice second: a line begun in the wait of a name the rule lets out as a call, and that nothing tells apart from it, is said by it (LAMP_CALLED_NAME_JOINS)"
+            );
+            engine = engine.joining_a_called_names_line(true);
+        }
     }
     // A line the coordinator ended as only the lamp's name is a call only
     // while its heard words are none or only the name (#8073).
