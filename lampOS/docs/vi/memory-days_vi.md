@@ -2583,9 +2583,9 @@ trong unit sản phẩm.
   chỉ giữ câu hỏi, không bao giờ giữ chữ hay vector của một dòng đã lưu:
   vector đã lưu và mọi lần quên như trên, và một lần tìm vẫn chỉ chấm điểm
   những dòng đang giữ của chính người hỏi. Giá trị khác `on`, `off` hay rỗng
-  được báo và tìm theo nghĩa vẫn tắt. Đo trên nhật ký bộ kiểm ngày 9/12: chỉ
-  3 trong 161 lần tìm của công cụ recall có cùng chữ với lần tìm gợi ý của
-  lượt đó hay một lần tìm bất kỳ trong 120 giây trước (mô hình tự viết
+  được báo và tìm theo nghĩa vẫn tắt. Lần tìm của công cụ recall hiếm khi có
+  cùng chữ với lần tìm gợi ý của lượt đó hay một lần tìm bất kỳ trong 120 giây
+  trước (mô hình tự viết
   `about` của recall bằng lời của nó), nên riêng nó tiết kiệm ít; nó là chỗ
   nối cho một recall dùng lại câu hỏi của lượt.
 - **Phạm vi.** Chỉ của chính người quen (id `p-`). Của căn phòng, của khách
