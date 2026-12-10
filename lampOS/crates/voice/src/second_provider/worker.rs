@@ -5016,6 +5016,12 @@ pub fn serve(
                 "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
             );
         }
+        if crate::look_told::cant_tell_on() {
+            eprintln!(
+                "lamp-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (LAMP_LOOK_SAYS_CANT_TELL)"
+            );
+            engine = engine.saying_cant_tell_on_looks(true);
+        }
     }
     // A skill's answer that asks for a look takes the turn's full look, as
     // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the
