@@ -4567,15 +4567,10 @@ impl HarnessRunner {
                     run_line(&run.run, "idle", took, &AgentSeen::Started(agent.into()))
                 );
                 // As the per-run make: its folder's `answer.md`, else a
-                // make's answer in its chat (#7427); a live ask takes any
-                // chat answer, as on the per-run path (#9646, #9647).
-                let chat = Some((answer.as_str(), false));
-                let taken = if run.skill == crate::voice_ask::SKILL {
-                    crate::voice_ask::run_answer(&started.folder, chat)
-                } else {
-                    crate::skill_make::make_answer(&started.folder, chat)
-                };
-                if let Some((text, from)) = taken {
+                // make's answer in its chat (#7427).
+                if let Some((text, from)) =
+                    crate::skill_make::make_answer(&started.folder, Some((answer.as_str(), false)))
+                {
                     if from == crate::skill_make::AnswerFrom::Chat {
                         eprintln!(
                             "[lamp-tasks] skill task {}: the make's answer was taken from the agent's chat (no {}), {} bytes",
