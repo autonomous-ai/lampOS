@@ -97,7 +97,7 @@ def _lines(value, *, unscored=False):
     if type(value) is not list:
         raise ValueError("invalid_lines")
     rows = {}
-    scenes = (*SCENES, "D", "warmup") if unscored else (*SCENES, "D")
+    scenes = (*SCENES, "D", "G", "warmup") if unscored else (*SCENES, "D", "G")   # G (#10108): hold lines like D
     for raw in value:
         if type(raw) is not dict or raw.get("scene") not in scenes:
             raise ValueError("invalid_line")

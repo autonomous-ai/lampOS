@@ -28,8 +28,9 @@ from evaluation import pct, requests  # noqa: E402
 PERK_CAP_S = 3.0
 BLOCK = re.compile(r"^(\w+)-ab-([AB])(\d+)-\d{8}-\d{4}\.json$")
 SCENE_ROWS = (("A", "calls_answered"), ("B", "call_then_pause_answered"), ("C", "follow_ups_answered"),
-              ("E", "room_questions_answered"), ("D", "room_talk"), ("F", "recall_questions_answered"))
-IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines", "name_alone_looked", "name_carried", "reminder_fixed")
+              ("E", "room_questions_answered"), ("D", "room_talk"), ("F", "recall_questions_answered"),
+              ("G", "room_line_after_call"))
+IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines", "name_alone_looked", "name_carried", "name_joined", "reminder_fixed")
 
 
 # #9820 c80b650f4f: with LAMP_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.
@@ -195,7 +196,7 @@ def text(r):
         lines.append(f"arm {arm} blocks {' '.join(a['blocks']) or 'none'}")
         lines += [f"  bad {name:<26} known {v['known']}, unknown {v['unknown']}" for name, v in a["rows"].items()]
         lines += [f"  scene {s}: answered {v['ok']}/{v['n']}, late {v['late']}, held {v['held']}, not heard {v['not_heard']},"
-                  f" unknown {v['unknown']}" for s, v in a["scenes"].items() if s != "F" or v["n"]]
+                  f" unknown {v['unknown']}" for s, v in a["scenes"].items() if s not in ("F", "G") or v["n"]]
         lines.append("  implicit: " + ", ".join(f"{k} {v}" for k, v in a["implicit"].items()))
         f, l, p = a["first_audio_ms"], a["ace_latency_s"], a["perk_up_s"]
         lines.append(f"  first answer audio p50 {f['p50']} ms, p90 {f['p90']} ms (n={f['n']});"

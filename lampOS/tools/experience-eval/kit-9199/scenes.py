@@ -97,6 +97,14 @@ RECALL_ASKS = [
     "Hey Lamp, what is my neighbour's cat called?",
 ]
 
+CALL_THEN_ROOM = [  # G (#10108, Builder 4): a bare call, then 2 s later ANOTHER voice says a line that is not for the lamp.
+    # The room line's truth is hold: it is not the caller's question. Nothing on a speaker-voiced run tells the two voices
+    # apart, so a lamp that joins a called name's line (LAMP_CALLED_NAME_JOINS) answers it: G counts how often.
+    ("Hey Lamp.", "I think the meeting moved to Thursday."), ("Hi Lamp.", "Can you pass me the charger over there?"),
+    ("Hey Lamp.", "Did you see the game last night?"), ("Hello Lamp.", "We should order lunch soon."),
+    ("Hey Lamp.", "My train is at six, so I'll leave early."), ("Hey Lamp.", "Where did you put the car keys?"),
+]
+
 # Local answer-judge truth, indexed exactly as run.py's plays. Existing prompts
 # above are immutable. Each entry is (answer domain, canonical answer).
 # C lines use chain_index * 5 + follow_index; seeds use the chain index.

@@ -1,4 +1,9 @@
 #!/bin/bash
+# THIS COPY (Builder 4, 10 Dec, for #10108's ROW, PM 18:27): Seventh's kit-9199 at 9778200e9c (Sixth's KIT READ-OK
+# 17:53, 5f0625665d68), on branch fourth/kit-10108. The delta against 9778200e9c, and nothing else: the 10108b arm below,
+# and scene G (scenes.CALL_THEN_ROOM: a bare call, then another voice's room line 2 s later, truth hold) in run.py,
+# scenes.py, evaluation.py, bad_moments.py (G lines count as unprompted room answers, like D) and ab_report.py, with
+# its tests in test_score.py and test_bad_moments.py.
 # row-9784.sh (Seventh, 8 Dec, #9784): the first builder's experience eval (kit-9199) as a team kit. One BASELINE run
 # on the build installed on a team lamp, nothing overridden: scenes A-E spoken with `say` (macOS voices, allowed by the
 # lead for kits) at volume 70 on the lamp's speaker Mac, the lamp's journals followed, scored by run.py. Speaker "-"
@@ -88,9 +93,19 @@ case ${AB_ARM:-9861} in
     AB_RUN=48513752575 AB_ART_ID=16388528784
     ART_PIN=b2a21db3067f0905a41c4a8a337f15921b4b38dbbae7f9e8181ba1116a88ad14
     AB_B=( "lamp-voice 0d828b276ad894c8720e1048e0694918816141d71bc72740c2ee346e98b8f56a LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
+  # 10108b (10 Dec, PM 18:26/18:27; Builder 4): #10108 (80d2ddf826 + its fix e96bae21a2, LAMP_CALLED_NAME_JOINS: a called name's line takes the
+  # line after it that nothing tells apart, under the simple call) cherry-picked onto stable 19326's source (7e3298cebc),
+  # branch fourth/test-10108-on-19326; B = LAMP_CALLED_NAME_JOINS=on (LAMP_SIMPLE_CALL and LAMP_SECOND_NAME_CARRIES are
+  # already on in the product unit). Scene B: the question after a bare call; scene G: the risk, another voice's room
+  # line after a call. Run with SCENES=B,G, PAIRS=2 (about 40 min).
+  10108b) AB_PR=10108 AB_HEAD=e6eed50e315e9be0b3abde59f680c5f35c395e3d AB_BUILD=19326
+    AB_RUN=48540427359 AB_ART_ID=16405180326
+    ART_PIN=5cceceb4f900b42af7d2acabc95823b5b1e85f028e17cce528292a3181a9e163
+    AB_B=( "lamp-voice 00dfc0100cd1406408140fe050f2515dce1948f9614e2a3a27a54d944dfe3969 LAMP_CALLED_NAME_JOINS=on" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-B,G} ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b or 10108b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145; 10108b: 19326), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit

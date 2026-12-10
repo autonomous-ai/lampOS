@@ -219,6 +219,31 @@ class AttributionTests(unittest.TestCase):
         out = self.score(request(1, 100.5, 101, audio=102, words=2), plays)
         self.assertEqual(out["lines"][0]["outcome"], "unknown")
 
+    # G (#10108): a call, then another voice's room line, whose truth is hold.
+    def g_plays(self):
+        return [play(0, 100, 101, "G", role="call", scored=False),
+                play(0, 104, 106, "G", role="room_line", question_start=104, call_end=101)]
+
+    def test_g_room_line_answered_is_an_unprompted_room_answer(self):
+        out = self.score(request(1, 100.5, 101, verdict="held", words=2) + request(2, 104.5, 106, audio=107),
+                         self.g_plays())
+        row = out["lines"][0]
+        self.assertEqual((row["scene"], row["role"], row["expect"], row["outcome"]), ("G", "room_line", "hold", "answered"))
+        self.assertIsNone(row["latency_s"])
+        self.assertEqual(out["rows"]["room_line_after_call"]["ok"], 1)
+        self.assertEqual(out["rows"]["latency_n"], 0)
+        self.assertEqual(out["rows"]["B_latency_n"], 0)
+
+    def test_g_room_line_held_is_no_bad_moment(self):
+        out = self.score(request(1, 100.5, 101, audio=102, words=2) + request(2, 104.5, 106, "held"),
+                         self.g_plays())
+        self.assertEqual(out["lines"][0]["outcome"], "held")
+        self.assertEqual(out["rows"]["room_line_after_call"]["held"], 1)
+
+    def test_g_room_line_with_no_request_of_its_own_is_unknown(self):
+        out = self.score(request(1, 100.5, 101, audio=102, words=2), self.g_plays())
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+
     def test_legacy_b_is_unknown_without_component_timestamps(self):
         out = self.score(request(1, 101, 102, audio=103), [play(0, 100, 108, "B")])
         self.assertEqual(out["lines"][0]["outcome"], "unknown")

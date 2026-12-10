@@ -30,6 +30,7 @@ RX = {
     # #9992: a due reminder said as the lamp's fixed line (journal_counts keeps it count-only).
     "reminder_fixed": re.compile(r"request \d+: a due reminder is said as the lamp's own line, no chat asked \(LAMP_REMINDER_SAID_FIXED\)"),
     "name_carried": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_SECOND_NAME_CARRIES\)"),
+    "name_joined": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_CALLED_NAME_JOINS\)"),   # #10108
     "stop": re.compile(r"stop words: a held stop phrase acts"),
     "privacy_closed": re.compile(r"AuthorityLost\(PrivacyClosed\)"),
     "volume_down": re.compile(r"lamp-actions: volume_(down|mute): done"),
@@ -89,6 +90,7 @@ def implicit(events, reqs, t0, t1):
         # ponytail: keyed by request number only, so a restart reusing a number inside one window undercounts.
         "name_alone_looked": row(len({m[1] for e in ev for m in [RX["name_looked"].search(e[2])] if m})),
         "name_carried": row(len([e for e in ev if RX["name_carried"].search(e[2])])),
+        "name_joined": row(len([e for e in ev if RX["name_joined"].search(e[2])])),
         "reminder_fixed": row(len([e for e in ev if RX["reminder_fixed"].search(e[2])])),
         "policy_decisions": row(sum(1 for e in ev if RX["decision"].search(e[2]))),
     }

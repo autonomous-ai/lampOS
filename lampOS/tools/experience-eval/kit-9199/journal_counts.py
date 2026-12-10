@@ -49,6 +49,9 @@ EVENTS = {
                     f"the line after it (LAMP_SECOND_NAME_CARRIES{m[3]})")),
         (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_SECOND_NAME_CARRIES\)"),
          lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_SECOND_NAME_CARRIES)"),
+        # #10108: a called name's line takes the line after it (count-only: the reason's words are dropped).
+        (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_CALLED_NAME_JOINS\)"),
+         lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_CALLED_NAME_JOINS)"),
     ],
     'lamp-name': [
         (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '

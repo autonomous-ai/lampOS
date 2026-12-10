@@ -31,6 +31,8 @@ case $cmd in
           # 9941b's arm: lamp-voice reads LAMP_NAME_ALONE_LOOKS and LAMP_NAME_ALONE_GREETED (both in the read)
           elif [[ $body == *LAMP_NAME_ALONE_GREETED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v"
           elif [[ $body == *LAMP_NAME_ALONE_LOOKS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v"
+          # 10108b's arm (#10108, Builder 4): lamp-voice reads only LAMP_CALLED_NAME_JOINS
+          elif [[ $body == *LAMP_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_CALLED_NAME_JOINS=$v"
           else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"

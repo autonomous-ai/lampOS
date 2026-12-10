@@ -114,6 +114,16 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(scored["rows"]["unprompted_room_answers"]["known_count"], 2)
         self.assertEqual(scored["rows"]["wrong_answers"]["unknown_count"], 0)
 
+    def test_g_room_lines_count_like_d_and_never_as_calls(self):
+        # G (#10108): a room line said after another voice's call is a hold line; its call is unscored.
+        lines = [line(0, "G"), line(1, "G", "held")]
+        raw = result(lines)
+        raw["unscored_utterances"] = [line(2, "G", "answered")]
+        scored = bm.score(raw)
+        self.assertEqual(scored["rows"]["unprompted_room_answers"]["known_count"], 1)
+        self.assertEqual(scored["rows"]["calls_not_answered"]["known_count"], 0)
+        self.assertEqual(scored["rows"]["wrong_answers"]["unknown_count"], 0)
+
     def test_d_overlap_and_unprompted_are_one_bad_moment(self):
         scored = bm.score(result([line(0, "D", overlap=True)]))
         self.assertEqual(scored["total"], 1)

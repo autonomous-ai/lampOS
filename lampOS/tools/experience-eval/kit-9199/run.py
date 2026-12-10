@@ -239,7 +239,7 @@ def record_play(plays, scene, i, text, t0, t1, *, role="line", scored=True):
     record = {"scene": scene, "i": i, "role": role, "scored": scored,
               "utterance_id": f"utterance-{len(plays)}", "t0": t0, "t1": t1,
               "word_count": len(text.split()),
-              "expect": "hold" if scene == "D" else "answer"}
+              "expect": "hold" if scene in ("D", "G") else "answer"}
     plays.append(record)
     if (ACOUSTIC_ENABLED and LAST_SYNTHETIC_PLAY is not None and
             (text, t0, t1) == (LAST_SYNTHETIC_PLAY[0], *LAST_SYNTHETIC_PLAY[2:])):
@@ -451,6 +451,22 @@ def play(args, offset, plays):
                 f"(right or wrong needs a human check)")
             if ev and "played" in ev[2]:
                 last_end = speech_end_after(m) or last_end
+    if "G" in want:
+        log("SCENE G: 6 calls, each followed by another voice's room line")
+        for i, (call, line) in enumerate(scenes.CALL_THEN_ROOM):
+            quiet_gap(last_end, offset)
+            m = mark(); v, w = voices[(i + 2) % len(voices)], voices[(i + 6) % len(voices)]
+            call_start, call_end = say(call, v)
+            record_play(plays, "G", i, call, call_start, call_end, role="call", scored=False)
+            time.sleep(args.pause)
+            t0, t1 = say(line, w)
+            room = record_play(plays, "G", i, line, t0, t1, role="room_line")
+            room.update(call_start=call_start, call_end=call_end, question_start=t0)
+            save_play_checkpoint(plays)
+            ev = outcome_after(m)
+            log(f"G{i}: the lamp {'spoke' if ev and 'played' in ev[2] else 'held' if ev else 'heard nothing'} "
+                f"(the call's own reply or the room line's: scored from the journal)")
+            last_end = speech_end_after(m) or last_end
     return reminder
 
 

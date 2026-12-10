@@ -283,7 +283,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
         if legacy_b:
             outcome, first = "unknown", None
         # A request spanning the call and question is not proof that both were heard.
-        if p["scene"] == "B" and slot["role"] == "question" and not mine:
+        if (p["scene"], slot["role"]) in (("B", "question"), ("G", "room_line")) and not mine:
             outcome = "unknown"
         question_timed = (slot["role"] == "question" and p.get("question_start") == p["t0"]
                           and isinstance(p.get("call_end"), (float, int))
@@ -307,7 +307,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
             yielded = cut is not None
             yield_ms = round((cut - began) * 1000) if yielded else None
         row = {"scene": p["scene"], "i": p["i"], "utterance_id": p.get("utterance_id", index),
-               "role": slot["role"], "expect": p.get("expect", "hold" if p["scene"] == "D" else "answer"),
+               "role": slot["role"], "expect": p.get("expect", "hold" if p["scene"] in ("D", "G") else "answer"),
                "outcome": outcome, "direct": direct, "why": first["verdicts"][0][2] if first and first["verdicts"] else None,
                "request_id": first["id"] if first else None, "request_count": len(mine),
                "request_epoch": epochs[first["key"][0]] if first else None,
@@ -334,6 +334,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
     call_count = sum(r["direct"] and r["why"] in ("call", "heard-call", "other") for r in room)
     rows = {"calls_answered": rate("A"), "call_then_pause_answered": rate("B"),
             "follow_ups_answered": rate("C"), "room_questions_answered": rate("E"), "recall_questions_answered": rate("F"), "room_talk": rate("D"),
+            "room_line_after_call": rate("G"),
             "room_talk_unprompted_answers_per_hour": round(call_count * 3600 / room_seconds, 2) if room_seconds > 0 else None,
             "room_talk_window_answers_after_lamp_spoke": sum(r["direct"] and r["why"] == "window" for r in room),
             "room_talk_nonwindow_answers": call_count, "room_talk_lines": len(room),
