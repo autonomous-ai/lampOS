@@ -1,0 +1,212 @@
+//! Phonon in the native virtual lamp: `LAMP_PHONON=on lamp-sim run DIR --kit` starts the `lamp-phonon` beside lamp-sim and the stand-in voice
+//! speaks through it (phonon_say.rs), on this computer's speaker or the browser page's (`--page-audio`). The container does the same in its
+//! entrypoint (tools/virtual-lamp/entrypoint.sh) and never passes `--kit`.
+//!
+//! As the unit holds it on a lamp: one tensor thread, a ceiling of 600 MB (MemoryMax), and at most five starts (StartLimitBurst), after which
+//! `phonon.failed` is left beside the socket and the stand-in speaks as before. The model (about 65 MB, every file checked against its pinned
+//! SHA-256 by lamp-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. Off unless asked.
+use std::{
+    fs,
+    io::{self, Write},
+    os::unix::{
+        fs::{DirBuilderExt, OpenOptionsExt},
+        process::CommandExt,
+    },
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::OnceLock,
+    thread,
+    time::Duration,
+};
+
+const PROGRAM: &str = "lamp-phonon";
+/// The switch and the voice's name, the container's own.
+const SWITCH: &str = "LAMP_PHONON";
+const VOICE: &str = "LAMP_PHONON_VOICE";
+const STARTS: u32 = 5;
+const AGAIN: Duration = Duration::from_secs(5);
+/// `watched` (main.rs) with the unit's MemoryMax of 600 MB (in KiB, as `ps` says it on Linux and macOS).
+const WATCH: &str = "\"$@\" & F=$!; \
+    while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do \
+      R=$(ps -o rss= -p $F 2>/dev/null); \
+      if [ $((${R:-0})) -gt 614400 ]; then echo 'lamp-phonon: above its 600 MB ceiling, ended' >&2; kill -KILL $F; fi; \
+      sleep 2; \
+    done; kill $F 2>/dev/null; wait $F 2>/dev/null";
+
+static STARTED: OnceLock<(PathBuf, &'static str)> = OnceLock::new();
+
+/// The socket and voice of the `lamp-phonon` this lamp-sim started, for the stand-in voice.
+pub(crate) fn started() -> Option<(PathBuf, &'static str)> {
+    STARTED.get().cloned()
+}
+
+pub fn wanted() -> bool {
+    std::env::var(SWITCH).is_ok_and(|value| value == "on")
+}
+
+/// A program on `PATH` that can play the sound (voice.rs's players).
+fn player() -> bool {
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|folder| {
+            ["paplay", "aplay", "ffplay"]
+                .iter()
+                .any(|name| folder.join(name).is_file())
+        })
+    })
+}
+
+fn private(folder: &Path) -> io::Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)
+}
+
+/// Starts `lamp-phonon` and keeps it started, if it is beside lamp-sim and its sound can be heard. `page`: the page is the speaker.
+/// True when the stand-in voice will speak through it.
+pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
+    let program = bin.join(PROGRAM);
+    if !program.is_file() {
+        eprintln!(
+            "lamp-sim: {SWITCH}=on, but there is no {PROGRAM} beside lamp-sim: the stand-in voice speaks as before"
+        );
+        return Ok(false);
+    }
+    let silent = std::env::var("LAMP_SIM_SPEAKER").is_ok_and(|value| value == "silent");
+    if !page && !silent && !player() {
+        eprintln!(
+            "lamp-sim: {SWITCH}=on, but there is no paplay, aplay or ffplay to play it (macOS: brew install ffmpeg): the stand-in voice speaks as before"
+        );
+        return Ok(false);
+    }
+    let voice = std::env::var(VOICE)
+        .ok()
+        .and_then(|name| lamp_msgs::phonon::voice(&name))
+        .unwrap_or(lamp_msgs::phonon::VOICES[0])
+        .name;
+    // Kept between runs, so the model is fetched once.
+    let state = match std::env::var_os("HOME") {
+        Some(home) => Path::new(&home).join(".lampsim").join("phonon"),
+        None => dir.join("phonon").join("state"),
+    };
+    let socket = prepare(dir, &state, voice)?;
+    let _ = STARTED.set((socket.clone(), voice));
+    let log = dir.join("phonon.log");
+    eprintln!(
+        "lamp-sim: Phonon is on: the stand-in voice speaks through {PROGRAM} once it serves (its first start fetches the model, about 65 MB, kept in {}; log: {})",
+        state.display(),
+        log.display()
+    );
+    thread::Builder::new()
+        .name("phonon".to_owned())
+        .spawn(move || keep(&program, &socket, &state, &log, AGAIN))?;
+    Ok(true)
+}
+
+/// Its folders and the voice's name, as a credential of the unit gives it. Returns the socket, with nothing of an earlier run at it.
+fn prepare(dir: &Path, state: &Path, voice: &str) -> io::Result<PathBuf> {
+    let folder = dir.join("phonon");
+    private(&folder.join("cred"))?;
+    private(state)?;
+    let mut name = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(folder.join("cred").join("own_phonon.voice"))?;
+    writeln!(name, "{voice}")?;
+    let socket = folder.join("phonon.sock");
+    let _ = fs::remove_file(&socket);
+    let _ = fs::remove_file(socket.with_extension("failed"));
+    Ok(socket)
+}
+
+/// Runs it until it has ended [`STARTS`] times, then leaves `phonon.failed`.
+fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration) {
+    for _ in 0..STARTS {
+        let run = || -> io::Result<()> {
+            let out = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .mode(0o600)
+                .open(log)?;
+            crate::keys::command("sh")
+                .args(["-c", WATCH, "lamp-part"])
+                .arg(program)
+                .arg("serve")
+                .arg("--socket")
+                .arg(socket)
+                .arg("--state")
+                .arg(state)
+                .env("OWNER", std::process::id().to_string())
+                .env("LAMP_PHONON_THREADS", "1")
+                .env("LAMP_PHONON_PIN", "all")
+                .env("CREDENTIALS_DIRECTORY", socket.with_file_name("cred"))
+                .stdin(Stdio::null())
+                .stdout(out.try_clone()?)
+                .stderr(out)
+                .process_group(0)
+                .status()?;
+            Ok(())
+        };
+        if let Err(error) = run() {
+            eprintln!("lamp-sim: {PROGRAM} did not start: {error}");
+        }
+        let _ = fs::remove_file(socket);
+        thread::sleep(again);
+    }
+    let _ = fs::write(socket.with_extension("failed"), "");
+    eprintln!(
+        "lamp-sim: {PROGRAM} stopped five times in a row (log: {}); the stand-in voice speaks as before",
+        log.display()
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("phonon-run-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        private(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn with_no_lamp_phonon_beside_lamp_sim_the_stand_in_is_left_as_it_was() {
+        let dir = folder("none");
+        assert!(!start(&dir, &dir, false).unwrap());
+        assert!(!dir.join("phonon").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn it_is_started_five_times_with_the_unit_s_settings_and_then_given_up() {
+        let dir = folder("five");
+        let program = dir.join(PROGRAM);
+        fs::write(
+            &program,
+            "#!/bin/sh\necho \"$* $LAMP_PHONON_THREADS $LAMP_PHONON_PIN $(cat \"$CREDENTIALS_DIRECTORY/own_phonon.voice\")\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        let state = dir.join("state");
+        let socket = prepare(&dir, &state, "Freya").unwrap();
+        let log = dir.join("phonon.log");
+        keep(&program, &socket, &state, &log, Duration::from_millis(1));
+        let said = fs::read_to_string(&log).unwrap();
+        let line = format!(
+            "serve --socket {} --state {} 1 all Freya",
+            socket.display(),
+            state.display()
+        );
+        assert_eq!(said.lines().filter(|l| *l == line).count(), 5, "{said}");
+        assert!(socket.with_extension("failed").exists());
+        // The next run starts clean.
+        prepare(&dir, &state, "Freya").unwrap();
+        assert!(!socket.with_extension("failed").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
