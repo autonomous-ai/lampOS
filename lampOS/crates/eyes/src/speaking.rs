@@ -3878,6 +3878,36 @@ mod span_tests {
         );
     }
 
+    /// #10077's HOLD P3-2, the bar's edge: reads averaging exactly
+    /// `SPAN_ASD_VETO` veto nothing, the line's own or carried to the next
+    /// line; just under it, both.
+    #[test]
+    fn a_mean_exactly_at_the_veto_bar_vetoes_nothing_and_just_under_it_both() {
+        for (score, vetoed) in [(SPAN_ASD_VETO, false), (SPAN_ASD_VETO - 0.01, true)] {
+            let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+            verdicts.record(1, 1_000_000, &[score; 25]);
+            verdicts.record(1, 2_000_000, &[score; 25]);
+            let mut mouths = carrying(true, verdicts);
+            let (own, carried) = if vetoed {
+                (
+                    (SpeakingState::No, Reason::AsdVeto),
+                    (SpeakingState::No, Reason::AsdCarriedVeto),
+                )
+            } else {
+                (
+                    (SpeakingState::Yes, Reason::Span),
+                    (SpeakingState::Yes, Reason::Span),
+                )
+            };
+            assert_eq!(look_in_line(&mut mouths, 0, 2_250_000), own, "{score}");
+            assert_eq!(
+                look_in_line(&mut mouths, 4_000_000, 4_250_000),
+                carried,
+                "{score}"
+            );
+        }
+    }
+
     /// Review P3 1: the carry lapses CARRY_US after its newest read's second
     /// ended, however many looks judge the line meanwhile (lamp-npu gone).
     #[test]
