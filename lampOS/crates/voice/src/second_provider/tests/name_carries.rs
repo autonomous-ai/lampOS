@@ -1110,6 +1110,53 @@ async fn looking_at_its_name_with_simple_call_an_uncalled_repeat_keeps_the_call(
     );
 }
 
+/// Alex, 10 Dec (#9941 + #10037 on 19145, scene B): the held name's wait
+/// ran out with no line taken 22 times, while the question after it had
+/// begun inside the wait; its Start came only after the wait. With the
+/// switch, a held name is kept [`LATE_START_GRACE`] past its wait: a line
+/// whose Start comes then, its first sound inside the wait, is said by the
+/// name and, called under `LAMP_SIMPLE_CALL`, let out and asked once. Its
+/// first sound past the wait, it is judged as its own and held. With the
+/// switch off, the name is answered at its wait's end and nothing is kept.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late_is_the_names() {
+    for (sound_at_ms, said_by_it) in [(2_000_u64, true), (6_000, false)] {
+        let played = script(&["Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true);
+        say_the_name(&mut engine, true, true);
+        // The held name's turn runs to its end: its wait runs out, a look.
+        turn_within(&mut engine, Duration::from_secs(7)).await;
+        // The Start comes 1 s after the held name's wait ran out.
+        let late = Duration::from_millis(1_000);
+        tokio::time::sleep(late).await;
+        *now.lock().unwrap() += NIGHT_NAME_CARRIES_FOR + late;
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + sound_at_ms * 1_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
+        let the_question = asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.ends_with("What time is it?"))
+        });
+        assert_eq!(
+            the_question, said_by_it,
+            "first sound at {sound_at_ms} ms: {asked:?}"
+        );
+        if said_by_it {
+            assert_eq!(asked.len(), 1, "asked once: {asked:?}");
+        }
+    }
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]
