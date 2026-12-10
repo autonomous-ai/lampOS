@@ -68,6 +68,7 @@ pub mod faces;
 pub mod key_store;
 pub mod keys;
 pub mod kit;
+pub mod kit_skills;
 pub mod kit_stand_ins;
 pub mod listen;
 pub mod manage;
