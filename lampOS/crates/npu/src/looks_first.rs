@@ -148,6 +148,15 @@ impl Turns {
             .map(|ms| at + Duration::from_millis(ms));
     }
 
+    /// How long after the last look op's answer a `mesh` or `print` of the
+    /// same look arrived at `at`: what [`LooksFirst::burst`] must cover.
+    /// None with no answer before, or one a second or more ago.
+    pub fn op_gap(&self, at: Instant) -> Option<Duration> {
+        self.look_answered
+            .and_then(|answered| at.checked_duration_since(answered))
+            .filter(|gap| *gap < Duration::from_secs(1))
+    }
+
     /// The look's op was answered (or refused) at `at`.
     pub fn look_done(&mut self, at: Instant) {
         self.look = None;
@@ -458,6 +467,15 @@ mod tests {
             first.plan_look(&turns, t0, t0 + ms(1)),
             Plan::Wait(t0 + ms(100))
         );
+    }
+
+    #[test]
+    fn a_looks_next_op_is_timed_from_the_answer_before_it() {
+        let t0 = Instant::now();
+        let turns = looked(t0, Some(250));
+        assert_eq!(turns.op_gap(t0 + ms(45)), Some(ms(40)));
+        assert_eq!(turns.op_gap(t0 + ms(2000)), None);
+        assert_eq!(Turns::default().op_gap(t0), None);
     }
 
     #[test]

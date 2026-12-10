@@ -799,6 +799,11 @@ pub struct Counts {
     pub runs_waited: AtomicU64,
     pub runs_waited_us: AtomicU64,
     pub runs_busy: AtomicU64,
+    /// The longest a look's `mesh` or `print` came after the op before it
+    /// was answered, and how many came past the burst
+    /// ([`looks_first::LooksFirst::burst`]).
+    pub op_gap_most_us: AtomicU64,
+    pub op_gaps_past_burst: AtomicU64,
 }
 
 /// One model the socket runs: its op, where its file comes from and its
@@ -1305,10 +1310,11 @@ impl Faces {
         // and a `faces` ask times the eyes' cadence.
         // A `faces` ask says when the next look is due (`next_ms`), or not.
         let _look = match self.config.looks_first {
-            Some(_) if slot.spec.first => Some(LookTurn::new(
+            Some(looks) if slot.spec.first => Some(LookTurn::new(
                 self,
                 arrived,
                 (slot.spec.op == OP).then(|| asked[NEXT_MS].as_u64()),
+                looks,
             )),
             _ => None,
         };
@@ -1458,17 +1464,20 @@ impl Faces {
         match slot.spec.answer {
             Answered::Tensors => {
                 let (tensors, bytes) = encode(&outputs);
-                Ok(Answer {
-                    line: json!({
-                        "ok": true,
-                        "op": slot.spec.op,
-                        "model": model,
-                        "ms": ms,
-                        "tensors": tensors,
-                        "bytes": bytes.len(),
-                    }),
-                    bytes,
-                })
+                let mut line = json!({
+                    "ok": true,
+                    "op": slot.spec.op,
+                    "model": model,
+                    "ms": ms,
+                    "tensors": tensors,
+                    "bytes": bytes.len(),
+                });
+                // With looks first, a `faces` answer says so: the eyes
+                // keep the due they said only then.
+                if self.config.looks_first.is_some() && slot.spec.op == OP {
+                    line[LOOKS_FIRST] = json!(true);
+                }
+                Ok(Answer { line, bytes })
             }
             Answered::F32 { shape } => {
                 let bytes = f32_answer(&outputs[0], shape)
@@ -1599,13 +1608,16 @@ impl Faces {
         let waited = take(&counts.runs_waited);
         let waited_us = take(&counts.runs_waited_us);
         let runs_busy = take(&counts.runs_busy);
+        let gap_most_us = take(&counts.op_gap_most_us);
+        let gaps_past = take(&counts.op_gaps_past_burst);
         let mean_ms = |us: u64, of: u64| us.checked_div(of).map_or(0, |mean| mean / 1000);
         Some(format!(
-            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them",
+            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them; a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst",
             looks_first::SWITCH,
             mean_ms(held_us, held),
             held_most_us / 1000,
             mean_ms(waited_us, waited),
+            gap_most_us / 1000,
         ))
     }
 
@@ -1641,6 +1653,10 @@ pub const RUN_BUSY_RETRY: Duration = Duration::from_millis(250);
 /// from the ask (`lamp_eyes::npu::NextLook`): read with looks first, and
 /// past otherwise, as any field the ask does not name.
 pub const NEXT_MS: &str = "next_ms";
+/// With looks first, the `faces` answer's field saying so (`true`): the
+/// eyes keep the due they say only while it does
+/// (`lamp_eyes::npu::NextLook`).
+pub const LOOKS_FIRST: &str = "looks_first";
 /// How many of Light-ASD's asks wait for its thread; one more is `busy`
 /// (a second's worth: two faces' visual asks and the audio one).
 pub const ASD_QUEUE: usize = 3;
@@ -1655,12 +1671,30 @@ impl<'a> LookTurn<'a> {
     /// A look's op arrived at `arrived`; a `faces` ask's says when the next
     /// look is due (`Some`, of `next_ms` or none), the mesh's and print's
     /// say nothing of it (`None`).
-    fn new(faces: &'a Faces, arrived: Instant, next_ms: Option<Option<u64>>) -> Self {
+    fn new(
+        faces: &'a Faces,
+        arrived: Instant,
+        next_ms: Option<Option<u64>>,
+        looks: LooksFirst,
+    ) -> Self {
         let mut turns = faces.turns.lock().expect("turns");
-        turns.look_arrived(arrived);
-        if let Some(next_ms) = next_ms {
-            turns.faces_asked(arrived, next_ms);
+        match next_ms {
+            Some(next_ms) => turns.faces_asked(arrived, next_ms),
+            // A mesh or print: how long after the op before it.
+            None => {
+                if let Some(gap) = turns.op_gap(arrived) {
+                    let us = u64::try_from(gap.as_micros()).unwrap_or(u64::MAX);
+                    faces.counts.op_gap_most_us.fetch_max(us, Ordering::Relaxed);
+                    if gap > looks.burst {
+                        faces
+                            .counts
+                            .op_gaps_past_burst
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            }
         }
+        turns.look_arrived(arrived);
         drop(turns);
         faces.counts.looks.fetch_add(1, Ordering::Relaxed);
         Self { faces }
