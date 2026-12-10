@@ -2923,6 +2923,10 @@ struct Shared {
     /// The answer's first piece goes once this many words have come
     /// ([`Engine::cutting_first_words`]).
     first_words: Option<usize>,
+    /// The answer's first piece goes at its `!` or `?` without waiting for
+    /// the next piece (#9658, [`net::Sentences::at_mark`]); off only in tests
+    /// ([`Engine::cutting_first_at_mark`]).
+    first_at_mark: bool,
     /// Seeing someone speak (`LAMP_SECOND_SPEAKING_FACE=on`,
     /// [`crate::speaking_faces`]): the eyes' looks and their known file.
     speaking: Option<(
@@ -6279,6 +6283,7 @@ impl Engine {
                 late_answer_let_go: None,
                 holding_line: Mutex::new(None),
                 first_words: None,
+                first_at_mark: true,
                 speaking: None,
                 held_forget: Mutex::new(HeldForgets::default()),
                 held_save: Mutex::new(None),
@@ -8933,6 +8938,17 @@ impl Engine {
     pub fn cutting_first_words(mut self, words: usize) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.first_words = Some(words);
+        }
+        self
+    }
+
+    /// Whether the answer's first piece goes as soon as the text so far ends
+    /// in `!` or `?` (#9658; on unless a test turns it off): "Hey!" goes to the
+    /// voice when it is written, not when the next piece's whitespace comes.
+    /// The same holds as for a clause apply. Before any turn only.
+    pub fn cutting_first_at_mark(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.first_at_mark = on;
         }
         self
     }
@@ -24426,7 +24442,14 @@ async fn answer(
                             // is cut before its first number, never with it
                             // (the 06c1 S1 leg on #8224).
                             let number = crate::live_fact::is_number;
-                            let clause = if live.watching() {
+                            // Never while live figures are judged: there a first
+                            // piece is cut before its first number, never with it.
+                            let marked = (shared.first_at_mark && !live.watching())
+                                .then(|| split.at_mark())
+                                .flatten();
+                            let clause = if marked.is_some() {
+                                marked
+                            } else if live.watching() {
                                 split.clause_unless(number)
                             } else {
                                 split.clause()
