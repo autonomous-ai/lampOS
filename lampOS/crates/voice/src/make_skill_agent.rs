@@ -1257,9 +1257,11 @@ pub fn service_hint(words: &str) -> Option<&'static str> {
 /// asked only when no word names it, as for [`service_asked`]) holds it,
 /// so "every morning at eight, read me my schedule" granted
 /// `google_calendar-read` is a service skill with the calendar linked. A
-/// grant of a service neither named nor linked was copied from the
-/// services example (`make_skill_local::web_task_for_agent`: `github-read`
-/// for "the latest SpaceX launch"). Whole words, any case.
+/// grant of a service neither named nor in a list `lamp-services` tells
+/// was copied from the services example
+/// (`make_skill_local::web_task_for_agent`: `github-read` for "the latest
+/// SpaceX launch"); with no list told (`lamp-services` down or late), every
+/// grant counts, as before #10046. Whole words, any case.
 pub fn service_meant(
     words: &str,
     code: &str,
@@ -1270,7 +1272,7 @@ pub fn service_meant(
         .iter()
         .chain(LINKED_WORDS)
         .any(|(named, phrase)| *named == code && says(&words, phrase))
-        || linked().is_some_and(|linked| linked.iter().any(|kept| kept == code))
+        || linked().is_none_or(|linked| linked.iter().any(|kept| kept == code))
 }
 
 /// `words` as whole words, lowercase, for [`says`].
@@ -1798,20 +1800,26 @@ pub(crate) mod tests {
     /// #10046: a grant's service is meant when the words name it, linked or
     /// not, by either list, or when it is linked on the lamp (a request in
     /// other words, or another language); one neither named nor linked was
-    /// copied from the services example.
+    /// copied from the services example. With no list told (`lamp-services`
+    /// down or late) every grant is meant, as before.
     #[test]
     fn a_service_is_meant_when_the_words_name_it_or_it_is_linked() {
-        let none = || None;
+        let nothing = || Some(vec![]);
+        let unknown = || None;
         assert!(service_meant(
             "read my GitHub notifications at nine",
             "github",
-            none
+            nothing
         ));
-        assert!(service_meant("say my new issues at nine", "github", none));
+        assert!(service_meant(
+            "say my new issues at nine",
+            "github",
+            nothing
+        ));
         assert!(service_meant(
             "when I sit down, read my agenda",
             "google_calendar",
-            none
+            nothing
         ));
         assert!(service_meant(
             "every morning at eight, read me my new mail",
@@ -1819,7 +1827,8 @@ pub(crate) mod tests {
             || panic!("never asked when the words name it")
         ));
         let space = "when I say space news, tell me the latest SpaceX launch";
-        assert!(!service_meant(space, "github", none));
+        assert!(!service_meant(space, "github", nothing));
+        assert!(service_meant(space, "github", unknown));
         assert!(!service_meant(space, "github", || Some(vec![
             "gmail".to_owned()
         ])));
@@ -1829,17 +1838,18 @@ pub(crate) mod tests {
         assert!(!service_meant(
             "every morning at eight, read me the top Hacker News story",
             "github",
-            none
+            nothing
         ));
         assert!(!service_meant(
             "read my GitHub notifications",
             "gmail",
-            none
+            nothing
         ));
         let schedule = "every morning at eight, read me my schedule";
         let calendar = || Some(vec!["google_calendar".to_owned()]);
         assert!(service_meant(schedule, "google_calendar", calendar));
-        assert!(!service_meant(schedule, "google_calendar", none));
+        assert!(!service_meant(schedule, "google_calendar", nothing));
+        assert!(service_meant(schedule, "google_calendar", unknown));
         // A deliberate non-English request ("every morning at eight, read me
         // my schedule" in French): no word list names it, the link does.
         assert!(service_meant(

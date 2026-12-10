@@ -553,7 +553,7 @@ Environment=LAMP_TASK_NET_GATEWAY=on
 # middle form's clock watch (90 minutes at least, told once while it holds), not the agent's own net code.
 Environment=LAMP_MAKE_WATCH_ON_OPENCLAW=on
 # A voice web make routed by meaning (#10046): a failed watch draft judged a watch is the middle form's
-# watch; on OpenClaw a lookup (shape or copied service grant) is the agent's net code.
+# watch; on a net_code_by agent a lookup (shape or copied service grant) is its net code.
 Environment=LAMP_MAKE_WEB_JUDGED=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
