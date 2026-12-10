@@ -529,11 +529,14 @@ set, on in the product) the source-union bound is not waited for: once the sourc
 the last snapshot leave a turn less than 20 before it, the second route's next
 session opens fresh by this same path (`why=sources_near_bound`), so a
 `recall` no longer crosses it inside a turn and loses that turn's exchange
-([memory.md](memory.md), "A fresh session before the sources bound"). The context's lock is never held across I/O, so these steps
-wait for it: a busy context never leaves a forget about's write counted and
-its stop undone (#10061), never refuses a remember or a forget as "not
-answering", and never skips the stop after a named forget found nothing
-(#10064). Forget also invalidates the local recap;
+([memory.md](memory.md), "A fresh session before the sources bound"). The context's lock is never
+held across I/O, so a forget about's settling waits for it: a busy context
+never leaves its write counted and its stop undone (#10061). A write's
+opening count (a remember or forget is never refused as "not answering"),
+the stop after a named forget that found nothing and the stop after a forget
+about removed some talk wait for it too (#10064). Other steps still give up
+on a busy context: a bare forget, a forget by id, a correction and a rule
+write. Forget also invalidates the local recap;
 this code cannot retract words already delivered to a cloud provider.
 A targeted forget of a kept fact or observation removes its versions, its
 evidence exchanges and, by the fact's distinctive words

@@ -175,11 +175,14 @@ cho tới khi voice khởi động lại (lamp-06c1, 27/10, N13 của Friday, #3
 sản phẩm nay bật công tắc này cạnh `LAMP_MEMORY_OBSERVE`: phiên kế tiếp được mở
 mới, không tiếp nối phiên cũ, ghi nhật ký trở lại, và cuộc trò chuyện kế tiếp có
 lượt quan sát của nó. Vẫn còn nợ một lần kiểm tra trên lamp. Khóa ngữ cảnh
-không bao giờ bị giữ qua I/O, nên các bước này chờ khóa: ngữ cảnh đang bận không
-bao giờ để lần ghi của một lệnh quên theo chủ đề bị treo và bỏ qua việc dừng
-nhật ký (#10061), không bao giờ từ chối một lệnh nhớ hay quên kiểu «bộ nhớ không
-trả lời», và không bao giờ bỏ qua việc dừng nhật ký sau một lệnh quên có nêu tên
-mà không tìm thấy gì (#10064).
+không bao giờ bị giữ qua I/O, nên việc chốt một lệnh quên theo chủ đề chờ khóa:
+ngữ cảnh đang bận không bao giờ để lần ghi của nó bị treo và bỏ qua việc dừng
+nhật ký (#10061). Phép đếm mở đầu của một lần ghi (một lệnh nhớ hay quên không
+bao giờ bị từ chối kiểu «bộ nhớ không trả lời»), việc dừng nhật ký sau một lệnh
+quên có nêu tên mà không tìm thấy gì, và việc dừng nhật ký sau một lệnh quên
+theo chủ đề đã xoá một phần cuộc nói chuyện cũng chờ khóa (#10064). Các bước
+khác vẫn bỏ qua khi ngữ cảnh bận: lệnh quên không nêu gì, quên theo id, sửa lại và ghi
+quy tắc.
 
 Ngữ cảnh của provider giữ tối đa 64 nguồn (id của các điều đã giữ); mỗi
 ghi chú và mỗi lần `recall` (tới mười id) đều thêm vào, và chỉ một phiên mới

@@ -14597,7 +14597,7 @@ impl DaysClient {
         let writes = matches!(call.name.as_str(), REMEMBER | FORGET | FORGET_EVERYTHING);
         if writes {
             // Never held across I/O: waited for, so a busy context never
-            // refuses a remember or a forget (#10064); only a poisoned one.
+            // refuses this write (#10064); only a poisoned one.
             let Ok(mut context) = self.context.lock() else {
                 return (gone(), false);
             };
@@ -15288,7 +15288,9 @@ impl DaysClient {
             ExchangesForget::Answered(removed) => removed,
         };
         if removed.is_some_and(|removed| removed > 0) {
-            let said = match self.context.try_lock() {
+            // Waited for, as it is never held across I/O: talk the memory
+            // removed is never followed by more journalling (#10064).
+            let said = match self.context.lock() {
                 Ok(mut context) => self.forgotten(&mut context),
                 Err(_) => None,
             };
@@ -26971,6 +26973,50 @@ mod tests {
         assert_eq!(context.uncertain_writes, 0);
         drop(context);
         assert_eq!(served.join().unwrap()[0]["op"], "kept");
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #10064: an unnamed forget about that matched no kept thing but
+    /// removed some of the person's talk stops journalling with the context
+    /// held elsewhere as the memory answers: the lock is waited for. Before,
+    /// `try_lock` skipped the stop, and the talk went on being journalled.
+    #[test]
+    fn a_forget_about_removing_talk_stops_journalling_with_a_busy_context() {
+        const MINH: &str = "p-be9688998f085098";
+        static CONTEXT: OnceLock<Arc<Mutex<DaysContext>>> = OnceLock::new();
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                Some("kept") => json!({"ok":true,"entries":[
+                    {"id":1,"at_unix_ms":NOW-DAY,"text":"My bicycle is red"}
+                ]}),
+                Some("exchanges_forget") => {
+                    hold_context(CONTEXT.get().unwrap());
+                    json!({"ok":true,"removed":2})
+                }
+                _ => json!({"ok":true}),
+            }
+        }
+        let (socket, served) = memory_within("forget-talk-busy", 6, answer);
+        let client = resumes_test_client(socket.clone(), true);
+        client.forget_about.store(true, Ordering::Release);
+        assert!(CONTEXT.set(Arc::clone(&client.context)).is_ok());
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about":"coffee"})),
+            Duration::from_secs(3),
+            NOW,
+            Some(&EAST),
+            Some(MINH),
+        );
+        assert!(answered, "{told}");
+        let context = client.context.lock().unwrap();
+        assert!(context.journal_inhibited, "talk was removed: {told}");
+        drop(context);
+        let served = served.join().unwrap();
+        let asked = served
+            .iter()
+            .any(|request| request["op"] == "exchanges_forget");
+        assert!(asked, "{served:?}");
         drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
