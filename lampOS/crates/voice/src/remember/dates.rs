@@ -1192,10 +1192,10 @@ mod tests {
         "Results in a quarter and 5 days",
         "Done in 3 and a half days",
         "In 3 days, it was booked",
-        // "booked" with no future marker in its clause: as said.
+        // As #9377: no in-N-days arm, so as said.
         "I'm booked in 3 days",
         "I'm booked in 3 days, I'll be there",
-        // A past or not-done word anywhere outweighs a future marker.
+        // As #9377: no in-N-days arm, so as said.
         "I did the course in 3 days, I'll do the next one in January",
         "I learned it in 3 days, I'll teach you",
         "Did it in 3 days, shall I do it again?",
