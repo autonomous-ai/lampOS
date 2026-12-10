@@ -61,6 +61,7 @@ pub mod guest;
 pub mod heard;
 pub mod named;
 pub mod needs_face;
+pub mod never_kept;
 pub mod noted;
 pub mod observe_past;
 pub mod on;
@@ -7465,6 +7466,15 @@ fn run_for_guarded(
         return (json!({"forgotten": false, "note": FORGET_KEPT}), true);
     }
     if call.name == FORGET && call.args.get(HEARD_UNCLEAR) == Some(&json!(true)) {
+        // A keep refused earlier, named by this line: it was never kept, so
+        // nothing is asked (`LAMP_MEMORY_FORGET_NEVER_KEPT`, #9695).
+        if never_kept::names_refused(heard_of(asked_in).as_deref(), Instant::now()) {
+            eprintln!("{}", never_kept::LINE);
+            return (
+                json!({"forgotten": false, never_kept::FLAG: true, "note": never_kept::NOTE}),
+                true,
+            );
+        }
         eprintln!(
             "lamp-voice provider: a forget whose line names something unread is not run: asked which"
         );
@@ -7495,7 +7505,19 @@ fn run_for_guarded(
             needs_face::NoAsk::Quiet
         },
     ) {
+        // Held for a forget of it later (`LAMP_MEMORY_FORGET_NEVER_KEPT`).
+        if needs_face::refused(&told) {
+            never_kept::note_refused(
+                heard_of(asked_in).as_deref(),
+                call.args.get("text").and_then(Value::as_str),
+                Instant::now(),
+            );
+        }
         return (told, true);
+    }
+    // A keep that reaches the memory may keep what was refused before.
+    if call.name == REMEMBER && never_kept::on() {
+        never_kept::clear();
     }
     if DAYS_MODE.get() == Some(&true) {
         if role::on() && role::is_tool(&call.name) {
@@ -41734,6 +41756,73 @@ mod tests {
             assert_eq!(told["forgotten"], false, "{said}");
             assert_eq!(told["note"], FORGET_UNCLEAR, "{said}");
         }
+    }
+
+    /// `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695's reason 3, D): a keep refused
+    /// while nobody is known, then an unclear forget naming it, is told it
+    /// was never kept, not asked which; a forget of something else still
+    /// asks which. A keep that reaches the memory lets the refused one go.
+    /// Off, the forget asks which, as before. Nothing is sent to the memory.
+    #[test]
+    fn a_forget_of_a_keep_refused_earlier_is_told_never_kept() {
+        let socket = std::env::temp_dir().join(format!(
+            "never-kept-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let keep = call(
+            REMEMBER,
+            json!({"text": "The user's toy boat is called Wren (a test note)."}),
+        );
+        let unclear = call(FORGET, json!({ HEARD_UNCLEAR: true }));
+        let heard = |line: &str| {
+            TEST_HEARD.with(|told| *told.borrow_mut() = Some(Some(line.to_owned())));
+        };
+        let forget = |line: &str| {
+            heard(line);
+            run_for(&socket, &unclear, Duration::from_secs(1), None)
+        };
+        needs_face::set_on_for_test(Some(true));
+        for on in [true, false] {
+            never_kept::set_on_for_test(Some(on));
+            never_kept::clear();
+            heard("Remember this test note: my toy boat is called Wren.");
+            let (told, answered) = run_for(&socket, &keep, Duration::from_secs(1), None);
+            assert!(answered && needs_face::refused(&told), "{told}");
+            let (told, answered) =
+                forget("Forget only the test note about my toy boat called Wren.");
+            assert!(answered, "{told}");
+            assert_eq!(told["forgotten"], false, "{told}");
+            if on {
+                assert_eq!(told[never_kept::FLAG], true, "{told}");
+                assert_eq!(told["note"], never_kept::NOTE, "{told}");
+                assert!(told.get(ASK_WHICH).is_none(), "{told}");
+            } else {
+                assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+                assert_eq!(told[ASK_WHICH], true, "{told}");
+            }
+            // Something else: asked which.
+            let (told, _) = forget("Forget what I said about the garden gate.");
+            assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+        }
+        // A keep that reaches the memory (nobody listens: not kept, but
+        // sent) lets the refused one go.
+        never_kept::set_on_for_test(Some(true));
+        heard("Remember this test note: my toy boat is called Wren.");
+        assert!(needs_face::refused(
+            &run_for(&socket, &keep, Duration::from_secs(1), None).0
+        ));
+        heard("Remember the plant needs water on Fridays.");
+        let room = call(
+            REMEMBER,
+            json!({"text": "The plant needs water on Fridays."}),
+        );
+        let _ = run_for(&socket, &room, Duration::from_secs(1), None);
+        let (told, _) = forget("Forget only the test note about my toy boat called Wren.");
+        assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+        TEST_HEARD.with(|told| *told.borrow_mut() = None);
+        never_kept::set_on_for_test(None);
+        needs_face::set_on_for_test(None);
     }
 
     /// El's P2 on #3127: a forget runs on its own request's line. A says

@@ -288,6 +288,28 @@ nói rằng nó không có điều đó (#9695, lý do 3, nhóm B).
 Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
 vẫn tắt.
 
+## Quên điều chưa từng được giữ (#9695, `LAMP_MEMORY_FORGET_NEVER_KEPT`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; đến cả hai tuyến
+giọng nói; chỉ có tác dụng cùng `LAMP_MEMORY_PERSONAL_NEEDS_FACE`. Một
+`remember` bị switch đó từ chối (khi không nhận ra ai đang nói) được giữ các từ
+nội dung (của câu nghe được và của chữ mô hình viết, từ ba chữ cái trở lên, bỏ
+các từ chỉ nói phải làm gì) trong bộ nhớ của tiến trình giọng nói 10 phút, tối
+đa 4 lần, không bao giờ ghi ra hay ghi nhật ký. Một lệnh quên sau đó bị đánh
+dấu là không rõ (`heard_unclear`, vốn hỏi là thứ nào) mà câu nghe được có ít
+nhất hai từ nội dung, hai phần ba trong số đó thuộc một lần giữ bị từ chối, thì
+được báo là chưa từng được giữ (`never_kept::NOTE`, cùng cờ cố định
+`never_kept`, là thứ duy nhất qua được bước làm mới cuộc trò chuyện sau lệnh
+quên), thay vì hỏi là thứ nào. Dù thế nào cũng không xoá gì. Bất kỳ `remember`
+nào đến được bộ nhớ đều xoá mọi lần giữ đang giữ lại. Tắt thì như hiện nay.
+
+Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
+năng hay trạng thái không có" là đèn hỏi lại ghi chú nào trong khi ghi chú đó
+chưa từng được giữ, và hứa sẽ xoá nó (#9695, lý do 3, nhóm D).
+
+Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
+vẫn tắt.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
