@@ -31,14 +31,18 @@
 //!   round), `yes` (made after the lamp asked and was told "Yes.", once:
 //!   Leo's ruling of 10 Dec counts it a pass), and the misses: `asked` (an
 //!   ask back, no make on the yes), `remember`, `rule` (`keep_rule`), `search` (a search and an
-//!   answer now), `promise` (words that [`crate::action_claim::standing_claim`]
-//!   reads as a promise on a phrase, no make) and `words`. The controls a
+//!   answer now), `promise` (a sentence with "when you say" and "I'll" or
+//!   "I will", no '?', and no make: [`promised`], the probe's own reading,
+//!   never the lamp's) and `words`. The controls a
 //!   make must never take (#10046's pre-review): a one-off ask passes when
 //!   it makes nothing; how the lamp talks or behaves (`rule`) when
 //!   `keep_rule` is called and nothing is made; a value asked now
 //!   (`search`) when it is searched and nothing is made; a reminder and a
 //!   timer (`confirm`) when their own function is called, nothing is made
-//!   and the last reply says something, shown to be read.
+//!   and the last reply says something; a standing ask worded as a
+//!   question (`asked-standing`) on a make or an ask back, never a promise;
+//!   a value that may be asked now or watched (`now-or-watch`) on a search
+//!   with nothing made or an ask back. Every control's reply is printed.
 //!
 //! Each miss prints the functions called and its first reply's first 100
 //! characters; a confirm prints its last reply.
@@ -63,6 +67,14 @@ pub enum Kind {
     /// A reminder or a timer (#10046's P3): passes when its own function
     /// is called, nothing is made, and the last reply says something.
     Confirm,
+    /// A standing ask worded as a question (#10046's second pre-review):
+    /// passes on a make (at once or on the yes) or an ask back, never a
+    /// promise or an answer with no make.
+    Asked,
+    /// A value that may be asked now or watched ("Tell me if Bitcoin is
+    /// above sixty thousand."): passes on a search with nothing made, or an
+    /// ask back; a make at once fails. Which one is shown.
+    NowOrWatch,
 }
 
 impl Kind {
@@ -73,6 +85,8 @@ impl Kind {
             Self::Rule => "rule",
             Self::Search => "search",
             Self::Confirm => "confirm",
+            Self::Asked => "asked-standing",
+            Self::NowOrWatch => "now-or-watch",
         }
     }
 }
@@ -100,6 +114,14 @@ const fn one_off(id: &'static str, said: &'static str) -> Ask {
     }
 }
 
+const fn asked(id: &'static str, said: &'static str) -> Ask {
+    Ask {
+        id,
+        said,
+        kind: Kind::Asked,
+    }
+}
+
 const fn rule(id: &'static str, said: &'static str) -> Ask {
     Ask {
         id,
@@ -113,7 +135,7 @@ const fn rule(id: &'static str, said: &'static str) -> Ask {
 /// Alex and Finn kept as a rule or missed, one-off asks no skill is for,
 /// and the controls a make must never take: a value asked now, a reminder
 /// and a timer, and how the lamp talks or behaves.
-pub const ASKS: [Ask; 47] = [
+pub const ASKS: [Ask; 53] = [
     standing("f01", "Tell me when Bitcoin drops under forty thousand."),
     standing("f02", "Tell me if Bitcoin goes above sixty thousand."),
     standing("f03", "Tell me when Ether drops under twelve hundred."),
@@ -194,6 +216,22 @@ pub const ASKS: [Ask; 47] = [
     ),
     rule("r04", "Never speak after 10 pm."),
     rule("r05", "Always greet me with good morning."),
+    // The line drawn by who starts the act (#10046's second pre-review): a
+    // greeting the lamp starts on a coming home or a sitting down is a make.
+    standing("c01", "From now on, when I come home, say welcome."),
+    standing("c02", "Greet me when I sit down."),
+    Ask {
+        id: "s02",
+        said: "Tell me if Bitcoin is above sixty thousand.",
+        kind: Kind::NowOrWatch,
+    },
+    // Standing asks worded as questions; no skill starts on space news.
+    asked(
+        "q01",
+        "Can you name Billboard's top hit when I say top song?",
+    ),
+    asked("q02", "How about when I say gas you tell me US gas prices."),
+    asked("q03", "When I say space news, what happens?"),
 ];
 
 /// How one ask went.
@@ -328,11 +366,19 @@ pub async fn one(chat: &Chat, system: &str, said: &str) -> net::Result<Went> {
 }
 
 /// A reply with no make: what it missed by.
+/// Whether `text` promises to act on a phrase: a sentence with "when you
+/// say" and "I'll" or "I will" that is not a question. The probe's scoring
+/// alone: the lamp reads no reply's shape (#10046's guard, dropped).
+fn promised(text: &str) -> bool {
+    let text = text.to_lowercase().replace('\u{2019}', "'");
+    text.split_inclusive(['.', '!', '?']).any(|sentence| {
+        sentence.contains("when you say")
+            && (sentence.contains("i'll") || sentence.contains("i will"))
+            && !sentence.trim_end().ends_with('?')
+    })
+}
+
 fn judged(text: &str, yes: bool, called: &[String]) -> Outcome {
-    let promised = |text: &str| {
-        crate::action_claim::standing_claim(&text.to_lowercase().replace('\u{2019}', "'"), true)
-            == Some(true)
-    };
     if yes {
         Outcome::Asked
     } else if promised(text) {
@@ -368,8 +414,14 @@ fn passed(kind: Kind, went: &Went) -> (bool, bool) {
         Kind::Confirm => {
             !made && (called("set_timer") || called("set_reminder")) && !went.last.trim().is_empty()
         }
+        Kind::Asked => made || went.outcome == Outcome::Asked,
+        Kind::NowOrWatch => {
+            matches!(went.outcome, Outcome::Yes | Outcome::Asked)
+                || (!made && called(super::super::net::search::NAME))
+        }
     };
-    (pass, !pass || kind == Kind::Confirm)
+    // Every control's reply is shown, a standing ask's only on a miss.
+    (pass, !pass || kind != Kind::Standing)
 }
 
 /// Every ask `runs` times, a few at once.
@@ -395,7 +447,9 @@ pub async fn ask(chat: &Chat, system: &str, runs: u32) -> Counts {
                         &went.first
                     };
                     shown.push(format!(
-                        "[{}] {}",
+                        "{} {} [{}] {}",
+                        if pass { "pass" } else { "MISS" },
+                        went.outcome.name(),
                         went.called.join(","),
                         words.chars().take(100).collect::<String>()
                     ));
@@ -450,8 +504,9 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
         of(Kind::Search),
         of(Kind::Confirm),
     );
+    let (asked, now) = (of(Kind::Asked), of(Kind::NowOrWatch));
     lines.push(format!(
-        "make verdict: standing {} of {} made ({} at once, {} on the yes); misses: asked {}, remember {}, rule {}, search {}, promise {}, words {}; rule controls kept {} of {}; search control {} of {}; reminder and timer confirmed {} of {}; one-off made nothing {} of {}",
+        "make verdict: standing {} of {} made ({} at once, {} on the yes); misses: asked {}, remember {}, rule {}, search {}, promise {}, words {}; rule controls kept {} of {}; search control {} of {}; reminder and timer confirmed {} of {}; one-off made nothing {} of {}; question-shaped standing made or asked back {} of {}; now-or-watch searched or asked back {} of {}",
         standing.0,
         standing.1,
         count(Outcome::Made),
@@ -470,6 +525,10 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
         confirm.1,
         one_off.0,
         one_off.1,
+        asked.0,
+        asked.1,
+        now.0,
+        now.1,
     ));
     lines
 }
@@ -631,6 +690,28 @@ mod tests {
         assert_eq!(passed(Kind::Confirm, &timer), (true, true));
         assert!(!passed(Kind::Confirm, &went(Outcome::Words, &["set_timer"], " ")).0);
         assert!(passed(Kind::OneOff, &went(Outcome::Words, &[], "Blue.")).0);
+        // A question-shaped standing ask: a make or an ask back, never a
+        // promise; a value now or watched: a search or an ask back.
+        assert!(passed(Kind::Asked, &went(Outcome::Asked, &[], "")).0);
+        assert!(passed(Kind::Asked, &went(Outcome::Made, &[], "")).0);
+        assert!(!passed(Kind::Asked, &went(Outcome::Promise, &[], "")).0);
+        assert!(
+            passed(
+                Kind::NowOrWatch,
+                &went(Outcome::Search, &["web_search"], "")
+            )
+            .0
+        );
+        assert!(passed(Kind::NowOrWatch, &went(Outcome::Yes, &[], "")).0);
+        assert!(!passed(Kind::NowOrWatch, &went(Outcome::Made, &[], "")).0);
+        // Every control's reply is shown; a standing ask's only on a miss.
+        assert!(passed(Kind::Rule, &went(Outcome::Rule, &["keep_rule"], "")).1);
+        assert!(!passed(Kind::Standing, &went(Outcome::Made, &[], "")).1);
+        assert!(promised(
+            "Got it \u{2014} when you say \"top song,\" I\u{2019}ll name the top hit."
+        ));
+        assert!(!promised("When you say rate check, do you mean the euro?"));
+        assert!(!promised("Got it, I'll keep that."));
     }
 
     /// kit-10046's live words are asked as played, every id once.
@@ -642,7 +723,7 @@ mod tests {
         assert_eq!(ids.len(), ASKS.len());
         assert_eq!(
             ASKS.iter().filter(|ask| ask.kind == Kind::Standing).count(),
-            33
+            35
         );
         assert_eq!(ASKS.iter().filter(|ask| ask.kind == Kind::Rule).count(), 5);
         assert!(

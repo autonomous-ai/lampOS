@@ -3996,22 +3996,19 @@ cả hai người viết.
   `RULE_TOLD` (câu "how you should behave from now on" của nó khớp với
   "when I say X, do Y": đây là hàm được gọi nhiều nhất thay cho make trong
   các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`. Ranh
-  giới: cách đèn nói hay cư xử (đơn vị, độ dài câu trả lời, cách gọi tên,
-  lời chào, không nói sau 10 giờ tối), kể cả theo một câu nói, vẫn là
-  `keep_rule`; đèn tự làm việc gì sau này, lặp lại, khi giá trị trên web
-  vượt mốc, hay làm một việc theo câu nói là make; hỏi giá trị ngay lúc
-  này vẫn là tìm kiếm; nhắc việc hay hẹn giờ do hàm riêng đặt không phải
-  skill lâu dài. Với `LAMP_ACTION_CLAIM_CHECKED`, câu trả lời mở đầu (có
-  thể sau "Got it", "Okay" …) bằng "when you say" và có "I'll" trong câu
-  đó, không có '?', là một claim (`action_claim::standing_claim`): không có
-  `make_skill` trong lượt thì không được nói, model được hỏi lại với
-  `STANDING_NOTE`; lần thứ hai thành câu chưa làm. Claim được giữ nguyên
-  khi câu của người hỏi về một skill, đọc hẹp (`standing_asked`: có '?' ở
-  cuối, hoặc mở đầu bằng what, how, does, which; không bao giờ "when", vì
-  chính các yêu cầu lâu dài mở đầu như vậy), và khi một skill trên đèn đã
-  chạy theo câu nói đó (skill người đã tạo, theo tên, hoặc asks của bất kỳ
-  skill nào: `made_skill::phrase_taken`), nên lời giải thích đúng được nói
-  và note không bao giờ bảo một skill đang có sẽ không chạy. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  giới là ai bắt đầu hành động, không phải chủ đề: việc đèn tự bắt đầu (theo
+  giờ, lặp lại, khi người về nhà hay ngồi xuống, "greet me when I sit
+  down", khi giá trị trên web vượt mốc, một hành động theo câu nói) là make;
+  cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời, cách gọi
+  tên, lời chào khi người nói chuyện với nó) hay giới hạn tự nói trước
+  (không sau 10 giờ tối) là `keep_rule`; hỏi giá trị ngay lúc này vẫn là
+  tìm kiếm; nhắc việc hay hẹn giờ do hàm riêng đặt không phải skill lâu
+  dài. Không có code nào đọc câu trả lời: một guard giữ lại câu "when you
+  say X, I'll …" khi không có make đã được thử rồi bỏ sau hai lần
+  pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
+  một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
+  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 6
+  về 0. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
   skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
