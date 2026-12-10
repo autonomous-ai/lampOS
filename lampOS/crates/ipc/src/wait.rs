@@ -62,8 +62,13 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
-        assert!(listener.accept().is_ok());
+        // Kept until the caller is done: dropped at once, a caller that writes
+        // only after the accept (a loaded runner) gets a broken pipe (#9674:
+        // ARM64 run 48488595138, 10 Dec, `BrokenPipe` at its `write_all`).
+        let accepted = listener.accept();
+        assert!(accepted.is_ok());
         caller.join().unwrap();
+        drop(accepted);
         std::fs::remove_dir_all(directory).unwrap();
     }
 
