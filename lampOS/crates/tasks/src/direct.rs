@@ -2765,10 +2765,13 @@ pub fn skill_turn(
             eprintln!("{line}");
             // As the Harness path: a make's answer is its folder's
             // `answer.md`, else a make's answer in its chat (`make_answer`);
-            // a live spoken ask's, any chat answer (`voice_ask::run_answer`),
-            // as an ask's answer is plain sentences.
+            // a per-turn Codex or Claude Code live spoken ask's, any chat
+            // answer (`voice_ask::run_answer`), as an ask's answer is plain
+            // sentences (#9646, #9647); OpenClaw's asks are as they were.
             let chat = Some((answer.as_str(), false));
-            let taken = if run.skill == crate::voice_ask::SKILL {
+            let taken = if run.skill == crate::voice_ask::SKILL
+                && matches!(direct.engine, EngineKind::Codex | EngineKind::Claude)
+            {
                 crate::voice_ask::run_answer(folder, chat)
             } else {
                 crate::skill_make::make_answer(folder, chat)

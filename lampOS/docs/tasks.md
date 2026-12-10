@@ -6907,8 +6907,9 @@ With the switch on and a session built:
   <N> s; its agent: started (the lamp's default agent)`. A skill's answer is kept only when the launcher claimed the start
   and the fence said the script started (`Live::ran`); otherwise the run fails
   closed, as before. A make's answer is its folder's `answer.md`, else its chat
-  (`make_answer`); a live ask's, its `answer.md`, else any chat answer
-  (`voice_ask::run_answer`), as on Harness's path. A cancelled run or one past its deadline is aborted on the
+  (`make_answer`); a per-turn Codex or Claude Code live ask's, its
+  `answer.md`, else any chat answer (`voice_ask::run_answer`), as on
+  Harness's path; OpenClaw's asks as before (`make_answer`). A cancelled run or one past its deadline is aborted on the
   gateway (`chat.abort`).
 - **One turn at a time.** Turns go in one at a time, spoken tasks ahead of
   skill runs and makes, then the oldest first. Each turn's text is the one
