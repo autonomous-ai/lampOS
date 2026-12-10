@@ -5921,9 +5921,13 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    thành cụm hai từ của đèn** (quyết định của Leo, 10/12, #10046;
    `made_skill::one_word_ask`, `one_word_asks_kept`, trong `keep_asked`
    trước các bước kiểm tra, `asks` được nhấc lên đầu trước): khi cả cụm
-   của người dùng ngay sau "say" hoặc "said" của họ chỉ là một từ ("when I
-   say party, flash the light"; không bao giờ sau "hear" hay "heard": "when
-   you hear thunder" là một âm thanh) và kỹ năng không có `[trigger]`
+   của người dùng ngay sau chính "I say" hoặc "I said" của họ chỉ là một từ
+   ("when I say party, flash the light"; không bao giờ sau "hear" hay
+   "heard": "when you hear thunder" là một âm thanh; không bao giờ sau "you
+   say" hay "you said", là lời đèn nói: "when I say good night, you say
+   bye" chỉ nêu "good night", không bao giờ "bye", và một ask viết từ lời
+   của đèn không được giữ như cụm của họ; `said_by_them`) và kỹ năng không
+   có `[trigger]`
    (`asks` khởi động nó), từ đó trong `asks` được thay bằng từ đó cộng
    "time" ("party time"), hoặc "now" khi "time" không được giữ hay sẽ
    khởi động một kỹ năng khác trên đèn, kể cả kỹ năng có sẵn (`ask_taken`:

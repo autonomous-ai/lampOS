@@ -1648,16 +1648,16 @@ const ONE_WORD_AFTER: [&str; 2] = ["time", "now"];
 /// after it that makes an ask [`made_asks`] keeps ("party time", "party
 /// now"), since every skill's ask is [`MADE_ASK_WORDS`] words (lamp-skills'
 /// rule) and one word alone was refused, repaired and handed to the agent,
-/// its word dropped. Their phrase is the whole one right after their "say"
-/// or "said" ([`crate::skill_named::said_whole`]), never "hear" or
-/// "heard": "when you hear thunder" names a sound, no phrase of theirs.
-/// None when it is more than one word, or none is named.
+/// its word dropped. Their phrase is the whole one right after their own
+/// "I say" or "I said" ([`said_by_them`], [`crate::skill_named::said_whole`]),
+/// never "hear" or "heard" ("when you hear thunder" names a sound) and
+/// never "you say" or "you said", what the lamp says ("when I say good
+/// night, you say bye" names "good night", never "bye"). None when it is
+/// more than one word, or none is named.
 fn one_word_asks(line: &str) -> Vec<String> {
     let words = crate::known_faces::lower_words(line);
     let said = |word: &String| {
-        words
-            .windows(2)
-            .any(|pair| matches!(pair[0].as_str(), "say" | "said") && pair[1] == *word)
+        said_by_them(std::slice::from_ref(word), &words)
             && crate::skill_named::said_whole(word, line)
                 .is_some_and(|whole| whole == [word.clone()])
     };
@@ -1670,6 +1670,19 @@ fn one_word_asks(line: &str) -> Vec<String> {
         .map(|after| format!("{word} {after}"))
         .filter(|ask| ask_broken(ask, &[], HEARD_OWN_WORDS).is_none())
         .collect()
+}
+
+/// Whether `phrase` comes right after the person's own say in their
+/// line's `words`: "I say" or "I said" ("when I say", "if I say", "I said
+/// party"), never "you say" or "you said", which name what the lamp says
+/// (#10046's read: "when I say good night, you say bye").
+fn said_by_them(phrase: &[String], words: &[String]) -> bool {
+    !phrase.is_empty()
+        && (2..words.len()).any(|at| {
+            words[at - 2] == "i"
+                && matches!(words[at - 1].as_str(), "say" | "said")
+                && words[at..].starts_with(phrase)
+        })
 }
 
 /// The first of [`one_word_asks`] that starts no other skill (`taken`:
@@ -1714,9 +1727,11 @@ pub fn one_word_asks_kept(text: &str, line: &str, taken: &dyn Fn(&str) -> bool) 
     // ocean"), is the lamp's phrase, once; every other phrase they named
     // stays ("party", "dance mode" → "party time", "dance mode").
     let word = ask.split(' ').next().unwrap_or_default();
+    let line_words = crate::known_faces::lower_words(line);
     let theirs = |named: &str| {
         let words = crate::known_faces::lower_words(named);
         words != [word]
+            && said_by_them(&words, &line_words)
             && crate::skill_named::said_whole(named, line).is_some_and(|whole| whole == words)
     };
     let mut asks: Vec<String> = Vec::new();
@@ -17979,6 +17994,10 @@ light = { colour = "green", level = 3, for = "20s" }
             // A sound heard, never a phrase of theirs.
             "When you hear thunder, turn the light blue.",
             "when I hear thunder, glow blue",
+            // What the lamp says, never the person's start (#10046's read).
+            "When I say good night, you say bye",
+            "When you say party, flash the light in colors.",
+            "if you said hello, glow green",
         ] {
             assert_eq!(one_word_ask(line, &|_| false), None, "{line}");
         }
@@ -18047,6 +18066,28 @@ light = { colour = "green", level = 3, for = "20s" }
             "[trigger]\ntopic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n\n[[do]]",
         );
         assert_eq!(one_word_asks_kept(&triggered, both, &no_other), triggered);
+        // #10046's read: "you say" is the lamp's line. Before, this gave
+        // ["bye time", "good night"]; now the asks stay as the person said
+        // them, and a lamp's line written as an ask is never kept as theirs.
+        let night = "When I say good night, you say bye";
+        let good_night = asks("\"good night\"");
+        assert_eq!(
+            one_word_asks_kept(&good_night, night, &no_other),
+            good_night
+        );
+        let party_bye = "When I say party, you say bye";
+        assert_eq!(
+            one_word_asks_kept(&asks("\"party\", \"bye\""), party_bye, &no_other),
+            asks("\"party time\"")
+        );
+        assert_eq!(
+            one_word_ask("If I say party, glow red", &no_other).as_deref(),
+            Some("party time")
+        );
+        assert_eq!(
+            one_word_ask("I said party, so glow red", &no_other).as_deref(),
+            Some("party time")
+        );
         set_asks_here(Some(false));
         assert_eq!(
             one_word_asks_kept(&asks("\"sunrise\""), line, &no_other),

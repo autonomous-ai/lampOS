@@ -10016,9 +10016,12 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    phrase is kept as the lamp's two-word one** (Leo's ruling, 10 Dec,
    #10046; `made_skill::one_word_ask`, `one_word_asks_kept`, in
    `keep_asked` before the checks, the asks lifted first): when the
-   person's whole phrase right after their "say" or "said" is one word
-   ("when I say party, flash the light"; never after "hear" or "heard":
-   "when you hear thunder" names a sound) and the skill has no
+   person's whole phrase right after their own "I say" or "I said" is one
+   word ("when I say party, flash the light"; never after "hear" or
+   "heard": "when you hear thunder" names a sound; never after "you say"
+   or "you said", what the lamp says: "when I say good night, you say bye"
+   names "good night", never "bye", and an ask written of the lamp's line
+   is not kept as theirs; `said_by_them`) and the skill has no
    `[trigger]` (its asks start it), that word in its `asks` becomes the
    word and "time" ("party time"), or "now" when "time" would not be
    kept or would start another skill on the lamp, a built-in one among
