@@ -98,6 +98,10 @@ pub struct Summaries {
     lineages: u64,
     /// The last version given to a kept note ([`Note::version`]).
     versions: u64,
+    /// Bumped for a scope whose conversation lost a line (#10058,
+    /// [`conversation_dropped`]): a job of that scope begun before it is
+    /// never kept.
+    drops: Vec<(Option<String>, u64)>,
 }
 
 struct Note {
@@ -121,7 +125,33 @@ impl Summaries {
             forgets: 0,
             lineages: 0,
             versions: 0,
+            drops: Vec::new(),
         }
+    }
+
+    /// The scope's drops so far ([`Self::drops`]).
+    fn drops_of(&self, whose: Option<&str>) -> u64 {
+        drops_in(&self.drops, whose)
+    }
+
+    /// The scope's conversation lost a line (#10058): its note goes, and
+    /// any job of the scope begun before now is never kept. Whether it had
+    /// a note.
+    fn drop_scope(&mut self, whose: Option<&str>) -> bool {
+        let had = self
+            .notes
+            .iter()
+            .any(|(scope, _)| scope.as_deref() == whose);
+        self.notes.retain(|(scope, _)| scope.as_deref() != whose);
+        match self
+            .drops
+            .iter_mut()
+            .find(|(scope, _)| scope.as_deref() == whose)
+        {
+            Some((_, drops)) => *drops += 1,
+            None => self.drops.push((whose.map(str::to_owned), 1)),
+        }
+        had
     }
 
     /// Every note goes, and any job begun before now is never kept.
@@ -228,6 +258,16 @@ struct Job {
     whose: Option<String>,
     exchanges: Exchanges,
     forgets: u64,
+    /// Its scope's drops as it began ([`Summaries::drops`]).
+    drops: u64,
+}
+
+/// `whose`'s count in `drops` ([`Summaries::drops`]).
+fn drops_in(drops: &[(Option<String>, u64)], whose: Option<&str>) -> u64 {
+    drops
+        .iter()
+        .find(|(scope, _)| scope.as_deref() == whose)
+        .map_or(0, |(_, drops)| *drops)
 }
 
 /// A conversation that ended ([`conversation_ended`]).
@@ -326,7 +366,10 @@ fn jobs_due(
     now: Instant,
     between: impl FnOnce(),
 ) -> Vec<Job> {
-    let Ok(forgets) = summaries.lock().map(|summaries| summaries.forgets) else {
+    let Ok((forgets, drops)) = summaries
+        .lock()
+        .map(|summaries| (summaries.forgets, summaries.drops.clone()))
+    else {
         return Vec::new();
     };
     between();
@@ -343,6 +386,7 @@ fn jobs_due(
     }
     due.into_iter()
         .map(|due| Job {
+            drops: drops_in(&drops, due.whose.as_deref()),
             whose: due.whose,
             exchanges: due.exchanges,
             forgets,
@@ -601,6 +645,32 @@ pub fn conversation_ended(ended: Ended) {
     }
 }
 
+/// A conversation of `whose` that lost a line ended, its tidy-up skipped
+/// (#10058, [`crate::remember`]'s Days writer): its scope's note goes, any
+/// fold of the scope under way is never kept, and the thread's exchanges of
+/// the scope made by now and in no note yet are let go from the summary,
+/// so none of that talk reaches the scope's next talk note or observation.
+/// They stay in the thread, so in the chat history. On the caller's thread,
+/// never waits for the model. With the switch off, nothing. Counts only.
+pub fn conversation_dropped(whose: Option<&str>) {
+    if !on() {
+        return;
+    }
+    let note = SUMMARIES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .drop_scope(whose);
+    let rest = crate::thread::THREAD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .summary_rest(whose, now())
+        .len();
+    TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
+    eprintln!(
+        "lamp-voice second: talk note: a conversation that lost a line keeps none (note={note} exchanges={rest})"
+    );
+}
+
 /// The scope's note for its conversation's observation pass, with the
 /// switch on: the lamp's own words, never evidence by themselves.
 pub fn for_observing(whose: Option<&str>) -> Option<String> {
@@ -759,12 +829,17 @@ fn summarize(
 ) {
     const FORGOTTEN: &str =
         "lamp-voice second: conversation summary: a forget came first; nothing kept";
+    const DROPPED_TALK: &str = "lamp-voice second: conversation summary: its talk lost a line and was dropped; nothing kept";
     let previous = {
         let Ok(mut summaries) = summaries.lock() else {
             return;
         };
         if summaries.forgets != job.forgets {
             eprintln!("{FORGOTTEN}");
+            return;
+        }
+        if summaries.drops_of(job.whose.as_deref()) != job.drops {
+            eprintln!("{DROPPED_TALK}");
             return;
         }
         summaries.of_lineage(job.whose.as_deref(), now())
@@ -783,6 +858,10 @@ fn summarize(
     };
     if summaries.forgets != job.forgets {
         eprintln!("{FORGOTTEN}");
+        return;
+    }
+    if summaries.drops_of(job.whose.as_deref()) != job.drops {
+        eprintln!("{DROPPED_TALK}");
         return;
     }
     match answer.map(|text| text.trim().to_owned()) {
@@ -911,13 +990,18 @@ pub fn fold(whose: Option<String>, exchanges: Exchanges) {
     let Some(queue) = QUEUE_TO.get() else {
         return;
     };
-    let Ok(forgets) = queue.summaries.lock().map(|summaries| summaries.forgets) else {
+    let Ok((forgets, drops)) = queue
+        .summaries
+        .lock()
+        .map(|summaries| (summaries.forgets, summaries.drops_of(whose.as_deref())))
+    else {
         return;
     };
     let job = Job {
         whose,
         exchanges,
         forgets,
+        drops,
     };
     if queue.jobs.try_send(Work::Fold(job)).is_err() {
         DROPPED.fetch_add(1, Ordering::AcqRel);
@@ -934,14 +1018,15 @@ pub(crate) fn summarize_now(
     with: &(dyn Fn(&str) -> Option<String> + Send + Sync),
     now: Instant,
 ) {
-    let forgets = match summaries.lock() {
-        Ok(summaries) => summaries.forgets,
+    let (forgets, drops) = match summaries.lock() {
+        Ok(summaries) => (summaries.forgets, summaries.drops_of(whose.as_deref())),
         Err(_) => return,
     };
     let job = Job {
         whose,
         exchanges,
         forgets,
+        drops,
     };
     summarize(job, with, summaries, || now, |_, _, _| {});
 }
@@ -957,14 +1042,15 @@ pub(crate) fn summarize_now_folding(
     with: &(dyn Fn(&str) -> Option<String> + Send + Sync),
     now: Instant,
 ) {
-    let forgets = match summaries.lock() {
-        Ok(summaries) => summaries.forgets,
+    let (forgets, drops) = match summaries.lock() {
+        Ok(summaries) => (summaries.forgets, summaries.drops_of(whose.as_deref())),
         Err(_) => return,
     };
     let job = Job {
         whose,
         exchanges,
         forgets,
+        drops,
     };
     summarize(
         job,

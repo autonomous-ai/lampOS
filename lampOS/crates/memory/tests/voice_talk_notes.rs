@@ -410,3 +410,58 @@ fn a_lost_line_keeps_no_talk_note_of_its_own_talk_only() {
         0
     );
 }
+
+const SAME_PERSON_TEST: &str = "a_lost_talks_note_never_reaches_the_same_persons_next_talk_note";
+
+/// #10058: Ana's talk that lost a line keeps no talk note, and its running
+/// note is dropped with it: her next talk's note (and its observation, which
+/// reads the same note) never carries the first talk's words.
+#[test]
+fn a_lost_talks_note_never_reaches_the_same_persons_next_talk_note() {
+    if !in_child(SAME_PERSON_TEST, &[]) {
+        return;
+    }
+    conversation_summary::summarize_with(Box::new(folding));
+    let fixture = Fixture::new();
+    let client = DaysClient::new(fixture.socket.clone()).unwrap();
+    noted(Some(ANA), "synthetic: I am planning a trip to Hue");
+    assert!(client.finished_exchange_for(
+        fixture.now,
+        "synthetic: the quiz is about rivers",
+        "Then the first river",
+        Some(ANA)
+    ));
+    assert!(!client.finished_exchange_for(
+        fixture.now,
+        &"synthetic ".repeat(6_001),
+        "Noted",
+        Some(ANA)
+    ));
+    assert!(client.end_conversation());
+    // The writer ends the talk unsent, and its note goes with it.
+    let until = Instant::now() + Duration::from_secs(10);
+    while conversation_summary::for_scope(Some(ANA), Instant::now()).is_some() {
+        assert!(Instant::now() < until, "the lost talk's note stayed");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    noted(Some(ANA), "synthetic: my bike needs a new chain");
+    assert!(client.finished_exchange_for(
+        fixture.now,
+        "synthetic: which chain fits?",
+        "A nine-speed one",
+        Some(ANA)
+    ));
+    assert!(client.end_conversation());
+    let (note, kept) = fixture.next("talk_note");
+    assert_eq!(kept["ok"], true, "{kept}");
+    assert_eq!(note["person"], ANA, "{note}");
+    let text = note["text"].as_str().unwrap();
+    assert!(text.contains("bike"), "{note}");
+    assert!(!text.contains("Hue"), "{note}");
+    assert_eq!(
+        fixture.count(&format!(
+            "SELECT count(*) FROM entries WHERE category='talk' AND person='{ANA}'"
+        )),
+        1
+    );
+}
