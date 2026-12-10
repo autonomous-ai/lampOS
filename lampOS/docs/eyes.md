@@ -4236,8 +4236,10 @@ with the known face's id the eyes keep beside the known file
   two-second stretches (86.7%; 969, 82.2%, today) and silent stretches read
   speaking 595 of 3687 (16.1%; 334, 9.1%, today), because a listener
   nodding and smiling while someone else talks is not told apart at the
-  eyes' 4 looks a second (the mouth against the room's loudness at that
-  pace: AUC 0.52 over 51,728 looks). Host tests
+  eyes' 4 looks a second. The mouth against the room's loudness at that
+  pace scored AUC 0.52 over 51,728 looks (10,211 talking), on the four
+  meetings with the room's mixed sound, ES2002a, ES2004a, IS1008a and
+  IS1009a, chosen-from and held-out together. Host tests
   (`speaking::heard_tests`); not played on a lamp.
   - **The voice's own detector too (`LAMP_EYES_HEARD_ACTIVITY=on`;
     development only, the live attention check, #9157).** The product voice
@@ -4772,9 +4774,12 @@ with the known face's id the eyes keep beside the known file
   is lamp-eyes at 20% of a core or less at the desk, measured with nobody
   talking: about 17% with #9750's skip, and 16.5% with no face in the run
   above. With a face near, the run above measured 41-43% of a core, about
-  twice that goal's 20%. The goal is met only with no face near, or with the
-  switch off. Bringing the read under it needs the decode off the CPU (the
-  A733's video engine, not used yet).
+  twice that goal's 20%. That run had `LAMP_EYES_SPEAKING_SPAN` on, which
+  decodes every frame of a near face, line or not: with it, the goal was met
+  only with no face near; with this switch off it is met. Without SPAN the
+  read decodes only while a line is heard, which no lamp run has measured.
+  Bringing the read under it needs the decode off the CPU (the A733's video
+  engine, not used yet).
 
   Host tests (`asd::tests`, `npu::asd::tests`; among them a 300 ms NPU that
   drops no frame, two faces both read every second, a camera close while a
