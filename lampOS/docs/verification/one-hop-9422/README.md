@@ -82,7 +82,7 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   - `route_marks.py` labels the on play `all_relay`, and the off play has
     no `route_marks.py` row or the label `no_line_socket` (`mixed_speech` or
     `unresolved` does not count).
-- **Computed by** `onehop_rule.py` (`second/9658-followups-reply` at `e5b3169e36`), from the
+- **Computed by** `onehop_rule.py` (`second/9658-followups-reply` at `c278a8f1c4`), from the
   four blocks' `reply_time.py` and `route_marks.py` outputs and the receipts.
 - **Statistic.** For each counted pair, the saving *s* = ordinary − one hop
   and the slowdown *d* = one hop − ordinary. Both are read at the nearest
@@ -100,6 +100,14 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   reported with every count. Otherwise ordinary stands.
 - **Beside the verdict:** each block's `reply_time.py` bases (for example
   `unresolved_cue` or `no_answer_stages`), so a play that drops as `not_timed` shows why.
+- **A fifth block, for the goal row's count only** (the first builder, 10 Dec 16:55;
+  c7582106649). After block 4, one more guarded restart into the one-hop arm, then the
+  20 clips again from A0 in order, as many as end by 12:15: no play starts after 12:13,
+  and nothing plays from 12:15 (the weekday lunch has no played sound). At least A0–A9
+  are expected (50 one-hop plays in all, about 32 timed at Wednesday's 64%). Block 5 is
+  never in a pair or in the rule above. It counts only in the one-hop arm's median,
+  p90 and timed count (`onehop_rule.py`'s optional `b5`), which #9658's goal row reads
+  with its 30-reply bar.
 - **Also reported, outside the rule:** each arm's median, p90 and timed count
   over all its timed plays, and whether that reaches 30. Whether a one-hop
   median counts toward #9658's goal is the first builder's ruling.
