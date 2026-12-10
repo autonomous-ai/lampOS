@@ -149,3 +149,100 @@ fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
     assert_eq!(wanted.map(|(turn, _)| turn), Some(7));
     assert_eq!(trace.last().unwrap()["kind"], "look_asked");
 }
+
+/// The Reviewer-lead's P2 on #9684: a look parked, gone on in a gap, and
+/// parked again by the next wordless line keeps its first park's time, so
+/// all its waits together stay within [`crate::sight::PARKED_LOOK_WAITS`]
+/// however the lines come; another look parked counts from its own park.
+/// [`park_look`] records the first park itself (the Reviewer-lead's P3 on
+/// #9684: a test that bites when that record is lost).
+#[test]
+fn a_look_parked_again_keeps_its_first_wait() {
+    let second = 1_000_000_u64;
+    let waits = crate::sight::PARKED_LOOK_WAITS.as_micros() as u64;
+    let mut first = None;
+    // Turn 5, a wordless line, parks turn 4's look at 0; it is over at
+    // 5 s, and the look goes on.
+    let mut parked = park_look(&mut first, 4, 5, 0);
+    assert_eq!(parked.since_us, 0);
+    assert_eq!(parked.step(None, 5 * second), Parked::GoesOn);
+    // Turn 6 begins at 6 s, before the look turn: parked again, from 0.
+    let mut parked = park_look(&mut first, 4, 6, 6 * second);
+    assert_eq!(parked.since_us, 0);
+    assert_eq!(parked.step(Some((6, false)), 10 * second), Parked::Waits);
+    assert_eq!(
+        parked.step(Some((6, false)), waits + 1),
+        Parked::Dropped("the lines that parked it did not end in time")
+    );
+    // A newer look, turn 9, parked at 20 s counts from there, and is the
+    // one kept from then on.
+    assert_eq!(
+        park_look(&mut first, 9, 10, 20 * second).since_us,
+        20 * second
+    );
+    assert_eq!(
+        park_look(&mut first, 9, 11, 25 * second).since_us,
+        20 * second
+    );
+}
+
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec, the look set in a busy
+/// office: 13 of 36 looks said "Let me look." and were dropped by room sound
+/// that came to no words). A look parked by a newer line goes on once that
+/// line, and any begun after it, ends with nothing played; a line that plays
+/// drops it, and so do lines that outlast the wait.
+#[test]
+fn a_parked_look_goes_on_after_lines_that_play_nothing() {
+    let second = 1_000_000_u64;
+    // A wordless line (turn 5) over turn 4's look, then a second one: the
+    // look waits for both, and goes on once nothing is in hand.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    assert_eq!(parked.step(Some((5, false)), second), Parked::Waits);
+    assert_eq!(parked.step(Some((6, false)), 2 * second), Parked::Waits);
+    assert_eq!(parked.step(None, 3 * second), Parked::GoesOn);
+    // A line that plays an answer drops it, even once it is over.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    assert_eq!(
+        parked.step(Some((5, true)), second),
+        Parked::Dropped("a line begun before it was answered")
+    );
+    assert_eq!(
+        parked.step(None, 2 * second),
+        Parked::Dropped("a line begun before it was answered")
+    );
+    // Lines that outlast the wait drop it.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    let late = crate::sight::PARKED_LOOK_WAITS.as_micros() as u64 + 1;
+    assert_eq!(
+        parked.step(Some((5, false)), late),
+        Parked::Dropped("the lines that parked it did not end in time")
+    );
+    // The look's own turn in hand is no other line: it waits.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    assert_eq!(parked.step(Some((4, true)), second), Parked::Waits);
+    assert_eq!(parked.step(None, 2 * second), Parked::GoesOn);
+}
+
+/// The Reviewer-lead's P2 on #9684: a push on the body (#2904) drops the
+/// search's held look whether it is wanted now or parked by a newer line,
+/// since a parked one would be wanted again once that line ends; a look
+/// that is not the held one stays.
+#[test]
+fn a_push_drops_the_held_look_wanted_or_parked() {
+    let parked = |turn| Some(ParkedLook::new(turn, turn + 1, 0));
+    // Wanted, the held one: dropped.
+    assert_eq!(pushed_looks(Some(4), Some((4, 0)), None), (true, false));
+    // Parked, the held one: dropped too.
+    assert_eq!(pushed_looks(Some(4), None, parked(4)), (false, true));
+    // A newer look wanted and the held one parked: only the parked one.
+    assert_eq!(
+        pushed_looks(Some(4), Some((6, 0)), parked(4)),
+        (false, true)
+    );
+    // Not the held look, or none held: nothing.
+    assert_eq!(
+        pushed_looks(Some(3), Some((4, 0)), parked(4)),
+        (false, false)
+    );
+    assert_eq!(pushed_looks(None, Some((4, 0)), parked(4)), (false, false));
+}

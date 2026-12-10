@@ -110,6 +110,9 @@ enum When {
     /// Alone, the second route has been sent this many look turns: the
     /// coordinator has committed them, whatever the host's pace.
     LookTurns(usize),
+    /// This many capture frames into the line `speak_again` began, which
+    /// lasts 60 (while it is still being said).
+    SpokeAgain(u64),
 }
 
 #[derive(Clone)]
@@ -708,6 +711,9 @@ impl Peers {
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::LookTurns(count) => self.look_turns >= count,
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.speak_again = None;
@@ -720,6 +726,9 @@ impl Peers {
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::LookTurns(count) => self.look_turns >= count,
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.murmur = None;
@@ -732,6 +741,9 @@ impl Peers {
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::LookTurns(count) => self.look_turns >= count,
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.capture_stall = None;
@@ -745,6 +757,9 @@ impl Peers {
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::LookTurns(count) => self.look_turns >= count,
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.push = None;
@@ -8766,4 +8781,153 @@ fn a_capture_gap_after_a_cut_at_the_bound_is_still_cut() {
         "the bound's cut, then the real gap: {}",
         run.summary()
     );
+}
+
+/// The route's own look on the second route alone, a line spoken over
+/// "Let me look." (the speaker has taken 8 of its 60 chunks) and answered
+/// as `second_line`, with `LAMP_LOOK_OUTLASTS_WORDLESS` on or off; a push
+/// on the body from `push` on, if given, with the search's note on.
+fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
+    let root = PathBuf::from(format!("/tmp/lv-park-loop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    if push.is_some() {
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let body = bus
+            .publisher_declared(
+                lamp_msgs::Hand::TOPIC,
+                &lamp_msgs::Hand::declaration(),
+                "body",
+            )
+            .unwrap();
+        TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
+        TEST_HAND_IN.with(|slot| {
+            *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
+                lamp_bus::Bus::new(&root).unwrap(),
+            ));
+        });
+    }
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-loop-look-parked-{}.jpg",
+        std::process::id()
+    ));
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+    TEST_EYES_ANSWER.set(true);
+    TEST_LOOK_NOTE.set(push.is_some());
+    TEST_LOOK_OUTLASTS.set(outlasts);
+    let run = run(Script {
+        only: true,
+        second: false,
+        second_looks: true,
+        // A push ends a skill's search; the route's own look is no search.
+        own_look: push.is_none(),
+        look_answers: &[LookAnswer::Other],
+        second_packets: 60,
+        speak_again: Some(When::Accepted(8)),
+        push,
+        live: vec![Live::Answer(60), second_line],
+        turns: 3,
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(1_100),
+        written: Written::Said(6),
+        ..Script::question(Live::Answer(60))
+    });
+    TEST_LOOK_OUTLASTS.set(false);
+    TEST_LOOK_NOTE.set(false);
+    TEST_EYES_ANSWER.set(false);
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
+    TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = None);
+    let _ = std::fs::remove_file(&still);
+    let _ = std::fs::remove_dir_all(&root);
+    run
+}
+
+/// The look's drops, as (turn, by, why).
+fn looks_dropped(run: &Run) -> Vec<(Value, Value, Value)> {
+    run.events("look_dropped")
+        .into_iter()
+        .map(|e| (e["turn"].clone(), e["by"].clone(), e["why"].clone()))
+        .collect()
+}
+
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` through the coordinator's loop (the
+/// Reviewer-lead's P3 on #9684): a line over "Let me look." that comes to
+/// nothing parks the look, and once it is over the look goes on: its still
+/// is asked and its look turn goes. A line that plays an answer drops the
+/// parked look; off, the line drops it at once, as before.
+#[test]
+fn a_look_parked_by_a_wordless_line_goes_on_after_it() {
+    let _one = super::pilot_faults::one_session();
+    let run = parked_look(true, Live::Unclear, None);
+    run.assert_clean();
+    let parked = run.events("look_parked");
+    assert_eq!(parked.len(), 1, "{}", run.summary());
+    assert_eq!(parked[0]["turn"], 1);
+    let resumed = run.events("look_resumed");
+    assert_eq!(resumed.len(), 1, "{}", run.summary());
+    assert_eq!(resumed[0]["turn"], 1);
+    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
+    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
+    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
+
+    // A line that plays an answer drops the parked look.
+    let played = parked_look(true, Live::Answer(12), None);
+    played.assert_clean();
+    assert_eq!(
+        played.events("look_parked").len(),
+        1,
+        "{}",
+        played.summary()
+    );
+    assert!(played.events("look_resumed").is_empty());
+    assert_eq!(
+        looks_dropped(&played),
+        [(
+            json!(1),
+            json!("parked"),
+            json!("a line begun before it was answered")
+        )],
+        "{}",
+        played.summary()
+    );
+    assert!(played.events("look_full_still").is_empty());
+    assert!(look_turns(&played).is_empty());
+
+    // Off: dropped as the line begins, as before.
+    let off = parked_look(false, Live::Unclear, None);
+    off.assert_clean();
+    assert!(off.events("look_parked").is_empty());
+    assert_eq!(
+        looks_dropped(&off),
+        [(json!(1), json!("tool"), json!("another turn began first"))],
+        "{}",
+        off.summary()
+    );
+    assert!(look_turns(&off).is_empty());
+}
+
+/// The Reviewer-lead's P2 on #9684 (9 Dec): a skill's search look a
+/// wordless line begins over is never parked, with the switch on. The route
+/// keeps no ask for it and lets the skill's note for its picture go as the
+/// line begins, so going on it would be answered without the skill's words.
+/// It is dropped as the line begins, as before, so a push on the body 300 ms
+/// into that line finds no look to end, and no look turn goes. (A parked
+/// look is the route's own, never the search's held one, so `pushed_looks`
+/// keeps its parked half only as a guard, tested alone.)
+#[test]
+fn a_skills_search_look_is_dropped_by_a_wordless_line_never_parked() {
+    let _one = super::pilot_faults::one_session();
+    let run = parked_look(true, Live::Unclear, Some(When::SpokeAgain(30)));
+    run.assert_clean();
+    assert!(run.events("look_parked").is_empty(), "{}", run.summary());
+    assert_eq!(
+        looks_dropped(&run).first(),
+        Some(&(json!(1), json!("tool"), json!("another turn began first"))),
+        "{}",
+        run.summary()
+    );
+    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
+    assert!(run.events("look_full_still").is_empty());
+    assert!(look_turns(&run).is_empty(), "{}", run.summary());
 }
