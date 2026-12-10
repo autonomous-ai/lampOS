@@ -36624,6 +36624,7 @@ mod tests {
                 &[],
                 &[],
                 FOCUS_JOURNAL,
+                false,
             );
             set_noticed_in_rank_for_test(false);
             set_lookup_focus_for_test(false);
