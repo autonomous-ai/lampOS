@@ -30,6 +30,8 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 - `lm hello` with no name moves nothing: it names the lamp it finds, and nods it only once named
   (`lm hello lamp-1a2b`). With Connect SDK on, the one lamp found may be someone else's.
+- `lm deploy` on an app's folder (`app.json` and `src/`) says it is an app and names `lamp app push`,
+  not only that `main.py` is missing.
 
 ## 0.1.89 · not released yet
 

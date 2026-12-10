@@ -451,6 +451,7 @@ ros2 topic echo /lamp/room/presence      # in another terminal
 Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
 It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
 To call a web API, use `urllib.request`.
+An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp app push`](ship.md).
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
 
 ```python
