@@ -34380,7 +34380,7 @@ mod tests {
         assert!(journal.contains("For anything older"));
         // The told window's said-day notes keep the don't-remember nudge,
         // and with LOOKUP_FOCUS its other-words and misheard-name words.
-        for note in [told, focus] {
+        for note in [&told, &focus] {
             for words in [
                 "A partial look",
                 "call recall before you say you don't remember",
@@ -37184,6 +37184,7 @@ mod tests {
                 &[],
                 &[],
                 FOCUS_JOURNAL,
+                false,
             );
             set_noticed_in_rank_for_test(false);
             set_lookup_focus_for_test(false);
@@ -37243,6 +37244,7 @@ mod tests {
                 &[],
                 &[],
                 FOCUS_JOURNAL,
+                false,
             );
             set_hits_places_20_for_test(false);
             set_lookup_focus_for_test(false);
