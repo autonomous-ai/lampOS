@@ -28,14 +28,17 @@ const closeCamera = () => {
   clearInterval(camera.timer);
   camera.stream.getTracks().forEach((track) => track.stop());
   camera = null;
+  seen.hidden = true;
+  seen.srcObject = null;
 };
+const seen = element('seen'); // what the lamp sees, shown only while it looks
 const openCamera = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false });
-  const video = document.createElement('video');
-  video.muted = true;
+  const video = seen;
   video.srcObject = stream;
   await video.play();
   if (camera || !allowed || !wanted) { stream.getTracks().forEach((track) => track.stop()); return; }
+  video.hidden = false;
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = Math.round((320 * video.videoHeight) / video.videoWidth) || 180;
@@ -93,6 +96,22 @@ element('camera').addEventListener('click', async () => {
 });
 audio.events.addEventListener('denied', (event) => { log(event.detail?.why ?? 'No microphone.'); labels(); });
 
+// The room: each button is one of `lamp-sim`'s own commands.
+for (const button of document.querySelectorAll('[data-sim]')) {
+  button.addEventListener('click', () => {
+    tell({ sim: button.dataset.sim.split(' ') });
+    log(button.textContent);
+  });
+}
+element('hear').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const words = element('words').value.trim();
+  if (!words) return;
+  tell({ sim: ['hear', words] });
+  log(`You said: ${words}`);
+  element('words').value = '';
+});
+
 const line = (message) => {
   log(`The lamp says: ${message.text}`);
   const done = () => tell({ done: message.id });
@@ -134,6 +153,7 @@ socket.onmessage = (event) => {
     element('speaker').disabled = false;
     element('mic').disabled = false;
     element('camera').disabled = false;
+    element('room').disabled = false;
   } else if (message.type === 'say') line(message);
   else if (message.type === 'stop') hush();
 };
@@ -144,6 +164,7 @@ socket.onclose = () => {
   stopEyes();
   labels();
   element('camera').disabled = true;
+  element('room').disabled = true;
   element('speaker').disabled = true;
   element('mic').disabled = true;
   say('Not connected: the lamp ended, another page took over, or this link is old. Open the link lamp-sim printed.');

@@ -15,6 +15,7 @@
 use crate::{
     camera::{self, Warp},
     page_audio::{self, frame},
+    stimuli,
 };
 use serde_json::{Value, json};
 use std::{
@@ -581,6 +582,15 @@ fn live(stream: TcpStream, token: &str, audio: &Path) -> io::Result<()> {
                             *speaker = None;
                         }
                     }
+                    // A button of the page: the words of `lamp-sim`'s own command (`["people","1"]`).
+                    if let Some(words) = said["sim"].as_array()
+                        && let Some(dir) = audio.parent()
+                    {
+                        let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
+                        if let Some(Err(error)) = stimuli::do_word(dir, &words) {
+                            eprintln!("lamp-sim: the page's {}: {error}", words.join(" "));
+                        }
+                    }
                     if let Some(done) = said["done"].as_u64() {
                         DONE.fetch_max(done, Ordering::SeqCst);
                     }
@@ -757,6 +767,20 @@ mod tests {
         page.send(Message::Binary(vec![7u8; 3200].into())).unwrap();
         let (kind, samples) = page_audio::read_frame(&mut lamps_end).unwrap().unwrap();
         assert_eq!((kind, samples), (page_audio::MIC, vec![7u8; 3200]));
+
+        // A button does what the command does.
+        page.send(Message::text(json!({"sim": ["people", "1"]}).to_string()))
+            .unwrap();
+        page.send(Message::text(json!({"sim": ["rm", "-rf"]}).to_string()))
+            .unwrap();
+        let people = lamp.dir.join("people");
+        for _ in 0..400 {
+            if people.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(std::fs::read_to_string(&people).unwrap(), "1");
 
         // The real voice's sound comes back to the page.
         lamps_end
