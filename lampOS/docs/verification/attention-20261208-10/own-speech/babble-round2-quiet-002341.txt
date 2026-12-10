@@ -1,0 +1,17 @@
+capture lamp-vision-evals/data/attention-live-monitor-20261209/capture/run-20261209-002341; ASD asd-all; lead +0.00 s; smoother [0.3, 0.05, 4, 480, 32, 96]
+spans                  scored                           alone caught        alone false       tv false
+  played wav: 1624 of 3303 looks in a span as they asked; 65 spans so far
+played wav             afterwards, + ASD run -1.75  207/228   90.8%     4/332    1.2%   23/196  11.7%
+played wav             afterwards, + last1s>10s -1.0  207/228   90.8%     4/332    1.2%   21/196  10.7%
+played wav             causal, + ASD run -1.75     201/228   88.2%     6/332    1.8%   23/196  11.7%
+played wav             causal, + last1s>10s -1.0   201/228   88.2%     6/332    1.8%   21/196  10.7%
+  played wav, room: 1634 of 3303 looks in a span as they asked; 66 spans so far
+played wav, room       afterwards, + ASD run -1.75  211/228   92.5%     7/332    2.1%   19/196   9.7%
+played wav, room       afterwards, + last1s>10s -1.0  210/228   92.1%     7/332    2.1%   17/196   8.7%
+played wav, room       causal, + ASD run -1.75     201/228   88.2%    10/332    3.0%   20/196  10.2%
+played wav, room       causal, + last1s>10s -1.0   200/228   87.7%    10/332    3.0%   18/196   9.2%
+  played wav, room+babble10: 3229 of 3303 looks in a span as they asked; 5 spans so far
+played wav, room+babbl afterwards, + ASD run -1.75  226/228   99.1%   299/332   90.1%   56/196  28.6%
+played wav, room+babbl afterwards, + last1s>10s -1.0  208/228   91.2%    63/332   19.0%    6/196   3.1%
+played wav, room+babbl causal, + ASD run -1.75     226/228   99.1%   298/332   89.8%   57/196  29.1%
+played wav, room+babbl causal, + last1s>10s -1.0   208/228   91.2%    62/332   18.7%    7/196   3.6%
