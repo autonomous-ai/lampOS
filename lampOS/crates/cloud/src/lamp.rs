@@ -1120,7 +1120,18 @@ impl Lamp for Real {
             turn: turn.as_ref(),
         };
         let (data, line) = crate::onboarding_page::PAGES.lock().ok()?.done(seen)?;
-        if !line.is_empty() {
+        // A walk the app skipped (`onboarding.stop` `skipped`) ends on its
+        // skip line alone: the done page's closing is not said after it
+        // (lamp-0c89, 10 Dec 14:45: "You're a skill master now!" in English
+        // right after the Vietnamese skip line).
+        let skipped = line == crate::onboarding_page::DONE
+            && self.onboarding_app_walk().is_some_and(|walk| walk.skipped);
+        if skipped {
+            eprintln!(
+                "lamp-cloud: onboarding.page: done after a skipped walk: its line not said"
+            );
+        }
+        if !line.is_empty() && !skipped {
             crate::onboarding_page::say(&line, self.language() == "en");
         }
         data

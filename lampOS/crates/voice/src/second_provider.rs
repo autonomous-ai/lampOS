@@ -19574,6 +19574,59 @@ fn photos_name_yes(shared: &Shared, request: u64) {
     }
 }
 
+/// With the face photos at setup, "who you are" answered by the walk's own
+/// fixed lines ([`crate::onboarding::who_words`]), no chat: the name heard
+/// said back, one yes ending the step with it, a no or no name asked again,
+/// and `later` after its tries. Each line is logged by counts only.
+fn photos_who_words(shared: &Shared, request: u64, said: &str) -> Option<String> {
+    use crate::onboarding::who_words::{self, Answer};
+    if !(crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on()) {
+        return None;
+    }
+    let file = crate::onboarding::file_from_environment();
+    // "Who you are" led now (not merely open, as it is through "where you
+    // sit" and its photos), with the walk under way.
+    let open = match &shared.setup_open {
+        Some(open) => open(),
+        None => file.as_deref().is_some_and(|file| {
+            crate::onboarding::who_you_are_asked(file, crate::onboarding::installed_order())
+        }),
+    } && crate::onboarding::under_way_now();
+    let language = crate::language::at_start();
+    let (yes, no) = crate::onboarding::yes_and_no(language, said);
+    let answer = who_words::answer(open, said, language, yes, no)?;
+    let words = said.split_whitespace().count();
+    let (what, line) = match &answer {
+        Answer::ReadBack(name) => (
+            "a name heard: said back",
+            who_words::line(language, who_words::READ_BACK, name),
+        ),
+        Answer::Confirmed(name) => {
+            if let Some(file) = &file {
+                crate::onboarding::name_confirmed(file, name);
+            }
+            (
+                "a yes to the name said back: the step ends with it",
+                who_words::line(language, who_words::NICE, name),
+            )
+        }
+        Answer::Again => ("no name: asked again", who_words::line(language, who_words::AGAIN, "")),
+        Answer::Later => {
+            if let Some(file) = &file {
+                crate::onboarding::name_not_given(file);
+            }
+            (
+                "no name in its tries: the step ends later",
+                who_words::line(language, who_words::LATER, ""),
+            )
+        }
+    };
+    eprintln!(
+        "lamp-voice second: request {request}: who you are, the walk's own answer: {words} words heard, yes {yes}, no {no}: {what}"
+    );
+    Some(line)
+}
+
 /// The setup face save a plain yes to their face runs when no save was
 /// called for it, so the face no longer waits on the model (#5684, the
 /// Walter trace: the model said "Now I'll take a quick look" with no call,
@@ -22032,6 +22085,13 @@ async fn answer(
                 }))
             .then(|| crate::onboarding::walk_v2::talk_words_posted(&said))
             .flatten()
+        })
+        // "Who you are" with the face photos: the walk's own fixed answer
+        // to the person's line, no chat (`onboarding::who_words`).
+        .or_else(|| {
+            (heard && said.chars().any(char::is_alphanumeric))
+                .then(|| photos_who_words(shared, request, &said))
+                .flatten()
         });
     // A chat begun on the early words was asked without the held forget's
     // result, or that its yes did not count, so it does not stand for

@@ -35,6 +35,7 @@ pub(crate) mod required_face_flow;
 pub mod skill;
 pub(crate) mod storage;
 pub(crate) mod walk_v2;
+pub(crate) mod who_words;
 
 /// Initial mailbox/storage settling time. App progress is published only
 /// when the current ask reaches accepted speaker playback, not while queued.
@@ -5456,6 +5457,12 @@ impl Onboarding {
                 .find(|step| !self.desired.steps.contains_key(step.name()));
         }
         let unix_s = unix_ms() / 1_000;
+        // With the app leading (`LAMP_ONBOARDING_APP_LEADS`) the lamp never
+        // picks a step up by itself: no `later` or not-available step is
+        // offered again by voice, only by the app's `start`/`go` (the owner,
+        // 10 Dec: on lamp-0c89, 30 min after the app's `stop skipped`, the
+        // name was asked three times unbidden).
+        let reoffer = !self.app.on;
         if self.privacy_flow.context.is_some()
             && self.definition.order.contains(&Step::Privacy)
             && self.desired.steps.get("privacy").is_none_or(|kept| {
@@ -5484,7 +5491,8 @@ impl Onboarding {
             })
             .or_else(|| {
                 self.definition.order.iter().copied().find(|step| {
-                    self.step_available(*step)
+                    reoffer
+                        && self.step_available(*step)
                         && self.desired.steps.get(step.name()).is_some_and(|kept| {
                             kept.outcome == Outcome::NotAvailable
                                 // One that came from `later` and has had its
@@ -5508,7 +5516,8 @@ impl Onboarding {
                     .max()
                     .unwrap_or(0);
                 self.definition.order.iter().copied().find(|step| {
-                    self.step_available(*step)
+                    reoffer
+                        && self.step_available(*step)
                         && self.desired.steps.get(step.name()).is_some_and(|kept| {
                             kept.outcome == Outcome::Later
                                 && kept.later_offers < MOST_LATER_OFFERS
@@ -7299,6 +7308,26 @@ impl Onboarding {
                 }
                 continue;
             }
+            // No name in the walk's own "who you are" answers (`who_words`,
+            // the face photos on): the step it leads ends `later`.
+            if step == Some(Step::WhoYouAre)
+                && !self.walk_v2
+                && told.get("by").and_then(Value::as_str) == Some("read_back")
+                && told.get("outcome").and_then(Value::as_str) == Some("later")
+            {
+                if self
+                    .led
+                    .as_ref()
+                    .is_some_and(|led| led.step == Step::WhoYouAre && led.asked_us.is_some())
+                {
+                    eprintln!(
+                        "lamp-voice: onboarding: who_you_are: no name in {} lines: later",
+                        who_words::MOST_TRIES
+                    );
+                    self.finish(Step::WhoYouAre, Outcome::Later, None, now_us);
+                }
+                continue;
+            }
             let outcome = told
                 .get("outcome")
                 .and_then(Value::as_str)
@@ -8929,6 +8958,25 @@ pub fn photos_ended(file: &Path, kept: bool) {
         "by": face_angles::BY_PHOTOS, "kept": kept});
     if let Err(error) = post(file, &line) {
         eprintln!("lamp-voice: onboarding: the face photos' end not noted: {error}");
+    }
+}
+
+/// The walk's own reading of a line, for its fixed "who you are" answers
+/// ([`who_words`]): a yes and a no, in the owner's language or English.
+pub(crate) fn yes_and_no(language: Option<crate::language::Language>, text: &str) -> (bool, bool) {
+    let read = reading(language, text);
+    (
+        read.agrees || crate::known_faces::plain_agreement(text),
+        read.refuses,
+    )
+}
+
+/// "Who you are" ended `later` by the walk's own answers: no name came in
+/// [`who_words::MOST_TRIES`] lines ([`who_words`]).
+pub fn name_not_given(file: &Path) {
+    let line = json!({"step": Step::WhoYouAre.name(), "outcome": "later", "by": "read_back"});
+    if let Err(error) = post(file, &line) {
+        eprintln!("lamp-voice: onboarding: no name given, not noted: {error}");
     }
 }
 
