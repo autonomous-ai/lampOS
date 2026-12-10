@@ -1319,7 +1319,9 @@ impl Faces {
         }
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
-        // milliseconds.
+        // milliseconds; at start, or after a look's model failed to load,
+        // that look's load too (it holds the gate through `loaded`, its
+        // `busy` coming before any budget is spent), at most LOAD_DEADLINE.
         let _gate = match gate {
             Some(gate) => gate,
             None => self.npu.lock().unwrap_or_else(PoisonError::into_inner),
