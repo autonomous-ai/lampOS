@@ -190,7 +190,9 @@ fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
     assert_eq!(ask_line_next(None), ask_line());
     let mut said = ask_line_next(Some(240));
     assert_eq!(said[NEXT_MS], 240);
+    assert_eq!(said[SHARES], true);
     said.as_object_mut().unwrap().remove(NEXT_MS);
+    said.as_object_mut().unwrap().remove(SHARES);
     assert_eq!(said, ask_line());
     // Through the socket: the line as it is read.
     let dir = tempfile_dir();
@@ -300,6 +302,8 @@ fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first
             let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
             if *saying.lock().unwrap() {
                 answer[LOOKS_FIRST] = json!(true);
+                // A share: the next look no sooner than 520 ms on.
+                answer[NEXT_AFTER_MS] = json!(520);
             }
             let mut writer = &stream;
             writeln!(writer, "{answer}").unwrap();
@@ -310,15 +314,21 @@ fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first
     let mut asker = faces_asker(socket, Some(next.clone()));
     let picture = picture();
     let now = Instant::now();
-    next.looking(now, ms(500));
+    next.looking(now, ms(250));
     assert!(asker(&picture).is_ok());
-    assert!(!next.reached(Instant::now()));
+    // The share puts the next look past its 250 ms, 520 ms after the
+    // answer.
+    let answered = Instant::now();
+    assert!(!next.reached(now + ms(300)));
+    assert!(!next.reached(answered + ms(500)));
+    assert!(next.reached(answered + ms(530)));
     *says.lock().unwrap() = false;
     assert!(asker(&picture).is_ok());
     assert!(next.reached(Instant::now()));
     let lines = lines.lock().unwrap();
     let said = lines[0][NEXT_MS].as_u64().unwrap();
-    assert!((400..=500).contains(&said), "{said}");
+    assert!((150..=250).contains(&said), "{said}");
+    assert_eq!(lines[0][SHARES], true);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
