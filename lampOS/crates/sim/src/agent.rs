@@ -3,6 +3,9 @@
 //! gateway and lamp-tasks (built with `sim-paths`), on the developer's relay
 //! key. Without the key, or without a part, the stand-in answers (tasks.rs).
 //!
+//! With `lamp-mcp` beside the packages the agent can say, light and look: it
+//! is paired to this lamp as any computer is, once the door is up.
+//!
 //! There is no container here: the agent runs as the developer. So its
 //! built-in tools are an ALLOW list ([`TOOLS`]) with no command, file or
 //! browser tool, and the key reaches the forwarder alone, on its standard
@@ -27,6 +30,18 @@ const TARGETS: &str = r#"{"version":1,"targets":{"lamp":{"machine_id":"012345678
 /// lamp-tasks insists on a Harness program: this one is signed in to nothing.
 const HARNESS: &str = "#!/bin/sh\necho '{\"signedIn\":false}'\n";
 
+/// What the agent's own pairing may do: no camera, microphone or speaker.
+const GRANTS: &str = "speak,speech,light,body,look";
+/// What the agent reads about the lamp's tools, in its work folder.
+const LAMP_GUIDE: &str = "
+## The lamp (lamp-mcp: the lamp's body here)
+You are the lamp's brain; the lamp's body is reached through the MCP tools of the `lamp` server:
+- To say something out loud, call `lamp__lamp_say` with the words. There is no speech provider for the `tts` tool: never use it.
+- To light the ring, call `lamp__lamp_light` (colour, level, for_ms). To look somewhere, call `lamp__lamp_look` (yaw and pitch in degrees, or at face/ahead).
+- A call answered \"taken\" means the lamp says or does it once the person isn't talking: do not retry in a loop.
+- Do small, natural things, only what the task asks: never move, light up or speak on your own.
+";
+
 /// Whether `lamp-sim run` was asked for the real agent.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--agent")
@@ -37,6 +52,8 @@ pub struct Plan {
     forwarder: PathBuf,
     tasks: PathBuf,
     openclaw: PathBuf,
+    /// The venv's `bin` that has `lamp` and `lamp-mcp`, when there is one.
+    lamp_tools: Option<PathBuf>,
     path: OsString,
     key: String,
 }
@@ -78,6 +95,8 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
     if !openclaw.is_file() {
         return Err(format!("OpenClaw is not in {}", packages.display()));
     }
+    let lamp_tools = Some(packages.join("venv/bin"))
+        .filter(|venv| venv.join("lamp").is_file() && venv.join("lamp-mcp").is_file());
     // A Node of its own beside the packages, else the computer's.
     let mut path = packages.join("node/bin").into_os_string();
     path.push(":");
@@ -90,19 +109,27 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
         forwarder,
         tasks,
         openclaw,
+        lamp_tools,
         path,
         key,
     })
 }
 
 /// OpenClaw's settings here, written at every start.
-fn settings(token: &str, workspace: &Path) -> Value {
+fn settings(token: &str, workspace: &Path, lamp_mcp: Option<(&Path, &Path)>) -> Value {
     let mut config: Value = serde_json::from_str(PRODUCT).expect("the product's settings");
     config["agents"]["defaults"]["workspace"] = json!(workspace);
     config["gateway"]["auth"]["token"] = json!(token);
     config["tools"] = json!({"allow": TOOLS, "elevated": {"enabled": false}});
     if let Some(root) = config.as_object_mut() {
         root.remove("skills");
+    }
+    if let Some((program, home)) = lamp_mcp {
+        // A minute idle and a session's lamp-mcp ends: the door takes few
+        // connections at a time (as the container's entrypoint sets it).
+        config["mcp"] = json!({"sessionIdleTtlMs": 60_000,
+            "servers": {"lamp": {"command": program, "args": ["--home", home]}}});
+        config["tools"]["toolSearch"] = json!({"enabled": false});
     }
     config
 }
@@ -171,10 +198,25 @@ impl Plan {
         let token_file = home.join("gateway-token");
         private_file(&token_file, 0o600, &token)?;
         let workspace = tasks_home.join("harnesses/lamp-tasks/lamp");
+        let mcp_home = home.join("mcp");
+        let lamp_mcp = self.lamp_tools.as_ref().map(|venv| venv.join("lamp-mcp"));
+        let lamp_mcp = lamp_mcp
+            .as_deref()
+            .map(|program| (program, mcp_home.as_path()));
+        if lamp_mcp.is_some() {
+            private_folder(&mcp_home)?;
+            private_folder(&workspace)?;
+            let guide = workspace.join("AGENTS.md");
+            let mut text = fs::read_to_string(&guide).unwrap_or_default();
+            if !text.contains("lamp-mcp: the lamp") {
+                text.push_str(LAMP_GUIDE);
+                private_file(&guide, 0o600, &text)?;
+            }
+        }
         private_file(
             &state.join("openclaw.json"),
             0o600,
-            &format!("{:#}\n", settings(&token, &workspace)),
+            &format!("{:#}\n", settings(&token, &workspace, lamp_mcp)),
         )?;
         private_file(&home.join("targets.json"), 0o600, TARGETS)?;
         private_file(&home.join("harness"), 0o700, HARNESS)?;
@@ -258,6 +300,70 @@ impl Plan {
         children.push(tasks.spawn()?);
         Ok(children)
     }
+
+    /// Pairs the agent's `lamp-mcp` with this lamp's door at `listen`, on a
+    /// thread of its own (the door takes a while), once per lamp folder and
+    /// address. The code goes from lamp-control to `lamp pair` and is never
+    /// printed or kept.
+    pub fn pairing(
+        &self,
+        dir: &Path,
+        bin: &Path,
+        listen: &str,
+    ) -> Option<impl FnOnce() + Send + use<>> {
+        let lamp = self.lamp_tools.as_ref()?.join("lamp");
+        let control = bin.join("lamp-control");
+        let home = dir.join("agent/mcp");
+        let (admin, listen, path) = (dir.join("a.sock"), listen.to_owned(), self.path.clone());
+        Some(move || {
+            let mark = home.join("paired-at");
+            if fs::read_to_string(&mark).is_ok_and(|at| at == listen) {
+                return;
+            }
+            let Some((host, port)) = listen.rsplit_once(':') else {
+                return;
+            };
+            for _ in 0..60 {
+                std::thread::sleep(Duration::from_secs(1));
+                let Some((code, pin)) = pairing_code(&control, &admin) else {
+                    continue;
+                };
+                let paired = crate::keys::command(&lamp)
+                    .env("LAMPOS_HOME", &home)
+                    .env("PATH", &path)
+                    .args(["pair", &code, "--pin", &pin, "--host", host])
+                    .args(["--port", port, "--name", "openclaw"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+                if paired.is_ok_and(|status| status.success()) {
+                    let _ = fs::write(&mark, &listen);
+                    eprintln!("lamp-sim: --agent: the agent can say, light and look");
+                    return;
+                }
+            }
+            eprintln!("lamp-sim: --agent: lamp-mcp did not pair: the agent has no lamp tools");
+        })
+    }
+}
+
+/// A fresh code and the door's pin, from the running lamp-control.
+fn pairing_code(control: &Path, admin: &Path) -> Option<(String, String)> {
+    let said = crate::keys::command(control)
+        .args(["code", "--grants", GRANTS, "--admin-socket"])
+        .arg(admin)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    code_and_pin(&String::from_utf8_lossy(&said.stdout))
+}
+
+fn code_and_pin(said: &str) -> Option<(String, String)> {
+    let given: Value = serde_json::from_str(said.trim().lines().last()?).ok()?;
+    let text = |name: &str| given.get(name)?.as_str().map(str::to_owned);
+    Some((text("code")?, text("pin")?))
 }
 
 #[cfg(test)]
@@ -266,7 +372,7 @@ mod tests {
 
     #[test]
     fn the_agent_has_no_command_file_or_browser_tool() {
-        let config = settings("t", Path::new("/w"));
+        let config = settings("t", Path::new("/w"), None);
         assert_eq!(
             config["tools"],
             json!({"allow": TOOLS, "elevated": {"enabled": false}})
@@ -279,6 +385,25 @@ mod tests {
         assert_eq!(config.get("skills"), None);
         assert_eq!(config["agents"]["defaults"]["workspace"], "/w");
         assert_eq!(config["gateway"]["bind"], "loopback");
+    }
+
+    #[test]
+    fn lamp_tools_add_one_server_and_no_other_tool() {
+        let config = settings(
+            "t",
+            Path::new("/w"),
+            Some((Path::new("/m"), Path::new("/h"))),
+        );
+        assert_eq!(config["tools"]["allow"], json!(TOOLS));
+        assert_eq!(
+            config["mcp"]["servers"],
+            json!({"lamp": {"command": "/m", "args": ["--home", "/h"]}})
+        );
+        assert_eq!(
+            code_and_pin("{\"code\":\"1\",\"pin\":\"ab\"}\n"),
+            Some(("1".into(), "ab".into()))
+        );
+        assert_eq!(code_and_pin("{\"error\":\"no\"}"), None);
     }
 
     #[test]
