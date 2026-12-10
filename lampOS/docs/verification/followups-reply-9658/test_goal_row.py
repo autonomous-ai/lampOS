@@ -1,23 +1,29 @@
-"""goal_row labels the product's number and the one hop's by the first builder's rules."""
+"""goal_row labels the product's number and the one hop's by the first builder's rules.
+
+Needs FRIDAY_KIT: the sealed kit folder; skipped without it."""
+import os
 import sys
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+KIT = os.environ.get("FRIDAY_KIT")
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "friday-acoustic-pairs-9658"))
-import goal_row as g  # noqa: E402
-from test_friday_report import inputs  # noqa: E402
+if KIT:
+    sys.path.insert(0, KIT)
+    import goal_row as g  # noqa: E402
+    from test_friday_report import inputs  # noqa: E402
 
 
 def onehop(p50, timed, verdict="one hop better", pairs=36):
     return dict(verdict=verdict, counted_pairs=pairs, arms={"on": dict(timed=timed, p50_ms=p50), "off": dict(timed=timed, p50_ms=2600)})
 
 
+@unittest.skipUnless(KIT, "set FRIDAY_KIT to the sealed kit folder")
 class GoalRow(unittest.TestCase):
     def test_a_product_miss_and_a_one_hop_hit_reads_met_with_the_one_hop(self):
         _, ledger, cases, _ = inputs(pause_requests=4)  # too many requests: end stays, 2,450 ms
-        status, text = g.row(ledger, cases, onehop(1850, 34))
+        status, text = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 34))
         self.assertTrue(status.startswith(g.ONE_HOP))
         self.assertIn("the rule's arm **end**): 2,450 ms on 35 replies, missed", text)
         self.assertIn("1,850 ms on 34 replies, met", text)
@@ -26,15 +32,15 @@ class GoalRow(unittest.TestCase):
         _, ledger, cases, _ = inputs(pause_requests=2)
         for arm in ("end", "pause"):  # whichever arm the rule keeps, it is under 2.2 s
             cases["arms"][arm]["last_voiced_to_answer_start"]["nearest_rank_p50_ms"] = 2150
-        status, _ = g.row(ledger, cases, onehop(1850, 34))
+        status, _ = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 34))
         self.assertEqual(status, "met in the product")
 
     def test_a_one_hop_under_30_or_inconclusive_does_not_count(self):
         _, ledger, cases, _ = inputs(pause_requests=4)
-        status, text = g.row(ledger, cases, onehop(1850, 26))
+        status, text = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 26))
         self.assertEqual(status, "missed")
         self.assertIn("not countable: 26 timed one-hop replies, under 30", text)
-        status, text = g.row(ledger, cases, onehop(1850, 34, "inconclusive", 12))
+        status, text = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 34, "inconclusive", 12))
         self.assertEqual(status, "missed")
         self.assertIn("no verdict on one release (inconclusive)", text)
 
