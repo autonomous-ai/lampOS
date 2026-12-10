@@ -33,7 +33,9 @@ pub const ASK: &str = "A watch on the web checks a condition each time it runs a
 /// `task::after_holds_head` reads it (lamp-tasks does not depend on
 /// lamp-skills): case, whitespace, markdown and a list or quote marker
 /// (`- `, `* `, `> `, `• `, `1. `) before the word aside, and markdown between
-/// the word and its colon (`**Holds**:`).
+/// the word and its colon (`**Holds**:`). A head whose words open with a
+/// denial ([`DENIALS`], "holds: not yet.") says nothing of the kind: judged
+/// as an answer with none (Reviewer 3's P2 on #10101).
 pub fn asks(answer: &str) -> bool {
     let marks = |c: char| {
         c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>' | '•')
@@ -48,12 +50,38 @@ pub fn asks(answer: &str) -> bool {
     let headed = start
         .get(..5)
         .filter(|word| word.eq_ignore_ascii_case("holds"))
-        .is_some_and(|_| {
+        .and_then(|_| {
             start[5..]
                 .trim_start_matches(['*', '_', '`', '"', '\''])
-                .starts_with(':')
-        });
+                .strip_prefix(':')
+        })
+        .is_some_and(|after| !denies(after));
     !headed && answer.chars().any(char::is_alphanumeric)
+}
+
+/// The words that, opening what follows a `holds:` head, say it doesn't
+/// hold. Twin of lamp-skills' `task::HOLDS_DENIALS`.
+pub const DENIALS: [&str; 8] = [
+    "no", "not", "none", "nope", "false", "doesn't", "isn't", "hasn't",
+];
+
+/// Whether `after` (a head's words) opens with one of [`DENIALS`]: case
+/// aside, a whole word ("Notably" is not "not"), a curly apostrophe read as
+/// a straight one. Twin of lamp-skills' `task::denies`.
+fn denies(after: &str) -> bool {
+    let word: String = after
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}'))
+        .map(|c| {
+            if c == '\u{2019}' {
+                '\''
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    DENIALS.contains(&word.as_str())
 }
 
 /// The chat asked of the model for `task` (the skill's words) and `answer`.
@@ -149,6 +177,11 @@ mod tests {
             "> holds: it is.",
             "1. holds: it is.",
             "• holds: it is.",
+            // Reviewer 3's P2 on #10101: yes, or a word that only starts
+            // like a denial, is a head (lamp-skills' twin cases).
+            "holds: yes, Solana is at $72",
+            "holds: Notably, Solana is at $72.",
+            "holds: Nonetheless Solana is at $72.",
         ] {
             assert!(!asks(answer), "{answer:?}");
         }
@@ -156,6 +189,12 @@ mod tests {
             "Holdsome: x.",
             "**Holds** x.",
             "I couldn't check the price.",
+            // A head whose words open with a denial is judged.
+            "holds: no, Solana is at $60, under your $70.",
+            "Holds: not yet. Solana is at $60.",
+            "**Holds:** No. Solana is at $60.",
+            "holds: doesn't hold, Solana is at $60.",
+            "holds: isn\u{2019}t over $70, Solana is at $60.",
         ] {
             assert!(asks(answer), "{answer:?}");
         }
