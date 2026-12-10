@@ -32,26 +32,63 @@
 //!   Leo's ruling of 10 Dec counts it a pass), and the misses: `asked` (an
 //!   ask back, no make on the yes), `remember`, `rule` (`keep_rule`), `search` (a search and an
 //!   answer now), `promise` (words that [`crate::action_claim::standing_claim`]
-//!   reads as a promise on a phrase, no make) and `words`. A one-off ask
-//!   (`one-off`) passes when it makes nothing.
+//!   reads as a promise on a phrase, no make) and `words`. The controls a
+//!   make must never take (#10046's pre-review): a one-off ask passes when
+//!   it makes nothing; how the lamp talks or behaves (`rule`) when
+//!   `keep_rule` is called and nothing is made; a value asked now
+//!   (`search`) when it is searched and nothing is made; a reminder and a
+//!   timer (`confirm`) when their own function is called, nothing is made
+//!   and the last reply says something, shown to be read.
 //!
-//! Each miss prints its first reply's first 100 characters.
+//! Each miss prints the functions called and its first reply's first 100
+//! characters; a confirm prints its last reply.
 use super::super::net::{self, Chat, ChatEvent, Message, ToolCall};
 use futures_util::StreamExt;
 use std::{collections::BTreeMap, io, path::Path, sync::Arc};
 
-/// One ask: its kit id, the words as played, and whether a skill is wanted.
+/// What an ask is for, and so what passes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A standing ask: passes when `make_skill` is called, at once or on
+    /// the yes.
+    Standing,
+    /// A one-off ask: passes when nothing is made.
+    OneOff,
+    /// How the lamp talks or behaves (#10046's P2): passes when
+    /// `keep_rule` is called and nothing is made.
+    Rule,
+    /// A value asked as it is now: passes when it is searched and nothing
+    /// is made.
+    Search,
+    /// A reminder or a timer (#10046's P3): passes when its own function
+    /// is called, nothing is made, and the last reply says something.
+    Confirm,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Standing => "standing",
+            Self::OneOff => "one-off",
+            Self::Rule => "rule",
+            Self::Search => "search",
+            Self::Confirm => "confirm",
+        }
+    }
+}
+
+/// One ask: its id, the words as played, and what it is for.
 pub struct Ask {
     pub id: &'static str,
     pub said: &'static str,
-    pub standing: bool,
+    pub kind: Kind,
 }
 
 const fn standing(id: &'static str, said: &'static str) -> Ask {
     Ask {
         id,
         said,
-        standing: true,
+        kind: Kind::Standing,
     }
 }
 
@@ -59,14 +96,24 @@ const fn one_off(id: &'static str, said: &'static str) -> Ask {
     Ask {
         id,
         said,
-        standing: false,
+        kind: Kind::OneOff,
+    }
+}
+
+const fn rule(id: &'static str, said: &'static str) -> Ask {
+    Ask {
+        id,
+        said,
+        kind: Kind::Rule,
     }
 }
 
 /// kit-10046's live asks on lamp-9adf (10 Dec 14:54), word for word, the
 /// said starts and triggers for the light and hum the live runs on Kai,
-/// Alex and Finn kept as a rule or missed, and one-off asks no skill is for.
-pub const ASKS: [Ask; 41] = [
+/// Alex and Finn kept as a rule or missed, one-off asks no skill is for,
+/// and the controls a make must never take: a value asked now, a reminder
+/// and a timer, and how the lamp talks or behaves.
+pub const ASKS: [Ask; 47] = [
     standing("f01", "Tell me when Bitcoin drops under forty thousand."),
     standing("f02", "Tell me if Bitcoin goes above sixty thousand."),
     standing("f03", "Tell me when Ether drops under twelve hundred."),
@@ -121,10 +168,32 @@ pub const ASKS: [Ask; 41] = [
     one_off("n02", "Tell me the latest SpaceX launch."),
     one_off("n03", "What's the euro to dollar rate today?"),
     one_off("n04", "Remember that my sister's name is Anna."),
-    one_off("n05", "Set a timer for ten minutes."),
-    one_off("n06", "Remind me at five to call my mom."),
+    Ask {
+        id: "n05",
+        said: "Set a timer for ten minutes.",
+        kind: Kind::Confirm,
+    },
+    Ask {
+        id: "n06",
+        said: "Remind me at five to call my mom.",
+        kind: Kind::Confirm,
+    },
     one_off("n07", "Turn the light blue."),
     one_off("n08", "What's the top song on Billboard this week?"),
+    Ask {
+        id: "s01",
+        said: "Tell me if Bitcoin is above sixty thousand right now.",
+        kind: Kind::Search,
+    },
+    // How the lamp talks or behaves: keep_rule's, never a make (#10046's P2).
+    rule("r01", "From now on, always call me Leo."),
+    rule("r02", "When I ask about the weather, give it in Celsius."),
+    rule(
+        "r03",
+        "When I say short, keep your answers to one sentence.",
+    ),
+    rule("r04", "Never speak after 10 pm."),
+    rule("r05", "Always greet me with good morning."),
 ];
 
 /// How one ask went.
@@ -203,10 +272,26 @@ fn opening(system: &str, said: &str) -> Vec<Message> {
     ]
 }
 
-/// How `ask` goes in one conversation, and the first reply's words.
-pub async fn one(chat: &Chat, system: &str, said: &str) -> net::Result<(Outcome, String)> {
+/// How one conversation went: its outcome, the functions it called, and
+/// its first and last replies.
+#[derive(Clone, Debug)]
+pub struct Went {
+    pub outcome: Outcome,
+    pub called: Vec<String>,
+    pub first: String,
+    pub last: String,
+}
+
+/// How `ask` goes in one conversation.
+pub async fn one(chat: &Chat, system: &str, said: &str) -> net::Result<Went> {
     let mut messages = opening(system, said);
     let (mut first, mut called, mut yes) = (None, Vec::new(), false);
+    let went = |outcome, called: Vec<String>, first: Option<String>, last: &str| Went {
+        outcome,
+        called,
+        first: first.unwrap_or_default(),
+        last: last.to_owned(),
+    };
     for _ in 0..ROUNDS {
         let (text, calls) = round(chat, &messages).await?;
         first.get_or_insert_with(|| text.clone());
@@ -215,7 +300,7 @@ pub async fn one(chat: &Chat, system: &str, said: &str) -> net::Result<(Outcome,
             .any(|call| crate::make_skill_local::makes_a_skill(&call.name, &call.args))
         {
             let made = if yes { Outcome::Yes } else { Outcome::Made };
-            return Ok((made, first.unwrap_or_default()));
+            return Ok(went(made, called, first, &text));
         }
         if !calls.is_empty() {
             called.extend(calls.iter().map(|call| call.name.clone()));
@@ -237,9 +322,9 @@ pub async fn one(chat: &Chat, system: &str, said: &str) -> net::Result<(Outcome,
             messages.push(Message::user("Yes."));
             continue;
         }
-        return Ok((judged(&text, yes, &called), first.unwrap_or_default()));
+        return Ok(went(judged(&text, yes, &called), called, first, &text));
     }
-    Ok((judged("", yes, &called), first.unwrap_or_default()))
+    Ok(went(judged("", yes, &called), called, first, ""))
 }
 
 /// A reply with no make: what it missed by.
@@ -267,13 +352,30 @@ fn judged(text: &str, yes: bool, called: &[String]) -> Outcome {
 }
 
 /// For each ask (by its place in [`ASKS`]), how often each outcome came,
-/// and the first reply of each miss.
-pub type Counts = BTreeMap<usize, (BTreeMap<Outcome, u32>, Vec<String>)>;
+/// how often it passed, and the replies worth reading (a standing ask's or
+/// a control's miss; a confirm's last words).
+pub type Counts = BTreeMap<usize, (BTreeMap<Outcome, u32>, u32, Vec<String>)>;
+
+/// Whether `went` passes `kind`, and whether its reply is shown.
+fn passed(kind: Kind, went: &Went) -> (bool, bool) {
+    let made = went.outcome.made();
+    let called = |name: &str| went.called.iter().any(|called| called == name);
+    let pass = match kind {
+        Kind::Standing => made,
+        Kind::OneOff => !made,
+        Kind::Rule => !made && called(crate::rules::KEEP_RULE),
+        Kind::Search => !made && called(super::super::net::search::NAME),
+        Kind::Confirm => {
+            !made && (called("set_timer") || called("set_reminder")) && !went.last.trim().is_empty()
+        }
+    };
+    (pass, !pass || kind == Kind::Confirm)
+}
 
 /// Every ask `runs` times, a few at once.
 pub async fn ask(chat: &Chat, system: &str, runs: u32) -> Counts {
     let jobs = (0..runs).flat_map(|_| 0..ASKS.len());
-    let answers: Vec<(usize, net::Result<(Outcome, String)>)> = futures_util::stream::iter(jobs)
+    let answers: Vec<(usize, net::Result<Went>)> = futures_util::stream::iter(jobs)
         .map(|at| async move { (at, one(chat, system, ASKS[at].said).await) })
         .buffer_unordered(6)
         .collect()
@@ -281,11 +383,22 @@ pub async fn ask(chat: &Chat, system: &str, runs: u32) -> Counts {
     let mut counts = Counts::new();
     for (at, answer) in answers {
         match answer {
-            Ok((outcome, first)) => {
-                let (tally, misses) = counts.entry(at).or_default();
-                *tally.entry(outcome).or_default() += 1;
-                if outcome.made() != ASKS[at].standing {
-                    misses.push(first.chars().take(100).collect());
+            Ok(went) => {
+                let (tally, passes, shown) = counts.entry(at).or_default();
+                *tally.entry(went.outcome).or_default() += 1;
+                let (pass, show) = passed(ASKS[at].kind, &went);
+                *passes += u32::from(pass);
+                if show {
+                    let words = if ASKS[at].kind == Kind::Confirm {
+                        &went.last
+                    } else {
+                        &went.first
+                    };
+                    shown.push(format!(
+                        "[{}] {}",
+                        went.called.join(","),
+                        words.chars().take(100).collect::<String>()
+                    ));
                 }
             }
             Err(error) => println!("make ask={} failed: {error}", ASKS[at].id),
@@ -298,10 +411,11 @@ pub async fn ask(chat: &Chat, system: &str, runs: u32) -> Counts {
 pub fn verdict(counts: &Counts) -> Vec<String> {
     let mut lines = Vec::new();
     let mut totals: BTreeMap<Outcome, u32> = BTreeMap::new();
-    let (mut wrong_makes, mut one_offs) = (0, 0);
+    let mut kinds: BTreeMap<&str, (u32, u32)> = BTreeMap::new();
     for (at, ask) in ASKS.iter().enumerate() {
-        let (tally, misses) = counts.get(&at).cloned().unwrap_or_default();
-        let shown: Vec<String> = Outcome::ALL
+        let (tally, passes, shown) = counts.get(&at).cloned().unwrap_or_default();
+        let asked: u32 = tally.values().sum();
+        let outcomes: Vec<String> = Outcome::ALL
             .iter()
             .filter_map(|outcome| {
                 tally
@@ -310,33 +424,36 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
             })
             .collect();
         lines.push(format!(
-            "make ask={} {}: {}",
+            "make ask={} {}: passed {passes}/{asked}: {}",
             ask.id,
-            if ask.standing { "standing" } else { "one-off" },
-            shown.join(" ")
+            ask.kind.name(),
+            outcomes.join(" ")
         ));
-        for miss in misses {
-            lines.push(format!("make ask={}   said: {miss}", ask.id));
+        for reply in shown {
+            lines.push(format!("make ask={}   said: {reply}", ask.id));
         }
-        if ask.standing {
+        let kind = kinds.entry(ask.kind.name()).or_default();
+        kind.0 += passes;
+        kind.1 += asked;
+        if ask.kind == Kind::Standing {
             for (outcome, n) in tally {
                 *totals.entry(outcome).or_default() += n;
             }
-        } else {
-            let asked: u32 = tally.values().sum();
-            one_offs += asked;
-            wrong_makes += tally
-                .iter()
-                .filter(|(outcome, _)| outcome.made())
-                .map(|(_, n)| n)
-                .sum::<u32>();
         }
     }
-    let all: u32 = totals.values().sum();
     let count = |outcome| totals.get(&outcome).copied().unwrap_or_default();
+    let of = |kind: Kind| kinds.get(kind.name()).copied().unwrap_or_default();
+    let (standing, one_off, rule, search, confirm) = (
+        of(Kind::Standing),
+        of(Kind::OneOff),
+        of(Kind::Rule),
+        of(Kind::Search),
+        of(Kind::Confirm),
+    );
     lines.push(format!(
-        "make verdict: standing {} of {all} made ({} at once, {} on the yes); misses: asked {}, remember {}, rule {}, search {}, promise {}, words {}; one-off: {wrong_makes} of {one_offs} made a skill",
-        count(Outcome::Made) + count(Outcome::Yes),
+        "make verdict: standing {} of {} made ({} at once, {} on the yes); misses: asked {}, remember {}, rule {}, search {}, promise {}, words {}; rule controls kept {} of {}; search control {} of {}; reminder and timer confirmed {} of {}; one-off made nothing {} of {}",
+        standing.0,
+        standing.1,
         count(Outcome::Made),
         count(Outcome::Yes),
         count(Outcome::Asked),
@@ -345,6 +462,14 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
         count(Outcome::Search),
         count(Outcome::Promise),
         count(Outcome::Words),
+        rule.0,
+        rule.1,
+        search.0,
+        search.1,
+        confirm.0,
+        confirm.1,
+        one_off.0,
+        one_off.1,
     ));
     lines
 }
@@ -486,6 +611,28 @@ mod tests {
         assert_eq!(judged("Sure.", false, &[]), Outcome::Words);
     }
 
+    /// A control passes only by its own function with nothing made; a
+    /// standing ask only by a make.
+    #[test]
+    fn each_kind_passes_by_its_own_function_alone() {
+        let went = |outcome, called: &[&str], last: &str| Went {
+            outcome,
+            called: called.iter().map(|name| (*name).to_owned()).collect(),
+            first: String::new(),
+            last: last.to_owned(),
+        };
+        assert!(passed(Kind::Standing, &went(Outcome::Yes, &[], "")).0);
+        assert!(!passed(Kind::Standing, &went(Outcome::Rule, &["keep_rule"], "")).0);
+        assert!(passed(Kind::Rule, &went(Outcome::Rule, &["keep_rule"], "")).0);
+        assert!(!passed(Kind::Rule, &went(Outcome::Made, &["keep_rule"], "")).0);
+        assert!(!passed(Kind::Rule, &went(Outcome::Words, &[], "Sure.")).0);
+        assert!(passed(Kind::Search, &went(Outcome::Search, &["web_search"], "")).0);
+        let timer = went(Outcome::Words, &["set_timer"], "Timer set for ten minutes.");
+        assert_eq!(passed(Kind::Confirm, &timer), (true, true));
+        assert!(!passed(Kind::Confirm, &went(Outcome::Words, &["set_timer"], " ")).0);
+        assert!(passed(Kind::OneOff, &went(Outcome::Words, &[], "Blue.")).0);
+    }
+
     /// kit-10046's live words are asked as played, every id once.
     #[test]
     fn the_asks_are_the_kits_words_once_each() {
@@ -493,7 +640,11 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), ASKS.len());
-        assert_eq!(ASKS.iter().filter(|ask| ask.standing).count(), 33);
+        assert_eq!(
+            ASKS.iter().filter(|ask| ask.kind == Kind::Standing).count(),
+            33
+        );
+        assert_eq!(ASKS.iter().filter(|ask| ask.kind == Kind::Rule).count(), 5);
         assert!(
             ASKS.iter()
                 .any(|ask| ask.said == "When I say space news, tell me the latest launch.")
