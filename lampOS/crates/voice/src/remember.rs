@@ -12521,6 +12521,7 @@ fn about_me_and_searched(
             HitsCount {
                 told: a.told + s.told,
                 bytes: a.bytes + s.bytes,
+                cut: a.cut + s.cut,
             },
         )),
         (about, searched) => about.or(searched),
