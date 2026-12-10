@@ -54,7 +54,7 @@ Environment=LAMP_EYES_SPEAKING_STEADY=on
 # mic2/audio, ASD_MFCC=own; its last veto carried to a new line, ASD_CARRY); a due look waits for Light-ASD's NPU
 # read (ASD_LOOK_WAITS) and each camera read runs at real-time priority 21, under LimitRTPRIO (CAMERA_READ_RT).
 # Their rows in docs/switches.md. lamp-eyes' mean share of a core on lamp-6baf, 10 Dec: 41.1% with one person
-# talking (278 samples of 2 s), 43.2% with the TV (98) and 16.5% with no face (14), in
+# on screen (278 samples of 2 s), 43.2% with the TV (98) and 16.5% with no face (14), in
 # docs/verification/attention-live-20261210/; the owner's rule is quality first. The two models are named at the
 # paths models.json places them, so a new pin restarts the eyes; without a read to veto by, SPAN reads as without it
 # (docs/eyes.md).

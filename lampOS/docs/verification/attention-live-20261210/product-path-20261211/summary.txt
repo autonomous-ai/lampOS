@@ -1,3 +1,3 @@
-SUMMARY product-path smoke: ASD minute lines 5, seconds read 287, NPU fallbacks 0, bad lines 0; Silero from the product path 1; Store probe: 3 fetch-failed lines, 1 reads-lost lines; source draft; void 0; restored 0; /Users/macbookpro/projects/autonomous-ai/lamp-vision-evals/data/attention-live-20261209/product-path-smoke/run-20261211-000210
+SUMMARY product-path smoke: ASD minute lines 5, seconds read 287, NPU fallbacks 0, bad lines 0; Silero from the product path 1; Store probe: 3 fetch-failed lines, 1 reads-lost lines; source draft; void 0; restored 0; lamp-vision-evals/data/attention-live-20261209/product-path-smoke/run-20261211-000210
 lamp-update check before: PASS: lamp-update plans both as links into the store, and both fetches
 lamp-update check after: PASS: lamp-update names neither path now: up to date: build 19327
