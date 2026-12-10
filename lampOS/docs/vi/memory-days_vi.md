@@ -2434,7 +2434,7 @@ vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 
 Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt; bật trong
-`lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó) cùng công tắc trên,
+`lamp-voice.service` của sản phẩm, chỉ có tác dụng khi công tắc trên cũng bật ở đó, mà công tắc ấy chưa bật ở đó) cùng công tắc trên,
 một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
 khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ, được đánh dấu là
 riêng tư, chỉ dùng để trả lời họ một cách kín đáo: đèn là căn phòng
@@ -2482,7 +2482,8 @@ dấu cách: "12-10-2026"; "12-10-02026" không phải); giới hạn đã biế
 chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19",
 "pin4419"), hai số cộng lại dưới tám chữ số ("1234 and 567"), một số dài chia
 nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
-nhãn hay "số" ngay trước ("không một hai ba")). Với
+nhãn hay "số" ngay trước ("không một hai ba")). Tắt, hoặc không có
+`LAMP_MEMORY_HITS_TOLD`, thì như cũ từng byte. Với
 `LAMP_MEMORY_TOLD_RANKED=on` (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
 chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
 nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
@@ -2521,11 +2522,16 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
 tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
 ("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
-cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, câu hỏi được đọc theo cùng
-luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở dạng
-đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng "Mark" không
-khớp "marked", "résumé" cũng không khớp "resumed";
-`remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`).
+cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
+cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
+dạng đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng ngưỡng
+không lấy "marked" cho "Mark", "resumed" cho "résumé", hay "talked" cho
+"talk-show";
+`remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`,
+`the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`). Khi bật
+`LAMP_MEMORY_RECALL_STEM`, bước so từ trước đó (`remember::same_root`) vẫn có
+thể kể "marked" cho "mark" hay "resumed" cho "résumé" trước khi tới ngưỡng: lỗ
+hổng đã biết của bước so từ ấy, theo dõi ở #10126.
 Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
