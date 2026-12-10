@@ -3553,7 +3553,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
 - **Recall's other words** (#9773, `LAMP_MEMORY_RECALL_ALSO=on`, `lamp-voice`
   only, off unless set; on in the product's `lamp-voice.service`; the second
   route's worker). A question in other words than the kept line ("breakfast"
-  for "porridge with honey") found nothing: 7 of the 21 never-found owner refs
+  for "porridge with honey") found nothing, among the never-found owner refs
   in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
   `also`, 2 or 3 other words or short phrasings for the same thing, filled by
   the model in the same call (no model of the lamp's, no extra call); it is
@@ -3563,12 +3563,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `recall_both` asks. lamp-memory searches the query and each of them alike (the same person, day or span, kinds and
   rules) and merges them into one list (`Days::find_more`): each record at the
   best rank any of them gave it, a tie to one the query itself found, then to
-  the newer id (#9681's fusion, where present, does not read `also`), then
-  the same `limit` and `max_bytes`; with lamp-memory's
+  the newer id, then the same `limit` and `max_bytes`; with lamp-memory's
   `LAMP_MEMORY_RANK_MATCH_FIRST` (on in the product) the merged pool is then
   ranked by match count, the other words' matches counted as the query's
   (`rank_match_first`), so the tie to the query's own hit holds only within
-  a count.
+  a count. A known person's recall with #9681's fusion (`LAMP_MEMORY_RECALL_FUSED`,
+  on in the product) fuses that merged list, `also` hits in it, with meaning and
+  names lists that read the query alone, and fusion's order replaces the
+  match-count order.
   The memory needs no switch: a request without `also`, or with an empty one, is answered as before. An older
   memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
   voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and

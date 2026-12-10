@@ -454,7 +454,10 @@ Giới hạn và số byte giữ nguyên (lamp-memory không giới hạn byte c
 giọng nói không gửi từ nào quá 60 byte). Khi bật `LAMP_MEMORY_RANK_MATCH_FIRST`
 của lamp-memory (bật trong sản phẩm), danh sách gộp được xếp lại theo số từ
 khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
-dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Lần tìm
+có `fused` (#9681) của một người đã biết gộp danh sách đó (có cả dòng `also` tìm
+thấy) với danh sách theo nghĩa và theo tên chỉ đọc câu hỏi, và thứ tự gộp thay
+cho thứ tự theo số từ khớp. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
 đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
 và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
 không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
