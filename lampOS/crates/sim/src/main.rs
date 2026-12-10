@@ -618,7 +618,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let model = std::env::var(lamp_sim::real_voice::MODEL_ENVIRONMENT)
                 .unwrap_or_else(|_| lamp_sim::real_voice::DEFAULT_MODEL.to_owned());
             // The page plays the voice's sound: it is on the bus, whatever the host's speaker variable says.
-            let speaker = if page_audio {
+            // A silent lamp's voice plays onto the bus too, where it is only counted: never straight to a device.
+            let speaker = if page_audio || lamp_sim::voice::silent() {
                 lamp_sim::bus_speaker::DEVICE.to_owned()
             } else {
                 std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT)
@@ -834,7 +835,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let microphone_on = host_microphone || page_audio;
     // The lamp's microphone streams from here on, one block every 20 ms (silence until a source has sound): a real lamp's
     // microphone does, and the real voice (started last) needs its first block within ~80 ms (mic_feed.rs).
-    let mic_feed = if microphone_on {
+    // The kit's programs read `mic1/audio` too: with `--kit` and no microphone asked for it is that silence, and the host's is not opened.
+    let mic_feed = if microphone_on || kit_port.is_some() {
         Some(lamp_sim::mic_feed::start(&lamp_bus::Bus::new(&bus_root)?)?)
     } else {
         None
@@ -864,7 +866,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let voice_speaker = std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT).ok();
     if real_voice.is_some()
         && !page_audio
-        && lamp_sim::bus_speaker::wanted(voice_speaker.as_deref())
+        && (lamp_sim::voice::silent() || lamp_sim::bus_speaker::wanted(voice_speaker.as_deref()))
     {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         threads.push(spawn_named("voice speaker", move || {
@@ -1013,6 +1015,30 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut kit: Option<Child> = None;
     if let Some(port) = kit_port {
         let run = lamp_sim::kit::run_folder(dir)?;
+        // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own lamp-actions, and stand-ins for the
+        // think sockets and, with no camera asked for, the picture (kit_stand_ins.rs).
+        if !lamp_sim::real_voice::services_outside(args) {
+            match lamp_sim::kit::actions(&bin, &bus_root, dir)? {
+                Some((program, given)) => children.push(
+                    watched_group(program)
+                        .args(given)
+                        .env("LAMP_SHORT_DONE", "on")
+                        .spawn()?,
+                ),
+                None => eprintln!(
+                    "lamp-sim: no lamp-actions beside lamp-sim: light_colour and the other actions are off"
+                ),
+            }
+        }
+        if !lamp_sim::tasks::outside(args) {
+            lamp_sim::kit_stand_ins::think(&lamp_sim::tasks::folder(dir), !tasks_stand_in)?;
+            eprintln!(
+                "lamp-sim: think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
+            );
+        }
+        if !camera_on_mark && !camera_always {
+            lamp_sim::kit_stand_ins::picture(&run)?;
+        }
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
                 .args(lamp_sim::kit::arguments(port, &bus_root, &run))

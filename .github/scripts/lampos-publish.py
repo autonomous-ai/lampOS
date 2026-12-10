@@ -191,9 +191,13 @@ class Commands:
                 # Promotion recovery can wrap the exception; retain its cause now.
                 print(message, file=sys.stderr)
                 if SERVER_ERROR.search(result.stderr or b""):
-                    raise ServerError(message)
-                if TRANSPORT_ERROR.search(result.stderr or b""):
-                    raise TransportError(message)
+                    error = ServerError(message)
+                elif TRANSPORT_ERROR.search(result.stderr or b""):
+                    error = TransportError(message)
+                else:
+                    error = Refused(message)
+                error.said = True
+                raise error
             raise Refused(message)
         return result.stdout if output is None else b""
 
@@ -626,9 +630,16 @@ class Publisher:
             current = self.head()
             require(current is not None and current["asset"]["id"] == candidate["id"] and current["sha256"] == digest(staged), "promoted head was not verified")
         except (Refused, OSError, UnicodeError, ValueError) as error:
+            # A gh failure has printed its own diagnostic (`Commands.run`); any
+            # other check that failed here was hidden behind the restore's
+            # message (3 Dec, run 47116432066), so say which one it was.
+            if not getattr(error, "said", False):
+                print(f"promotion step failed: {error}", file=sys.stderr)
             try:
                 self.restore(release, previous, candidate, staged_name)
             except (Refused, OSError, UnicodeError, ValueError) as recovery:
+                if not getattr(recovery, "said", False):
+                    print(f"restoration step failed: {recovery}", file=sys.stderr)
                 raise Refused(f"promotion failed; restoration also failed; owner must inspect channel release {release['id']} and retained assets {previous['asset']['id'] if previous else 'none'}/{candidate['id']}") from recovery
             raise Refused("promotion failed; previous canonical envelope restored (or initial head left absent)") from error
         self.prune(release)

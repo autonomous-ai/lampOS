@@ -1313,6 +1313,21 @@ class PublicationTests(unittest.TestCase):
         self.assertIsNone(self.fake.canonical())
         self.assertIn(self.fake.before, [asset["data"] for asset in self.fake.release_map[P.HEAD]["assets"].values()])
 
+    def test_a_promotion_step_that_is_not_gh_says_which_check_failed(self):
+        # 3 Dec, run 47116432066: only "promotion failed" was printed.
+        logged = io.StringIO()
+        with mock.patch.object(P.sys, "stderr", logged):
+            self.fake.fail = "rename-candidate"
+            self.refused_unchanged("previous canonical envelope restored")
+        self.assertEqual(logged.getvalue().count("promotion step failed: fake promotion rename failed"), 1)
+        self.fake = FakeCommands()
+        logged = io.StringIO()
+        with mock.patch.object(P.sys, "stderr", logged):
+            self.fake.fail = "restore"
+            self.refused_unchanged("restoration also failed; owner must inspect", canonical=False)
+        self.assertIn("promotion step failed: fake promotion rename failed\n", logged.getvalue())
+        self.assertIn("restoration step failed: ", logged.getvalue())
+
     def test_commands_never_pass_private_key_environment_to_children(self):
         commands = P.Commands(self.env)
         self.assertNotIn(P.SECRET, commands.environ)
