@@ -266,7 +266,7 @@ dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay n�
 
 ## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
 
-Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của
+Chỉ `on`; tắt nếu không đặt; bật trong unit sản phẩm khi A/B trên Finn đạt; chỉ đến worker của
 tuyến thứ hai, và chỉ có tác dụng khi tuyến đó nói nhắc việc
 (`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc đến hạn đúng
 giờ (biết độ trễ và trễ dưới 3 phút), một mình (không ghép cái nào) và không
