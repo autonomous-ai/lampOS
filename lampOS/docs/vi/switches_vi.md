@@ -892,9 +892,13 @@ Cái giá về riêng tư: mỗi lần nhìn nhầm gửi một ảnh camera ra 
 hình. Nhìn nhầm tăng ở nolook-04 ("Hey Lamp, what time is it?" như bộ cảnh
 viết, bị nghe méo, hỏi ngay sau một lần nhìn), từ 1 lên 3 trên 5 lần chạy, và ở
 các câu trong phòng mà đèn không trả lời, hai câu trong đó từ 1 lên 5 trên 5 và
-từ 1 lên 3 trên 5 (chỉ ghi bằng số, trong thư mục trên). Còn nợ: một lần chạy
-trên đèn với công tắc bật, và lần chạy đó phải cho thấy nhìn nhầm ở các cảnh
-không cần nhìn không tăng thì công tắc mới được bật trong sản phẩm. Chi tiết ở
+từ 1 lên 3 trên 5 (chỉ ghi bằng số, trong thư mục trên). Lần chạy trên đèn với
+công tắc bật (lamp-6baf, 11 Dec 04:37, đặt cạnh lần 03:18 không bật,
+[verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)):
+nhìn nhầm ở cảnh không cần nhìn 0 trên 12 (0 trên 13 khi không bật); đúng 67 trên
+74 (64 trên 73); câu hỏi cần nhìn mà không nhìn 3 trên 86 ở cả hai lần, vẫn có các
+câu bị nghe méo "Is this what?" và "re-what?", nên một lần chạy chưa cho thấy cải
+thiện trên đèn. Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
