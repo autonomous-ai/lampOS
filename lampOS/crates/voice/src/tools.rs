@@ -1080,11 +1080,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
             tools.push(crate::agent_asks::tool());
             // First's tie-break on #9961: an answer in words is ask_agent's,
             // work that makes or changes something is a task.
-            crate::agent_tasks::tell_start(
-                &mut tools,
-                crate::agent_tasks::ASK_AGENT_TOLD,
-                described,
-            );
+            crate::agent_tasks::tell_ask_agent(&mut tools, described);
         }
     }
     // A skill made by the lamp's own model: its function is the voice's
