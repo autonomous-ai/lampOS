@@ -945,7 +945,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             // Not in `threads`: it ends once paired, and an ended one ends the lamp.
             drop(spawn_named("agent pairing", pair));
         }
-        agent_parts = plan.start(dir, &lamp_sim::tasks::folder(dir), &bus_root)?;
+        agent_parts = plan.start(dir, &lamp_sim::tasks::folder(dir), &bus_root, &boot_id)?;
         eprintln!(
             "lamp-sim: --agent: OpenClaw is starting, with no command or file tool (logs in {})",
             dir.join("agent").display()
@@ -1152,12 +1152,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-control ended");
             ended = true;
         }
+        // The agent going is not the lamp going: stop its other parts and say where to look.
         if agent_parts
             .iter_mut()
             .any(|c| matches!(c.try_wait(), Ok(Some(_))))
         {
-            eprintln!("lamp-sim: a part of the agent ended");
-            ended = true;
+            eprintln!(
+                "lamp-sim: --agent: a part of the agent ended, so the lamp goes on without it; see the logs in {}",
+                dir.join("agent").display()
+            );
+            lamp_sim::agent::stop(&mut agent_parts);
         }
         if let Some(running) = voice.as_mut() {
             match running.poll() {
@@ -1191,7 +1195,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             children.push(body);
             children.extend(controls);
             children.extend(kit);
-            children.append(&mut agent_parts);
+            lamp_sim::agent::stop(&mut agent_parts);
             children.extend(
                 voice
                     .as_mut()
