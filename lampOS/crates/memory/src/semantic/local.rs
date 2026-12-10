@@ -722,10 +722,16 @@ mod tests {
         wait_for("line 1 started", || order() == ["line 1"]);
         let asking = local.asking.clone();
         // Not scoped: a broken build may never return from `vector`, and
-        // the test must fail rather than wait for it.
+        // the test must fail rather than wait for it. The question's thread
+        // hands `local` back with its answer, never drops it: dropped, its
+        // `made` receiver goes, and an embedding thread that had not yet
+        // sent line 1's vector when the question ended would end there,
+        // never starting line 2 (#9674: "never: all three started", 7 runs
+        // on 10 Dec, 4 on 9-11 Dec's ARM64).
         let (asked, answered) = channel();
         std::thread::spawn(move || {
-            let _ = asked.send(local.vector("question").is_ok());
+            let ok = local.vector("question").is_ok();
+            let _ = asked.send((ok, local));
         });
         wait_for("the question raised asking", || {
             asking.load(Ordering::Acquire)
@@ -733,7 +739,8 @@ mod tests {
         drop(gate);
         wait_for("all three started", || order().len() == 3);
         assert_eq!(order(), ["line 1", "question", "line 2"]);
-        assert!(answered.recv_timeout(HANG).unwrap());
+        let (ok, _local) = answered.recv_timeout(HANG).unwrap();
+        assert!(ok);
     }
 
     /// While `asking` is set the embedding thread starts no queued line,
