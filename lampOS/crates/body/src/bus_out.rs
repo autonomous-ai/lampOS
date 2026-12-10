@@ -2198,7 +2198,7 @@ mod tests {
         // A round in which the host held the publishing thread a second or
         // more is begun again, three rounds at most: its step's hand was
         // rightly not said (`BusOut::hands_aged`), which says nothing of the
-        // hand (#9674: ARM64 run 48494471842's sibling, 48379396448, 9 Dec,
+        // hand (#9674: ARM64 run 48379396448, a lamp-voice push on 10 Dec,
         // "a hand"). A hand missing with none aged fails at once.
         for round in 1..=3 {
             let root =
