@@ -706,9 +706,9 @@ không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms 
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
 
-## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`)
+## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
 
-Cả hai tắt trừ khi đặt đúng `on`; không có trong unit sản phẩm nào; chỉ dùng
+Cả ba tắt trừ khi đặt đúng `on`; không có trong unit sản phẩm nào; chỉ dùng
 trên tuyến thứ hai.
 
 - `LAMP_LOOK_OUTLASTS_WORDLESS`: khi đèn đã nói "Let me look." mà một tiếng ồn
@@ -722,6 +722,20 @@ trên tuyến thứ hai.
   tục (`look_of` của `ProviderInput::Written`, chỉ đặt khi bật công tắc này),
   và tuyến thứ hai chỉ lấy đúng yêu cầu nhìn đã giữ của cái nhìn đó, không bao
   giờ của cái nhìn khác. Yêu cầu đã giữ bị bỏ sau 35 s (`PARKED_ASK_KEPT`).
+- `LAMP_LOOK_ANSWER_OUTLASTS` (chỉ cùng `LAMP_LOOK_OUTLASTS_WORDLESS` và một
+  cái nhìn đầy đủ, `LAMP_LOOK_FULL`): khi ảnh tĩnh đã đi cùng lượt nhìn mà một
+  câu chen ngang trước khi bất kỳ phần nào của câu trả lời được phát, cái nhìn
+  được giữ lại (`look_answer_parked`) thay vì mất. Nếu các câu chen vào kết
+  thúc mà không phát gì, lượt nhìn được gửi lại từ đúng ảnh tĩnh cũ, kèm yêu
+  cầu nhìn của tuyến và ghi chú cho ảnh, chỉ lấy khi đúng lượt nhìn của cái
+  nhìn đó (`look_of`), kể cả ghi chú của một kỹ năng như `look_for` (không có
+  yêu cầu nhìn), và lượt đó vẫn là lượt của cuộc tìm. Một câu có phát câu trả
+  lời, dừng, tắt tiếng hay khoảng trống thì bỏ nó; một cái nhìn mới hơn thế chỗ
+  nó; câu trả lời bị cắt lần đầu quá 30 s (`sight::LOOK_ANSWER_OUTLASTS_FOR`)
+  thì bỏ, kiểm tra cả lúc cắt lẫn lúc sắp gửi lại. Tuyến thứ hai bỏ những gì
+  đã giữ sau 50 s kể từ lần cắt đầu (`ANSWER_PARK_KEPT`), 35 s sau khi giữ,
+  khi đóng quyền riêng tư hay tắt tiếng, hoặc ngay khi có một cái nhìn mới
+  hơn. Mỗi lần giữ và bỏ đều được ghi vào nhật ký.
 - `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
   cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
   điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
