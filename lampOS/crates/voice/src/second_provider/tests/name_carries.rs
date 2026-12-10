@@ -978,6 +978,47 @@ async fn looking_at_its_name_a_called_repeat_waits_again() {
     }
 }
 
+/// #9995 (Finn, 9-10 Dec: 5 of B-9941's 11 talk-overs on a held name came
+/// through the 20 s window): with `LAMP_SIMPLE_CALL`, a line begun within
+/// 20 s of the lamp's words is let out as the conversation going on, with no
+/// call. The rule here lets every line with words out, as that window does.
+/// A bare "Lamp." lamp-name did not call still only gets the look, and the
+/// question 3.5 s after it is said by it: one answer, to the question. A
+/// one-word reply that is not the name ("Yes.") is still answered.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
+    fn in_the_window(engine: Engine) -> Engine {
+        engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| None))
+            .looking_at_its_name(true)
+    }
+    let played = script(&["Lamp.", "What time is it?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = in_the_window(engine);
+    say_the_name(&mut engine, false, true);
+    say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let first = asked(&played);
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert!(
+        last_words(&first[0])
+            .and_then(Message::words)
+            .is_some_and(|words| words.ends_with("What time is it?")),
+        "{first:?}"
+    );
+    let reply = script(&["Yes."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&reply, true, &judged);
+    let mut engine = in_the_window(engine);
+    engine.submit(start(1));
+    engine.submit(audio_at(1, NAME_READ_US));
+    engine.submit(ended(1, false));
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    assert_eq!(asked(&reply).len(), 1, "the reply is answered");
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]
