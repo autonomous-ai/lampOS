@@ -3003,7 +3003,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   nine", "I bumped into Tess yesterday"), is journalled word for word, and
   recall read it back as said: the lamp then dated "next Friday" from the
   day it was asked, a week late, and put a "yesterday" on the day it was
-  told (the memory corpus of 5 December). With the switch, recall's answer (`remember::answer_for`, and
+  told. With the switch, recall's answer (`remember::answer_for`, and
   `remember::days_answer` for the Days memory) gives an exchange's `heard`
   and `you_said` through `remember::dates::told_text`, the same words as
   `keep_text`, dated from the lamp's local day of that exchange's own
@@ -3012,8 +3012,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   never changed, so the journal, the history sent to the app and a forget's
   matching keep the person's own words. A turn's told lines
   (`LAMP_MEMORY_HITS_JOURNAL`, `LAMP_MEMORY_HITS_TOLD`;
-  `remember::journal_told`) are dated the same way (#9759): the corpus's
-  relative-day misses were all lines told there, not by recall
+  `remember::journal_told`) are dated the same way (#9759): 4 of the 5
+  A6-date misses were lines told there, and june-a43 came by recall, which
+  this switch also dates
   (`~/lamp-rows/memory-builder/score-v2/A-MISSES-1209.md`; desmond-a43, 8 Dec: told "Walter popped round yesterday" said on
   Thursday 3 December, answered "Yesterday").
   - **Rules, with the switch on only:** "N days ago", N 1 to 60 in
