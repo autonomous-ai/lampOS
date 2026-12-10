@@ -236,7 +236,7 @@ pub const LONG_SPAN_ASD_VETO: f32 = -1.0;
 /// in the room) pauses and comes back as a new line, which without this reads
 /// speaking until its first read lands. Re-scored offline on the monitor runs
 /// with the lamp's own microphone (lamp-vision-evals
-/// `attention-next-20261210/cv/carry-p3.txt`, kept in
+/// `data/attention-next-20261210/cv/carry-p3.txt`, kept in
 /// `docs/verification/attention-20261208-10/carry/`), reads landing 1.0 s after
 /// their second: in
 /// 9 Dec's quiet room the silent face read speaking while others talk 4 of
