@@ -36077,6 +36077,69 @@ mod tests {
         assert!(note.unwrap().0.contains("Gatsby went into"));
     }
 
+    /// #9996 (#9388): an overall ask with `LAMP_MEMORY_HITS_MEANING` and
+    /// `LAMP_MEMORY_TOLD_MEANING` on, as the product's unit sets them,
+    /// beside its told switches: its recall carries no `fused`,
+    /// `meaning_within_ms` nor `meant`, which a memory's `recall` refuses as
+    /// `bad_request` (as this one does), and its lines are told. Made-up
+    /// lines.
+    #[test]
+    fn an_overall_ask_sends_no_meaning_fields_with_told_meaning_on() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        fn answer(request: &Value) -> Value {
+            let meaning = ["fused", "meaning_within_ms", "meant"]
+                .iter()
+                .any(|field| request.get(field).is_some());
+            match request["op"].as_str() {
+                Some("recall") if meaning => json!({"ok":false,"error":"bad_request"}),
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"id":51,"kind":"exchange","at_unix_ms":NOW-3*DAY,
+                        "heard":"We came third in the regatta.","said":"Well rowed."},
+                    {"id":52,"kind":"exchange","at_unix_ms":NOW-DAY,
+                        "heard":"Gatsby went into his hibernation box.","said":"Sleep well, Gatsby."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        }
+        let (socket, served) = memory_within("overall-told-meaning", 2, answer);
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_overall_span_for_test(true);
+        set_told_ranked_for_test(true);
+        set_told_own_private_for_test(true);
+        set_hits_meaning_for_test(true);
+        set_told_meaning_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "how has my week been?",
+            NOW,
+            None,
+            &[],
+            Some(&[50]),
+        );
+        set_told_meaning_for_test(false);
+        set_hits_meaning_for_test(false);
+        set_told_own_private_for_test(false);
+        set_told_ranked_for_test(false);
+        set_overall_span_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let asked = served.join().unwrap();
+        assert_eq!(asked[1]["op"], "recall", "{asked:?}");
+        for line in &asked {
+            for field in ["fused", "meaning_within_ms", "meant"] {
+                assert_eq!(line.get(field), None, "{field}: {line}");
+            }
+        }
+        assert_eq!(ids.journal, vec![52, 51]);
+        let note = note.unwrap().0;
+        assert!(note.contains("Gatsby went into"), "{note}");
+        assert!(note.contains("third in the regatta"), "{note}");
+    }
+
     /// An overall ask with the product's told switches on
     /// (`LAMP_MEMORY_TOLD_RANKED`, `LAMP_MEMORY_TOLD_OWN_PRIVATE`, as
     /// lamp-voice.service sets them; the pre-review on #9972): a line sharing
