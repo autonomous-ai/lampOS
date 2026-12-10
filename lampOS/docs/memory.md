@@ -693,7 +693,11 @@ does not apply to it. Such a recall does not ask the memory.
 Its answer's note (`remember::UNPLACED_SELF_NOTE`, 215 bytes, only in that
 answer) says to tell them it can't tell who is asking and to ask their name
 or a look at their face, never anything said in the room or anyone else's
-as theirs. The journal says so in a line with no word of the ask. A room
+as theirs. With `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695) the note is
+`remember::unplaced_no_ask::NOTE` (259 bytes): the same rule, but the model
+says in a few words that it doesn't have that to tell them and asks nothing,
+neither their name nor to see their face. The journal says so in a line with
+no word of the ask. A room
 ask from them ("what's the meeting room called?") is answered from the
 room's memory as before. A turn's hits never tell them a verbatim journal
 line, whatever they ask (#9623, with `LAMP_MEMORY_HITS_JOURNAL` or
@@ -2972,7 +2976,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   Dec–Sun 13 Dec)", "ngày mai (thứ Năm 3/12)", "thứ sáu tuần sau (thứ
   Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
-    yesterday; "this", "next" or "on" before a weekday; this weekend; next
+    yesterday, the day before yesterday (two days back, with or without
+    "the"); "this", "next" or "on" before a weekday; this weekend; next
     week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
     clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
@@ -2984,8 +2989,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
     on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
-    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`); a
-    week is Monday to Sunday.
+    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`;
+    `LAMP_TOLD_DATES` on or off); a week is Monday to Sunday.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
@@ -2996,6 +3001,66 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).
+- **A told line's relative day words get their date when read back**
+  (`LAMP_TOLD_DATES=on`, both voice routes and both clients; off unless
+  set, on in the product unit, #9390). A line only told, never kept ("my lab refresher is next Friday at
+  nine", "I bumped into Tess yesterday"), is journalled word for word, and
+  recall read it back as said: the lamp then dated "next Friday" from the
+  day it was asked, a week late, and put a "yesterday" on the day it was
+  told. With the switch, recall's answer (`remember::answer_for`, and
+  `remember::days_answer` for the Days memory) gives an exchange's `heard`
+  and `you_said` through `remember::dates::told_text`, the same words as
+  `keep_text`, dated from the lamp's local day of that exchange's own
+  `at_unix_ms`: "next Friday (Fri 4 Dec)" told Thursday 26 November (#9377's rule),
+  "yesterday (Sun 29 Nov)" told Monday 30 November. The store's text is
+  never changed, so the journal, the history sent to the app and a forget's
+  matching keep the person's own words. A turn's told lines
+  (`LAMP_MEMORY_HITS_JOURNAL`, `LAMP_MEMORY_HITS_TOLD`;
+  `remember::journal_told`) are dated the same way (#9759): 4 of the 5
+  A6-date misses were lines told there, and june-a43 came by recall, which
+  this switch also dates
+  (`~/lamp-rows/memory-builder/score-v2/A-MISSES-1209.md`; desmond-a43, 8 Dec: told "Walter popped round yesterday" said on
+  Thursday 3 December, answered "Yesterday").
+  - **Rules, with the switch on only:** "N days ago", N 1 to 60 in
+    digits or one to ten in words, English only, left as said after an
+    earlier day word in the line (yesterday, ago, last or a weekday:
+    "Yesterday Tess told me she flew in three days ago" is her day, not
+    the teller's). A count that ends a decimal, a range or a bigger
+    number ("1.5 days ago", "3-4 days ago", "3 or 4 days ago", "two to
+    three days ago", "twenty-one days ago") is left as said too: read by
+    its last number it would be a day the person never said. "in N
+    days" and weekdays ("next", "last", "this" or
+    "on" before one) are #9377's, the switch on or off: "in N days" may be
+    a past duration or a negated perfect ("hasn't eaten in two days"), and
+    "last Friday" may be an ordinal ("my last Friday at work"); dating
+    them for a told line is #9959. "next time", "last time" and "a few
+    days" stay as said. A line with a unit longer than a day (week,
+    fortnight, month, quarter, year, decade, either number, hyphened or
+    not; "of the month" included) is read by #9377's rules alone, the
+    switch on too (`dates::says_other_unit`): exactly as before this
+    switch ("a week tomorrow" dates its tomorrow; "a month and two days
+    ago" stays as said); dating a phrase of weeks is #9959
+    (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`).
+    On, a keep is dated by them too (`dates::rules`, with
+    `LAMP_KEEP_DATES`); `on::names_the_day` (`LAMP_MEMORY_EVENTS`) is
+    unchanged.
+    Off, every consumer is byte for byte as before, but for a keep's "the
+    day before yesterday", two days back either way (it was dated as
+    yesterday).
+  - **Link words:** a recall line's words for linking (`found_words`,
+    `LAMP_MEMORY_LINK_USED`) are the stored line's, the dates put in taken
+    out (`dates::undated`).
+  - **Not dated here:** a kept thing's text (`LAMP_KEEP_DATES` dates it as
+    it is kept), the session note's facts and the night's chapters (written
+    by the night pass, which is given each record's day).
+  - Tests: `remember::dates::tests::a_told_line_is_dated_from_the_day_it_was_said`
+    (next Friday told Thursday 26 and Friday 27 November, #9377's, yesterday told
+    Monday 30 November, "next time", off), `a_told_line_gets_its_own_words_dated_too`,
+    `with_the_told_switch_off_a_keep_keeps_the_9377_rules` (off: "next
+    Friday" said on a Friday 14 days on, "last Friday" as said, "the day
+    before yesterday" two days back),
+    `a_keep_dates_the_day_before_yesterday_two_days_back`,
+    `undated_takes_out_only_the_dates_put_in`.
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not
@@ -3146,6 +3211,20 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     same request has no line. With no `source_id` and no `about` it is
     marked bare and takes the checks above, never their newest keep
     (`forget_last`) unasked; with either it is unclear and removes nothing.
+    With `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695), an unclear forget by a
+    still unplaced asker whose heard line names a keep
+    `LAMP_MEMORY_PERSONAL_NEEDS_FACE` refused in the last 10 minutes (two
+    content words or more, two thirds of them that keep's, one of four
+    letters or more; pronouns, helpers and Vietnamese function words never
+    count; `remember::never_kept::names_refused`) is told that what they
+    asked to keep a moment ago was not kept, not asked which. The note
+    says nothing of what the memory holds, and asks which, once, if they
+    meant something kept before. A recognised person's unclear forget asks
+    which, as before. Still nothing is removed. The refused
+    keep's words are held only in the voice's memory, and any keep that
+    reaches the memory lets them go. Test: `remember::tests`
+    `a_forget_of_a_keep_refused_earlier_is_told_never_kept` and
+    `a_refused_keep_never_denies_an_older_keep_nor_answers_a_known_persons_forget`.
     After a forget removes something, nothing is "given just before" any
     more, so a second "forget that" never takes the next newest keep, of
     theirs or, on a room's line, the room's. A refusal that asks which

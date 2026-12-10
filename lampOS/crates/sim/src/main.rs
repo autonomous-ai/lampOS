@@ -546,11 +546,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
     // `LAMP_SOUNDS=on` (sounds.rs): the real lamp-ears and lamp-name on the host's microphone, said in words before anything starts if it cannot.
-    let sounds = lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
+    let mut sounds =
+        lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
     if sounds
         && let Some(why) = lamp_sim::sounds::refusal(args.iter().any(|a| a == "--microphone"), &bin)
     {
         return Err(std::io::Error::other(why));
+    }
+    // The weights before anything starts: the product's pins, fetched once (models.rs). Not had, the lamp starts without the sounds.
+    if sounds
+        && let Err(why) =
+            lamp_sim::sounds::ensure_weights(&lamp_sim::faces::models_folder(dir, None))
+    {
+        eprintln!("{}", lamp_sim::sounds::without_weights(&why));
+        sounds = false;
     }
     // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
     let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
@@ -583,7 +592,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
     let mut _eyes = None;
-    let (real_voice, voice_plan) = if lamp_sim::real_voice::wanted(args) {
+    let (mut real_voice, mut voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
         let file = lamp_sim::keys::path_from(&environment);
@@ -778,27 +787,41 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             );
         }
         let folder = lamp_sim::faces::models_folder(dir, option(args, "--faces-models"));
-        let eyes = lamp_sim::faces::Eyes::start(&sight, &folder, switches, dir)
-            .map_err(std::io::Error::other)?;
-        people = people.seeing(&bus, eyes, switches.seems)?;
-        eprintln!(
-            "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
-            if switches.mouth {
-                ", their mouths (speaking)"
-            } else {
-                ""
-            },
-            if switches.seems {
-                ", how the near face seems (humans/seems)"
-            } else {
-                ""
-            },
-            if switches.who {
-                ", and who is there (SFace): prints of those who ask the lamp to remember them are kept in DIR/faces/people.json on this computer (no picture is kept); `lamp-sim forget-faces DIR` removes them"
-            } else {
-                ", no picture, print or name kept"
+        // A model that cannot be had (no network on the first run, a stalled one, a full disk) leaves the lamp running with its stand-in
+        // face: real faces are an extra, and the rest of the lamp does not wait for them.
+        match lamp_sim::faces::Eyes::start(&sight, &folder, switches, dir) {
+            Err(why) => {
+                eprintln!("{}", lamp_sim::faces::off_line(&why, &folder, switches.who));
+                // Nothing serves the eyes' socket now, so the voice (not started yet) is not told of it, at this start or a later one.
+                if let Some(plan) = &mut voice_plan {
+                    plan.who_socket = None;
+                }
+                if let Some(launch) = &mut real_voice {
+                    lamp_sim::who_here::not_told(&mut launch.set);
+                }
             }
-        );
+            Ok(eyes) => {
+                people = people.seeing(&bus, eyes, switches.seems)?;
+                eprintln!(
+                    "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
+                    if switches.mouth {
+                        ", their mouths (speaking)"
+                    } else {
+                        ""
+                    },
+                    if switches.seems {
+                        ", how the near face seems (humans/seems)"
+                    } else {
+                        ""
+                    },
+                    if switches.who {
+                        ", and who is there (SFace): prints of those who ask the lamp to remember them are kept in DIR/faces/people.json on this computer (no picture is kept); `lamp-sim forget-faces DIR` removes them"
+                    } else {
+                        ", no picture, print or name kept"
+                    }
+                );
+            }
+        }
     }
     // The microphone the same way: only with --microphone. The ears' sound
     // still goes to a computer only while the ring shows its mark.
@@ -828,7 +851,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
         threads.push(spawn_named("microphone", move || {
             if let Err(error) = mic::run(&feed) {
-                eprintln!("lamp-sim: the microphone ended: {error}");
+                eprintln!("{}", mic::lost(&error));
+            }
+            // No microphone is not the lamp's end: the thread stays, so the lamp goes on (a panic still ends it and is seen).
+            loop {
+                thread::park();
             }
         }));
     }
@@ -902,10 +929,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
-    // `LAMP_SOUNDS=on`: the weights are the product's pins, fetched once (models.rs); then the real lamp-ears and lamp-name, which end with the lamp.
+    // `LAMP_SOUNDS=on`, its weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
     if sounds {
         let folder = lamp_sim::faces::models_folder(dir, None);
-        lamp_sim::sounds::ensure_weights(&folder).map_err(std::io::Error::other)?;
         let yes = lamp_sim::sounds::give_yes(dir)?;
         for launch in [
             lamp_sim::sounds::ears(&bin, &bus_root, &folder, &yes),

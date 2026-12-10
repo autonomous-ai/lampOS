@@ -27,9 +27,12 @@
 //! `camera/image`, as ROS programs follow an image topic (#9416). With
 //! `LAMP_EYES_NPU=shadow` or `on`, [`npu`] sends each look's 320x256
 //! picture to lamp-npu's `faces` socket for YuNet on the NPU, kept by
-//! neither side past the ask (#8964).
+//! neither side past the ask (#8964). With `LAMP_EYES_SPEECH_OWN=on`,
+//! [`own_speech`] hears for itself, from `mic2/audio`, whether someone is
+//! talking, for the speaking read's line in place of `voice/heard` (#9157).
 pub mod activity;
 pub mod answered;
+pub mod asd;
 pub mod away;
 pub mod blendshapes;
 pub mod bus_out;
@@ -47,9 +50,11 @@ pub mod kept;
 pub mod latest;
 pub mod mesh;
 pub mod npu;
+pub mod own_speech;
 pub mod permit;
 pub mod photo;
 pub mod picture;
+pub mod read_rt;
 pub mod record;
 pub mod remember_speaker;
 pub mod reopen;

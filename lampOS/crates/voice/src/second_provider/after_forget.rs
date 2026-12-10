@@ -61,6 +61,12 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
     if is_memory_forget(name) && result[crate::remember::ASK_WHICH] == true {
         outcome.insert("asked_which".into(), json!(true));
     }
+    // A forget of a keep refused earlier (`LAMP_MEMORY_FORGET_NEVER_KEPT`,
+    // #9695): its flag, never its note's words. Only with the switch on can
+    // a result carry it.
+    if is_memory_forget(name) && result[crate::remember::never_kept::FLAG] == true {
+        outcome.insert(crate::remember::never_kept::FLAG.into(), json!(true));
+    }
     if result["scope"] == "room" {
         outcome.insert("scope".into(), json!("room"));
     }
@@ -266,12 +272,24 @@ pub(super) fn context(
     } else {
         "memory"
     };
+    // What a forget told "never kept" means, only when one was
+    // (`LAMP_MEMORY_FORGET_NEVER_KEPT`): with none, the chat is as before.
+    let never_kept = if calls
+        .iter()
+        .any(|call| call["outcome"][crate::remember::never_kept::FLAG] == true)
+    {
+        crate::remember::never_kept::OUTCOME
+    } else {
+        ""
+    };
     vec![
         Message::system(instruction),
-        Message::system(format!(
-            "A {kind} forget call has run in this turn. The earlier conversation, recalled memory, pictures and tool payloads have been discarded. Answer only the person's current words and these content-free call outcomes: {}. Do not repeat any of these calls or reconstruct what was forgotten. Only confirm deletion when the outcome confirms it; an error or missing confirmation means the result is uncertain, not success. forgotten reports memory items only; false means none were removed. face_forgotten is independent and true confirms the face was forgotten, not that memory or every related record was removed. primary_memory_result=forgotten confirms primary memory only; uncertain means it could not be confirmed. old_face_records_kept_apart means old face records remain, and face_cleanup_uncertain means another face cleanup warning could not be interpreted. Neither is complete deletion. setup_name_result, place_result and reminders_result report those steps: forgotten/cancelled confirms that step, kept means it could not be cleared, uncertain means it was not confirmed. room_memory_result, sound_consent_result and face_expression_consent_result report cleanup of the room lines and the two household consents: cleared confirms that step, kept means it was refused, uncertain means completion was not confirmed. A missing step is unreported, never a confirmation. everything=false, all=false, some_subjects_not_found or some_items_left means do not claim complete deletion; distinguish a known kept part from an uncertain outcome. scope=room means only what this room remembers, never a person's private memory. asked_which=true means nothing was removed because it was not clear which thing: ask them which in a few words, and do not call forget again in this turn. Say briefly if a face, old face records, setup name, place, reminders, room lines or household consents could not be cleared. {left} later calls from the old round were not run; if the current words still ask for other work, plan it afresh without the discarded context. Never invent a fact or a reason that the status does not give.",
-            serde_json::to_string(&calls).expect("JSON values serialize"),
-        )),
+        Message::system(
+            format!(
+                "A {kind} forget call has run in this turn. The earlier conversation, recalled memory, pictures and tool payloads have been discarded. Answer only the person's current words and these content-free call outcomes: {}. Do not repeat any of these calls or reconstruct what was forgotten. Only confirm deletion when the outcome confirms it; an error or missing confirmation means the result is uncertain, not success. forgotten reports memory items only; false means none were removed. face_forgotten is independent and true confirms the face was forgotten, not that memory or every related record was removed. primary_memory_result=forgotten confirms primary memory only; uncertain means it could not be confirmed. old_face_records_kept_apart means old face records remain, and face_cleanup_uncertain means another face cleanup warning could not be interpreted. Neither is complete deletion. setup_name_result, place_result and reminders_result report those steps: forgotten/cancelled confirms that step, kept means it could not be cleared, uncertain means it was not confirmed. room_memory_result, sound_consent_result and face_expression_consent_result report cleanup of the room lines and the two household consents: cleared confirms that step, kept means it was refused, uncertain means completion was not confirmed. A missing step is unreported, never a confirmation. everything=false, all=false, some_subjects_not_found or some_items_left means do not claim complete deletion; distinguish a known kept part from an uncertain outcome. scope=room means only what this room remembers, never a person's private memory. asked_which=true means nothing was removed because it was not clear which thing: ask them which in a few words, and do not call forget again in this turn. Say briefly if a face, old face records, setup name, place, reminders, room lines or household consents could not be cleared. {left} later calls from the old round were not run; if the current words still ask for other work, plan it afresh without the discarded context. Never invent a fact or a reason that the status does not give.",
+                serde_json::to_string(&calls).expect("JSON values serialize"),
+            ) + never_kept,
+        ),
         question.clone(),
     ]
 }
@@ -390,6 +408,41 @@ mod tests {
         );
         // The refusal's words never pass the reset.
         assert!(!said.contains("graduation date"), "{said}");
+    }
+
+    /// `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695): a forget told "never kept"
+    /// keeps that flag, never its note, past the reset, and only then is the
+    /// chat told what it means. Without it the chat is as before.
+    #[test]
+    fn a_forget_told_never_kept_stays_never_kept_past_the_reset() {
+        use crate::remember::never_kept;
+        let told = json!({"forgotten": false, never_kept::FLAG: true, "note": never_kept::NOTE});
+        let kept = status(crate::remember::FORGET, &told);
+        assert_eq!(
+            kept,
+            json!({"tool": crate::remember::FORGET,
+                "outcome": {"forgotten": false, "never_kept": true}})
+        );
+        assert!(
+            status(crate::remember::REMEMBER, &told)["outcome"]
+                .get(never_kept::FLAG)
+                .is_none()
+        );
+        let question = Message::user("Lamp, forget the note about my toy boat.");
+        let chat = context("instructions", &question, &[kept], 0);
+        let said = chat[1].content.as_ref().and_then(Value::as_str).unwrap();
+        assert!(said.ends_with(never_kept::OUTCOME), "{said}");
+        assert!(
+            !said.contains("toy boat") && !said.contains(never_kept::NOTE),
+            "{said}"
+        );
+        let asked = status(
+            crate::remember::FORGET,
+            &crate::remember::forget_which(true),
+        );
+        let before = context("instructions", &question, &[asked], 0);
+        let said = before[1].content.as_ref().and_then(Value::as_str).unwrap();
+        assert!(!said.contains("never_kept"), "{said}");
     }
 
     /// Twelve's P3 4 on #7928 (#7767): a consent the forget left as a kept

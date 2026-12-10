@@ -61,6 +61,7 @@ pub mod guest;
 pub mod heard;
 pub mod named;
 pub mod needs_face;
+pub mod never_kept;
 pub mod noted;
 pub mod observe_past;
 pub mod on;
@@ -72,6 +73,7 @@ pub mod on;
 pub mod probe;
 pub mod role;
 pub mod sole_owner;
+pub mod unplaced_no_ask;
 
 /// Where the coordinator reads the memory's socket: an absolute path.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_SOCKET";
@@ -7464,6 +7466,19 @@ fn run_for_guarded(
         return (json!({"forgotten": false, "note": FORGET_KEPT}), true);
     }
     if call.name == FORGET && call.args.get(HEARD_UNCLEAR) == Some(&json!(true)) {
+        // A keep refused earlier, named by a still unplaced asker's line: it
+        // was not kept, so they are told so (`LAMP_MEMORY_FORGET_NEVER_KEPT`,
+        // #9695). A recognised person's forget asks which, as before: they
+        // may mean a keep of theirs (the Reviewer-lead's P2-1 on #10031).
+        if person.is_none()
+            && never_kept::names_refused(heard_of(asked_in).as_deref(), Instant::now())
+        {
+            eprintln!("{}", never_kept::LINE);
+            return (
+                json!({"forgotten": false, never_kept::FLAG: true, "note": never_kept::NOTE}),
+                true,
+            );
+        }
         eprintln!(
             "lamp-voice provider: a forget whose line names something unread is not run: asked which"
         );
@@ -7494,7 +7509,19 @@ fn run_for_guarded(
             needs_face::NoAsk::Quiet
         },
     ) {
+        // Held for a forget of it later (`LAMP_MEMORY_FORGET_NEVER_KEPT`).
+        if needs_face::refused(&told) {
+            never_kept::note_refused(
+                heard_of(asked_in).as_deref(),
+                call.args.get("text").and_then(Value::as_str),
+                Instant::now(),
+            );
+        }
         return (told, true);
+    }
+    // A keep that reaches the memory may keep what was refused before.
+    if call.name == REMEMBER && never_kept::on() {
+        never_kept::clear();
     }
     if DAYS_MODE.get() == Some(&true) {
         if role::on() && role::is_tool(&call.name) {
@@ -7620,8 +7647,9 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
                 return None;
             }
             // Its relative day words dated from the day it is kept
-            // (`LAMP_KEEP_DATES`, #9377); off, as it is.
-            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone);
+            // (`LAMP_KEEP_DATES`, #9377), by `LAMP_TOLD_DATES`'s rules when
+            // it is on; off, as it is.
+            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone, dates::rules());
             json!({"op":"remember","at_unix_ms":now_unix_ms,"text":text})
         }
         FORGET => json!({"op":"forget_last","kind":"kept"}),
@@ -7857,7 +7885,7 @@ pub(crate) fn answer_for(
                         let when = when_said(today, local_day(said_last(entry)?, zone));
                         let mut item = match entry.get("kind")?.as_str()? {
                             "kept" => json!({"when": when, "asked_to_remember": entry.get("text")?}),
-                            _ => json!({"when": when, "heard": entry.get("heard")?, "you_said": entry.get("said")?}),
+                            _ => json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?}),
                         };
                         if entry["theirs"] == true {
                             item["theirs"] = json!(true);
@@ -7884,6 +7912,18 @@ pub(crate) fn answer_for(
         "refused" if name == REMEMBER => Some(not_replaced()),
         _ => None,
     }
+}
+
+/// An exchange's `heard` or `said` as recall tells it: a string's relative
+/// day words dated from the local day the exchange was said
+/// (`LAMP_TOLD_DATES`, [`dates::told_text`]); off, or not a string, as the
+/// store has it. The store's own text is never changed.
+fn told_dated(entry: &Value, field: &str, zone: Option<&LocalTime>) -> Option<Value> {
+    let value = entry.get(field)?;
+    Some(match (value.as_str(), entry["at_unix_ms"].as_u64()) {
+        (Some(text), Some(at)) => json!(dates::told_text(text, dates::told_on(), at, zone)),
+        _ => value.clone(),
+    })
 }
 
 /// The local day a moment falls on, as days since 1970-01-01: each moment
@@ -8022,6 +8062,8 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     let days = *DAYS_MODE.get_or_init(days_from_environment);
     // A keep's relative day words dated (#9377), with either memory.
     dates::switch(std::env::var(dates::ENVIRONMENT).ok().as_deref() == Some("on"));
+    // A told line's, as recall reads it back, with either memory.
+    dates::switch_told(std::env::var(dates::TOLD_ENVIRONMENT).ok().as_deref() == Some("on"));
     // Rules live only in the Days memory: with the legacy one they stay off.
     crate::rules::switch(days && crate::rules::from_environment());
     // Forgetting that reaches everything lives only in the Days memory.
@@ -11979,7 +12021,8 @@ fn journal_told(
         .iter()
         .filter_map(|entry| {
             let id = entry.get("id")?.as_u64()?;
-            let day = local_day(entry.get("at_unix_ms")?.as_u64()?, zone);
+            let at = entry.get("at_unix_ms")?.as_u64()?;
+            let day = local_day(at, zone);
             // `LAMP_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
             // noticed, as `recall` tells one ([`days_answer`]).
             if focus
@@ -12045,6 +12088,12 @@ fn journal_told(
             });
             let lamp = shared[1] > shared[0];
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
+            // Its relative days dated from the day it was said, as recall
+            // reads a told line back (`LAMP_TOLD_DATES`, [`told_dated`]):
+            // the turn's told lines are where the model reads most of them
+            // (#9759: desmond-a43 told "Walter popped round yesterday" here
+            // and answered "Yesterday"). Off, as before.
+            let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
             let who = match (lamp, person) {
                 (true, _) => "you said",
                 (false, Some(_)) => "they said",
@@ -14584,7 +14633,8 @@ impl DaysClient {
         {
             eprintln!("{UNPLACED_SELF_LINE}");
             (
-                json!({"found":[],"untrusted":true,"note":UNPLACED_SELF_NOTE}),
+                // Asking nothing with `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695).
+                json!({"found":[],"untrusted":true,"note":unplaced_no_ask::note()}),
                 vec![],
             )
         } else if call.name == RECALL {
@@ -17273,16 +17323,26 @@ fn note_texts(snapshot: &Value) -> Vec<(u64, String)> {
 }
 
 /// The key words of one thing recall found ([`days_answer`]): what was kept,
-/// heard and said, or observed.
+/// heard and said, or observed. A told line's are its stored words, the
+/// dates `LAMP_TOLD_DATES` put in taken out ([`dates::undated`]).
 fn found_words(item: &Value) -> Vec<String> {
-    let text: Vec<&str> = [
+    let text: Vec<std::borrow::Cow<str>> = [
         "asked_to_remember",
         "heard",
         "you_said",
         "recorded_observation",
     ]
     .iter()
-    .filter_map(|field| item[*field].as_str())
+    .filter_map(|field| {
+        let text = item[*field].as_str()?;
+        Some(
+            if matches!(*field, "heard" | "you_said") && dates::told_on() {
+                dates::undated(text)
+            } else {
+                std::borrow::Cow::Borrowed(text)
+            },
+        )
+    })
     .collect();
     content_words(&text.join(" "))
 }
@@ -17686,7 +17746,9 @@ fn days_answer(
                 json!({"source_id":id,"when":when,"asked_to_remember":entry.get("text")?.as_str()?})
             }
             "exchange" => {
-                json!({"source_id":id,"when":when,"heard":entry.get("heard")?.as_str()?,"you_said":entry.get("said")?.as_str()?})
+                entry.get("heard")?.as_str()?;
+                entry.get("said")?.as_str()?;
+                json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?})
             }
             "observation" => {
                 let category = category?;
@@ -33262,6 +33324,49 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
+    /// #9759 (`LAMP_TOLD_DATES`): a turn's told lines are dated from the
+    /// day each was said, as recall reads one back. desmond-a43 (8 Dec) was
+    /// told "Walter popped round yesterday" said on Thursday 3 December in
+    /// a turn's lines and answered "Yesterday". Said here on Tuesday 1
+    /// December, so its yesterday is in November. Off, as before; on, only
+    /// the date is added, with the week's and the keep window's lines alike;
+    /// the stored entry never changes.
+    #[test]
+    fn a_turns_told_lines_are_dated_from_the_day_each_was_said() {
+        const DAY: u64 = 86_400_000;
+        let said = crate::local_time::day_of("2026-12-01").unwrap() as u64 * DAY + 10 * 3_600_000;
+        let today = local_day(said + 2 * DAY, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":8,"kind":"exchange","at_unix_ms":said,
+                "heard":"Walter popped round yesterday with a pork pie","said":"How kind."}
+        ]});
+        let stored = answer.clone();
+        let heard = "when did Walter pop round?";
+        for told in [false, true] {
+            set_hits_told_for_test(told);
+            let lines = |on: bool| {
+                dates::set_told_for_test(on);
+                let lines = journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 3);
+                dates::set_told_for_test(false);
+                lines.unwrap()
+            };
+            let (off, off_count, off_ids) = lines(false);
+            let (on, on_count, on_ids) = lines(true);
+            set_hits_told_for_test(false);
+            assert!(
+                off.starts_with("- Walter popped round yesterday with a pork pie ("),
+                "{off}"
+            );
+            assert_eq!(
+                on,
+                off.replace("yesterday with", "yesterday (Mon 30 Nov) with"),
+                "told switch {told}"
+            );
+            assert_eq!((on_count.told, on_ids), (off_count.told, off_ids));
+        }
+        assert_eq!(answer, stored, "the store's line is never changed");
+    }
+
     /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): a known person's turn reads what
     /// they told over the keep window, not a week, with no day span (the
     /// store holds a span to 14 days), then the room's in what is left of
@@ -36010,6 +36115,51 @@ mod tests {
         );
         assert!(answered, "{told}");
         assert!(told.to_string().contains("green tea"), "{told}");
+        assert_eq!(served.join().unwrap().len(), 1);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695's reason 3, B): the same guard
+    /// with the switch on still tells nothing kept as the unplaced asker's,
+    /// and its note asks nothing of them; the room's ask still reaches the
+    /// memory as before.
+    #[test]
+    fn an_unplaced_asker_about_themself_is_asked_nothing_with_the_switch() {
+        let (socket, served) = memory("unplaced-no-ask", 1, |request| {
+            assert!(request["person"].is_null(), "{request}");
+            json!({"ok":true,"entries":[
+                {"kind":"kept","id":7,"at_unix_ms":NOW,"text":"takes it green tea"}
+            ]})
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let ask = |heard: Option<&str>, about: &str| {
+            TEST_HEARD.with(|told| *told.borrow_mut() = Some(heard.map(str::to_owned)));
+            let asked = client.run_at_guarded(
+                &call(RECALL, json!({"about": about})),
+                FIRST_READ,
+                (NOW, Some(&EAST)),
+                None,
+                (None, Some(9_695_002)),
+            );
+            TEST_HEARD.with(|told| *told.borrow_mut() = None);
+            asked
+        };
+        unplaced_no_ask::set_on_for_test(Some(true));
+        for heard in [Some("Lamp, how do I take my coffee?"), None] {
+            let (told, answered) = ask(heard, "coffee");
+            assert!(answered, "{told}");
+            assert_eq!(told["found"], json!([]), "{told}");
+            assert_eq!(told["note"], unplaced_no_ask::NOTE, "{told}");
+            assert!(!told.to_string().contains("green"), "{told}");
+            assert!(!told.to_string().contains("their name or"), "{told}");
+        }
+        let (told, answered) = ask(
+            Some("Lamp, what's the meeting room called?"),
+            "meeting room",
+        );
+        assert!(answered, "{told}");
+        assert!(told.to_string().contains("green tea"), "{told}");
+        unplaced_no_ask::set_on_for_test(None);
         assert_eq!(served.join().unwrap().len(), 1);
         std::fs::remove_file(&socket).unwrap();
     }
@@ -41610,6 +41760,131 @@ mod tests {
             assert_eq!(told["forgotten"], false, "{said}");
             assert_eq!(told["note"], FORGET_UNCLEAR, "{said}");
         }
+    }
+
+    /// `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695's reason 3, D): a keep refused
+    /// while nobody is known, then an unclear forget naming it, is told it
+    /// was never kept, not asked which; a forget of something else still
+    /// asks which. A keep that reaches the memory lets the refused one go.
+    /// Off, the forget asks which, as before. Nothing is sent to the memory.
+    #[test]
+    fn a_forget_of_a_keep_refused_earlier_is_told_never_kept() {
+        let socket = std::env::temp_dir().join(format!(
+            "never-kept-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let keep = call(
+            REMEMBER,
+            json!({"text": "The user's toy boat is called Wren (a test note)."}),
+        );
+        let unclear = call(FORGET, json!({ HEARD_UNCLEAR: true }));
+        let heard = |line: &str| {
+            TEST_HEARD.with(|told| *told.borrow_mut() = Some(Some(line.to_owned())));
+        };
+        let forget = |line: &str| {
+            heard(line);
+            run_for(&socket, &unclear, Duration::from_secs(1), None)
+        };
+        needs_face::set_on_for_test(Some(true));
+        for on in [true, false] {
+            never_kept::set_on_for_test(Some(on));
+            never_kept::clear();
+            heard("Remember this test note: my toy boat is called Wren.");
+            let (told, answered) = run_for(&socket, &keep, Duration::from_secs(1), None);
+            assert!(answered && needs_face::refused(&told), "{told}");
+            let (told, answered) =
+                forget("Forget only the test note about my toy boat called Wren.");
+            assert!(answered, "{told}");
+            assert_eq!(told["forgotten"], false, "{told}");
+            if on {
+                assert_eq!(told[never_kept::FLAG], true, "{told}");
+                assert_eq!(told["note"], never_kept::NOTE, "{told}");
+                assert!(told.get(ASK_WHICH).is_none(), "{told}");
+            } else {
+                assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+                assert_eq!(told[ASK_WHICH], true, "{told}");
+            }
+            // Something else: asked which.
+            let (told, _) = forget("Forget what I said about the garden gate.");
+            assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+        }
+        // A keep that reaches the memory (nobody listens: not kept, but
+        // sent) lets the refused one go.
+        never_kept::set_on_for_test(Some(true));
+        heard("Remember this test note: my toy boat is called Wren.");
+        assert!(needs_face::refused(
+            &run_for(&socket, &keep, Duration::from_secs(1), None).0
+        ));
+        heard("Remember the plant needs water on Fridays.");
+        let room = call(
+            REMEMBER,
+            json!({"text": "The plant needs water on Fridays."}),
+        );
+        let _ = run_for(&socket, &room, Duration::from_secs(1), None);
+        let (told, _) = forget("Forget only the test note about my toy boat called Wren.");
+        assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+        TEST_HEARD.with(|told| *told.borrow_mut() = None);
+        never_kept::set_on_for_test(None);
+        needs_face::set_on_for_test(None);
+    }
+
+    /// Pipeline's HOLD and the Reviewer-lead's P2-1 on #10031: a keep stored
+    /// before the refusal is never denied. The unplaced asker's unclear
+    /// forget is told only that what they asked to keep a moment ago was not
+    /// kept, never "none of it was kept", and the note asks which if they
+    /// meant something kept before; a recognised person's forget of the same
+    /// words asks which, as before.
+    #[test]
+    fn a_refused_keep_never_denies_an_older_keep_nor_answers_a_known_persons_forget() {
+        let (socket, served) = memory_within("never-kept-older", 1, |_| json!({"ok": true}));
+        let heard = |line: &str| {
+            TEST_HEARD.with(|told| *told.borrow_mut() = Some(Some(line.to_owned())));
+        };
+        let keep = call(
+            REMEMBER,
+            json!({"text": "The user's toy boat is called Wren (a test note)."}),
+        );
+        let unclear = call(FORGET, json!({ HEARD_UNCLEAR: true }));
+        needs_face::set_on_for_test(Some(true));
+        never_kept::set_on_for_test(Some(true));
+        never_kept::clear();
+        // Monday: kept with the owner known; it reaches the memory.
+        heard("Remember this test note: my toy boat is called Wren.");
+        let (told, _) = run_for(&socket, &keep, Duration::from_secs(1), Some("owner-test"));
+        assert!(!needs_face::refused(&told), "{told}");
+        // Tuesday: the same words while nobody is known, refused and held.
+        let (told, _) = run_for(&socket, &keep, Duration::from_secs(1), None);
+        assert!(needs_face::refused(&told), "{told}");
+        heard("Forget only the test note about my toy boat called Wren.");
+        let (told, answered) = run_for(&socket, &unclear, Duration::from_secs(1), None);
+        assert!(answered, "{told}");
+        assert_eq!(told["forgotten"], false, "{told}");
+        assert_eq!(told[never_kept::FLAG], true, "{told}");
+        let note = told["note"].as_str().unwrap();
+        assert!(!note.contains("none of it was kept"), "{note}");
+        assert!(
+            note.contains("a moment ago") && note.contains("kept before that"),
+            "{note}"
+        );
+        // The owner, known now, asks the same: asked which, their keep may be meant.
+        let (told, _) = run_for(
+            &socket,
+            &unclear,
+            Duration::from_secs(1),
+            Some("owner-test"),
+        );
+        assert_eq!(told["note"], FORGET_UNCLEAR, "{told}");
+        assert_eq!(told[ASK_WHICH], true, "{told}");
+        assert!(told.get(never_kept::FLAG).is_none(), "{told}");
+        TEST_HEARD.with(|told| *told.borrow_mut() = None);
+        never_kept::set_on_for_test(None);
+        needs_face::set_on_for_test(None);
+        assert_eq!(
+            served.join().unwrap().len(),
+            1,
+            "Monday's keep reached the memory"
+        );
     }
 
     /// El's P2 on #3127: a forget runs on its own request's line. A says

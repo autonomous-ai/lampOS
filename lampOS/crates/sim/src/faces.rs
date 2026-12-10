@@ -318,6 +318,19 @@ impl Drop for Eyes {
     }
 }
 
+/// What is said when `--faces` cannot be had: why, that the lamp runs on without it, and what to do.
+pub fn off_line(why: &str, models: &Path, who: bool) -> String {
+    format!(
+        "lamp-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face{}. The models are fetched on the first run: if a fetch failed, check the network and start again, or put them in {} by hand",
+        if who {
+            ", and `who` is off too: the voice has no face to remember or forget"
+        } else {
+            ""
+        },
+        models.display()
+    )
+}
+
 /// Where the weights are kept: `--faces-models DIR`, else the lamp's folder's own `models`.
 pub fn models_folder(dir: &Path, given: Option<String>) -> PathBuf {
     given.map_or_else(|| dir.join("models"), PathBuf::from)
@@ -326,6 +339,22 @@ pub fn models_folder(dir: &Path, given: Option<String>) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn faces_that_cannot_be_had_are_said_with_the_reason_and_the_folder() {
+        let why = "curl could not fetch https://x/y.onnx";
+        let line = off_line(why, Path::new("/d/models"), false);
+        assert!(!line.contains("`who`"), "{line}");
+        assert!(off_line(why, Path::new("/d/models"), true).contains("`who` is off too"));
+        for part in [
+            "--faces is OFF",
+            "curl could not fetch",
+            "stand-in",
+            "/d/models",
+        ] {
+            assert!(line.contains(part), "{part}: {line}");
+        }
+    }
 
     #[test]
     fn the_flag_is_the_faces_and_their_mouths_unless_a_list_says_more() {

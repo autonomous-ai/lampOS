@@ -36,6 +36,48 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
+## Tên sau lời chào cũng là gọi tên (#9995, `LAMP_NAME_ALONE_GREETED`)
+
+Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+`LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai, được truyền cho worker của nó.
+Khi bật, một câu chỉ có tên đèn sau các lời chào mà phần chú ý bỏ qua, trong đó
+có hey, hi hoặc hello (`attention::HEY_GREETINGS`: "Hi Lamp.", "Hello, Lamp.",
+"Oh hi Lamp"), tên nói hai lần hoặc nghe thành "Lamb" sau lời chào ("Hi
+Lamb."), không bao giờ là "Lamb." trơn hay "Okay, lamb." (món ăn, câu trả lời
+cho "chicken or lamb?"), tối đa 4 từ (`greeted_name_alone`), được coi
+là chỉ gọi tên, như một lời gọi: nó chờ câu nói tiếp theo
+(`LAMP_SECOND_NAME_CARRIES`), và cùng `LAMP_NAME_ALONE_LOOKS` thì bị giữ lại,
+đèn chỉ nhìn sang, câu bắt đầu trong 5 s sau đó được coi là nói kèm tên. Câu có
+thêm bất kỳ từ nào khác ("Hi Lamp, what time is it?") vẫn được hỏi như trước.
+Tắt thì như hiện nay.
+
+Lý do: `name_alone` chỉ bỏ qua "hey" và "ok", nên trong cửa sổ 20 s, nơi câu
+không kết thúc bằng thời gian chờ của lời gọi và bộ điều phối không gửi
+`Called`, "Hi Lamp." được trả lời ngay và câu trả lời có thể rơi đúng lúc người
+hỏi tiếp sau một quãng ngừng; đây là hành vi của code (bài test cho thấy), không
+phải một câu đã nghe được trên đèn. Trên Finn (cặp 1–7 của B-9941), 5 trong 11
+lần trả lời cho tên rơi vào câu hỏi là đi qua cửa sổ 20 s, không phải lời gọi
+(thư mục cặp của Seventh out-b028-1209-190540-live đến out-b028-1210-033453-live,
+bộ phân loại overlap_causes.py O1). Số từ nghe được của 5 lần đó là 3, 2, 2, 1, 1
+(oc_dbg.py trên các khối B1); nội dung từ không được giữ lại. Hai lần một từ là tên
+bị nghe nhầm mà công tắc này không bắt được; chưa biết các lần 2–3 từ có phải tên
+sau lời chào hay không. Mặc định
+cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
+
+## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
+
+Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng `LAMP_SECOND_NAME_CARRIES=on`
+trên route thứ hai. Khi bật, ban ngày cũng như ban đêm
+(`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
+trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
+đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
+được trả lời. Câu bắt đầu trong khoảng đó mà không có gì cho thấy cùng một người nói (giọng không thấy mặt) thì được xét như câu riêng; nếu bị giữ, tên được trả lời thay cho nó như khi tắt công tắc, khi quy tắc cho câu của chính tên đi qua (chỉ giấc ngủ ban đêm vẫn giữ tên lại, `name_alone_held`; ROW FAIL của Seventh trên Finn, #9784, 10/12: 6 trên 40 lời gọi cảnh B được trả lời, so với 20 khi tắt, ~/lamp-rows/seventh-9784/out-b028-1210-144325-live; kiểm thử `name_carries::looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_place`). Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi lamp-name nghe thấy) cũng chỉ được nhìn, không trả lời, giữ thêm 5 s mới và vẫn giữ lời gọi đầu. Với LAMP_SIMPLE_CALL, câu trong lúc giữ chỉ được trả lời khi tên trước đó là lời gọi lamp-name nghe thấy: câu được cho qua như câu của lời gọi đó, dù tên bị giữ chưa từng được cho qua (journal `said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)`); sau một tên trơn chỉ bộ chuyển giọng nói thành chữ nghe được, câu vẫn bị giữ vì không có lời gọi. Tên bị giữ được giữ thêm 3 s sau lúc hết chờ (`LATE_START_GRACE`) cho câu có Start đến muộn: câu đó chỉ đi kèm tên khi âm thanh đầu tiên của nó bắt đầu trong lúc chờ (Alex, 10/12, #9941 + #10037 trên 19145: hết chờ mà không câu nào được ghép 22 lần, trong khi 22/24 câu hỏi sau tên bị giữ bắt đầu trong lúc chờ). Mỗi
+tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
+name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), câu trả lời cho tên ở giây 2,5
+rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ
+đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
+c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
+
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
@@ -269,6 +311,53 @@ c7564666257).
 Người dùng nhận thấy: lời chen vào một câu mà đèn có thể bỏ qua thì cũng có thể
 bị bỏ qua; mọi thứ khác như trước.
 
+## Không hỏi tên người hỏi chưa nhận ra (#9695, `LAMP_MEMORY_UNPLACED_NO_ASK`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; truyền cho worker
+của tuyến thứ hai. Chốt chặn của #4196 (một lượt hỏi bằng giọng mà không nhận
+ra ai, hỏi về chính họ) vẫn áp dụng y như trước, nhưng báo mô hình
+`remember::unplaced_no_ask::NOTE` (259 byte) thay cho
+`remember::UNPLACED_SELF_NOTE`: vẫn không kể điều gì đã giữ như là của họ, và
+không kể điều của căn phòng hay của người khác như là của người hỏi, nhưng mô
+hình nói ngắn gọn rằng đèn không có điều đó để kể cho họ và không hỏi gì, không
+xin tên cũng không xin nhìn mặt. Dòng nhật ký của chốt chặn không đổi. Tắt thì
+như hiện nay.
+
+Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
+năng hay trạng thái không có" là đèn xin tên hoặc xin nhìn mặt người hỏi thay vì
+nói rằng nó không có điều đó (#9695, lý do 3, nhóm B).
+
+Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
+vẫn tắt.
+
+## Quên điều chưa từng được giữ (#9695, `LAMP_MEMORY_FORGET_NEVER_KEPT`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; đến cả hai tuyến
+giọng nói; chỉ có tác dụng cùng `LAMP_MEMORY_PERSONAL_NEEDS_FACE`. Một
+`remember` bị switch đó từ chối (khi không nhận ra ai đang nói) được giữ các từ
+nội dung (của câu nghe được và của chữ mô hình viết, từ ba chữ cái trở lên, bỏ
+các từ chỉ nói phải làm gì) trong bộ nhớ của tiến trình giọng nói 10 phút, tối
+đa 4 lần, không bao giờ ghi ra hay ghi nhật ký. Một lệnh quên sau đó bị đánh
+dấu là không rõ (`heard_unclear`, vốn hỏi là thứ nào), của người hỏi vẫn chưa
+được nhận ra, mà câu nghe được có ít nhất hai từ nội dung, hai phần ba trong số
+đó thuộc một lần giữ bị từ chối và có một từ từ bốn chữ cái trở lên (đại từ, trợ
+từ và hư từ tiếng Việt như "quên", "giùm", "tôi" không bao giờ được tính), thì
+được báo rằng điều họ vừa nhờ giữ đã không được giữ, không nói gì về những thứ
+bộ nhớ đang có, và hỏi lại một lần là thứ nào nếu họ muốn nói điều đã giữ từ
+trước (`never_kept::NOTE`, cùng cờ cố định
+`never_kept`, là thứ duy nhất qua được bước làm mới cuộc trò chuyện sau lệnh
+quên), thay vì hỏi là thứ nào. Lệnh quên không rõ của một người đã được nhận ra
+vẫn hỏi là thứ nào như trước. Dù thế nào cũng không xoá gì. Bất kỳ `remember`
+nào đến được bộ nhớ đều xoá mọi lần giữ đang giữ lại. Tắt thì như hiện nay.
+
+Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
+năng hay trạng thái không có" là đèn hỏi lại ghi chú nào trong khi ghi chú đó
+chưa từng được giữ, và hứa sẽ xoá nó (#9695, lý do 3, nhóm D; số đếm của một
+người đọc, c7555528225).
+
+Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
+vẫn tắt.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
@@ -478,3 +567,17 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
 `LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
+
+## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
+
+Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng `LAMP_SECOND_NAME_CARRIES=on`
+trên route thứ hai. Khi bật, ban ngày cũng như ban đêm
+(`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
+trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
+đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
+được trả lời; tên không bao giờ được trả lời thay cho một câu bị giữ lại. Mỗi
+tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
+name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), 10
+trong 44 lần nói đè của nhánh B-9820 là câu trả lời cho tên ở giây 2,5 rơi
+đúng lúc người hỏi tiếp sau một quãng ngừng.
+

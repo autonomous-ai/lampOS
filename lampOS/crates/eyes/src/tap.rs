@@ -4,12 +4,12 @@
 //! for this, so it costs the eyes almost nothing.
 //!
 //! The reader (lamp-control, `lampos`) connects and says one line, the size
-//! it wants: `640x480` or `1280x720`. While it is connected the eyes capture
+//! it wants: `640x480`, `1280x720` or `1280x960`. While it is connected the eyes capture
 //! at that size at [`FAST_FPS`] (the camera's own MJPEG modes), and go back
 //! to their own size when it goes. Each frame is written as its length (4
 //! bytes, big-endian) and its JPEG, whole, by a writer thread of its own:
 //! the eyes hand it each frame and never wait, and a frame that finds
-//! [`QUEUED`] already waiting is dropped, never the reader (on lamp-75c9,
+//! [`queued_for`] its size already waiting is dropped, never the reader (on lamp-75c9,
 //! 30 Oct, 1280x720's 90 KB frames filled the socket after two, and a write
 //! that could go only in part had let the reader go). A reader that goes
 //! ends the writer. A second reader is refused while one is connected.
@@ -23,14 +23,30 @@ use std::time::Duration;
 
 use lamp_ipc::caller::Caller;
 
-/// The sizes a reader may ask for: the camera's own MJPEG modes at 25 fps.
-pub const SIZES: [(u32, u32); 2] = [(640, 480), (1_280, 720)];
+/// The sizes a reader may ask for: the camera's own MJPEG modes at 25 fps;
+/// 1280x960 is the product's own (`--full-look`), so a measurement read at it
+/// runs the camera as the product does (development, #9157).
+pub const SIZES: [(u32, u32); 3] = [(640, 480), (1_280, 720), (1_280, 960)];
 /// The capture rate while a reader is connected.
 pub const FAST_FPS: u32 = 25;
 /// Buffers queued while fast: a frame every 40 ms with room for a slow look.
 pub const FAST_BUFFERS: u8 = 4;
 /// Frames waiting for the writer at most; a frame past that is dropped.
 pub const QUEUED: usize = 2;
+/// [`QUEUED`] for a reader of the product's own 1280x960, a measurement's
+/// (development, #9157): recording 100 KB and more a frame to a lamp's disk
+/// falls behind by a few frames at times. lamp-control's stream asks 640x480
+/// or 1280x720 and keeps [`QUEUED`].
+pub const QUEUED_MEASURING: usize = 8;
+
+/// The frames a reader of `size` may have waiting.
+pub fn queued_for(size: (u32, u32)) -> usize {
+    if size == (1_280, 960) {
+        QUEUED_MEASURING
+    } else {
+        QUEUED
+    }
+}
 /// How long a new reader has to say its size.
 const ASK_WITHIN: Duration = Duration::from_millis(200);
 
@@ -124,7 +140,7 @@ impl Tap {
             return Some(format!("refused a frames reader asking {:?}", line.trim()));
         };
         // Written whole on its own thread, blocking only that thread.
-        let (frames, queued) = mpsc::sync_channel::<Vec<u8>>(QUEUED);
+        let (frames, queued) = mpsc::sync_channel::<Vec<u8>>(queued_for(size));
         let alive = Arc::new(AtomicBool::new(true));
         let writing = alive.clone();
         let Ok(handle) = stream.try_clone() else {
@@ -165,7 +181,7 @@ impl Tap {
     }
 
     /// One frame for the reader, if any: handed to its writer, never waited
-    /// for, dropped if [`QUEUED`] are already waiting. Says when the reader
+    /// for, dropped if [`queued_for`] its size are already waiting. Says when the reader
     /// has gone.
     pub fn send(&mut self, jpeg: &[u8]) -> Option<String> {
         let reader = self.reader.as_ref()?;
@@ -207,9 +223,13 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     fn socket() -> std::path::PathBuf {
+        // A counter too: macOS's clock is in microseconds, and tests run in
+        // parallel can ask in the same one.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "eyes-tap-{}-{}",
+            "eyes-tap-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -219,11 +239,55 @@ mod tests {
         dir.join("frames.sock")
     }
 
+    /// A reader that reads only the first frame's length: the writer is stuck
+    /// in that frame, and the frames sent after it wait until the queue for
+    /// the reader's size is full.
+    fn waiting_for(asked: &[u8]) -> u64 {
+        let path = socket();
+        let mut tap = Tap::bind_allowing(&path, Box::new(|_| true)).unwrap();
+        let mut reader = UnixStream::connect(&path).unwrap();
+        reader
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        reader.write_all(asked).unwrap();
+        tap.accept().unwrap();
+        // 4 MB: no socket takes it whole.
+        let frame = vec![9u8; 4_000_000];
+        tap.send(&frame);
+        // Its length read: the writer has taken the first frame.
+        let mut length = [0u8; 4];
+        reader.read_exact(&mut length).unwrap();
+        assert_eq!(u32::from_be_bytes(length), 4_000_000);
+        for _ in 0..20 {
+            tap.send(&frame);
+        }
+        let waiting = tap.sent - 1;
+        assert_eq!(tap.dropped, 20 - waiting);
+        tap.end();
+        waiting
+    }
+
+    #[test]
+    fn a_reader_has_the_frames_waiting_its_size_allows() {
+        assert_eq!(waiting_for(b"1280x960\n"), QUEUED_MEASURING as u64);
+        assert_eq!(waiting_for(b"640x480\n"), QUEUED as u64);
+        assert_eq!(waiting_for(b"1280x720\n"), QUEUED as u64);
+    }
+
+    #[test]
+    fn only_the_measurements_1280x960_reader_has_eight_frames_waiting() {
+        assert_eq!(queued_for((1_280, 960)), QUEUED_MEASURING);
+        assert_eq!(queued_for((640, 480)), QUEUED);
+        assert_eq!(queued_for((1_280, 720)), QUEUED);
+        assert_eq!((QUEUED, QUEUED_MEASURING), (2, 8));
+    }
+
     #[test]
     fn only_the_cameras_own_25_fps_sizes() {
         assert_eq!(size_of("640x480\n"), Some((640, 480)));
         assert_eq!(size_of("1280x720"), Some((1_280, 720)));
-        assert_eq!(size_of("1280x960"), None);
+        assert_eq!(size_of("1280x960"), Some((1_280, 960)));
+        assert_eq!(size_of("1920x1080"), None);
         assert_eq!(size_of("big"), None);
     }
 
@@ -285,7 +349,7 @@ mod tests {
         let path = socket();
         let mut tap = Tap::bind_allowing(&path, Box::new(|_| true)).unwrap();
         let mut wrong = UnixStream::connect(&path).unwrap();
-        wrong.write_all(b"1280x960\n").unwrap();
+        wrong.write_all(b"1920x1080\n").unwrap();
         assert!(tap.accept().unwrap().starts_with("refused a frames reader"));
         assert_eq!(tap.size(), None);
         let mut reader = UnixStream::connect(&path).unwrap();
@@ -310,6 +374,11 @@ mod tests {
         let path = socket();
         let mut tap = Tap::bind_allowing(&path, Box::new(|_| true)).unwrap();
         let mut reader = UnixStream::connect(&path).unwrap();
+        // Set before the end: macOS refuses SO_RCVTIMEO (EINVAL) on a socket
+        // whose peer has already shut it down.
+        reader
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         reader.write_all(b"1280x720\n").unwrap();
         tap.accept().unwrap();
         // 4 MB frames: the socket takes none whole, so the writer is stuck
@@ -323,9 +392,6 @@ mod tests {
         assert_eq!(tap.size(), None);
         // Read what is left: it ends (EOF or reset), and never holds a whole
         // frame after the end.
-        reader
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
         let mut total = 0usize;
         let mut buffer = vec![0u8; 65_536];
         loop {

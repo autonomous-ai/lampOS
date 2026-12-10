@@ -637,26 +637,61 @@ pub enum Early {
 
 /// Only one provisional chat can be held at once. Corrected words may replace
 /// it subject to the per-line budget. Existing End/Finalize behavior is independent.
-#[derive(Default)]
 struct PauseChat {
     quiet: bool,
     issued: u8,
     words: Option<String>,
+    /// The offers a line may make.
+    most: u8,
 }
 
+impl Default for PauseChat {
+    fn default() -> Self {
+        Self {
+            quiet: false,
+            issued: 0,
+            words: None,
+            most: PAUSE_OFFERS,
+        }
+    }
+}
+
+/// A line's pause offers at most: two, or three with
+/// `LAMP_SECOND_PAUSE_OFFER_SOON=on` (#9658).
+const PAUSE_OFFERS: u8 = 2;
+const SOON_PAUSE_OFFERS: u8 = 3;
+
 impl PauseChat {
+    /// With [`crate::coordinator::early_finalize::SOON_ENVIRONMENT`] `on`: up to
+    /// [`SOON_PAUSE_OFFERS`] offers a line.
+    fn soon() -> Self {
+        Self {
+            most: SOON_PAUSE_OFFERS,
+            ..Self::default()
+        }
+    }
+
+    fn most(&self) -> u8 {
+        self.most
+    }
+
     fn update(&mut self, transcript: &Transcript, early: &mpsc::UnboundedSender<Early>) {
-        if !self.quiet || (self.issued == 2 && self.words.is_none()) {
+        if !self.quiet || (self.issued == self.most() && self.words.is_none()) {
             return;
         }
         let (words, _) = transcript.words();
+        self.offer(words, early);
+    }
+
+    /// The words at a pause: offered, if they are new and the line has offers left.
+    fn offer(&mut self, words: String, early: &mpsc::UnboundedSender<Early>) {
         if self.words.as_ref() == Some(&words) {
             return;
         }
         if self.words.take().is_some() {
             let _ = early.send(Early::Resumed);
         }
-        if self.issued < 2
+        if self.issued < self.most()
             && words
                 .split_whitespace()
                 .filter(|w| w.chars().any(char::is_alphanumeric))
@@ -1194,7 +1229,11 @@ where
     // stops at once rather than running on, paid, to the line's end (the
     // reviewer on #2171).
     let mut early_from_pause = false;
-    let mut pause_chat = PauseChat::default();
+    let mut pause_chat = if crate::coordinator::early_finalize::soon_on() {
+        PauseChat::soon()
+    } else {
+        PauseChat::default()
+    };
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
@@ -1575,6 +1614,31 @@ fn closed_by_service(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
+    /// third time; without it, two at most (#9658).
+    #[test]
+    fn soon_allows_a_third_pause_offer() {
+        let offers = |mut chat: PauseChat| {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            chat.quiet = true;
+            for words in [
+                "what time is it",
+                "what time is it now",
+                "what time is it now please",
+                "what time is it now please lamp",
+            ] {
+                chat.offer(words.to_owned(), &tx);
+            }
+            let mut n = 0;
+            while let Ok(event) = rx.try_recv() {
+                n += usize::from(matches!(event, Early::PauseWords(_)));
+            }
+            n
+        };
+        assert_eq!(offers(PauseChat::default()), 2);
+        assert_eq!(offers(PauseChat::soon()), 3);
+    }
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\
         &language=en&smart_format=true&interim_results=true&endpointing=300&vad_events=true\

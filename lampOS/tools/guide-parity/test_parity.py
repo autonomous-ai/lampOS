@@ -240,6 +240,65 @@ def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_pa
     assert ("(known:" in capsys.readouterr().out) == (not failed)
 
 
+@pytest.mark.parametrize("on_github", [False, True])
+def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differed(
+        monkeypatch, capsys, on_github):
+    kept = json.loads((run.HERE / "real" / "py01.json").read_text())
+    extra = {**kept, "actions": [*kept["actions"], {"t": 9.0, "kind": "publish", "name": "focus/state", "payload": {}}]}
+    monkeypatch.setattr(run, "record", lambda *_: extra)
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "py01"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true") if on_github else monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == 1
+    out = capsys.readouterr().out
+    count = len(kept["actions"])
+    why = (f"py01 (lampOS/dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
+           f"first differ at [{count}]: publish focus/state virtual, nothing real")
+    assert out.rstrip().splitlines()[-1] == (f"::error title=guide parity py01::{why}" if on_github else f"  {why}")
+    assert "1 row(s) failed this run:" in out
+
+
+def test_one_more_of_a_repeated_action_is_the_same_and_nothing_else_is():
+    two = recording()["actions"]
+    edge = f"{two[1]['kind']} {two[1]['name']}"
+    more = recording(actions=[*two, {**two[1], "t": two[1]["t"] + 0.5}])
+    assert compare(more, recording(), edge=edge) == [] and compare(recording(), more, edge=edge) == []
+    assert compare(more, recording())  # only for a row that names it
+    after = {"t": two[1]["t"] + 1.5, "kind": "publish", "name": "done", "payload": {}}
+    ended = recording(actions=[*two, after])
+    assert compare(recording(actions=[*more["actions"], after]), ended, edge=edge) == []  # in the middle too
+    assert compare(recording(actions=[*two, {**two[1], "payload": {"x": 9}}, after]), ended, edge=edge)  # not a repeat
+    twice = recording(actions=[*more["actions"], {**two[1], "t": two[1]["t"] + 1.0}])
+    assert compare(twice, recording(), edge=edge)
+    assert compare(recording(actions=[*two, {**two[1], "name": "other"}]), recording(), edge=edge)
+
+
+@pytest.mark.parametrize("shoulder_only", [True, False])
+def test_a_strict_run_on_the_container_excuses_only_a_rows_known_differences(monkeypatch, capsys, shoulder_only):
+    kept = json.loads((run.HERE / "real" / "p4-focus-buddy.json").read_text())
+    joints = {**kept["end"]["joints"], "shoulder": kept["end"]["joints"]["shoulder"] - 0.07}
+    if not shoulder_only:
+        joints["elbow"] -= 0.07
+    monkeypatch.setattr(run, "record", lambda *_: {**kept, "end": {**kept["end"], "joints": joints}})
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "--virtual", "ws://lamp", "p4-focus-buddy"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == (0 if shoulder_only else 1)
+    out = capsys.readouterr().out
+    assert ("(known: the shoulder" in out) == shoulder_only
+    if not shoulder_only:
+        last = out.rstrip().splitlines()[-1]
+        assert "joint elbow at the end" in last and "joint shoulder" not in last
+
+
+def test_a_gap_that_differs_says_what_was_allowed():
+    later = [recording()["actions"][0], {**recording()["actions"][1], "t": 5.0}]
+    assert any("(allowed " in line for line in compare(recording(actions=later), recording()))
+
+
 def test_the_same_run_matches():
     assert compare(recording(), recording()) == []
 

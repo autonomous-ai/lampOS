@@ -63,8 +63,57 @@ fn is_pinned(path: &Path, bytes: u64, sha256: &str) -> bool {
         == sha256
 }
 
+/// A fetch that is going nowhere is given up, so that a first run with a dead or stalled network says so in half a minute and not after
+/// `--max-time`: no connection (the TLS handshake included) in `CONNECT_S` seconds, or under 1 KB/s for `STALL_S` seconds. A slow line that
+/// still moves is waited for.
+const CONNECT_S: u64 = 15;
+const STALL_S: u64 = 30;
+
+/// `url` into `to` with `curl`, over `proto` only (`=https` for a release), given up as said above; `set` is given the command before it runs.
+fn download(
+    url: &str,
+    to: &Path,
+    proto: &str,
+    connect_s: u64,
+    stall_s: u64,
+    set: &dyn Fn(&mut std::process::Command),
+) -> std::io::Result<bool> {
+    let mut curl = crate::keys::command("curl");
+    set(&mut curl);
+    curl.args(["--fail", "--silent", "--show-error", "--location"])
+        .args([
+            "--proto",
+            proto,
+            "--proto-redir",
+            proto,
+            "--max-time",
+            "900",
+        ])
+        .args(["--connect-timeout", &connect_s.to_string()])
+        .args([
+            "--speed-limit",
+            "1024",
+            "--speed-time",
+            &stall_s.to_string(),
+        ])
+        .arg("--output")
+        .arg(to)
+        .arg(url)
+        .status()
+        .map(|status| status.success())
+}
+
 /// `name` in `folder`: there already and pinned, else fetched from the product's release. The path of the kept file.
 pub fn ensure(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    ensure_through(folder, name, &|_| {})
+}
+
+/// [`ensure`], with `set` given the fetching command before it runs.
+pub(crate) fn ensure_through(
+    folder: &Path,
+    name: &str,
+    set: &dyn Fn(&mut std::process::Command),
+) -> Result<PathBuf, String> {
     let pin = pin_of(name)?;
     let at = folder.join(name);
     if is_pinned(&at, pin.bytes, &pin.sha256) {
@@ -76,15 +125,9 @@ pub fn ensure(folder: &Path, name: &str) -> Result<PathBuf, String> {
         "lamp-sim: fetching {name} ({} bytes) from the product's model release, once: {}",
         pin.bytes, pin.url
     );
-    let status = crate::keys::command("curl")
-        .args(["--fail", "--silent", "--show-error", "--location"])
-        .args(["--proto", "=https", "--proto-redir", "=https", "--max-time", "900"])
-        .arg("--output")
-        .arg(&temporary)
-        .arg(&pin.url)
-        .status()
+    let fetched = download(&pin.url, &temporary, "=https", CONNECT_S, STALL_S, set)
         .map_err(|error| format!("curl: {error} (it fetches the model on first use; install curl, or place {name} in {} by hand)", folder.display()))?;
-    let result = if !status.success() {
+    let result = if !fetched {
         Err(format!("curl could not fetch {}", pin.url))
     } else if !is_pinned(&temporary, pin.bytes, &pin.sha256) {
         Err(format!(
@@ -131,6 +174,52 @@ mod tests {
             assert_eq!((pin.bytes, pin.sha256.as_str()), (bytes, sha), "{name}");
             assert!(pin.url.starts_with("https://"), "{name}");
         }
+    }
+
+    /// A local server that does `serve` with each connection, on a thread that lives as long as the test process.
+    fn server(serve: fn(std::net::TcpStream)) -> std::net::SocketAddr {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || serve(stream));
+            }
+        });
+        at
+    }
+
+    fn gives_up(url: &str, proto: &str, name: &str) {
+        let to = crate::test_root().join(format!("lamp-sim-{name}-{}", std::process::id()));
+        let began = std::time::Instant::now();
+        assert!(!download(url, &to, proto, 2, 2, &|_| {}).unwrap(), "{url}");
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(20),
+            "{:?}",
+            began.elapsed()
+        );
+        let _ = fs::remove_file(to);
+    }
+
+    #[test]
+    fn a_connection_that_is_never_made_is_given_up_in_seconds() {
+        // Accepted, and the TLS handshake never answered.
+        let at = server(|stream| {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            drop(stream);
+        });
+        gives_up(&format!("https://{at}/model.onnx"), "=https", "mute");
+    }
+
+    #[test]
+    fn a_transfer_that_stops_is_given_up_in_seconds() {
+        // The headers and a few bytes of a large file, then nothing.
+        let at = server(|mut stream| {
+            use std::io::Write;
+            let _ = std::io::Read::read(&mut stream, &mut [0u8; 1024]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\nabc");
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        });
+        gives_up(&format!("http://{at}/model.onnx"), "=http", "stalled");
     }
 
     #[test]

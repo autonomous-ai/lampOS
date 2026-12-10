@@ -3039,6 +3039,12 @@ struct Shared {
     /// (`LAMP_REST_THROUGH_SOUNDS=on`, [`Engine::resting_through_sounds`]):
     /// its answer to its name alone is then held back.
     night_rest: Option<NightRest>,
+    /// By day too, the lamp's name alone is held back: the lamp looks and
+    /// says nothing ([`Engine::looking_at_its_name`]).
+    name_alone_looks: bool,
+    /// The name after any greeting is the name alone, as a call
+    /// ([`Engine::greeting_its_name`]).
+    name_alone_greeted: bool,
     /// That line, while its answer waits ([`NameWait`]).
     name_waits: Mutex<Option<NameWait>>,
     /// The name whose words wait as words cut short because the line after
@@ -3885,7 +3891,23 @@ struct NameWait {
     /// words, not the person's (`LAMP_NAME_FACE_OR_WORDS`, #8114): the line
     /// said by it is judged by its own words only.
     put_in: bool,
+    /// With `LAMP_NAME_ALONE_LOOKS`, when a line said by it must have begun
+    /// at the latest, by `said_to`'s clock: its end and the wait's length
+    /// (`u64::MAX` when not known).
+    until_us: u64,
+    /// With `LAMP_NAME_ALONE_LOOKS`, a held name whose wait ran out is kept
+    /// this long for a line begun inside it whose Start comes late
+    /// ([`LATE_START_GRACE`]): such a line is said by it only when its first
+    /// sound began by [`Self::until_us`].
+    late_until: Option<tokio::time::Instant>,
 }
+
+/// How long a held name is kept past its wait for a line begun inside it
+/// whose Start comes late (`LAMP_NAME_ALONE_LOOKS`). Alex, 10 Dec (#9941 +
+/// #10037 on 19145, scene B): the wait ran out with no line taken 22 times
+/// while 22 of 24 questions after a held name began inside it, 0-3 s
+/// before its end; the Start of each came after it.
+const LATE_START_GRACE: Duration = Duration::from_secs(3);
 
 /// The name a line is said by, once one person is shown to have said both
 /// ([`said_by_the_name`]).
@@ -5913,6 +5935,22 @@ fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_els
 /// sleep ([`Engine::resting_through_sounds`]).
 const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (LAMP_REST_THROUGH_SOUNDS)";
 
+/// Why the answer to the lamp's name alone is held back by day with
+/// [`Engine::looking_at_its_name`]: the lamp looks and says nothing.
+const NAME_LOOKS_HELD: &str = "only the lamp's name: the lamp looks and says nothing, and a line within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)";
+
+/// Whether the lamp's name alone is held back and only stirs or turns the
+/// lamp, its window the stir's hold ([`NIGHT_NAME_CARRIES_FOR`]): asleep
+/// for the night ([`Engine::resting_through_sounds`]), or by day with
+/// [`Engine::looking_at_its_name`]. Which of the two, for the journal.
+fn name_alone_held(shared: &Shared) -> Option<&'static str> {
+    if shared.night_rest.as_ref().is_some_and(|night| night()) {
+        Some(NIGHT_REST_HELD)
+    } else {
+        shared.name_alone_looks.then_some(NAME_LOOKS_HELD)
+    }
+}
+
 /// Whether Expression's state says the night's sleep rests through sounds:
 /// from Expression, not expired, valid, and naming
 /// [`RESTING_THROUGH_SOUNDS`]. Anything else, as with no state at all, is
@@ -6042,6 +6080,47 @@ fn past_a_greeting(text: &str) -> Vec<&str> {
 fn name_alone(text: &str) -> bool {
     matches!(past_a_greeting(text)[..], [word] if word.eq_ignore_ascii_case(net::key_terms::NAME))
         || crate::attention::only_the_name_as_written(text, crate::language::at_start())
+}
+
+/// The most words a greeted name may have ([`greeted_name_alone`]).
+const GREETED_NAME_MOST: usize = 4;
+
+/// Whether a line's words are only the lamp's name after greetings the
+/// attention passes over ([`crate::attention::GREETINGS`]) that include a
+/// calling one ([`crate::attention::HEY_GREETINGS`]: "Hi Lamp.", "Hello,
+/// Lamp.", "Oh hi Lamp", "Hey hey Lamp"), the name perhaps said twice
+/// ("Hi Lamp, Lamp.") or heard as "Lamb" after it ("Hi Lamb."), at most
+/// [`GREETED_NAME_MOST`] words, set off as a call
+/// ([`crate::attention::begins_with_the_name`]); and [`name_alone`]
+/// (`LAMP_NAME_ALONE_GREETED`, #9995). Never a line with any other word
+/// ("Hi Lamp, what time is it?", "Hello there", "Lamp is broken"), nor a
+/// bare "Lamb." or "Okay, lamb.": "ok", "okay" and "oh" are everyday words,
+/// and "lamb" is food (#2191's "Lamb for dinner tonight?"; the
+/// Reviewer-lead's P2-1 on #10037).
+fn greeted_name_alone(text: &str) -> bool {
+    if name_alone(text) {
+        return true;
+    }
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let is = |word: &&str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
+    let greetings = words
+        .iter()
+        .take_while(|word| is(word, crate::attention::GREETINGS))
+        .count();
+    let called = words[..greetings]
+        .iter()
+        .any(|word| is(word, crate::attention::HEY_GREETINGS));
+    let names = &words[greetings..];
+    words.len() <= GREETED_NAME_MOST
+        && called
+        && !names.is_empty()
+        && names
+            .iter()
+            .all(|word| is(word, &[net::key_terms::NAME, "lamb"]))
+        && crate::attention::begins_with_the_name(text)
 }
 
 /// Whether a line the coordinator ended as only the lamp's name (`Called`)
@@ -6413,6 +6492,8 @@ impl Engine {
                 name_carries: false,
                 call_words_over_wait: false,
                 night_rest: None,
+                name_alone_looks: false,
+                name_alone_greeted: false,
                 name_waits: Mutex::new(None),
                 name_refused: Mutex::new(None),
                 one_speaker: None,
@@ -7709,6 +7790,43 @@ impl Engine {
     pub fn resting_through_sounds(mut self, night: NightRest) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.night_rest = Some(night);
+        }
+        self
+    }
+
+    /// With `LAMP_NAME_ALONE_LOOKS=on` (#9784): by day as at night, a line
+    /// that is only the lamp's name is held back, not answered ("Yes?"):
+    /// the lamp only looks, as lamp-body turns to the name. A line begun
+    /// within the stir's hold ([`NIGHT_NAME_CARRIES_FOR`]) is said by it
+    /// and answered. Answered at 2.5 s, the name's reply landed on the
+    /// question said after a pause (Finn, 9 Dec: 10 of B's 102 known bad
+    /// moments in 2.792 scene-hours, #9784 c7537861290).
+    /// Needs [`Engine::carrying_the_name`]. Before any turn only.
+    pub fn looking_at_its_name(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_alone_looks = on;
+        }
+        self
+    }
+
+    /// With `LAMP_NAME_ALONE_GREETED=on` (#9995): a line whose words are only
+    /// the lamp's name after a calling greeting ("Hi Lamp.", "Hello,
+    /// Lamp.", "Oh hi Lamp", "Hi Lamb."; never a bare "Lamb." or "Okay,
+    /// lamb."; [`greeted_name_alone`]) is the name alone, as a call.
+    /// [`name_alone`] passes over "hey" and "ok" only, so in the 20 s
+    /// window, where no call's wait ends the line and the coordinator sends
+    /// no `Called`, "Hi Lamp." is answered at once as a window line (the
+    /// code's behaviour, shown by the test; no such line is known to have
+    /// been heard). With it, it waits for the line after it as a call does,
+    /// and with [`Engine::looking_at_its_name`] it is held, a look and no
+    /// reply. Seventh's 5 window talk-overs on Finn (of B-9941's 11) had
+    /// heard word counts 3, 2, 2, 1, 1 (oc_dbg.py over the B1 blocks); their
+    /// text was not kept. The two 1-word cases are a misheard name this does
+    /// not catch; whether the 2-3-word ones were greeted names is not known.
+    /// Needs [`Engine::carrying_the_name`]. Before any turn only.
+    pub fn greeting_its_name(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_alone_greeted = on;
         }
         self
     }
@@ -10911,6 +11029,8 @@ impl Engine {
                 .filter(|ended| *ended > 0)
                 .unwrap_or(u64::MAX),
             put_in: false,
+            until_us: u64::MAX,
+            late_until: None,
         };
         if let Ok(mut waits) = self.shared.name_waits.lock() {
             *waits = Some(wait);
@@ -10943,7 +11063,10 @@ impl Engine {
             && wait.session == session
             && wait.privacy == privacy
             && !after_stop
-            && tokio::time::Instant::now() <= wait.until;
+            && (tokio::time::Instant::now() <= wait.until
+                || wait
+                    .late_until
+                    .is_some_and(|late| tokio::time::Instant::now() <= late));
         if !carries {
             eprintln!(
                 "lamp-voice second: request {request}: request {}'s name is not carried: begun past its wait, in another session or after a stop (LAMP_SECOND_NAME_CARRIES)",
@@ -13147,8 +13270,19 @@ async fn spoken(
     // drops this request; with none, the name alone is answered as a call,
     // a short line as it is (`LAMP_SECOND_NAME_CARRIES`). A line said by a
     // name waits no more.
+    // With `LAMP_NAME_ALONE_LOOKS`, a name said again inside a held name's
+    // wait ("Lamp?" once more, or a call lamp-name heard: "Hi Lamp.",
+    // "Life.") is still only the name: it waits again, a look and no reply,
+    // so the question after it is still said by it.
+    // `LAMP_NAME_ALONE_GREETED` (#9995): the name after a calling greeting
+    // ("Hi Lamp.") is the name alone, as a call, though no call's wait ended it:
+    // in the 20 s window it waits for the line after it, and is held with
+    // `LAMP_NAME_ALONE_LOOKS`, as the same words are when lamp-name's call
+    // opened the line.
+    let called = called || (shared.name_alone_greeted && greeted_name_alone(&text));
+    let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
     let name_waits = shared.name_carries
-        && name_of.is_none()
+        && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
     if name_waits {
@@ -13156,8 +13290,10 @@ async fn spoken(
         // (#4285): held back, the lamp only stirs, so the wait is the
         // stir's hold, and a person who sees the head lift and asks within
         // it is answered (the reviewer's P2 on #4285).
-        let night = (called || name_alone(&text))
-            && shared.night_rest.as_ref().is_some_and(|night| night());
+        let held = (called || name_alone(&text))
+            .then(|| name_alone_held(&shared))
+            .flatten();
+        let night = held.is_some();
         let carries_for = if night {
             NIGHT_NAME_CARRIES_FOR
         } else {
@@ -13168,10 +13304,12 @@ async fn spoken(
             eprintln!(
                 "lamp-voice second: request {request}: only the lamp's name: its answer waits {} ms for the line after it (LAMP_SECOND_NAME_CARRIES{})",
                 left.as_millis(),
-                if night {
-                    ", the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS"
-                } else {
-                    ""
+                match held {
+                    Some(NIGHT_REST_HELD) => {
+                        ", the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS"
+                    }
+                    Some(_) => ", the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS",
+                    None => "",
                 }
             );
         } else {
@@ -13190,19 +13328,41 @@ async fn spoken(
             request,
             session: turn.session,
             privacy: turn.privacy_generation,
-            words: NameWords::Known((text.clone(), called)),
+            // A name said again inside a held call's wait keeps that call
+            // (the Reviewer-lead's P2-3 on #9941): an uncalled "Lamp?" after
+            // "Hey Lamp" must not drop it.
+            words: NameWords::Known((
+                text.clone(),
+                called || (name_again && name_of.as_ref().is_some_and(|name| name.called)),
+            )),
             until: tokio::time::Instant::now() + left,
             said_from: window.0,
             said_to: if window.1 > 0 { window.1 } else { u64::MAX },
             put_in: wordless_call,
+            until_us: if window.1 > 0 {
+                window
+                    .1
+                    .saturating_add(u64::try_from(carries_for.as_micros()).unwrap_or(u64::MAX))
+            } else {
+                u64::MAX
+            },
+            late_until: None,
         };
         if let Ok(mut waits) = shared.name_waits.lock() {
             *waits = Some(wait);
         }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
+        // With `LAMP_NAME_ALONE_LOOKS`, a held name is kept a little longer
+        // for a line begun inside it whose Start comes late.
         if let Ok(mut waits) = shared.name_waits.lock() {
-            waits.take_if(|wait| wait.request == request);
+            if shared.name_alone_looks && held.is_some() {
+                if let Some(wait) = waits.as_mut().filter(|wait| wait.request == request) {
+                    wait.late_until = Some(tokio::time::Instant::now() + LATE_START_GRACE);
+                }
+            } else {
+                waits.take_if(|wait| wait.request == request);
+            }
         }
         eprintln!(
             "lamp-voice second: request {request}: no line came after its name: answered as {}",
@@ -13519,6 +13679,24 @@ async fn spoken(
         }
         _ => None,
     };
+    // `LAMP_NAME_ALONE_LOOKS` with `LAMP_SIMPLE_CALL`: a line said by a
+    // called name is that call's while the switch holds such names with the
+    // look by day (a call superseded before its words came back counts too).
+    // The held name
+    // is never let out, so the rule's carry after a call (`called_at`) never
+    // starts, and the question would be held as no call (Finn, 10 Dec,
+    // scene B: 30 of 40 calls not answered against 13 without the switch,
+    // #9941 + #10037 on 19145).
+    if heeded == Some(SIMPLE_HELD)
+        && shared.name_alone_looks
+        && name_of.as_ref().is_some_and(|name| name.called)
+        && name_alone_held(&shared).is_some()
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"
+        );
+        heeded = None;
+    }
     // In a busy room, a line going on waits for the Policy's decision
     // (`LAMP_GOING_ON_ASKS`, #1522), as the Live worker keeps such a line's
     // first output; a chat begun on its early words goes on meanwhile. The
@@ -13810,9 +13988,9 @@ async fn spoken(
         && !held
         && !empty
         && (called || name_alone(&text))
-        && shared.night_rest.as_ref().is_some_and(|night| night())
+        && let Some(why) = name_alone_held(&shared)
     {
-        heeded = Some(NIGHT_REST_HELD);
+        heeded = Some(why);
     }
     // `LAMP_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
     // let out only as the conversation going on, by someone other than the
@@ -16142,6 +16320,21 @@ async fn said_by_the_name(
     name: NameWait,
     own: (u64, u64),
 ) -> Option<SaidBy> {
+    // Taken past its wait (`LAMP_NAME_ALONE_LOOKS`): only a line whose first
+    // sound began inside it.
+    if name.late_until.is_some() && (own.0 == 0 || own.0 > name.until_us) {
+        eprintln!(
+            "lamp-voice second: request {request}: begun after request {}'s held name's wait, its Start late: not carried (LAMP_NAME_ALONE_LOOKS)",
+            name.request
+        );
+        return None;
+    }
+    if name.late_until.is_some() {
+        eprintln!(
+            "lamp-voice second: request {request}: begun inside request {}'s held name's wait, its Start late: carried (LAMP_NAME_ALONE_LOOKS)",
+            name.request
+        );
+    }
     let (words, called) = match name.words {
         NameWords::Known(said) => said,
         NameWords::Coming(coming) => match tokio::time::timeout_at(name.until, coming).await {
@@ -16196,10 +16389,12 @@ async fn said_by_the_name(
             // Asleep for the night, resting through sounds (#4285): the
             // name is not answered in the held line's place either, as the
             // name alone is not: that answer would wake the lamp for a line
-            // not shown to be its caller's.
-            if (called || name_alone(&words))
-                && shared.night_rest.as_ref().is_some_and(|night| night())
-            {
+            // not shown to be its caller's. By day, with
+            // `LAMP_NAME_ALONE_LOOKS`, a line did come after the name: the
+            // look holds only a name nothing came after, so this one is
+            // answered as without the switch (Seventh's ROW FAIL on Finn,
+            // #9784, 10 Dec: a voice with no face seen, 6 of 40 answered).
+            if (called || name_alone(&words)) && name_alone_held(shared) == Some(NIGHT_REST_HELD) {
                 eprintln!(
                     "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)",
                     name.request
@@ -16543,6 +16738,14 @@ pub const OPEN_NAME_ENVIRONMENT: &str = "LAMP_SECOND_OPEN_NAME";
 /// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
 /// else.
 pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
+
+/// Where the worker reads [`Engine::looking_at_its_name`]: `on`, and
+/// nothing else.
+pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
+
+/// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
+/// else.
+pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
 
 /// Where the worker reads [`Engine::judging_call_words`]: `on`, and nothing
 /// else.

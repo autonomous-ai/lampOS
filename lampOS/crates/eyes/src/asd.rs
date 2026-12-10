@@ -1,0 +1,2607 @@
+//! Light-ASD, an audio-visual speaker read, while a line is heard (#9157;
+//! the contract is lamp-vision-evals `data/attention-climb-20261208/
+//! ASD-CONTRACT.md` §3, the design and its measures ASD-NPU.md beside it).
+//!
+//! With [`ENVIRONMENT`] on, and `LAMP_EYES_SPEAKING_HEARD`, `LAMP_EYES_NPU`'s
+//! `,asd` and the voice's MFCC socket (`LAMP_VOICE_MFCC_FOR_EYES`), the
+//! camera runs at 25 frames a second (about 21 arrive). While the voice hears
+//! a line, every frame (libjpeg-turbo decodes only the faces' region,
+//! [`decode_for_faces`]) gives each near face (one or two,
+//! [`crate::who::NEAR_ENOUGH`] tall) a 112 x 112 grey crop, cut as
+//! Light-ASD's own `Columbia_test.py` cuts it ([`crop`]), [`LOOKAHEAD_FRAMES`]
+//! after the frame came, its box the median of the frames on both sides and
+//! moved between looks ([`between`]); the last 2 s of crops stay in memory
+//! only ([`Ring`]), never written anywhere. Each face is read every
+//! [`HOP_US`]: its last second of crops (a slot with no frame filled from its
+//! neighbours, [`Ring::second_filled`]) goes to lamp-npu's `asd_visual`, the
+//! same second's 100 MFCC frames from the voice to `asd_audio`
+//! ([`crate::npu::asd`]), and the two embeddings to the [`Head`] here on the
+//! CPU: Light-ASD's two GRUs and its classifier. A frame read twice scores
+//! the mean of both ([`merged`]); a frame scored over [`ASD_BAR`] reads
+//! speaking; a face whose read has at least half its frames over it is read
+//! `yes`, else `no` ([`Verdicts`]). The speaking read takes that verdict for
+//! [`FRESH_US`] (`speaking::Mouths::set_asd`); with none, outside lines, or
+//! when any part fails, #9796's reading (`LAMP_EYES_SPEAKING_HEARD`)
+//! decides, said once and counted every minute. With `LAMP_EYES_ASD_MFCC=own`
+//! and `LAMP_EYES_SPEECH_OWN` in force, the MFCCs are the eyes' own, made
+//! from `mic2/audio` on the speech detector's thread ([`mfcc`]), and no
+//! socket is read.
+//!
+//! [`Asd`] runs two threads, neither waited for: one decodes and crops
+//! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
+//! queue of one per face ([`ASK_QUEUE`]), so a slow NPU never stops the
+//! crops and two faces' seconds, due on the same frame, are both read.
+//!
+//! Nothing of a face or a sound leaves the process but the asks to lamp-npu,
+//! and nothing is written: each crop and MFCC goes [`RING_US`] after it was
+//! taken, by its own age (checked on every frame and every
+//! [`IDLE_CHECK_US`]), and everything at once on [`Asd::clear`] (the camera
+//! closed or failed, seeing not permitted). A read is checked again before
+//! each of its two asks ([`may_ask`]), so nothing from before a clear
+//! reaches lamp-npu after it.
+
+use crate::npu::{self, Breaker, Failure};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, VecDeque},
+    io::Read,
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    sync::{Arc, Condvar, Mutex, mpsc},
+    time::{Duration, Instant},
+};
+
+/// `on` exactly: the speaking read uses Light-ASD while a line is heard.
+pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ASD";
+/// The head's weights (`asd_head_f32.bin`, from the Store's `asd/` folder
+/// as lamp-npu keeps it); for development, another path.
+pub const HEAD_ENVIRONMENT: &str = "LAMP_EYES_ASD_HEAD";
+pub const HEAD_FILE: &str = "/var/lib/lampos-npu/models/asd/asd_head_f32.bin";
+/// The head's pin: the GRUs and classifier of the same fine-tune as the
+/// encoders lamp-npu pins (#9821, Light-ASD on 14 AMI meetings;
+/// `asd_head_export.py`). Another head beside those encoders scores wrong
+/// with no error, so the service refuses it ([`Head::load_pinned`]); the
+/// replay takes any head (`--head`).
+pub const HEAD_BYTES: u64 = 793_624;
+pub const HEAD_SHA256: &str = "20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd";
+/// The voice's MFCCs of heard lines, for the eyes only (the contract §2): a
+/// stream, each record self-delimiting, in a folder lamp-eyes may enter.
+pub const MFCC_SOCKET: &str = "/run/lampos-voice-eyes/mfcc.sock";
+/// A frame scored over this reads speaking: lossAV's logit for "speaking",
+/// as Columbia_test reads it. 0.4 is the bar picked on validation only for
+/// the encoders #9821 pins and their head ([`HEAD_SHA256`]): a second with
+/// half its frames over it caught 75.4 and 75.1% of the held-out meetings'
+/// speaking seconds at 2.6 and 2.4% false, read only while a line is heard;
+/// bar 0 caught about 81% at 4.1 and 4.4% false (lamp-vision-evals
+/// `data/attention-climb-20261208/RESULTS.md`).
+pub const ASD_BAR: f32 = 0.4;
+/// Light-ASD's crop scale (`cropScale`).
+pub const CROP_SCALE: f64 = 0.40;
+/// Boxes a face's crop centre and size are the median of.
+pub const SMOOTHING: usize = 13;
+/// Frames the read waits before it crops one (0.2 s at 25 a second): the
+/// crop's box is then the median over frames on both sides of it, and a
+/// box held between two looks is moved toward the next look, as
+/// Columbia_test smooths over the whole track. A verdict comes 0.2 s later.
+pub const LOOKAHEAD_FRAMES: usize = 5;
+/// How often a lone near face is read: every second. A half second
+/// (`lamp-eyes-replay --hop-ms 500`) read AMI's held-out meeting with 0.9%
+/// false against 2.0% at the same bar, but it doubles the NPU's time (about
+/// 0.56 s a second against the contract's 0.30), lamp-npu allows one
+/// `asd_audio` a second, and the looks it makes busy fall to the CPU.
+pub const HOP_US: u64 = WINDOW_US;
+/// How long crops and MFCCs are kept: the last 2 s, in memory.
+pub const RING_US: u64 = 2_000_000;
+/// One read's span: a second.
+pub const WINDOW_US: u64 = 1_000_000;
+/// A video frame's span at 25 a second.
+pub const FRAME_US: u64 = 40_000;
+/// A sound frame's span.
+pub const MFCC_FRAME_US: u64 = 10_000;
+/// Slots of a second's 25 that may have no frame of their own, each filled
+/// from its neighbours (`Ring::second_filled`): about 21 frames a second
+/// arrive of the camera's 25 (sdk/GUIDE.md), so about 4 are missing in any
+/// second; 10 leaves room for a frame dropped on the way.
+pub const MOST_MISSING_FRAMES: usize = 10;
+/// Sound frames of a second's 100 that may be missing.
+pub const MOST_MISSING_MFCC: usize = 10;
+/// How long a face's verdict stands: its second and half another.
+pub const FRESH_US: u64 = 1_500_000;
+/// A face not offered for this long is forgotten, its crops with it.
+pub const FORGET_US: u64 = RING_US;
+/// Jobs that may wait for the worker: a few frames; a frame past that is
+/// dropped and counted, never waited for.
+pub const QUEUE: usize = 4;
+/// `on` exactly (development): each read's mean score and share over the
+/// bar, said in the journal, numbers only; and the frames' size when it
+/// changes.
+pub const LOG_ENVIRONMENT: &str = "LAMP_EYES_ASD_LOG";
+
+use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
+
+/// Whether [`ENVIRONMENT`] is `on`.
+pub fn on() -> bool {
+    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
+}
+
+/// The switch read from its value: on for `on` exactly; unset, empty or
+/// anything else is off, and lamp-eyes starts nothing of the read (the
+/// camera's rate, the threads and the head are as without it).
+pub fn on_for(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// The head's path: [`HEAD_ENVIRONMENT`] if set, else [`HEAD_FILE`].
+pub fn head_path() -> PathBuf {
+    std::env::var_os(HEAD_ENVIRONMENT)
+        .filter(|path| !path.is_empty())
+        .map_or_else(|| PathBuf::from(HEAD_FILE), PathBuf::from)
+}
+
+// ---------------------------------------------------------------------------
+// The head: two GRUs and the classifier, on the CPU.
+
+/// One GRU layer as PyTorch's `nn.GRU` (one layer, batch first, bias),
+/// gates in its order: reset, update, new.
+#[derive(Clone, Debug)]
+struct Gru {
+    hidden: usize,
+    w_ih: Vec<f32>,
+    w_hh: Vec<f32>,
+    b_ih: Vec<f32>,
+    b_hh: Vec<f32>,
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+fn sigmoid(x: f32) -> f32 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+/// erf, to 1.2e-7 (Numerical Recipes' erfc).
+fn erf(x: f64) -> f64 {
+    let z = x.abs();
+    let t = 1.0 / (1.0 + 0.5 * z);
+    let tail = t
+        * (-z * z - 1.265_512_23
+            + t * (1.000_023_68
+                + t * (0.374_091_96
+                    + t * (0.096_784_18
+                        + t * (-0.186_288_06
+                            + t * (0.278_868_07
+                                + t * (-1.135_203_98
+                                    + t * (1.488_515_87
+                                        + t * (-0.822_152_23 + t * 0.170_872_77)))))))))
+            .exp();
+    if x >= 0.0 { 1.0 - tail } else { tail - 1.0 }
+}
+
+/// PyTorch's exact GELU.
+fn gelu(x: f32) -> f32 {
+    let x = f64::from(x);
+    (0.5 * x * (1.0 + erf(x / std::f64::consts::SQRT_2))) as f32
+}
+
+impl Gru {
+    fn step(&self, x: &[f32], h: &[f32]) -> Vec<f32> {
+        let n = self.hidden;
+        let mut gi = self.b_ih.clone();
+        let mut gh = self.b_hh.clone();
+        for row in 0..3 * n {
+            gi[row] += dot(&self.w_ih[row * n..(row + 1) * n], x);
+            gh[row] += dot(&self.w_hh[row * n..(row + 1) * n], h);
+        }
+        (0..n)
+            .map(|j| {
+                let reset = sigmoid(gi[j] + gh[j]);
+                let update = sigmoid(gi[n + j] + gh[n + j]);
+                let new = (gi[2 * n + j] + reset * gh[2 * n + j]).tanh();
+                (1.0 - update) * new + update * h[j]
+            })
+            .collect()
+    }
+
+    fn run(&self, xs: &[Vec<f32>]) -> Vec<Vec<f32>> {
+        let mut h = vec![0.0; self.hidden];
+        xs.iter()
+            .map(|x| {
+                h = self.step(x, &h);
+                h.clone()
+            })
+            .collect()
+    }
+}
+
+/// Light-ASD's back end and classifier: the two embeddings added, a GRU,
+/// GELU, the same backwards in time, GELU, then lossAV's 128 -> 2, of which
+/// the "speaking" logit is the frame's score.
+#[derive(Clone, Debug)]
+pub struct Head {
+    hidden: usize,
+    forward: Gru,
+    backward: Gru,
+    fc_w: Vec<f32>,
+    fc_b: [f32; 2],
+}
+
+/// The head file's first bytes.
+pub const HEAD_MAGIC: &[u8; 8] = b"LASDHEAD";
+
+impl Head {
+    /// From its numbers in the file's order (`asd_head_export.py`): each
+    /// GRU's weight_ih, weight_hh, bias_ih, bias_hh, forward then backward,
+    /// then the classifier's weight and bias.
+    pub fn from_numbers(hidden: usize, numbers: &[f32]) -> Result<Self, String> {
+        let gate = 3 * hidden * hidden;
+        let want = 2 * (2 * gate + 2 * 3 * hidden) + 2 * hidden + 2;
+        if hidden == 0 || numbers.len() != want {
+            return Err(format!(
+                "{} numbers for a head of {hidden}, not {want}",
+                numbers.len()
+            ));
+        }
+        if numbers.iter().any(|number| !number.is_finite()) {
+            return Err("a head number not a number".to_owned());
+        }
+        let mut at = 0;
+        let mut take = |count: usize| {
+            let part = numbers[at..at + count].to_vec();
+            at += count;
+            part
+        };
+        let mut gru = || Gru {
+            hidden,
+            w_ih: take(gate),
+            w_hh: take(gate),
+            b_ih: take(3 * hidden),
+            b_hh: take(3 * hidden),
+        };
+        let forward = gru();
+        let backward = gru();
+        let fc_w = take(2 * hidden);
+        let bias = take(2);
+        Ok(Self {
+            hidden,
+            forward,
+            backward,
+            fc_w,
+            fc_b: [bias[0], bias[1]],
+        })
+    }
+
+    /// From the file's bytes: [`HEAD_MAGIC`], version 1 and the hidden size
+    /// (u32 each), then the numbers, little-endian f32.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() < 16 || &bytes[..8] != HEAD_MAGIC {
+            return Err("not a Light-ASD head file".to_owned());
+        }
+        let word = |at: usize| {
+            u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        if word(8) != 1 {
+            return Err(format!("a head file of version {}, not 1", word(8)));
+        }
+        let hidden = word(12) as usize;
+        if hidden != EMBEDDING {
+            return Err(format!("a head of {hidden}, not {EMBEDDING}"));
+        }
+        if !(bytes.len() - 16).is_multiple_of(4) {
+            return Err("a head file cut short".to_owned());
+        }
+        let numbers: Vec<f32> = bytes[16..]
+            .chunks_exact(4)
+            .map(|four| f32::from_le_bytes([four[0], four[1], four[2], four[3]]))
+            .collect();
+        Self::from_numbers(hidden, &numbers)
+    }
+
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        Self::from_bytes(&bytes)
+    }
+
+    /// [`Head::load`] for the service: the file must be the pinned head,
+    /// [`HEAD_BYTES`] long with [`HEAD_SHA256`], checked before its numbers
+    /// are read; any other is refused, never used.
+    pub fn load_pinned(path: &Path) -> Result<Self, String> {
+        let say = |why: String| format!("{}: {why}", path.display());
+        let len = std::fs::metadata(path)
+            .map_err(|error| say(error.to_string()))?
+            .len();
+        if len != HEAD_BYTES {
+            return Err(say(format!(
+                "{len} bytes on disk, not the pinned head's {HEAD_BYTES}: not read"
+            )));
+        }
+        let bytes = std::fs::read(path).map_err(|error| say(error.to_string()))?;
+        Self::from_pinned_bytes(&bytes).map_err(say)
+    }
+
+    /// The pin's check on a head file's bytes, then [`Head::from_bytes`].
+    pub fn from_pinned_bytes(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() as u64 != HEAD_BYTES {
+            return Err(format!(
+                "{} bytes, not the pinned head's {HEAD_BYTES}",
+                bytes.len()
+            ));
+        }
+        let digest = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if digest != HEAD_SHA256 {
+            return Err(format!(
+                "not the pinned head: its SHA-256 begins {}, not {}",
+                &digest[..8],
+                &HEAD_SHA256[..8]
+            ));
+        }
+        Self::from_bytes(bytes)
+    }
+
+    /// Each frame's score from its two embeddings, `audio` and `visual`,
+    /// frame-major, `hidden` numbers a frame.
+    pub fn scores(&self, audio: &[f32], visual: &[f32]) -> Result<Vec<f32>, String> {
+        let n = self.hidden;
+        if audio.len() != visual.len() || !audio.len().is_multiple_of(n) || audio.is_empty() {
+            return Err(format!(
+                "embeddings of {} and {} numbers",
+                audio.len(),
+                visual.len()
+            ));
+        }
+        let xs: Vec<Vec<f32>> = audio
+            .chunks_exact(n)
+            .zip(visual.chunks_exact(n))
+            .map(|(a, v)| a.iter().zip(v).map(|(a, v)| a + v).collect())
+            .collect();
+        let mut ys: Vec<Vec<f32>> = self
+            .forward
+            .run(&xs)
+            .into_iter()
+            .map(|y| y.into_iter().map(gelu).collect())
+            .collect();
+        ys.reverse();
+        let mut zs = self.backward.run(&ys);
+        zs.reverse();
+        Ok(zs
+            .iter()
+            .map(|z| {
+                let z: Vec<f32> = z.iter().copied().map(gelu).collect();
+                dot(&self.fc_w[n..2 * n], &z) + self.fc_b[1]
+            })
+            .collect())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The crop: Light-ASD's own.
+
+/// A face's box in the frame's pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceBox {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+}
+
+/// A crop's centre and half size, the median of a face's last
+/// [`SMOOTHING`] boxes (Columbia_test median-filters them over the whole
+/// track; the lamp has only the past).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Centre {
+    pub s: f64,
+    pub y: f64,
+    pub x: f64,
+}
+
+/// A face's last boxes, for its [`Centre`].
+#[derive(Clone, Debug, Default)]
+pub struct Smoother {
+    boxes: VecDeque<(f64, f64, f64)>,
+}
+
+fn median(values: impl Iterator<Item = f64>) -> f64 {
+    let mut all: Vec<f64> = values.collect();
+    all.sort_by(f64::total_cmp);
+    all[all.len() / 2]
+}
+
+impl Smoother {
+    pub fn push(&mut self, face: FaceBox) -> Centre {
+        let s = f64::from((face.y2 - face.y1).max(face.x2 - face.x1)) / 2.0;
+        let y = f64::from(face.y1 + face.y2) / 2.0;
+        let x = f64::from(face.x1 + face.x2) / 2.0;
+        self.boxes.push_back((s, y, x));
+        while self.boxes.len() > SMOOTHING {
+            self.boxes.pop_front();
+        }
+        Centre {
+            s: median(self.boxes.iter().map(|b| b.0)),
+            y: median(self.boxes.iter().map(|b| b.1)),
+            x: median(self.boxes.iter().map(|b| b.2)),
+        }
+    }
+}
+
+/// A grey picture: `width` x `height` bytes, row by row.
+#[derive(Clone, Copy, Debug)]
+pub struct Grey<'a> {
+    pub width: usize,
+    pub height: usize,
+    pub bytes: &'a [u8],
+}
+
+/// Python's `int()` of a float: toward zero.
+fn int(value: f64) -> i64 {
+    value.trunc() as i64
+}
+
+/// The padded image's rows and columns the crop reads (Columbia_test pads
+/// the frame by `bsi` on every side with 110, then slices), in the padded
+/// image's coordinates, clamped to it as numpy clamps a slice, and `bsi`.
+fn slice(width: usize, height: usize, c: Centre) -> Option<(i64, i64, i64, i64, i64)> {
+    let bs = c.s;
+    let bsi = int(bs * (1.0 + 2.0 * CROP_SCALE));
+    let (my, mx) = (c.y + bsi as f64, c.x + bsi as f64);
+    let (ph, pw) = (height as i64 + 2 * bsi, width as i64 + 2 * bsi);
+    let r0 = int(my - bs).clamp(0, ph);
+    let r1 = int(my + bs * (1.0 + 2.0 * CROP_SCALE)).clamp(0, ph);
+    let c0 = int(mx - bs * (1.0 + CROP_SCALE)).clamp(0, pw);
+    let c1 = int(mx + bs * (1.0 + CROP_SCALE)).clamp(0, pw);
+    (r1 > r0 && c1 > c0 && bs > 0.0).then_some((r0, r1, c0, c1, bsi))
+}
+
+/// The frame's rows and columns a crop at `c` reads, `(x0, y0, x1, y1)`
+/// with the ends past the last, clamped to the frame: all a partial decode
+/// needs.
+pub fn region(width: usize, height: usize, c: Centre) -> Option<(usize, usize, usize, usize)> {
+    let (r0, r1, c0, c1, bsi) = slice(width, height, c)?;
+    let clamp = |v: i64, most: usize| (v - bsi).clamp(0, most as i64) as usize;
+    let region = (
+        clamp(c0, width),
+        clamp(r0, height),
+        clamp(c1, width),
+        clamp(r1, height),
+    );
+    (region.2 > region.0 && region.3 > region.1).then_some(region)
+}
+
+/// The resize's taps for one side, as OpenCV's `INTER_LINEAR` makes them
+/// for 8-bit pictures: each destination index's source index and its two
+/// weights, of 2048.
+fn taps(source: usize, destination: usize) -> Vec<(usize, i32, i32)> {
+    let scale = source as f64 / destination as f64;
+    (0..destination)
+        .map(|d| {
+            let f = (d as f64 + 0.5) * scale - 0.5;
+            let mut s = f.floor() as i64;
+            let mut fraction = f - s as f64;
+            if s < 0 {
+                s = 0;
+                fraction = 0.0;
+            }
+            if s >= source as i64 - 1 {
+                s = source as i64 - 1;
+                fraction = 0.0;
+            }
+            let w0 = ((1.0 - fraction) * 2048.0).round() as i32;
+            let w1 = (fraction * 2048.0).round() as i32;
+            (s as usize, w0, w1)
+        })
+        .collect()
+}
+
+/// A face's 112 x 112 grey crop at `c`, cut as Light-ASD's Columbia_test
+/// cuts it: the frame padded with 110, a square of 2.8 half sizes from
+/// `s` above the centre, resized to 224 (OpenCV's bilinear) and its middle
+/// 112 kept. `grey` may be a region of the frame starting at `origin`
+/// (x, y), as a partial decode gives it; outside it reads as the padding.
+pub fn crop(
+    grey: &Grey,
+    origin: (usize, usize),
+    frame: (usize, usize),
+    c: Centre,
+) -> Option<Vec<u8>> {
+    let (r0, r1, c0, c1, bsi) = slice(frame.0, frame.1, c)?;
+    let (rh, rw) = ((r1 - r0) as usize, (c1 - c0) as usize);
+    let pixel = |row: usize, column: usize| -> i32 {
+        // In the frame's pixels: outside the frame is Light-ASD's padding.
+        let fy = r0 + row as i64 - bsi;
+        let fx = c0 + column as i64 - bsi;
+        if fy < 0 || fx < 0 || fy >= frame.1 as i64 || fx >= frame.0 as i64 {
+            return 110;
+        }
+        // Inside the frame but past the decoded region (a box moved beyond
+        // its margin): the region's nearest edge pixel.
+        if grey.width == 0 || grey.height == 0 {
+            return 110;
+        }
+        let y = (fy - origin.1 as i64).clamp(0, grey.height as i64 - 1) as usize;
+        let x = (fx - origin.0 as i64).clamp(0, grey.width as i64 - 1) as usize;
+        i32::from(grey.bytes[y * grey.width + x])
+    };
+    let across = taps(rw, 224);
+    let down = taps(rh, 224);
+    let horizontal = |row: usize, column: usize| -> i32 {
+        let (s, w0, w1) = across[column];
+        let next = (s + 1).min(rw - 1);
+        pixel(row, s) * w0 + pixel(row, next) * w1
+    };
+    let mut out = Vec::with_capacity(SIDE * SIDE);
+    for &(s, b0, b1) in &down[56..168] {
+        let next = (s + 1).min(rh - 1);
+        for dx in 56..168 {
+            let value = i64::from(horizontal(s, dx)) * i64::from(b0)
+                + i64::from(horizontal(next, dx)) * i64::from(b1);
+            out.push(((value + (1 << 21)) >> 22).clamp(0, 255) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// Crops as Light-ASD's visual front end takes them: `(x / 255 - 0.4161) /
+/// 0.1688`.
+pub fn normalise(crops: &[u8]) -> Vec<f32> {
+    crops
+        .iter()
+        .map(|&value| (f32::from(value) / 255.0 - 0.4161) / 0.1688)
+        .collect()
+}
+
+/// A camera frame's grey (luma), decoded whole: the fallback when no
+/// partial decode is had.
+/// A frame's grey decoded by libjpeg-turbo, maybe only a region of it.
+#[derive(Debug)]
+pub struct Decoded {
+    /// The region's top left in the frame's pixels.
+    pub origin: (usize, usize),
+    /// The whole frame's size.
+    pub frame: (usize, usize),
+    pub width: usize,
+    pub height: usize,
+    pub bytes: Vec<u8>,
+}
+
+/// How far a face's crop region is widened on each side, as a share of its
+/// size, so the box the lookahead settles on stays inside what was decoded.
+pub const REGION_MARGIN: f64 = 0.25;
+
+/// The part of a `width` x `height` frame the faces' crops need: each
+/// face's crop region ([`region`]) widened by [`REGION_MARGIN`], their
+/// union, as a half-open box `(x0, y0, x1, y1)`; `None` with no face.
+pub fn faces_region(
+    width: usize,
+    height: usize,
+    faces: &[(u32, FaceBox)],
+) -> Option<(usize, usize, usize, usize)> {
+    let mut union: Option<(usize, usize, usize, usize)> = None;
+    for (_, face) in faces {
+        let (s, y, x) = raw(face);
+        let Some((x0, y0, x1, y1)) = region(width, height, Centre { s, y, x }) else {
+            continue;
+        };
+        let (mx, my) = (
+            ((x1 - x0) as f64 * REGION_MARGIN) as usize,
+            ((y1 - y0) as f64 * REGION_MARGIN) as usize,
+        );
+        let wide = (
+            x0.saturating_sub(mx),
+            y0.saturating_sub(my),
+            (x1 + mx).min(width),
+            (y1 + my).min(height),
+        );
+        union = Some(match union {
+            None => wide,
+            Some(u) => (
+                u.0.min(wide.0),
+                u.1.min(wide.1),
+                u.2.max(wide.2),
+                u.3.max(wide.3),
+            ),
+        });
+    }
+    union
+}
+
+// The workspace denies unsafe code; this module is the one place lamp-eyes
+// calls C: libjpeg-turbo's decompressor through mozjpeg-sys. Each call is
+// libjpeg's documented order (create, source, header, start, crop/skip, read
+// scanlines, destroy in the guard's drop), on a buffer the call owns, and its
+// errors unwind as panics that `decode_region` catches.
+#[allow(unsafe_code)]
+mod turbo {
+    //! libjpeg-turbo's grey decode, its errors as Rust panics caught at the
+    //! edge, never its `exit`.
+    use mozjpeg_sys::*;
+
+    /// libjpeg's error exit: a panic, caught by [`super::decode_region`].
+    unsafe extern "C-unwind" fn error_exit(cinfo: &mut jpeg_common_struct) {
+        let code = unsafe { (*cinfo.err).msg_code };
+        std::panic::resume_unwind(Box::new(format!("libjpeg error {code}")));
+    }
+
+    /// Warnings (a corrupt frame's) are counted by libjpeg, never printed.
+    unsafe extern "C-unwind" fn output_message(_cinfo: &mut jpeg_common_struct) {}
+
+    struct Guard(jpeg_decompress_struct);
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            unsafe { jpeg_destroy_decompress(&mut self.0) };
+        }
+    }
+
+    /// The grey of `jpeg`, only `want(width, height)`'s region of it, or all.
+    pub fn decode(
+        jpeg: &[u8],
+        want: impl FnOnce(usize, usize) -> Option<(usize, usize, usize, usize)>,
+    ) -> super::Decoded {
+        // The error manager outlives the decompressor, which points at it.
+        let mut err: Box<jpeg_error_mgr> = Box::new(unsafe { std::mem::zeroed() });
+        unsafe { jpeg_std_error(&mut err) };
+        err.error_exit = Some(error_exit);
+        err.output_message = Some(output_message);
+        let mut guard = Guard(unsafe { std::mem::zeroed() });
+        let cinfo = &mut guard.0;
+        cinfo.common.err = &mut *err;
+        unsafe {
+            jpeg_create_decompress(cinfo);
+            jpeg_mem_src(cinfo, jpeg.as_ptr(), jpeg.len() as _);
+            jpeg_read_header(cinfo, 1);
+        }
+        cinfo.out_color_space = J_COLOR_SPACE::JCS_GRAYSCALE;
+        unsafe { jpeg_start_decompress(cinfo) };
+        let frame = (cinfo.output_width as usize, cinfo.output_height as usize);
+        let (x0, y0, x1, y1) = want(frame.0, frame.1).unwrap_or((0, 0, frame.0, frame.1));
+        let (mut xoff, mut width) = (x0 as JDIMENSION, (x1 - x0) as JDIMENSION);
+        if x0 > 0 || x1 < frame.0 {
+            // Moves the left edge back to the iMCU boundary and widens.
+            unsafe { jpeg_crop_scanline(cinfo, &mut xoff, &mut width) };
+        }
+        if y0 > 0 {
+            unsafe { jpeg_skip_scanlines(cinfo, y0 as JDIMENSION) };
+        }
+        let stride = cinfo.output_width as usize;
+        let rows = y1 - y0;
+        let mut bytes = vec![0u8; stride * rows];
+        let mut read = 0;
+        while read < rows && (cinfo.output_scanline as usize) < frame.1 {
+            let mut row = bytes[read * stride..].as_mut_ptr();
+            let got = unsafe { jpeg_read_scanlines(cinfo, &mut row, 1) } as usize;
+            if got == 0 {
+                break;
+            }
+            read += got;
+        }
+        bytes.truncate(read * stride);
+        super::Decoded {
+            origin: (xoff as usize, y0),
+            frame,
+            width: stride,
+            height: read,
+            bytes,
+        }
+    }
+}
+
+/// [`turbo::decode`] with its panics caught: the faces' region of a frame,
+/// grey, or the reason it couldn't be decoded.
+pub fn decode_region(
+    jpeg: &[u8],
+    want: impl FnOnce(usize, usize) -> Option<(usize, usize, usize, usize)>,
+) -> Result<Decoded, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| turbo::decode(jpeg, want))).map_err(
+        |panic| {
+            panic
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_else(|| "libjpeg failed".to_owned())
+        },
+    )
+}
+
+/// A frame for the read: libjpeg-turbo's grey of the faces' region
+/// ([`faces_region`]; `faces` as shares of the frame, [`Job::faces`]), or
+/// zune-jpeg's whole grey if libjpeg fails; `None` when neither decodes it.
+pub fn decode_for_faces(jpeg: &[u8], faces: &[(u32, FaceBox)]) -> Option<Decoded> {
+    decode_region(jpeg, |width, height| {
+        faces_region(width, height, &to_pixels(faces, width, height))
+    })
+    .ok()
+    .filter(|decoded| decoded.height > 0)
+    .or_else(|| {
+        let (width, height, bytes) = decode_grey(jpeg).ok()?;
+        Some(Decoded {
+            origin: (0, 0),
+            frame: (width, height),
+            width,
+            height,
+            bytes,
+        })
+    })
+}
+
+/// A JPEG's size from its header alone.
+pub fn jpeg_size(jpeg: &[u8]) -> Option<(usize, usize)> {
+    let mut decoder = zune_jpeg::JpegDecoder::new(jpeg);
+    decoder.decode_headers().ok()?;
+    decoder.dimensions()
+}
+
+pub fn decode_grey(jpeg: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
+    use zune_jpeg::{
+        JpegDecoder,
+        zune_core::{colorspace::ColorSpace, options::DecoderOptions},
+    };
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
+    let mut decoder = JpegDecoder::new_with_options(jpeg, options);
+    let bytes = decoder.decode().map_err(|error| format!("{error:?}"))?;
+    let (width, height) = decoder.dimensions().ok_or_else(|| "no size".to_owned())?;
+    if bytes.len() != width * height {
+        return Err(format!("{} bytes for {width} x {height}", bytes.len()));
+    }
+    Ok((width, height, bytes))
+}
+
+// ---------------------------------------------------------------------------
+// The crops and the sound, the last 2 s, in memory only.
+
+/// One face's crops, by capture time, the last [`RING_US`].
+#[derive(Debug, Default)]
+pub struct Ring {
+    crops: VecDeque<(u64, Vec<u8>)>,
+}
+
+impl Ring {
+    pub fn push(&mut self, at_us: u64, crop: Vec<u8>) {
+        self.crops.push_back((at_us, crop));
+        while self
+            .crops
+            .front()
+            .is_some_and(|(at, _)| at_us.saturating_sub(*at) > RING_US)
+        {
+            self.crops.pop_front();
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.crops.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.crops.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.crops.clear();
+    }
+
+    /// Every crop captured before `cutoff_us` goes: by its own age, not the
+    /// newest crop's.
+    pub fn drop_before(&mut self, cutoff_us: u64) {
+        while self.crops.front().is_some_and(|(at, _)| *at < cutoff_us) {
+            self.crops.pop_front();
+        }
+    }
+
+    /// When the oldest crop held was captured.
+    pub fn oldest_us(&self) -> Option<u64> {
+        self.crops.front().map(|(at, _)| *at)
+    }
+
+    /// The second ending at `end_us` as 25 crops, one per 40 ms slot: the
+    /// newest crop inside each slot, the slots ending at `end_us`; a slot
+    /// with none takes the crop nearest its end. `None` with more than
+    /// [`MOST_MISSING_FRAMES`] empty slots.
+    pub fn second(&self, end_us: u64) -> Option<Vec<u8>> {
+        self.second_missing(end_us, MOST_MISSING_FRAMES)
+    }
+
+    /// [`Ring::second`], with `most_missing` empty slots allowed (a read of
+    /// one frame in `every` leaves the others' slots empty by design).
+    pub fn second_missing(&self, end_us: u64, most_missing: usize) -> Option<Vec<u8>> {
+        self.second_filled(end_us, most_missing)
+            .map(|(crops, _)| crops)
+    }
+
+    /// The second before `end_us` as 25 crops, `start` being `end_us - 1 s`:
+    /// slot `k` is the frame captured within half a frame of
+    /// `start + k * 40 ms`, in `[start + k * 40 - 20, start + k * 40 + 20)`
+    /// ms, and pairs with the sound of `[start + k * 40, start + (k + 1) *
+    /// 40)` ms, as Columbia_test pairs a frame at T with the sound of
+    /// `[T, T + 40 ms)`. The slots are centred on the frames' times, so a
+    /// frame's timestamp jitter (a millisecond or so) never moves it to the
+    /// next slot. A slot with no frame of its own is the mean of the nearest
+    /// crops before and after it (the nearest one at an edge); with more
+    /// than `most_missing` such slots, `None`. Also how many were filled.
+    pub fn second_filled(&self, end_us: u64, most_missing: usize) -> Option<(Vec<u8>, usize)> {
+        let start = end_us.checked_sub(WINDOW_US)?;
+        let (first, last) = (
+            start.saturating_sub(FRAME_US / 2),
+            end_us.saturating_sub(FRAME_US / 2),
+        );
+        let inside: Vec<&(u64, Vec<u8>)> = self
+            .crops
+            .iter()
+            .filter(|(at, _)| *at >= first && *at < last)
+            .collect();
+        if inside.is_empty() {
+            return None;
+        }
+        let mut missing = 0;
+        let mut out = Vec::with_capacity(FRAMES * SIDE * SIDE);
+        for slot in 0..FRAMES as u64 {
+            let centre = start + slot * FRAME_US;
+            let (low, high) = (centre.saturating_sub(FRAME_US / 2), centre + FRAME_US / 2);
+            if let Some(crop) = inside.iter().rev().find(|(at, _)| *at >= low && *at < high) {
+                out.extend_from_slice(&crop.1);
+                continue;
+            }
+            missing += 1;
+            let before = inside.iter().rev().find(|(at, _)| *at < low);
+            let after = inside.iter().find(|(at, _)| *at >= high);
+            match (before, after) {
+                (Some(a), Some(b)) => out.extend(
+                    a.1.iter()
+                        .zip(&b.1)
+                        .map(|(x, y)| (u16::from(*x) + u16::from(*y)).div_ceil(2) as u8),
+                ),
+                (Some(only), None) | (None, Some(only)) => out.extend_from_slice(&only.1),
+                (None, None) => return None,
+            }
+        }
+        (missing <= most_missing).then_some((out, missing))
+    }
+}
+
+/// One record from the voice's MFCC socket (the contract §2): when its
+/// first window began (CLOCK_MONOTONIC µs), the line's request id, and its
+/// frames, 13 MFCCs each, 10 ms apart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MfccRecord {
+    pub at_us: u64,
+    pub line: u32,
+    pub frames: Vec<[f32; MFCC]>,
+}
+
+/// Most frames a record may carry: the contract sends 10 at a time.
+pub const MOST_RECORD_FRAMES: usize = 100;
+
+/// The whole records at the front of `buffer`, taken out of it; a part
+/// record stays for the next read. A record that can't be one (too many
+/// frames) is an error: the stream is out of step.
+pub fn take_records(buffer: &mut Vec<u8>) -> Result<Vec<MfccRecord>, String> {
+    let mut records = Vec::new();
+    let mut at = 0;
+    loop {
+        let head = 8 + 4 + 2;
+        if buffer.len() < at + head {
+            break;
+        }
+        let b = &buffer[at..];
+        let at_us = u64::from_le_bytes(b[..8].try_into().expect("8"));
+        let line = u32::from_le_bytes(b[8..12].try_into().expect("4"));
+        let n = u16::from_le_bytes(b[12..14].try_into().expect("2")) as usize;
+        if n == 0 || n > MOST_RECORD_FRAMES {
+            return Err(format!("a record of {n} frames"));
+        }
+        let size = head + n * MFCC * 4;
+        if b.len() < size {
+            break;
+        }
+        let frames = b[head..size]
+            .chunks_exact(MFCC * 4)
+            .map(|frame| {
+                let mut values = [0.0f32; MFCC];
+                for (value, four) in values.iter_mut().zip(frame.chunks_exact(4)) {
+                    *value = f32::from_le_bytes([four[0], four[1], four[2], four[3]]);
+                }
+                values
+            })
+            .collect();
+        records.push(MfccRecord {
+            at_us,
+            line,
+            frames,
+        });
+        at += size;
+    }
+    buffer.drain(..at);
+    Ok(records)
+}
+
+/// The voice's MFCC frames by time, the last [`RING_US`], in memory only.
+#[derive(Debug, Default)]
+pub struct Sound {
+    frames: VecDeque<(u64, [f32; MFCC])>,
+}
+
+impl Sound {
+    pub fn push(&mut self, record: &MfccRecord) {
+        for (index, frame) in record.frames.iter().enumerate() {
+            let at = record.at_us + index as u64 * MFCC_FRAME_US;
+            if self.frames.back().is_none_or(|(last, _)| at > *last) {
+                self.frames.push_back((at, *frame));
+            }
+        }
+        let newest = self.frames.back().map_or(0, |(at, _)| *at);
+        while self
+            .frames
+            .front()
+            .is_some_and(|(at, _)| newest.saturating_sub(*at) > RING_US)
+        {
+            self.frames.pop_front();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.frames.clear();
+    }
+
+    /// Becomes a copy of `other`, in the room it already has: the crop
+    /// thread's copy of what it reads, so the ring's lock is not held
+    /// while it crops.
+    pub fn copy_from(&mut self, other: &Sound) {
+        self.frames.clone_from(&other.frames);
+    }
+
+    /// When the newest frame began, if any.
+    pub fn newest_us(&self) -> Option<u64> {
+        self.frames.back().map(|(at, _)| *at)
+    }
+
+    /// When the oldest frame held began, if any.
+    pub fn oldest_us(&self) -> Option<u64> {
+        self.frames.front().map(|(at, _)| *at)
+    }
+
+    /// Every frame that began before `cutoff_us` goes: by its own age, not
+    /// the newest frame's.
+    pub fn drop_before(&mut self, cutoff_us: u64) {
+        while self.frames.front().is_some_and(|(at, _)| *at < cutoff_us) {
+            self.frames.pop_front();
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.frames.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
+
+    /// The 100 frames of the second starting at `start_us`, cepstrum-major
+    /// (13 x 100), each slot the frame starting nearest it within half a
+    /// frame; a slot with none takes the nearest. `None` with more than
+    /// [`MOST_MISSING_MFCC`] empty slots.
+    pub fn second(&self, start_us: u64) -> Option<Vec<f32>> {
+        let end = start_us + WINDOW_US;
+        let inside: Vec<&(u64, [f32; MFCC])> = self
+            .frames
+            .iter()
+            .filter(|(at, _)| *at + MFCC_FRAME_US > start_us && *at < end)
+            .collect();
+        if inside.is_empty() {
+            return None;
+        }
+        let mut missing = 0;
+        let mut out = vec![0.0f32; MFCC * MFCC_FRAMES];
+        for slot in 0..MFCC_FRAMES {
+            let at = start_us + slot as u64 * MFCC_FRAME_US;
+            let nearest = inside
+                .iter()
+                .min_by_key(|(frame_at, _)| frame_at.abs_diff(at))
+                .expect("not empty");
+            if nearest.0.abs_diff(at) > MFCC_FRAME_US / 2 {
+                missing += 1;
+            }
+            for (cep, value) in nearest.1.iter().enumerate() {
+                out[cep * MFCC_FRAMES + slot] = *value;
+            }
+        }
+        (missing <= MOST_MISSING_MFCC).then_some(out)
+    }
+}
+
+/// Connects to the voice's MFCC socket (a stream: each record carries its
+/// own length).
+pub fn connect_mfcc(socket: &Path) -> std::io::Result<UnixStream> {
+    UnixStream::connect(socket)
+}
+
+/// Reads the voice's MFCCs into `sound` for as long as the eyes run: one
+/// connection at a time, again a second after it ends or fails, said in the
+/// journal the first time each way only.
+pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc<Mutex<Counts>>) {
+    let _ = std::thread::Builder::new()
+        .name("asd-sound".to_owned())
+        .spawn(move || {
+            let mut said_missing = false;
+            loop {
+                match connect_mfcc(&socket) {
+                    Ok(mut stream) => {
+                        said_missing = false;
+                        eprintln!("lamp-eyes: {ENVIRONMENT}: the voice's MFCCs connected at {}", socket.display());
+                        let mut buffer = Vec::new();
+                        let mut chunk = vec![0u8; 16 * 1024];
+                        loop {
+                            match stream.read(&mut chunk) {
+                                Ok(0) | Err(_) => break,
+                                Ok(read) => {
+                                    buffer.extend_from_slice(&chunk[..read]);
+                                    match take_records(&mut buffer) {
+                                        Ok(records) => {
+                                            let mut sound = sound.lock().expect("sound");
+                                            for record in &records {
+                                                sound.push(record);
+                                            }
+                                            counts.lock().expect("counts").mfcc_records += records.len() as u64;
+                                        }
+                                        Err(why) => {
+                                            eprintln!("lamp-eyes: {ENVIRONMENT}: the voice's MFCCs out of step ({why}); reconnecting");
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // The line's sound is not kept past its connection.
+                        sound.lock().expect("sound").clear();
+                    }
+                    Err(error) => {
+                        if !said_missing {
+                            eprintln!(
+                                "lamp-eyes: {ENVIRONMENT}: no MFCCs from the voice at {} ({error}): LAMP_EYES_SPEAKING_HEARD's reading until they come",
+                                socket.display()
+                            );
+                            said_missing = true;
+                        }
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+}
+
+// ---------------------------------------------------------------------------
+// The worker: crops each frame, reads each face's second.
+
+/// One camera frame while a line is heard, with the last look's near faces.
+#[derive(Clone, Debug)]
+pub struct Job {
+    /// The frame's capture time, CLOCK_MONOTONIC µs.
+    pub at_us: u64,
+    /// As the camera made it (MJPEG).
+    pub jpeg: Vec<u8>,
+    /// Each near face's passing id and box as shares of the frame
+    /// (`x1`, `y1`, `x2`, `y2` from 0 to 1): the worker scales them by the
+    /// size the frame decodes at, so a camera reopened at another size never
+    /// crops the wrong place.
+    pub faces: Vec<(u32, FaceBox)>,
+    /// Whether these boxes are a look's made since the last frame offered
+    /// (otherwise the last look's, held).
+    pub look: bool,
+    /// The capture time of the frame the look's boxes came from.
+    pub look_us: u64,
+    /// [`Asd::clear`]'s generation when the frame was offered: a frame from
+    /// before a clear is never decoded.
+    pub generation: u64,
+}
+
+/// One face's last read second.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Verdict {
+    pub yes: bool,
+    /// The second's frames over [`ASD_BAR`], as a share.
+    pub share: f32,
+    /// When the second ended.
+    pub at_us: u64,
+}
+
+/// Each face's last [`Verdict`], shared with the speaking read.
+#[derive(Debug, Default)]
+pub struct Verdicts {
+    by_face: Mutex<HashMap<u32, Verdict>>,
+    /// Each face's reads of the last [`HISTORY_US`]: when each second ended,
+    /// the sum of its frames' scores and how many there were, for the
+    /// running mean since a line began ([`Verdicts::running_mean`]).
+    history: Mutex<HashMap<u32, Reads>>,
+    /// [`Verdicts::cleared`].
+    cleared: std::sync::atomic::AtomicU64,
+    /// The reads failing since the last one landed ([`Verdicts::reads_lost`]).
+    /// Not a face's: a clear keeps it.
+    failing: Mutex<Option<Failing>>,
+    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it while the reads
+    /// were lost, since the minute line last took them.
+    span_fell_back: std::sync::atomic::AtomicU64,
+}
+
+/// Light-ASD's reads failing, with none landing, from the first such second
+/// to the last this long apart: the reads are lost ([`Verdicts::reads_lost`]),
+/// and `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading
+/// until one lands. A failure is lamp-npu refusing or failing a read
+/// (`asd_visual` or `asd_audio` not loaded, its breaker open, the head's
+/// numbers refused) or a due second with no sound for it; a second with too
+/// few frames of a face says nothing of the reads. Counted across lines: on
+/// a lamp without the models every line's reads fail, and a line half a
+/// minute after the first failure is read without SPAN.
+pub const READS_LOST_AFTER_US: u64 = 30_000_000;
+
+/// The reads failing since the last landed: the first failed second and the
+/// last, and whether they are lost.
+#[derive(Clone, Copy, Debug)]
+struct Failing {
+    first_us: u64,
+    last_us: u64,
+    lost: bool,
+}
+
+/// Says once that the reads are lost, or back.
+fn say_reads(lost: bool) {
+    if lost {
+        eprintln!(
+            "lamp-eyes: {ENVIRONMENT}: no Light-ASD read landed for {} s of failing ones (lamp-npu's asd_visual and asd_audio, or the sound for them): LAMP_EYES_SPEAKING_SPAN, if on, gives LAMP_EYES_SPEAKING_HEARD's reading until one lands",
+            READS_LOST_AFTER_US / 1_000_000
+        );
+    } else {
+        eprintln!(
+            "lamp-eyes: {ENVIRONMENT}: a Light-ASD read landed again: LAMP_EYES_SPEAKING_SPAN, if on, reads as before"
+        );
+    }
+}
+
+/// One face's reads: when each second ended, its frames' summed score and
+/// their count.
+type Reads = VecDeque<(u64, f32, u32)>;
+
+/// [`Verdicts::evidence`]: a face's reads over part of a line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Evidence {
+    /// The mean score of all their frames.
+    pub mean: f32,
+    /// How much of the face's sound they read, the union of their seconds.
+    pub sound_us: u64,
+    /// When the newest one's second ended.
+    pub newest_us: u64,
+}
+
+/// How old a face's last read may be for `LAMP_EYES_ASD_LONG_SPAN`'s veto
+/// ([`Verdicts::last_read`]), counted from the end of its second: a read is
+/// due each second and lands 0.5 to 1.5 s after its second ends (the crop's
+/// 0.2 s lookahead, the NPU and its queue), so a last read older than this
+/// means the reads stopped (lamp-npu down, no sound, too few frames), and it
+/// is no evidence of this second. [`FRESH_US`] (1.5 s) would leave a read
+/// landing 1 s late fresh for half a second and one landing 1.5 s late not
+/// at all: offline with that delay the veto stopped working (babble false
+/// 56-74%, against 17-23% with this; lamp-vision-evals
+/// `attention-own-vad-20261209/causal/live-delay*.txt`).
+pub const LAST_READ_FRESH_US: u64 = 2_500_000;
+
+/// The mean of the read that ended last after `since_us` and by `until_us`,
+/// if it is fresh then: at most [`LAST_READ_FRESH_US`] old.
+fn latest<'a>(
+    reads: impl Iterator<Item = &'a (u64, f32, u32)>,
+    since_us: u64,
+    until_us: u64,
+) -> Option<f32> {
+    reads
+        .filter(|(at, _, n)| {
+            *at > since_us && *at <= until_us && until_us - *at <= LAST_READ_FRESH_US && *n > 0
+        })
+        .max_by_key(|(at, _, _)| *at)
+        .map(|(_, sum, n)| sum / *n as f32)
+}
+
+/// How long a face's reads are kept for [`Verdicts::running_mean`]: a line
+/// longer than this is judged on its last minute.
+pub const HISTORY_US: u64 = 60_000_000;
+
+impl Verdicts {
+    pub fn set(&self, id: u32, verdict: Verdict) {
+        let mut by_face = self.by_face.lock().expect("verdicts");
+        by_face.retain(|_, v| verdict.at_us.saturating_sub(v.at_us) <= FORGET_US);
+        by_face.insert(id, verdict);
+    }
+
+    /// One read of face `id`: the second ending at `end_us` and its frames'
+    /// scores (`LAMP_EYES_SPEAKING_SPAN`'s veto reads their running mean).
+    pub fn record(&self, id: u32, end_us: u64, scores: &[f32]) {
+        if scores.is_empty() {
+            return;
+        }
+        let mut history = self.history.lock().expect("history");
+        history.retain(|_, reads| {
+            reads
+                .back()
+                .is_some_and(|(at, _, _)| end_us.saturating_sub(*at) <= HISTORY_US)
+        });
+        let reads = history.entry(id).or_default();
+        while reads
+            .front()
+            .is_some_and(|(at, _, _)| end_us.saturating_sub(*at) > HISTORY_US)
+        {
+            reads.pop_front();
+        }
+        reads.push_back((end_us, scores.iter().sum(), scores.len() as u32));
+    }
+
+    /// The same over every face's reads ([`Verdicts::running_mean`]), for the
+    /// one near face whatever its passing ids since `since_us`.
+    pub fn running_mean_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        let (sum, n) = history
+            .values()
+            .flatten()
+            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
+            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
+        (n > 0).then(|| sum / n as f32)
+    }
+
+    /// Face `id`'s own reads whose second ended after `since_us` and by
+    /// `until_us` (`LAMP_EYES_ASD_CARRY`): their running mean, how much of
+    /// the face's sound they read (the union of their seconds, so reads
+    /// that overlap count each second once) and when the newest one's second
+    /// ended; none without one.
+    pub fn evidence(&self, id: u32, since_us: u64, until_us: u64) -> Option<Evidence> {
+        let history = self.history.lock().expect("history");
+        let (mut sum, mut n, mut sound_us, mut newest_us) = (0.0f32, 0u32, 0u64, None::<u64>);
+        // The face's reads come in the order their seconds ended; one that
+        // landed out of it adds only the sound past the newest so far.
+        for (at, s, k) in history.get(&id)?.iter() {
+            if *at <= since_us || *at > until_us {
+                continue;
+            }
+            sum += s;
+            n += k;
+            let from = at.saturating_sub(WINDOW_US);
+            sound_us += at.saturating_sub(newest_us.map_or(from, |newest| newest.max(from)));
+            newest_us = Some(newest_us.map_or(*at, |newest| newest.max(*at)));
+        }
+        let newest_us = newest_us?;
+        (n > 0).then(|| Evidence {
+            mean: sum / n as f32,
+            sound_us,
+            newest_us,
+        })
+    }
+
+    /// The mean score of every frame of face `id`'s reads whose second ended
+    /// after `since_us` and by `until_us`; none without one.
+    pub fn running_mean(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        let (sum, n) = history
+            .get(&id)?
+            .iter()
+            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
+            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
+        (n > 0).then(|| sum / n as f32)
+    }
+
+    /// The mean frame score of face `id`'s latest read whose second ended
+    /// after `since_us` and by `until_us`, at most [`LAST_READ_FRESH_US`] before it
+    /// (`LAMP_EYES_ASD_LONG_SPAN`'s veto); none without one.
+    pub fn last_read(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        latest(history.get(&id)?.iter(), since_us, until_us)
+    }
+
+    /// The same over every face's reads ([`Verdicts::last_read`]), for the
+    /// one near face whatever its passing ids.
+    pub fn last_read_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+        let history = self.history.lock().expect("history");
+        latest(history.values().flatten(), since_us, until_us)
+    }
+
+    /// Face `id`'s verdict, if it is fresh at `now_us` ([`FRESH_US`]).
+    pub fn of(&self, id: u32, now_us: u64) -> Option<Verdict> {
+        self.by_face
+            .lock()
+            .expect("verdicts")
+            .get(&id)
+            .copied()
+            .filter(|v| now_us.saturating_sub(v.at_us) <= FRESH_US && v.at_us <= now_us + FRESH_US)
+    }
+
+    /// A read that could not be made, for the second ending at `at_us`:
+    /// `true` when it makes the reads lost ([`READS_LOST_AFTER_US`]).
+    pub fn read_failed(&self, at_us: u64) -> bool {
+        let mut failing = self.failing.lock().expect("failing");
+        let failing = failing.get_or_insert(Failing {
+            first_us: at_us,
+            last_us: at_us,
+            lost: false,
+        });
+        failing.first_us = failing.first_us.min(at_us);
+        failing.last_us = failing.last_us.max(at_us);
+        if !failing.lost && failing.last_us - failing.first_us >= READS_LOST_AFTER_US {
+            failing.lost = true;
+            return true;
+        }
+        false
+    }
+
+    /// A read landed: `true` when the reads had been lost.
+    pub fn read_landed(&self) -> bool {
+        self.failing
+            .lock()
+            .expect("failing")
+            .take()
+            .is_some_and(|failing| failing.lost)
+    }
+
+    /// Whether the reads are lost: failing for [`READS_LOST_AFTER_US`] with
+    /// none landing since.
+    pub fn reads_lost(&self) -> bool {
+        self.failing
+            .lock()
+            .expect("failing")
+            .is_some_and(|failing| failing.lost)
+    }
+
+    /// One look `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost.
+    pub fn span_fell_back(&self) {
+        self.span_fell_back
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The looks [`Verdicts::span_fell_back`] counted since the last take.
+    pub fn take_span_fell_back(&self) -> u64 {
+        self.span_fell_back
+            .swap(0, std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Every verdict goes (the camera closed, privacy).
+    pub fn clear(&self) {
+        self.by_face.lock().expect("verdicts").clear();
+        self.history.lock().expect("history").clear();
+        self.cleared
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// How many times every verdict went ([`Verdicts::clear`]): what was
+    /// taken from them before is of a closed camera.
+    pub fn cleared(&self) -> u64 {
+        self.cleared.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// What the read did, for the journal's line a minute.
+#[derive(Clone, Debug, Default)]
+pub struct Counts {
+    pub frames: u64,
+    pub dropped: u64,
+    pub crops: u64,
+    pub seconds: u64,
+    pub yes: u64,
+    pub no_sound: u64,
+    pub few_frames: u64,
+    /// Slots of a read second with no crop of their own, filled from their
+    /// neighbours.
+    pub filled: u64,
+    pub npu_failed: u64,
+    pub undecoded: u64,
+    pub mfcc_records: u64,
+    pub decode_us: u64,
+    pub ask_us: u64,
+    /// Reads due while the NPU's thread was still busy with an earlier
+    /// one: skipped, never waited for.
+    pub asks_skipped: u64,
+    /// Frames and reads left behind by a clear (the camera closed,
+    /// privacy).
+    pub cleared: u64,
+    /// Reads that waited so long their oldest crop passed [`RING_US`]:
+    /// dropped unasked.
+    pub aged: u64,
+    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost
+    /// ([`Verdicts::reads_lost`]).
+    pub span_fell_back: u64,
+}
+
+impl Counts {
+    /// The minute's line, numbers only.
+    pub fn line(&self) -> String {
+        format!(
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read",
+            self.frames,
+            self.dropped,
+            self.undecoded,
+            if self.frames > 0 {
+                self.decode_us as f64 / self.frames as f64 / 1000.0
+            } else {
+                0.0
+            },
+            self.seconds,
+            self.yes,
+            self.filled,
+            self.asks_skipped,
+            self.cleared,
+            self.aged,
+            self.no_sound,
+            self.few_frames,
+            self.npu_failed,
+            self.mfcc_records,
+            self.span_fell_back,
+        )
+    }
+}
+
+/// One face's state on the crop thread.
+#[derive(Debug, Default)]
+struct Face {
+    ring: Ring,
+    /// When its next second is due to be read.
+    due_us: Option<u64>,
+    last_us: u64,
+    /// The raw centres of its last cropped frames, newest last: the past
+    /// half of its median.
+    past: VecDeque<(f64, f64, f64)>,
+    /// Its box at the last look already cropped, and that look's time.
+    last_look: Option<(u64, (f64, f64, f64))>,
+}
+
+/// A read second's frame scores, each the mean with the previous read's
+/// score of the same frame where the two seconds overlap (a hop shorter
+/// than a second reads some frames twice). Score `k` of a second ending at
+/// `end_us` is the frame at `end_us - (n - k) * FRAME_US` ([`Ring::second`]).
+pub fn merged(previous: Option<&(u64, Vec<f32>)>, end_us: u64, scores: &[f32]) -> Vec<f32> {
+    let Some((previous_end, previous_scores)) = previous else {
+        return scores.to_vec();
+    };
+    let n = scores.len() as u64;
+    let previous_n = previous_scores.len() as u64;
+    scores
+        .iter()
+        .enumerate()
+        .map(|(k, score)| {
+            let at = end_us.saturating_sub((n - k as u64) * FRAME_US);
+            let Some(start) = previous_end.checked_sub(previous_n * FRAME_US) else {
+                return *score;
+            };
+            if at < start || at >= *previous_end {
+                return *score;
+            }
+            let j = ((at - start + FRAME_US / 2) / FRAME_US) as usize;
+            match previous_scores.get(j) {
+                Some(previous) => (score + previous) / 2.0,
+                None => *score,
+            }
+        })
+        .collect()
+}
+
+/// How the read smooths a face's box and how often it reads a face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Smoothing {
+    /// Frames waited before a frame is cropped ([`LOOKAHEAD_FRAMES`]); 0
+    /// reads the past only, over [`SMOOTHING`] boxes.
+    pub lookahead: usize,
+    /// Between two looks, the box moves in a straight line from the one to
+    /// the other instead of holding the first (needs `lookahead`).
+    pub interpolate: bool,
+    /// A face's next second is read this long after its last while it is
+    /// the only near face; with two, a second ([`WINDOW_US`]).
+    pub hop_us: u64,
+    /// One frame in this many is decoded and cropped (1: every frame that
+    /// comes; 2: half of them).
+    pub every: usize,
+}
+
+impl Default for Smoothing {
+    fn default() -> Self {
+        Self {
+            lookahead: LOOKAHEAD_FRAMES,
+            interpolate: true,
+            hop_us: HOP_US,
+            every: 1,
+        }
+    }
+}
+
+/// A frame waiting for the frames after it.
+struct Pending {
+    at_us: u64,
+    width: usize,
+    height: usize,
+    grey: Vec<u8>,
+    origin: (usize, usize),
+    frame: (usize, usize),
+    faces: Vec<(u32, FaceBox)>,
+    look: bool,
+    look_us: u64,
+}
+
+/// A box as its crop's half size and centre.
+fn raw(face: &FaceBox) -> (f64, f64, f64) {
+    (
+        f64::from((face.y2 - face.y1).max(face.x2 - face.x1)) / 2.0,
+        f64::from(face.y1 + face.y2) / 2.0,
+        f64::from(face.x1 + face.x2) / 2.0,
+    )
+}
+
+/// A box at `at_us` on the straight line from one look's box to the next
+/// one's; `None` outside the span between them.
+pub fn between(
+    from: (u64, (f64, f64, f64)),
+    to: (u64, (f64, f64, f64)),
+    at_us: u64,
+) -> Option<(f64, f64, f64)> {
+    let ((from_us, a), (to_us, b)) = (from, to);
+    if to_us <= from_us || at_us <= from_us || at_us >= to_us {
+        return None;
+    }
+    let t = (at_us - from_us) as f64 / (to_us - from_us) as f64;
+    Some((
+        a.0 + (b.0 - a.0) * t,
+        a.1 + (b.1 - a.1) * t,
+        a.2 + (b.2 - a.2) * t,
+    ))
+}
+
+fn centre_of(boxes: &[(f64, f64, f64)]) -> Centre {
+    Centre {
+        s: median(boxes.iter().map(|b| b.0)),
+        y: median(boxes.iter().map(|b| b.1)),
+        x: median(boxes.iter().map(|b| b.2)),
+    }
+}
+
+/// A face's second, ready for the NPU: what the crop thread hands the
+/// NPU's thread, never the other way round.
+#[derive(Clone, Debug)]
+pub struct Ask {
+    pub id: u32,
+    /// The second's end (exclusive): its frames are the 25 slots before it.
+    pub end_us: u64,
+    /// 25 crops, 112 x 112 grey each.
+    pub crops: Vec<u8>,
+    /// The same second's 100 MFCC frames, cepstrum-major.
+    pub mfcc: Vec<f32>,
+    pub generation: u64,
+}
+
+/// Why a read stops before it reaches the NPU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// A clear (the camera closed, privacy) since the read was made.
+    Cleared,
+    /// Its oldest crop is past [`RING_US`]: it waited too long.
+    Aged,
+}
+
+/// Whether `ask` may still go to the NPU at `now_us`, with `generation` the
+/// read's generation now: not after a clear, and not once its oldest crop
+/// (its second's start) is over [`RING_US`] old.
+pub fn may_ask(ask: &Ask, generation: u64, now_us: u64) -> Result<(), Stop> {
+    if ask.generation != generation {
+        return Err(Stop::Cleared);
+    }
+    let oldest = ask.end_us.saturating_sub(WINDOW_US + FRAME_US / 2);
+    if now_us.saturating_sub(oldest) > RING_US {
+        return Err(Stop::Aged);
+    }
+    Ok(())
+}
+
+/// The encoders' two asks: lamp-npu's, or in a replay, the Mac's.
+pub trait Encoders: Send {
+    fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure>;
+    fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure>;
+
+    /// [`Encoders::visual`], `go_on` asked as late as the encoder can: for
+    /// lamp-npu, just before the first byte is written. `false` asks
+    /// nothing ([`Failure::Withdrawn`]).
+    fn visual_gated(
+        &mut self,
+        crops: &[f32],
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Vec<f32>, Failure> {
+        if !go_on() {
+            return Err(Failure::Withdrawn);
+        }
+        self.visual(crops)
+    }
+
+    /// [`Encoders::audio`], `go_on` asked as late as the encoder can.
+    fn audio_gated(&mut self, mfcc: &[f32], go_on: &dyn Fn() -> bool) -> Result<Vec<f32>, Failure> {
+        if !go_on() {
+            return Err(Failure::Withdrawn);
+        }
+        self.audio(mfcc)
+    }
+}
+
+/// lamp-npu's faces socket, each op through its own breaker.
+pub struct Npu {
+    pub socket: PathBuf,
+    pub visual_breaker: Breaker,
+    pub audio_breaker: Breaker,
+}
+
+impl Npu {
+    pub fn new(socket: PathBuf) -> Self {
+        Self {
+            socket,
+            visual_breaker: Breaker::new("asd_visual"),
+            audio_breaker: Breaker::new("asd_audio"),
+        }
+    }
+}
+
+fn through<T>(
+    breaker: &mut Breaker,
+    ask: impl FnOnce() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    if !breaker.allows(Instant::now()) {
+        return Err(Failure::Open);
+    }
+    let answer = ask();
+    if let Some(said) = breaker.answered(answer.as_ref().err(), Instant::now()) {
+        eprintln!("lamp-eyes: {said}");
+    }
+    answer
+}
+
+impl Encoders for Npu {
+    fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure> {
+        let socket = self.socket.clone();
+        through(&mut self.visual_breaker, || {
+            npu::asd::ask_visual(&socket, crops, npu::asd::WAIT).map(|e| e.numbers)
+        })
+    }
+
+    fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure> {
+        let socket = self.socket.clone();
+        through(&mut self.audio_breaker, || {
+            npu::asd::ask_audio(&socket, mfcc, npu::asd::WAIT).map(|e| e.numbers)
+        })
+    }
+
+    fn visual_gated(
+        &mut self,
+        crops: &[f32],
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Vec<f32>, Failure> {
+        let socket = self.socket.clone();
+        through(&mut self.visual_breaker, || {
+            npu::asd::ask_visual_gated(&socket, crops, npu::asd::WAIT, go_on).map(|e| e.numbers)
+        })
+    }
+
+    fn audio_gated(&mut self, mfcc: &[f32], go_on: &dyn Fn() -> bool) -> Result<Vec<f32>, Failure> {
+        let socket = self.socket.clone();
+        through(&mut self.audio_breaker, || {
+            npu::asd::ask_audio_gated(&socket, mfcc, npu::asd::WAIT, go_on).map(|e| e.numbers)
+        })
+    }
+}
+
+/// A second's frame scores as its verdict: `yes` when at least half are
+/// over [`ASD_BAR`].
+pub fn verdict(scores: &[f32], at_us: u64) -> Verdict {
+    let over = scores.iter().filter(|score| **score > ASD_BAR).count();
+    let share = over as f32 / scores.len().max(1) as f32;
+    Verdict {
+        yes: 2 * over >= scores.len() && !scores.is_empty(),
+        share,
+        at_us,
+    }
+}
+
+/// The crop thread's part: frames to crops, and each face's due second to
+/// an [`Ask`]. It never waits on the NPU.
+pub struct Cropper {
+    faces: HashMap<u32, Face>,
+    pub counts: Arc<Mutex<Counts>>,
+    /// Told of a due second with no sound ([`Verdicts::read_failed`]).
+    verdicts: Option<Arc<Verdicts>>,
+    smoothing: Smoothing,
+    /// Frames waiting for the [`Smoothing::lookahead`] frames after them.
+    pending: VecDeque<Pending>,
+    /// Frames offered, for [`Smoothing::every`].
+    offered: u64,
+}
+
+impl Cropper {
+    pub fn new(counts: Arc<Mutex<Counts>>) -> Self {
+        Self {
+            faces: HashMap::new(),
+            counts,
+            verdicts: None,
+            smoothing: Smoothing::default(),
+            pending: VecDeque::new(),
+            offered: 0,
+        }
+    }
+
+    pub fn with_smoothing(mut self, smoothing: Smoothing) -> Self {
+        self.smoothing = smoothing;
+        self
+    }
+
+    /// The verdicts a due second with no sound is a failed read for.
+    pub fn with_verdicts(mut self, verdicts: Arc<Verdicts>) -> Self {
+        self.verdicts = Some(verdicts);
+        self
+    }
+
+    /// Crops held in memory now, every face's: for the privacy tests.
+    pub fn held(&self) -> usize {
+        self.faces
+            .values()
+            .map(|face| face.ring.len())
+            .sum::<usize>()
+            + self.pending.len()
+    }
+
+    /// Every crop and waiting frame captured before `cutoff_us` goes, each
+    /// by its own age; a face with nothing left and no frame since then is
+    /// forgotten.
+    pub fn drop_before(&mut self, cutoff_us: u64) {
+        for face in self.faces.values_mut() {
+            face.ring.drop_before(cutoff_us);
+        }
+        self.faces
+            .retain(|_, face| !face.ring.is_empty() || face.last_us >= cutoff_us);
+        self.pending.retain(|p| p.at_us >= cutoff_us);
+    }
+
+    /// The oldest crop or waiting frame held, by its capture time.
+    pub fn oldest_us(&self) -> Option<u64> {
+        let rings = self.faces.values().filter_map(|face| face.ring.oldest_us());
+        rings.chain(self.pending.front().map(|p| p.at_us)).min()
+    }
+
+    /// The newest frame held, by its capture time.
+    pub fn newest_us(&self) -> Option<u64> {
+        self.pending
+            .back()
+            .map(|p| p.at_us)
+            .or_else(|| self.faces.values().map(|face| face.last_us).max())
+    }
+
+    /// One frame's grey (or a region of it at `origin`) with its faces in
+    /// the frame's pixels and whether they are a fresh look's (made at
+    /// `look_us`). It waits for the [`Smoothing::lookahead`] frames after
+    /// it; each frame that has them is cropped, and each face whose second
+    /// is due gives an [`Ask`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        at_us: u64,
+        grey: &Grey,
+        origin: (usize, usize),
+        frame: (usize, usize),
+        faces: &[(u32, FaceBox)],
+        look: bool,
+        look_us: u64,
+        sound: &Sound,
+    ) -> Vec<Ask> {
+        self.offered += 1;
+        if self.smoothing.every > 1
+            && !(self.offered - 1).is_multiple_of(self.smoothing.every as u64)
+        {
+            return Vec::new();
+        }
+        self.pending.push_back(Pending {
+            at_us,
+            width: grey.width,
+            height: grey.height,
+            grey: grey.bytes.to_vec(),
+            origin,
+            frame,
+            faces: faces.to_vec(),
+            look,
+            look_us,
+        });
+        let mut asks = Vec::new();
+        while self.pending.len() > self.smoothing.lookahead {
+            let next = self.pending.pop_front().expect("not empty");
+            asks.extend(self.crop(next, sound));
+        }
+        asks
+    }
+
+    /// A face's raw box at `at_us` between its last look and the next one
+    /// among the waiting frames, on the straight line between them.
+    fn moved(&self, id: u32, at_us: u64, held: (f64, f64, f64)) -> (f64, f64, f64) {
+        let Some(from) = self.faces.get(&id).and_then(|face| face.last_look) else {
+            return held;
+        };
+        let next = self.pending.iter().find_map(|later| {
+            later
+                .look
+                .then(|| later.faces.iter().find(|(other, _)| *other == id))
+                .flatten()
+                .map(|(_, face_box)| (later.look_us, raw(face_box)))
+        });
+        let Some(to) = next else {
+            return held;
+        };
+        between(from, to, at_us).unwrap_or(held)
+    }
+
+    fn crop(&mut self, this: Pending, sound: &Sound) -> Vec<Ask> {
+        let at_us = this.at_us;
+        self.faces
+            .retain(|_, face| at_us.saturating_sub(face.last_us) <= FORGET_US);
+        let grey = Grey {
+            width: this.width,
+            height: this.height,
+            bytes: &this.grey,
+        };
+        let mut asks = Vec::new();
+        let lookahead = self.smoothing.lookahead;
+        for (id, face_box) in &this.faces {
+            let mut now = raw(face_box);
+            if !this.look && self.smoothing.interpolate {
+                now = self.moved(*id, at_us, now);
+            }
+            // The median's window: the past's, this one and the waiting
+            // frames' held boxes.
+            let after: Vec<(f64, f64, f64)> = self
+                .pending
+                .iter()
+                .take(lookahead)
+                .filter_map(|later| {
+                    later
+                        .faces
+                        .iter()
+                        .find(|(other, _)| other == id)
+                        .map(|(_, b)| raw(b))
+                })
+                .collect();
+            let face = self.faces.entry(*id).or_default();
+            face.last_us = at_us;
+            let before_keep = if lookahead == 0 {
+                SMOOTHING - 1
+            } else {
+                lookahead
+            };
+            let mut window: Vec<(f64, f64, f64)> = face.past.iter().copied().collect();
+            window.push(now);
+            window.extend(after);
+            let centre = centre_of(&window);
+            face.past.push_back(now);
+            while face.past.len() > before_keep {
+                face.past.pop_front();
+            }
+            if this.look {
+                face.last_look = Some((this.look_us, raw(face_box)));
+            }
+            if let Some(crop) = crop(&grey, this.origin, this.frame, centre) {
+                face.ring.push(at_us, crop);
+                self.counts.lock().expect("counts").crops += 1;
+            }
+            let hop = if this.faces.len() > 1 {
+                WINDOW_US
+            } else {
+                self.smoothing.hop_us
+            };
+            let due = *face.due_us.get_or_insert(at_us + WINDOW_US);
+            if at_us < due {
+                continue;
+            }
+            // The next read on the same grid of `hop`, not from this frame:
+            // a frame that comes late (dropped ones before it, or its
+            // timestamp's jitter) never pushes every later read later.
+            // Fallen more than a hop behind, it starts again from here.
+            face.due_us = Some(if due + hop > at_us {
+                due + hop
+            } else {
+                at_us + hop
+            });
+            let every = self.smoothing.every.max(1);
+            let most_missing = MOST_MISSING_FRAMES + FRAMES - FRAMES.div_ceil(every);
+            let Some((crops, filled)) = face.ring.second_filled(at_us, most_missing) else {
+                self.counts.lock().expect("counts").few_frames += 1;
+                continue;
+            };
+            let start = at_us - WINDOW_US;
+            let Some(mfcc) = sound.second(start) else {
+                self.counts.lock().expect("counts").no_sound += 1;
+                if self
+                    .verdicts
+                    .as_ref()
+                    .is_some_and(|verdicts| verdicts.read_failed(at_us))
+                {
+                    say_reads(true);
+                }
+                continue;
+            };
+            self.counts.lock().expect("counts").filled += filled as u64;
+            asks.push(Ask {
+                id: *id,
+                end_us: at_us,
+                crops,
+                mfcc,
+                generation: 0,
+            });
+        }
+        asks
+    }
+
+    /// Faces' crops are dropped, and frames still waiting: the line ended,
+    /// the camera closed, privacy.
+    pub fn line_over(&mut self) {
+        self.faces.clear();
+        self.pending.clear();
+    }
+}
+
+/// The NPU's thread's part: an [`Ask`] to a verdict, through the encoders
+/// and the head.
+pub struct Asker<E: Encoders> {
+    pub head: Head,
+    pub encoders: E,
+    pub verdicts: Arc<Verdicts>,
+    pub counts: Arc<Mutex<Counts>>,
+    /// The audio embeddings of the last second asked, by its start: one ask
+    /// serves every face read over the same second.
+    audio_cache: Option<(u64, Vec<f32>)>,
+    /// Each face's last read second's scores, for [`merged`].
+    last_read: HashMap<u32, (u64, Vec<f32>)>,
+}
+
+impl<E: Encoders> Asker<E> {
+    pub fn new(
+        head: Head,
+        encoders: E,
+        verdicts: Arc<Verdicts>,
+        counts: Arc<Mutex<Counts>>,
+    ) -> Self {
+        Self {
+            head,
+            encoders,
+            verdicts,
+            counts,
+            audio_cache: None,
+            last_read: HashMap::new(),
+        }
+    }
+
+    /// One face's second through the NPU and the head: its verdict, set,
+    /// and its frame scores as read (not merged).
+    pub fn ask(&mut self, ask: &Ask) -> Option<(u32, Verdict, Vec<f32>)> {
+        self.ask_while(ask, &|| Ok(()))
+    }
+
+    /// [`Asker::ask`], `go_on` asked before each of the two encoders: a
+    /// clear, or a read grown too old, while one is asked stops the other,
+    /// so no crop or sound from before a clear reaches the NPU after it.
+    pub fn ask_while(
+        &mut self,
+        ask: &Ask,
+        go_on: &dyn Fn() -> Result<(), Stop>,
+    ) -> Option<(u32, Verdict, Vec<f32>)> {
+        let stopped = |counts: &Arc<Mutex<Counts>>, stop: Stop| {
+            let mut counts = counts.lock().expect("counts");
+            match stop {
+                Stop::Cleared => counts.cleared += 1,
+                Stop::Aged => counts.aged += 1,
+            }
+        };
+        let start = ask.end_us - WINDOW_US;
+        let began = Instant::now();
+        if let Err(stop) = go_on() {
+            stopped(&self.counts, stop);
+            return None;
+        }
+        // Each encoder asks `go_on` again at its last moment, for lamp-npu
+        // just before the first byte goes: a read withdrawn there sends
+        // nothing and says nothing of lamp-npu.
+        let gate = || go_on().is_ok();
+        let withdrawn = |counts: &Arc<Mutex<Counts>>| {
+            stopped(counts, go_on().err().unwrap_or(Stop::Cleared));
+        };
+        let audio = match &self.audio_cache {
+            Some((cached, embeddings)) if *cached == start => Ok(embeddings.clone()),
+            _ => self.encoders.audio_gated(&ask.mfcc, &gate),
+        };
+        if matches!(audio, Err(Failure::Withdrawn)) {
+            withdrawn(&self.counts);
+            return None;
+        }
+        let visual = match &audio {
+            Ok(_) => {
+                let crops = normalise(&ask.crops);
+                Some(self.encoders.visual_gated(&crops, &gate))
+            }
+            Err(_) => None,
+        };
+        if matches!(visual, Some(Err(Failure::Withdrawn))) {
+            withdrawn(&self.counts);
+            return None;
+        }
+        let took = began.elapsed().as_micros() as u64;
+        let (Ok(audio), Some(Ok(visual))) = (audio, visual) else {
+            self.counts.lock().expect("counts").npu_failed += 1;
+            if self.verdicts.read_failed(ask.end_us) {
+                say_reads(true);
+            }
+            return None;
+        };
+        self.audio_cache = Some((start, audio.clone()));
+        let Ok(scores) = self.head.scores(&audio, &visual) else {
+            self.counts.lock().expect("counts").npu_failed += 1;
+            if self.verdicts.read_failed(ask.end_us) {
+                say_reads(true);
+            }
+            return None;
+        };
+        if self.verdicts.read_landed() {
+            say_reads(false);
+        }
+        self.last_read
+            .retain(|_, (end, _)| ask.end_us.saturating_sub(*end) <= FORGET_US);
+        let v = verdict(
+            &merged(self.last_read.get(&ask.id), ask.end_us, &scores),
+            ask.end_us,
+        );
+        self.last_read.insert(ask.id, (ask.end_us, scores.clone()));
+        {
+            let mut counts = self.counts.lock().expect("counts");
+            counts.seconds += 1;
+            counts.ask_us += took;
+            if v.yes {
+                counts.yes += 1;
+            }
+        }
+        self.verdicts.set(ask.id, v);
+        self.verdicts.record(ask.id, ask.end_us, &scores);
+        if std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on") {
+            let mean = scores.iter().sum::<f32>() / scores.len().max(1) as f32;
+            eprintln!(
+                "lamp-eyes: asd read f{} ending {} us: mean {mean:.3}, {:.2} over the bar",
+                ask.id, ask.end_us, v.share
+            );
+        }
+        Some((ask.id, v, scores))
+    }
+
+    /// Everything of earlier seconds goes (the camera closed, privacy).
+    pub fn forget(&mut self) {
+        self.audio_cache = None;
+        self.last_read.clear();
+        self.verdicts.clear();
+    }
+}
+
+/// The two parts on one thread, each ask answered before the next frame:
+/// the replay's and the tests' read, the same code as the lamp's two
+/// threads.
+pub struct Reader<E: Encoders> {
+    pub cropper: Cropper,
+    pub asker: Asker<E>,
+}
+
+impl<E: Encoders> Reader<E> {
+    pub fn new(
+        head: Head,
+        encoders: E,
+        verdicts: Arc<Verdicts>,
+        counts: Arc<Mutex<Counts>>,
+    ) -> Self {
+        Self {
+            cropper: Cropper::new(counts.clone()).with_verdicts(verdicts.clone()),
+            asker: Asker::new(head, encoders, verdicts, counts),
+        }
+    }
+
+    /// The same read with another [`Smoothing`] (a replay's experiments).
+    pub fn with_smoothing(mut self, smoothing: Smoothing) -> Self {
+        self.cropper = self.cropper.with_smoothing(smoothing);
+        self
+    }
+
+    /// [`Cropper::frame`], each due second asked at once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        at_us: u64,
+        grey: &Grey,
+        origin: (usize, usize),
+        frame: (usize, usize),
+        faces: &[(u32, FaceBox)],
+        look: bool,
+        sound: &Sound,
+    ) -> Vec<(u32, Verdict, Vec<f32>)> {
+        self.cropper
+            .frame(at_us, grey, origin, frame, faces, look, at_us, sound)
+            .iter()
+            .filter_map(|ask| self.asker.ask(ask))
+            .collect()
+    }
+
+    /// Faces' crops are dropped: the line ended.
+    pub fn line_over(&mut self) {
+        self.cropper.line_over();
+        self.asker.audio_cache = None;
+    }
+}
+
+/// Boxes as shares of a frame (`Job::faces`) in a `width` x `height`
+/// frame's pixels.
+pub fn to_pixels(faces: &[(u32, FaceBox)], width: usize, height: usize) -> Vec<(u32, FaceBox)> {
+    let (w, h) = (width as f32, height as f32);
+    faces
+        .iter()
+        .map(|(id, b)| {
+            (
+                *id,
+                FaceBox {
+                    x1: b.x1 * w,
+                    y1: b.y1 * h,
+                    x2: b.x2 * w,
+                    y2: b.y2 * h,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Near faces the read takes at once: one or two.
+pub const MOST_FACES: usize = 2;
+/// Reads due while the NPU's thread is busy wait here: one per face, since
+/// two faces cropped together fall due on the same frame (their seconds
+/// share one `asd_audio`); a later one is skipped and counted.
+pub const ASK_QUEUE: usize = MOST_FACES;
+/// How often the crop thread looks at the clock when no frame comes.
+pub const IDLE_CHECK_US: u64 = 200_000;
+
+/// Reads waiting for the NPU's thread, at most [`ASK_QUEUE`]. It is shared,
+/// not a channel, so while the NPU's thread is busy in an ask the crop
+/// thread's every step and [`Asd::clear`] still reach the reads waiting: one
+/// whose oldest crop is past [`RING_US`], or from before a clear, goes
+/// there and then.
+#[derive(Debug, Default)]
+pub struct AskQueue {
+    asks: Mutex<VecDeque<Ask>>,
+    ready: Condvar,
+    closed: std::sync::atomic::AtomicBool,
+}
+
+/// What became of a read offered to the [`AskQueue`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offered {
+    Waiting,
+    /// [`ASK_QUEUE`] already wait: skipped.
+    Full,
+    /// From before a clear: dropped.
+    Cleared,
+}
+
+/// Drops every read in `asks` of another generation than `generation`, or
+/// whose oldest crop is past [`RING_US`] at `now_us` ([`may_ask`]): how many
+/// of each, cleared and aged.
+fn drop_unfit(asks: &mut VecDeque<Ask>, generation: u64, now_us: u64) -> (u64, u64) {
+    let (mut cleared, mut aged) = (0, 0);
+    asks.retain(|ask| match may_ask(ask, generation, now_us) {
+        Ok(()) => true,
+        Err(Stop::Cleared) => {
+            cleared += 1;
+            false
+        }
+        Err(Stop::Aged) => {
+            aged += 1;
+            false
+        }
+    });
+    (cleared, aged)
+}
+
+impl AskQueue {
+    /// Adds a read unless [`ASK_QUEUE`] already wait or a clear came since
+    /// it was read. The generation is looked at under the lock
+    /// [`Asd::clear`] empties the queue under after bumping it, so no read
+    /// from before a clear waits once the clear returns.
+    pub fn offer(&self, ask: Ask, generation: &std::sync::atomic::AtomicU64) -> Offered {
+        let mut asks = self.asks.lock().expect("asks");
+        if ask.generation != generation.load(std::sync::atomic::Ordering::SeqCst) {
+            return Offered::Cleared;
+        }
+        if asks.len() >= ASK_QUEUE {
+            return Offered::Full;
+        }
+        asks.push_back(ask);
+        self.ready.notify_one();
+        Offered::Waiting
+    }
+
+    /// Drops every waiting read of another generation than `generation`, or
+    /// whose oldest crop is past [`RING_US`] at `now_us`: how many of each,
+    /// cleared and aged.
+    pub fn drop_stale(&self, generation: u64, now_us: u64) -> (u64, u64) {
+        drop_unfit(&mut self.asks.lock().expect("asks"), generation, now_us)
+    }
+
+    /// Every waiting read goes: how many.
+    pub fn clear(&self) -> usize {
+        let mut asks = self.asks.lock().expect("asks");
+        let dropped = asks.len();
+        asks.clear();
+        dropped
+    }
+
+    /// The oldest crop among the waiting reads, by its capture time.
+    pub fn oldest_us(&self) -> Option<u64> {
+        self.asks
+            .lock()
+            .expect("asks")
+            .iter()
+            .map(|ask| ask.end_us.saturating_sub(WINDOW_US + FRAME_US / 2))
+            .min()
+    }
+
+    /// Reads waiting now.
+    pub fn len(&self) -> usize {
+        self.asks.lock().expect("asks").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The next read still fit to ask (`generation` the read's generation
+    /// now), stale ones dropped first and counted in `counts`; waits for
+    /// one, and `None` once [`AskQueue::close`] is called and none waits.
+    pub fn take(&self, generation: impl Fn() -> u64, counts: &Mutex<Counts>) -> Option<Ask> {
+        let mut asks = self.asks.lock().expect("asks");
+        loop {
+            let (cleared, aged) = drop_unfit(&mut asks, generation(), lamp_ipc::monotonic_us());
+            if cleared + aged > 0 {
+                let mut counts = counts.lock().expect("counts");
+                counts.cleared += cleared;
+                counts.aged += aged;
+            }
+            if let Some(ask) = asks.pop_front() {
+                return Some(ask);
+            }
+            if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
+                return None;
+            }
+            asks = self
+                .ready
+                .wait_timeout(asks, Duration::from_micros(IDLE_CHECK_US))
+                .expect("asks")
+                .0;
+        }
+    }
+
+    /// No more reads will come: [`AskQueue::take`] returns `None` once none
+    /// waits.
+    pub fn close(&self) {
+        self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.ready.notify_all();
+    }
+}
+
+/// The read's handle in the eyes' look loop: frames offered while a line is
+/// heard go to its crop thread, which hands due seconds to its NPU thread;
+/// the verdicts come back through [`Asd::verdicts`].
+pub struct Asd {
+    sender: mpsc::SyncSender<Job>,
+    pub verdicts: Arc<Verdicts>,
+    pub counts: Arc<Mutex<Counts>>,
+    /// The MFCCs heard (the voice's socket fills it, or with
+    /// `LAMP_EYES_ASD_MFCC=own` the speech detector's thread, [`mfcc`]).
+    pub sound: Arc<Mutex<Sound>>,
+    /// Whether the eyes' own MFCCs may go into [`Asd::sound`]: from
+    /// [`Asd::seeing`] to [`Asd::clear`]. The socket's reader never reads it.
+    sound_open: Arc<std::sync::atomic::AtomicBool>,
+    /// Bumped by [`Asd::clear`]: a job, crop or ask of an earlier
+    /// generation is dropped wherever it is.
+    generation: Arc<std::sync::atomic::AtomicU64>,
+    /// Crops and waiting frames held by the crop thread now.
+    held: Arc<std::sync::atomic::AtomicUsize>,
+    /// The capture time of the oldest crop or waiting frame held now
+    /// (`u64::MAX`: none).
+    oldest: Arc<std::sync::atomic::AtomicU64>,
+    /// The reads waiting for the NPU's thread.
+    asks: Arc<AskQueue>,
+    /// Whether the NPU's thread is asking lamp-npu now ([`Asd::asking`]).
+    asking: Arc<std::sync::atomic::AtomicBool>,
+    reported_at: Instant,
+}
+
+impl Asd {
+    /// Starts the threads and the MFCC reader: lamp-npu's faces socket at
+    /// `faces_socket`, the voice's MFCCs at `mfcc_socket`.
+    pub fn start(head: Head, faces_socket: PathBuf, mfcc_socket: PathBuf) -> std::io::Result<Self> {
+        let asd = Self::start_with(head, Npu::new(faces_socket))?;
+        spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone());
+        Ok(asd)
+    }
+
+    /// [`Asd::start`] with the eyes' own MFCCs (`LAMP_EYES_ASD_MFCC=own`,
+    /// [`mfcc`]): no socket is read, and the speech detector's thread fills
+    /// [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
+    pub fn start_own_sound(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
+        Self::start_with(head, Npu::new(faces_socket))
+    }
+
+    /// Where the eyes' own MFCCs go: this read's ring and counts, while the
+    /// camera is open with seeing permitted ([`Asd::seeing`] to
+    /// [`Asd::clear`]).
+    pub fn mfcc_target(&self) -> mfcc::Target {
+        mfcc::Target {
+            sound: self.sound.clone(),
+            counts: self.counts.clone(),
+            open: self.sound_open.clone(),
+        }
+    }
+
+    /// The camera opened, seeing permitted: the eyes' own MFCCs
+    /// (`LAMP_EYES_ASD_MFCC=own`) may go into the ring again, until the
+    /// next [`Asd::clear`]. Nothing else changes.
+    pub fn seeing(&self) {
+        self.sound_open
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The threads with `encoders` (lamp-npu's, or a test's stand-in), the
+    /// sound filled by whoever holds [`Asd::sound`].
+    pub fn start_with<E: Encoders + 'static>(head: Head, encoders: E) -> std::io::Result<Self> {
+        use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+        let verdicts = Arc::new(Verdicts::default());
+        let counts = Arc::new(Mutex::new(Counts::default()));
+        let sound = Arc::new(Mutex::new(Sound::default()));
+        let generation = Arc::new(AtomicU64::new(0));
+        let held = Arc::new(AtomicUsize::new(0));
+        let oldest = Arc::new(AtomicU64::new(u64::MAX));
+        let (sender, jobs) = mpsc::sync_channel::<Job>(QUEUE);
+        let asks = Arc::new(AskQueue::default());
+        // The NPU's thread: an ask at a time; an ask from before a clear, or
+        // grown past the ring's span, is dropped unasked.
+        let mut asker = Asker::new(head, encoders, verdicts.clone(), counts.clone());
+        let ask_generation = generation.clone();
+        let ask_counts = counts.clone();
+        let ask_queue = asks.clone();
+        let asking = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ask_asking = asking.clone();
+        std::thread::Builder::new()
+            .name("asd-npu".to_owned())
+            .spawn(move || {
+                let mut seen = 0u64;
+                while let Some(ask) =
+                    ask_queue.take(|| ask_generation.load(Ordering::SeqCst), &ask_counts)
+                {
+                    let now = ask_generation.load(Ordering::SeqCst);
+                    if now != seen {
+                        asker.forget();
+                        seen = now;
+                    }
+                    // Checked again before each encoder: a clear, or the
+                    // read grown past the ring's span while it waited.
+                    let gate = ask_generation.clone();
+                    let go_on =
+                        || may_ask(&ask, gate.load(Ordering::SeqCst), lamp_ipc::monotonic_us());
+                    if let Err(stop) = go_on() {
+                        let mut counts = ask_counts.lock().expect("counts");
+                        match stop {
+                            Stop::Cleared => counts.cleared += 1,
+                            Stop::Aged => counts.aged += 1,
+                        }
+                        continue;
+                    }
+                    ask_asking.store(true, Ordering::SeqCst);
+                    asker.ask_while(&ask, &go_on);
+                    ask_asking.store(false, Ordering::SeqCst);
+                    // A clear while it was asked: its verdict goes too.
+                    if ask_generation.load(Ordering::SeqCst) != ask.generation {
+                        asker.forget();
+                    }
+                }
+            })?;
+        // The crop thread: decode, crop, and a due second handed on, never
+        // waited for.
+        let mut cropper = Cropper::new(counts.clone()).with_verdicts(verdicts.clone());
+        let crop_sound = sound.clone();
+        let crop_counts = counts.clone();
+        let crop_generation = generation.clone();
+        let crop_held = held.clone();
+        let crop_oldest = oldest.clone();
+        let crop_asks = asks.clone();
+        std::thread::Builder::new()
+            .name("asd".to_owned())
+            .spawn(move || {
+                let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
+                let mut logged_size: Option<(usize, usize)> = None;
+                // The sound a frame's crop reads, copied out of the ring so
+                // its lock is let go before the crop, and emptied after.
+                let mut heard = Sound::default();
+                let mut seen = 0u64;
+                loop {
+                    let job = jobs.recv_timeout(Duration::from_micros(IDLE_CHECK_US));
+                    let now_gen = crop_generation.load(Ordering::SeqCst);
+                    if now_gen != seen {
+                        cropper.line_over();
+                        crop_sound.lock().expect("sound").clear();
+                        seen = now_gen;
+                    }
+                    // Nothing older than the rings' span, by the clock and
+                    // each by its own age: every crop, waiting frame and
+                    // MFCC captured more than RING_US ago goes, on every
+                    // step, frames or none.
+                    let now_us = lamp_ipc::monotonic_us();
+                    let cutoff = now_us.saturating_sub(RING_US);
+                    cropper.drop_before(cutoff);
+                    crop_sound.lock().expect("sound").drop_before(cutoff);
+                    // The reads waiting for the NPU too, while it is busy.
+                    let (cleared, aged) = crop_asks.drop_stale(now_gen, now_us);
+                    if cleared + aged > 0 {
+                        let mut counts = crop_counts.lock().expect("counts");
+                        counts.cleared += cleared;
+                        counts.aged += aged;
+                    }
+                    let job = match job {
+                        Ok(job) => job,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            crop_held.store(cropper.held(), Ordering::SeqCst);
+                            crop_oldest
+                                .store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
+                            continue;
+                        }
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            crop_asks.close();
+                            break;
+                        }
+                    };
+                    if job.generation != now_gen {
+                        crop_counts.lock().expect("counts").cleared += 1;
+                        continue;
+                    }
+                    let began = Instant::now();
+                    let Some(decoded) = decode_for_faces(&job.jpeg, &job.faces) else {
+                        crop_counts.lock().expect("counts").undecoded += 1;
+                        continue;
+                    };
+                    let picture = Grey {
+                        width: decoded.width,
+                        height: decoded.height,
+                        bytes: &decoded.bytes,
+                    };
+                    let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
+                    if log_reads && logged_size != Some(decoded.frame) {
+                        logged_size = Some(decoded.frame);
+                        eprintln!(
+                            "lamp-eyes: asd frames now {} x {}, the faces' region {} x {} at {:?}",
+                            decoded.frame.0,
+                            decoded.frame.1,
+                            decoded.width,
+                            decoded.height,
+                            decoded.origin
+                        );
+                    }
+                    {
+                        let mut counts = crop_counts.lock().expect("counts");
+                        counts.frames += 1;
+                        counts.decode_us += began.elapsed().as_micros() as u64;
+                    }
+                    heard.copy_from(&crop_sound.lock().expect("sound"));
+                    let asks = cropper.frame(
+                        job.at_us,
+                        &picture,
+                        decoded.origin,
+                        decoded.frame,
+                        &faces,
+                        job.look,
+                        job.look_us,
+                        &heard,
+                    );
+                    // Nothing of the sound outlasts the frame here: a clear
+                    // empties the ring alone.
+                    heard.clear();
+                    for mut ask in asks {
+                        ask.generation = job.generation;
+                        match crop_asks.offer(ask, &crop_generation) {
+                            Offered::Waiting => {}
+                            Offered::Full => crop_counts.lock().expect("counts").asks_skipped += 1,
+                            Offered::Cleared => crop_counts.lock().expect("counts").cleared += 1,
+                        }
+                    }
+                    crop_held.store(cropper.held(), Ordering::SeqCst);
+                    crop_oldest.store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
+                }
+            })?;
+        Ok(Self {
+            sender,
+            verdicts,
+            counts,
+            sound,
+            sound_open: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            generation,
+            held,
+            oldest,
+            asks,
+            asking,
+            reported_at: Instant::now(),
+        })
+    }
+
+    /// Whether lamp-npu is being asked for a read now: a look then would find
+    /// the NPU busy and fall to the CPU (`LAMP_EYES_ASD_LOOK_WAITS`).
+    pub fn asking(&self) -> bool {
+        self.asking.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The generation a job offered now carries.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Crops and frames the crop thread held at its last step.
+    pub fn held(&self) -> usize {
+        self.held.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The capture time of the oldest crop held: the crop thread's crops
+    /// and waiting frames at its last step, and the reads waiting for the
+    /// NPU's thread now.
+    pub fn oldest_held_us(&self) -> Option<u64> {
+        let cropped = match self.oldest.load(std::sync::atomic::Ordering::SeqCst) {
+            u64::MAX => None,
+            at => Some(at),
+        };
+        cropped.into_iter().chain(self.asks.oldest_us()).min()
+    }
+
+    /// Reads waiting for the NPU's thread now.
+    pub fn waiting(&self) -> usize {
+        self.asks.len()
+    }
+
+    /// The camera closed, or privacy: every queued frame, waiting frame,
+    /// crop, sound and verdict goes; nothing from before is decoded, cropped
+    /// or asked of the NPU after this returns. The ring is shut to the eyes'
+    /// own MFCCs before it is emptied (their thread checks under its lock),
+    /// so it stays empty until [`Asd::seeing`].
+    pub fn clear(&self) {
+        self.sound_open
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        // The reads waiting go now, not when the NPU's current ask returns.
+        let waiting = self.asks.clear() as u64;
+        if waiting > 0 {
+            self.counts.lock().expect("counts").cleared += waiting;
+        }
+        self.sound.lock().expect("sound").clear();
+        self.verdicts.clear();
+    }
+
+    /// Offers one frame; never waits: a frame the worker has no room for is
+    /// dropped, counted, and `false`.
+    pub fn offer(&self, job: Job) -> bool {
+        if self.sender.try_send(job).is_err() {
+            self.counts.lock().expect("counts").dropped += 1;
+            return false;
+        }
+        true
+    }
+
+    /// The minute's line, once a minute, numbers only; the counts start
+    /// again.
+    pub fn report(&mut self, now: Instant) -> Option<String> {
+        if now.duration_since(self.reported_at) < Duration::from_secs(60) {
+            return None;
+        }
+        self.reported_at = now;
+        let mut counts = self.counts.lock().expect("counts");
+        counts.span_fell_back = self.verdicts.take_span_fell_back();
+        let line = counts.line();
+        *counts = Counts::default();
+        Some(line)
+    }
+}
+
+pub mod mfcc;
+pub mod replay;
+
+#[cfg(test)]
+mod tests;

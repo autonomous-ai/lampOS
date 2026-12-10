@@ -1777,6 +1777,10 @@ fn worker_command(
             role,
             var(crate::remember::FORGET_JUST_KEPT_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_forget_never_kept_worker_environment(
+            role,
+            var(crate::remember::never_kept::ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_room_not_asker_worker_environment(
             role,
             var(crate::remember::ROOM_NOT_ASKER_ENVIRONMENT).as_deref(),
@@ -1913,6 +1917,10 @@ fn worker_command(
         .envs(keep_dates_worker_environment(
             role,
             var(crate::remember::dates::ENVIRONMENT).as_deref(),
+        ))
+        .envs(told_dates_worker_environment(
+            role,
+            var(crate::remember::dates::TOLD_ENVIRONMENT).as_deref(),
         ))
         .envs(memory_stable_id_worker_environment(
             role,
@@ -2503,6 +2511,17 @@ fn memory_forget_just_kept_worker_environment(
         .then_some((crate::remember::FORGET_JUST_KEPT_ENVIRONMENT, "on"))
 }
 
+// A forget of a keep refused while nobody was known is told it was never
+// kept (#9695), passed the same narrow way, to the two routes that run
+// `remember` and `forget`.
+fn memory_forget_never_kept_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::never_kept::ENVIRONMENT, "on"))
+}
+
 // Journalling resumed with a fresh session (#2176 row 1b), passed the same
 // narrow way: the exact `on`, to the two routes whose Days client stops and
 // resumes it.
@@ -2977,6 +2996,17 @@ fn keep_dates_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::dates::ENVIRONMENT, "on"))
+}
+
+// A told line's relative day words dated as recall reads it back, passed
+// the same narrow way: the exact `on`, to the two routes that run `recall`
+// (each reads it in `remember::start`).
+fn told_dates_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::dates::TOLD_ENVIRONMENT, "on"))
 }
 
 // Memory keyed on the eyes' stable id (#2176), passed the same narrow way:
@@ -3647,6 +3677,10 @@ fn second_route_worker_environment(
         crate::pause_join::ENVIRONMENT,
         crate::second_provider::OPEN_NAME_ENVIRONMENT,
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
+        // The name alone gets a look by day, not a reply (#9784).
+        crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
+        // The name after any greeting is the name alone (#9995).
+        crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
         crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
@@ -3689,6 +3723,8 @@ fn second_route_worker_environment(
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
         // And a fresh session before the sources bound (#9797).
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
+        // Nor is an unplaced asker asked their name or face (#9695).
+        crate::remember::unplaced_no_ask::ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -3697,6 +3733,8 @@ fn second_route_worker_environment(
         // Read by the speech-to-text stream in this worker (#2527): without
         // it here the worker never saw the switch (lamp-c0a4's A/B).
         crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT,
+        // Its third pause offer (#9658); the coordinator reads it too.
+        crate::coordinator::early_finalize::SOON_ENVIRONMENT,
         crate::second_provider::net::QUIET_HELD_ENVIRONMENT,
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
@@ -4318,6 +4356,8 @@ mod tests {
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
+            crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
+            crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
             crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
@@ -4340,6 +4380,7 @@ mod tests {
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
+            crate::remember::unplaced_no_ask::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -4488,6 +4529,10 @@ mod tests {
             ),
             (
                 crate::remember::dates::ENVIRONMENT,
+                ["provider", "second"].as_slice(),
+            ),
+            (
+                crate::remember::dates::TOLD_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (
@@ -5168,6 +5213,12 @@ mod tests {
                         "LAMP_MEMORY_FORGET_JUST_KEPT",
                         ["provider", "second"].as_slice(),
                     ),
+                    // And a forget of a keep refused earlier (#9695).
+                    (
+                        memory_forget_never_kept_worker_environment,
+                        "LAMP_MEMORY_FORGET_NEVER_KEPT",
+                        ["provider", "second"].as_slice(),
+                    ),
                     // The room's kept things as someone's (#2176): both routes.
                     (
                         memory_room_not_asker_worker_environment,
@@ -5627,6 +5678,7 @@ mod tests {
                     crate::remember::needs_face::ENVIRONMENT,
                     crate::remember::FORGET_ABOUT_ENVIRONMENT,
                     crate::remember::FORGET_JUST_KEPT_ENVIRONMENT,
+                    crate::remember::never_kept::ENVIRONMENT,
                     crate::remember::JOURNAL_RESUMES_ENVIRONMENT,
                     crate::remember::LINK_USED_ENVIRONMENT,
                     crate::remember::ROOM_SPEAKER_ENVIRONMENT,
@@ -5682,6 +5734,7 @@ mod tests {
                     crate::remember::REPLACES_ENVIRONMENT,
                     crate::remember::FORGET_ASKS_ENVIRONMENT,
                     crate::remember::dates::ENVIRONMENT,
+                    crate::remember::dates::TOLD_ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
                     crate::early_words::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
@@ -5883,6 +5936,8 @@ mod tests {
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
+                    || name == crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT
+                    || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
                     || name == crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
@@ -5903,6 +5958,7 @@ mod tests {
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
+                    || name == crate::remember::unplaced_no_ask::ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -5966,6 +6022,7 @@ mod tests {
                     || name == crate::onboarding::learn_later::ENVIRONMENT
                     || name == crate::owner_link::ENVIRONMENT
                     || name == crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT
+                    || name == crate::coordinator::early_finalize::SOON_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
                     || name == lamp_msgs::chosen_voice::ENVIRONMENT
@@ -6033,6 +6090,7 @@ mod tests {
                     "LAMP_MEMORY_FORGET_ALL=on",
                     "LAMP_MEMORY_FORGET_ASKS=on",
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
+                    "LAMP_MEMORY_FORGET_NEVER_KEPT=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_LINK_USED=on",
@@ -6061,6 +6119,7 @@ mod tests {
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
                     "LAMP_SERVICES_TOLD=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
+                    "LAMP_TOLD_DATES=on",
                 ],
             ),
             (
@@ -6178,6 +6237,7 @@ mod tests {
                     "LAMP_MEMORY_FORGET_ALL=on",
                     "LAMP_MEMORY_FORGET_ASKS=on",
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
+                    "LAMP_MEMORY_FORGET_NEVER_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",
@@ -6221,6 +6281,7 @@ mod tests {
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
+                    "LAMP_MEMORY_UNPLACED_NO_ASK=on",
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
@@ -6230,6 +6291,8 @@ mod tests {
                     "LAMP_NAMES_RECORD_TOLD=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
+                    "LAMP_NAME_ALONE_GREETED=on",
+                    "LAMP_NAME_ALONE_LOOKS=on",
                     "LAMP_NAME_AS_A_SENTENCE=on",
                     "LAMP_NAME_FACE_OR_WORDS=on",
                     "LAMP_NAME_GREETED_STAND_IN=on",
@@ -6316,6 +6379,7 @@ mod tests {
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
                     "LAMP_SECOND_PAUSE_CHAT=on",
+                    "LAMP_SECOND_PAUSE_OFFER_SOON=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",
@@ -6369,6 +6433,7 @@ mod tests {
                     "LAMP_TASKS_NAMED_ASK=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
+                    "LAMP_TOLD_DATES=on",
                     "LAMP_TOLD_WHEN_ASKED=on",
                     "LAMP_TURNED_FACE_SPEAKS=on",
                     "LAMP_TURNED_SPEAKING=on",

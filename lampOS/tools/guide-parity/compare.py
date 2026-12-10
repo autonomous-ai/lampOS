@@ -65,18 +65,36 @@ def _same(a: Any, b: Any, key: str, path: str, found: list[str]) -> None:
         found.append(f"{path}: {a!r} virtual, {b!r} real")
 
 
+def _one_repeat_less(a: list, b: list, edge: str) -> tuple[list, list]:
+    """``a`` and ``b``, one longer than the other by one: without that one when it is ``edge`` said again, the same
+    as the action before it, and the two then say the same actions; else as they were."""
+    said = lambda x: (x["kind"], x["name"], x["payload"])  # noqa: E731
+    longer, shorter = (a, b) if len(a) > len(b) else (b, a)
+    i = next((i for i, (x, y) in enumerate(zip(longer, shorter)) if said(x) != said(y)), len(shorter))
+    cut = longer[:i] + longer[i + 1:]
+    if (i and f"{longer[i]['kind']} {longer[i]['name']}" == edge and said(longer[i]) == said(longer[i - 1])
+            and [said(x) for x in cut] == [said(x) for x in shorter]):
+        return (cut, b) if longer is a else (a, cut)
+    return a, b
+
+
 def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
-            link: float = 0.0, commands: tuple[int, ...] = ()) -> list[str]:
+            link: float = 0.0, commands: tuple[int, ...] = (), edge: str = "") -> list[str]:
     """``tick``: how often the program looks at the world, so a gap may be one look longer or shorter.
     ``link`` and ``commands``: a program that is a list of `lm` commands pays, for each command, what it costs to
     reach a real lamp over a network and does not on a container on the same computer: ``commands[i]`` lm commands
     run in the gap before action ``i``, and the real gap may be longer than the virtual one by ``link`` seconds each
-    (never the other way: a real gap shorter than the virtual one gets no allowance)."""
+    (never the other way: a real gap shorter than the virtual one gets no allowance).
+    ``edge``: an action the program repeats while something lasts, so one side may have said it once more in a row."""
     found: list[str] = []
     a, b = virtual["actions"], real["actions"]
     names = lambda actions: [f"{x['kind']} {x['name']}" for x in actions]  # noqa: E731
+    if edge and abs(len(a) - len(b)) == 1:
+        a, b = _one_repeat_less(a, b, edge)
     if names(a) != names(b):
-        return [f"actions: {names(a)} virtual, {names(b)} real"]
+        i = next((i for i, (x, y) in enumerate(zip(names(a), names(b))) if x != y), min(len(a), len(b)))
+        one = lambda side: names(side)[i] if i < len(side) else "nothing"  # noqa: E731
+        return [f"actions: {len(a)} virtual, {len(b)} real; first differ at [{i}]: {one(a)} virtual, {one(b)} real"]
     for i, (x, y) in enumerate(zip(a, b)):
         _same(x["payload"], y["payload"], "", f"actions[{i}] {x['name']}", found)
         if i:
@@ -85,7 +103,8 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
             if gap_b > gap_a and i - 1 < len(commands):
                 allowed += link * commands[i - 1]  # the real lamp's longer gap, by what its link costs a command
             if abs(gap_a - gap_b) > allowed:
-                found.append(f"actions[{i}] {x['name']}: after {gap_a:.1f} s virtual, {gap_b:.1f} s real")
+                found.append(f"actions[{i}] {x['name']}: after {gap_a:.2f} s virtual, {gap_b:.2f} s real"
+                             f" (allowed {allowed:.2f} s)")
     if virtual["exit"] != real["exit"]:
         found.append(f"exit: {virtual['exit']!r} virtual, {real['exit']!r} real")
     end_a, end_b = virtual["end"], real["end"]
@@ -95,7 +114,8 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
     elif ja is not None:
         for name in sorted(set(ja) | set(jb)):
             if name not in ja or name not in jb or abs(math.degrees(ja[name] - jb[name])) > DEGREES:
-                found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real")
+                found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real radians"
+                             f" (allowed {DEGREES} degrees)")
     seen = lambda light: light and {k: light.get(k) for k in ("on", "colour")}  # noqa: E731 (level is the person's)
     _same(seen(end_a.get("light")), seen(end_b.get("light")), "light", "light at the end", found)
     return found

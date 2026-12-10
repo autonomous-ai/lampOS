@@ -74,12 +74,14 @@ use lamp_msgs::HeatLevel;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::VecDeque,
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, TryLockError,
         atomic::{AtomicU64, Ordering},
+        mpsc::{SyncSender, TrySendError},
     },
     time::{Duration, Instant},
 };
@@ -140,6 +142,43 @@ pub const PRINT_LAYOUT: &str = "rgb_planar_f32";
 /// The print's one output, `fc1`.
 pub const PRINT_OUTPUTS: usize = 1;
 
+/// Light-ASD's visual encoder (#9157): its op, its converted model (the
+/// authors' Conv3d, fine-tuned on 14 AMI meetings cut as the lamp cuts
+/// frames, int16 inside; `npu-tools/convert_asd.sh`) and its pin.
+pub const ASD_VISUAL_OP: &str = "asd_visual";
+pub const ASD_VISUAL_MODEL_FILE: &str = "asd_visual_conv3d_int16.nb";
+pub const ASD_VISUAL_MODEL_BYTES: u64 = 24_684_624;
+pub const ASD_VISUAL_MODEL_SHA256: &str =
+    "d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f";
+/// One second of a face: 25 grey crops, 112 square, as f32 values already
+/// normalised as Light-ASD takes them (`(x / 255 - 0.4161) / 0.1688`).
+pub const ASD_FRAMES: usize = 25;
+pub const ASD_SIDE: usize = 112;
+pub const ASD_VISUAL_VALUES: usize = ASD_FRAMES * ASD_SIDE * ASD_SIDE;
+pub const ASD_VISUAL_BYTES: usize = 4 * ASD_VISUAL_VALUES;
+pub const ASD_VISUAL_LAYOUT: &str = "gray_f32";
+/// The visual input's dynamic fixed point, as the conversion fixed it
+/// (`asd_visual_conv3d_int16.nbg_meta.json`: fl 13).
+pub const ASD_VISUAL_POS: i32 = 13;
+/// Light-ASD's audio encoder: its op, model and pin.
+pub const ASD_AUDIO_OP: &str = "asd_audio";
+pub const ASD_AUDIO_MODEL_FILE: &str = "asd_audio_int16.nb";
+pub const ASD_AUDIO_MODEL_BYTES: u64 = 529_264;
+pub const ASD_AUDIO_MODEL_SHA256: &str =
+    "3dc7122c5540f4e053031da54fa898cdb9aa14cc889da8018f220fc1becdd846";
+/// The same second's sound: 100 frames of 13 MFCCs, cepstrum-major
+/// (`[1, 1, 13, 100]`), f32.
+pub const ASD_MFCC: usize = 13;
+pub const ASD_MFCC_FRAMES: usize = 100;
+pub const ASD_AUDIO_VALUES: usize = ASD_MFCC * ASD_MFCC_FRAMES;
+pub const ASD_AUDIO_BYTES: usize = 4 * ASD_AUDIO_VALUES;
+pub const ASD_AUDIO_LAYOUT: &str = "f32";
+/// The audio input's dynamic fixed point (fl 8).
+pub const ASD_AUDIO_POS: i32 = 8;
+/// Each encoder's answer: 25 frames of 128 features, sent as f32.
+pub const ASD_FEATURES: usize = 128;
+pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
@@ -147,11 +186,15 @@ pub const HEAD: &str = "yunet";
 pub const MESH_HEAD: &str = "face-mesh-v2";
 /// SFace's 128 numbers (`fc1`), made of length one by the eyes.
 pub const PRINT_HEAD: &str = "sface";
+/// Light-ASD's two encoders' 25 x 128 features, read by the eyes' GRUs.
+pub const ASD_VISUAL_HEAD: &str = "light-asd-visual";
+pub const ASD_AUDIO_HEAD: &str = "light-asd-audio";
 
 /// The eyes' switch, read here too (the same line in lamp-npu.service and
 /// lamp-eyes.service): with `shadow` or `on` the Store's `faces` model is
-/// fetched and served, with `,mesh` after either the `mesh` model too, and
-/// with `,print` (or `,print=shadow`) the `print` model.
+/// fetched and served, with `,mesh` after either the `mesh` model too,
+/// with `,print` (or `,print=shadow`) the `print` model, and with `,asd`
+/// Light-ASD's two encoders (#9157).
 pub const SWITCH: &str = "LAMP_EYES_NPU";
 
 /// What [`SWITCH`] asks of lamp-npu, read as lamp-eyes reads it
@@ -161,6 +204,7 @@ pub struct Wanted {
     pub faces: bool,
     pub mesh: bool,
     pub print: bool,
+    pub asd: bool,
 }
 
 impl Wanted {
@@ -168,16 +212,17 @@ impl Wanted {
         faces: false,
         mesh: false,
         print: false,
+        asd: false,
     };
 
-    /// `shadow` or `on`: faces; then any of `,mesh` and `,print` or
-    /// `,print=shadow`, each once, in either order (`on,mesh,print`): those
-    /// too. Unset, empty or `off` is off; anything else is off and said, as
-    /// the eyes say it.
+    /// `shadow` or `on`: faces; then any of `,mesh`, `,print` or
+    /// `,print=shadow`, and `,asd`, each once, in any order
+    /// (`on,mesh,print,asd`): those too. Unset, empty or `off` is off;
+    /// anything else is off and said, as the eyes say it.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{SWITCH}={:?} is not off, or shadow or on with ,mesh and ,print or ,print=shadow: off",
+                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
                 value.unwrap_or("")
             )
         };
@@ -195,6 +240,7 @@ impl Wanted {
                 _ if !wanted.faces => return Err(refused()),
                 "mesh" if !wanted.mesh => wanted.mesh = true,
                 "print" | "print=shadow" if !wanted.print => wanted.print = true,
+                "asd" if !wanted.asd => wanted.asd = true,
                 _ => return Err(refused()),
             }
         }
@@ -230,28 +276,74 @@ pub fn print_ask_line() -> Value {
     json!({"op": PRINT_OP, "width": PRINT_SIDE, "height": PRINT_SIDE, "layout": PRINT_LAYOUT, "bytes": PRINT_BYTES})
 }
 
+/// The ask's line for one second of a face's crops, [`ASD_VISUAL_BYTES`].
+pub fn asd_visual_ask_line() -> Value {
+    json!({"op": ASD_VISUAL_OP, "frames": ASD_FRAMES, "width": ASD_SIDE, "height": ASD_SIDE, "layout": ASD_VISUAL_LAYOUT, "bytes": ASD_VISUAL_BYTES})
+}
+
+/// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
+pub fn asd_audio_ask_line() -> Value {
+    json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
+}
+
 /// One op the socket answers: its line's fields, the input its model must
-/// take, how the asked bytes become that input, and how many outputs it
-/// gives.
+/// take, how the asked bytes become that input, how many outputs it gives
+/// and how they go back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spec {
     pub op: &'static str,
-    pub width: usize,
-    pub height: usize,
+    /// The line's number fields besides `bytes`, each as it must be
+    /// (`width` and `height` for a frame).
+    pub line: &'static [(&'static str, usize)],
     pub layout: &'static str,
     pub bytes: usize,
     pub input: Input,
-    /// The asked bytes are f32 values made half floats ([`half_frame`]),
-    /// not the model's input as they are.
-    pub f32_to_half: bool,
+    /// How the asked bytes become the model's input.
+    pub convert: Convert,
     pub outputs: usize,
+    /// How the outputs go back.
+    pub answer: Answered,
+    /// A look's op (`faces`, `mesh`, `print`): served on the socket's own
+    /// thread and never queued for the NPU behind Light-ASD. The NPU runs
+    /// one network at a time (on lamp-6baf a YuNet run asked during the
+    /// visual encoder's waited for it, up to 0.4 s), so while an encoder
+    /// runs a look's ask is answered `busy` at once, which the eyes take as
+    /// "the CPU for this look", never against their breaker. Light-ASD's
+    /// two are served on a thread of their own and wait for the NPU.
+    pub first: bool,
+    /// How many runs the heat budget lets through in each of its windows:
+    /// two for the visual encoder (one each for up to two faces a second),
+    /// one for any other.
+    pub per_window: usize,
+}
+
+/// How an ask's bytes become the model's input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Convert {
+    /// As they are (a frame of bytes).
+    AsAsked,
+    /// f32 values made half floats ([`half_frame`]): the print.
+    F32ToHalf,
+    /// f32 values made int16 dynamic fixed point at `pos`
+    /// ([`dfp16_frame`]): Light-ASD's encoders.
+    F32ToDfp16 { pos: i32 },
+}
+
+/// How an op's outputs go back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answered {
+    /// Each raw tensor with its dims, format and quantisation, one after
+    /// another ([`encode`]): the eyes read them as their CPU's.
+    Tensors,
+    /// The one output read back through its quantisation as little-endian
+    /// f32, `shape` (outermost first) on the line: Light-ASD's features.
+    F32 { shape: [usize; 2] },
 }
 
 /// YuNet's: the eyes' 320x256 picture in planes.
 pub const DETECTOR: Spec = Spec {
     op: OP,
-    width: WIDTH,
-    height: HEIGHT,
+    line: &[("width", WIDTH), ("height", HEIGHT)],
     layout: LAYOUT,
     bytes: FRAME_BYTES,
     input: Input {
@@ -259,16 +351,19 @@ pub const DETECTOR: Spec = Spec {
         height: HEIGHT,
         planar: true,
         half: false,
+        raw: None,
     },
-    f32_to_half: false,
+    convert: Convert::AsAsked,
     outputs: OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
 };
 
 /// Face Mesh V2's: the eyes' 256 square crop, interleaved.
 pub const MESH: Spec = Spec {
     op: MESH_OP,
-    width: MESH_SIDE,
-    height: MESH_SIDE,
+    line: &[("width", MESH_SIDE), ("height", MESH_SIDE)],
     layout: MESH_LAYOUT,
     bytes: MESH_BYTES,
     input: Input {
@@ -276,17 +371,20 @@ pub const MESH: Spec = Spec {
         height: MESH_SIDE,
         planar: false,
         half: false,
+        raw: None,
     },
-    f32_to_half: false,
+    convert: Convert::AsAsked,
     outputs: MESH_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
 };
 
 /// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
 /// planes to the model.
 pub const PRINT: Spec = Spec {
     op: PRINT_OP,
-    width: PRINT_SIDE,
-    height: PRINT_SIDE,
+    line: &[("width", PRINT_SIDE), ("height", PRINT_SIDE)],
     layout: PRINT_LAYOUT,
     bytes: PRINT_BYTES,
     input: Input {
@@ -294,9 +392,53 @@ pub const PRINT: Spec = Spec {
         height: PRINT_SIDE,
         planar: true,
         half: true,
+        raw: None,
     },
-    f32_to_half: true,
+    convert: Convert::F32ToHalf,
     outputs: PRINT_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
+};
+
+/// Light-ASD's visual encoder's: one second of a face, 25 normalised grey
+/// crops as f32 on the wire, int16 at fl 13 to the model.
+pub const ASD_VISUAL: Spec = Spec {
+    op: ASD_VISUAL_OP,
+    line: &[
+        ("frames", ASD_FRAMES),
+        ("width", ASD_SIDE),
+        ("height", ASD_SIDE),
+    ],
+    layout: ASD_VISUAL_LAYOUT,
+    bytes: ASD_VISUAL_BYTES,
+    input: Input::raw(ASD_VISUAL_VALUES, ASD_VISUAL_POS),
+    convert: Convert::F32ToDfp16 {
+        pos: ASD_VISUAL_POS,
+    },
+    outputs: 1,
+    answer: Answered::F32 {
+        shape: ASD_ANSWER_SHAPE,
+    },
+    first: false,
+    per_window: 2,
+};
+
+/// Light-ASD's audio encoder's: the same second's 13 x 100 MFCCs as f32 on
+/// the wire, int16 at fl 8 to the model.
+pub const ASD_AUDIO: Spec = Spec {
+    op: ASD_AUDIO_OP,
+    line: &[("mfcc", ASD_MFCC), ("frames", ASD_MFCC_FRAMES)],
+    layout: ASD_AUDIO_LAYOUT,
+    bytes: ASD_AUDIO_BYTES,
+    input: Input::raw(ASD_AUDIO_VALUES, ASD_AUDIO_POS),
+    convert: Convert::F32ToDfp16 { pos: ASD_AUDIO_POS },
+    outputs: 1,
+    answer: Answered::F32 {
+        shape: ASD_ANSWER_SHAPE,
+    },
+    first: false,
+    per_window: 1,
 };
 
 /// How far past 0 and 255 an aligned face's value may be and still be
@@ -323,6 +465,43 @@ pub fn half_frame(values: &[u8]) -> Result<Vec<u8>, String> {
         half.extend_from_slice(&crate::engine::f16_bits(value.clamp(0.0, 255.0)).to_le_bytes());
     }
     Ok(half)
+}
+
+/// f32 values (little-endian) as the model's int16 dynamic fixed point at
+/// `pos` (little-endian): times `2^pos`, rounded, clamped to int16's range
+/// ([`crate::engine::dfp16`]). A value that is not a number is refused;
+/// one past the range the conversion calibrated is clamped, as the
+/// converter's own simulation does.
+pub fn dfp16_frame(values: &[u8], pos: i32) -> Result<Vec<u8>, String> {
+    if !values.len().is_multiple_of(4) {
+        return Err(format!("{} bytes are not f32 values", values.len()));
+    }
+    let mut out = Vec::with_capacity(values.len() / 2);
+    for (index, value) in values.chunks_exact(4).enumerate() {
+        let value = f32::from_le_bytes([value[0], value[1], value[2], value[3]]);
+        if !value.is_finite() {
+            return Err(format!("value {index} is {value}, not a number"));
+        }
+        out.extend_from_slice(&crate::engine::dfp16(value, pos).to_le_bytes());
+    }
+    Ok(out)
+}
+
+/// The one output tensor read back through its quantisation as
+/// little-endian f32 values, if it holds `shape`'s count of numbers.
+pub fn f32_answer(tensor: &Tensor, shape: [usize; 2]) -> Result<Vec<u8>, String> {
+    let count = shape[0] * shape[1];
+    if tensor.len() != count {
+        return Err(format!(
+            "the model gave {} numbers, not {count} ({}x{})",
+            tensor.len(),
+            shape[0],
+            shape[1]
+        ));
+    }
+    Ok((0..count)
+        .flat_map(|i| tensor.at(i).to_le_bytes())
+        .collect())
 }
 
 /// What `faces` is set to.
@@ -357,6 +536,19 @@ pub struct Config {
     /// [`PRINT_MODEL_SHA256`].
     pub print_bytes: u64,
     pub print_sha256: String,
+    /// Light-ASD's encoders' own budget, each, at ok, warm and hot: one
+    /// window each 250 ms, 1 s and 5 s, the visual encoder's holding two
+    /// runs (one for each of up to two faces) and the audio encoder's one
+    /// (the eyes ask each once a second of a heard line; a visual run takes
+    /// about 0.3 s on lamp-6baf).
+    pub asd_each: [Duration; 3],
+    /// The two models' sizes and SHA-256s: [`ASD_VISUAL_MODEL_BYTES`],
+    /// [`ASD_VISUAL_MODEL_SHA256`], [`ASD_AUDIO_MODEL_BYTES`] and
+    /// [`ASD_AUDIO_MODEL_SHA256`].
+    pub asd_visual_bytes: u64,
+    pub asd_visual_sha256: String,
+    pub asd_audio_bytes: u64,
+    pub asd_audio_sha256: String,
 }
 
 impl Default for Config {
@@ -386,6 +578,15 @@ impl Default for Config {
             ],
             print_bytes: PRINT_MODEL_BYTES,
             print_sha256: PRINT_MODEL_SHA256.to_owned(),
+            asd_each: [
+                Duration::from_millis(250),
+                Duration::from_secs(1),
+                Duration::from_secs(5),
+            ],
+            asd_visual_bytes: ASD_VISUAL_MODEL_BYTES,
+            asd_visual_sha256: ASD_VISUAL_MODEL_SHA256.to_owned(),
+            asd_audio_bytes: ASD_AUDIO_MODEL_BYTES,
+            asd_audio_sha256: ASD_AUDIO_MODEL_SHA256.to_owned(),
         }
     }
 }
@@ -408,6 +609,9 @@ pub struct Settings {
     pub model: Origin,
     pub mesh_model: Option<Origin>,
     pub print_model: Option<Origin>,
+    /// Light-ASD's two encoders (#9157), both or neither: from the Store
+    /// with `,asd` in the switch, or by path ([`Settings::with_asd_paths`]).
+    pub asd_models: Option<(Origin, Origin)>,
 }
 
 impl Settings {
@@ -430,6 +634,7 @@ impl Settings {
                 model: Origin::Path(model.into()),
                 mesh_model: by_path(mesh_model),
                 print_model: by_path(print_model),
+                asd_models: None,
             })),
             (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
                 "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
@@ -440,7 +645,38 @@ impl Settings {
                 model: Origin::Store,
                 mesh_model: wanted.mesh.then_some(Origin::Store),
                 print_model: wanted.print.then_some(Origin::Store),
+                asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
             })),
+        }
+    }
+
+    /// Light-ASD's two encoders by path, for development
+    /// (`--faces-asd-visual-model` and `--faces-asd-audio-model`): both or
+    /// neither, and only beside `faces`' own model by path. Neither given:
+    /// the settings as they are.
+    pub fn with_asd_paths(
+        settings: Option<Self>,
+        visual: Option<&str>,
+        audio: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (visual, audio) {
+            (None, None) => Ok(settings),
+            (Some(visual), Some(audio)) => match settings {
+                Some(mut settings) if matches!(settings.model, Origin::Path(_)) => {
+                    settings.asd_models = Some((
+                        Origin::Path(visual.into()),
+                        Origin::Path(audio.into()),
+                    ));
+                    Ok(Some(settings))
+                }
+                _ => Err(
+                    "--faces-asd-visual-model and --faces-asd-audio-model need --faces-socket and --faces-model"
+                        .to_owned(),
+                ),
+            },
+            _ => Err(
+                "--faces-asd-visual-model and --faces-asd-audio-model go together".to_owned(),
+            ),
         }
     }
 
@@ -449,6 +685,10 @@ impl Settings {
         self.model == Origin::Store
             || self.mesh_model == Some(Origin::Store)
             || self.print_model == Some(Origin::Store)
+            || matches!(
+                self.asd_models,
+                Some((Origin::Store, _) | (_, Origin::Store))
+            )
     }
 }
 
@@ -543,12 +783,14 @@ struct Slot {
     each: [Duration; 3],
     /// The one net: a run holds this lock, and an ask that finds it held
     /// is `busy`, never queued. Kept while the process runs, and let go
-    /// only with it, so VIPLite's `vip_init` and `vip_destroy` pair on the
-    /// one thread that serves the socket (`vip_lite.h`); the eyes ask at
-    /// least twice a second while the camera is open.
+    /// only with it, so each net's `vip_init` and `vip_destroy` pair on the
+    /// thread that serves its op (`vip_lite.h`): the socket's own for a
+    /// look's ops, Light-ASD's for its two; the eyes ask at least twice a
+    /// second while the camera is open.
     net: Mutex<Option<Box<dyn Net>>>,
-    /// When the last run started, for the heat budget.
-    last: Mutex<Option<Instant>>,
+    /// When the last runs started, at most `spec.per_window` of them, for
+    /// the heat budget.
+    last: Mutex<VecDeque<Instant>>,
     /// A load that failed: why, and when one is tried again.
     failed: Mutex<Option<(String, Instant)>>,
 }
@@ -562,7 +804,7 @@ impl Slot {
             fetching: Arc::new(Mutex::new(Fetching::Idle)),
             each,
             net: Mutex::new(None),
-            last: Mutex::new(None),
+            last: Mutex::new(VecDeque::new()),
             failed: Mutex::new(None),
         }
     }
@@ -574,10 +816,18 @@ pub struct Faces {
     detector: Slot,
     mesh: Option<Slot>,
     print: Option<Slot>,
+    /// Light-ASD's visual and audio encoders (#9157), both or neither.
+    asd: Option<(Slot, Slot)>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
-    /// The run or load under way, by the real clock, and its deadline.
+    /// The NPU, one network at a time: a look's op takes it only if it is
+    /// free (`busy` at once otherwise), Light-ASD's wait for it
+    /// ([`Spec::first`]).
+    npu: Mutex<()>,
+    /// The run or load under way on the socket's own thread, by the real
+    /// clock, and its deadline; and the one on Light-ASD's thread.
     running: Mutex<Option<(Instant, Duration)>>,
+    asd_running: Mutex<Option<(Instant, Duration)>>,
     pub counts: Counts,
 }
 
@@ -611,6 +861,26 @@ impl Faces {
             Origin::Path(model),
             mesh_model.map(Origin::Path),
             print_model.map(Origin::Path),
+            None,
+            backend,
+            None,
+        )
+    }
+
+    /// `faces`, and Light-ASD's two encoders with `asd_models` (visual,
+    /// audio), all by path.
+    pub fn with_asd(
+        config: Config,
+        model: PathBuf,
+        asd_models: Option<(PathBuf, PathBuf)>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            None,
+            None,
+            asd_models.map(|(visual, audio)| (Origin::Path(visual), Origin::Path(audio))),
             backend,
             None,
         )
@@ -634,6 +904,7 @@ impl Faces {
             settings.model.clone(),
             settings.mesh_model.clone(),
             settings.print_model.clone(),
+            settings.asd_models.clone(),
             backend,
             from_store.map(Arc::new),
         ))
@@ -644,6 +915,7 @@ impl Faces {
         model: Origin,
         mesh_model: Option<Origin>,
         print_model: Option<Origin>,
+        asd_models: Option<(Origin, Origin)>,
         backend: Box<dyn Backend>,
         from_store: Option<Arc<FromStore>>,
     ) -> Arc<Self> {
@@ -669,26 +941,73 @@ impl Faces {
                 config.print_each,
             )
         });
+        let asd = asd_models.map(|(visual, audio)| {
+            (
+                Slot::new(
+                    ASD_VISUAL,
+                    visual,
+                    (config.asd_visual_bytes, config.asd_visual_sha256.clone()),
+                    config.asd_each,
+                ),
+                Slot::new(
+                    ASD_AUDIO,
+                    audio,
+                    (config.asd_audio_bytes, config.asd_audio_sha256.clone()),
+                    config.asd_each,
+                ),
+            )
+        });
         Arc::new(Self {
             config,
             backend,
             detector,
             mesh,
             print,
+            asd,
             from_store,
+            npu: Mutex::new(()),
             running: Mutex::new(None),
+            asd_running: Mutex::new(None),
             counts: Counts::default(),
         })
     }
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
+    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
+    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
+        self.preload_slots(
+            std::iter::once(&self.detector)
+                .chain(self.mesh.as_ref())
+                .chain(self.print.as_ref()),
+            now,
+        )
+    }
+
+    /// Light-ASD's two models, if it is served: on its own thread, so their
+    /// 25 MB checked and loaded (and tried again after a failed load) never
+    /// hold a look.
+    pub fn preload_asd(&self, now: Instant) -> Result<(), Refused> {
+        let (visual, audio) = match &self.asd {
+            Some((visual, audio)) => (Some(visual), Some(audio)),
+            None => (None, None),
+        };
+        self.preload_slots(visual.into_iter().chain(audio), now)
+    }
+
+    /// Whether Light-ASD's two encoders are served.
+    pub fn serves_asd(&self) -> bool {
+        self.asd.is_some()
+    }
+
+    fn preload_slots<'a>(
+        &'a self,
+        slots: impl Iterator<Item = &'a Slot>,
+        now: Instant,
+    ) -> Result<(), Refused> {
         let mut first = Ok(());
-        for slot in std::iter::once(&self.detector)
-            .chain(self.mesh.as_ref())
-            .chain(self.print.as_ref())
-        {
+        for slot in slots {
             let mut net = slot.net.lock().expect("net");
             if let Err(refused) = self.loaded(slot, &mut net, now)
                 && first.is_ok()
@@ -726,10 +1045,10 @@ impl Faces {
             };
             let pinned = check_model(&model, slot.pin.0, &slot.pin.1);
             let loaded = pinned.map_err(LoadError::Failed).and_then(|()| {
-                *self.running.lock().expect("running") =
+                *self.clock(slot).lock().expect("running") =
                     Some((Instant::now(), crate::service::LOAD_DEADLINE));
                 let loaded = self.backend.load(&model);
-                *self.running.lock().expect("running") = None;
+                *self.clock(slot).lock().expect("running") = None;
                 let loaded = loaded?;
                 let input = loaded.input();
                 if input != slot.spec.input {
@@ -864,10 +1183,22 @@ impl Faces {
                     None,
                 )
             })?,
+            Some(op @ (ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
+                let (visual, audio) = self.asd.as_ref().ok_or_else(|| {
+                    Refused::new(
+                        "bad_request",
+                        format!(
+                            "{op}: not served here (no --faces-asd-visual-model, or no ,asd in LAMP_EYES_NPU)"
+                        ),
+                        None,
+                    )
+                })?;
+                if op == ASD_VISUAL_OP { visual } else { audio }
+            }
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh or print",
+                    "op: faces, mesh, print, asd_visual or asd_audio",
                     None,
                 ));
             }
@@ -906,14 +1237,21 @@ impl Faces {
                 None,
             ));
         }
-        // An aligned face's values, checked and made half floats before
-        // any budget is spent on them.
-        let half;
-        let frame = if slot.spec.f32_to_half {
-            half = half_frame(frame).map_err(|why| Refused::new("bad_request", why, None))?;
-            half.as_slice()
-        } else {
-            frame
+        // An aligned face's values, checked and made half floats, or
+        // Light-ASD's values made int16, before any budget is spent on them.
+        let converted;
+        let frame = match slot.spec.convert {
+            Convert::AsAsked => frame,
+            Convert::F32ToHalf => {
+                converted =
+                    half_frame(frame).map_err(|why| Refused::new("bad_request", why, None))?;
+                converted.as_slice()
+            }
+            Convert::F32ToDfp16 { pos } => {
+                converted = dfp16_frame(frame, pos)
+                    .map_err(|why| Refused::new("bad_request", why, None))?;
+                converted.as_slice()
+            }
         };
         let each = slot.each[match first.heat {
             HeatLevel::Ok => 0,
@@ -931,23 +1269,59 @@ impl Faces {
             }
             Err(TryLockError::Poisoned(_)) => panic!("net"),
         };
+        // A look never waits for the NPU behind Light-ASD: `busy` at once,
+        // before any budget is spent (the eyes do that look on the CPU).
+        let gate = if slot.spec.first {
+            match self.npu.try_lock() {
+                Ok(gate) => Some(gate),
+                Err(TryLockError::WouldBlock) => {
+                    return Err(Refused::new(
+                        "busy",
+                        "the NPU is running Light-ASD's encoder: a look is never queued behind it",
+                        Some(ASD_BUSY_RETRY),
+                    ));
+                }
+                Err(TryLockError::Poisoned(_)) => panic!("npu"),
+            }
+        } else {
+            None
+        };
         {
             let mut last = slot.last.lock().expect("last");
-            if let Some(at) = *last
-                && now < at + each
+            if last.len() >= slot.spec.per_window
+                && let Some(&oldest) = last.front()
+                && now < oldest + each
             {
                 return Err(Refused::new(
                     "rate",
-                    format!("at most one frame each {} ms now", each.as_millis()),
-                    Some(at + each - now),
+                    if slot.spec.per_window == 1 {
+                        format!("at most one frame each {} ms now", each.as_millis())
+                    } else {
+                        format!(
+                            "at most {} each {} ms now",
+                            slot.spec.per_window,
+                            each.as_millis()
+                        )
+                    },
+                    Some(oldest + each - now),
                 ));
             }
-            *last = Some(now);
+            last.push_back(now);
+            while last.len() > slot.spec.per_window {
+                last.pop_front();
+            }
         }
         let loaded = self.loaded(slot, &mut net, now)?;
-        *self.running.lock().expect("running") = Some((Instant::now(), self.config.run_deadline));
+        // Light-ASD's encoders wait for the NPU: at most a look's run, a few
+        // milliseconds.
+        let _gate = match gate {
+            Some(gate) => gate,
+            None => self.npu.lock().expect("npu"),
+        };
+        *self.clock(slot).lock().expect("running") =
+            Some((Instant::now(), self.config.run_deadline));
         let run = loaded.run(frame);
-        *self.running.lock().expect("running") = None;
+        *self.clock(slot).lock().expect("running") = None;
         let (outputs, ms) =
             run.map_err(|why| Refused::new("unavailable", why, Some(self.config.retry)))?;
         drop(net);
@@ -966,28 +1340,69 @@ impl Faces {
             return Err(private());
         }
         let round2 = |value: f64| (value * 100.0).round() / 100.0;
-        let (tensors, bytes) = encode(&outputs);
-        Ok(Answer {
-            line: json!({
-                "ok": true,
-                "op": slot.spec.op,
-                "model": &slot.pin.1[..slot.pin.1.len().min(12)],
-                "ms": {"input": round2(ms.input), "npu": round2(ms.npu)},
-                "tensors": tensors,
-                "bytes": bytes.len(),
-            }),
-            bytes,
-        })
+        let model = &slot.pin.1[..slot.pin.1.len().min(12)];
+        let ms = json!({"input": round2(ms.input), "npu": round2(ms.npu)});
+        match slot.spec.answer {
+            Answered::Tensors => {
+                let (tensors, bytes) = encode(&outputs);
+                Ok(Answer {
+                    line: json!({
+                        "ok": true,
+                        "op": slot.spec.op,
+                        "model": model,
+                        "ms": ms,
+                        "tensors": tensors,
+                        "bytes": bytes.len(),
+                    }),
+                    bytes,
+                })
+            }
+            Answered::F32 { shape } => {
+                let bytes = f32_answer(&outputs[0], shape)
+                    .map_err(|why| Refused::new("unavailable", why, None))?;
+                Ok(Answer {
+                    line: json!({
+                        "ok": true,
+                        "op": slot.spec.op,
+                        "model": model,
+                        "ms": ms,
+                        "shape": shape,
+                        "bytes": bytes.len(),
+                    }),
+                    bytes,
+                })
+            }
+        }
     }
 
     /// How long the run or load under way has taken, once past its
     /// deadline: the watchdog's cue.
     pub fn hung(&self, now: Instant) -> Option<Duration> {
-        let (started, deadline) = (*self.running.lock().expect("running"))?;
-        let taken = now.saturating_duration_since(started);
-        (taken >= deadline).then_some(taken)
+        [&self.running, &self.asd_running]
+            .into_iter()
+            .filter_map(|clock| {
+                let (started, deadline) = (*clock.lock().expect("running"))?;
+                let taken = now.saturating_duration_since(started);
+                (taken >= deadline).then_some(taken)
+            })
+            .max()
+    }
+
+    /// The watchdog's clock for the thread that serves `slot`'s op.
+    fn clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
+        if slot.spec.first {
+            &self.running
+        } else {
+            &self.asd_running
+        }
     }
 }
+
+/// How long a look told `busy` behind Light-ASD's encoder is told to wait.
+pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
+/// How many of Light-ASD's asks wait for its thread; one more is `busy`
+/// (a second's worth: two faces' visual asks and the audio one).
+pub const ASD_QUEUE: usize = 3;
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1032,11 +1447,15 @@ fn check_ask(asked: &Value, spec: &Spec) -> Result<(), Refused> {
     if asked["op"] != spec.op {
         return bad(format!("op: {}", spec.op));
     }
-    if asked["width"] != spec.width || asked["height"] != spec.height {
-        return bad(format!(
-            "width and height: {} and {}",
-            spec.width, spec.height
-        ));
+    for (field, value) in spec.line {
+        if asked[*field] != *value {
+            let wanted: Vec<String> = spec
+                .line
+                .iter()
+                .map(|(field, value)| format!("{field} {value}"))
+                .collect();
+            return bad(wanted.join(", "));
+        }
     }
     if asked["layout"] != spec.layout {
         return bad(format!("layout: {}", spec.layout));
@@ -1102,7 +1521,9 @@ pub fn serve(
     serve_within(listener, faces, conditions, may, WAIT);
 }
 
-/// [`serve`], with `wait` for [`WAIT`].
+/// [`serve`], with `wait` for [`WAIT`]. With Light-ASD served, its two
+/// ops go to a thread of their own (their models loaded there), at most
+/// [`ASD_QUEUE`] waiting, so a look's ask is never read or run behind them.
 pub fn serve_within(
     listener: UnixListener,
     faces: Arc<Faces>,
@@ -1110,6 +1531,20 @@ pub fn serve_within(
     may: May,
     wait: Duration,
 ) {
+    let asd = faces.serves_asd().then(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
+        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
+        std::thread::Builder::new()
+            .name("faces-asd".to_owned())
+            .spawn(move || {
+                let _ = worker.preload_asd(Instant::now());
+                for pending in receive {
+                    pending.finish(&worker, worker_conditions.as_ref());
+                }
+            })
+            .expect("Light-ASD's thread");
+        send
+    });
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         if !may(&stream) {
@@ -1124,7 +1559,7 @@ pub fn serve_within(
             let _ = stream.shutdown(std::net::Shutdown::Both);
             continue;
         }
-        one(&stream, &faces, conditions.as_ref(), wait);
+        one(stream, &faces, conditions.as_ref(), wait, asd.as_ref());
     }
 }
 
@@ -1146,37 +1581,107 @@ impl Read for Within<'_> {
     }
 }
 
-/// One ask on `stream`: read, answered, written.
-fn one(stream: &UnixStream, faces: &Faces, conditions: &dyn Fn() -> Conditions, wait: Duration) {
+/// One ask on `stream`: its line read here; a look's frame read, run and
+/// answered here, and Light-ASD's handed to its thread (`busy` if
+/// [`ASD_QUEUE`] already wait).
+fn one(
+    stream: UnixStream,
+    faces: &Faces,
+    conditions: &dyn Fn() -> Conditions,
+    wait: Duration,
+    asd: Option<&SyncSender<Pending>>,
+) {
     let _ = stream.set_write_timeout(Some(wait));
-    let mut reader = BufReader::new(Within {
+    let (line, leftover) = {
+        let mut reader = BufReader::new(Within {
+            stream: &stream,
+            until: Instant::now() + wait,
+        });
+        let mut line = String::new();
+        if (&mut reader)
+            .take(MOST_LINE_BYTES)
+            .read_line(&mut line)
+            .is_err()
+            || !line.ends_with('\n')
+        {
+            return;
+        }
+        // What the reader took past the line is the frame's first bytes.
+        (line, reader.buffer().to_vec())
+    };
+    let asked = match serde_json::from_str::<Value>(line.trim_end()) {
+        Ok(asked) => asked,
+        Err(_) => {
+            answer(
+                &stream,
+                faces,
+                Err(Refused::new("bad_request", "not one JSON object", None)),
+            );
+            return;
+        }
+    };
+    let pending = Pending {
         stream,
-        until: Instant::now() + wait,
-    });
-    let mut line = String::new();
-    if (&mut reader)
-        .take(MOST_LINE_BYTES)
-        .read_line(&mut line)
-        .is_err()
-        || !line.ends_with('\n')
-    {
-        return;
+        asked,
+        leftover,
+        wait,
+    };
+    match (asd, pending.asked["op"].as_str()) {
+        (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
+            if let Err(TrySendError::Full(pending) | TrySendError::Disconnected(pending)) =
+                asd.try_send(pending)
+            {
+                answer(
+                    &pending.stream,
+                    faces,
+                    Err(Refused::new(
+                        "busy",
+                        format!("{ASD_QUEUE} of Light-ASD's asks already wait"),
+                        Some(Duration::from_millis(100)),
+                    )),
+                );
+            }
+        }
+        _ => pending.finish(faces, conditions),
     }
-    let answer = match serde_json::from_str::<Value>(line.trim_end()) {
-        Err(_) => Err(Refused::new("bad_request", "not one JSON object", None)),
-        Ok(asked) => match faces.frame_bytes(&asked) {
+}
+
+/// An ask whose line is read: its frame still to read, then run and
+/// answered.
+struct Pending {
+    stream: UnixStream,
+    asked: Value,
+    /// The frame's bytes already read with the line.
+    leftover: Vec<u8>,
+    /// How long the asker has for the rest of its frame, from when it is
+    /// read (on Light-ASD's thread, after the asks before it).
+    wait: Duration,
+}
+
+impl Pending {
+    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions) {
+        let answered = match faces.frame_bytes(&self.asked) {
             Err(refused) => Err(refused),
             Ok(bytes) => {
                 let mut frame = vec![0u8; bytes];
+                let mut reader = std::io::Cursor::new(self.leftover).chain(Within {
+                    stream: &self.stream,
+                    until: Instant::now() + self.wait,
+                });
                 if reader.read_exact(&mut frame).is_err() {
                     return;
                 }
-                faces.ask(&asked, &frame, Instant::now(), conditions)
+                faces.ask(&self.asked, &frame, Instant::now(), conditions)
             }
-        },
-    };
+        };
+        answer(&self.stream, faces, answered);
+    }
+}
+
+/// An answer written, and counted.
+fn answer(stream: &UnixStream, faces: &Faces, answered: Result<Answer, Refused>) {
     let mut writer = stream;
-    match answer {
+    match answered {
         Ok(answer) => {
             faces.counts.answered.fetch_add(1, Ordering::Relaxed);
             let _ =

@@ -799,6 +799,10 @@ pub struct BusOut {
     /// `lamp/did` told too often (1 in [`DID_EVERY`]) and let go; none when
     /// it is off.
     dids_let_go: Option<Arc<AtomicU64>>,
+    /// Steps whose `body/hand` was not said because the step had waited
+    /// [`LASTS`] or more by the time the thread took it, counted by the
+    /// publishing thread ([`Self::hands_aged`]).
+    hands_aged: Arc<AtomicU64>,
     /// The lamp is paused (`lamp/pause`): the state it says is `paused`.
     pub paused: bool,
 }
@@ -832,6 +836,9 @@ struct Publishing {
     did: Option<Publisher>,
     did_last: Option<Instant>,
     did_let_go: Arc<AtomicU64>,
+    /// Hands not said because their step was [`LASTS`] old or more when it
+    /// was taken: observed only, nothing else changes with it.
+    hands_aged: Arc<AtomicU64>,
 }
 
 impl Publishing {
@@ -871,6 +878,7 @@ impl Publishing {
             did: did_publisher,
             did_last: None,
             did_let_go: did.unwrap_or_default(),
+            hands_aged: Arc::default(),
         })
     }
 
@@ -957,6 +965,8 @@ impl Publishing {
             };
             self.hand.expires_after(Some(left));
             let _ = self.hand.publish_json(seen_us, &hand);
+        } else {
+            self.hands_aged.fetch_add(1, Ordering::Relaxed);
         }
         let in_all: u32 = glimpse.eased.iter().map(|n| u32::from(*n)).sum();
         for _ in self.resisted_in_all..in_all {
@@ -1031,6 +1041,7 @@ impl BusOut {
     pub fn on_told(bus: &Bus, did: bool) -> io::Result<Self> {
         let did_let_go = did.then(Arc::<AtomicU64>::default);
         let mut publishing = Publishing::on(bus, did_let_go.clone())?;
+        let hands_aged = Arc::clone(&publishing.hands_aged);
         // Room for a little over a second of offered steps.
         let (steps, offered) = mpsc::sync_channel::<Out>(16);
         let thread = thread::Builder::new().name("bus".into()).spawn(move || {
@@ -1059,8 +1070,16 @@ impl BusOut {
             let_go: 0,
             gestures_let_go: 0,
             dids_let_go: did_let_go,
+            hands_aged,
             paused: false,
         })
+    }
+
+    /// How many steps' hands were not said for having waited [`LASTS`] or
+    /// more before the publishing thread took them: a host that held the
+    /// thread, not a lost hand (#9674).
+    pub fn hands_aged(&self) -> u64 {
+        self.hands_aged.load(Ordering::Relaxed)
     }
 
     /// How many dids the cap let go, counted by the publishing thread.
@@ -2176,35 +2195,60 @@ mod tests {
 
     #[test]
     fn the_hand_is_said_with_each_step_passed_on_and_keeps_when_the_push_began() {
-        let root = std::path::PathBuf::from(format!("/tmp/lb-hand-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = Bus::new(&root).unwrap();
-        let mut hands = bus
-            .subscribe_typed(Hand::TOPIC, "test", Hand::TYPE)
-            .unwrap();
-        let mut out = BusOut::on(&bus).unwrap();
-        // Passed on: steps 0, 4, 8, 12, 16. Pushed on 4 and 8 (and 12, 16 not).
-        // Each passed-on step's hand is waited for before the next is
-        // offered. Offering all five at once queued them behind each
-        // other's file writes, and on a loaded CI runner the last ones
-        // aged past LASTS in the queue and were rightly not said.
-        let mut said: Vec<Hand> = Vec::new();
-        for step in 0..20 {
-            let mut seen = glimpse(step);
-            seen.hand = (4..12).contains(&step);
-            out.offer(&seen);
-            if offered(&seen) {
-                said.push(
-                    hands
-                        .recv(Duration::from_secs(20))
-                        .unwrap()
-                        .expect("a hand")
-                        .parse()
-                        .unwrap(),
-                );
+        // A round in which the host held the publishing thread a second or
+        // more is begun again, three rounds at most: its step's hand was
+        // rightly not said (`BusOut::hands_aged`), which says nothing of the
+        // hand (#9674: ARM64 run 48379396448, a lamp-voice push on 10 Dec,
+        // "a hand"). A hand missing with none aged fails at once.
+        for round in 1..=3 {
+            let root =
+                std::path::PathBuf::from(format!("/tmp/lb-hand-{}-{round}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let mut hands = bus
+                .subscribe_typed(Hand::TOPIC, "test", Hand::TYPE)
+                .unwrap();
+            let mut out = BusOut::on(&bus).unwrap();
+            // Passed on: steps 0, 4, 8, 12, 16. Pushed on 4 and 8 (and 12, 16
+            // not). Each passed-on step's hand is waited for before the next
+            // is offered. Offering all five at once queued them behind each
+            // other's file writes, and on a loaded CI runner the last ones
+            // aged past LASTS in the queue and were rightly not said.
+            let mut said: Vec<Hand> = Vec::new();
+            let mut missing = false;
+            for step in 0..20 {
+                let mut seen = glimpse(step);
+                seen.hand = (4..12).contains(&step);
+                out.offer(&seen);
+                if offered(&seen) {
+                    match hands.recv(Duration::from_secs(20)).unwrap() {
+                        Some(message) => said.push(message.parse().unwrap()),
+                        None => {
+                            missing = true;
+                            break;
+                        }
+                    }
+                }
             }
+            let aged = out.hands_aged();
+            if missing && aged > 0 && round < 3 {
+                eprintln!("round {round}: {aged} hand(s) aged in a held thread, begun again");
+                drop(out);
+                let _ = std::fs::remove_dir_all(&root);
+                continue;
+            }
+            assert!(!missing, "a hand, with {aged} aged");
+            the_hand_rounds_said(&out, &said);
+            drop(out);
+            std::fs::remove_dir_all(root).unwrap();
+            return;
         }
+    }
+
+    /// What [`the_hand_is_said_with_each_step_passed_on_and_keeps_when_the_push_began`]
+    /// checks of a round whose five hands were all said.
+    fn the_hand_rounds_said(out: &BusOut, said: &[Hand]) {
         assert_eq!(out.let_go, 0, "every passed-on step had room");
         assert_eq!(
             said.iter().map(|h| h.pushed).collect::<Vec<_>>(),
@@ -2214,8 +2258,6 @@ mod tests {
         assert!(said[1].since_us > 0);
         assert_eq!(said[2].since_us, said[1].since_us, "the push began once");
         assert_eq!((said[3].since_us, said[4].since_us), (0, 0));
-        drop(out);
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// A hand that waited in the queue is said as of when the body saw it:
@@ -2236,6 +2278,11 @@ mod tests {
         assert!(
             bus.latest(Hand::TOPIC).unwrap().is_none(),
             "a hand seen 1.2 s ago is not said"
+        );
+        assert_eq!(
+            publishing.hands_aged.load(Ordering::Relaxed),
+            1,
+            "and counted"
         );
         publishing.step(&seen, false, Instant::now() - Duration::from_millis(600));
         let said = bus
