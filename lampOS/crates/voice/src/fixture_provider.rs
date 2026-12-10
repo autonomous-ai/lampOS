@@ -920,6 +920,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::LookNoCall { request, .. }
         | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::LookPutBack { request, .. }
+        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }

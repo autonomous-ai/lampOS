@@ -12109,6 +12109,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::LookNoCall { request, .. }
         | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::LookPutBack { request, .. }
+        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
@@ -12127,48 +12128,50 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
 /// The down line ([`DOWN_LINE`], or [`DOWN_LINE_AGAIN`] within the minute),
 /// when it is switched on and kept: as audio only, so it is no answer in the
 /// thread. Only to someone who spoke: a lamp's own turn (a hello, a skill's
-/// say) never says it (the reviewer on #1195).
-async fn say_down(shared: &Shared, request: u64, heard: bool) -> Result<(), Stop> {
-    if let Some((down, clip)) = shared
+/// say) never says it (the reviewer on #1195). True when it was said.
+async fn say_down(shared: &Shared, request: u64, heard: bool) -> Result<bool, Stop> {
+    let Some((down, clip)) = shared
         .down
         .as_ref()
         .filter(|_| heard)
         .and_then(|down| Some((down, down.due()?)))
-    {
-        let (clip, again) = clip;
-        cue(shared, request, clip).await?;
-        down.said(again);
-        // The person was told it broke: a failure of this turn owes no
-        // `turn_lost` over it (#4332). After its audio, before its end.
-        if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
-            return Err(Stop::Gone);
-        }
-        eprintln!(
-            "lamp-voice second: request {request} said its thoughts are slow{}",
-            if again {
-                " (again, the shorter line)"
-            } else {
-                ""
-            }
-        );
+    else {
+        return Ok(false);
+    };
+    let (clip, again) = clip;
+    cue(shared, request, clip).await?;
+    down.said(again);
+    // The person was told it broke: a failure of this turn owes no
+    // `turn_lost` over it (#4332). After its audio, before its end.
+    if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
+        return Err(Stop::Gone);
     }
-    Ok(())
+    eprintln!(
+        "lamp-voice second: request {request} said its thoughts are slow{}",
+        if again {
+            " (again, the shorter line)"
+        } else {
+            ""
+        }
+    );
+    Ok(true)
 }
 
 /// [`DOWN_LINE_CANNOT`], when switched on, kept and due, to someone who
-/// spoke only, as [`say_down`].
-async fn say_cannot(shared: &Shared, request: u64, heard: bool) -> Result<(), Stop> {
-    if let Some((down, clip)) = shared
+/// spoke only, as [`say_down`]. True when it was said.
+async fn say_cannot(shared: &Shared, request: u64, heard: bool) -> Result<bool, Stop> {
+    let Some((down, clip)) = shared
         .down
         .as_ref()
         .filter(|_| heard)
         .and_then(|down| Some((down, down.cannot_due()?)))
-    {
-        cue(shared, request, clip).await?;
-        down.cannot_said();
-        eprintln!("lamp-voice second: request {request} said it can't answer just now");
-    }
-    Ok(())
+    else {
+        return Ok(false);
+    };
+    cue(shared, request, clip).await?;
+    down.cannot_said();
+    eprintln!("lamp-voice second: request {request} said it can't answer just now");
+    Ok(true)
 }
 
 /// How long the usage-limit line with its time may take to render before
@@ -12187,19 +12190,20 @@ const LIMIT_RENDER_WITHIN: Duration = Duration::from_secs(3);
 /// again, once in [`LIMIT_AGAIN_NAMED`]; every other ask hears nothing and
 /// tells the coordinator too, so no `turn_lost` or other line is said over
 /// it (the Reviewer-lead's question and the first builder's ruling on
-/// #7362).
+/// #7362). True when a line was said.
 async fn say_limit(
     shared: &Shared,
     (request, heard, named): (u64, bool, bool),
     lasted: Duration,
     reset: Option<i64>,
-) -> Result<(), Stop> {
+) -> Result<bool, Stop> {
     let Some(down) = shared.down.as_ref().filter(|_| heard) else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(due) = down.limit_due(named) else {
         return say_down(shared, request, heard).await;
     };
+    let said = due.is_some();
     if let Some(plain) = due {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -12249,7 +12253,7 @@ async fn say_limit(
     if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
         return Err(Stop::Gone);
     }
-    Ok(())
+    Ok(said)
 }
 
 /// The journal line for a line at the usage limit that is no plain ask
@@ -25568,8 +25572,17 @@ async fn answer(
                     );
                     // The look's ask kept now, before the phrase is pushed:
                     // a line that cuts in before the call parks it as it
-                    // would a called look's.
+                    // would a called look's. The coordinator is told the
+                    // phrase is this line's, so the look its words ask is
+                    // the one this line's ask joins.
                     look_asked_at_once(shared, request, scope.as_ref(), &heard_words);
+                    let said = ProviderOutput::LookAtOnce {
+                        request,
+                        taken_back: false,
+                    };
+                    if !shared.emit(said).await {
+                        return Err(Stop::Gone);
+                    }
                     match clip {
                         Some(clip) => queue.push_clip(line, clip).await?,
                         None => queue.push(line.to_owned()).await?,
@@ -26152,16 +26165,26 @@ async fn answer(
                             return Ok(());
                         }
                         // The look its phrase promised is taken back: its ask
-                        // goes, and the coordinator lets the look its words
-                        // asked go as the turn fails, so no still is sent for
-                        // a refused round.
+                        // goes, and the coordinator is told, so it lets the
+                        // look the phrase's words asked go however the turn
+                        // ends (a failure, a timer rung at the limit): no
+                        // still is sent for a refused round.
                         if refused_at_once {
                             eprintln!(
-                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase was said at once: its refusal's line is said, and no look is asked for it ({})",
+                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase was said at once: no look is asked for it ({})",
                                 crate::look_at_once::ENVIRONMENT
                             );
                             look_ask_taken_back(shared, request);
+                            let taken_back = ProviderOutput::LookAtOnce {
+                                request,
+                                taken_back: true,
+                            };
+                            if !shared.emit(taken_back).await {
+                                return Err(Stop::Gone);
+                            }
                         }
+                        // Whether the refusal's own line was said.
+                        let mut refusal_said = false;
                         // A chat that answers with a refusal before any word
                         // is as down as one that never begins: a line, not
                         // silence (#1844's B). The slow line only for one
@@ -26215,13 +26238,32 @@ async fn answer(
                                 {
                                     return Ok(());
                                 }
-                                say_limit(shared, (request, heard, named), lasted, word.flatten())
-                                    .await?;
+                                refusal_said = say_limit(
+                                    shared,
+                                    (request, heard, named),
+                                    lasted,
+                                    word.flatten(),
+                                )
+                                .await?;
                             } else if passing(status) {
-                                say_down(shared, request, heard).await?;
+                                refusal_said = say_down(shared, request, heard).await?;
                             } else {
-                                say_cannot(shared, request, heard).await?;
+                                refusal_said = say_cannot(shared, request, heard).await?;
                             }
+                        }
+                        // `LAMP_LOOK_SAYS_AT_ONCE`: never the phrase alone. A
+                        // refusal that said nothing (the usage limit already
+                        // said in this run, as `say_limit` keeps it, or a
+                        // line not switched on or not rendered) is answered
+                        // with "I couldn't get a good look." (the second
+                        // review's P2: "Let me look." and then silence).
+                        if refused_at_once && !refusal_said {
+                            eprintln!(
+                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase with no line of its own said; the lamp says it could not look ({})",
+                                crate::look_at_once::ENVIRONMENT
+                            );
+                            queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
+                            return Ok(());
                         }
                         // The round asked from the picture alone failed
                         // (`LAMP_LOOK_FIGURES_SEEN`): before it said
