@@ -67,7 +67,7 @@
 //! watchdog ends the process, as for `pose`.
 use crate::{
     engine::{Backend, Format, Input, LoadError, Net, Quant, Tensor},
-    looks_first::{self, LooksFirst, Plan, Turns},
+    looks_first::{self, LooksFirst, Plan, Turns, Waiting},
     model::{ModelManifest, Source, Store},
     service::{Channels, Conditions, Keys, Refused, Spawn},
 };
@@ -272,6 +272,13 @@ pub fn ask_line() -> Value {
 pub fn ask_line_next(next_ms: u64) -> Value {
     let mut line = ask_line();
     line[NEXT_MS] = json!(next_ms);
+    line
+}
+
+/// [`ask_line_next`], from eyes that take a share ([`SHARES`]).
+pub fn ask_line_shares(next_ms: u64) -> Value {
+    let mut line = ask_line_next(next_ms);
+    line[SHARES] = json!(true);
     line
 }
 
@@ -804,6 +811,10 @@ pub struct Counts {
     /// ([`looks_first::LooksFirst::burst`]).
     pub op_gap_most_us: AtomicU64,
     pub op_gaps_past_burst: AtomicU64,
+    /// Shares given (one visual window while a line is heard), and the
+    /// longest a look's answer put the next look off by.
+    pub shares: AtomicU64,
+    pub share_after_most_us: AtomicU64,
 }
 
 /// One model the socket runs: its op, where its file comes from and its
@@ -1313,7 +1324,7 @@ impl Faces {
             Some(looks) if slot.spec.first => Some(LookTurn::new(
                 self,
                 arrived,
-                (slot.spec.op == OP).then(|| asked[NEXT_MS].as_u64()),
+                (slot.spec.op == OP).then(|| (asked[NEXT_MS].as_u64(), asked[SHARES] == true)),
                 looks,
             )),
             _ => None,
@@ -1473,9 +1484,26 @@ impl Faces {
                     "bytes": bytes.len(),
                 });
                 // With looks first, a `faces` answer says so: the eyes
-                // keep the due they said only then.
-                if self.config.looks_first.is_some() && slot.spec.op == OP {
+                // keep the due they said only then. And with an encoder's
+                // visual run waiting that cannot fit, once a second, it
+                // says when the next look is to come: after the run.
+                if let Some(looks) = self.config.looks_first
+                    && slot.spec.op == OP
+                {
                     line[LOOKS_FIRST] = json!(true);
+                    let answered = Instant::now();
+                    let mut turns = self.turns.lock().expect("turns");
+                    if let Some(after) = looks.plan_share(&turns, answered) {
+                        turns.shared(answered, after);
+                        drop(turns);
+                        let us = u64::try_from(after.as_micros()).unwrap_or(u64::MAX);
+                        self.counts.shares.fetch_add(1, Ordering::Relaxed);
+                        self.counts
+                            .share_after_most_us
+                            .fetch_max(us, Ordering::Relaxed);
+                        line[NEXT_AFTER_MS] =
+                            json!(u64::try_from(after.as_millis()).unwrap_or(u64::MAX));
+                    }
                 }
                 Ok(Answer { line, bytes })
             }
@@ -1561,10 +1589,17 @@ impl Faces {
         let deadline = looks.run_deadline(arrived, expected);
         let from = Instant::now();
         let mut turns = self.turns.lock().expect("turns");
+        // Waiting, for a look's answer to give it a share.
+        turns.waiting = Some(Waiting {
+            since: arrived,
+            run: expected,
+            visual: slot.spec.op == ASD_VISUAL_OP,
+        });
         loop {
             let now = Instant::now();
             match looks.plan_run(&turns, now, expected, deadline) {
                 Plan::Go => {
+                    turns.waiting = None;
                     turns.run = Some((now, expected));
                     let waited = now.saturating_duration_since(from);
                     if waited >= Duration::from_millis(1) {
@@ -1582,6 +1617,7 @@ impl Faces {
                         .0;
                 }
                 Plan::Busy => {
+                    turns.waiting = None;
                     self.counts.runs_busy.fetch_add(1, Ordering::Relaxed);
                     return Err(Refused::new(
                         "busy",
@@ -1610,14 +1646,17 @@ impl Faces {
         let runs_busy = take(&counts.runs_busy);
         let gap_most_us = take(&counts.op_gap_most_us);
         let gaps_past = take(&counts.op_gaps_past_burst);
+        let shares = take(&counts.shares);
+        let after_most_us = take(&counts.share_after_most_us);
         let mean_ms = |us: u64, of: u64| us.checked_div(of).map_or(0, |mean| mean / 1000);
         Some(format!(
-            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them; a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst",
+            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them; a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst; {shares} shares, the next look at most {} ms after a look's answer",
             looks_first::SWITCH,
             mean_ms(held_us, held),
             held_most_us / 1000,
             mean_ms(waited_us, waited),
             gap_most_us / 1000,
+            after_most_us / 1000,
         ))
     }
 
@@ -1657,6 +1696,13 @@ pub const NEXT_MS: &str = "next_ms";
 /// eyes keep the due they say only while it does
 /// (`lamp_eyes::npu::NextLook`).
 pub const LOOKS_FIRST: &str = "looks_first";
+/// The `faces` ask's field saying the eyes take a share (`true`): they put
+/// their next look where the answer's [`NEXT_AFTER_MS`] says.
+pub const SHARES: &str = "shares";
+/// With looks first, a `faces` answer's field giving a share: the next look
+/// comes no sooner than this many ms after the answer, so a visual run
+/// fits before it ([`looks_first::LooksFirst::plan_share`]).
+pub const NEXT_AFTER_MS: &str = "next_after_ms";
 /// How many of Light-ASD's asks wait for its thread; one more is `busy`
 /// (a second's worth: two faces' visual asks and the audio one).
 pub const ASD_QUEUE: usize = 3;
@@ -1674,12 +1720,12 @@ impl<'a> LookTurn<'a> {
     fn new(
         faces: &'a Faces,
         arrived: Instant,
-        next_ms: Option<Option<u64>>,
+        next_ms: Option<(Option<u64>, bool)>,
         looks: LooksFirst,
     ) -> Self {
         let mut turns = faces.turns.lock().expect("turns");
         match next_ms {
-            Some(next_ms) => turns.faces_asked(arrived, next_ms),
+            Some((next_ms, shares)) => turns.faces_asked(arrived, next_ms, shares),
             // A mesh or print: how long after the op before it.
             None => {
                 if let Some(gap) = turns.op_gap(arrived) {

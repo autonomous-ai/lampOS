@@ -373,13 +373,32 @@ pub fn ask_line() -> Value {
 /// field its ask does not name).
 pub const NEXT_MS: &str = "next_ms";
 
-/// [`ask_line`], saying the next look is due `next_ms` after it, if said.
+/// The `faces` ask's field saying the eyes take a share (`true`, with
+/// [`NEXT_MS`]): they put their next look where the answer's
+/// [`NEXT_AFTER_MS`] says (`lamp_npu::faces::SHARES`).
+pub const SHARES: &str = "shares";
+/// lamp-npu's `faces` answer's field giving a share while a line is heard:
+/// the next look no sooner than this many ms after the answer, so that
+/// Light-ASD's visual run fits before it (`lamp_npu::faces::NEXT_AFTER_MS`).
+pub const NEXT_AFTER_MS: &str = "next_after_ms";
+
+/// [`ask_line`], saying the next look is due `next_ms` after it, if said,
+/// and then that the eyes take a share.
 pub fn ask_line_next(next_ms: Option<u64>) -> Value {
     let mut line = ask_line();
     if let Some(next_ms) = next_ms {
         line[NEXT_MS] = json!(next_ms);
+        line[SHARES] = json!(true);
     }
     line
+}
+
+/// What lamp-npu's `faces` answer said of looks first: whether it runs it,
+/// and a share's next look, in ms after the answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub looks_first: bool,
+    pub next_after_ms: Option<u64>,
 }
 
 /// lamp-npu's `faces` answer's field saying it runs Light-ASD between the
@@ -415,6 +434,12 @@ impl NextLook {
     /// lamp-npu's `faces` answer said looks first, or did not.
     pub fn answered(&self, looks_first: bool) {
         self.0.lock().expect("next look").kept = looks_first;
+    }
+
+    /// A share: the next look no sooner than `at`.
+    pub fn put_off(&self, at: Instant) {
+        let mut next = self.0.lock().expect("next look");
+        next.due = Some(next.due.map_or(at, |due| due.max(at)));
     }
 
     /// Whether a look may begin at `now`: lamp-npu runs no looks first, or
@@ -454,9 +479,12 @@ pub fn faces_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
         let next_ms = next_look
             .as_ref()
             .and_then(|next| next.next_ms(Instant::now()));
-        let (answer, looks_first) = ask_said(&socket, picture, WAIT, next_ms)?;
+        let (answer, said) = ask_said(&socket, picture, WAIT, next_ms)?;
         if let Some(next) = next_look.as_ref() {
-            next.answered(looks_first);
+            next.answered(said.looks_first);
+            if let Some(after) = said.next_after_ms.filter(|_| said.looks_first) {
+                next.put_off(Instant::now() + Duration::from_millis(after.min(MOST_PUT_OFF_MS)));
+            }
         }
         Ok(answer)
     })
@@ -716,14 +744,17 @@ pub fn ask_next(
     ask_said(socket, picture, wait, next_ms).map(|(answer, _)| answer)
 }
 
-/// [`ask_next`], and whether the answer said lamp-npu runs looks first
-/// ([`LOOKS_FIRST`]).
+/// The longest a share puts the next look off: past lamp-npu's own most
+/// (its tail, a run of at most 450 ms and its margin, 590 ms).
+pub const MOST_PUT_OFF_MS: u64 = 600;
+
+/// [`ask_next`], and what the answer said of looks first ([`Said`]).
 pub fn ask_said(
     socket: &Path,
     picture: &Picture,
     wait: Duration,
     next_ms: Option<u64>,
-) -> Result<(Answer, bool), Failure> {
+) -> Result<(Answer, Said), Failure> {
     let began = Instant::now();
     let failed = |why: String| Failure::Failed(why);
     let (answer, bytes) = exchange(socket, &ask_line_next(next_ms), &frame_bytes(picture), wait)?;
@@ -740,7 +771,10 @@ pub fn ask_said(
             faces,
             took: began.elapsed(),
         },
-        answer[LOOKS_FIRST] == true,
+        Said {
+            looks_first: answer[LOOKS_FIRST] == true,
+            next_after_ms: answer[NEXT_AFTER_MS].as_u64(),
+        },
     ))
 }
 
