@@ -16319,9 +16319,12 @@ impl Heeding {
         if self.declinable != Some(request) {
             return "";
         }
+        // A line asking for the lamp's own work is told so first, though it
+        // began over the answer too: that is why it is never declined
+        // (Reviewer 1's P3 on #10042).
         match (
             self.conversation_note_for(request),
-            self.began_over == Some(request),
+            self.asks_its_work(request),
         ) {
             (Some(note), _) if note == CUT_IN_GOING_ON_NOTE => {
                 ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: told it may be people's talk, and may be declined (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
@@ -16333,10 +16336,10 @@ impl Heeding {
                 ", only as begun within 20 s of the lamp's words: told it may be people's talk, and may be declined (LAMP_GOING_ON_MAY_DECLINE)"
             }
             (None, true) => {
-                ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
+                ", only as begun within 20 s of the lamp's words, asking for the lamp's own work: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
             }
             (None, false) => {
-                ", only as begun within 20 s of the lamp's words, asking for the lamp's own work: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
+                ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
             }
         }
     }

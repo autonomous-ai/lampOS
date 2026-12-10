@@ -682,6 +682,29 @@ fn the_played_line_says_what_a_going_on_line_is_told() {
             "cut-in switch {cut_in}"
         );
     }
+    // Begun over the answer and asking for the lamp's own work: told it is
+    // the lamp's own work, with the cut-in switch or not (Reviewer 1's P3
+    // on #10042).
+    for cut_in in [false, true] {
+        let mut heeding = speaking(cut_in, 4);
+        begins_over(&mut heeding, 14);
+        let now = monotonic_us();
+        assert_eq!(
+            judged(
+                &mut heeding,
+                14,
+                now,
+                "Remember that my favourite colour is green.",
+                signs(vec![])
+            ),
+            None
+        );
+        assert_eq!(
+            agrees(&heeding, 14),
+            ", only as begun within 20 s of the lamp's words, asking for the lamp's own work: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)",
+            "cut-in switch {cut_in}"
+        );
+    }
     // Without the switch, and for a call: nothing.
     let mut heeding = self::heeding(false, Some(5));
     let now = monotonic_us();
