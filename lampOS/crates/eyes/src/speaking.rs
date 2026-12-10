@@ -3263,6 +3263,87 @@ mod span_tests {
         verdicts
     }
 
+    /// #10092's HOLD P2: a face at the desk through a minute of quiet, the
+    /// voice's MFCC socket connected and sending nothing (it sends heard
+    /// lines' sound only). No due second is a failed read, so the line that
+    /// follows is read with SPAN from its first look. With the socket gone
+    /// the sound's source is missing: the reads are lost and SPAN falls back,
+    /// as before.
+    #[test]
+    fn a_face_through_a_minute_of_quiet_has_span_from_the_next_lines_first_look() {
+        use crate::asd::{Counts, Cropper, FRAME_US, FaceBox, Grey, Sound};
+        let picture = vec![128u8; 160 * 120];
+        let grey = Grey {
+            width: 160,
+            height: 120,
+            bytes: &picture,
+        };
+        let faces = [(
+            1u32,
+            FaceBox {
+                x1: 50.0,
+                y1: 30.0,
+                x2: 110.0,
+                y2: 90.0,
+            },
+        )];
+        let minute = 60_000_000u64;
+        for connected in [true, false] {
+            let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+            let counts = std::sync::Arc::new(std::sync::Mutex::new(Counts::default()));
+            let mut cropper = Cropper::new(counts.clone()).with_verdicts(verdicts.clone());
+            let mut quiet = Sound::default();
+            quiet.set_voice_connected(connected);
+            for frame in 0..minute / FRAME_US {
+                let at_us = frame * FRAME_US;
+                cropper.frame(
+                    at_us,
+                    &grey,
+                    (0, 0),
+                    (160, 120),
+                    &faces,
+                    true,
+                    at_us,
+                    &quiet,
+                );
+            }
+            let no_sound = counts.lock().unwrap().no_sound;
+            assert!(
+                no_sound >= 50,
+                "{connected}: {no_sound} seconds with no sound"
+            );
+            assert_eq!(verdicts.reads_lost(), !connected, "{connected}");
+            let mut mouths = Mouths {
+                steady: true,
+                heard: true,
+                span: true,
+                span_needs_asd: true,
+                ..Mouths::default()
+            };
+            mouths.set_asd(verdicts);
+            mouths.set_head_moved(Some(false), 0);
+            mouths.set_line_heard(true);
+            mouths.set_span(Some(minute));
+            mouths.set_alone(Some(1));
+            let (said, detail) = mouths.judge_with_diagnostics(
+                1,
+                &marks(20.0),
+                Some(5.0),
+                Some(0.004),
+                minute + 250_000,
+            );
+            if connected {
+                assert_eq!(
+                    (said.state, detail.reason, said.from),
+                    (SpeakingState::Yes, Reason::Span, Some(SpeakingFrom::Heard))
+                );
+            } else {
+                assert_ne!(detail.reason, Reason::Span);
+                assert_ne!(said.state, SpeakingState::Yes);
+            }
+        }
+    }
+
     /// The review's P2 on the switch-on: a lamp without Light-ASD's head reads
     /// the one near face as without SPAN, never speaking for any line heard.
     #[test]
