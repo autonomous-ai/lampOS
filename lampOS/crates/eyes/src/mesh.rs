@@ -310,8 +310,12 @@ impl Heard {
     /// eyes' own span at the last look ([`Heard::own_span`]). Its start, where
     /// the Light-ASD veto's mean begins, is the earlier of the two that hold
     /// now: the own-VAD re-score's union (`joint_veto.py`'s `union_looks`,
-    /// 87.3 / 8.0 / 6.6 on 9 Dec's quiet run, matched by lamp-vision-evals
-    /// `attention-live-20261209/scripts/mirror_union.py`).
+    /// 87.3 / 8.0 / 6.6% on 9 Dec's quiet run with the long-span veto: 193 of
+    /// 221, 26 of 324 and 12 of 183). With the voice's parts held to their
+    /// last mark as the lamp holds them (lamp-vision-evals
+    /// `attention-live-20261209/scripts/mirror_union.py`) the silent false is
+    /// 24 of 324 (7.4%); counted in
+    /// `docs/verification/attention-20261208-10/span/`.
     pub fn span(&self, now_us: u64) -> Option<u64> {
         let voice = self
             .span
