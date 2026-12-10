@@ -15,6 +15,13 @@
 //! looking installed; any other file is left.
 //! What stays true round after round is said once ([`Said`]).
 //!
+//! Codex or Claude Code installed on the app's tap
+//! ([`crate::tap_install`], #9646, #9647), its wrapper there byte for byte
+//! as its installer wrote it ([`crate::tap_install::wrapper_ours`]), is
+//! passed over too, said once: that wrapper is kept, and runs the agent in
+//! a namespace of its own, as Hermes's gateway's
+//! ([`crate::tap_install::ns_text`]).
+//!
 //! Only with [`SWITCH`] (`LAMP_AGENT_NS`) `on` exactly in lamp-update's own
 //! unit, which no product unit sets; and only beside the look at Harness's
 //! engines (`LAMP_APP_ENGINES=on`, [`crate::engines::SWITCH`]) and
@@ -230,6 +237,22 @@ fn round(
         let Ok(place) = wrapper::wrapper_path(&engine) else {
             continue;
         };
+        // Codex or Claude Code installed on the app's tap (#9646, #9647):
+        // its own installer's wrapper (this build's or an earlier one's) is
+        // kept, never written over. Its agent runs in its own namespace,
+        // as Hermes's gateway's (`tap_install::ns_text`), not this one.
+        if let Some(tap) = crate::tap_install::named(&engine)
+            && crate::tap_install::wrapper_ours(root, tap)
+        {
+            notes.note(
+                &format!("{engine}:tap"),
+                format!(
+                    "{engine}: its own wrapper from the app's tap install is kept, not this namespace's"
+                ),
+                say,
+            );
+            continue;
+        }
         // The files alone: `present` as if the login shell found the wrapper.
         if !wrapper::present(root, &engine, shown, Some(&place)) {
             // Nothing of its own to run: a wrapper would only keep it

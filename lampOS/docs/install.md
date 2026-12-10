@@ -3293,6 +3293,150 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      gate's install result. The interval between successful RPCs bounds the
      client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/lampOS/issues/9007)
 
+   **Codex and Claude Code on the lamp** (#9646, #9647, part 2: install on
+   the app's tap; `crates/update/src/tap_install.rs`, `codex_install.rs`,
+   `claude_install.rs`). Two more engines for Harness, installed **only when
+   the person taps install in the app**: no round installs either on its
+   own, and no product lamp has them by default.
+   - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
+     `lamp-update.service`'s environment, `off` there in the product;
+     `tap` exactly lets a tap install the agent, any other value or none is
+     off. Each needs OpenClaw on (its Node runs npm, and lamp-cloud's
+     forwarder token exists with it). Off, a round that reached the channel
+     asks Harness's one-shot to take out what an install left (the
+     wrapper only when it is this installer's text byte for byte, this
+     build's or an earlier one's, never Harness's own or the agent
+     namespace's; its namespace script; then the agent's whole folder, so
+     the disk is freed) and its
+     record; the same path Hermes's and OpenClaw's switch-off take. Off
+     (every product lamp), `engines` says the agent `off` when Harness says
+     it in any state but `installed` (`installed` stays so; one Harness
+     doesn't name is left out), and lamp-cloud refuses a tap for it. There
+     is no uninstall tap yet: it needs a remove field in
+     `update/engine_install` and an app button (#9648).
+   - **When:** `update/engine_install` for `codex` or `claude`, with its
+     switch `tap` and the agent missing or failed, marks it pending
+     (`engines::Tap::pending`, as OpenClaw's). The next round's step
+     (`tap_install::after_round`) then opens `Window::Asked` (never while
+     the setup walk is under way), writes the ask (`codex-ask.json`,
+     `claude-ask.json`), records `installing` and starts Harness's
+     one-shot, which installs it after Hermes and OpenClaw. A round with no
+     tap records a missing agent `absent` and asks nothing; a failure waits
+     for the next tap. One install at a time in the one-shot: any other
+     under way (Hermes, OpenClaw, the other tap agent) holds the ask to a
+     later round, the tap still waiting, and one of these under way holds
+     Hermes's and OpenClaw's asks. The watch freezes and stops it as it
+     does theirs (`hermes_schedule::carry_out_turns`).
+   - **Pinned:** `@openai/codex` 0.174.0 and `@anthropic-ai/claude-code`
+     2.1.337, each with its linux-arm64 build, installed by `npm ci` from a
+     lockfile shipped in this build (`crates/update/codex/`,
+     `crates/update/claude/`), the file checked by its SHA-256 and each
+     package's registry tarball and sha512 integrity before npm runs
+     (`tap_install::lockfile_pinned`; npm checks every tarball by it). npm
+     runs as `lampos` (`HOME` the agent's folder) with OpenClaw's Node
+     (`/var/lib/lampos-openclaw/node`), `--ignore-scripts --omit=dev`,
+     bounded as OpenClaw's `npm ci`; its cache is removed when it ends. No
+     Node there: `no_node`. Floors: 1 GiB of memory available (Hermes's),
+     2 GiB free in `/var/lib` (not measured on a lamp yet).
+   - **Where:** `/var/lib/lampos-codex` and `/var/lib/lampos-claude`
+     (`lampos`'s, 0700; root writes in them only by descriptor, opened with
+     no link followed, so a link `lampos` planted never redirects it):
+     `npm/` the tree, `home/` the agent's own
+     (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, never shown to the agent as it
+     is: see below), `work/` the work root. The wrappers `/usr/local/bin/codex`
+     and `/usr/local/bin/claude` (root's, 0755, written last, so Harness
+     finds an agent by `command -v` only once it is whole; a failed try
+     takes it out). One there that is not this installer's text byte for
+     byte (Harness's own, the agent namespace's) is never written over: the
+     install fails `foreign_wrapper` before anything runs.
+   - **Its own namespace** (`tap_install::ns_text`): each wrapper only
+     runs `/usr/local/lib/lampos/codex-ns` or `claude-ns` (root's, 0755,
+     written just before it) through `unshare --map-root-user --mount
+     --pid --kill-child --mount-proc --propagation private`, as Hermes's
+     wrapper, with `LAMP_CONTROL_TOKEN`, `LAMP_CONTROL_SOCKET` and
+     `LAMP_NS_NET` unset. The script is Hermes's gateway's starting text
+     (`hermes_gateway::base_text`, so lamp-skills' socket folder and
+     lamp-control's socket are shown by the same `LAMP_HERMES_SKILLS` and
+     `LAMP_SKILL_TASKS` switches as there) with its own edits, each found
+     exactly once: the ids from the namespace's own maps; the forwarder
+     token read before `/var/lib` is hidden; shown the agent's folder and
+     lamp-tasks' work folder (`/var/lib/lampos-tasks/harnesses/lamp-tasks`),
+     both **read-only** but for the one folder the agent starts in
+     (RL's P3-1 on #9671: nothing a turn, a make or a skill's run writes is
+     loaded by a later turn as config or instructions, as Claude Code reads
+     `CLAUDE.md` in every parent of its folder and Codex `AGENTS.md` up to
+     its project's root). That folder, after `pwd -P`, is bound read-write
+     only when its parent is exactly the agent's work root
+     (`/var/lib/lampos-codex/work`, `/var/lib/lampos-claude/work`,
+     `lampos`'s, 0700, made by the install: a spoken turn's own folder),
+     the work folder (a run's `skill-<id>`) or its `lamp` (a make's
+     `make-`, as lamp-tasks names it, or `make-<id>`); any other has nothing read-write but its home and
+     `/tmp`. The home (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `HOME`) is a
+     fresh tmpfs each run: Codex's `config.toml` written from the script's
+     own text and bound read-only (the agent cannot remount it from its
+     nested user namespace), Claude Code's onboarding seed `.claude.json`
+     written for it to change; whatever else the agent writes there
+     (`AGENTS.md`, `CLAUDE.md`, `settings.json`, `commands/`, `agents/`,
+     `skills/`, `prompts/`, `rules/`, sessions, logs) is gone with the run.
+     skill-start's fence runs inside this namespace, so a skill's run
+     writes its run folder only when the agent was started in it. Read-only
+     also: the skills, `resolv.conf`, lamp-tasks' skill-start socket
+     folder `/run/lampos-skill-start`, and for Codex OpenClaw's Node;
+     `skill-start` first on `PATH` through a link in
+     `/run/lampos-agent-bin`; `/run`, `/var/lib` and `/etc/lampOS`
+     otherwise empty and read-only; no camera, mic or serial device and
+     no lamp process. Claude Code's Bash commands are bounded at 30 min
+     (`BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`), past a make's
+     10. A round that finds the tree at its pins and this installer's
+     wrapper (an earlier build's plain one included) but an entry point
+     not as this build writes it for the switches asks the one-shot
+     again, which writes the entry points alone, no `npm ci`.
+   - **Skill-start folder:** while an agent of the tap's is there, a
+     round writes and enables `lamp-skill-start-dir.service` (a oneshot
+     as `lampos` with `RuntimeDirectory=lampos-skill-start`, 0755, kept
+     past a stop, before lamp-tasks) and starts it while the folder is
+     missing, so lamp-tasks' skill-start server binds on a lamp that runs
+     neither gateway. Once neither agent is there the unit is taken out;
+     the empty folder stays until the next boot.
+   - **Model route:** lamp-cloud's forwarder,
+     `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
+     local token (`/var/lib/lampos-cloud/hermes-token`) and gives it only in
+     the agent's environment, in its namespace; no file the install
+     writes holds it. Codex:
+     `home/config.toml` (root's) has one provider, `lampos`, with
+     `wire_api = "responses"` and `env_key = "LAMP_HERMES_TOKEN"`, model
+     `deepseek-flash`, its update check and analytics off. Claude Code: the
+     native `claude` of the linux-arm64 build (its package's own
+     `bin/claude.exe` stays a placeholder with no install scripts) with
+     `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`,
+     `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`
+     and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` in its namespace, and its
+     onboarding marked done in `home/.claude.json` (written fresh into each
+     run's home by the namespace, writable, gone when the run ends). A
+     Harness task on Codex or Claude Code (lamp-tasks'
+     `LAMP_TASKS_CODEX_DIRECT` / `LAMP_TASKS_CLAUDE_DIRECT` off) starts in
+     lamp-tasks' work folder, which the namespace shows read-only, so it can
+     write only its fresh home and `/tmp`: the tap's agents are meant to run
+     with their direct switch on, where each turn gets its own folder. The forwarder's `/v1/deepseek/responses` and
+     `/v1/deepseek/v1/messages` are part 1 of each issue.
+   - **Not yet:** the RAM and disk an install takes
+     on a lamp, and that an uninstall frees it, are not measured yet. With
+     `LAMP_AGENT_NS=on` (no product unit sets it) the one agent namespace
+     passes over a `codex` or `claude` whose wrapper is its tap install's,
+     byte for byte (an earlier build's too), and keeps it (said once;
+     `agent_ns::rounds`): the agent runs in its own namespace above.
+   - **Records:** `codex-install.json` / `claude-install.json` (OpenClaw's
+     shape without `node`), the asks above, `codex.lock` / `claude.lock`.
+   - **Tests:** `tap_install::tests` (a tap installs, a round alone never
+     does; the switch; off takes it out and frees its folder; each failure's
+     code; the pins; the model route; the record's states; turns; each
+     namespace edit found once; the wrapper runs only its namespace; the
+     lamp's sockets by Hermes's gateway's switches; the namespace and the
+     home written; an old wrapper replaced on the next round; the
+     skill-start folder on a tap-only lamp; the config pinned read-only
+     and the home fresh; only the folder a turn starts in writable, links
+     and `..` resolved).
+
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the
    same `HOME` and `XDG_RUNTIME_DIR`, the Harness CLI's own `harness service
