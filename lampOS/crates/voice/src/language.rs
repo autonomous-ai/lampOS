@@ -647,6 +647,19 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Undskyld, det kunne jeg ikke slå op lige nu.",
         ],
     ),
+    // What it says when a look's figure asked again from the picture alone
+    // came to nothing (`LAMP_LOOK_FIGURES_SEEN`, #9900).
+    (
+        crate::live_fact::CANT_READ_LINE,
+        [
+            "Xin lỗi, từ đây mình không đọc được.",
+            "ごめんね、ここからは読めないよ。",
+            "抱歉，我从这里看不清楚。",
+            "미안해요, 여기서는 읽을 수가 없어요.",
+            "Désolée, je n'arrive pas à le lire d'ici.",
+            "Undskyld, jeg kan ikke læse det herfra.",
+        ],
+    ),
     // What it says in place of a reply claiming a made skill not on is on
     // (`LAMP_MADE_NOT_ON_TOLD`, #7270), its yes still taken, then too late.
     (

@@ -5799,6 +5799,21 @@ pub fn serve(
         );
     }
     engine = engine.checking_live_facts(live_facts);
+    // A look's held figure that needs no lookup is asked again from the
+    // picture alone (`LAMP_LOOK_FIGURES_SEEN`): only where live figures are
+    // checked.
+    if crate::live_fact::seen_on() {
+        if live_facts {
+            eprintln!(
+                "lamp-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (LAMP_LOOK_FIGURES_SEEN)"
+            );
+            engine = engine.asking_figures_off_the_picture(true);
+        } else {
+            eprintln!(
+                "lamp-voice second: LAMP_LOOK_FIGURES_SEEN does nothing without LAMP_LIVE_FACT_CHECKED"
+            );
+        }
+    }
     engine = engine.waiting_on_one_path(
         crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
     );
