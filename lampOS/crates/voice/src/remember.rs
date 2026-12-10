@@ -17924,9 +17924,20 @@ impl DaysClient {
         let waits = self.waiter.on.load(Ordering::Acquire);
         // With the switch, behind any exchange still waiting, in order.
         let free = (!waits || self.waiter.waiting.load(Ordering::Acquire) == 0)
-            .then(|| self.context.try_lock().ok())
-            .flatten();
+            .then(|| self.context.try_lock());
         let parts = self.exchange_parts();
+        let free = match free {
+            Some(Ok(context)) => Some(context),
+            Some(Err(std::sync::TryLockError::Poisoned(_))) => {
+                parts.lose(
+                    "poisoned",
+                    (request, at_unix_ms, finished_at(held.as_ref())),
+                    person,
+                );
+                return false;
+            }
+            _ => None,
+        };
         if let Some(context) = free {
             return parts.queue(context, at_unix_ms, heard, said, person, (held, request));
         }
@@ -19422,7 +19433,8 @@ impl Conversation {
     /// lose its whole pass). Both pieces keep the conversation's first
     /// exchange's forget count, so a forget said anywhere in the talk still
     /// closes every piece's job unsent, as it closed the whole talk's. A
-    /// loss is the closed piece's alone. Room lines kept for a face to
+    /// line lost in the talk marks both pieces (#10058): the rest would
+    /// otherwise keep a note of the whole talk. Room lines kept for a face to
     /// follow go with it: a face known later moves only what was said after
     /// the cut, never what was observed already.
     fn close_piece(&mut self) -> Conversation {
@@ -19430,7 +19442,8 @@ impl Conversation {
             person: self.person.clone(),
             sources: std::mem::take(&mut self.sources),
             finished: self.finished,
-            incomplete: std::mem::take(&mut self.incomplete),
+            // Both pieces keep a loss: the talk lost a line (#10058).
+            incomplete: self.incomplete,
             forgets: self.forgets,
             seen: std::mem::take(&mut self.seen),
             // Both pieces keep the mark: the talk goes on as it was.
@@ -19570,7 +19583,8 @@ pub const FOLD_LEFT: &str =
 /// observed: its end sends none again.
 pub const FOLDS_OBSERVED_ALL: &str = "lamp-voice provider: observation pass: every exchange of the conversation was observed at a fold; none sent at its end";
 /// The journal's line for an exchange not journalled ([`DaysClient::lose`],
-/// #10058), with why (`busy`, `held`, `too_long`, `queue_full`), whether
+/// #10058), with why (`busy`, `poisoned`, `held`, `too_long`,
+/// `queue_full`), whether
 /// its place was marked, and the count so far; never a word of it.
 pub const NOT_JOURNALLED: &str = "lamp-voice provider: exchange not journalled";
 
@@ -20452,13 +20466,21 @@ fn days_writer(
         // full) is charged to every end until it is behind (#10058). Never
         // to an earlier conversation alone while a later one keeps its note.
         let incomplete = hand_ons.unmarked_loss(ended.finished) || ended.incomplete;
-        if ended.sources.is_empty() {
+        if ended.overflow || incomplete {
+            if !ended.sources.is_empty() {
+                eprintln!(
+                    "lamp-voice provider: conversation was incomplete or exceeded the memory source bound; tidy-up skipped"
+                );
+            }
+            // Its running note and unsummarised lines go too, so they never
+            // reach the scope's next talk note or observation (#10058); a
+            // talk all of whose lines were lost included.
+            if ended.finished.is_some() {
+                crate::conversation_summary::conversation_dropped(ended.person.as_deref());
+            }
             return;
         }
-        if ended.overflow || incomplete {
-            eprintln!(
-                "lamp-voice provider: conversation was incomplete or exceeded the memory source bound; tidy-up skipped"
-            );
+        if ended.sources.is_empty() {
             return;
         }
         next = next.saturating_add(1);
@@ -32245,8 +32267,8 @@ mod tests {
     /// Both pieces keep the talk's first exchange's forget count: a forget
     /// said after the cut still closes the earlier piece's job unsent, and
     /// one said before it the later piece's, as the observation thread's
-    /// check (`observe_jobs`) closed the whole talk's. A loss in the closed
-    /// piece is its own.
+    /// check (`observe_jobs`) closed the whole talk's. A loss marks both
+    /// pieces: the talk lost a line (#10058).
     #[test]
     fn a_closed_piece_and_the_rest_keep_the_talks_forget_count() {
         let mut conversation = Conversation::default();
@@ -32263,7 +32285,7 @@ mod tests {
         conversation.add(65, now, 1);
         assert_eq!(conversation.forgets, Some(0));
         assert_eq!(conversation.sources, [65]);
-        assert!(!conversation.incomplete && !conversation.overflow);
+        assert!(conversation.incomplete && !conversation.overflow);
     }
 
     /// `LAMP_MEMORY_OBSERVE_FOLDS` (#9399): a fold gives the conversation's
@@ -32598,6 +32620,109 @@ mod tests {
                 "conversation_end [7]"
             ]
         );
+    }
+
+    /// #10058: a line lost early in a talk that then passes the source
+    /// bound: the piece closed at 64 skips its tidy-up, and so does the rest
+    /// of the same talk, which would otherwise keep a note of all of it.
+    #[test]
+    fn a_line_lost_before_the_source_bound_skips_both_pieces() {
+        let total = SOURCE_IDS + 1;
+        let (socket, served) = memory_within("days-loss-piece", total + 1, written_as_named);
+        let (send, receive) = sync_channel(total + 4);
+        let now = Instant::now();
+        send.send(DaysJob::Lost {
+            request: 0,
+            at_unix_ms: NOW,
+            finished: now,
+            person: Some("p-a".into()),
+        })
+        .unwrap();
+        for n in 1..=total {
+            send.send(DaysJob::Exchange {
+                request: 0,
+                at_unix_ms: NOW,
+                finished: now,
+                heard: format!("x{n}"),
+                said: "answer".into(),
+                sources: vec![],
+                rules: vec![],
+                person: Some("p-a".into()),
+                forgotten: 0,
+                observe_forgets: 0,
+                keeper: None,
+                guest: false,
+            })
+            .unwrap();
+        }
+        send.send(DaysJob::End).unwrap();
+        send.send(DaysJob::Close("barrier".into(), None)).unwrap();
+        drop(send);
+        days_writer(
+            &socket,
+            "voice-test",
+            &receive,
+            Duration::from_secs(45),
+            &Mutex::new(Current::default()),
+            &HandOns::default(),
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        let ops = ops_of(&read);
+        assert_eq!(ops.len(), total + 1, "{ops:?}");
+        assert!(
+            ops[..total].iter().all(|op| op.starts_with("append x")),
+            "{ops:?}"
+        );
+        assert_eq!(ops[total], "session_close null");
+    }
+
+    /// #10058: a loss no marker carried is let go only once the queue has
+    /// drained: an end while a queued line is still to come keeps it, even
+    /// with the loss before that conversation's last line.
+    #[test]
+    fn an_unmarked_loss_is_kept_while_the_queue_is_not_drained() {
+        let (socket, served) = memory_within("days-loss-drain", 2, written_as_named);
+        let (send, receive) = sync_channel(4);
+        let now = Instant::now();
+        send.send(DaysJob::Exchange {
+            request: 0,
+            at_unix_ms: NOW,
+            finished: now,
+            heard: "x1".into(),
+            said: "answer".into(),
+            sources: vec![],
+            rules: vec![],
+            person: Some("p-a".into()),
+            forgotten: 0,
+            observe_forgets: 0,
+            keeper: None,
+            guest: false,
+        })
+        .unwrap();
+        send.send(DaysJob::End).unwrap();
+        send.send(DaysJob::Close("barrier".into(), None)).unwrap();
+        drop(send);
+        // Two lines queued: one is this, the other still to come.
+        let hand_ons = HandOns {
+            unmarked: Mutex::new(Some(now - Duration::from_secs(1))),
+            queued: AtomicU64::new(2),
+            ..HandOns::default()
+        };
+        days_writer(
+            &socket,
+            "voice-test",
+            &receive,
+            Duration::from_secs(45),
+            &Mutex::new(Current::default()),
+            &hand_ons,
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        assert_eq!(ops_of(&read), ["append x1", "session_close null"]);
+        assert!(hand_ons.unmarked(), "kept until the queue drains");
     }
 
     /// The room's exchange and a thing kept in it, then the exchange of A
