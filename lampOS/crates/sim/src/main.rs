@@ -459,6 +459,10 @@ impl VoicePlan {
         launch
             .set
             .extend(lamp_sim::real_voice::say_environment(&self.dir));
+        // `LAMP_SOUNDS=on`: lamp-name says the name on the bus, so the voice hears a call as the product's unit has it.
+        if lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref()) {
+            launch.set.extend(lamp_sim::real_voice::name_environment());
+        }
         if self.services_outside {
             // The lamp's built-in skills: the voice reads each skill's function from the tools folder lamp-skills keeps (`LAMP_SKILLS_DIR`) and offers them
             // through `use_skill`, as the product unit sets both (the container's entrypoint runs lamp-skills on the same folder).
@@ -1247,6 +1251,10 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         &rustix::process::getuid().as_raw().to_string(),
     ]);
     command.args(["--reach-map-owner-self", "on"]);
+    // `LAMP_SOUNDS=on`: with the real lamp-name on the bus the body turns to a call, as the product unit has it.
+    command.args(lamp_sim::sounds::body_arguments(lamp_sim::sounds::wanted(
+        std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref(),
+    )));
     command
         .stdout(
             std::fs::OpenOptions::new()
