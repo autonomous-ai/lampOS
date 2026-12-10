@@ -1,7 +1,7 @@
 The native bundle with lamp-schedule, lamp-expression and lamp-controls (lamp-sim run --kit), release build, Linux x86_64, 11 Dec 2026.
 No sound was played (silent speaker, stand-in players that fail, so spoken lines take their usual time). macOS: not run here, built by CI.
 
-bundle: lamp-sim-linux-x64: 74 MB unpacked, 28 MB to download, up with the kit in 1.5 s
+bundle: lamp-sim-linux-x64: 85 MB unpacked, 32 MB to download, up with the kit in 1.1 s (with lamp-phonon, off in the run)
 
 over the kit: expression/state and controls/state say enabled; set_timer "tea" 6 s committed. No part ended.
 guide parity (tools/guide-parity/run.py --virtual, websockets 16.1.1): py01-09 and cli01-08, 17 of 17 match.
