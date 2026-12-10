@@ -1027,10 +1027,17 @@ async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
 /// not answered, against 13 without the switch). The rule here holds every
 /// line as no call. With the switch, a question said by a called name is
 /// the call's, let out and asked; said by a name lamp-name never called, it
-/// stays held. With the switch off, nothing changes: the rule's hold stands.
+/// stays held. With the switch off, nothing changes: the rule's hold stands,
+/// by day and at night with `LAMP_REST_THROUGH_SOUNDS`, whose stir also
+/// holds the name (the Reviewer-lead's P2-1 on #9941).
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_calls() {
-    for (looks, called) in [(true, true), (true, false), (false, true)] {
+    for (looks, called, night) in [
+        (true, true, false),
+        (true, false, false),
+        (false, true, false),
+        (false, true, true),
+    ] {
         let played = script(&["Lamp.", "What time is it?"]);
         let judged = Judged::default();
         let (engine, now) = lamp(&played, true, &judged);
@@ -1039,7 +1046,8 @@ async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_
             .heeding(Arc::new(|_, _, _, _, _| {
                 Some(crate::second_provider::SIMPLE_HELD)
             }))
-            .looking_at_its_name(looks);
+            .looking_at_its_name(looks)
+            .resting_through_sounds(Arc::new(move || night));
         say_the_name(&mut engine, called, true);
         say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
         turn_within(&mut engine, Duration::from_secs(6)).await;
@@ -1057,7 +1065,7 @@ async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_
                 asked.iter().all(|ask| !last_words(ask)
                     .and_then(Message::words)
                     .is_some_and(|words| words.contains("What time is it?"))),
-                "looks {looks}, called {called}: the question stays held, {asked:?}"
+                "looks {looks}, called {called}, night {night}: the question stays held, {asked:?}"
             );
         }
     }
