@@ -587,8 +587,16 @@ pub struct Speaking {
     /// from YuNet's corners, beyond the landmarks' own jitter, in
     /// inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2,
     /// the root mean square look-to-look change of the inner lips' gap over
-    /// the face's height (`yes` from 0.012). 0 when `unknown`. Two scores
-    /// are compared only when `from` is the same.
+    /// the face's height (`yes` from 0.015), or, when the lips decided
+    /// (`LAMP_EYES_SPEAKING_LIPS`, or `LAMP_EYES_SPEAKING_HEARD` while a line
+    /// is heard), the window's widest gap less its narrowest, so two Mesh
+    /// scores are not always on one scale; from `heard`, that root mean
+    /// square step (`LAMP_EYES_SPEAKING_ONE_FACE`) or, with
+    /// `LAMP_EYES_SPEAKING_SPAN`, the face's own window's score. Light-ASD's
+    /// verdict (`LAMP_EYES_SPEAKING_ASD`) comes with
+    /// `from` absent and the share of its second's frames over its bar.
+    /// 0 when `unknown`. Two scores are compared only when `from` is the
+    /// same.
     pub score: f32,
     /// What judged it. Absent from eyes before #1470, and then it is the
     /// corners.
