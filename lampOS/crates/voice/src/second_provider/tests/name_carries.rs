@@ -1116,7 +1116,8 @@ async fn looking_at_its_name_with_simple_call_an_uncalled_repeat_keeps_the_call(
 /// switch, a held name is kept [`LATE_START_GRACE`] past its wait: a line
 /// whose Start comes then, its first sound inside the wait, is said by the
 /// name and, called under `LAMP_SIMPLE_CALL`, let out and asked once. Its
-/// first sound past the wait, it is judged as its own and held. With the
+/// first sound past the wait, it is not said by the name: asked as its own
+/// line, through the held call's carry. With the
 /// switch off, the name is answered at its wait's end and nothing is kept.
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late_is_the_names() {
@@ -1142,18 +1143,77 @@ async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late
         engine.submit(ended(2, false));
         turn_within(&mut engine, Duration::from_secs(6)).await;
         let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "asked once: {asked:?}");
+        let words = last_words(&asked[0]).and_then(Message::words);
+        assert_eq!(
+            words.is_some_and(|words| words.starts_with("Lamp")),
+            said_by_it,
+            "first sound at {sound_at_ms} ms: said by the name? {asked:?}"
+        );
+    }
+}
+
+/// On a lamp the join of one person's two lines is seldom shown (Finn, Nova
+/// and Alex, 10 Dec: 0-4 carried per block, with or without the switch), so
+/// without the switch the question after "Hey Lamp" is answered through the
+/// call let out at the name's wait's end. With the switch the held call
+/// keeps that carry: a line 10 s after a called name held with the look,
+/// not joined to it, is let out under `LAMP_SIMPLE_CALL` and asked. After
+/// an uncalled name, or past the call's 15 s, it stays held. A stop ends
+/// the carry, and at night a stirred call keeps none (the Reviewer-lead's
+/// P2s (F) and (G)).
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined() {
+    for (called, after_s, stop, night, asked_it) in [
+        (true, 10_u64, false, false, true),
+        (false, 10, false, false, false),
+        (true, 25, false, false, false),
+        (true, 10, true, false, false),
+        (true, 10, false, true, false),
+    ] {
+        let played = script(&["Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true)
+            .resting_through_sounds(Arc::new(move || night));
+        say_the_name(&mut engine, called, true);
+        turn_within(&mut engine, Duration::from_secs(7)).await;
+        // Past the held name's wait and its grace: never joined to it.
+        let later = Duration::from_secs(after_s) - NIGHT_NAME_CARRIES_FOR;
+        tokio::time::sleep(later).await;
+        *now.lock().unwrap() += Duration::from_secs(after_s);
+        engine.submit(ProviderInput::Start {
+            request: 2,
+            session: 1,
+            privacy_generation: 1,
+            continues: false,
+            continues_cut_off: false,
+            over_the_lamp: false,
+            after_stop: stop,
+            follows_on: false,
+            over_the_lamps_voice: false,
+            heard_of_cut: None,
+            soft_lead_us: 0,
+            language: None,
+        });
+        engine.submit(audio_at(2, NAME_READ_US + after_s * 1_000_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
         let the_question = asked.iter().any(|ask| {
             last_words(ask)
                 .and_then(Message::words)
                 .is_some_and(|words| words.ends_with("What time is it?"))
         });
         assert_eq!(
-            the_question, said_by_it,
-            "first sound at {sound_at_ms} ms: {asked:?}"
+            the_question, asked_it,
+            "called {called}, {after_s} s after, stop {stop}, night {night}: {asked:?}"
         );
-        if said_by_it {
-            assert_eq!(asked.len(), 1, "asked once: {asked:?}");
-        }
     }
 }
 
