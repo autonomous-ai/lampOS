@@ -22,7 +22,10 @@
 //! `yes`, else `no` ([`Verdicts`]). The speaking read takes that verdict for
 //! [`FRESH_US`] (`speaking::Mouths::set_asd`); with none, outside lines, or
 //! when any part fails, #9796's reading (`LAMP_EYES_SPEAKING_HEARD`)
-//! decides, said once and counted every minute.
+//! decides, said once and counted every minute. With `LAMP_EYES_ASD_MFCC=own`
+//! and `LAMP_EYES_SPEECH_OWN` in force, the MFCCs are the eyes' own, made
+//! from `mic2/audio` on the speech detector's thread ([`mfcc`]), and no
+//! socket is read.
 //!
 //! [`Asd`] runs two threads, neither waited for: one decodes and crops
 //! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
@@ -937,6 +940,13 @@ impl Sound {
 
     pub fn clear(&mut self) {
         self.frames.clear();
+    }
+
+    /// Becomes a copy of `other`, in the room it already has: the crop
+    /// thread's copy of what it reads, so the ring's lock is not held
+    /// while it crops.
+    pub fn copy_from(&mut self, other: &Sound) {
+        self.frames.clone_from(&other.frames);
     }
 
     /// When the newest frame began, if any.
@@ -2278,8 +2288,12 @@ pub struct Asd {
     sender: mpsc::SyncSender<Job>,
     pub verdicts: Arc<Verdicts>,
     pub counts: Arc<Mutex<Counts>>,
-    /// The MFCCs heard (the voice's socket fills it).
+    /// The MFCCs heard (the voice's socket fills it, or with
+    /// `LAMP_EYES_ASD_MFCC=own` the speech detector's thread, [`mfcc`]).
     pub sound: Arc<Mutex<Sound>>,
+    /// Whether the eyes' own MFCCs may go into [`Asd::sound`]: from
+    /// [`Asd::seeing`] to [`Asd::clear`]. The socket's reader never reads it.
+    sound_open: Arc<std::sync::atomic::AtomicBool>,
     /// Bumped by [`Asd::clear`]: a job, crop or ask of an earlier
     /// generation is dropped wherever it is.
     generation: Arc<std::sync::atomic::AtomicU64>,
@@ -2302,6 +2316,32 @@ impl Asd {
         let asd = Self::start_with(head, Npu::new(faces_socket))?;
         spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone());
         Ok(asd)
+    }
+
+    /// [`Asd::start`] with the eyes' own MFCCs (`LAMP_EYES_ASD_MFCC=own`,
+    /// [`mfcc`]): no socket is read, and the speech detector's thread fills
+    /// [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
+    pub fn start_own_sound(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
+        Self::start_with(head, Npu::new(faces_socket))
+    }
+
+    /// Where the eyes' own MFCCs go: this read's ring and counts, while the
+    /// camera is open with seeing permitted ([`Asd::seeing`] to
+    /// [`Asd::clear`]).
+    pub fn mfcc_target(&self) -> mfcc::Target {
+        mfcc::Target {
+            sound: self.sound.clone(),
+            counts: self.counts.clone(),
+            open: self.sound_open.clone(),
+        }
+    }
+
+    /// The camera opened, seeing permitted: the eyes' own MFCCs
+    /// (`LAMP_EYES_ASD_MFCC=own`) may go into the ring again, until the
+    /// next [`Asd::clear`]. Nothing else changes.
+    pub fn seeing(&self) {
+        self.sound_open
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// The threads with `encoders` (lamp-npu's, or a test's stand-in), the
@@ -2372,6 +2412,9 @@ impl Asd {
             .spawn(move || {
                 let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
                 let mut logged_size: Option<(usize, usize)> = None;
+                // The sound a frame's crop reads, copied out of the ring so
+                // its lock is let go before the crop, and emptied after.
+                let mut heard = Sound::default();
                 let mut seen = 0u64;
                 loop {
                     let job = jobs.recv_timeout(Duration::from_micros(IDLE_CHECK_US));
@@ -2440,19 +2483,20 @@ impl Asd {
                         counts.frames += 1;
                         counts.decode_us += began.elapsed().as_micros() as u64;
                     }
-                    let asks = {
-                        let heard = crop_sound.lock().expect("sound");
-                        cropper.frame(
-                            job.at_us,
-                            &picture,
-                            decoded.origin,
-                            decoded.frame,
-                            &faces,
-                            job.look,
-                            job.look_us,
-                            &heard,
-                        )
-                    };
+                    heard.copy_from(&crop_sound.lock().expect("sound"));
+                    let asks = cropper.frame(
+                        job.at_us,
+                        &picture,
+                        decoded.origin,
+                        decoded.frame,
+                        &faces,
+                        job.look,
+                        job.look_us,
+                        &heard,
+                    );
+                    // Nothing of the sound outlasts the frame here: a clear
+                    // empties the ring alone.
+                    heard.clear();
                     for mut ask in asks {
                         ask.generation = job.generation;
                         match crop_asks.offer(ask, &crop_generation) {
@@ -2470,6 +2514,7 @@ impl Asd {
             verdicts,
             counts,
             sound,
+            sound_open: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             generation,
             held,
             oldest,
@@ -2513,8 +2558,12 @@ impl Asd {
 
     /// The camera closed, or privacy: every queued frame, waiting frame,
     /// crop, sound and verdict goes; nothing from before is decoded, cropped
-    /// or asked of the NPU after this returns.
+    /// or asked of the NPU after this returns. The ring is shut to the eyes'
+    /// own MFCCs before it is emptied (their thread checks under its lock),
+    /// so it stays empty until [`Asd::seeing`].
     pub fn clear(&self) {
+        self.sound_open
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         self.generation
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         // The reads waiting go now, not when the NPU's current ask returns.
@@ -2551,6 +2600,7 @@ impl Asd {
     }
 }
 
+pub mod mfcc;
 pub mod replay;
 
 #[cfg(test)]

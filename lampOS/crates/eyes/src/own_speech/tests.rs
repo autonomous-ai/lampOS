@@ -956,3 +956,182 @@ fn a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before() {
             .all(|(request, _, _)| *request >= 9)
     );
 }
+
+/// `LAMP_EYES_ASD_MFCC=own`: the read's ring is given to the detector's
+/// thread once, through any clone of the spans; none until it is given.
+#[test]
+fn the_reads_ring_is_given_to_the_detectors_thread_once() {
+    let shared = Shared::default();
+    let thread = shared.clone();
+    assert!(thread.2.get().is_none(), "no MFCCs until the read is given");
+    let target = || crate::asd::mfcc::Target {
+        sound: Default::default(),
+        counts: Default::default(),
+        open: Default::default(),
+    };
+    let given = target();
+    assert!(shared.send_mfcc_to(given.clone()));
+    assert!(!shared.send_mfcc_to(target()), "a second is refused");
+    let seen = thread.2.get().expect("the thread's clone sees it");
+    assert!(std::sync::Arc::ptr_eq(&seen.sound, &given.sound));
+}
+
+// Light-ASD's sound on the detector's thread (`LAMP_EYES_ASD_MFCC=own`).
+
+/// A 20 ms block of a made-up sound, `k` its count.
+fn sounding(k: u64) -> Vec<i16> {
+    (0..320u64)
+        .map(|i| ((((k * 320 + i) * 7_919) % 4_001) as i64 - 2_000) as i16)
+        .collect()
+}
+
+/// Blocks `counts` of the detector's sound through [`take`], block k
+/// published at `t0_us` + its end, taken at `now_us`, never held.
+fn take_blocks(
+    feed: &mut Feed<Loud>,
+    mfcc: &mut Option<crate::asd::mfcc::Filler>,
+    shared: &Shared,
+    t0_us: u64,
+    counts: std::ops::Range<u64>,
+    now_us: u64,
+) {
+    for k in counts {
+        let pcm = sounding(k);
+        let block = Block {
+            restarted: false,
+            gap: false,
+            stamp_us: t0_us + (k + 1) * 20_000,
+            sound: Some((k, &pcm)),
+        };
+        take(feed, mfcc, shared, &block, now_us, || false);
+    }
+}
+
+#[test]
+fn the_sound_is_made_before_the_hold_by_the_unclamped_stamp_and_restarted_before_the_split() {
+    let target = crate::asd::mfcc::Target {
+        sound: Default::default(),
+        counts: Default::default(),
+        open: std::sync::Arc::new(true.into()),
+    };
+    let shared = Shared::default();
+    assert!(shared.send_mfcc_to(target.clone()));
+    let now_us = 50_000_000;
+    shared.looked(now_us);
+    let mut feed = feed();
+    let mut mfcc = None;
+    // Published 1 s "ahead" of the thread's clock: the detector clamps its
+    // time to now, the sound keeps the stamp, as the stand-in did.
+    let t0_us = now_us + 1_000_000;
+    for k in 0..10u64 {
+        let pcm = sounding(k);
+        let block = Block {
+            restarted: false,
+            gap: false,
+            stamp_us: t0_us + (k + 1) * 20_000,
+            sound: Some((k, &pcm)),
+        };
+        let made = std::cell::Cell::new(None);
+        // Held: the detector reads nothing, the sound is made all the same,
+        // and was made before the hold was asked.
+        let took = take(&mut feed, &mut mfcc, &shared, &block, now_us, || {
+            made.set(Some(target.counts.lock().unwrap().mfcc_records));
+            true
+        });
+        assert_eq!(took, Took::Held);
+        let frames = if k == 0 { 0 } else { 2 * k };
+        assert_eq!(made.get(), Some(frames), "block {k}: made before the hold");
+    }
+    assert_eq!(feed.windows, 0, "the detector read nothing");
+    assert_eq!(
+        target.sound.lock().unwrap().oldest_us(),
+        Some(t0_us),
+        "timed by the stamp, not clamped to now"
+    );
+    // A restarted voice's first message, refused: its timing starts over
+    // all the same, and no hold is asked of it.
+    let restarted = Block {
+        restarted: true,
+        gap: false,
+        stamp_us: t0_us + 5_000_000,
+        sound: None,
+    };
+    let took = take(&mut feed, &mut mfcc, &shared, &restarted, now_us, || {
+        panic!("a refused block is never held")
+    });
+    assert_eq!(took, Took::Refused);
+    // Its count from 0, 5 s on: timed by it, not bunched behind the last.
+    let t1_us = t0_us + 5_000_000;
+    take_blocks(&mut feed, &mut mfcc, &shared, t1_us, 0..3, now_us);
+    assert_eq!(
+        target.sound.lock().unwrap().newest_us(),
+        Some(t1_us + 30_000)
+    );
+}
+
+/// Never asked: no frame is offered here.
+struct Unasked;
+
+impl crate::asd::Encoders for Unasked {
+    fn visual(&mut self, _crops: &[f32]) -> std::result::Result<Vec<f32>, crate::npu::Failure> {
+        Err(crate::npu::Failure::Failed("not asked".into()))
+    }
+
+    fn audio(&mut self, _mfcc: &[f32]) -> std::result::Result<Vec<f32>, crate::npu::Failure> {
+        Err(crate::npu::Failure::Failed("not asked".into()))
+    }
+}
+
+#[test]
+fn the_camera_closing_empties_the_reads_ring_and_keeps_it_empty_until_it_opens() {
+    let n = crate::npu::asd::EMBEDDING;
+    let head =
+        crate::asd::Head::from_numbers(n, &vec![0.0; 2 * (2 * 3 * n * n + 2 * 3 * n) + 2 * n + 2])
+            .unwrap();
+    let asd = crate::asd::Asd::start_with(head, Unasked).unwrap();
+    let shared = Shared::default();
+    assert!(shared.send_mfcc_to(asd.mfcc_target()));
+    let (mut feed, mut mfcc) = (feed(), None);
+    let ring = || {
+        let sound = asd.sound.lock().unwrap();
+        (sound.len(), sound.oldest_us())
+    };
+    // Stamped ahead of the clock, so the crop thread's 2 s by age keeps them.
+    let t0_us = lamp_ipc::monotonic_us() + 1_000_000;
+    let now_us = lamp_ipc::monotonic_us();
+    shared.looked(now_us);
+    // Looks made, but the camera not yet open: nothing.
+    take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 0..25, now_us);
+    assert_eq!(ring(), (0, None));
+    assert!(mfcc.is_none(), "nothing made");
+    // Open: filled.
+    asd.seeing();
+    take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 25..75, now_us);
+    assert!(ring().0 > 90, "{:?}", ring());
+    // Closed (a close, a failure or seeing not permitted all clear the read):
+    // emptied at once, and kept empty though a look was made within 5 s.
+    asd.clear();
+    assert_eq!(ring(), (0, None));
+    take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 75..125, now_us);
+    assert_eq!(ring(), (0, None));
+    let filler = mfcc.as_ref().expect("made while open");
+    assert_eq!(filler.blocks, 50, "none made while closed");
+    // The crop thread takes the clear in turn (within its idle step).
+    std::thread::sleep(Duration::from_micros(crate::asd::IDLE_CHECK_US + 100_000));
+    assert_eq!(ring(), (0, None));
+    // Open again: filled again, from the blocks after it opened.
+    asd.seeing();
+    take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 125..175, now_us);
+    let (frames, oldest) = ring();
+    assert!(frames > 90, "{frames}");
+    assert!(oldest >= Some(t0_us + 125 * 20_000), "{oldest:?}");
+    // No look for 5 s, the camera open: none made, and the sound let go.
+    let later_us = now_us + LOOKS_GONE_US;
+    take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 175..200, later_us);
+    assert_eq!(mfcc.as_ref().unwrap().blocks, 100, "none made with no look");
+    // Closed by permission's end the same way: emptied, kept empty.
+    asd.clear();
+    shared.looked(later_us);
+    take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 200..250, later_us);
+    assert_eq!(ring(), (0, None));
+}
