@@ -2438,7 +2438,7 @@ Với `LAMP_MEMORY_TOLD_OWN_PRIVATE=on` (tắt nếu không đặt; bật trong
 một dòng trong lần tìm của chính người hỏi mà danh sách riêng tư bỏ ra (sức
 khỏe, thuốc men, tiền bạc) vẫn được kể lại cho chính họ, được đánh dấu là
 riêng tư, chỉ dùng để trả lời họ một cách kín đáo: đèn là căn phòng
-riêng với chủ của nó (Leo 9/11). Không bao giờ là dòng của lần tìm của căn
+riêng với chủ của nó (`LAMP_PRIVATE_ROOM`). Không bao giờ là dòng của lần tìm của căn
 phòng, và không bao giờ là dòng chứa bí mật (`remember::secret_line`: khóa hay
 token; một từ password, passcode, passphrase, cvv, cvc, otp, iban, login,
 username, code hay "mã"; một cụm card number, account number, sort, security,
