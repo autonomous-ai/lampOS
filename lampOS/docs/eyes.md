@@ -4195,7 +4195,10 @@ with the known face's id the eyes keep beside the known file
   read a line is heard from its first words until 2 s after it is finished,
   and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
   a line whose end was lost stops counting at once, not after the mesh
-  gate's 15 s); a late piece of a line already finished changes nothing, and
+  gate's 15 s); a late piece of a line already finished changes nothing (a
+  finish closes its request only when a piece of it still coming came
+  first: the voice gives a finish written after the next line's input began
+  that next line's number, and it must not swallow that line), and
   the voice restarting or its topic going silent clears it. It needs
   `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` (without either it is said once
   at start and nothing changes), and a `voice/heard` the eyes cannot read is
