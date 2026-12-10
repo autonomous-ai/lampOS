@@ -92,7 +92,7 @@ check dry-without-stubs-refused 'has "REFUSED: DRY with the real ssh"' '[[ ! -e 
 # only), dry/bin/gh answering the reads, dry/run-stub.py for run.py (arm A one held call, arm B none).
 # The cases below are the AB_ARM=9820 arm (8-9 Dec) unless ARM=9861 (#9861's lamp-voice + scene F) is given.
 abhead() { sed -n "s/^ *$1) AB_PR=[0-9]* AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p" "$K/row-9784.sh"; }
-abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE or LAMP_NAME_ALONE_LOOKS or LAMP_REMINDER_SAID_FIXED\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
+abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"); mkdir -p "$d"; printf 'stub %s, reads LAMP_BODY_CALL_NEEDS_LINE or LAMP_RECALL_CHECKING_LINE or LAMP_NAME_ALONE_LOOKS or LAMP_NAME_ALONE_GREETED or LAMP_REMINDER_SAID_FIXED\n' "$u" >"$d/$u"; echo "$AB_HEAD" >"$d/TREE"
   (cd "$d" && shasum -a 256 "$u" >SHA256SUMS && zip -q -X art.zip SHA256SUMS TREE "$u")
   ABSHA=$(shasum -a 256 "$d/$u" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
   cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
@@ -200,8 +200,22 @@ check ab-goal2-stages-both-switches 'has "GUARD ab-base: installed build 18765, 
   'grep -q "reminder_fixed" "$O/ab-report.txt"'
 WBUILD=18426 world abg2b lamp-b028; ARM=goal2 abart abg2b lamp-voice; ARM=goal2 ABB= DRY_HOUR=23 kab lamp-b028
 check ab-goal2-on-18426-refused 'has "GUARD ab-base: installed build 18426, arm B (#9784) is built on build 18765.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
+# 9941b (10 Dec): #9941 + #10037 on 19145; B stages lamp-voice only, with both name switches; SCENES=B.
+WBUILD=19145 world ab9941c lamp-b028; ARM=9941b abart ab9941c lamp-voice; ARM=9941b ABB= DRY_HOUR=23 kab lamp-b028 SCENES=B; O=$(outd)
+check ab-9941b-scene-b-both-name-switches 'has "GUARD ab-base: installed build 19145, arm B (#9941) is built on build 19145.s source: the two must match -> pass"' \
+  'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "Environment=LAMP_NAME_ALONE_LOOKS=on" "$W/stage-body.txt"' \
+  'grep -q "Environment=LAMP_NAME_ALONE_GREETED=on" "$W/stage-body.txt"' '! grep -q "LAMP_RECALL_CHECKING_LINE\|LAMP_REMINDER_SAID_FIXED" "$W/stage-body.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes B$" "$O/run.txt"'
+WBUILD=18765 world ab9941d lamp-b028; ARM=9941b abart ab9941d lamp-voice; ARM=9941b ABB= DRY_HOUR=23 kab lamp-b028
+check ab-9941b-on-18765-refused 'has "GUARD ab-base: installed build 18765, arm B (#9941) is built on build 19145.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
+# goal2b (10 Dec): goal2 + #10049 on 18765, the scene-D timer row; same switches, SCENES=D only.
+WBUILD=18765 world abg2t lamp-b028; ARM=goal2b abart abg2t lamp-voice; ARM=goal2b ABB= DRY_HOUR=23 kab lamp-b028 SCENES=D; O=$(outd)
+check ab-goal2b-scene-d-both-switches 'has "GUARD ab-base: installed build 18765, arm B (#9784) is built on build 18765.s source: the two must match -> pass"' \
+  'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "Environment=LAMP_REMINDER_SAID_FIXED=on" "$W/stage-body.txt"' \
+  'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' \
+  'grep -q "^scenes D$" "$O/run.txt"'
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
-check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941 or goal2"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
+check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001
 check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
 

@@ -73,9 +73,24 @@ case ${AB_ARM:-9861} in
     ART_PIN=f53986161dcadde090fbc33846ff4831dd6e067ea152af7e5ae4f3aa87365c57
     AB_B=( "lamp-voice 11fac62a53f135d2ea2ac831cb5e63c03febd2def10c379b4f107af57585ef15 LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941 or goal2, not '${AB_ARM:-}'"; exit 64 ;;
+  # goal2b (10 Dec, the Lead 13:22): goal2's tree + #10049 (an on-time timer alone is said as the fixed line too), branch
+  # seventh/test-goal2b-on-18765; scene D's set_timer reaches LAMP_REMINDER_SAID_FIXED (goal2 had reminder_fixed 0 in 2 of
+  # 2 B blocks). #10036's row: the scene-D timer spoken over talk; run with SCENES=D.
+  goal2b) AB_PR=9784 AB_HEAD=f460ab7f2e95e2d4c9c66bf4214f3add01740577 AB_BUILD=18765
+    AB_RUN=48486774937 AB_ART_ID=16373972310
+    ART_PIN=6da14255d0d119dc89f83ac5af507439bf5c84277bb7cb408176976a8ffe8243
+    AB_B=( "lamp-voice 8a1885e7541086a16d876a8d676526524f5b911f897443f25c8db6371a4ec67c LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
+  # 9941b (10 Dec, the Lead 13:4x): #9941 + #10037 (#9995, Builder 4: a greeted name alone waits for the line after it)
+  # code on stable 19145's source (b202fbac8c), branch seventh/test-9941-10037-on-19145; B = LAMP_NAME_ALONE_LOOKS=on +
+  # LAMP_NAME_ALONE_GREETED=on. #9941's re-ROW: scene B's window O1s; run with SCENES=B.
+  9941b) AB_PR=9941 AB_HEAD=4eae091c1aef09e136aa1bfaab89cbd549412355 AB_BUILD=19145
+    AB_RUN=48489254167 AB_ART_ID=16373448684
+    ART_PIN=bdf8683e64e52a5fd44ca9d51c721f6b0a44d41d70b616a6ae6cb47d05984d2e
+    AB_B=( "lamp-voice e8fb83e0c39ddc1bcc456ac89b6b4f907bbd0e9d808ab66753c1616b6efee71d LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2: 18765), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
