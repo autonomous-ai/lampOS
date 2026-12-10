@@ -8193,6 +8193,15 @@ fn conversation_with_gate_inner(
     let look_outlasts = crate::sight::look_outlasts_wordless_on();
     #[cfg(test)]
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
+    // `LAMP_LOOK_SAYS_AT_ONCE` with the look's force (`LAMP_LOOK_ASKED_FORCED`):
+    // the second route says "Let me look." as a forced round is asked, so the
+    // look is its words' until the call asks it ([`renew_words_look`]), and a
+    // turn that fails before it is asked takes none ([`failed_words_look`]).
+    let look_says_at_once = crate::look_at_once::on(
+        std::env::var(crate::look_at_once::ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    ) && crate::look_asked::on();
     // `LAMP_LOOK_CARRIES_STILL`: only with a look parked, so only with
     // `LAMP_LOOK_OUTLASTS_WORDLESS`.
     let look_carries = crate::sight::look_carries_still_on();
@@ -10311,6 +10320,12 @@ fn conversation_with_gate_inner(
                     }
                     Some(_) => {}
                     None => {
+                        // `LAMP_LOOK_SAYS_AT_ONCE`: the look the phrase said at
+                        // once asked by its words is the one this asks: its
+                        // wait to begin counts from now.
+                        if look_says_at_once {
+                            renew_words_look(&mut look_wanted, request, monotonic_us());
+                        }
                         if record_tool_look(
                             look.full(),
                             request,
@@ -10984,6 +10999,16 @@ fn conversation_with_gate_inner(
                         json!({"kind":"provider_turn_failed","turn":request,
                         "stage":stage,"reason":reason,"at_us":monotonic_us()}),
                     )?;
+                    // `LAMP_LOOK_SAYS_AT_ONCE`: a turn in hand that failed
+                    // before its look was asked (its round 1 refused after
+                    // the phrase) takes no still.
+                    if look_says_at_once
+                        && reply
+                            .as_ref()
+                            .is_some_and(|current| current.owner.turn() == request)
+                    {
+                        failed_words_look(&mut look_wanted, look_held, request, trace)?;
+                    }
                 }
                 ProviderOutput::OwnershipAssumed {
                     request,
@@ -18902,6 +18927,50 @@ fn service_called(
         look_held,
         turn,
         "its turn called a linked service",
+        trace,
+    )
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE` ([`crate::look_at_once`]): the second route said
+/// "Let me look." as a forced round 1 was asked, and the coordinator took it
+/// as a look its words asked; the look `request` asks now (its call, or the
+/// route's own ask for a round with none) is that same look, one look taken
+/// once, and its wait to begin ([`crate::sight::LOOK_BEGINS_WITHIN`]) counts
+/// from `now_us`, not from the phrase: a slow round 1 (a resend after a lost
+/// link) never lets the look go after the phrase with nothing said (the
+/// independent review's P3). True when it was that look.
+fn renew_words_look(look_wanted: &mut Option<(u64, u64)>, request: u64, now_us: u64) -> bool {
+    let Some((_, asked_us)) = look_wanted.as_mut().filter(|(of, _)| *of == request) else {
+        return false;
+    };
+    eprintln!(
+        "lamp-voice: request {request}'s look asked by its words is asked now, {} ms on: its wait to begin counts from here ({})",
+        now_us.saturating_sub(*asked_us) / 1_000,
+        crate::look_at_once::ENVIRONMENT
+    );
+    *asked_us = now_us;
+    true
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE`: the turn `request` in hand failed before its look
+/// was asked (the route's phrase said at once, its round 1 refused: a usage
+/// limit, a 4xx): the look its words asked is dropped and says so, so no
+/// still is sent for a refused round. A look asked for it (`look_held`, a
+/// call's) stands.
+fn failed_words_look(
+    look_wanted: &mut Option<(u64, u64)>,
+    look_held: Option<(u64, u64, bool)>,
+    request: u64,
+    trace: &mut SessionState,
+) -> Result<()> {
+    if look_held.is_some_and(|(of, ..)| of == request) {
+        return Ok(());
+    }
+    drop_unsaid_look(
+        look_wanted,
+        look_held,
+        request,
+        "its turn failed before its look was asked",
         trace,
     )
 }
