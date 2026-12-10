@@ -447,7 +447,7 @@ hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy tron
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
 
 Một lần `search` có thể kèm `also` (#9773, `LAMP_MEMORY_RECALL_ALSO` của giọng
-nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+nói, tắt trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
 hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
 Giới hạn và số byte giữ nguyên (lamp-memory không giới hạn byte của từng từ;
