@@ -8210,12 +8210,14 @@ the same code for both writers.
   lamp-skills reads a marked run by `task::watch_ran`: `holds:` (case,
   markdown and a list or quote marker, `- `, `> `, `1. `, before the
   word, and markdown between it and its colon, `**Holds**:`, aside) and words after it hold,
-  unless those words open with a denial (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, or `it` and then one of them, case
+  unless those words open with a denial (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, or `it`, `it's` or `it is` and then one of them, case
   aside, a whole word, `task::HOLDS_DENIALS`): "holds: not yet." is read
   as words with no head, so lamp-tasks judges it (`watch_judge::DENIALS`,
   the same list) and a judged no is not told (Reviewer 3's P2 on #10101;
   its ceiling: an idiom that says it holds, "holds: no doubt, it's above
-  $70", is judged too, and unsure without a verdict, never told unasked);
+  $70", is judged too, and unsure without a verdict, never told unasked;
+  and a denial later in the words, such as "holds: SOL isn't over 70",
+  is still read as holding);
   without it, the verdict decides, `true`
   holds and `false` doesn't, with nothing to say (the mark cleared, as a
   dash clears it); a dash or no words don't hold, as before; words with
@@ -8235,10 +8237,14 @@ the same code for both writers.
   so "SOL: 72. holds: …" keeps its 72 (`task::without_holds_heads`, applied by
   `task::watch_ran` to the raw answer before it is told). `holds` in the
   agent's own words is kept ("Solana holds: above 70 now", "The shelf
-  holds three books."). A list number opening a line of the answer (`2.`,
-  with words after it) is never said as a line of its own (`task::told`);
-  one opening a sentence ("How many? 4.") is said. Any other reading, and every run with the switch
-  off, says its words as before.
+  holds three books."). Any other reading, and every run with the switch
+  off, says its words as before, but for one change to every run's told
+  words, whatever the switch (`task::told`): a list number opening a line
+  inside a list (the line before or after it opens with one too, read
+  before a head is taken off) is not said at all, so "1. holds: Solana
+  72." then "2. Ethereum 3100." says no "2."; a number opening a
+  sentence ("How many? 4."), alone, or opening a line outside a list
+  ("Your balance went up by" then "12. Nice work.") is said.
   **lamp-skills and lamp-tasks go on the same train:** an earlier
   lamp-tasks refuses the marked line (`deny_unknown_fields`); it is sent
   again without the mark (`task::without_getting_ready_if_refused`) and

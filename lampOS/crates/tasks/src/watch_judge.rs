@@ -61,14 +61,16 @@ pub fn asks(answer: &str) -> bool {
 
 /// The words that, opening what follows a `holds:` head, say it doesn't
 /// hold. Twin of lamp-skills' `task::HOLDS_DENIALS`.
-pub const DENIALS: [&str; 14] = [
+pub const DENIALS: [&str; 19] = [
     "no", "not", "none", "nope", "false", "never", "doesn't", "isn't", "hasn't", "didn't", "don't",
-    "won't", "wasn't", "aren't",
+    "won't", "wasn't", "aren't", "can't", "cannot", "nothing", "unclear", "unknown",
 ];
 
 /// Whether `after` (a head's words) opens with one of [`DENIALS`], or
-/// with "it" and then one ("it doesn't"): case aside, whole words
-/// ("Notably" is not "not"), a curly apostrophe read as a straight one.
+/// with "it", "it's" or "it is" and then one ("it's not above"): case
+/// aside, whole words ("Notably" is not "not"), a curly apostrophe read as
+/// a straight one. A denial later in the words ("holds: SOL isn't over
+/// 70") is still read as a head: the ceiling.
 /// Twin of lamp-skills' `task::denies`.
 fn denies(after: &str) -> bool {
     let mut words = after
@@ -79,12 +81,16 @@ fn denies(after: &str) -> bool {
                 .to_ascii_lowercase()
         })
         .filter(|word| !word.is_empty());
-    let first = words.next().unwrap_or_default();
-    let word = if first == "it" {
-        words.next().unwrap_or_default()
-    } else {
-        first
-    };
+    // A lead of "it", "it's" or "it is" before the denial.
+    let mut word = words.next().unwrap_or_default();
+    if word == "it's" {
+        word = words.next().unwrap_or_default();
+    } else if word == "it" {
+        word = words.next().unwrap_or_default();
+        if word == "is" {
+            word = words.next().unwrap_or_default();
+        }
+    }
     DENIALS.contains(&word.as_str())
 }
 
@@ -188,6 +194,8 @@ mod tests {
             "holds: Nonetheless Solana is at $72.",
             "holds: it's above $70, Solana is at $72.",
             "holds: it crossed, Solana is at $72.",
+            "holds: it's at $72, over your $70.",
+            "holds: it is above $70, Solana is at $72.",
         ] {
             assert!(!asks(answer), "{answer:?}");
         }
@@ -209,6 +217,13 @@ mod tests {
             "holds: aren't there, Solana is at $60.",
             "holds: it doesn't, Solana is at $60.",
             "holds: It isn\u{2019}t over $70, Solana is at $60.",
+            "holds: it's not above $70 yet, Solana is at $60.",
+            "holds: it is not over $70, Solana is at $60.",
+            "holds: can't tell, Solana is at $60.",
+            "holds: cannot tell, Solana is at $60.",
+            "holds: nothing crossed, Solana is at $60.",
+            "holds: unclear, no price.",
+            "holds: unknown, no price.",
             // The ceiling: a denial word in an idiom is judged all the same.
             "holds: no doubt, it's above $70.",
         ] {

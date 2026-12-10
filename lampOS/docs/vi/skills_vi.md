@@ -4277,13 +4277,15 @@ cả hai người viết.
   chạy có đánh dấu bằng `task::watch_ran`: có đầu `holds:` (bỏ qua chữ
   hoa thường, markdown và dấu đầu dòng hay trích dẫn, `- `, `> `, `1. `,
   trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng,
-  trừ khi lời sau đầu mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, or `it` and then one of them,
+  trừ khi lời sau đầu mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, hoặc `it`, `it's` hay `it is` rồi tới một trong các từ đó,
   không phân biệt hoa thường, nguyên từ, `task::HOLDS_DENIALS`): "holds:
   not yet." được đọc như lời không có đầu, nên lamp-tasks phán nó
   (`watch_judge::DENIALS`, cùng danh sách) và kết quả no thì không nói
   (P2 của Reviewer 3 trên #10101; giới hạn: thành ngữ nói điều kiện đúng,
   "holds: no doubt, it's above $70", cũng được phán, và không có kết quả
-  thì là không chắc, không bao giờ nói khi không ai hỏi); `false` là
+  thì là không chắc, không bao giờ nói khi không ai hỏi; còn từ phủ định
+  ở sau trong lời, như "holds: SOL isn't over 70", vẫn được đọc là điều
+  kiện đúng); `false` là
   không đúng và không có gì để nói (xoá dấu đã nói, như dấu gạch); dấu
   gạch hay không có lời là không đúng, như trước; lời không có kết quả
   (lần chạy không biết được), hay chỉ có đầu, là `Ran::Unsure`: không bao
@@ -4301,10 +4303,15 @@ cả hai người viết.
   giữ số 72) không bao giờ được đọc thành tiếng
   (`task::without_holds_heads`, `task::watch_ran` áp dụng trên câu trả
   lời gốc trước khi nói); `holds` trong lời của chính agent được giữ
-  ("Solana holds: above 70 now"). Số thứ tự mở đầu một dòng của câu trả lời
-  (`2.`, có lời theo sau) không bao giờ được đọc thành một dòng riêng
-  (`task::told`); số mở đầu một câu ("How many? 4.") vẫn được đọc. Mọi cách đọc khác, và mọi lần chạy khi
-  tắt công tắc, nói lời như trước.
+  ("Solana holds: above 70 now"). Mọi cách đọc khác, và mọi lần chạy khi
+  tắt công tắc, nói lời như trước, trừ một thay đổi áp dụng cho lời được
+  nói của mọi lần chạy, dù công tắc thế nào (`task::told`): số thứ tự mở
+  đầu một dòng nằm trong danh sách (dòng trước hoặc sau nó cũng mở bằng
+  số thứ tự, đọc trước khi bỏ đầu) hoàn toàn không được nói, nên "1.
+  holds: Solana 72." rồi "2. Ethereum 3100." không nói "2."; số mở đầu
+  một câu ("How many? 4."), số đứng một mình, hay số mở đầu một dòng
+  ngoài danh sách ("Your balance went up by" rồi "12. Nice work.") vẫn
+  được nói.
   **lamp-skills và lamp-tasks đi cùng một chuyến tàu:** lamp-tasks cũ từ
   chối dòng có đánh dấu; dòng được gửi lại không có dấu và lần chạy im
   lặng: việc theo dõi có thể lỡ một báo động khi hai phần lệch một bản

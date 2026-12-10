@@ -572,7 +572,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   của launcher gateway
   (`gateway::prompt`) cũng mang nó, trước phần dữ liệu task
   (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó, hoặc có đầu
-  mà lời sau nó mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, or `it` and then one of them,
+  mà lời sau nó mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, hoặc `it`, `it's` hay `it is` rồi tới một trong các từ đó,
   `watch_judge::DENIALS`, như `task::HOLDS_DENIALS` của lamp-skills:
   "holds: not yet."), được phán theo
   nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder
