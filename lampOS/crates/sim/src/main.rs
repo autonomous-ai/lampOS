@@ -253,36 +253,16 @@ fn speech(dir: &Path, args: &[String]) -> std::io::Result<()> {
 /// for the running lamp to take. None if `args` is not one of these.
 fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
     let (what, rest) = (args.get(1)?.as_str(), &args[2..]);
-    // A line each, not a file written over: two claps are two.
-    if let ("clap", [dir]) = (what, rest) {
-        return Some(lamp_sim::senses::clap(Path::new(dir)));
-    }
-    let (file, text, dir) = match (what, rest) {
-        ("people", [n, dir]) if n.parse::<u8>().is_ok() => ("people", n.clone(), dir),
-        ("hear", [text, dir]) => ("hear", text.clone(), dir),
-        ("sound", [class, dir]) if lamp_sim::stimuli::SOUND_CLASSES.contains(&class.as_str()) => {
-            ("sound", class.clone(), dir)
-        }
-        ("touch", [kind, dir]) if kind == "tap" || kind == "pet" => ("touch", kind.clone(), dir),
-        ("button", [kind, dir]) if kind == "press" || kind == "long_press" => {
-            ("button", kind.clone(), dir)
-        }
-        ("hand", [dir]) => ("hand", "wave".to_owned(), dir),
-        ("air", [words @ .., dir]) if !words.is_empty() => ("air", words.join(" "), dir),
-        ("sat", [minutes, dir]) if minutes.parse::<u16>().is_ok() => ("sat", minutes.clone(), dir),
-        _ => return None,
-    };
-    if what == "air" && lamp_sim::stimuli::air_of(&text).is_none() {
-        return Some(Err(std::io::Error::other(
-            "air takes key=value words: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm",
-        )));
-    }
-    if what == "people" && text.trim() == "0" {
+    // The lamp's folder is the last word.
+    let (dir, rest) = rest.split_last()?;
+    let mut words = vec![what];
+    words.extend(rest.iter().map(String::as_str));
+    if words == ["people", "0"] {
         eprintln!(
             "lamp-sim: nobody in view; person.arrived comes from `people 1` only after person.left, which needs 5 s of nobody (arrival itself wants 3 s since the last face; watch.rs)"
         );
     }
-    Some(std::fs::write(Path::new(dir).join(file), text))
+    lamp_sim::stimuli::do_word(Path::new(dir), &words)
 }
 
 /// The servo bus alone, on a pty linked at `DIR/servo`.
