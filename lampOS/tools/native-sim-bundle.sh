@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# native-sim-bundle.sh BIN_DIR OS_ARCH OUT_DIR: packs the binaries of the native virtual lamp
-# into OUT_DIR/lamp-sim-OS_ARCH.tar.gz (and its .sha256), then runs the unpacked bundle with the
+# native-sim-bundle.sh BIN_DIR OS_ARCH OUT_DIR: packs the binaries of the native virtual lamp, and what
+# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; lamp-tasks built with
+# sim-paths and the forwarder example), into OUT_DIR/lamp-sim-OS_ARCH.tar.gz (and its .sha256), then runs the unpacked bundle with the
 # developer kit and says its size and start time. Used by .github/workflows/lampos-sim-bundle.yml.
 set -euo pipefail
 bin=$1 name=lamp-sim-$2 out=$3
@@ -12,9 +13,17 @@ dir=
 trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || true; }; rm -rf "$work" ${dir:+"$dir"}' EXIT
 
 mkdir "$work/$name"
-for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions lamp-phonon; do
+for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions lamp-phonon lamp-tasks; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
+done
+cp "$bin/examples/forwarder" "$work/$name/lamp-forwarder"
+strip "$work/$name/lamp-forwarder"
+mkdir -p "$work/$name/agent/openclaw" "$work/$name/agent/sdk"
+cp "$repo/crates/update/openclaw/package.json" "$repo/crates/update/openclaw/package-lock.json" "$work/$name/agent/openclaw/"
+for sdk in python mcp; do
+  mkdir "$work/$name/agent/sdk/$sdk"
+  cp -R "$repo/sdk/$sdk/pyproject.toml" "$repo/sdk/$sdk/README.md" "$repo/sdk/$sdk/LICENSE" "$repo/sdk/$sdk/src" "$work/$name/agent/sdk/$sdk/"
 done
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"
 (cd "$out" && { sha256sum "$name.tar.gz" 2>/dev/null || shasum -a 256 "$name.tar.gz"; } > "$name.tar.gz.sha256")
@@ -35,5 +44,5 @@ LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" py
 kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
 
 bytes() { wc -c < "$1" | tr -d ' '; }
-total=0; for part in "$work/run/$name"/*; do total=$((total + $(bytes "$part"))); done
+total=0; while IFS= read -r part; do total=$((total + $(bytes "$part"))); done < <(find "$work/run/$name" -type f)
 echo "$name: $((total / 1000000)) MB unpacked, $(($(bytes "$out/$name.tar.gz") / 1000000)) MB to download, up with the kit in $up s" | tee "$out/$name.txt"

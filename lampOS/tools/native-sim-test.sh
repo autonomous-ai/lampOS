@@ -55,6 +55,23 @@ said=$(fetch good) || fail "the highest release with a bundle" "$said"
 [ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
 said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
 case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
+# A bundle with the forwarder runs with --agent: no relay key, nothing fetched; with one, the agent's
+# parts are fetched first, and a fetch that fails (here: no Node to download) still starts the lamp.
+cp "$work/made/$name/lamp-sim" "$work/lamp-sim.plain"
+cat > "$work/made/$name/lamp-sim" <<'SIM'
+#!/bin/sh
+[ "$1" != voice-keys ] || { echo "relay.key: ${FAKE_RELAY:-not set}"; exit 0; }
+echo "ran with ${3:-} ${4:-} ${5:-}"
+SIM
+printf '#!/bin/sh\n' > "$work/made/$name/lamp-forwarder"; chmod +x "$work/made/$name/lamp-forwarder"
+mkdir -p "$work/made/$name/agent/openclaw"; echo '{}' > "$work/made/$name/agent/openclaw/package-lock.json"
+said=$(fetch good) || fail "an agent bundle with no key" "$said"
+[ "$(ran "$said")" = "ran with --kit --page --agent" ] || fail "--agent" "$said"
+case $said in *"fetching the agent"*) fail "fetched with no key" "$said" ;; esac
+said=$(FAKE_RELAY="set (file)" fetch good) || fail "a failed agent fetch stopped the lamp" "$said"
+case $said in *"fetching the agent, once"*"could not be fetched"*"ran with --kit --page --agent"*) ;; *) fail "a failed agent fetch" "$said" ;; esac
+mv "$work/lamp-sim.plain" "$work/made/$name/lamp-sim"
+rm -r "$work/made/$name/lamp-forwarder" "$work/made/$name/agent"
 # GitHub failing is said, never read as "no bundle here" and an older one run.
 said=$(fetch down) && fail "a failed read was passed over" "$said"
 case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
