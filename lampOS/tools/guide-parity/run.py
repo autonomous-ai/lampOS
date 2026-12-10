@@ -318,6 +318,20 @@ def failure(found: list[str], got: dict[str, Any], real: dict[str, Any], known: 
     return not known and (broke or (strict and bool(found)))
 
 
+def name_failures(failing: list[tuple[Program, str]]) -> None:
+    """The rows that failed the run, said last, each with its program and what differed, so the end of the log
+    says why it exited 1; on GitHub Actions each is also an error on the job and the pull request."""
+    if not failing:
+        return
+    print(f"\n{len(failing)} row(s) failed this run:")
+    for program, why in failing:
+        said = f"{program.id} (lampOS/dev/{program.path}): {why}"
+        print(f"  {said}")
+        if os.environ.get("GITHUB_ACTIONS"):
+            escaped = said.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=guide parity {program.id}::{escaped}")
+
+
 def report(rows: list[str], matched: int, chosen: int, side: str) -> None:
     """Every row, then the count; on GitHub the count and the rows that differ head the job's summary."""
     count = f"{matched} of {chosen} match"
@@ -343,6 +357,7 @@ def main() -> int:
         parser.error(f"no such program: {', '.join(sorted(unknown))}")
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
+    failing: list[tuple[Program, str]] = []
     side = f"the virtual lamp at {args.virtual}" if args.virtual else "lm sim"
     expected = {} if args.virtual else KNOWN  # lm sim's gaps; the container is held to every row
     before = own_light(args.lamp) if args.lamp else None
@@ -375,18 +390,23 @@ def main() -> int:
             if not reference.is_file():
                 broke = any(code not in (0, "running") for code in codes) and program.id not in expected
                 failed += broke
+                if broke:
+                    failing.append((program, f"broke (exit {got['exit']}) and has no real recording"))
                 said = f"FAILS on {side}, " if broke else ""
                 rows.append(f"{program.id}: {said}NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
                 continue
             real = json.loads(reference.read_text())
             if real["source"] != got["source"]:
                 rows.append(f"{program.id}: STALE: the program changed since its real recording")
+                failing.append((program, "STALE: the program changed since its real recording"))
                 failed += 1
                 continue
             found = compare(got, real, program.tick, LINK_S, commands_in_gaps(program))
             matched += not found
             known = expected.get(program.id)
-            failed += failure(found, got, real, known, args.strict)
+            if failure(found, got, real, known, args.strict):
+                failed += 1
+                failing.append((program, "; ".join(found) or f"exit: {got['exit']} virtual, {real['exit']} real"))
             said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
             rows.append(f"{program.id}: {said}")
     finally:
@@ -398,6 +418,7 @@ def main() -> int:
         report(rows, matched, len(chosen), side)
         print(f"left out (Physical Skills, which lm sim does not run): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
+        name_failures(failing)
     return 1 if failed else 0
 
 

@@ -240,6 +240,31 @@ def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_pa
     assert ("(known:" in capsys.readouterr().out) == (not failed)
 
 
+@pytest.mark.parametrize("on_github", [False, True])
+def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differed(
+        monkeypatch, capsys, on_github):
+    kept = json.loads((run.HERE / "real" / "py01.json").read_text())
+    extra = {**kept, "actions": [*kept["actions"], {"t": 9.0, "kind": "publish", "name": "focus/state", "payload": {}}]}
+    monkeypatch.setattr(run, "record", lambda *_: extra)
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "py01"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true") if on_github else monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == 1
+    out = capsys.readouterr().out
+    count = len(kept["actions"])
+    why = (f"py01 (lampOS/dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
+           f"first differ at [{count}]: publish focus/state virtual, nothing real")
+    assert out.rstrip().splitlines()[-1] == (f"::error title=guide parity py01::{why}" if on_github else f"  {why}")
+    assert "1 row(s) failed this run:" in out
+
+
+def test_a_gap_that_differs_says_what_was_allowed():
+    later = [recording()["actions"][0], {**recording()["actions"][1], "t": 5.0}]
+    assert any("(allowed " in line for line in compare(recording(actions=later), recording()))
+
+
 def test_the_same_run_matches():
     assert compare(recording(), recording()) == []
 
