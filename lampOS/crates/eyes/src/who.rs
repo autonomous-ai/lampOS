@@ -2144,10 +2144,16 @@ pub enum Ask {
     AngleCapture {
         capture_id: String,
         angle: lamp_msgs::face_angles::Angle,
+        /// The other angles still missing (`"also"`), kept if seen instead.
+        also: Vec<lamp_msgs::face_angles::Angle>,
     },
     /// A held capture's preview, base64 JPEG (`{"angle_preview": ID}`):
     /// only lamp-cloud's ask, for the owner's phone on the local network.
     AnglePreview(String),
+    /// Whether the near face looks at the lamp now, near the person's own
+    /// front (`{"angle_facing": true}`): the photos wait for it before
+    /// each angle's cue, the person having looked at their phone.
+    AngleFacing,
     /// A held capture let go (`{"angle_drop": ID}`): a retake, or a walk
     /// that stopped.
     AngleDrop(String),
@@ -2371,6 +2377,10 @@ fn angle_ask_of(line: &[u8]) -> Option<Ask> {
     struct Capture {
         capture_id: String,
         angle: String,
+        /// The other angles still missing: a frame at one of them is kept
+        /// too, offered when the asked one is not seen.
+        #[serde(default)]
+        also: Vec<String>,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -2395,16 +2405,30 @@ fn angle_ask_of(line: &[u8]) -> Option<Ask> {
         angle_preview: Option<String>,
         angle_drop: Option<String>,
         remember_angles: Option<Remember>,
+        angle_facing: Option<bool>,
     }
     let line: Line = serde_json::from_slice(line).ok()?;
     match line {
+        Line {
+            angle_capture: None,
+            angle_preview: None,
+            angle_drop: None,
+            remember_angles: None,
+            angle_facing: Some(true),
+        } => Some(Ask::AngleFacing),
         Line {
             angle_capture: Some(capture),
             angle_preview: None,
             angle_drop: None,
             remember_angles: None,
+            angle_facing: None,
         } => Some(Ask::AngleCapture {
             angle: Angle::of(&capture.angle)?,
+            also: capture
+                .also
+                .iter()
+                .map(|angle| Angle::of(angle))
+                .collect::<Option<Vec<_>>>()?,
             capture_id: Some(capture.capture_id).filter(|id| capture_id_ok(id))?,
         }),
         Line {
@@ -2412,18 +2436,21 @@ fn angle_ask_of(line: &[u8]) -> Option<Ask> {
             angle_preview: Some(id),
             angle_drop: None,
             remember_angles: None,
+            angle_facing: None,
         } if capture_id_ok(&id) => Some(Ask::AnglePreview(id)),
         Line {
             angle_capture: None,
             angle_preview: None,
             angle_drop: Some(id),
             remember_angles: None,
+            angle_facing: None,
         } if capture_id_ok(&id) => Some(Ask::AngleDrop(id)),
         Line {
             angle_capture: None,
             angle_preview: None,
             angle_drop: None,
             remember_angles: Some(remember),
+            angle_facing: None,
         } => {
             let mut captures = Vec::new();
             for (angle, id) in remember.captures {
@@ -5776,9 +5803,23 @@ mod tests {
             ask_of(br#"{"angle_capture":{"capture_id":"f3a9c2d4e5b60718","angle":"left"}}"#),
             Some(Ask::AngleCapture {
                 capture_id: "f3a9c2d4e5b60718".into(),
-                angle: Angle::Left
+                angle: Angle::Left,
+                also: Vec::new(),
             })
         );
+        assert_eq!(
+            ask_of(br#"{"angle_capture":{"capture_id":"f3a9c2d4e5b60718","angle":"left","also":["right","down"]}}"#),
+            Some(Ask::AngleCapture {
+                capture_id: "f3a9c2d4e5b60718".into(),
+                angle: Angle::Left,
+                also: vec![Angle::Right, Angle::Down],
+            })
+        );
+        assert_eq!(
+            ask_of(br#"{"angle_capture":{"capture_id":"f3a9c2d4e5b60718","angle":"left","also":["up"]}}"#),
+            None
+        );
+        assert_eq!(ask_of(br#"{"angle_facing":true}"#), Some(Ask::AngleFacing));
         assert_eq!(
             ask_of(br#"{"angle_preview":"f3a9c2d4e5b60718"}"#),
             Some(Ask::AnglePreview("f3a9c2d4e5b60718".into()))

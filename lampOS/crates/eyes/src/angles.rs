@@ -80,6 +80,11 @@ pub const SIDE_FROM_FRONT_DEG: f32 = 15.0;
 /// Down is a head bowed at least this far below the person's own front
 /// pitch (lamp-0c89, 9 Dec: "down" never reached the absolute 20 degrees).
 pub const DOWN_FROM_FRONT_DEG: f32 = 10.0;
+/// Down may be turned this far to a side too: people look down at a
+/// laptop a little beside them (lamp-e82d, 10 Dec: down never seen).
+pub const DOWN_SIDE_DEG: f32 = 30.0;
+/// A closer head crop is made only this much nearer than the last kept.
+const CLOSER_BY_DEG: f32 = 2.0;
 
 /// The yaw (signed, the picture's side) and pitch (positive down) of a face
 /// by its five marks, in degrees.
@@ -105,8 +110,8 @@ pub fn front() -> Option<(f32, f32)> {
 /// (`front`, else straight at the camera): front within
 /// [`trial::FRONT_DEGREES`] of it, a side at [`SIDE_FROM_FRONT_DEG`] or
 /// more from it (left and right the person's own, [`PICTURE_MIRRORED`]),
-/// down bowed [`DOWN_FROM_FRONT_DEG`] or more below it and turned no
-/// further than a side's start. `None`: no head the marks could make.
+/// down bowed [`DOWN_FROM_FRONT_DEG`] or more below it and turned less
+/// than [`DOWN_SIDE_DEG`]. `None`: no head the marks could make.
 pub fn pose_from(marks: &[(f32, f32); 5], front: Option<(f32, f32)>) -> Option<Angle> {
     let (yaw, pitch) = yaw_pitch(marks)?;
     let (front_yaw, front_pitch) = front.unwrap_or((0.0, 0.0));
@@ -115,7 +120,7 @@ pub fn pose_from(marks: &[(f32, f32); 5], front: Option<(f32, f32)>) -> Option<A
     if !turn.is_finite() || turn.abs() >= facing::LOST_DEG {
         return None;
     }
-    if bow >= DOWN_FROM_FRONT_DEG && turn.abs() < SIDE_FROM_FRONT_DEG {
+    if bow >= DOWN_FROM_FRONT_DEG && turn.abs() < DOWN_SIDE_DEG {
         return Some(Angle::Down);
     }
     if turn.abs() <= trial::FRONT_DEGREES.min(SIDE_FROM_FRONT_DEG) && bow < DOWN_FROM_FRONT_DEG {
@@ -138,6 +143,59 @@ pub fn pose_from(marks: &[(f32, f32); 5], front: Option<(f32, f32)>) -> Option<A
 /// toward the picture's right, the trial's `Yaw::Right` (its sign is the
 /// picture's). **To be checked on a lamp**; a mirrored camera flips it here.
 pub const PICTURE_MIRRORED: bool = false;
+
+/// Whether a face by its marks looks at the lamp: turned less than
+/// [`SIDE_FROM_FRONT_DEG`] from the person's own front (`front`, else
+/// straight at the camera) and not bowed to down. The photos wait for it
+/// before each angle, the person having looked at their phone.
+pub fn facing(marks: &[(f32, f32); 5], front: Option<(f32, f32)>) -> bool {
+    let Some((yaw, pitch)) = yaw_pitch(marks) else {
+        return false;
+    };
+    let (front_yaw, front_pitch) = front.unwrap_or((0.0, 0.0));
+    (yaw - front_yaw).abs() < SIDE_FROM_FRONT_DEG && pitch - front_pitch < DOWN_FROM_FRONT_DEG
+}
+
+/// Why `angle` was not seen, by the turn and bow from the front at the
+/// nearest look (`None`: no face at all): `no_face`; for a side
+/// `turn_more` (the right way, not far enough) or `other_way`; for down
+/// `turned_while_bowing` (bowed enough, turned past [`DOWN_SIDE_DEG`]) or
+/// `bow_more`; for the front `look_straight`.
+pub fn hint(angle: Angle, turn_bow: Option<(f32, f32)>) -> &'static str {
+    let Some((turn, bow)) = turn_bow else {
+        return "no_face";
+    };
+    let to_left = if PICTURE_MIRRORED { -turn } else { turn };
+    match angle {
+        Angle::Front => "look_straight",
+        Angle::Left if to_left >= 0.0 => "turn_more",
+        Angle::Right if to_left <= 0.0 => "turn_more",
+        Angle::Left | Angle::Right => "other_way",
+        Angle::Down if bow >= DOWN_FROM_FRONT_DEG && turn.abs() >= DOWN_SIDE_DEG => {
+            "turned_while_bowing"
+        }
+        Angle::Down => "bow_more",
+    }
+}
+
+/// How far, in degrees, a face at `yaw`/`pitch` is from `angle` read from
+/// `front`: 0 once it is there. The closest frame of an angle not seen is
+/// the one shown to the app.
+pub fn distance(angle: Angle, yaw: f32, pitch: f32, front: Option<(f32, f32)>) -> f32 {
+    let (front_yaw, front_pitch) = front.unwrap_or((0.0, 0.0));
+    let turn = yaw - front_yaw;
+    let bow = pitch - front_pitch;
+    // The turn toward the person's own left, by the picture's side.
+    let to_left = if PICTURE_MIRRORED { -turn } else { turn };
+    match angle {
+        Angle::Front => turn.abs() + bow.max(0.0),
+        Angle::Left => (SIDE_FROM_FRONT_DEG - to_left).max(0.0),
+        Angle::Right => (SIDE_FROM_FRONT_DEG + to_left).max(0.0),
+        Angle::Down => {
+            (DOWN_FROM_FRONT_DEG - bow).max(0.0) + (turn.abs() - DOWN_SIDE_DEG).max(0.0)
+        }
+    }
+}
 
 /// One frame kept: its print and the aligned face it came from, red, green
 /// and blue bytes row by row, 112 by 112.
@@ -176,6 +234,13 @@ pub struct Capture {
     last_seen: Option<(f32, f32)>,
     /// Frames looked at while it ran: none is the camera giving no frames.
     looks: u32,
+    /// The head crop nearest the asked angle so far, and how far it was
+    /// ([`distance`]): shown to the app when the angle is not seen.
+    closest: Option<(f32, Preview)>,
+    /// The turn and bow from the front at the nearest look, crop or not.
+    nearest_pose: Option<(f32, (f32, f32))>,
+    /// The other angles still missing, and the frames seen at each.
+    others: Vec<(Angle, Vec<Shot>, Option<Preview>, Option<u64>)>,
 }
 
 /// A head crop for the owner's app: a JPEG of at most
@@ -210,6 +275,9 @@ impl Capture {
             kept_pose: Vec::new(),
             last_seen: None,
             looks: 0,
+            closest: None,
+            nearest_pose: None,
+            others: Vec::new(),
         })
     }
 
@@ -219,6 +287,70 @@ impl Capture {
         let (least, most, bowed) = self.seen.unwrap_or((yaw, yaw, pitch));
         self.seen = Some((least.min(yaw), most.max(yaw), bowed.max(pitch)));
         self.last_seen = Some((yaw, pitch));
+    }
+
+    /// A near face `away` degrees from the asked angle ([`distance`]),
+    /// alone near: its head crop (`preview`, made only when nearer than any
+    /// before) is kept as the closest.
+    pub fn nearest(
+        &mut self,
+        near: usize,
+        away: f32,
+        turn_bow: (f32, f32),
+        preview: impl FnOnce() -> Option<Preview>,
+    ) {
+        if near != 1 || !away.is_finite() {
+            return;
+        }
+        if self.nearest_pose.is_none_or(|(at, _)| away < at) {
+            self.nearest_pose = Some((away, turn_bow));
+        }
+        if self.closest.as_ref().is_some_and(|(at, _)| *at <= away + CLOSER_BY_DEG) {
+            return;
+        }
+        if let Some(preview) = preview() {
+            self.closest = Some((away, preview));
+        }
+    }
+
+    /// The other angles still missing: a frame at one of them is kept too.
+    pub fn also(mut self, also: Vec<Angle>) -> Self {
+        self.others = also
+            .into_iter()
+            .filter(|angle| *angle != self.angle)
+            .map(|angle| (angle, Vec::new(), None, None))
+            .collect();
+        self
+    }
+
+    /// Once the asked angle was not seen: the other missing angle seen
+    /// most, as its own capture.
+    pub fn take_other(&mut self, now_us: u64) -> Option<Captured> {
+        let at = self
+            .others
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, shots, _, _))| !shots.is_empty())
+            .max_by_key(|(_, (_, shots, _, _))| shots.len())
+            .map(|(at, _)| at)?;
+        let (angle, shots, preview, _) = self.others.swap_remove(at);
+        Some(Captured {
+            angle,
+            shots,
+            preview,
+            taken_us: now_us,
+        })
+    }
+
+    /// Why the angle was not seen, for the app and the lamp's line
+    /// ([`hint`]).
+    pub fn hint(&self) -> &'static str {
+        hint(self.angle, self.nearest_pose.map(|(_, pose)| pose))
+    }
+
+    /// The closest head crop, once the angle was not seen.
+    pub fn take_closest(&mut self) -> Option<Preview> {
+        self.closest.take().map(|(_, preview)| preview)
     }
 
     /// Whether no frame at all came while it ran.
@@ -264,6 +396,24 @@ impl Capture {
         preview: impl FnOnce() -> Option<Preview>,
     ) {
         self.looks = self.looks.saturating_add(1);
+        // A frame at another missing angle, kept aside for it.
+        if near == 1
+            && let Some(pose) = pose.filter(|pose| *pose != self.angle)
+            && let Some((_, shots, kept_preview, last)) =
+                self.others.iter_mut().find(|(angle, _, _, _)| *angle == pose)
+        {
+            if shots.len() < MOST_FRAMES
+                && last.is_none_or(|last| now_us.saturating_sub(last) >= FRAME_GAP_US)
+                && let Some(shot) = shot
+            {
+                shots.push(shot);
+                *last = Some(now_us);
+                if kept_preview.is_none() {
+                    *kept_preview = preview();
+                }
+            }
+            return;
+        }
         if near != 1
             || pose != Some(self.angle)
             || self.shots.len() >= MOST_FRAMES
@@ -845,6 +995,75 @@ mod tests {
         assert_eq!(captured.shots, vec![shot(1), shot(2), shot(3)]);
         assert_eq!(captured.angle, Angle::Left);
         assert_eq!(previews, 1);
+    }
+
+    fn crop() -> Option<Preview> {
+        Some(Preview {
+            jpeg: vec![7],
+            width: 1,
+            height: 1,
+        })
+    }
+
+    /// The owner, 10 Dec: a frame at another missing angle is kept aside
+    /// and given as that angle's capture when the asked one is not seen.
+    #[test]
+    fn another_missing_angle_seen_instead_is_kept_for_it() {
+        let id = "f3a9c2d4e5b60718";
+        let mut capture = Capture::new(id, Angle::Left, 0)
+            .unwrap()
+            .also(vec![Angle::Right, Angle::Down, Angle::Left]);
+        capture.look(1, Some(Angle::Right), Some(shot(1)), 0, crop);
+        capture.look(1, Some(Angle::Right), Some(shot(2)), 400_000, crop);
+        // An angle not missing (front) is not kept.
+        capture.look(1, Some(Angle::Front), Some(shot(3)), 800_000, crop);
+        assert_eq!(capture.ended(8_000_000), Some(Err(())));
+        let other = capture.take_other(8_000_000).unwrap();
+        assert_eq!(other.angle, Angle::Right);
+        assert_eq!(other.shots, vec![shot(1), shot(2)]);
+        assert!(other.preview.is_some());
+        assert!(capture.take_other(8_000_000).is_none());
+    }
+
+    /// The nearest look's crop and why it fell short, for the app.
+    #[test]
+    fn an_angle_not_seen_keeps_its_nearest_crop_and_a_hint() {
+        let mut capture = Capture::new("f3a9c2d4e5b60718", Angle::Left, 0).unwrap();
+        assert_eq!(capture.hint(), "no_face");
+        let front = Some((-10.0, 5.0));
+        // Turned the person's left 8 degrees, then 12: not yet 15.
+        for (yaw, n) in [(-2.0, 1u8), (2.0, 2)] {
+            capture.nearest(1, distance(Angle::Left, yaw, 5.0, front), (yaw + 10.0, 0.0), || {
+                Some(Preview { jpeg: vec![n], width: 1, height: 1 })
+            });
+        }
+        assert_eq!(capture.hint(), "turn_more");
+        assert_eq!(capture.take_closest().unwrap().jpeg, vec![2]);
+        assert_eq!(hint(Angle::Left, Some((-20.0, 0.0))), "other_way");
+        assert_eq!(hint(Angle::Right, Some((-5.0, 0.0))), "turn_more");
+        assert_eq!(hint(Angle::Right, Some((20.0, 0.0))), "other_way");
+        assert_eq!(hint(Angle::Down, Some((0.0, 4.0))), "bow_more");
+        assert_eq!(hint(Angle::Down, Some((-40.0, 15.0))), "turned_while_bowing");
+        assert_eq!(hint(Angle::Front, Some((30.0, 0.0))), "look_straight");
+        // Two faces near: not a look of the person's.
+        let mut two = Capture::new("f3a9c2d4e5b60718", Angle::Down, 0).unwrap();
+        two.nearest(2, 1.0, (0.0, 0.0), crop);
+        assert!(two.take_closest().is_none());
+    }
+
+    #[test]
+    fn distance_is_nothing_at_the_angle_and_grows_away_from_it() {
+        let front = Some((0.0, 0.0));
+        assert_eq!(distance(Angle::Left, 20.0, 0.0, front), 0.0);
+        assert_eq!(distance(Angle::Left, 5.0, 0.0, front), 10.0);
+        assert_eq!(distance(Angle::Right, -20.0, 0.0, front), 0.0);
+        assert_eq!(distance(Angle::Down, 25.0, 12.0, front), 0.0);
+        assert_eq!(distance(Angle::Down, 40.0, 12.0, front), 10.0);
+        assert!(facing_turn_ok());
+    }
+
+    fn facing_turn_ok() -> bool {
+        DOWN_SIDE_DEG > SIDE_FROM_FRONT_DEG
     }
 
     #[test]

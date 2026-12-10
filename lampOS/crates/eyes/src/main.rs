@@ -907,6 +907,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         angle_taking: Option<(lamp_eyes::angles::Capture, UnixStream)>,
         /// The captures waiting for the owner's choice, in memory only.
         angle_held: lamp_eyes::angles::Held,
+        /// Whether the near face looked at the lamp at the last look, and
+        /// when (`angle_facing`): `None` before any look with one.
+        angle_facing: Option<(bool, u64)>,
         /// How often each remembered person comes by is counted
         /// (`--visits on`, #1670).
         visits: bool,
@@ -1403,6 +1406,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 angles_on: lamp_msgs::face_angles::on(),
                 angle_taking: None,
                 angle_held: lamp_eyes::angles::Held::default(),
+                angle_facing: None,
                 visits: arguments.visits && !required_trial,
                 scored_looked: None,
                 zone: arguments
@@ -2429,6 +2433,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         Ask::AngleCapture { .. }
                         | Ask::AnglePreview(_)
                         | Ask::AngleDrop(_)
+                        | Ask::AngleFacing
                         | Ask::RememberAngles { .. },
                     ) if !who.angles_on => serde_json::json!({"error": "not_understood"}),
                     Some(Ask::AngleCapture { .. })
@@ -2439,13 +2444,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::AngleCapture { .. }) if port.is_none() => {
                         serde_json::json!({"error": "eyes_shut"})
                     }
-                    Some(Ask::AngleCapture { capture_id, angle }) => {
+                    Some(Ask::AngleCapture { capture_id, angle, also }) => {
                         match lamp_eyes::angles::Capture::new(
                             &capture_id,
                             angle,
                             lamp_ipc::monotonic_us(),
                         ) {
                             Some(capture) => {
+                                let capture = capture.also(also);
                                 eprintln!(
                                     "lamp-eyes: asked to capture a face's {} angle",
                                     angle.name()
@@ -2490,6 +2496,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::AngleDrop(id)) => {
                         serde_json::json!({"dropped": who.angle_held.drop_one(&id)})
                     }
+                    // Fresh within a second, or no face looking.
+                    Some(Ask::AngleFacing) => {
+                        let now_us = lamp_ipc::monotonic_us();
+                        let facing = who.angle_facing.is_some_and(|(facing, at)| {
+                            facing && now_us.saturating_sub(at) <= 1_000_000
+                        });
+                        serde_json::json!({"facing": facing})
+                    }
                     Some(Ask::RememberAngles { .. })
                         if who.taking.is_some() || who.angle_taking.is_some() =>
                     {
@@ -2507,7 +2521,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .map(|(angle, id)| {
                                 who.angle_held
                                     .get(id)
-                                    .filter(|captured| captured.angle == *angle)
+                                    .filter(|captured| {
+                                        captured.angle == *angle && !captured.shots.is_empty()
+                                    })
                                     .map(|captured| (*angle, captured.shots.clone()))
                             })
                             .collect();
@@ -2733,7 +2749,48 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         } else {
                             "not_seen"
                         };
-                        answer(&mut stream, serde_json::json!({"error": error}));
+                        // The head crop nearest the angle, held under the
+                        // capture's id with no frames: shown to the app,
+                        // never remembered.
+                        // A missing angle seen instead of the one asked:
+                        // held as that angle's capture, offered as it.
+                        let other = (error == "not_seen")
+                            .then(|| capture.take_other(now_us))
+                            .flatten();
+                        let hint = capture.hint();
+                        let closest = (error == "not_seen" && other.is_none())
+                            .then(|| capture.take_closest())
+                            .flatten();
+                        if let Some(other) = other {
+                            eprintln!(
+                                "lamp-eyes: the {} angle seen instead, {} frames",
+                                other.angle.name(),
+                                other.shots.len()
+                            );
+                            let told = serde_json::json!({"error": error, "other": {
+                                "angle": other.angle.name(),
+                                "frames": other.shots.len(),
+                                "preview": other.preview.is_some(),
+                            }});
+                            who.angle_held.hold(capture.capture_id.clone(), other, now_us);
+                            answer(&mut stream, told);
+                        } else if let Some(preview) = closest {
+                            who.angle_held.hold(
+                                capture.capture_id.clone(),
+                                lamp_eyes::angles::Captured {
+                                    angle: capture.angle,
+                                    shots: Vec::new(),
+                                    preview: Some(preview),
+                                    taken_us: now_us,
+                                },
+                                now_us,
+                            );
+                            answer(&mut stream, serde_json::json!({"error": error, "closest": true, "hint": hint}));
+                        } else if error == "not_seen" {
+                            answer(&mut stream, serde_json::json!({"error": error, "hint": hint}));
+                        } else {
+                            answer(&mut stream, serde_json::json!({"error": error}));
+                        }
                     }
                     None if port.is_none() => {
                         answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
@@ -3862,6 +3919,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             // The face from a photo the near print matched.
                             let mut matched = None;
+                            if who.angles_on {
+                                let near_face = near.map(|(_, (face, _))| face);
+                                who.angle_facing = near_face.map(|face| {
+                                    (
+                                        lamp_eyes::angles::facing(&face.marks, lamp_eyes::angles::front()),
+                                        lamp_ipc::monotonic_us(),
+                                    )
+                                });
+                            }
                             if let Some((capture, _)) = who.angle_taking.as_mut() {
                                 // One angle's frame (LAMP_FACE_ANGLES): the
                                 // near face at the asked pose, its print and
@@ -3873,16 +3939,27 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     aligned.as_deref().and_then(lamp_eyes::angles::face_bytes),
                                 )
                                 .map(|(print, face)| lamp_eyes::angles::Shot { print, face });
-                                if let Some((yaw, pitch)) =
-                                    near_face.and_then(|face| lamp_eyes::angles::yaw_pitch(&face.marks))
-                                {
-                                    capture.saw(yaw, pitch);
-                                }
                                 // The front's own pose is the person's front;
                                 // the other angles are read from it.
                                 let front = (capture.angle != lamp_msgs::face_angles::Angle::Front)
                                     .then(lamp_eyes::angles::front)
                                     .flatten();
+                                if let Some((yaw, pitch)) =
+                                    near_face.and_then(|face| lamp_eyes::angles::yaw_pitch(&face.marks))
+                                {
+                                    capture.saw(yaw, pitch);
+                                    // The nearest crop so far, for an angle
+                                    // not seen.
+                                    let (front_yaw, front_pitch) = front.unwrap_or((0.0, 0.0));
+                                    capture.nearest(
+                                        near_count,
+                                        lamp_eyes::angles::distance(capture.angle, yaw, pitch, front),
+                                        (yaw - front_yaw, pitch - front_pitch),
+                                        || near_face.and_then(|face| {
+                                            lamp_eyes::angles::preview(face, full_frame.as_ref(), &picture)
+                                        }),
+                                    );
+                                }
                                 capture.look(
                                     near_count,
                                     near_face.and_then(|face| {

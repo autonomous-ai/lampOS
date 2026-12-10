@@ -60,6 +60,7 @@ pub const PROBE_PATH: &str = "/face/probe";
 pub const NO_PHOTO: &str = "no photo is offered now";
 pub const NO_LONGER: &str = "this photo is no longer offered";
 pub const TOO_LATE: &str = "too late: the lamp already moved on";
+pub const NOT_SEEN: &str = "this photo was not the angle asked: the lamp takes it again";
 pub const NO_WALK: &str = "no face photos are being taken now";
 
 /// The most bytes of a request's head read before it is answered.
@@ -76,6 +77,9 @@ pub struct Offer {
     pub offered: Offered,
     pub token: String,
     pub jpeg: Option<Vec<u8>>,
+    /// No longer offered by the voice: still served until its capture
+    /// ends, never chosen.
+    pub closed: bool,
 }
 
 /// Where the photos are served now: the Wi-Fi address and port, and the
@@ -304,12 +308,15 @@ impl Photos {
             }
         }
         match &capture.offered {
+            // A frame not seen is shown though its capture ended (retaken).
+            // Served until the capture ends, not only until its decide
+            // time: a slow app still loads it (lamp-e82d, 10 Dec).
             Some(offered)
-                if now_ms < offered.decide_by
-                    && !capture
-                        .ended
-                        .iter()
-                        .any(|ended| ended.capture_id == offered.capture_id) =>
+                if (offered.seen == Some(false)
+                        || !capture
+                            .ended
+                            .iter()
+                            .any(|ended| ended.capture_id == offered.capture_id)) =>
             {
                 let new = state
                     .offer
@@ -321,6 +328,7 @@ impl Photos {
                         offered: offered.clone(),
                         token: token(),
                         jpeg: preview(&offered.capture_id),
+                        closed: false,
                     });
                 } else if let Some(offer) = state.offer.as_mut() {
                     // A later decide time (the line played longer).
@@ -340,8 +348,23 @@ impl Photos {
                     }
                 }
             }
-            // Ended, past its time, or none: its preview goes.
-            _ => state.offer = None,
+            // Ended, or another, or none: its preview goes once its capture
+            // ended (a frame not seen stays until the next offer).
+            _ => {
+                let keep = state.offer.as_ref().is_some_and(|offer| {
+                    offer.walk_id == capture.walk_id
+                        && (offer.offered.seen == Some(false)
+                            || !capture
+                                .ended
+                                .iter()
+                                .any(|ended| ended.capture_id == offer.offered.capture_id))
+                        && capture.done.is_none()
+                });
+                match state.offer.as_mut() {
+                    Some(offer) if keep => offer.closed = true,
+                    _ => state.offer = None,
+                }
+            }
         }
         if let Some(fault) = &capture.fault {
             let mut told = json!({"walk_id": capture.walk_id, "why": fault.why});
@@ -406,7 +429,7 @@ impl Photos {
         let current = state
             .offer
             .as_ref()
-            .filter(|offer| now_ms < offer.offered.decide_by);
+            .filter(|offer| !offer.closed && now_ms < offer.offered.decide_by);
         match (asked, current) {
             (None, None) => match (&state.done, &state.start) {
                 (Some(done), _) => Ok(done.clone()),
@@ -442,8 +465,12 @@ impl Photos {
             .ok_or("choice must be keep or retake")?;
         let state = self.state();
         match state.offer.as_ref() {
+            // A frame not seen is only shown: nothing to choose.
+            Some(offer) if offer.offered.capture_id == id && offer.offered.seen == Some(false) => {
+                Err(NOT_SEEN.into())
+            }
             Some(offer) if offer.offered.capture_id == id => {
-                if now_ms >= offer.offered.decide_by {
+                if offer.closed || now_ms >= offer.offered.decide_by {
                     Err(TOO_LATE.into())
                 } else {
                     Ok(FaceApp::Choose {
@@ -576,6 +603,15 @@ fn fields(state: &State, now_ms: u64) -> Option<Value> {
         "decide_in_ms": offered.decide_by.saturating_sub(now_ms),
         "decide_by": offered.decide_by,
     });
+    if let Some(seen) = offered.seen {
+        fields["seen"] = json!(seen);
+    }
+    if let Some(why) = &offered.why {
+        fields["why"] = json!(why);
+    }
+    if let Some(hint) = &offered.hint {
+        fields["hint"] = json!(hint);
+    }
     if let Some(local) = &state.local
         && offer.jpeg.is_some()
         && !offer.token.is_empty()
@@ -677,7 +713,7 @@ pub fn respond(state: &State, head: &[u8], now_ms: u64) -> Response {
     let Some((offer, jpeg)) = state
         .offer
         .as_ref()
-        .filter(|offer| offer.offered.capture_id == id && now_ms < offer.offered.decide_by)
+        .filter(|offer| offer.offered.capture_id == id)
         .and_then(|offer| offer.jpeg.as_ref().map(|jpeg| (offer, jpeg)))
     else {
         return Response::empty(404);
@@ -856,8 +892,27 @@ fn serve(
 ) {
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
-            Ok((stream, _)) => {
-                let _ = answer_one(stream, &config, &shared);
+            Ok((stream, peer)) => {
+                let began = std::time::Instant::now();
+                match answer_one(stream, &config, &shared) {
+                    Ok(Some((what, status, bytes))) => eprintln!(
+                        "lamp-cloud: face photos: {what} from {} -> {status}, {bytes} bytes, {} ms",
+                        peer.ip(),
+                        began.elapsed().as_millis()
+                    ),
+                    Ok(None) => eprintln!(
+                        "lamp-cloud: face photos: a connection from {} closed before a request, {} ms",
+                        peer.ip(),
+                        began.elapsed().as_millis()
+                    ),
+                    Err(error) => eprintln!(
+                        "lamp-cloud: face photos: a connection from {} failed ({:?}: {}), {} ms",
+                        peer.ip(),
+                        error.kind(),
+                        error,
+                        began.elapsed().as_millis()
+                    ),
+                }
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(50));
@@ -871,7 +926,7 @@ fn answer_one(
     stream: TcpStream,
     config: &Arc<rustls::ServerConfig>,
     shared: &Arc<Mutex<State>>,
-) -> io::Result<()> {
+) -> io::Result<Option<(String, u16, usize)>> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(IO_WAIT))?;
     stream.set_write_timeout(Some(IO_WAIT))?;
@@ -882,7 +937,7 @@ fn answer_one(
     while !head.windows(4).any(|window| window == b"\r\n\r\n") {
         let read = tls.read(&mut buffer)?;
         if read == 0 || head.len() + read > MOST_HEAD {
-            return Ok(());
+            return Ok(None);
         }
         head.extend_from_slice(&buffer[..read]);
     }
@@ -895,7 +950,26 @@ fn answer_one(
     tls.write_all(&response.bytes())?;
     tls.conn.send_close_notify();
     let _ = tls.flush();
-    Ok(())
+    Ok(Some((request_line(&head), response.status, response.body.len())))
+}
+
+/// The request's method and path for the journal: a photo's capture id or
+/// the probe, never a header (the token stays out).
+fn request_line(head: &[u8]) -> String {
+    let first = head.split(|byte| *byte == b'\r').next().unwrap_or_default();
+    let first = String::from_utf8_lossy(first);
+    let mut parts = first.split(' ');
+    let method: String = parts.next().unwrap_or("?").chars().take(8).collect();
+    let path = parts.next().unwrap_or("?");
+    let path = match path
+        .strip_prefix("/face/")
+        .and_then(|rest| rest.strip_suffix(".jpg"))
+    {
+        Some(id) if capture_id_ok(id) => format!("/face/{id}.jpg"),
+        _ if path == PROBE_PATH => PROBE_PATH.to_owned(),
+        _ => "(another path)".to_owned(),
+    };
+    format!("{method} {path}")
 }
 
 #[cfg(test)]
@@ -933,6 +1007,9 @@ mod tests {
             angle_index: 2,
             angles_total: 4,
             decide_by,
+            seen: None,
+            why: None,
+            hint: None,
         }
     }
 
@@ -1298,6 +1375,37 @@ mod tests {
         head.into_bytes()
     }
 
+    /// A frame not seen (the owner, 10 Dec): offered though its capture
+    /// ended as a retake, with `seen` false, why and hint; no choice is
+    /// taken for it.
+    #[test]
+    fn a_frame_not_seen_is_shown_with_its_hint_and_takes_no_choice() {
+        let (photos, _) = photos();
+        let mut beat = heartbeat();
+        photos.look(Some(&beat), WALK, |_| None);
+        beat.ended = vec![Ended {
+            capture_id: ID.into(),
+            angle: Angle::Left,
+            outcome: Outcome::Retake,
+            why: Some("not_seen".into()),
+        }];
+        let mut shown = offered(ID, WALK + 30_000);
+        shown.seen = Some(false);
+        shown.why = Some("not_seen".into());
+        shown.hint = Some("turn_more".into());
+        beat.offered = Some(shown);
+        let pushes = photos.look(Some(&beat), WALK, |_| jpeg());
+        let ready = pushes.iter().find(|(kind, _)| *kind == READY_KIND).unwrap();
+        assert_eq!(ready.1["seen"], false);
+        assert_eq!(ready.1["why"], "not_seen");
+        assert_eq!(ready.1["hint"], "turn_more");
+        assert!(ready.1["local"]["url"].as_str().is_some());
+        assert_eq!(
+            photos.choose(&json!({"capture_id": ID, "choice": "keep"}), WALK),
+            Err(NOT_SEEN.to_owned())
+        );
+    }
+
     /// The token and its expiry: 200 to the capture's own token until its
     /// decide time, 401 to a wrong or missing one, 404 after it, for
     /// another capture or any other path; the probe 204 or 401.
@@ -1323,7 +1431,8 @@ mod tests {
         assert_eq!(at(&path, Some(&probe), WALK), 401);
         assert_eq!(at(&path, None, WALK), 401);
         assert_eq!(at(&path, Some(&token[1..]), WALK), 401);
-        assert_eq!(at(&path, Some(&token), WALK + 10_000), 404);
+        // Served past its decide time, until the capture ends.
+        assert_eq!(at(&path, Some(&token), WALK + 10_000), 200);
         assert_eq!(at("/face/0000000000000001.jpg", Some(&token), WALK), 404);
         assert_eq!(at("/face/", Some(&token), WALK), 404);
         assert_eq!(at("/", Some(&token), WALK), 404);

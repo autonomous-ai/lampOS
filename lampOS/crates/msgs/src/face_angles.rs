@@ -138,6 +138,19 @@ pub struct Offered {
     pub angles_total: u8,
     /// When the lamp stops waiting, in the lamp's Unix ms.
     pub decide_by: u64,
+    /// `Some(false)`: the angle was not seen; this is the frame nearest it,
+    /// shown only while the lamp takes the angle again (no choice is
+    /// taken). Absent for a photo to keep or retake, and from an older voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<bool>,
+    /// Why a photo not seen is shown: `not_seen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// What the person should do, for a photo not seen: `turn_more`,
+    /// `other_way`, `bow_more`, `turned_while_bowing`, `look_straight` or
+    /// `no_face` (no face at all: no photo, only this).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 /// One capture's end, in the order they ended.

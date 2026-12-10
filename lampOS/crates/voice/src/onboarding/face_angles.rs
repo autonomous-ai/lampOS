@@ -52,12 +52,28 @@ pub const BEAT_MS: u64 = 1_000;
 pub const CHOOSE: &str = "Look at the photo in the app: keep it, or take it again.";
 /// Said before an angle not reached is cued again (the owner, 9 Dec).
 pub const AGAIN: &str = "I couldn't see that clearly. Let's try this one again.";
+/// Said once before an angle's cue when the person still looks away (at
+/// their phone, reviewing the last photo) after [`LOOK_FIRST_AFTER_MS`].
+pub const LOOK_FIRST: &str = "Look back at me first.";
+/// Before an angle's cue the lamp waits for the face back near its front
+/// this long before [`LOOK_FIRST`], and at most [`LOOK_BACK_MOST_MS`] in all.
+pub const LOOK_FIRST_AFTER_MS: u64 = 4_000;
+pub const LOOK_BACK_MOST_MS: u64 = 8_000;
+/// Said for an angle not seen before it is taken again, by the eyes' hint
+/// ([`hint_line`]; the owner, 10 Dec).
+pub const TURN_MORE_LEFT: &str = "Not far enough yet: turn a little more to the left.";
+pub const TURN_MORE_RIGHT: &str = "Not far enough yet: turn a little more to the right.";
+pub const OTHER_WAY_LEFT: &str = "You're turning to the right; turn to the left, please.";
+pub const OTHER_WAY_RIGHT: &str = "You're turning to the left; turn to the right, please.";
+pub const BOW_MORE: &str = "Look down a little more.";
+pub const STRAIGHT_DOWN: &str = "Look straight down, not to the side.";
+pub const NO_FACE: &str = "I can't see your face. Sit facing me, please.";
 /// Said once when the camera stops the photos ([`Action::Fault`]).
 pub const CAMERA_FAULT: &str = "My camera isn't working right now, so I can't take the photos.";
 
 /// Every fixed line of the phase, each in the walk's seven languages
 /// (`in_language::LINES`).
-pub const LINES: [&str; 11] = [
+pub const LINES: [&str; 19] = [
     INTRO,
     FRONT,
     LEFT,
@@ -69,7 +85,29 @@ pub const LINES: [&str; 11] = [
     CHOOSE,
     AGAIN,
     CAMERA_FAULT,
+    TURN_MORE_LEFT,
+    TURN_MORE_RIGHT,
+    OTHER_WAY_LEFT,
+    OTHER_WAY_RIGHT,
+    BOW_MORE,
+    STRAIGHT_DOWN,
+    NO_FACE,
+    LOOK_FIRST,
 ];
+
+/// The line for an angle not seen, by the eyes' hint; `None`: [`AGAIN`].
+pub fn hint_line(angle: Angle, hint: &str) -> Option<&'static str> {
+    Some(match (hint, angle) {
+        ("turn_more", Angle::Left) => TURN_MORE_LEFT,
+        ("turn_more", Angle::Right) => TURN_MORE_RIGHT,
+        ("other_way", Angle::Left) => OTHER_WAY_LEFT,
+        ("other_way", Angle::Right) => OTHER_WAY_RIGHT,
+        ("bow_more", Angle::Down) => BOW_MORE,
+        ("turned_while_bowing", Angle::Down) => STRAIGHT_DOWN,
+        ("no_face", _) => NO_FACE,
+        _ => return None,
+    })
+}
 
 /// The cue for an angle.
 pub fn cue(angle: Angle) -> &'static str {
@@ -84,6 +122,8 @@ pub fn cue(angle: Angle) -> &'static str {
 /// How long [`CHOOSE`] is taken to play, for the decide time the app is
 /// first told; the time is set again from the line's real end.
 pub const CHOOSE_LINE_MS: u64 = 4_000;
+/// How long a frame not seen is shown at most, its angle taken again.
+pub const SHOWN_MS: u64 = 30_000;
 
 /// What the driver does next.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,7 +132,12 @@ pub enum Action {
     /// once it has played or was cut.
     Say(&'static str),
     /// Ask the eyes for this capture (`angle_capture`).
-    Capture { capture_id: String, angle: Angle },
+    Capture {
+        capture_id: String,
+        angle: Angle,
+        /// The other angles still missing: a frame at one is kept too.
+        also: Vec<Angle>,
+    },
     /// Let the eyes drop this capture (`angle_drop`).
     Drop(String),
     /// Ask the eyes to remember the person from these captures
@@ -116,6 +161,12 @@ pub enum Event {
     Captured(String),
     /// The eyes did not see the pose for this capture.
     NotSeen(String),
+    /// Not seen, but the frame nearest it is held under the capture's id:
+    /// shown to the app (`seen` false) while the angle is taken again.
+    NotSeenShown(String, Option<String>),
+    /// Not seen, but another missing angle was: its frames are held under
+    /// the capture's id, offered as that angle's photo.
+    SeenInstead(String, Angle),
     /// The app chose, for this capture.
     Chose(String, Choice),
     /// The app can, or can't, see the photos.
@@ -161,6 +212,11 @@ pub struct Flow {
     offered: Option<Offered>,
     /// The lamp's own retries of this angle, not reached.
     not_seen_tries: u8,
+    /// Another missing angle seen instead of the one asked, offered now;
+    /// the asked one is taken again after it.
+    aside: Option<Angle>,
+    /// A frame not seen shown to the app, let go at the next capture.
+    shown: Option<String>,
     fault: Option<Fault>,
     /// Whether the face was kept, once the phase is over.
     saved: Option<bool>,
@@ -189,6 +245,8 @@ impl Flow {
                 ended: Vec::new(),
                 offered: None,
                 not_seen_tries: 0,
+                aside: None,
+                shown: None,
                 fault: None,
                 saved: None,
                 mint,
@@ -238,7 +296,33 @@ impl Flow {
     }
 
     fn angle(&self) -> Angle {
-        Angle::ALL[self.at.min(Angle::ALL.len() - 1)]
+        self.aside
+            .unwrap_or(Angle::ALL[self.at.min(Angle::ALL.len() - 1)])
+    }
+
+    /// The angles still missing besides `asked`.
+    fn missing_besides(&self, asked: Angle) -> Vec<Angle> {
+        Angle::ALL
+            .into_iter()
+            .filter(|angle| *angle != asked && !self.has(*angle))
+            .collect()
+    }
+
+    /// A frame not seen, shown to the app until the next capture.
+    fn show(&mut self, id: &str, hint: Option<String>, now_ms: u64) {
+        let angle = self.angle();
+        self.offered = Some(Offered {
+            capture_id: id.to_owned(),
+            angle,
+            attempt: self.attempt,
+            angle_index: angle.index(),
+            angles_total: Angle::ALL.len() as u8,
+            decide_by: now_ms + SHOWN_MS,
+            seen: Some(false),
+            why: Some("not_seen".into()),
+            hint,
+        });
+        self.shown = Some(id.to_owned());
     }
 
     /// Whether the phase is over.
@@ -313,10 +397,48 @@ impl Flow {
             (Phase::Countdown, Event::Said) => {
                 let capture_id = (self.mint)();
                 self.phase = Phase::Capturing(capture_id.clone());
-                vec![Action::Capture {
+                let angle = self.angle();
+                let mut actions = vec![Action::Capture {
                     capture_id,
-                    angle: self.angle(),
-                }]
+                    angle,
+                    also: self.missing_besides(angle),
+                }];
+                // The frame not seen shown till now is let go after.
+                if let Some(shown) = self.shown.take() {
+                    self.offered = None;
+                    actions.push(Action::Drop(shown));
+                }
+                actions
+            }
+            // Another missing angle seen instead: offered as its photo, the
+            // asked one taken again after it (the owner, 10 Dec: nothing
+            // that matches a missing angle is thrown away).
+            (Phase::Capturing(id), Event::SeenInstead(seen, other))
+                if id == seen && other != self.angle() && !self.has(other) =>
+            {
+                self.aside = Some(other);
+                self.decide(id, now_ms)
+            }
+            (Phase::Capturing(id), Event::SeenInstead(seen, _)) if id == seen => {
+                self.step(Event::NotSeen(seen), now_ms)
+            }
+            (Phase::Capturing(id), Event::NotSeenShown(seen, hint)) if id == seen => {
+                let angle = self.angle();
+                let mut actions = self.step(Event::NotSeen(seen), now_ms);
+                if self.phase != Phase::Over {
+                    self.show(&id, hint.clone(), now_ms);
+                }
+                // Taken again: the hint's line instead of the plain one.
+                if self.phase == Phase::Again
+                    && let Some(line) = hint.as_deref().and_then(|hint| hint_line(angle, hint))
+                {
+                    for action in &mut actions {
+                        if *action == Action::Say(AGAIN) {
+                            *action = Action::Say(line);
+                        }
+                    }
+                }
+                actions
             }
             // Not reached: said so and taken again, twice, each told to
             // the app as a retake (the owner, 9 Dec); only then not seen.
@@ -358,6 +480,15 @@ impl Flow {
             {
                 match choice {
                     Choice::Keep => self.end(id, Outcome::Kept),
+                    // The other angle's photo retaken: let go, the asked
+                    // angle taken again; the other comes in its turn.
+                    Choice::Retake if self.aside.is_some() => {
+                        self.record(&id, Outcome::Retake);
+                        self.aside = None;
+                        let mut actions = vec![Action::Drop(id)];
+                        actions.extend(self.cue());
+                        actions
+                    }
                     // The last retake used: the last capture is kept.
                     Choice::Retake if self.attempt > MOST_RETAKES => self.end(id, Outcome::Kept),
                     Choice::Retake => {
@@ -404,11 +535,15 @@ impl Flow {
                 self.offered = Some(Offered {
                     capture_id: id.clone(),
                     angle,
-                    attempt: self.attempt,
+                    attempt: if self.aside.is_some() { 1 } else { self.attempt },
                     angle_index: angle.index(),
                     angles_total: Angle::ALL.len() as u8,
                     decide_by: now_ms + CHOOSE_LINE_MS + DECIDE_MS,
+                    seen: None,
+                    why: None,
+                    hint: None,
                 });
+                self.shown = None;
                 self.phase = Phase::ChooseLine(id);
                 vec![Action::Say(CHOOSE)]
             }
@@ -420,10 +555,14 @@ impl Flow {
         }
     }
 
-    /// A capture kept with `outcome`: the next angle.
+    /// A capture kept with `outcome`: the next angle, or, for another
+    /// angle seen instead, the asked one again.
     fn end(&mut self, id: String, outcome: Outcome) -> Vec<Action> {
         self.record(&id, outcome);
         self.kept.push((self.angle(), id));
+        if self.aside.take().is_some() {
+            return self.cue();
+        }
         self.next()
     }
 
@@ -457,8 +596,12 @@ impl Flow {
 }
 
 /// The eyes' ask for one capture.
-pub fn capture_line(capture_id: &str, angle: Angle) -> Value {
-    json!({"angle_capture": {"capture_id": capture_id, "angle": angle.name()}})
+pub fn capture_line(capture_id: &str, angle: Angle, also: &[Angle]) -> Value {
+    let mut asked = json!({"capture_id": capture_id, "angle": angle.name()});
+    if !also.is_empty() {
+        asked["also"] = json!(also.iter().map(|angle| angle.name()).collect::<Vec<_>>());
+    }
+    json!({"angle_capture": asked})
 }
 
 /// The eyes' ask to drop a capture.
@@ -525,7 +668,21 @@ pub fn capture_answered(capture_id: &str, answer: Option<&Value>) -> Event {
     };
     if let Some(error) = answer.get("error").and_then(Value::as_str) {
         return match error {
-            "not_seen" => Event::NotSeen(capture_id.to_owned()),
+            "not_seen" => match (
+                answer
+                    .get("other")
+                    .and_then(|other| other.get("angle"))
+                    .and_then(Value::as_str)
+                    .and_then(Angle::of),
+                answer.get("closest").and_then(Value::as_bool),
+            ) {
+                (Some(other), _) => Event::SeenInstead(capture_id.to_owned(), other),
+                (None, closest) => match answer.get("hint").and_then(Value::as_str) {
+                    Some(hint) => Event::NotSeenShown(capture_id.to_owned(), Some(hint.to_owned())),
+                    None if closest == Some(true) => Event::NotSeenShown(capture_id.to_owned(), None),
+                    None => Event::NotSeen(capture_id.to_owned()),
+                },
+            },
             "eyes_shut" => Event::Fault("slide_closed".into()),
             "no_frames" => Event::Fault("no_frames".into()),
             "not_understood" => Event::Fault("eyes_unavailable".into()),
@@ -558,7 +715,7 @@ pub const SKILL: &str = "face-photos";
 /// kept in the speech cache in the owner's language
 /// (`language::Language::fixed`).
 #[rustfmt::skip]
-pub const FIXED: [(&str, [&str; 6]); 11] = [
+pub const FIXED: [(&str, [&str; 6]); 19] = [
     (INTRO, [
         "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
         "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
@@ -625,6 +782,70 @@ pub const FIXED: [(&str, [&str; 6]); 11] = [
         "지금 카메라에 문제가 있어서 사진을 찍을 수 없어요.",
         "Ma caméra ne fonctionne pas pour le moment, je ne peux donc pas prendre les photos.",
         "Mit kamera virker ikke lige nu, så jeg kan ikke tage billederne.",
+    ]),
+    (TURN_MORE_LEFT, [
+        "Chưa đủ nghiêng, bạn quay trái thêm chút nhé.",
+        "まだ足りません。もう少し左を向いてください。",
+        "还不够，请再往左转一点。",
+        "아직 부족해요. 왼쪽으로 조금 더 돌려 주세요.",
+        "Pas encore assez : tournez un peu plus vers la gauche.",
+        "Ikke helt nok: drej lidt mere til venstre.",
+    ]),
+    (TURN_MORE_RIGHT, [
+        "Chưa đủ nghiêng, bạn quay phải thêm chút nhé.",
+        "まだ足りません。もう少し右を向いてください。",
+        "还不够，请再往右转一点。",
+        "아직 부족해요. 오른쪽으로 조금 더 돌려 주세요.",
+        "Pas encore assez : tournez un peu plus vers la droite.",
+        "Ikke helt nok: drej lidt mere til højre.",
+    ]),
+    (OTHER_WAY_LEFT, [
+        "Bạn đang quay sang phải, quay sang trái nhé.",
+        "右を向いています。左を向いてください。",
+        "你转向了右边，请向左转。",
+        "오른쪽으로 돌리셨어요. 왼쪽으로 돌려 주세요.",
+        "Vous tournez vers la droite : tournez vers la gauche, s'il vous plaît.",
+        "Du drejer til højre; drej til venstre, tak.",
+    ]),
+    (OTHER_WAY_RIGHT, [
+        "Bạn đang quay sang trái, quay sang phải nhé.",
+        "左を向いています。右を向いてください。",
+        "你转向了左边，请向右转。",
+        "왼쪽으로 돌리셨어요. 오른쪽으로 돌려 주세요.",
+        "Vous tournez vers la gauche : tournez vers la droite, s'il vous plaît.",
+        "Du drejer til venstre; drej til højre, tak.",
+    ]),
+    (BOW_MORE, [
+        "Cúi thêm chút nữa nhé.",
+        "もう少し下を向いてください。",
+        "请再低头一点。",
+        "조금 더 아래를 봐 주세요.",
+        "Baissez un peu plus la tête.",
+        "Kig lidt længere ned.",
+    ]),
+    (STRAIGHT_DOWN, [
+        "Cúi thẳng xuống, đừng nghiêng sang bên nhé.",
+        "横を向かずに、まっすぐ下を向いてください。",
+        "请直着低头，不要偏向一边。",
+        "옆으로 돌리지 말고 똑바로 아래를 봐 주세요.",
+        "Baissez la tête bien droit, sans tourner sur le côté.",
+        "Kig lige ned, ikke til siden.",
+    ]),
+    (NO_FACE, [
+        "Mình chưa thấy mặt bạn. Bạn ngồi đối diện mình nhé.",
+        "お顔が見えません。こちらを向いて座ってください。",
+        "我看不到你的脸，请面对我坐好。",
+        "얼굴이 안 보여요. 저를 향해 앉아 주세요.",
+        "Je ne vois pas votre visage. Asseyez-vous face à moi, s'il vous plaît.",
+        "Jeg kan ikke se dit ansigt. Sæt dig med ansigtet mod mig.",
+    ]),
+    (LOOK_FIRST, [
+        "Bạn nhìn lại mình trước đã nhé.",
+        "まずこちらを見てください。",
+        "请先看回我这边。",
+        "먼저 저를 다시 봐 주세요.",
+        "Regardez-moi d'abord.",
+        "Kig på mig først.",
     ]),
 ];
 
@@ -1158,6 +1379,10 @@ fn run(
     let mut kept = false;
     let mut fault: Option<String> = None;
     let mut stopped = false;
+    // Whether the last line said was an angle's cue: the countdown after a
+    // cue runs at once; after anything else (a retake) it waits, as a cue
+    // does, for the face back at the lamp.
+    let mut cued = false;
     STOP.store(false, std::sync::atomic::Ordering::SeqCst);
     loop {
         if STOP.swap(false, std::sync::atomic::Ordering::SeqCst) {
@@ -1174,17 +1399,29 @@ fn run(
         for action in std::mem::take(&mut todo) {
             match action {
                 Action::Say(COUNTDOWN) => {
+                    if !cued {
+                        look_back(eyes);
+                    }
+                    cued = false;
                     countdown();
                     events.push(Event::Said);
                 }
                 Action::Say(line) => {
+                    cued = Angle::ALL.iter().any(|angle| cue(*angle) == line);
+                    if cued {
+                        look_back(eyes);
+                    }
                     say(line);
                     events.push(Event::Said);
                 }
-                Action::Capture { capture_id, angle } => {
+                Action::Capture {
+                    capture_id,
+                    angle,
+                    also,
+                } => {
                     let answer = crate::tools::exchange(
                         eyes,
-                        &capture_line(&capture_id, angle),
+                        &capture_line(&capture_id, angle, &also),
                         std::time::Duration::from_millis(lamp_msgs::face_angles::SEEK_MS + 4_000),
                     );
                     events.push(capture_answered(&capture_id, answer.as_ref()));
@@ -1336,6 +1573,37 @@ fn run(
         set_heartbeat(beat, false);
     } else {
         set_heartbeat(beat, true);
+    }
+}
+
+/// Waits for the face back at the lamp before an angle's cue (the owner, 10
+/// Dec: they review each photo on the phone beside them, and the next
+/// countdown ran while they still looked at it): asks the eyes every 300 ms,
+/// says [`LOOK_FIRST`] once after [`LOOK_FIRST_AFTER_MS`], and goes on
+/// anyway after [`LOOK_BACK_MOST_MS`]. Eyes that don't know the ask go on.
+fn look_back(eyes: &std::path::Path) {
+    let began = std::time::Instant::now();
+    let mut told = false;
+    loop {
+        let answer = crate::tools::exchange(
+            eyes,
+            &json!({"angle_facing": true}),
+            std::time::Duration::from_secs(1),
+        );
+        match answer.as_ref().and_then(|answer| answer.get("facing")).and_then(Value::as_bool) {
+            Some(true) | None => return,
+            Some(false) => {}
+        }
+        let waited = began.elapsed().as_millis() as u64;
+        if waited >= LOOK_BACK_MOST_MS {
+            eprintln!("lamp-voice: face photos: the face not back at the lamp in {waited} ms; on");
+            return;
+        }
+        if !told && waited >= LOOK_FIRST_AFTER_MS {
+            told = true;
+            say(LOOK_FIRST);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
     }
 }
 
@@ -1534,6 +1802,65 @@ mod tests {
         assert_eq!(next, vec![Action::Say(AGAIN)]);
     }
 
+    /// The owner, 10 Dec: the other side seen while one was asked is kept
+    /// as that side's photo, the asked side taken again; an angle not seen
+    /// shows its nearest frame with a hint, said once, let go at the next
+    /// capture.
+    #[test]
+    fn another_angle_seen_instead_is_kept_and_a_miss_is_shown_with_its_hint() {
+        let (mut flow, _) = flow(0);
+        flow.step(Event::Reach(false), 0);
+        flow.step(Event::Said, 0);
+        capture(&mut flow, 1_000, false, true);
+        assert_eq!(flow.step(Event::Said, 2_000), vec![Action::Say(COUNTDOWN)]);
+        let asked = flow.step(Event::Said, 2_000);
+        let Some(Action::Capture { capture_id, angle, also }) = asked.first().cloned() else {
+            panic!("{asked:?}");
+        };
+        assert_eq!((angle, also.clone()), (Angle::Left, vec![Angle::Right, Angle::Down]));
+        // The right side seen instead: kept as the right, the left again.
+        let next = flow.step(Event::SeenInstead(capture_id.clone(), Angle::Right), 2_000);
+        assert_eq!(next, vec![Action::Say(LEFT)]);
+        assert!(flow.kept().contains(&(Angle::Right, capture_id)));
+        // The left not seen, turned the other way: its line and the frame.
+        assert_eq!(flow.step(Event::Said, 3_000), vec![Action::Say(COUNTDOWN)]);
+        let asked = flow.step(Event::Said, 3_000);
+        let Some(Action::Capture { capture_id, also, .. }) = asked.first().cloned() else {
+            panic!("{asked:?}");
+        };
+        assert_eq!(also, vec![Angle::Down]);
+        let next = flow.step(
+            Event::NotSeenShown(capture_id.clone(), Some("other_way".into())),
+            3_000,
+        );
+        assert_eq!(next, vec![Action::Say(OTHER_WAY_LEFT)]);
+        let shown = flow.heartbeat().offered.unwrap();
+        assert_eq!(shown.capture_id, capture_id);
+        assert_eq!(shown.seen, Some(false));
+        assert_eq!(shown.why.as_deref(), Some("not_seen"));
+        assert_eq!(shown.hint.as_deref(), Some("other_way"));
+        assert_eq!(flow.step(Event::Said, 4_000), vec![Action::Say(LEFT)]);
+        assert_eq!(flow.step(Event::Said, 4_000), vec![Action::Say(COUNTDOWN)]);
+        let asked = flow.step(Event::Said, 4_000);
+        assert_eq!(asked.last(), Some(&Action::Drop(capture_id)));
+        assert!(flow.heartbeat().offered.is_none());
+        // The eyes' answers read as those events.
+        assert_eq!(
+            capture_answered("ab", Some(&json!({"error": "not_seen", "other": {"angle": "down"}}))),
+            Event::SeenInstead("ab".into(), Angle::Down)
+        );
+        assert_eq!(
+            capture_answered("ab", Some(&json!({"error": "not_seen", "closest": true, "hint": "turn_more"}))),
+            Event::NotSeenShown("ab".into(), Some("turn_more".into()))
+        );
+        assert_eq!(
+            capture_answered("ab", Some(&json!({"error": "not_seen"}))),
+            Event::NotSeen("ab".into())
+        );
+        assert_eq!(hint_line(Angle::Down, "turned_while_bowing"), Some(STRAIGHT_DOWN));
+        assert_eq!(hint_line(Angle::Front, "look_straight"), None);
+    }
+
     /// The owner, 9 Dec: a camera fault stops the photos, said once, told
     /// to the app with its cause, nothing kept; never a silent not seen.
     #[test]
@@ -1612,7 +1939,8 @@ mod tests {
             flow.step(Event::Said, 0),
             vec![Action::Capture {
                 capture_id: "0000000000000001".into(),
-                angle: Angle::Front
+                angle: Angle::Front,
+                also: vec![Angle::Left, Angle::Right, Angle::Down],
             }]
         );
     }
@@ -1893,8 +2221,13 @@ mod tests {
     #[test]
     fn the_eyes_asks_are_the_eyes_contract() {
         assert_eq!(
-            capture_line("f3a9c2d4e5b60718", Angle::Down),
+            capture_line("f3a9c2d4e5b60718", Angle::Down, &[]),
             json!({"angle_capture": {"capture_id": "f3a9c2d4e5b60718", "angle": "down"}})
+        );
+        assert_eq!(
+            capture_line("f3a9c2d4e5b60718", Angle::Left, &[Angle::Right, Angle::Down]),
+            json!({"angle_capture": {"capture_id": "f3a9c2d4e5b60718", "angle": "left",
+                "also": ["right", "down"]}})
         );
         assert_eq!(
             drop_line("f3a9c2d4e5b60718"),
