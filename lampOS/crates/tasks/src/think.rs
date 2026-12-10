@@ -401,7 +401,7 @@ async fn write_reply(stream: &mut UnixStream, reply: Value) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::{
         io::{BufRead, BufReader, Write},
@@ -413,7 +413,7 @@ mod tests {
         sync::mpsc,
         time::Instant,
     };
-    const TOKEN: &str = "test_local_token_01234567890123456789";
+    pub(crate) const TOKEN: &str = "test_local_token_01234567890123456789";
     const GOOD: &str =
         r#"{"choices":[{"message":{"content":"mock answer"},"finish_reason":"stop"}]}"#;
 
@@ -474,7 +474,7 @@ mod tests {
         BufReader::new(stream).read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap()
     }
-    fn stub(
+    pub(crate) fn stub(
         status: &str,
         body: &str,
         count: usize,
