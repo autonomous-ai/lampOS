@@ -12388,13 +12388,22 @@ fn hits_with_journal_told(
     let own_told = |most, meant| {
         journal.as_ref().and_then(|answer| {
             journal_told_up_to(
-                answer, heard, person, today, zone, thread, &texts, most, meant,
+                answer,
+                heard,
+                person,
+                today,
+                zone,
+                thread,
+                &texts,
+                most,
+                overall.is_some(),
+                meant,
             )
         })
     };
     // Their lines sharing a word first: the room's get the places they
     // leave, as before [`TOLD_MEANING_ENVIRONMENT`].
-    let mut lines = own_told(HITS_JOURNAL, 0);
+    let mut lines = own_told(most, 0);
     let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
     if let Some((_, _, told)) = &lines {
         ids.journal.extend(told);
@@ -12441,7 +12450,7 @@ fn hits_with_journal_told(
     // in places both scopes' lines sharing a word leave free.
     if person.is_some() && told_meaning_on() {
         let room_told = room_lines.as_ref().map_or(0, |(_, count)| count.told);
-        lines = own_told(HITS_JOURNAL.saturating_sub(room_told), TOLD_MEANING_MOST);
+        lines = own_told(most.saturating_sub(room_told), TOLD_MEANING_MOST);
         let room_ids = ids.journal.split_off(own);
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
@@ -12501,9 +12510,13 @@ fn hits_with_journal_told(
 /// the person's on a tie, cut to [`HIT_CHARS`], with who said it (they,
 /// someone here for the room's, or you, the lamp) and when (with
 /// [`HITS_TOLD_ENVIRONMENT`], "said earlier on" its day); one sharing
-/// none is not told, but for a `person`'s line marked found only by
-/// meaning with [`TOLD_MEANING_ENVIRONMENT`], in a place left free.
-/// Nothing when none is left.
+/// none is not told, unless `every` (an overall ask's span,
+/// [`overall_span`]): then each is told but a question or a secret, its
+/// person's side whatever it shares, the lamp's only when the person said
+/// nothing; and but for a `person`'s line marked found only by meaning
+/// with [`TOLD_MEANING_ENVIRONMENT`], in a place left free. Nothing when
+/// none is left. With [`lookup_focus_on`], the words asked are `heard`'s
+/// [`focus_words`], as its search asked them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told(
     answer: &Value,
@@ -12522,7 +12535,7 @@ fn journal_told(
         0
     };
     journal_told_up_to(
-        answer, heard, person, today, zone, thread, kept, most, meant,
+        answer, heard, person, today, zone, thread, kept, most, every, meant,
     )
 }
 
@@ -12539,6 +12552,7 @@ fn journal_told_up_to(
     thread: &[u64],
     kept: &[String],
     most: usize,
+    every: bool,
     meant: usize,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     if answer.get("ok") != Some(&json!(true)) {
@@ -12577,7 +12591,7 @@ fn journal_told_up_to(
     let meant_on = person.is_some() && meant > 0;
     let mut count = HitsCount::default();
     let mut ids = vec![];
-    let found: Vec<_> = answer
+    let mut found: Vec<(bool, u64, String, &str, i64, bool, bool)> = answer
         .get("entries")?
         .as_array()?
         .iter()
@@ -12613,6 +12627,7 @@ fn journal_told_up_to(
                         who,
                         day,
                         false,
+                        true,
                     )
                 });
             }
@@ -12670,18 +12685,25 @@ fn journal_told_up_to(
                     .count()
             });
             // `every`: the person's side, unless only the lamp spoke.
-            let lamp = if every {
-                sides[0].is_empty()
+            let (lamp, shares) = if every {
+                (sides[0].is_empty(), true)
             } else {
                 let lamp = shared[1] > shared[0];
                 // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
                 // when a side holds a content word asked or its own form ("get"
                 // for "getting"), never on small words alone, and that side is
-                // the one told (RL P2s on #9921).
+                // the one told (RL P2s on #9921). Else, with
+                // [`TOLD_MEANING_ENVIRONMENT`], a line the memory marks found
+                // only by meaning, on its heard side, in a place left free.
+                let root = (told_on && told_ranked_on())
+                    .then(|| shares_a_root(&sides, floor.as_deref().unwrap_or(heard)))
+                    .flatten();
                 if shared[usize::from(lamp)] > 0 {
-                    lamp
-                } else if told_on && told_ranked_on() {
-                    shares_a_root(&sides, floor.as_deref().unwrap_or(heard))? == 1
+                    (lamp, true)
+                } else if let Some(side) = root {
+                    (side == 1, true)
+                } else if meant_on && entry["meant"] == true {
+                    (false, false)
                 } else {
                     return None;
                 }
@@ -12698,21 +12720,10 @@ fn journal_told_up_to(
                 (false, Some(_)) => "they said",
                 (false, None) => "someone here said",
             };
-            let shares = shared[usize::from(lamp)] > 0;
-            (shares || (meant_on && entry["meant"] == true && !text.is_empty()))
-                .then_some((id, text, who, day, shares))
-        })
-        .collect();
-    // [`TOLD_MEANING_ENVIRONMENT`]: a meant line only in a place the lines
-    // sharing a word leave free under `most`.
-    let sharing = found.iter().filter(|line| line.4).count();
-    let mut free = meant.min(most.saturating_sub(sharing));
-    let lines: Vec<String> = found
-        .into_iter()
-        .filter(|line| {
-            let place = line.4 || free > 0;
-            free -= usize::from(!line.4 && place);
-            place
+            if !shares && text.is_empty() {
+                return None;
+            }
+            Some((false, id, text, who, day, private, shares))
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order).
@@ -12720,18 +12731,32 @@ fn journal_told_up_to(
     // `every`: at most [`OVERALL_PER_DAY`] of one day.
     if every {
         let mut days = vec![];
-        // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`): the day
-        // is next to last.
-        found.retain(|(.., day, _)| {
+        // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`) and
+        // whether it shares a word (`TOLD_MEANING`): the day is before them.
+        found.retain(|(.., day, _, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
             told < OVERALL_PER_DAY
         });
     }
+    // [`TOLD_MEANING_ENVIRONMENT`]: a meant line only in a place the lines
+    // sharing a word leave free under `most`; noticed things count as
+    // sharing, and an overall ask's lines (`every`) are never dropped nor
+    // counted.
+    let sharing = found
+        .iter()
+        .filter(|line| line.6 && (line.0 || !every))
+        .count();
+    let mut free = meant.min(most.saturating_sub(sharing));
     let lines: Vec<String> = found
         .into_iter()
+        .filter(|line| {
+            let place = line.6 || free > 0;
+            free -= usize::from(!line.6 && place);
+            place
+        })
         .take(most)
-        .map(|(id, text, who, day, _)| {
+        .map(|(_, id, text, who, day, private, _)| {
             ids.push(id);
             count.told += 1;
             count.bytes += text.len();
@@ -34652,7 +34677,7 @@ mod tests {
         }
         let kept = ["lantern festival".to_owned()];
         let told = |answer: &Value, person: Option<&str>, most: usize| {
-            journal_told(answer, heard, person, today, None, &[7], &kept, most)
+            journal_told(answer, heard, person, today, None, &[7], &kept, most, false)
         };
         set_hits_told_for_test(true);
         let off = told(&marked, Some("p-1"), HITS_JOURNAL);
@@ -34703,6 +34728,80 @@ mod tests {
             "one free place, one marked told"
         );
         set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+    }
+
+    /// #9996 with #9972 and #9921 (#9388): with
+    /// `LAMP_MEMORY_TOLD_MEANING`, a `LAMP_MEMORY_LOOKUP_FOCUS` noticed thing
+    /// takes a place as a line sharing a word does, so a marked line is told
+    /// only in a place both leave. An overall ask's lines (`every`) are each
+    /// told, marked or not, sharing a word or not, never left out for a free
+    /// place, at most [`OVERALL_PER_DAY`] a day (the day read before the
+    /// private and sharing flags), the same with the marks read or not.
+    #[test]
+    fn told_meaning_counts_noticed_things_and_keeps_an_overall_asks_lines() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let line = |id: u64, ago: u64, heard: &str, meant: bool| {
+            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW-ago*DAY,
+                "heard":heard,"said":"Lovely."});
+            if meant {
+                entry["meant"] = json!(true);
+            }
+            entry
+        };
+        let told = |answer: &Value, most: usize, every: bool, meant: usize| {
+            journal_told_up_to(
+                answer,
+                "the wedding",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                most,
+                every,
+                meant,
+            )
+            .map(|(_, _, ids)| ids)
+        };
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        let noticed = json!({"ok":true,"entries":[
+            {"id":9,"kind":"observation","at_unix_ms":NOW - DAY,
+                "text":"Prefers the wedding in spring.","category":"preference","active":true},
+            line(1, 1, "The wedding is in June", false),
+            line(2, 2, "Our wedding song is old", false),
+            line(3, 1, "We booked the old mill by the river", true)
+        ]});
+        assert_eq!(
+            told(&noticed, 3, false, TOLD_MEANING_MOST),
+            Some(vec![9, 1, 2]),
+            "the noticed thing takes the third place"
+        );
+        assert_eq!(
+            told(&noticed, 4, false, TOLD_MEANING_MOST),
+            Some(vec![9, 1, 2, 3]),
+            "one place left: the marked line"
+        );
+        let span = json!({"ok":true,"entries":[
+            line(1, 1, "The wedding is in June", false),
+            line(2, 1, "We booked the old mill by the river", true),
+            line(3, 1, "Aunt Rose is flying in", false),
+            line(4, 2, "The cake is lemon", true)
+        ]});
+        assert_eq!(
+            told(&span, 6, true, TOLD_MEANING_MOST),
+            Some(vec![1, 2, 4]),
+            "every line, two a day"
+        );
+        assert_eq!(
+            told(&span, 6, true, 0),
+            told(&span, 6, true, TOLD_MEANING_MOST)
+        );
+        assert_eq!(told(&span, 2, true, TOLD_MEANING_MOST), Some(vec![1, 2]));
+        set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);
     }
 
