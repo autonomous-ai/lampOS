@@ -706,6 +706,8 @@ Environment=LAMP_MEMORY_HITS_MEANING=on
 Environment=LAMP_MEMORY_TOLD_MEANING=on
 # LAMP_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
 Environment=LAMP_MEMORY_NOTICED_IN_RANK=on
+# LAMP_MEMORY_TOLD_LATER_HOLDS: its row in docs/switches.md (#9759).
+Environment=LAMP_MEMORY_TOLD_LATER_HOLDS=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).
