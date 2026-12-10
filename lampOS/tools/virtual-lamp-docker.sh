@@ -134,6 +134,11 @@ echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim a
 # container prints goes to `docker logs`, and a code must not be kept there.
 # Phonon, the lamp's own voice on the CPU (LAMPOS_PHONON=on, off by default; docs/simulator-lamp.md): its model is kept in $LAMPOS_VIRTUAL_HOME/phonon, so only the first start fetches it.
 phononarg=(); if [ "${LAMPOS_PHONON:-off}" = on ]; then mkdir -p "$folder/phonon" && chmod 700 "$folder/phonon"; phononarg=(-e LAMP_PHONON=on -v "$folder/phonon:/phonon"); [ -z "${LAMPOS_PHONON_VOICE:-}" ] || phononarg+=(-e "LAMP_PHONON_VOICE=$LAMPOS_PHONON_VOICE"); fi
+# An image from before Phonon never reads LAMP_PHONON and says nothing: ask the image for the binary and say so here (exit 1 = no binary; any other failure is the run's to report).
+if [ "${LAMPOS_PHONON:-off}" = on ]; then
+  has=0; docker run --rm --entrypoint test "$image" -x /usr/local/bin/lamp-phonon >/dev/null || has=$?
+  [ "$has" != 1 ] || echo "virtual-lamp-docker: LAMPOS_PHONON=on, but the image $image has no Phonon, so this lamp will not talk with it. Get a newer image (docker pull $image) or build one from this checkout (--build)." >&2
+fi
 docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
