@@ -2516,3 +2516,46 @@ fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_are_una
     );
     assert!(faces.counts.asd_stopped.load(Ordering::SeqCst) >= 1);
 }
+
+#[test]
+fn a_looks_line_and_frame_share_one_wait_from_its_connection() {
+    // A look's whole ask, its line and its frame, has one `wait` from when
+    // it connects, as before Light-ASD came: a frame past it is never read
+    // or run, however late in the wait its line came.
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let socket = dir.path().join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    {
+        let faces = faces.clone();
+        std::thread::spawn(move || {
+            faces::serve_within(
+                listener,
+                faces,
+                Arc::new(|| OPEN),
+                anyone(),
+                Duration::from_millis(300),
+            )
+        });
+    }
+    // The line 200 ms in and the frame 200 ms after it: each well within
+    // 300 ms of the one before, the frame past 300 ms of the connection.
+    let mut slow = UnixStream::connect(&socket).unwrap();
+    slow.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    slow.set_write_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    writeln!(slow, "{}", faces::ask_line()).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let _ = slow.write_all(&frame());
+    let mut answer = String::new();
+    let _ = BufReader::new(&slow).read_line(&mut answer);
+    assert_eq!(answer, "", "let go at the deadline, unanswered");
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    // The socket serves on.
+    let (answer, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
+}
