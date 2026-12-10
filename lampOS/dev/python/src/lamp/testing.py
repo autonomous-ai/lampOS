@@ -658,9 +658,11 @@ LIMITS_APP_REACH = {
     ],
     "app_reach": True,
 }
+# The stand the lamp behind tools/guide-parity's recordings ends in (8 Dec): within 1.4 degrees of
+# each of its 28 programs' end poses.
 STANDING = {
     "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
-    "position": [-0.0138, 0.7731, 0.6765, -0.0092, -0.2393],
+    "position": [-0.055, 0.891, 0.773, 0.02, -0.402],
     "velocity": [], "effort": [], "commanded": [],
 }
 
