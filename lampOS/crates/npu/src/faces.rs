@@ -144,7 +144,7 @@ pub const PRINT_OUTPUTS: usize = 1;
 
 /// Light-ASD's visual encoder (#9157): its op, its converted model (the
 /// authors' Conv3d, fine-tuned on 14 AMI meetings cut as the lamp cuts
-/// frames, int16 inside; `npu-tools/convert_asd.sh`) and its pin.
+/// frames, int16 inside; `training/npu-yunet/convert_asd.sh`) and its pin.
 pub const ASD_VISUAL_OP: &str = "asd_visual";
 pub const ASD_VISUAL_MODEL_FILE: &str = "asd_visual_conv3d_int16.nb";
 pub const ASD_VISUAL_MODEL_BYTES: u64 = 24_684_624;
