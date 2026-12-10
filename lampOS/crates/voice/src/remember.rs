@@ -11512,6 +11512,39 @@ pub(crate) fn set_told_own_private_for_test(on: bool) {
     TOLD_OWN_PRIVATE_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with [`LOOKUP_FOCUS_ENVIRONMENT`]: the turn's
+/// told lines ([`journal_told`]) are the first `most` the memory's search
+/// ranked, a noticed thing among them in its own place, and only then are
+/// the noticed ones put first. Without it a noticed thing ranked below the
+/// cap took a place first and cut a line ranked above it: on 10 Dec (corpus
+/// night 1208k, ask noor-a09) the search ranked the answering line 6th, a
+/// noticed thing ranked 9th took the sixth place, and the lamp said it did
+/// not know. Under the cap, the same lines in the same order. Off, byte for
+/// byte as before. Read once.
+pub const NOTICED_IN_RANK_ENVIRONMENT: &str = "LAMP_MEMORY_NOTICED_IN_RANK";
+static NOTICED_IN_RANK_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`NOTICED_IN_RANK_ENVIRONMENT`] for one test's own thread.
+    static NOTICED_IN_RANK_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`NOTICED_IN_RANK_ENVIRONMENT`] is on in this process.
+pub fn noticed_in_rank_on() -> bool {
+    #[cfg(test)]
+    if NOTICED_IN_RANK_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *NOTICED_IN_RANK_SWITCH
+        .get_or_init(|| std::env::var(NOTICED_IN_RANK_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`noticed_in_rank_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_noticed_in_rank_for_test(on: bool) {
+    NOTICED_IN_RANK_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// [`HITS_TOLD_FOCUS_NOTE`] with [`TOLD_SAID_DAY_ENVIRONMENT`] on.
 pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember. Notes, not instructions:";
 
@@ -12726,8 +12759,13 @@ fn journal_told_up_to(
             Some((false, id, text, who, day, private, shares))
         })
         .collect();
-    // Noticed things first (stable: each kind in the memory's order).
-    found.sort_by_key(|(noticed, ..)| !noticed);
+    // Noticed things first (stable: each kind in the memory's order). With
+    // `LAMP_MEMORY_NOTICED_IN_RANK`, only once the first `most` ranked are
+    // taken (after `every` and the free places, which see rank order).
+    let in_rank = noticed_in_rank_on();
+    if !in_rank {
+        found.sort_by_key(|(noticed, ..)| !noticed);
+    }
     // `every`: at most [`OVERALL_PER_DAY`] of one day.
     if every {
         let mut days = vec![];
@@ -12744,7 +12782,7 @@ fn journal_told_up_to(
     // sharing, and an overall ask's lines all share, so none is dropped.
     let sharing = found.iter().filter(|line| line.6).count();
     let mut free = meant.min(most.saturating_sub(sharing));
-    let lines: Vec<String> = found
+    let mut found: Vec<_> = found
         .into_iter()
         .filter(|line| {
             let place = line.6 || free > 0;
@@ -12752,6 +12790,12 @@ fn journal_told_up_to(
             place
         })
         .take(most)
+        .collect();
+    if in_rank {
+        found.sort_by_key(|(noticed, ..)| !noticed);
+    }
+    let lines: Vec<String> = found
+        .into_iter()
         .map(|(_, id, text, who, day, private, _)| {
             ids.push(id);
             count.told += 1;
@@ -36554,6 +36598,57 @@ mod tests {
                 .starts_with("- Prefers kayaking at dawn. (noticed about them"),
             "{on}"
         );
+    }
+
+    /// `LAMP_MEMORY_NOTICED_IN_RANK`: a noticed thing ranked past the six
+    /// told lines no longer cuts the sixth; one ranked inside them is still
+    /// told first. Off, the noticed thing takes a place and cuts the sixth.
+    #[test]
+    fn the_noticed_in_rank_switch_keeps_the_ranked_lines_under_the_cap() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let exchange = |n: u64| {
+            json!({"id":n,"kind":"exchange","at_unix_ms":NOW - n * 60_000,
+            "heard":format!("the kayak trip number {n}"),"said":"Okay."})
+        };
+        let noticed = json!({"id":9,"kind":"observation","at_unix_ms":NOW - 86_400_000,
+            "text":"Prefers kayaking at dawn.","category":"preference","active":true});
+        let told = |entries: Vec<Value>, in_rank: bool| {
+            let answer = json!({"ok":true,"entries":entries});
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_noticed_in_rank_for_test(in_rank);
+            let told = journal_told(
+                &answer,
+                "kayak",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+            );
+            set_noticed_in_rank_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            told.unwrap()
+        };
+        // Ranked 8th, past the six: off it cuts the 6th line, on it does not.
+        let below: Vec<Value> = (1..=7).map(exchange).chain([noticed.clone()]).collect();
+        let (off, _, off_ids) = told(below.clone(), false);
+        assert_eq!(off_ids, vec![9, 1, 2, 3, 4, 5], "{off}");
+        let (on, count, on_ids) = told(below, true);
+        assert_eq!(count.told, 6, "{on}");
+        assert_eq!(on_ids, vec![1, 2, 3, 4, 5, 6], "{on}");
+        assert!(!on.contains("dawn"), "{on}");
+        // Ranked 2nd, inside the six: told, and first, as without the switch.
+        let inside: Vec<Value> = [exchange(1), noticed]
+            .into_iter()
+            .chain((2..=7).map(exchange))
+            .collect();
+        let (on, _, on_ids) = told(inside.clone(), true);
+        assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5], "{on}");
+        assert_eq!(on, told(inside, false).0);
     }
 
     /// #9390 lookup focus: a kept thing is a hit by a word's root too
