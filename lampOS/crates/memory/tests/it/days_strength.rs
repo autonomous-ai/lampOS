@@ -238,3 +238,37 @@ fn a_labelled_note_stays_within_its_cap() {
     );
     assert_eq!(again, on);
 }
+
+/// A date the voice put in a kept thing (`LAMP_KEEP_DATES`: "(Thu 10 Dec)",
+/// "(thứ Sáu 11/12)") is no search word: a search for "Thu" or "sáu"
+/// finds no keep on its date alone, and the keep's own words still find it,
+/// told with its date as stored.
+#[test]
+fn a_kept_date_is_no_search_word() {
+    let scratch = Scratch::new("dated");
+    let mut store = scratch.open();
+    for text in [
+        "Dentist tomorrow (Thu 10 Dec)",
+        "Khám răng ngày mai (thứ Sáu 11/12)",
+    ] {
+        send(
+            &mut store,
+            json!({"op":"remember","person":PERSON,"at_unix_ms":NOW-1_000,"text":text}),
+        );
+    }
+    for query in ["Thu", "dec", "sáu", "thu sau", "11/12"] {
+        let found = send(
+            &mut store,
+            json!({"op":"search","person":PERSON,"query":query}),
+        );
+        assert_eq!(found["entries"], json!([]), "{query}: {found}");
+    }
+    let found = send(
+        &mut store,
+        json!({"op":"search","person":PERSON,"query":"dentist"}),
+    );
+    assert_eq!(
+        found["entries"][0]["text"], "Dentist tomorrow (Thu 10 Dec)",
+        "{found}"
+    );
+}

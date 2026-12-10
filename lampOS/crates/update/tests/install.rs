@@ -10720,6 +10720,7 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
         "LAMP_DESK_OWNER_HOLD",
         "LAMP_LAMP_LINES_OWNER",
+        "LAMP_KEEP_DATES",
         "LAMP_NIGHTLY_RETRY_ONCE",
         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
         "LAMP_MEMORY_OBSERVE_FOLDS",
