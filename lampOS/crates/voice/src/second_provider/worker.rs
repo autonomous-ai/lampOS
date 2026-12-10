@@ -33985,11 +33985,114 @@ mod tests {
                     })
                     .collect(),
             };
-            eyes.look(
+            product_look(
+                eyes,
                 now + Duration::from_millis(from_ms + index as u64 * 400),
                 Some((("b", *seq), &faces)),
             );
         }
+    }
+
+    /// One look of the eyes as the lamp takes it: by the unit's
+    /// `LAMP_FACES_AT_DESK_ONLY`, never the test process's, which
+    /// [`crate::speaking_faces::SpeakingFaces::look`] reads (#9963).
+    fn product_look(
+        eyes: &crate::speaking_faces::SpeakingFaces,
+        at: Instant,
+        frame: Option<((&str, u64), &lamp_msgs::Faces)>,
+    ) {
+        eyes.look_at_desk(at, frame, product_desk_only());
+    }
+
+    /// The unit's `LAMP_FACES_AT_DESK_ONLY`, read as
+    /// [`crate::known_faces::at_desk_only`] reads the process: on only as `on`.
+    fn product_desk_only() -> bool {
+        product_switches()
+            .get(crate::known_faces::AT_DESK_ENVIRONMENT)
+            .is_some_and(|value| value == "on")
+    }
+
+    /// The product tests' looks are taken by the unit's desk rule (#9963):
+    /// a far face beside the one who speaks is someone else in view or not
+    /// as `LAMP_FACES_AT_DESK_ONLY` in the unit has it, whatever the test
+    /// process has; and no test of the product gives the eyes a look by
+    /// [`crate::speaking_faces::SpeakingFaces::look`], which reads the
+    /// process.
+    #[test]
+    fn the_product_tests_look_by_the_units_desk_rule() {
+        use lamp_msgs::{Face, Faces};
+        let face = |id: &str, ymin: f32, ymax: f32| Face {
+            id: id.into(),
+            xmin: 0.1,
+            ymin,
+            xmax: 0.3,
+            ymax,
+            confidence: 1.0,
+            yaw: None,
+            facing: None,
+            pitch: None,
+            looking: None,
+            speaking: None,
+            follows: None,
+        };
+        // The near face 0.3 of the frame tall, the far one 0.06: a fifth of
+        // it, under the desk rule's 0.6.
+        let faces = Faces {
+            faces: vec![face("a", 0.3, 0.6), face("far", 0.3, 0.36)],
+        };
+        let now = Instant::now();
+        let alone = |look: &dyn Fn(&crate::speaking_faces::SpeakingFaces)| {
+            let eyes = crate::speaking_faces::SpeakingFaces::default();
+            look(&eyes);
+            eyes.no_other_face_in_view(Some("b/a"), now, now + Duration::from_secs(1))
+        };
+        let at = now + Duration::from_millis(200);
+        assert_eq!(
+            alone(&|eyes| product_look(eyes, at, Some((("b", 1), &faces)))),
+            product_desk_only(),
+            "the far face is someone else in view only with the unit's desk rule off"
+        );
+        for desk_only in [false, true] {
+            assert_eq!(
+                alone(&|eyes| eyes.look_at_desk(at, Some((("b", 1), &faces)), desk_only)),
+                desk_only,
+                "the desk rule {desk_only}: the case tells the rule's two sides apart"
+            );
+        }
+        // Every test fn of this file that builds the product's judge or its
+        // looks gives the eyes no look of the process's.
+        let source = include_str!("worker.rs");
+        let lines: Vec<&str> = source.lines().collect();
+        let mut readers = Vec::new();
+        let mut at_line = 0;
+        while at_line < lines.len() {
+            let line = lines[at_line];
+            let name = line
+                .strip_prefix("    fn ")
+                .or_else(|| line.strip_prefix("    async fn "))
+                .and_then(|rest| rest.split('(').next());
+            let Some(name) = name else {
+                at_line += 1;
+                continue;
+            };
+            let end = (at_line..lines.len())
+                .find(|end| lines[*end] == "    }")
+                .unwrap_or(lines.len());
+            let body = lines[at_line..end].join("\n");
+            let builds = ["product_heeding_with(", "product_looks(", "product_look("]
+                .iter()
+                .any(|call| body.contains(call));
+            // This test names the call it looks for.
+            let this = name == "the_product_tests_look_by_the_units_desk_rule";
+            if builds && !this && body.contains(".look(") {
+                readers.push(name.to_owned());
+            }
+            at_line = end + 1;
+        }
+        assert!(
+            readers.is_empty(),
+            "product tests that look by the process's LAMP_FACES_AT_DESK_ONLY: {readers:?}"
+        );
     }
 
     /// The product unit, whose switches the lamp's voice runs with (#9963).
