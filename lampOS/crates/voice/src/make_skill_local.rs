@@ -305,7 +305,7 @@ fn watch_on_openclaw() -> bool {
 
 /// #10046: a web make routed by what the request means where a DeepSeek
 /// draft's shape alone misroutes it (the OKR's asks made on a build host,
-/// both arms: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7582589240), with the middle form's watch taught and `net` on:
+/// both arms: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7583456251), with the middle form's watch taught and `net` on:
 /// - a draft that failed (refused after its repairs, or a `cannot:`) for a
 ///   request DeepSeek judges a watch on the web ([`web_watch_judgement`],
 ///   [`WEB_WATCH_JUDGE`]) is held as its watch, so the middle form keeps
