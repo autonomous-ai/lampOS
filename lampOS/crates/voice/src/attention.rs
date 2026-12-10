@@ -669,6 +669,13 @@ pub const FRESH_REQUESTS: u32 = 2;
 /// Each was written for "Lamp" or "Hey Lamp" at least once on lamp-4ace.
 /// Positive evidence only: a text without them says nothing either way.
 pub fn called(heard: &str) -> bool {
+    called_with(heard, mom_not_the_name_on())
+}
+
+/// [`called`], `mom_out` saying whether "mom" is left out of the words
+/// written for the name ([`MOM_NOT_THE_NAME_ENVIRONMENT`]), as the second
+/// route's rule holds it ([`Attention::leave_mom_out_of_the_name`]).
+pub(crate) fn called_with(heard: &str, mom_out: bool) -> bool {
     let mut words = heard
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty());
@@ -679,7 +686,7 @@ pub fn called(heard: &str) -> bool {
     }
     // A misheard name stands where the name stood: first, or after a
     // greeting. Or the name as the owner's language writes it (#4473).
-    called_by_stand_in(&all)
+    called_by_stand_in_with(&all, mom_out)
         || calls_as_written(heard, crate::language::at_start())
             .next()
             .is_some()
@@ -1304,16 +1311,24 @@ pub fn called_by_name(heard: &str) -> bool {
 /// alone ([`STAND_ALONE_INS`]) counted as its call when `stand_alone_ins`:
 /// on the second route only ([`Attention::count_stand_alone_ins`]).
 pub fn called_by_name_on(heard: &str, stand_alone_ins: bool) -> bool {
-    name_said_to(heard, stand_alone(stand_alone_ins), true)
+    called_by_name_on_with(heard, stand_alone_ins, mom_not_the_name_on())
+}
+
+/// [`called_by_name_on`], with `mom_out` as [`called_with`] takes it.
+pub(crate) fn called_by_name_on_with(heard: &str, stand_alone_ins: bool, mom_out: bool) -> bool {
+    name_said_to(heard, stand_alone(stand_alone_ins), Some(mom_out))
 }
 
 /// A literal "lamp" or "lamb" in a call position. The busy-room text
 /// exemption has no name-listener evidence for recognizer stand-ins.
 pub(crate) fn called_by_real_name(heard: &str) -> bool {
-    name_said_to(heard, &[], false)
+    name_said_to(heard, &[], None)
 }
 
-fn name_said_to(heard: &str, alone: &[&str], recognizer_stand_ins: bool) -> bool {
+/// Whether `heard` says the name to the lamp. With `stand_ins`, the words
+/// the recognizer writes in its place count too, "mom" among them unless
+/// `stand_ins` is `Some(true)` ([`MOM_NOT_THE_NAME_ENVIRONMENT`]).
+fn name_said_to(heard: &str, alone: &[&str], stand_ins: Option<bool>) -> bool {
     // Words, and the punctuation between them that marks a sentence's start
     // or a comma.
     #[derive(Clone, Copy, PartialEq)]
@@ -1371,9 +1386,9 @@ fn name_said_to(heard: &str, alone: &[&str], recognizer_stand_ins: bool) -> bool
         })
         .collect();
     said_to
-        || (recognizer_stand_ins && called_by_stand_in(&words))
+        || stand_ins.is_some_and(|mom_out| called_by_stand_in_with(&words, mom_out))
         || calls_as_written(heard, crate::language::at_start())
-            .any(|call| recognizer_stand_ins || call.real)
+            .any(|call| stand_ins.is_some() || call.real)
 }
 
 /// Whether `heard` is a line of one or two words, not a question, none of
@@ -1723,12 +1738,8 @@ pub fn mom_not_the_name_on() -> bool {
 }
 
 /// What the service has written in the name's place, first or after a
-/// greeting ([`called`]). With `LAMP_MOM_NOT_THE_NAME`, not "mom".
-fn called_by_stand_in(words: &[&str]) -> bool {
-    called_by_stand_in_with(words, mom_not_the_name_on())
-}
-
-/// [`called_by_stand_in`], `mom_out` saying whether "mom" is left out.
+/// greeting ([`called`]), `mom_out` saying whether "mom" is left out
+/// (`LAMP_MOM_NOT_THE_NAME`).
 fn called_by_stand_in_with(words: &[&str], mom_out: bool) -> bool {
     let is = |word: &str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
     words
@@ -2251,6 +2262,9 @@ pub struct Attention {
     /// The name heard only in the room's sound counts only with a second
     /// sign (`LAMP_NAME_SECOND_SIGN=on`, [`Self::weigh_the_name`]).
     name_second_sign: bool,
+    /// "Mom" is no word written for the name ([`MOM_NOT_THE_NAME_ENVIRONMENT`],
+    /// [`Self::leave_mom_out_of_the_name`]).
+    mom_out: bool,
     /// With `name_second_sign`, a hearing at the line's start is no second
     /// sign of its own when the line's first word, set off, is one said to
     /// a person ([`SAID_TO_A_PERSON`], `LAMP_NAME_SAID_TO_A_PERSON=on`,
@@ -2381,6 +2395,18 @@ impl Attention {
     /// sign ([`Self::weigh_the_name`]).
     pub fn ask_a_second_sign_of_the_name(&mut self, on: bool) {
         self.name_second_sign = on;
+    }
+
+    /// With `on`, "mom" in a line's words is no stand-in for the name
+    /// ([`MOM_NOT_THE_NAME_ENVIRONMENT`]): set once at the worker's start,
+    /// so judging reads no switch from the process (#9963).
+    pub fn leave_mom_out_of_the_name(&mut self, on: bool) {
+        self.mom_out = on;
+    }
+
+    /// Whether [`Self::leave_mom_out_of_the_name`] is on.
+    pub fn mom_left_out(&self) -> bool {
+        self.mom_out
     }
 
     /// With [`Self::ask_a_second_sign_of_the_name`], a hearing of the name
@@ -2697,9 +2723,9 @@ impl Attention {
     /// ([`Self::lamp_asked`]) ([`short_line_without_the_name`], #7891).
     pub fn weigh_the_name(&mut self, turned: Option<bool>, going_on: bool) -> bool {
         let text_calls = if self.name_in_passing_ignored {
-            called_by_name(&self.heard)
+            name_said_to(&self.heard, stand_alone(false), Some(self.mom_out))
         } else {
-            called(&self.heard)
+            called_with(&self.heard, self.mom_out)
         };
         let said_to_a_person = self.named_at_start && self.start_said_to_a_person().is_some();
         let start_counts = self.named_at_start && !said_to_a_person;
@@ -3774,7 +3800,8 @@ impl Attention {
     /// ([`Self::alone_ins`]), and "One," as [`opens_with_one`] reads it
     /// outside a busy room.
     fn called_by_name_here(&self, heard: &str) -> bool {
-        name_said_to(heard, &self.alone_ins(), true) || self.one_counts && opens_with_one(heard)
+        name_said_to(heard, &self.alone_ins(), Some(self.mom_out))
+            || self.one_counts && opens_with_one(heard)
     }
 
     /// With [`Self::count_one_as_the_lamp`], whether the request in hand
@@ -4334,7 +4361,7 @@ impl Attention {
         let read = if self.name_in_passing_ignored {
             self.called_by_name_here(heard)
         } else {
-            called(heard)
+            called_with(heard, self.mom_out)
         };
         read && !(self.call_narrowed && !self.named && !begins_with_the_name(heard))
             // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".

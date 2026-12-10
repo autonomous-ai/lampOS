@@ -9516,6 +9516,12 @@ pub(crate) struct Heeding {
     /// `LAMP_ANSWER_ASK_AGAIN=on`: only then is [`Self::asked_one`] judged,
     /// so with it off nothing more runs per line.
     answer_again: bool,
+    /// How the eyes' looks are read for who spoke a line
+    /// (`LAMP_SPEAKING_READ_LOOKS`; `LAMP_VOICE_SHORT_LINE_SPEAKER` off, as
+    /// this worker is never passed it), as [`heeding_by_switches`] set them:
+    /// not read from the process while judging, so the tests judge with the
+    /// product unit's (#9963).
+    looks_read: crate::speaking_faces::Reading,
     /// `LAMP_GOING_ON_NOT_OWN=on` ([`Self::not_counting_own_answers`]).
     not_own: bool,
     /// With it: the lines let out only as the conversation going on since
@@ -10151,6 +10157,15 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::ANSWER_ASK_AGAIN_ENVIRONMENT) {
         heeding.answer_again = true;
     }
+    // `LAMP_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
+    // (process.rs), so the second route reads short lines with it off.
+    heeding.looks_read = crate::speaking_faces::Reading {
+        short_line: false,
+        read_looks: on(crate::speaking_faces::READ_LOOKS_ENVIRONMENT),
+    };
+    if on(crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT) {
+        heeding.attention.leave_mom_out_of_the_name(true);
+    }
     if on(second::NAMED_ALWAYS_ENVIRONMENT) {
         heeding.always_answering_named();
     }
@@ -10384,12 +10399,14 @@ fn shown(why: &'static str, sign: Option<&'static str>) -> &'static str {
 /// on [`crate::thread::GOING_ON_FOR`], as on Live.
 /// The faces `eyes` saw speaking from `began_us` to `ended_us`, by this
 /// process's clock, each with the eyes' boot (`boot/f3`), and of those the
-/// ones turned to the lamp; none without them.
+/// ones turned to the lamp; none without them. The looks are read as
+/// `reading` says ([`Heeding::looks_read`]).
 fn speakers_between(
     eyes: Option<&(
         Arc<crate::speaking_faces::SpeakingFaces>,
         Option<crate::speaking_faces::Reader>,
     )>,
+    reading: crate::speaking_faces::Reading,
     began_us: u64,
     ended_us: u64,
 ) -> (
@@ -10401,8 +10418,8 @@ fn speakers_between(
     };
     match line_between(began_us, ended_us) {
         Some((from, to)) => (
-            eyes.speakers_with_boot(from, to),
-            eyes.turned_speakers_with_boot(from, to),
+            eyes.speakers_with_boot_read(from, to, reading),
+            eyes.turned_speakers_with_boot_read(from, to, reading.read_looks),
         ),
         None => Default::default(),
     }
@@ -11343,6 +11360,7 @@ impl Heeding {
             named_faced: None,
             asked_one: None,
             answer_again: false,
+            looks_read: crate::speaking_faces::Reading::default(),
             not_own: false,
             chain: Vec::new(),
             said_until_free_us: None,
@@ -12254,7 +12272,7 @@ impl Heeding {
         else {
             return self.called_at;
         };
-        let (speakers, _) = speakers_between(self.eyes.as_ref(), began, ended);
+        let (speakers, _) = speakers_between(self.eyes.as_ref(), self.looks_read, began, ended);
         if renews_for_the_caller(&speakers, &self.caller_faces, self.no_face_renews) {
             Some(renewed)
         } else {
@@ -12562,7 +12580,8 @@ impl Heeding {
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus));
             self.in_view = Some((request, in_view));
         }
-        let (speakers, _) = speakers_between(self.eyes.as_ref(), began_us, ended_us);
+        let (speakers, _) =
+            speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
         let likeness = self
             .voices
             .as_mut()
@@ -12668,7 +12687,8 @@ impl Heeding {
             .and_then(|seen| seen.share)
             .is_some_and(|share| share >= crate::addressed::FACING_SHARE);
         let speaking = !self.turned_near_speaks || {
-            let (_, turned_speakers) = speakers_between(self.eyes.as_ref(), began_us, ended_us);
+            let (_, turned_speakers) =
+                speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
             !turned_speakers.is_empty()
         };
         facing && speaking && !self.turned_but_silent((began_us, ended_us))
@@ -14225,11 +14245,16 @@ impl Heeding {
         // #7442), or two faces seen speaking it (#7891).
         let voiceless =
             line.read_silent && heard.split_whitespace().count() > crate::said_to_me::SHORT_WORDS;
-        if voiceless || speakers_between(self.eyes.as_ref(), said.0, said.1).0.len() > 1 {
+        if voiceless
+            || speakers_between(self.eyes.as_ref(), self.looks_read, said.0, said.1)
+                .0
+                .len()
+                > 1
+        {
             self.second_voice_at = Some(said.1);
         }
         let going_on = signs.going_on;
-        let decision = crate::said_to_me::judge(line);
+        let decision = crate::said_to_me::judge_with(line, self.attention.mom_left_out());
         if going_on && over_held {
             let tie = if cut_in_tied {
                 "its words tie it to the conversation, so with no look it may still be let out"
@@ -14295,7 +14320,9 @@ impl Heeding {
             );
             // A short line standing in the window: which input let it
             // (#7698), for a row or a replay to tell a reply from a remark.
-            if let Some(input) = crate::said_to_me::short_stood_by(line) {
+            if let Some(input) =
+                crate::said_to_me::short_stood_by_with(line, self.attention.mom_left_out())
+            {
                 eprintln!(
                     "lamp-voice second: request {request}: said to me: a short line stands in the window by {input} (LAMP_SAID_TO_ME)"
                 );
@@ -14990,7 +15017,8 @@ impl Heeding {
             }
         }
         let (mut going_on, mut other_voice, same_voice, likeness) = voice;
-        let (speakers, turned_speakers) = speakers_between(self.eyes.as_ref(), began_us, ended_us);
+        let (speakers, turned_speakers) =
+            speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
         // `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): a question held just before
         // this line, said by the same speaker (one face, the same; or both
         // in the conversation's voice), is no question to someone else that
@@ -34137,7 +34165,9 @@ mod tests {
     /// [`super::heeding_by_flags`], which [`product_heeding_with`] runs on the
     /// product unit (#9963). Anything else the start sets on the rule fails
     /// here unless it is listed with why the tests cannot take it from the
-    /// unit, so a switch turned on in the unit is on in the tests that day.
+    /// unit, so a switch turned on in the unit is on in the tests that day;
+    /// and so does a switch the judge reads from the process while judging
+    /// ([`judge_reads_only_the_unit`]).
     #[test]
     fn the_start_sets_how_a_line_is_heeded_only_by_the_switches() {
         const SOURCE: &str = include_str!("worker.rs");
@@ -34226,6 +34256,339 @@ mod tests {
             beside.is_empty(),
             "the worker's start sets {beside:?} on the rule beside heeding_by_switches and heeding_by_flags: set it there, so product_heeding_with takes it from the product unit, or list it here with why it cannot"
         );
+        judge_reads_only_the_unit();
+    }
+
+    /// The functions the walk in [`judge_reads_only_the_unit`] does not go
+    /// into, each with why: what they read decides no line's verdict.
+    const NOT_JUDGING: &[(&str, &str)] = &[
+        (
+            "owner_voice::offer",
+            "the owner's voice print for the services; no conversation decision reads it",
+        ),
+        (
+            "Heeding::marking_the_line",
+            "keeps the line's print for memory (LAMP_MEMORY_FOLLOWS_FACE); no verdict reads it",
+        ),
+        (
+            "bus_out::faces_in_view",
+            "reads the eyes' faces from the bus, as the start's bus readers do; the tests run none",
+        ),
+        ("app_tools::on", "picks a journal line only"),
+        (
+            "Heeding::opening_the_eyes",
+            "reads the eyes' looks from the bus at the start; the tests give the eyes their looks, by SpeakingFaces::look, which still reads LAMP_FACES_AT_DESK_ONLY from the process (left on #9963)",
+        ),
+    ];
+
+    /// Switches the judge reads from the process that the product unit
+    /// does not set: off on the lamp as in the tests. Each is checked
+    /// absent from the unit.
+    const NOT_IN_THE_UNIT: &[(&str, &str)] = &[
+        ("attention::near_rise_db", "LAMP_ATTENTION_NEAR_CALIBRATED"),
+        ("walk_v2::on", "LAMP_ONBOARDING_WALK_V2"),
+        ("Heeding::checking_the_voice", "LAMP_SAME_VOICE_CALLER_ONLY"),
+        (
+            "Heeding::checking_the_voice_for_services",
+            "LAMP_SAME_VOICE_CALLER_ONLY",
+        ),
+    ];
+
+    /// A function in the crate's source outside its tests: `Type::name` for
+    /// a method, `file::name` for a free function.
+    struct Item {
+        key: String,
+        name: String,
+        on: Option<String>,
+        file: String,
+        body: String,
+    }
+
+    /// The functions in `text` (a file whose stem is `file`) outside its
+    /// `#[cfg(test)]` items, read by rustfmt's indent: each ends at the
+    /// first `}` at its own indent.
+    fn source_items(file: &str, text: &str) -> Vec<Item> {
+        let lines: Vec<&str> = text.lines().collect();
+        let mut items = Vec::new();
+        let mut on: Option<String> = None;
+        let mut at = 0;
+        while at < lines.len() {
+            let line = lines[at];
+            let indent = &line[..line.len() - line.trim_start().len()];
+            if line.trim() == "#[cfg(test)]" {
+                let mut item = at + 1;
+                while lines
+                    .get(item)
+                    .is_some_and(|l| l.trim_start().starts_with("#["))
+                {
+                    item += 1;
+                }
+                if lines.get(item).is_none_or(|l| l.trim_end().ends_with(';')) {
+                    at = item + 1;
+                    continue;
+                }
+                let end = format!("{indent}}}");
+                at = (item..lines.len())
+                    .find(|&l| lines[l] == end)
+                    .map_or(lines.len(), |l| l + 1);
+                continue;
+            }
+            if line == "}" {
+                on = None;
+            }
+            if let Some(rest) = line.strip_prefix("impl") {
+                let rest = rest.strip_prefix('<').map_or(rest, |generic| {
+                    generic.split_once('>').map_or("", |(_, after)| after)
+                });
+                let rest = rest.split_once(" for ").map_or(rest, |(_, ty)| ty);
+                let ty: String = rest
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if !ty.is_empty() {
+                    on = Some(ty);
+                }
+            }
+            let head = line.trim_start();
+            let head = head
+                .strip_prefix("pub ")
+                .or_else(|| {
+                    head.strip_prefix("pub(")
+                        .and_then(|rest| rest.split_once(") ").map(|(_, after)| after))
+                })
+                .unwrap_or(head);
+            let head = head.strip_prefix("const ").unwrap_or(head);
+            if let Some(rest) = head.strip_prefix("fn ")
+                && !line.trim_end().ends_with(';')
+            {
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                let end = format!("{indent}}}");
+                let last = if line.trim_end().ends_with('}') {
+                    at
+                } else {
+                    (at..lines.len())
+                        .find(|&l| lines[l] == end)
+                        .unwrap_or(lines.len() - 1)
+                };
+                let body: Vec<&str> = lines[at + 1..=last]
+                    .iter()
+                    .copied()
+                    .filter(|l| !l.trim_start().starts_with("//"))
+                    .collect();
+                let on = if indent.is_empty() { None } else { on.clone() };
+                items.push(Item {
+                    key: format!("{}::{name}", on.as_deref().unwrap_or(file)),
+                    name,
+                    on,
+                    file: file.to_owned(),
+                    body: body.join("\n"),
+                });
+            }
+            at += 1;
+        }
+        items
+    }
+
+    /// The calls in `body`: `(None, name)` for `name(`, `(Some("."), name)`
+    /// for `.name(`, `(Some(path), name)` for `path::name(`.
+    fn calls_in(body: &str) -> Vec<(Option<String>, String)> {
+        let bytes = body.as_bytes();
+        let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        let mut calls = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            if !word(bytes[at]) || (at > 0 && word(bytes[at - 1])) {
+                at += 1;
+                continue;
+            }
+            let start = at;
+            while at < bytes.len() && word(bytes[at]) {
+                at += 1;
+            }
+            if bytes.get(at) != Some(&b'(') {
+                continue;
+            }
+            let name = body[start..at].to_owned();
+            let path = if start >= 1 && bytes[start - 1] == b'.' {
+                Some(".".to_owned())
+            } else if start >= 2 && &body[start - 2..start] == "::" {
+                let end = start - 2;
+                let mut from = end;
+                while from > 0 && word(bytes[from - 1]) {
+                    from -= 1;
+                }
+                Some(body[from..end].to_owned())
+            } else {
+                None
+            };
+            calls.push((path, name));
+        }
+        calls
+    }
+
+    /// No switch the judge can reach is read from the process while it
+    /// judges, beside [`NOT_JUDGING`] and [`NOT_IN_THE_UNIT`]: each is held
+    /// on the rule from [`super::heeding_by_switches`], so the tests judge
+    /// with the product unit's (#9963). The walk starts at every method of
+    /// the rule ([`super::Heeding`]) and follows its calls over the crate's
+    /// source, outside its tests: a method by name on the rule, its
+    /// attention or the eyes' faces; a free function by its module's name,
+    /// its file's, or the file's `use`. A call through another type's method
+    /// is not followed.
+    fn judge_reads_only_the_unit() {
+        const JUDGE: [&str; 3] = ["Heeding", "Attention", "SpeakingFaces"];
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        let mut dirs = vec![src.clone()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).expect("the crate's source") {
+                let path = entry.expect("a source entry").path();
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
+                if path.is_dir() {
+                    if name != "tests" {
+                        dirs.push(path);
+                    }
+                } else if name.ends_with(".rs")
+                    && name != "tests.rs"
+                    && !name.ends_with("_tests.rs")
+                {
+                    files.push(path);
+                }
+            }
+        }
+        let mut items = Vec::new();
+        let mut uses: std::collections::HashMap<String, Vec<String>> = Default::default();
+        let mut parent: std::collections::HashMap<String, String> = Default::default();
+        for path in &files {
+            let text = std::fs::read_to_string(path).expect("a source file");
+            let file = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            let up = path
+                .parent()
+                .filter(|dir| *dir != src)
+                .and_then(|dir| dir.file_name())
+                .and_then(|n| n.to_str())
+                .unwrap_or("crate")
+                .to_owned();
+            parent.insert(file.clone(), up);
+            let mut used = Vec::new();
+            let mut in_use = false;
+            for line in text.lines() {
+                let head = line.strip_prefix("pub ").unwrap_or(line);
+                in_use |= head.starts_with("use ");
+                if in_use {
+                    used.extend(
+                        line.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                            .filter(|w| !w.is_empty())
+                            .map(str::to_owned),
+                    );
+                    in_use = !line.trim_end().ends_with(';');
+                }
+            }
+            uses.entry(file.clone()).or_default().extend(used);
+            items.extend(source_items(&file, &text));
+        }
+        let reads =
+            |item: &Item| item.body.contains("env::var(") || item.body.contains("env::var_os(");
+        let callees = |item: &Item| -> Vec<usize> {
+            let mut to = Vec::new();
+            for (path, name) in calls_in(&item.body) {
+                to.extend(items.iter().enumerate().filter_map(|(at, callee)| {
+                    if callee.name != name {
+                        return None;
+                    }
+                    let found = match (path.as_deref(), callee.on.as_deref()) {
+                        (Some("."), Some(ty)) => JUDGE.contains(&ty),
+                        (Some("Self"), Some(ty)) => {
+                            callee.file == item.file && item.on.as_deref() == Some(ty)
+                        }
+                        (Some("super"), None) => parent.get(&item.file) == Some(&callee.file),
+                        (Some(module), None) => module == callee.file,
+                        (None, None) => {
+                            callee.file == item.file
+                                || uses
+                                    .get(&item.file)
+                                    .is_some_and(|used| used.contains(&name))
+                        }
+                        _ => false,
+                    };
+                    found.then_some(at)
+                }));
+            }
+            to
+        };
+        let mut from: std::collections::HashMap<usize, Option<usize>> = Default::default();
+        let mut queue: Vec<usize> = (0..items.len())
+            .filter(|&at| items[at].on.as_deref() == Some("Heeding") && items[at].file == "worker")
+            .collect();
+        assert!(queue.len() > 50, "the walk finds the rule's methods");
+        for &at in &queue {
+            from.insert(at, None);
+        }
+        let not_judging = |key: &str| NOT_JUDGING.iter().any(|(known, _)| *known == key);
+        let mut stopped = std::collections::BTreeSet::new();
+        while let Some(at) = queue.pop() {
+            if not_judging(&items[at].key) {
+                stopped.insert(items[at].key.clone());
+                continue;
+            }
+            for next in callees(&items[at]) {
+                if let std::collections::hash_map::Entry::Vacant(entry) = from.entry(next) {
+                    entry.insert(Some(at));
+                    queue.push(next);
+                }
+            }
+        }
+        let chain = |mut at: usize| {
+            let mut keys = vec![items[at].key.clone()];
+            while let Some(Some(by)) = from.get(&at) {
+                at = *by;
+                keys.push(items[at].key.clone());
+            }
+            keys.join(" <- ")
+        };
+        let read: std::collections::BTreeMap<String, String> = from
+            .keys()
+            .filter(|&&at| reads(&items[at]) && !not_judging(&items[at].key))
+            .map(|&at| (items[at].key.clone(), chain(at)))
+            .collect();
+        let beside: Vec<&String> = read
+            .iter()
+            .filter(|(key, _)| !NOT_IN_THE_UNIT.iter().any(|(known, _)| known == key))
+            .map(|(_, chain)| chain)
+            .collect();
+        assert!(
+            beside.is_empty(),
+            "the judge reads the process's environment in {beside:#?}: hold the switch on the rule from heeding_by_switches, so product_heeding_with takes it from the product unit, or list it here with why"
+        );
+        for (key, switch) in NOT_IN_THE_UNIT {
+            assert!(
+                read.contains_key(*key),
+                "{key} no longer reads the environment for the judge: take it off NOT_IN_THE_UNIT"
+            );
+            assert!(
+                !PRODUCT_UNIT
+                    .lines()
+                    .any(|line| line.trim().starts_with(&format!("Environment={switch}="))),
+                "the product unit sets {switch}, which {key} reads from the process while judging: hold it on the rule from heeding_by_switches"
+            );
+        }
+        for (key, _) in NOT_JUDGING {
+            assert!(
+                stopped.contains(*key),
+                "the judge no longer reaches {key}: take it off NOT_JUDGING"
+            );
+        }
     }
 
     /// #7891 fault 2 (lamp-74ff, 19 Nov 11:04:26, request 65): "Is it after
