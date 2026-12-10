@@ -571,7 +571,10 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   có cả hai khi không biết được (giữ dấu đã nói của việc theo dõi); lời
   của launcher gateway
   (`gateway::prompt`) cũng mang nó, trước phần dữ liệu task
-  (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó được phán theo
+  (`SkillRun::watch`). Câu trả lời có lời mà không có đầu đó, hoặc có đầu
+  mà lời sau nó mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `doesn't`, `isn't`, `hasn't`,
+  `watch_judge::DENIALS`, như `task::HOLDS_DENIALS` của lamp-skills:
+  "holds: not yet."), được phán theo
   nghĩa (`watch_judge::holds`, `Agent::judge`: một lượt chat qua forwarder
   của lamp-cloud, `think::ask`, token cục bộ, tắt suy nghĩ, tối đa 8
   giây; "unsure" cho câu trả lời không có số đo), và kết quả đi vào câu

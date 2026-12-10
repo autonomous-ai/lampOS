@@ -1597,9 +1597,39 @@ pub fn refused_fields(line: &str) -> String {
 /// with it: case, whitespace, markdown and a list or quote marker before
 /// the word aside (`- `, `* `, `> `, `• `, `1. `, the fourth read's P3), and
 /// markdown between the word and its colon (`**Holds**:`, the third
-/// read's P3). `lamp_tasks::watch_judge::asks` reads it the same way.
+/// read's P3). None too when the words after it open with a denial
+/// ([`HOLDS_DENIALS`]): "holds: no, Solana is at $60" is read as words with
+/// no head (Reviewer 3's P2 on #10101). `lamp_tasks::watch_judge::asks`
+/// reads it the same way.
 pub fn after_holds_head(text: &str) -> Option<&str> {
-    after_head(text, true)
+    after_head(text, true).filter(|after| !denies(after))
+}
+
+/// The words that, opening what follows a [`HOLDS_HEAD`], say it doesn't
+/// hold ("holds: not yet."), so the head is no sign it holds and the judge
+/// decides (Reviewer 3's P2 on #10101). Twin of
+/// `lamp_tasks::watch_judge::DENIALS`.
+pub const HOLDS_DENIALS: [&str; 8] = [
+    "no", "not", "none", "nope", "false", "doesn't", "isn't", "hasn't",
+];
+
+/// Whether `after` (a head's words) opens with one of [`HOLDS_DENIALS`]:
+/// case aside, a whole word ("Notably" is not "not"), a curly apostrophe
+/// read as a straight one.
+fn denies(after: &str) -> bool {
+    let word: String = after
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}'))
+        .map(|c| {
+            if c == '\u{2019}' {
+                '\''
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    HOLDS_DENIALS.contains(&word.as_str())
 }
 
 /// [`after_holds_head`], a list number (`1.`, `1)`) before the word
@@ -1913,8 +1943,9 @@ pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 
 /// The sentences to say of lamp-tasks' answer to a hand-over (`answer`),
 /// when the run ended well and its agent's answer is in it
-/// (`lamp_tasks::skill_task::told_answer`): markdown's marks left out, one
-/// sentence a line, a sentence longer than the say service takes
+/// (`lamp_tasks::skill_task::told_answer`): markdown's marks and a list
+/// number opening a sentence (`2.`) left out, one sentence a line, a
+/// sentence longer than the say service takes
 /// (`lamp_voice::say::MOST_WORDS_BYTES`) cut at its words. A longer answer
 /// is cut at the last sentence end within [`MOST_TOLD_CHARS`] (at its
 /// words, when its first sentence alone is longer) and fewer than
@@ -1940,8 +1971,14 @@ pub fn told(answer: &str) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for word in text.split_whitespace() {
-        // A bullet's dash alone is no word to say.
-        if word.chars().all(|c| c == '-') {
+        // A bullet's dash alone is no word to say, nor a list number
+        // (`2.`, `2)`) opening a line (Reviewer 3's P3 on #10101).
+        if word.chars().all(|c| c == '-')
+            || (line.is_empty()
+                && word
+                    .strip_suffix(['.', ')'])
+                    .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())))
+        {
             continue;
         }
         let word: String = if word.len() > most {
@@ -2881,6 +2918,53 @@ mod tests {
             );
             assert_eq!(watch_ran(&answer(text)).1, Some(vec![text.to_owned()]));
         }
+        // Reviewer 3's P2 on #10101: a head whose words open with a denial
+        // is no sign it holds; judged no it is Silent, unjudged Unsure. The
+        // same cases are pinned on lamp-tasks' `watch_judge::asks`.
+        for text in [
+            "holds: no, Solana is at $60, under your $70.",
+            "Holds: not yet. Solana is at $60.",
+            "**Holds:** No. Solana is at $60.",
+            "holds: doesn't hold, Solana is at $60.",
+            "holds: isn\u{2019}t over $70, Solana is at $60.",
+        ] {
+            assert_eq!(after_holds_head(text), None, "{text}");
+            assert_eq!(
+                watch_ran(&judged(text, false)),
+                (Ran::Silent, None),
+                "{text}"
+            );
+            assert_eq!(watch_ran(&answer(text)).0, Ran::Unsure, "{text}");
+        }
+        // A head whose words only start like a denial, or say yes, holds.
+        for text in [
+            "holds: yes, Solana is at $72",
+            "holds: Notably, Solana is at $72.",
+            "holds: Nonetheless Solana is at $72.",
+        ] {
+            assert!(after_holds_head(text).is_some(), "{text}");
+            assert_eq!(watch_ran(&answer(text)).0, Ran::Words, "{text}");
+        }
+        assert_eq!(
+            watch_ran(&answer("holds: yes, Solana is at $72")).1,
+            Some(vec!["yes, Solana is at $72".to_owned()])
+        );
+        // Reviewer 3's P3 on #10101: a list number opening a line is never
+        // said as a line of its own.
+        assert_eq!(
+            watch_ran(&answer("1. holds: Solana 72.\n2. Ethereum 3100.")),
+            (
+                Ran::Words,
+                Some(vec!["Solana 72.".to_owned(), "Ethereum 3100.".to_owned()])
+            )
+        );
+        assert_eq!(
+            told(&answer("Prices:\n1) Solana 72.\n2. Ethereum 3100.")),
+            Some(vec![
+                "Prices: 1) Solana 72.".to_owned(),
+                "Ethereum 3100.".to_owned()
+            ])
+        );
         // Not the head: another word, or no colon after it.
         for text in ["Holdsome: x.", "holds x.", "**Holds** x."] {
             assert_eq!(after_holds_head(text), None, "{text}");

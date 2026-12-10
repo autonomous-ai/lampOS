@@ -4276,7 +4276,12 @@ cả hai người viết.
   nguyên; lần chạy sau của việc theo dõi được phán lại. lamp-skills đọc lần
   chạy có đánh dấu bằng `task::watch_ran`: có đầu `holds:` (bỏ qua chữ
   hoa thường, markdown và dấu đầu dòng hay trích dẫn, `- `, `> `, `1. `,
-  trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng; `false` là
+  trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng,
+  trừ khi lời sau đầu mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `doesn't`, `isn't`, `hasn't`,
+  không phân biệt hoa thường, nguyên từ, `task::HOLDS_DENIALS`): "holds:
+  not yet." được đọc như lời không có đầu, nên lamp-tasks phán nó
+  (`watch_judge::DENIALS`, cùng danh sách) và kết quả no thì không nói
+  (P2 của Reviewer 3 trên #10101); `false` là
   không đúng và không có gì để nói (xoá dấu đã nói, như dấu gạch); dấu
   gạch hay không có lời là không đúng, như trước; lời không có kết quả
   (lần chạy không biết được), hay chỉ có đầu, là `Ran::Unsure`: không bao
@@ -4294,7 +4299,8 @@ cả hai người viết.
   giữ số 72) không bao giờ được đọc thành tiếng
   (`task::without_holds_heads`, `task::watch_ran` áp dụng trên câu trả
   lời gốc trước khi nói); `holds` trong lời của chính agent được giữ
-  ("Solana holds: above 70 now"). Mọi cách đọc khác, và mọi lần chạy khi
+  ("Solana holds: above 70 now"). Số thứ tự mở đầu một dòng (`2.`) không
+  bao giờ được đọc thành một dòng riêng (`task::told`). Mọi cách đọc khác, và mọi lần chạy khi
   tắt công tắc, nói lời như trước.
   **lamp-skills và lamp-tasks đi cùng một chuyến tàu:** lamp-tasks cũ từ
   chối dòng có đánh dấu; dòng được gửi lại không có dấu và lần chạy im
