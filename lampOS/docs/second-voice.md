@@ -8671,11 +8671,25 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   phrase holds them under `LAMP_LOOK_BEFORE_WORDS`, with that switch or
   without it, and a round with no look call ends in the look asked as the
   call would ask it; a later round's leading look phrase is dropped
-  (`look_at_once::LookSaid`), and so is that of every look turn of the same
-  session (`said_at_once_for`). No wait sound
-  follows the phrase. The coordinator reads the phrase as the lamp's words
-  for a look, so the still is asked as it plays; the call's ask joins that
-  look, taken once. Round 1 not begun in time, or failed after the
+  (`look_at_once::LookSaid`, the round's last words and what it held
+  included; English phrases only, by `speak_up::look_opening`), and so is
+  that of a look turn going on from that line's look
+  (`Engine::look_turn_at_once`, set as the turn begins), never a later
+  look's: the line's mark is let go once another look is asked, or a later
+  spoken line begins with that look no longer to come
+  (`let_go_said_at_once`). No wait sound follows the phrase. The look's ask
+  is kept as the phrase is said (`look_asked_at_once`, with `LAMP_LOOK_TOLD`
+  or `LAMP_LOOK_KEPT_WITH_ASK`: the line's words its question), so a line
+  that cuts in before round 1's call parks it
+  (`LAMP_LOOK_OUTLASTS_WORDLESS`) and may carry its still
+  (`LAMP_LOOK_CARRIES_STILL`), answering both. The coordinator reads the
+  phrase as the lamp's words for a look, so the still is asked as it plays;
+  the call's ask joins that look, taken once, and the look's 15 s to begin
+  count from that ask (`coordinator::renew_words_look`), not from the
+  phrase. A round 1 refused before any event with a usage limit or a 4xx
+  says its refusal's line, as any line does; its ask is taken back, no look
+  is asked, and the coordinator drops the phrase's look as the turn fails
+  (`failed_words_look`), so no still is sent for it. Round 1 not begun in time, or failed after the
   retries it already makes, ends in the look as a "Let me look." with no
   call does (`look_after_its_phrase`), with no down line after the phrase;
   the look turn after it that fails before any word, or says nothing but a
