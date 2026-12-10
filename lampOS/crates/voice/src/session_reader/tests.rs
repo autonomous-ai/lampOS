@@ -29,14 +29,17 @@ pub(super) fn fixture_root<'a>(file: &mut File, path: &'a Path) -> io::Result<&'
     })
 }
 
+/// Pins the session reader's ancestor walk at `root` for this thread while it
+/// lives, off the shared temp folder whose ctime other tests change mid-check
+/// (#10023). Other tests in the crate that grant a reader use it too (#9674).
 #[cfg(target_os = "linux")]
-struct FixtureRoot {
+pub(crate) struct FixtureRoot {
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
 #[cfg(target_os = "linux")]
 impl FixtureRoot {
-    fn enter(root: &Path) -> Self {
+    pub(crate) fn enter(root: &Path) -> Self {
         let pinned: File = fs::open(root, flags(), Mode::empty()).unwrap().into();
         FIXTURE_ROOT.with(|slot| {
             let mut slot = slot.borrow_mut();
