@@ -4682,22 +4682,31 @@ with the known face's id the eyes keep beside the known file
   a face's region with its margin (640 x 640) 1.74 ms; two faces' span
   (1120 x 640) 1.87 ms. Entropy decoding reads every block whichever region is
   asked for, so the region saves about 40%, not more; DCT scaling saves little
-  on top. On the lamp, by the Mac-to-lamp scale used before (×7), about 26%
-  of a core at 21 frames a second (30% at 25), against about 48% for the
-  whole decode. Looks whose faces fall to the CPU while lamp-npu is busy with
-  `asd_visual` (about 0.28 s of each second) add about 6%: about 32% in all.
-  The NPU: about 0.30 s a second for one face, 0.58 s for two. With nobody
-  talking nothing is decoded for it; the camera's 25 frames a second are
-  only taken. Neither the CPU nor dim-room exposure at 25 a second is
-  measured on a lamp.
+  on top. The NPU: about 0.30 s a second for one face, 0.58 s for two.
+  Without `LAMP_EYES_SPEAKING_SPAN`, nothing is decoded for it while no line
+  is heard; the camera's 25 frames a second are only taken. With SPAN on,
+  every frame of a near face is decoded and cropped, line or not.
+
+  **Measured on lamp-6baf** (10 Dec, 22:30, the quiet monitor run behind
+  #10098's first ROW, with that switch-on's set: this switch with
+  `LAMP_EYES_SPEAKING_SPAN`, `LAMP_EYES_SPEECH_OWN`, `LAMP_EYES_ASD_MFCC=own`,
+  `LAMP_EYES_ASD_CARRY` and `LAMP_EYES_ASD_LOOK_WAITS`; lamp-eyes' CPU time
+  sampled every 2 s): 41.1% of a core while a person's close-up played in
+  front of the lamp, talking or silent (278 samples; p90 47.3%), 43.2% while
+  the TV steps played (98 samples) and 16.5% with no face (14 samples)
+  ([verification/attention-20261208-10/cost](verification/attention-20261208-10/cost/README.md)).
+  These replace the Mac-to-lamp estimate (×7: about 26% of a core for the
+  decode at 21 frames a second, 32% with the looks that fall to the CPU
+  while lamp-npu reads, about 49% in all while someone talks). Dim-room
+  exposure at 25 a second is not measured on a lamp.
 
   **The switch's cost against the NPU goal.** The NPU goal (#8964, #9674)
   is lamp-eyes at 20% of a core or less at the desk, measured with nobody
-  talking: about 17% with #9750's skip. With this switch on, lamp-eyes runs
-  about 32% of a core more while a line is heard, about 49% of a core while
-  someone talks, over that goal's 20%. The goal is met only with nobody
-  talking, or with the switch off. Bringing the read under it needs the
-  decode off the CPU (the A733's video engine, not used yet).
+  talking: about 17% with #9750's skip, and 16.5% with no face in the run
+  above. With a face near, the run above measured 41-43% of a core, about
+  twice that goal's 20%. The goal is met only with no face near, or with the
+  switch off. Bringing the read under it needs the decode off the CPU (the
+  A733's video engine, not used yet).
 
   Host tests (`asd::tests`, `npu::asd::tests`; among them a 300 ms NPU that
   drops no frame, two faces both read every second, a camera close while a
