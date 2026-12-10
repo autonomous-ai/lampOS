@@ -3072,9 +3072,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         };
         if let Some(used) = latest
             && looked_at.elapsed() >= every
-            && next_look
-                .as_ref()
-                .is_none_or(|next| next.reached(Instant::now()))
+            && lamp_eyes::npu::may_look(next_look.as_ref(), Instant::now())
         {
             latest = None;
             let frame_us = latest_us;
@@ -3190,7 +3188,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     if let Some(next) = next_look.as_ref() {
                         next.looking(
                             looked_at,
-                            if halved { every } else { every.min(LOOK_EVERY) },
+                            lamp_eyes::npu::next_due_in(every, halved, LOOK_EVERY),
                         );
                     }
                     let faces = match npu.as_mut() {

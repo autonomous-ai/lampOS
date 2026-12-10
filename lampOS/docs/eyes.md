@@ -758,15 +758,17 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
   (Light-ASD's encoders on the same socket). With it, each `faces` ask's line
   also says when the next look is due, `"next_ms"`, in ms from the ask
   (`npu::NextLook`), so that lamp-npu with `LAMP_NPU_LOOKS_FIRST` runs the
-  encoders between the looks (npu.md, "Looks first"); and the look loop
-  never begins a look before that due. The due is the cadence in force at
+  encoders between the looks (npu.md, "Looks first"); and while lamp-npu's
+  `faces` answers say `"looks_first":true`, the look loop never begins a
+  look before that due (`npu::may_look`). The due is the cadence in force at
   the look while one face sits still (500 ms, `--steady-rate on`), and four a
   second otherwise (250 ms, also while the eyes look less often with nobody
   there, so someone arriving is looked at as soon as before). A quicker
   cadence decided after a look (the face moved, a second face, another name,
   a full look or remember asked) so begins from the look after: at most one
   look 250 ms later than without `,asd`. Without `,asd` the line and the loop
-  are as before; a lamp-npu without looks first reads past the field.
+  are as before; a lamp-npu without looks first reads past the field and
+  says nothing back, and the loop is as before too.
 
 **The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
 after `off`, or alone, is off and said), each face the look meshes (the

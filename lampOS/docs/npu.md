@@ -142,7 +142,8 @@ One ask per connection:
   then exactly 245,760 bytes: the eyes' `Picture` planes as bytes. With
   `,asd` in the switch the line also says when the eyes' next look is due,
   `"next_ms":N` from the ask (#9157), read only with `LAMP_NPU_LOOKS_FIRST`
-  ("Looks first" below); a lamp-npu without it reads past the field.
+  ("Looks first" below), whose answers then also say `"looks_first":true`;
+  a lamp-npu without it reads past the field.
 - The answer: one line,
   `{"ok":true,"op":"faces","model":"b51681db39c6","ms":{"input","npu"},
   "tensors":[{"dims":[1,C,H,W],"format":"i16","quant":{"dfp":FL}}…12],"bytes":N}`,
@@ -393,13 +394,15 @@ them, only a development lamp runs them, by path.
   say their next look is due:
   - **the eyes say it:** with `,asd` in `LAMP_EYES_NPU`, each `faces` ask's
     line carries `next_ms`, the next look's due in ms from the ask
-    (`faces::NEXT_MS`, `lamp_eyes::npu::NextLook`), and the eyes never look
-    before it: at their cadence while one face sits still (500 ms), four a
-    second otherwise (250 ms, also while they look slower with nobody
-    there), so a quicker cadence decided after a look (a face that moved, a
-    second face, a full look or remember asked) begins from the look after.
-    Any lamp-npu reads past the field (`check_ask` checks the fields it
-    names); eyes that do not say it get exactly what off gives;
+    (`faces::NEXT_MS`, `lamp_eyes::npu::NextLook`): at their cadence while
+    one face sits still (500 ms), four a second otherwise (250 ms, also
+    while they look slower with nobody there). Each `faces` answer says
+    `"looks_first":true` (`faces::LOOKS_FIRST`), and while it does the eyes
+    never look before the due they said, so a quicker cadence decided after
+    a look (a face that moved, a second face, a full look or remember asked)
+    begins from the look after; with it off their loop is as without
+    `,asd`. Any lamp-npu reads past the field (`check_ask` checks the
+    fields it names); eyes that do not say it get exactly what off gives;
   - **an encoder starts only where the due look would wait for it at most
     100 ms** (`LooksFirst::hold`): never while a look's op is under way or
     within 120 ms of its answer (`burst`: its next op may follow, a `mesh`
@@ -426,7 +429,9 @@ them, only a development lamp runs them, by path.
     the look, so each would wait on the other;
   - each minute the journal says the looks' asks, those held behind an
     encoder (mean and most ms), those told `busy`, the encoder runs, those
-    that waited for the looks (mean ms) and those told `busy` for them
+    that waited for the looks (mean ms) and those told `busy` for them, and
+    the longest a look's `mesh` or `print` came after the op before it, with
+    how many came past the burst: the measure to size the burst by
     (`Faces::looks_first_line`).
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6

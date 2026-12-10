@@ -2232,9 +2232,11 @@ fn with_looks_first_off_a_look_is_busy_at_once_and_an_encoder_never_waits_for_a_
         });
     assert_eq!(faces.looks_first_line(), None);
     let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
-    // A look that says when the next is due is read past: answered as any.
+    // A look that says when the next is due is read past: answered as any,
+    // and the answer says no looks first.
     let (look, _) = ask(&socket, &faces::ask_line_next(240), &frame()).unwrap();
     assert_eq!(look["ok"], true, "{look}");
+    assert!(look.get(faces::LOOKS_FIRST).is_none(), "{look}");
     // The models loaded first, so no load is timed.
     let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(warm["ok"], true, "{warm}");
@@ -2308,8 +2310,10 @@ fn with_looks_first_a_look_waits_for_a_run_that_ends_within_its_hold_and_runs_on
     let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(warm["ok"], true, "{warm}");
     // A look whose next is due in a second: the run fits after its burst.
+    // The answer says looks first, so the eyes keep the due they said.
     let (look, _) = ask(&socket, &faces::ask_line_next(1000), &frame()).unwrap();
     assert_eq!(look["ok"], true, "{look}");
+    assert_eq!(look[faces::LOOKS_FIRST], true, "{look}");
     let visual = visual_on_its_own(&socket);
     until_runs(&slow, 2);
     // A look sooner than it said (as the eyes never ask): held for the

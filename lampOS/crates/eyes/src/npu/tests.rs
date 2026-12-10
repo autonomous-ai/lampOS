@@ -239,8 +239,11 @@ fn the_next_look_is_due_where_the_loop_said_and_no_look_comes_before_it() {
     next.looking(t0, Duration::from_millis(500));
     // Said 5 ms into the look: due 495 ms after the ask.
     assert_eq!(next.next_ms(t0 + Duration::from_millis(5)), Some(495));
-    // A quicker cadence after this look (a face moved at 250 ms) waits for
-    // the due said; past it, 0.
+    // lamp-npu without looks first: the loop is as without `,asd`.
+    assert!(next.reached(t0 + Duration::from_millis(250)));
+    // With it: a quicker cadence after this look (a face moved at 250 ms)
+    // waits for the due said; past it, 0.
+    next.answered(true);
     assert!(!next.reached(t0 + Duration::from_millis(250)));
     assert!(!next.reached(t0 + Duration::from_millis(499)));
     assert!(next.reached(t0 + Duration::from_millis(500)));
@@ -249,9 +252,74 @@ fn the_next_look_is_due_where_the_loop_said_and_no_look_comes_before_it() {
     let asker = next.clone();
     next.looking(t0 + Duration::from_millis(500), Duration::from_millis(250));
     assert_eq!(asker.next_ms(t0 + Duration::from_millis(500)), Some(250));
+    asker.answered(false);
+    assert!(next.reached(t0 + Duration::from_millis(501)));
     // Without `,asd` there is none, and the look loop is as before.
     let npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), t0);
     assert!(npu.next_look.is_none());
+}
+
+#[test]
+fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first() {
+    let t0 = Instant::now();
+    let ms = Duration::from_millis;
+    // The loop's gate: always without `,asd`.
+    assert!(may_look(None, t0));
+    let next = NextLook::default();
+    next.looking(t0, ms(500));
+    assert!(may_look(Some(&next), t0 + ms(100)));
+    next.answered(true);
+    assert!(!may_look(Some(&next), t0 + ms(100)));
+    assert!(may_look(Some(&next), t0 + ms(500)));
+    // The due the loop says: its cadence while one face sits still, at
+    // most four a second otherwise.
+    assert_eq!(next_due_in(ms(500), true, ms(250)), ms(500));
+    assert_eq!(next_due_in(ms(250), false, ms(250)), ms(250));
+    assert_eq!(next_due_in(ms(600), false, ms(250)), ms(250));
+    // Through the socket: the asker says the due, and keeps it as the
+    // answer says.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = lines.clone();
+    let says = Arc::new(Mutex::new(true));
+    let saying = says.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut frame = vec![0u8; 245_760];
+            reader.read_exact(&mut frame).unwrap();
+            kept.lock()
+                .unwrap()
+                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
+            let (tensors, bytes) = as_npu_sends(&nothing());
+            let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
+            if *saying.lock().unwrap() {
+                answer[LOOKS_FIRST] = json!(true);
+            }
+            let mut writer = &stream;
+            writeln!(writer, "{answer}").unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let next = NextLook::default();
+    let mut asker = faces_asker(socket, Some(next.clone()));
+    let picture = picture();
+    let now = Instant::now();
+    next.looking(now, ms(500));
+    assert!(asker(&picture).is_ok());
+    assert!(!next.reached(Instant::now()));
+    *says.lock().unwrap() = false;
+    assert!(asker(&picture).is_ok());
+    assert!(next.reached(Instant::now()));
+    let lines = lines.lock().unwrap();
+    let said = lines[0][NEXT_MS].as_u64().unwrap();
+    assert!((400..=500).contains(&said), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
