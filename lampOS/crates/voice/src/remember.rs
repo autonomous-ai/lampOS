@@ -35517,7 +35517,7 @@ mod tests {
                 _ => json!({"ok":true,"entries":[]}),
             }
         }
-        let (socket, served) = memory_within("overall-meaning", 2, answer);
+        let (socket, served) = memory_within("overall-no-meaning-fields", 2, answer);
         set_hits_told_for_test(true);
         set_lookup_focus_for_test(true);
         set_overall_span_for_test(true);
