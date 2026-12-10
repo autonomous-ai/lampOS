@@ -655,6 +655,13 @@ pub const LONGEST_POSE: Duration = Duration::from_secs(6);
 /// its stand, 2 Nov: 19 and 35 counts short at loads 88 and 152). A joint
 /// stopped farther short is held by something, and the pose stays owed.
 pub const POSE_SAG_WITHIN: f32 = 50.0;
+/// How far short of its goal (counts) a roll that has stopped may rest and
+/// still have arrived: the roll does not sag as an arm does, but it rests a
+/// little short (lamp-52e6, `docs/verification/body-lamp-52e6-20261014`:
+/// `fr-roll-dn.csv` and `fr-roll-up.csv` both end 16 short, still, at load
+/// 76). A roll stopped farther short, as one that has not yet moved after
+/// the ask, is still on its way or held, and the pose stays owed (#9093).
+pub const ROLL_SETTLE_WITHIN: f32 = 20.0;
 /// How near (degrees) the pose the body applies must be to the asked one,
 /// for `there` to say it as asked rather than `clamped`.
 const POSE_KEPT_WITHIN: f32 = 0.5;
@@ -813,20 +820,19 @@ impl Posing {
                 }
             };
             // Each joint has arrived near its goal, or stopped where its
-            // own load holds it, within `POSE_SAG_WITHIN`: a standing arm
-            // rests short of its goals (lamp-75c9, 2 Nov: goals [2639, 2570],
-            // positions [2620, 2535] at its stand, loads 88 and 152). One
-            // stopped farther short is held, and the pose stays owed.
+            // own load holds it: an arm within `POSE_SAG_WITHIN` (a standing
+            // arm rests short of its goals; lamp-75c9, 2 Nov: goals [2639,
+            // 2570], positions [2620, 2535] at its stand, loads 88 and 152),
+            // the roll within `ROLL_SETTLE_WITHIN`. One stopped farther
+            // short is held, and the pose stays owed.
             let goals = [seen.roll.0, seen.arm_goals[0], seen.arm_goals[1]];
             let positions = [seen.roll.1, seen.arm_positions[0], seen.arm_positions[1]];
+            let rests = [ROLL_SETTLE_WITHIN, POSE_SAG_WITHIN, POSE_SAG_WITHIN];
             let stopped = asked.positions;
             let arrived = (0..3).all(|index| {
                 let short = (f32::from(goals[index]) - f32::from(positions[index])).abs();
-                // Only the arm sags under its own weight; a roll short of its goal is still on its way, or held (#9093:
-                // a roll-only pose answered `there` before the roll had moved).
                 short <= THERE_WITHIN
-                    || (index > 0
-                        && short <= POSE_SAG_WITHIN
+                    || (short <= rests[index]
                         && stopped
                             .is_some_and(|before| before[index].abs_diff(positions[index]) <= 1))
             });
@@ -1643,10 +1649,10 @@ mod tests {
         );
     }
 
-    /// The roll has no sag: a roll still short of its goal by more than `THERE_WITHIN` keeps its pose owed, even once its
-    /// position has stopped changing between steps, while an arm joint as far short is there (#9093).
+    /// A roll that has not reached its goal, 30 counts short and not moving (still on its way, or held), keeps its
+    /// pose owed where an arm joint as far short would be there; it is there once at its goal (#9093).
     #[test]
-    fn a_roll_short_of_its_goal_keeps_its_pose_owed_where_the_arm_would_be_there() {
+    fn a_roll_30_short_of_its_goal_keeps_its_pose_owed() {
         let now = Instant::now();
         let at = |roll: (u16, u16)| {
             Some(PoseSeen {
@@ -1662,7 +1668,6 @@ mod tests {
             now,
         );
         for step in 0..=THERE_STEPS * 3 {
-            // 30 counts short, not moving: owed.
             assert_eq!(
                 posing.step(Ok(()), at((1_100, 1_130)), now),
                 None,
@@ -1678,6 +1683,65 @@ mod tests {
         }
         assert_eq!(
             value(&answer.expect("there once the roll is at its goal"))["pose"],
+            "there"
+        );
+    }
+
+    /// A roll that rests 16 short of its goal, still, as lamp-52e6's own captures (`fr-roll-up.csv`, `fr-roll-dn.csv`)
+    /// end, is there once it has stopped.
+    #[test]
+    fn a_roll_stopped_16_short_of_its_goal_is_there() {
+        let now = Instant::now();
+        let mut posing = Posing::default();
+        posing.ask(
+            br#"{"pose":{"roll":-100}}"#,
+            true,
+            Ok([0.0, 49.5, 46.1]),
+            now,
+        );
+        let at = |roll: (u16, u16)| {
+            Some(PoseSeen {
+                roll,
+                ..seen([0.0, 49.5, 46.1], [2_639, 2_570]).unwrap()
+            })
+        };
+        let mut answer = None;
+        for _ in 0..=THERE_STEPS * 2 {
+            answer = posing.step(Ok(()), at((2_040, 2_056)), now);
+            if answer.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            value(&answer.expect("there: a roll at rest 16 short"))["pose"],
+            "there"
+        );
+    }
+
+    /// A pose that names the shoulder only is answered with the roll 16 off its goal, as the roll rests.
+    #[test]
+    fn a_shoulder_only_pose_is_there_with_the_roll_16_off_its_goal() {
+        let now = Instant::now();
+        let mut posing = Posing::default();
+        posing.ask(
+            br#"{"pose":{"shoulder":49.5}}"#,
+            true,
+            Ok([0.0, 49.5, 46.1]),
+            now,
+        );
+        let at = Some(PoseSeen {
+            roll: (2_056, 2_040),
+            ..seen([0.0, 49.5, 46.1], [2_639, 2_570]).unwrap()
+        });
+        let mut answer = None;
+        for _ in 0..=THERE_STEPS * 2 {
+            answer = posing.step(Ok(()), at, now);
+            if answer.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            value(&answer.expect("there: the roll was not asked"))["pose"],
             "there"
         );
     }
