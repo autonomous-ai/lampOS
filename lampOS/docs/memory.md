@@ -693,7 +693,11 @@ does not apply to it. Such a recall does not ask the memory.
 Its answer's note (`remember::UNPLACED_SELF_NOTE`, 215 bytes, only in that
 answer) says to tell them it can't tell who is asking and to ask their name
 or a look at their face, never anything said in the room or anyone else's
-as theirs. The journal says so in a line with no word of the ask. A room
+as theirs. With `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695) the note is
+`remember::unplaced_no_ask::NOTE` (259 bytes): the same rule, but the model
+says in a few words that it doesn't have that to tell them and asks nothing,
+neither their name nor to see their face. The journal says so in a line with
+no word of the ask. A room
 ask from them ("what's the meeting room called?") is answered from the
 room's memory as before. A turn's hits never tell them a verbatim journal
 line, whatever they ask (#9623, with `LAMP_MEMORY_HITS_JOURNAL` or
