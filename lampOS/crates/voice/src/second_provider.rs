@@ -2182,6 +2182,16 @@ pub const TWO_FACES_SPEAKING: &str = "two faces were seen speaking them";
 /// How [`Joined::Not`]'s why opens when the two lines' voice prints are
 /// two people's, the cosine after it.
 pub const TWO_VOICES: &str = "two voices (cosine";
+/// Why [`Joined::Not`] when no one-speaker check is set
+/// ([`Engine::telling_one_speaker`]).
+pub const NOTHING_TELLS_ONE_SPEAKER: &str = "nothing here tells whether one person said both";
+/// How the last sign in [`Joined::Not`]'s why opens when no room was kept
+/// for a line (the worker's `no_second_person`), its request after it.
+pub const NOTHING_KEPT_OF_THE_ROOM: &str = "nothing kept of the room at request";
+/// How the last sign in [`Joined::Not`]'s why ends when at most one face
+/// was in view at each line, and the room was neither busy nor known to be
+/// quiet (the worker's `no_second_person`).
+pub const ROOM_NOT_KNOWN_QUIET: &str = ", in a room not known to be quiet";
 
 impl Joined {
     /// Whether the verdict told the two lines apart: two faces seen
@@ -2190,6 +2200,24 @@ impl Joined {
     /// only a line nothing could tell apart is held as a split one).
     pub fn told_apart(&self) -> bool {
         matches!(self, Joined::Not(why) if why == TWO_FACES_SPEAKING || why.starts_with(TWO_VOICES))
+    }
+
+    /// Whether the verdict is "not one person" for want of evidence alone
+    /// (`LAMP_CALLED_NAME_JOINS`, #10108): its last sign is that nothing
+    /// tells one speaker, that no room was kept, or that the room, with at
+    /// most one face in view at each line, was not known to be quiet. Any
+    /// other sign is evidence of a second person (two faces or two voices
+    /// telling the lines apart, another voice or two faces speaking in the
+    /// conversation, more than one face in view, a busy room) or a reason
+    /// not known here: false.
+    pub fn for_want_of_a_sign(&self) -> bool {
+        let Joined::Not(why) = self else {
+            return false;
+        };
+        let sign = why.rsplit("; ").next().unwrap_or(why);
+        sign == NOTHING_TELLS_ONE_SPEAKER
+            || sign.starts_with(NOTHING_KEPT_OF_THE_ROOM)
+            || sign.ends_with(ROOM_NOT_KNOWN_QUIET)
     }
 }
 
@@ -16194,11 +16222,11 @@ async fn said_by_the_name(
             )
             .await
         }
-        None => Joined::Not("nothing here tells whether one person said both".to_owned()),
+        None => Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned()),
     };
-    // Nothing told the two lines apart, nor is a print still to come
+    // Not one person only for want of a sign, with no sign of a second
     // (`LAMP_CALLED_NAME_JOINS`, below).
-    let no_sign = matches!(&said, Joined::Not(_)) && !said.told_apart();
+    let no_sign = said.for_want_of_a_sign();
     let why = match said {
         Joined::Same(why) => Ok(why.to_owned()),
         Joined::NoSecond(why) => Ok(why),
@@ -16263,7 +16291,7 @@ async fn said_by_the_name(
             // only "Yes?" answered in its place (Finn, 10 Dec, scene B).
             if shared.called_name_joins && shared.simple_call && no_sign {
                 eprintln!(
-                    "lamp-voice second: request {request} is said by the name of request {}: its own line is a call and nothing tells the two apart (LAMP_CALLED_NAME_JOINS)",
+                    "lamp-voice second: request {request} is said by the name of request {}: its own line is a call and nothing shows a second person (LAMP_CALLED_NAME_JOINS)",
                     name.request
                 );
                 let put_in = shared.wordless_by_own_words

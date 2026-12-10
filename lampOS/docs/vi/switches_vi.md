@@ -318,9 +318,13 @@ Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; ch�
 `LAMP_SIMPLE_CALL=on` và `LAMP_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
 cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
 tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: lamp-name
-nghe thấy tên ở đầu câu), và không có gì phân biệt nó với tên (không thấy hai
-khuôn mặt nói hai câu, không có hai dấu giọng; không phải dấu giọng còn chờ),
-thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
+nghe thấy tên ở đầu câu), và chỉ "không phải một người" vì thiếu dấu hiệu
+(`Joined::for_want_of_a_sign`: dấu hiệu cuối là không có gì để nhận ra một người
+nói, không giữ được phòng, hoặc phòng, với nhiều nhất một khuôn mặt trong tầm nhìn
+ở mỗi câu, không được biết là yên tĩnh; không bao giờ khi thấy hai khuôn mặt nói
+hai câu, hai dấu giọng, một giọng khác hay hai khuôn mặt nói trong cuộc trò
+chuyện, hơn một khuôn mặt trong tầm nhìn, hay phòng ồn; không phải dấu giọng còn
+chờ), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
 mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
 (`Engine::joining_a_called_names_line`). Tắt thì câu đó được xét như câu riêng
 và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
