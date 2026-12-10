@@ -2542,15 +2542,18 @@ week been?», «how's my week going?», «what's happened to me over the past fe
 days?», «how did my weekend go?», «catch me up on my own news», «give me a
 rundown of my fortnight») không còn được tìm bằng chữ «week» hay «weekend»:
 lượt ấy hỏi ký ức một lần `recall` các dòng của người đó trong những ngày ấy,
-không kèm chữ nào, bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
+không kèm chữ nào, không bao giờ gửi `fused` (kể cả khi
+`LAMP_MEMORY_HITS_MEANING` bật), bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
 và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu, lùi một tuần nếu
 đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
 với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
 «last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
 rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
-ghi) hay dòng chứa điều bí mật (mã PIN, mật mã), và không tìm thêm của căn
-phòng. Câu hỏi không nêu người hỏi («how was
+ghi) hay dòng chứa điều bí mật (một dòng nêu mã PIN, mật mã hay tên đăng
+nhập không bao giờ được kể cho một câu hỏi tổng quát, nên «I wrote code for
+the robot all week.» cũng không; câu hỏi theo chữ thì như trước), và không
+tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
 the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
 kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
 một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
@@ -2850,7 +2853,10 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
 - **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771, tắt).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
   biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
-  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250). Khi
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
+  phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
+  (`LAMP_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
+  chúng. Khi
   `LAMP_MEMORY_RECALL_FUSED` cũng bật ở đây, lần tìm xếp theo từ, theo nghĩa
   và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá

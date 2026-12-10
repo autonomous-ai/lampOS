@@ -681,15 +681,18 @@ that names the asker (I, me, my or myself: "how has my week been?", "how's my
 week going?", "what's happened to me over the past few days?", "how did my
 weekend go?", "catch me up on my own news", "give me a rundown of my
 fortnight") is not searched by "week" or "weekend": the turn asks the memory
-one `recall` of that person's lines of those days with no words, the
-conversation going on left out (the seven days before today and today; a
+one `recall` of that person's lines of those days with no words, never
+fused (even with `LAMP_MEMORY_HITS_MEANING` on), the conversation going on
+left out (the seven days before today and today; a
 named weekday's latest day up to today, a week back after "last" or "since"
 when it is today; the 14 days to today for "fortnight", "couple of weeks",
 "two weeks"; "yesterday", "last night" and "last week" as the told search
 reads them; to today with "since"), and tells up to 6 of them newest first,
 at most 2 of one day, never the person's questions (a line ending in "?", as
-speech to text punctuates it) nor a line holding a secret (a PIN, a code),
-with no room's search after it. An ask that
+speech to text punctuates it) nor a line holding a secret (a line naming a
+PIN, a code or a login is never told on an overall ask, so neither is "I
+wrote code for the robot all week."; a word ask is unchanged), with no
+room's search after it. An ask that
 names no asker ("how was the week?", "how have things been lately?"), or
 names a topic, the news, a plan, the lamp, someone else, "this" or "that",
 the household ("we"), another month, year or date (any digit), or no time
@@ -2137,7 +2140,9 @@ words).
 - **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771, off).** With
   it in the voice's environment, a known person's own `search` of a turn's
   hits also sends `"fused":true` and `"meaning_within_ms":N`
-  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250). With
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
+  never does, nor, since #9972, an overall ask's `recall`
+  (`LAMP_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
   `LAMP_MEMORY_RECALL_FUSED` on here too, the search ranks keyword, meaning
   and names together (memory.md, "Recall fused"), but waits on the
   question's embedding at most N ms (`Semantic::find_within`; the local
