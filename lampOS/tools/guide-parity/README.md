@@ -32,4 +32,4 @@ slow rows). Its light is put back afterwards.
 
 A row with no real recording, or one that differs, is reported and does not fail the run. A program
 that ends in an error on the virtual side (and did not on the real lamp), or that changed since it was
-recorded, fails it. `--strict` makes every difference fail: for the day all 28 match.
+recorded, fails it. `--strict` makes every difference fail: the container job runs with it, the `lm sim` job does not.
