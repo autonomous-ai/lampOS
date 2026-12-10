@@ -1201,13 +1201,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             if let Some(launch) = &real_voice {
                 lamp_sim::real_voice::remove_key_home(&launch.key_home);
             }
-            for child in &mut children {
-                if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
-                    let _ =
-                        rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
-                }
-                let _ = child.wait();
-            }
+            end_parts(&mut children, Duration::from_secs(5));
             return Err(std::io::Error::other("the lamp ended"));
         }
     }
@@ -1366,6 +1360,32 @@ fn stand_in_voice(
     }))
 }
 
+/// Ends each part's group and returns only when the groups are empty. Waiting for the child alone is not enough: that is the watcher shell,
+/// which the TERM ends at once while its part is still closing down, and a part of the old lamp that outlives lamp-sim removes the socket a
+/// new lamp has just made at the same path (a restart within a second lost `body/mood`). A group not empty `within` the time is killed.
+fn end_parts(children: &mut [Child], within: Duration) {
+    let groups: Vec<_> = children
+        .iter()
+        .filter_map(|child| rustix::process::Pid::from_raw(child.id() as i32))
+        .collect();
+    for child in children {
+        if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+        }
+        let _ = child.wait();
+    }
+    let until = std::time::Instant::now() + within;
+    for group in groups {
+        while rustix::process::test_kill_process_group(group) != Err(rustix::io::Errno::SRCH) {
+            if std::time::Instant::now() >= until {
+                let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
 fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) -> thread::JoinHandle<()> {
     thread::Builder::new()
         .name(name.to_owned())
@@ -1430,6 +1450,24 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// A part that takes a moment to close down is gone when `end_parts` returns, not a moment after.
+    #[test]
+    fn the_end_of_a_run_waits_for_a_part_still_closing_down() {
+        let mut children = [watched_group(PathBuf::from("/bin/sh"))
+            .args(["-c", "trap 'sleep 0.5; exit 0' TERM; sleep 30 & wait"])
+            .spawn()
+            .unwrap()];
+        let group = rustix::process::Pid::from_raw(children[0].id() as i32).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let began = std::time::Instant::now();
+        super::end_parts(&mut children, Duration::from_secs(10));
+        assert!(began.elapsed() >= Duration::from_millis(500));
+        assert_eq!(
+            rustix::process::test_kill_process_group(group),
+            Err(rustix::io::Errno::SRCH)
+        );
+    }
+
     /// The end-of-run cleanup ends a watched part by TERM to the group of the child's pid: a part that leads its own group
     /// is gone within seconds, where one that does not stayed (and held lamp-sim's `wait`, and so a CI job, open).
     #[test]
