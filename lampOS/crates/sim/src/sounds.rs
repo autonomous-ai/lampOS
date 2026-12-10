@@ -298,6 +298,7 @@ mod tests {
             .lines()
             .find(|line| line.starts_with("ExecStart="))
             .unwrap();
+        assert!(!body_arguments(true).is_empty());
         assert!(line.contains(&body_arguments(true).join(" ")), "{line}");
     }
 
