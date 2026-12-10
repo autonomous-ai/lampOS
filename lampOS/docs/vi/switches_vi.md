@@ -901,6 +901,55 @@ câu bị nghe méo "Is this what?" và "re-what?", nên một lần chạy chư
 thiện trên đèn. Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
+## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
+
+Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_FORCED=on`
+và cái nhìn bằng lời gọi hàm (`LAMP_LOOK_FULL` và tệp nhìn; thiếu công tắc ép
+nhìn thì worker ghi lại và không đổi gì); chỉ truyền cho worker của tuyến thứ
+hai (`process::second_route_worker_environment`). Unit sản phẩm không đặt nó:
+tắt. Khi bật, một câu nói của người mà lượt chat đầu tiên bị công tắc ép phải
+gọi `take_a_look` (`Services::forced` trên các tin nhắn của lượt 1, cùng phép
+đọc mà dòng journal của lượt 1 dùng) sẽ nghe `second_provider::LOOKING`
+("Let me look.", theo ngôn ngữ của chủ) ngay khi lượt đó được gửi đi, một lần
+mỗi lượt: từ đoạn âm thanh đã dựng sẵn khi có (`FixedClips`, dựng sẵn khi công
+tắc bật, như "Still looking." của `LAMP_LOOK_WAITS_LONGER`), nếu không thì qua
+giọng nói. Lời gọi của mô hình vẫn diễn ra như trước (ảnh tĩnh, lượt nhìn, câu
+trả lời), và câu "Let me look." mà tuyến vẫn nói sau lời gọi không được nói nữa.
+Không bao giờ nói hai lần: toàn bộ lời của chính lượt đó bị giữ lại, không nói
+và không lưu, như một lượt đã mở đầu bằng câu nhìn dưới
+`LAMP_LOOK_BEFORE_WORDS` (`look_first::LookFirst::said_already`), dù công tắc
+đó bật hay không; câu nhìn ở đầu lời của lượt sau bị bỏ
+(`look_at_once::LookSaid`, theo `speak_up::look_opening`), và các lượt nhìn
+của cùng phiên (đọc dấu của phiên, `second_provider::said_at_once_for`, kể cả
+lượt nhìn được gửi lại sau khi câu trả lời bị cắt) cũng không nói câu nhìn ở
+đầu câu trả lời. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
+giữ giới hạn thời gian mà tiếng chờ cho nó. Không bao giờ "Let me look." rồi im
+lặng: lượt 1 không bắt đầu kịp, hay lỗi (sau các lần thử lại sẵn có), kết thúc
+bằng cái nhìn như một "Let me look." không có lời gọi
+(`second_provider::look_after_its_phrase`: `ask_look` cùng lời của người cho
+lượt nhìn; nếu không xin nhìn được thì nói `COULD_NOT_LOOK`), không nói câu báo
+chậm sau đó; lượt không gọi nhìn, hay không có chữ nào, cũng kết thúc bằng cái nhìn như
+vậy; lượt nhìn sau đó mà
+lỗi trước khi nói chữ nào, hay chỉ nói câu nhìn của chính nó, hay gọi nhìn lại
+mà chưa nói gì, sẽ nói `COULD_NOT_LOOK` ("I couldn't get a good look."), như
+khi không bắt đầu kịp. Một câu mới, lệnh dừng, đóng công tắc riêng tư, tắt mic
+hay chạm vào đèn xử lý cái nhìn như sau mọi "Let me look." khác. Bộ điều phối
+đọc câu đó là lời nhìn của đèn (`record_look_intent`), nên ảnh tĩnh được xin
+ngay khi câu đó phát, trước lời gọi của mô hình; lời gọi sau đó nhập vào cùng
+cái nhìn ấy, chỉ chụp một lần. Tắt thì mọi lượt giữ nguyên từng byte như trước.
+
+Lý do: trên lamp-6baf ngày 11 Dec (01:55, request 14, một cái nhìn bị ép), lời
+của người được nghe xong, lượt 1 mất 1600 ms mới có sự kiện đầu tiên, "Let me
+look." của tuyến đi tới giọng nói 1647 ms sau khi nghe xong lời, và âm thanh
+đầu tiên của nó đến sau đó 391 ms; từ cuối câu hỏi tới âm thanh đầu tiên khoảng
+4,2 s, trong khi mức của PM là trung vị ≤ 3 s. Với công tắc, câu đó đi ngay khi
+lượt 1 được gửi, chỉ sau phần chuẩn bị của lượt (ghi chú bộ nhớ và dòng sự
+kiện; dòng journal ghi số ms), và từ đoạn dựng sẵn thì không cần tổng hợp
+giọng. Còn nợ: một lần chạy bộ thử nhìn trên lamp-6baf với công tắc bật (trung
+vị từ cuối câu hỏi tới âm thanh đầu tiên, mọi cái nhìn vẫn được trả lời, không
+"Let me look." hai lần, không im lặng sau nó). Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
 
 Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật chín

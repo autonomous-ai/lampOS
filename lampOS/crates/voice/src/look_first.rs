@@ -67,6 +67,16 @@ enum State {
 }
 
 impl LookFirst {
+    /// A round whose look phrase the lamp has said itself as it was asked
+    /// (`LAMP_LOOK_SAYS_AT_ONCE`, [`crate::look_at_once`]): its answer is
+    /// held from its first word, as one that opened with the phrase is.
+    pub fn said_already() -> Self {
+        Self {
+            state: State::Said,
+            ..Self::default()
+        }
+    }
+
     /// What of `piece`, the answer's next words, may be said: all of it
     /// while the opening is not the lamp's words for a look or may still
     /// be; up to the phrase's closing mark in the piece that ends it; none
@@ -131,6 +141,22 @@ mod tests {
             .filter_map(|piece| first.piece((*piece).to_owned()))
             .collect();
         (said, first)
+    }
+
+    /// `LAMP_LOOK_SAYS_AT_ONCE`: the phrase said as the round was asked, so
+    /// nothing the model writes in it passes, and the hold can be let go.
+    #[test]
+    fn a_round_whose_phrase_was_said_already_holds_from_its_first_word() {
+        let mut first = LookFirst::said_already();
+        assert!(first.said());
+        assert_eq!(first.piece("Let me look.".into()), None);
+        assert_eq!(first.piece(" A mug.".into()), None);
+        assert_eq!(first.held(), "Let me look. A mug.".chars().count());
+        assert_eq!(first.let_go(), "Let me look. A mug.".chars().count());
+        assert_eq!(
+            first.piece("Found it.".into()).as_deref(),
+            Some("Found it.")
+        );
     }
 
     /// Request 153 on lamp-6baf (4 Dec): "Let me look." and then, in the
