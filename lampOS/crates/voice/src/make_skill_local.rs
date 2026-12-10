@@ -352,47 +352,55 @@ one: a lookup said each time it runs, a report at a time or every while whatever
 anything the lamp's own sensors tell. Answer only one line of JSON and nothing else: \
 {\"watch\": true or false}.";
 
-/// [`WATCH_JUDGE`] in three parts, with [`WEB_JUDGED_ENVIRONMENT`] on
-/// (#10046): asked of a failed draft too, the one-word judge called "when
-/// someone comes in after ten pm, dim the light" a watch on the web (the
-/// host eval, 10 Dec, f45), and "at six pm, tell me the day's top Reddit
-/// post" one (o09, 2 of 2). What is checked, whether it checks on its own
-/// and whether a mark is named are each answered; a watch is all three. A
-/// mark is one however often it is checked (a two-part wording missed
-/// "Hourly, tell me if Aave drops under eighty", f17), and a skill the
-/// person's words start is never a watch (it called "when I say quake,
-/// tell me the latest big earthquake" one, o05). The lamp reads no word of
-/// the request for it.
+/// [`WATCH_JUDGE`] in three parts, for the reads of
+/// [`WEB_JUDGED_ENVIRONMENT`] (#10046; #9798's `internet:` line still asks
+/// [`WATCH_JUDGE`]): asked of a failed draft, the one-word judge called
+/// "when someone comes in after ten pm, dim the light" a watch on the web
+/// (the host eval, 10 Dec, f45), and "at six pm, tell me the day's top
+/// Reddit post" one (o09, 2 of 2). What is checked (`internet`), whether
+/// it checks on its own (`own`) and whether a mark is named (`mark`) are
+/// each answered: a failed draft is a watch when all three are; a draft a
+/// watch by its shape, which a trigger starts, is none when `internet` or
+/// `mark` is not. A mark is one however often it is checked (a two-part
+/// wording missed "Hourly, tell me if Aave drops under eighty", f17); a
+/// skill the person's words start never checks on its own (it called "when
+/// I say quake, tell me the latest big earthquake" one, o05). The lamp
+/// reads no word of the request for it.
 const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by \
 what the request means, in any language. Answer three things. internet: whether what the skill \
 checks is a value only the internet tells (a price, an exchange rate, the weather, a score, a web \
 page, a count on an online service); false for anything the lamp senses itself (someone coming, \
 sitting or leaving, a face, a sound, a touch, the room's light or air) or the time of day alone. \
 own: whether the skill keeps checking on its own, again and again, with no word from the person \
-each time (\"tell me when Bitcoin drops under ninety thousand\" does); false when it runs only \
-when the person says its words or asks (\"when I say quake, tell me the latest earthquake\"). \
-mark: whether the person names a mark or a condition that value must pass for them to be told \
+each time (\"tell me when Bitcoin drops under ninety thousand\" and \"tell me if it goes over \
+two dollars\" do); false when it runs only when the person says its words or asks (\"when I say \
+quake, tell me the latest earthquake\"). mark: whether the person names a mark or a condition that value must pass for them to be told \
 (under ninety thousand, above two dollars, when it starts to rain), however often it is checked \
 (\"hourly, tell me if it drops under eighty\" names one); false when they want the value or the \
 news told each time whatever it is (\"at six pm, tell me the top post\", \"every morning, read me \
 the headline\"). Answer only one line of JSON and nothing else: {\"internet\": true or false, \
 \"own\": true or false, \"mark\": true or false}.";
 
-/// DeepSeek's judgement of whether `request` is a watch on the web
-/// ([`WATCH_JUDGE`], or [`WEB_WATCH_JUDGE`] with [`WEB_JUDGED_ENVIRONMENT`]
-/// on: a watch when all three of its parts are) from the make's own chat,
-/// within
-/// [`REACTION_JUDGE_WITHIN`], and its time in ms: `None` when it is unsure,
-/// late or failed. Asked once per make; each reader journals it.
-fn watch_judgement(
+/// [`WEB_WATCH_JUDGE`]'s three parts.
+#[derive(Clone, Copy)]
+struct WebJudged {
+    internet: bool,
+    own: bool,
+    mark: bool,
+}
+
+/// DeepSeek's [`WEB_WATCH_JUDGE`] of `request` from the make's own chat,
+/// within [`REACTION_JUDGE_WITHIN`], and its time in ms: `None` when it is
+/// unsure, late or failed. Asked at most once per make; each reader
+/// journals it.
+fn web_watch_judgement(
     chat: Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
     request: &str,
-) -> (Option<bool>, u128) {
+) -> (Option<WebJudged>, u128) {
     let began = std::time::Instant::now();
-    let parts = web_judged();
     let judged = judge_text(
         chat,
-        if parts { WEB_WATCH_JUDGE } else { WATCH_JUDGE },
+        WEB_WATCH_JUDGE,
         made_skill::reaction_brief(request),
         REACTION_JUDGE_WITHIN,
     )
@@ -401,19 +409,40 @@ fn watch_judgement(
         let json = text.get(text.find('{')?..=text.rfind('}')?)?;
         let judged = serde_json::from_str::<serde_json::Value>(json).ok()?;
         let said = |key: &str| judged.get(key)?.as_bool();
-        match parts {
-            true => Some(said("internet")? && said("own")? && said("mark")?),
-            false => said("watch"),
-        }
+        Some(WebJudged {
+            internet: said("internet")?,
+            own: said("own")?,
+            mark: said("mark")?,
+        })
     });
     (judged, began.elapsed().as_millis())
 }
 
-/// #9798's read of the [`watch_judgement`] of a request DeepSeek answered
-/// with its `internet:` line: no when it says no, is unsure, late or
+/// DeepSeek's judgement of whether `request` is a watch on the web
+/// ([`WATCH_JUDGE`]) from the make's own chat, within
+/// [`REACTION_JUDGE_WITHIN`]: no when it says no, is unsure, late or
 /// failed, so the make goes on as before. Journaled with its time and
 /// outcome alone.
-fn watch_judged((judged, ms): (Option<bool>, u128)) -> bool {
+fn watch_judged(
+    chat: Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
+    request: &str,
+) -> bool {
+    let began = std::time::Instant::now();
+    let judged = judge_text(
+        chat,
+        WATCH_JUDGE,
+        made_skill::reaction_brief(request),
+        REACTION_JUDGE_WITHIN,
+    )
+    .ok()
+    .and_then(|text| {
+        let json = text.get(text.find('{')?..=text.rfind('}')?)?;
+        serde_json::from_str::<serde_json::Value>(json)
+            .ok()?
+            .get("watch")?
+            .as_bool()
+    });
+    let ms = began.elapsed().as_millis();
     match judged {
         Some(true) => eprintln!(
             "lamp-voice: a skill made here: DeepSeek's answer is a watch on the web by the \
@@ -5101,14 +5130,15 @@ fn made_and_journaled_by(
     // Whether the lamp's agent writes a web make as code granted `net`
     // ([`net_code_by`], #7742), set once the agent is known below.
     let net_code_lamp = std::cell::Cell::new(false);
-    // DeepSeek's judgement of whether the request is a watch on the web
-    // ([`watch_judgement`]), asked at most once per make, by #9798's
-    // `internet:` line or #10046's reads ([`WEB_JUDGED_ENVIRONMENT`]).
-    let judgement = std::cell::Cell::new(None::<(Option<bool>, u128)>);
-    let judge_watch = || {
+    // #10046: DeepSeek's [`WEB_WATCH_JUDGE`] of the request
+    // ([`web_watch_judgement`]), asked at most once per make by the reads
+    // of [`WEB_JUDGED_ENVIRONMENT`]; #9798's `internet:` line asks its own
+    // [`WATCH_JUDGE`] as before.
+    let judgement = std::cell::Cell::new(None::<(Option<WebJudged>, u128)>);
+    let judge_web = || {
         let judged = judgement
             .get()
-            .unwrap_or_else(|| watch_judgement(Arc::clone(&chat), request));
+            .unwrap_or_else(|| web_watch_judgement(Arc::clone(&chat), request));
         judgement.set(Some(judged));
         judged
     };
@@ -5156,8 +5186,8 @@ fn made_and_journaled_by(
                     && asked.made_with == made_skill::MadeWith::DeepSeek
                     && net_code_lamp.get()
                     && watch_on_openclaw()
-                    && match judge_watch() {
-                        (Some(false), ms) => {
+                    && match judge_web() {
+                        (Some(judged), ms) if !(judged.internet && judged.mark) => {
                             eprintln!(
                                 "lamp-voice: a skill made here: DeepSeek's watch by its shape is \
                                  no watch on the web by the request's meaning (judged in {ms} \
@@ -5171,7 +5201,7 @@ fn made_and_journaled_by(
                                  the request is {} by its meaning (judged in {ms} ms): a watch, \
                                  as before (#10046)",
                                 match judged {
-                                    Some(_) => "a watch on the web",
+                                    Some(_) => "a mark on a value the internet tells",
                                     None => "unsure or no answer, whether a watch on the web,",
                                 }
                             );
@@ -5225,7 +5255,7 @@ fn made_and_journaled_by(
                         && asked.made_with == made_skill::MadeWith::DeepSeek
                         && net_code_lamp.get()
                         && watch_on_openclaw()
-                        && watch_judged(judge_watch()));
+                        && watch_judged(Arc::clone(&chat), asked.request));
                 (line, watch)
             }
             _ => (false, false),
@@ -5622,8 +5652,8 @@ fn made_and_journaled_by(
             && !stays_deepseeks(&made, models_cannot.get(), agent_services, agent.one_path)
     });
     if failed_watch {
-        match judge_watch() {
-            (Some(true), ms) => {
+        match judge_web() {
+            (Some(judged), ms) if judged.internet && judged.own && judged.mark => {
                 eprintln!(
                     "lamp-voice: a skill made here: DeepSeek's draft failed, and the request is \
                      a watch on the web by its meaning (judged in {ms} ms): held as its watch for \
@@ -18551,11 +18581,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(None);
     }
 
-    /// [`WEB_WATCH_JUDGE`]'s answers, as DeepSeek gives them: a watch,
-    /// and a lookup on the web with no mark.
+    /// [`WEB_WATCH_JUDGE`]'s answers, as DeepSeek gives them: a watch; a
+    /// lookup on the web with no mark; a mark on what the lamp senses; a
+    /// mark on the web asked for only by the person's words.
     const JUDGED_WATCH: &str = "{\"internet\": true, \"own\": true, \"mark\": true}";
     const JUDGED_NO_WATCH: &str = "{\"internet\": true, \"own\": true, \"mark\": false}";
     const JUDGED_SENSED: &str = "{\"internet\": false, \"own\": true, \"mark\": true}";
+    const JUDGED_ASKED: &str = "{\"internet\": true, \"own\": false, \"mark\": true}";
 
     /// #10046, class 1 (the host eval of 10 Dec: f04, f15, f18): a DeepSeek
     /// draft for a watch whose shape shows none, still refused after its
@@ -18580,6 +18612,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ("hermes", true, drafts.clone(), Some(JUDGED_NO_WATCH)),
             // f45 on the host eval: a mark on what the lamp senses.
             ("hermes", true, drafts.clone(), Some(JUDGED_SENSED)),
+            // o05: started by the person's words, never on its own.
+            ("hermes", true, drafts.clone(), Some(JUDGED_ASKED)),
             ("hermes", false, drafts, None),
         ]
         .into_iter()
@@ -18688,6 +18722,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         for (at, (on, judged, request)) in [
             (true, Some(JUDGED_NO_WATCH), BBC),
             (true, Some(JUDGED_WATCH), BTC_RIGHT_AWAY),
+            // A trigger starts a watch by its shape: `own` is not asked of it.
+            (true, Some(JUDGED_ASKED), BTC_RIGHT_AWAY),
             (false, None, BTC_RIGHT_AWAY),
         ]
         .into_iter()
@@ -18818,7 +18854,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             };
             let mut replies: Vec<(u16, String)> =
                 deepseeks.into_iter().map(|answer| (200, answer)).collect();
-            replies.push((200, JUDGED_NO_WATCH.to_owned()));
+            replies.push((200, "{\"watch\": false}".to_owned()));
             let calls = replies.len();
             let (url, served) = service_sent(replies);
             let told = make_with_by(

@@ -8021,17 +8021,16 @@ the same code for both writers.
   product unit), a web make is routed by the request's meaning where a
   draft's shape misroutes it** (the host eval `make_skill_eval` of 10 Dec,
   2 runs of the OKR's 100 asks; `make_skill_local::WEB_JUDGED_ENVIRONMENT`).
-  The judgement (`watch_judgement`) is asked at most once a make and
-  shared with #9798's read above; with the switch on it is
-  `WEB_WATCH_JUDGE`, in three parts, `{"internet": …, "own": …, "mark":
-  …}`, a watch only when all are true: a value only the internet tells,
-  checked on its own (never a skill the person's words start, "when I say
-  quake, tell me the latest big earthquake"), and a mark named, however
-  often it is checked ("hourly, tell me if Aave drops under eighty") (the
-  one-word `WATCH_JUDGE` called "when someone
-  comes in after ten pm, dim the light" and "at six pm, tell me the day's
-  top Reddit post" watches on the web on the host eval); off, #9798 asks
-  `WATCH_JUDGE` as before. (1) A DeepSeek draft that still
+  The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
+  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
+  value only the internet tells, checked on its own (never a skill the
+  person's words start, "when I say quake, tell me the latest big
+  earthquake"), and a mark named, however often it is checked ("hourly,
+  tell me if Aave drops under eighty"); #9798's read of a bare
+  `internet:` line above still asks its one-word `WATCH_JUDGE`, which,
+  asked of these drafts on the host eval, called "when someone comes in
+  after ten pm, dim the light" and "at six pm, tell me the day's top
+  Reddit post" watches on the web. (1) A DeepSeek draft that still
   fails after its repairs, or is a `cannot:`, with an agent on the lamp,
   the middle form's watch taught and `net` on, is held as its watch when
   the request is judged a watch on the web: the middle form's clock watch
@@ -8042,11 +8041,13 @@ the same code for both writers.
   person's own start words stay as they are; judged no watch, unsure or
   late, as before (journal `DeepSeek's draft failed, and the request is a
   watch on the web by its meaning (judged in N ms): held as its watch for
-  the middle form, not handed to the agent (#10046)`). (2) On an OpenClaw
+  the middle form, not handed to the agent (#10046)`); a watch here is all
+  three parts true. (2) On an OpenClaw
   lamp writing web makes as code, with `LAMP_MAKE_WATCH_ON_OPENCLAW` on, a
   DeepSeek draft held as a watch by its shape alone (`web_watch`: a clock
   skill whose script says its `internet:` line) for a request judged no
-  watch is held as its `internet:` line and handed to OpenClaw as code
+  watch (`internet` or `mark` false; a trigger starts it, so `own` is not
+  read) is held as its `internet:` line and handed to OpenClaw as code
   (o02, o04, o07, o09: "every morning at seven, tell me the top BBC
   headline" became the middle form's watch; journal `DeepSeek's watch by
   its shape is no watch on the web by the request's meaning`); unsure or
