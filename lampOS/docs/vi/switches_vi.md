@@ -809,3 +809,28 @@ như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
   Một con số vẫn cần tra cứu thì bị giữ và tra cứu như mọi vòng. Tắt thì con
   số bị giữ được tra cứu như trước. Chi tiết ở
   [danh mục tiếng Anh](../switches.md).
+
+## Câu hỏi về vật trước mặt buộc phải nhìn (#9903, `LAMP_LOOK_ASKED_FORCED`)
+
+Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai, và chỉ có
+tác dụng với cái nhìn bằng lời gọi (`LAMP_LOOK_FULL` và tệp ảnh; không có thì
+worker báo và không đổi gì). Khi bật, một câu nói của người (không bao giờ là
+ghi chú đèn tự viết) hỏi rõ về một vật trước mặt đèn phải gọi `take_a_look`
+ngay vòng đầu (`tool_choice`, `look_asked::force`). Chỉ đọc câu đầu tiên của
+lời nói không chỉ là lời gọi đèn ("Hey Lamp"), cả mệnh đề của nó: what is this,
+what colour is this/are these, how many … do you see / are here, read this,
+what does this say, how much is this, take a look…; chỉ với "this" và "these",
+không bao giờ "the" ("What does the bill say?" có thể nói về một thứ đã nhắc
+trước đó),
+và danh từ sau đó chỉ trong danh sách `look_asked::THINGS`; không có câu đếm
+trống ("How many are there?"). Một từ của `look_asked::DOUBT` ở bất kỳ đâu
+trong câu (never mind, don't, stop, …) thì không buộc gì. Một tiếng đứng đầu
+có thể là tên đèn bị nghe nhầm chỉ được bỏ qua khi lamp-name nghe thấy tên lúc
+câu bắt đầu, hoặc khi câu gọi đúng tên đèn; không bao giờ bỏ qua một từ gọi
+người ("Mom,", "Kids,") hay một tên người cũng là tên thay thế ("Hey, man,",
+"Hey, Lynn,") nếu lamp-name không nghe thấy tên. Một câu mang theo ảnh tĩnh
+của cái nhìn đang được giữ (`LAMP_LOOK_CARRIES_STILL`) được trả lời từ ảnh đó
+và không bao giờ bị buộc nhìn, dù lời của nó là gì. Câu trả lời chỉ hứa sẽ
+nhìn ("I'll look.") mà không gọi hàm thì để như trước, có chủ ý. Tắt thì
+không buộc gì và không có `tool_choice` nào được gửi. Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
