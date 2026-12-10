@@ -2055,6 +2055,42 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// #9827's HOLD P2-2: the faces Light-ASD crops are the last look's
+    /// faces at least `who::NEAR_ENOUGH` tall (a box's clamped height, 48 of
+    /// 480 px is in, 47 is not), each with its passing id and its box as
+    /// shares of the frame; a face still kept as seen but not in the last
+    /// look is not among them.
+    #[test]
+    fn the_faces_light_asd_crops_are_the_last_looks_near_ones() {
+        let root = std::path::PathBuf::from(format!("/tmp/lenf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut output = BusOut::on(&bus).unwrap();
+        let near = face(240.0, 120.0, 160.0, 200.0, 0.0);
+        let far = face(500.0, 40.0, 30.0, 40.0, 0.0);
+        let at_bar = face(20.0, 0.0, 40.0, 48.0, 0.0);
+        let under = face(100.0, 400.0, 40.0, 47.0, 0.0);
+        output.saw(&[far, near, at_bar, under], &[None; 4], PICTURE, 0);
+        let ids: Vec<u32> = (0..4).map(|index| output.id_at(index).unwrap()).collect();
+        assert_eq!(
+            output.near_faces(),
+            vec![
+                (ids[1], edges(&near, PICTURE)),
+                (ids[2], edges(&at_bar, PICTURE)),
+            ]
+        );
+        // The near face moved a little: the same id, its new box.
+        let moved = face(250.0, 124.0, 160.0, 200.0, 0.0);
+        output.saw(&[far, moved], &[None; 2], PICTURE, 250_000);
+        assert_eq!(output.near_faces(), vec![(ids[1], edges(&moved, PICTURE))]);
+        // Gone from the look, though its id is kept a while: none near.
+        output.saw(&[far], &[None], PICTURE, 500_000);
+        assert!(output.near_faces().is_empty());
+        output.saw(&[], &[], PICTURE, 750_000);
+        assert!(output.near_faces().is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn speaking_is_said_only_when_asked_for() {
         let looks = [
