@@ -16963,7 +16963,9 @@ impl DaysClient {
                 true,
             );
         }
-        let not_here = match self.context.try_lock() {
+        // Never held across I/O: waited for, so a busy context never
+        // refuses a forget about as "not answering" (#10064).
+        let not_here = match self.context.lock() {
             Ok(mut context) => {
                 let mut not_here = 0usize;
                 if scope.is_none() {
@@ -28618,6 +28620,55 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
+    /// #10064: a forget about whose listing is answered while the context
+    /// is held elsewhere waits for it: its opening count is taken and the
+    /// kept thing is forgotten. Before, `try_lock` told the model the memory
+    /// was not answering.
+    #[test]
+    fn a_forget_about_listed_with_a_busy_context_still_forgets() {
+        const MINH: &str = "p-be9688998f085098";
+        static CONTEXT: OnceLock<Arc<Mutex<DaysContext>>> = OnceLock::new();
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                // The person's app facts (#7415): none.
+                Some("kept") if is_app_facts_listing(request) => json!({"ok":true,"entries":[]}),
+                Some("kept") => {
+                    hold_context(CONTEXT.get().unwrap());
+                    json!({"ok":true,"entries":[
+                        {"id":1,"at_unix_ms":NOW-DAY,"text":"My bicycle is red"}
+                    ]})
+                }
+                Some("forget") => json!({"ok":true,"removed":1}),
+                Some("exchanges_forget") => json!({"ok":true,"removed":0}),
+                Some("forget_mark") => json!({"ok":true}),
+                _ => {
+                    let session = request["session"].as_str().unwrap_or_default();
+                    json!({"ok":true,"snapshot":snapshot(session)})
+                }
+            }
+        }
+        let (socket, served) = memory_within("forget-about-count-busy", 5, answer);
+        let client = resumes_test_client(socket.clone(), true);
+        client.forget_about.store(true, Ordering::Release);
+        assert!(CONTEXT.set(Arc::clone(&client.context)).is_ok());
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about":"bicycle"})),
+            Duration::from_secs(3),
+            NOW,
+            Some(&EAST),
+            Some(MINH),
+        );
+        assert!(answered && told["forgotten"] == true, "{told}");
+        assert_eq!(client.context.lock().unwrap().uncertain_writes, 0);
+        let served = served.join().unwrap();
+        assert!(
+            served.iter().any(|line| line["op"] == "forget"),
+            "{served:?}"
+        );
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
     /// #10064: an unnamed forget about that matched no kept thing but
     /// removed some of the person's talk stops journalling with the context
     /// held elsewhere as the memory answers: the lock is waited for. Before,
@@ -28638,7 +28689,7 @@ mod tests {
                 _ => json!({"ok":true}),
             }
         }
-        let (socket, served) = memory_within("forget-talk-busy", 6, answer);
+        let (socket, served) = memory_within("forget-talk-busy", 5, answer);
         let client = resumes_test_client(socket.clone(), true);
         client.forget_about.store(true, Ordering::Release);
         assert!(CONTEXT.set(Arc::clone(&client.context)).is_ok());
