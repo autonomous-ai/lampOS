@@ -1,4 +1,4 @@
-capture /Users/macbookpro/projects/autonomous-ai/lamp-vision-evals/data/attention-live-20261209/monitor-quiet/run-20261210-223043: 2564 looks, 756 step seconds; mapping flashes (rate 1.000042)
+capture lamp-vision-evals/data/attention-live-20261209/monitor-quiet/run-20261210-223043: 2564 looks, 756 step seconds; mapping flashes (rate 1.000042)
 
 == heard = all lines (as heard): 55 lines
 rule                          alone talk caught   alone silent false         tv false

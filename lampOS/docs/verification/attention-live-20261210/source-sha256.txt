@@ -3,15 +3,19 @@
 #  rec = run/1796916678951, pps = product-path-smoke/run-20261211-000210). sha256 of each original.
 
 # Copied unchanged (the committed file has the same sha256)
-e116cd22c2043866bf40b7148f8f3464e83357fcbe0f5cef2fdd9d62f43abe68  run/scores.txt -> scores.txt
 ed7214a796da189aba57a8dec70226ad58e0da1f684e187fff8021ffc03a6ce1  run/cpu.txt -> cpu.txt
 bad34fbc0b6023e07b5184765e0a098b41a30e208be11aaa9a372d488d1ea67c  run/session-start.txt -> session-start.txt
 e36b0acf6bcbb73310d327a6bbd9f722285c3f1eaaaa0155b6b9e85161a769cc  mon/eyes-cpu.txt -> eyes-cpu.txt
 dffc6398087234964afac99443fff9a6fd4fa35a9185981642d94c150b385715  mon/clock-pairs.txt -> clock-pairs.txt
 a52eca28c2b1006c8634665edae5c53a23df7f4c6b58a70018c669efdf6dba78  pps/row-10098-lines.txt -> product-path-20261211/row-10098-lines.txt
-7bf7012ccf6566656b540e98bad2cba3fdc61ec921f02c13e455b1e2e1286081  pps/summary.txt -> product-path-20261211/summary.txt
+7d49b587ed119ed2acc02a754d30b800bd02faad9037e9e38784971a672fb197  pps/start-main.txt -> product-path-20261211/start-main.txt
 a9c18b0ced9081ebdadf3ff1a8da2695b31b14f533ca0c2528f12eb53db2ee4b  pps/verify-main.txt -> product-path-20261211/verify-main.txt
 a9c18b0ced9081ebdadf3ff1a8da2695b31b14f533ca0c2528f12eb53db2ee4b  pps/verify-store-probe.txt -> product-path-20261211/verify-store-probe.txt
+
+# Copied with one change: line 1's absolute path on the Mac cut to start at lamp-vision-evals/
+# (the original's sha256, then the committed file's)
+e116cd22c2043866bf40b7148f8f3464e83357fcbe0f5cef2fdd9d62f43abe68  run/scores.txt -> scores.txt (654bbee0d087efa9abab68eb2edba6314520ac0498bc6991db47b9a877df62b7)
+7bf7012ccf6566656b540e98bad2cba3fdc61ec921f02c13e455b1e2e1286081  pps/summary.txt -> product-path-20261211/summary.txt (e2149f46900fcb11d3489be874d9fbf63f637986a3dad1cf736ec9f76f76462d)
 
 # Extracts: only lamp-eyes' counter lines (NPU 10 s and minute lines, SPEECH_OWN, SPEAKING_ASD, ASD_MFCC minute
 # lines, and "N frames, looked at N" lines); no lamp-voice line, no face line
