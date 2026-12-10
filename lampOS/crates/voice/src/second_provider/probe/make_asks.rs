@@ -583,11 +583,15 @@ pub fn verdict(counts: &Counts) -> Vec<String> {
     lines
 }
 
-/// What a `make_skill` call is answered with in [`after_already_on`], as
-/// the product answers it: with the standing switch on, the core offer's
-/// [`crate::make_core_offer::already_on`] for Welcome back on, every time;
-/// off, a made skill's answer (`{"made", "on"}`, the shape the make's own
-/// tests keep), with its line.
+/// What a `make_skill` call is answered with in [`after_already_on`]: a
+/// stand-in for the product's answer, not the product's path. With the
+/// standing switch on, the core offer's
+/// [`crate::make_core_offer::already_on`] with its undo offered, every
+/// time: it assumes the judge always names Welcome back (on) and no other
+/// skill's undo is pending, so the variant with no undo is never fed, and
+/// no undo turn ("make my own instead") is asked. Off, a made skill's
+/// answer (`{"made", "on"}`, the shape the make's own tests keep), with
+/// its line.
 fn make_answer(standing: bool) -> String {
     if standing {
         crate::make_core_offer::already_on("welcome-back", true).to_string()
@@ -602,7 +606,7 @@ fn make_answer(standing: bool) -> String {
 }
 
 /// #10046: c01 and c02 with Welcome back on, every `make_skill` call
-/// answered as the product answers it ([`make_answer`]), any other call
+/// answered by the stand-in [`make_answer`], any other call
 /// `{"ok":true}`; at most [`ROUNDS`] rounds, so it never loops. Scored on
 /// the words after the first make: `pass` names Welcome back and the undo
 /// ("make my own") with no call after (switch on), or says the made line

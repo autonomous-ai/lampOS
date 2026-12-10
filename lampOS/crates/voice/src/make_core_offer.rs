@@ -297,9 +297,6 @@ pub fn before_make(
         && GREETERS.contains(&skill.name.as_str())
         && crate::skill_recurring::standing_on()
     {
-        eprintln!(
-            "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made, its undo kept (#2825, #10046)"
-        );
         let mut kept = slot(turned);
         // A real turn-on's undo still pending is kept, and the greeter is
         // named without offering "make my own instead": said here, it would
@@ -307,7 +304,14 @@ pub fn before_make(
         let pending = kept.as_ref().is_some_and(|done| {
             !done.was_on && now.saturating_duration_since(done.at) <= UNDO_WITHIN
         });
-        if !pending {
+        if pending {
+            eprintln!(
+                "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made; another skill's undo is pending, so none offered (#2825, #10046)"
+            );
+        } else {
+            eprintln!(
+                "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made, its undo kept and offered (#2825, #10046)"
+            );
             *kept = Some(Turned {
                 name: skill.name.clone(),
                 request: asked.to_owned(),
