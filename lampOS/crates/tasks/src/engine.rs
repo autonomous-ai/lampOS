@@ -2436,7 +2436,8 @@ impl<P: Persistence> Engine<P> {
                 // lamp's own Codex or Claude Code on its direct session
                 // (#9646, #9647): installed by the app's tap, its login is
                 // kept only in its namespace, so Harness's look of the lamp
-                // says it signed out; the session's own fence gate decides.
+                // says it signed out; the session's own fence gate decides
+                // where it runs, and a real logout is learned only at run time.
                 let direct_here = *target == crate::runtime::LAMP_TARGET
                     && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
                     && crate::direct::takes_runs(target_value.engine, false);

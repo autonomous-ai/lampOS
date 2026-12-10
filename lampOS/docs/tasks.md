@@ -1921,7 +1921,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     program lamp-update's namespaced one, `lamp_tasks::direct::takes_runs`;
     #9646, #9647) is never refused `engine_not_signed_in`: installed by the
     app's tap, its login is kept only in its namespace, so Harness's look of
-    the lamp reads it signed out; the session's own fence gate decides. Test:
+    the lamp reads it signed out; the session's own fence gate decides where
+    it runs, and a real logout is learned only at run time. Test:
     `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`. Unknown always
     proceeds: `installed` null goes whatever `installable` says, and
     Harness's own refusal of a failed start (`ENGINE_NOT_INSTALLED`)
