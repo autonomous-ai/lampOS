@@ -40,9 +40,11 @@ Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh]
 
 Tắt trừ khi đặt đúng `on`; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
 `LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai, được truyền cho worker của nó.
-Khi bật, một câu chỉ có tên đèn sau bất kỳ lời chào nào mà phần chú ý bỏ qua
-(`attention::GREETINGS`: "Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp"), tên nói
-hai lần hoặc nghe thành "Lamb", tối đa 4 từ (`greeted_name_alone`), được coi
+Khi bật, một câu chỉ có tên đèn sau các lời chào mà phần chú ý bỏ qua, trong đó
+có hey, hi hoặc hello (`attention::HEY_GREETINGS`: "Hi Lamp.", "Hello, Lamp.",
+"Oh hi Lamp"), tên nói hai lần hoặc nghe thành "Lamb" sau lời chào ("Hi
+Lamb."), không bao giờ là "Lamb." trơn hay "Okay, lamb." (món ăn, câu trả lời
+cho "chicken or lamb?"), tối đa 4 từ (`greeted_name_alone`), được coi
 là chỉ gọi tên, như một lời gọi: nó chờ câu nói tiếp theo
 (`LAMP_SECOND_NAME_CARRIES`), và cùng `LAMP_NAME_ALONE_LOOKS` thì bị giữ lại,
 đèn chỉ nhìn sang, câu bắt đầu trong 5 s sau đó được coi là nói kèm tên. Câu có
@@ -52,8 +54,13 @@ Tắt thì như hiện nay.
 Lý do: `name_alone` chỉ bỏ qua "hey" và "ok", nên trong cửa sổ 20 s, nơi câu
 không kết thúc bằng thời gian chờ của lời gọi và bộ điều phối không gửi
 `Called`, "Hi Lamp." được trả lời ngay và câu trả lời có thể rơi đúng lúc người
-hỏi tiếp sau một quãng ngừng. Trên Finn (cặp 1–7 của B-9941), 5 trong 11 lần trả
-lời cho tên rơi vào câu hỏi là đi qua cửa sổ 20 s, không phải lời gọi. Mặc định
+hỏi tiếp sau một quãng ngừng; đây là hành vi của code (bài test cho thấy), không
+phải một câu đã nghe được trên đèn. Trên Finn (cặp 1–7 của B-9941), 5 trong 11
+lần trả lời cho tên rơi vào câu hỏi là đi qua cửa sổ 20 s, không phải lời gọi
+(thư mục cặp của Seventh out-b028-1209-190540-live đến out-b028-1210-033453-live,
+bộ phân loại overlap_causes.py O1). Từ nghe được của 5 lần đó không được giữ lại:
+theo phát hiện 08:32 của Seventh, mỗi lần là một từ, tên bị nghe nhầm, mà công
+tắc này không bắt được. Mặc định
 cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
 
 ## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)

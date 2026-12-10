@@ -1788,16 +1788,17 @@ async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
     }
 }
 
-/// `LAMP_NAME_ALONE_GREETED=on` (#9995). Seventh's counts on Finn, 9 and
-/// 10 Dec: with `LAMP_NAME_ALONE_LOOKS` on, 5 of B-9941's 11 name-alone
-/// replies that landed on the question came through the 20 s window, whose
-/// lines no call's wait ends, so the coordinator sends no `Called`. Played
-/// with no `Called`, as a window line is, "Hi Lamp.", "Hello, Lamp.", "Oh hi
-/// Lamp" and the name heard as "Lamb", each a line and not a short sound,
-/// are held with the switch, a look and
-/// no reply, and the question 3.5 s after it is said by it and asked once. A
-/// greeting with a question in it is asked as it is, at once. Off, "Hi
-/// Lamp." is answered at once, before the question, as before.
+/// `LAMP_NAME_ALONE_GREETED=on` (#9995). The code's own behaviour, shown
+/// here, not what was heard on a lamp: a line in the 20 s window gets no
+/// `Called` (no call's wait ends it), so a greeted name alone is answered at
+/// once. Played with no `Called`, "Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp"
+/// and "Hi Lamb.", each a line and not a short sound, are held with the
+/// switch, a look and no reply, and the question 3.5 s after it is said by
+/// it and asked once. A greeting with a question in it is asked as it is, at
+/// once; "Lamb." and "Okay, lamb." are answered as themselves. Off, "Hi
+/// Lamp." is answered at once, before the question, as before. Seventh's
+/// 5 window cases on Finn (of B-9941's 11) were one word whose text was not
+/// kept (#9995, 08:32); this switch is not known to reach them.
 #[tokio::test(start_paused = true)]
 async fn greeting_its_name_a_greeted_name_in_the_window_waits_for_the_question() {
     let words = |ask: &[Message]| {
@@ -1846,6 +1847,24 @@ async fn greeting_its_name_a_greeted_name_in_the_window_waits_for_the_question()
     let asked_whole = asked(&whole);
     assert_eq!(asked_whole.len(), 1, "{asked_whole:?}");
     assert_eq!(words(&asked_whole[0]), "Hi Lamp, what time is it?");
+    // An answer that is food, or an everyday word and food ("chicken or
+    // lamb?"), in the window as the rule lets it out: answered as itself, at
+    // once, switch on (the Reviewer-lead's P2-1 on #10037).
+    for answer in ["Lamb.", "Okay, lamb.", "Oh, lamb."] {
+        let played = script(&[answer]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&played, true, &judged);
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| None))
+            .looking_at_its_name(true)
+            .greeting_its_name(true);
+        say_the_name(&mut engine, false, false);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "{answer:?}: answered within 0.5 s");
+        assert_eq!(words(&asked[0]), answer);
+    }
     // Off: "Hi Lamp." is answered at once, before any question after it.
     let played = script(&["Hi Lamp."]);
     let judged = Judged::default();
@@ -1861,8 +1880,9 @@ async fn greeting_its_name_a_greeted_name_in_the_window_waits_for_the_question()
     assert_eq!(words(&asked(&played)[0]), "Hi Lamp.");
 }
 
-/// [`greeted_name_alone`]: the name after any greeting, said once or twice
-/// or heard as "Lamb", is the name alone; any other word is not.
+/// [`greeted_name_alone`]: the name after a calling greeting, said once or
+/// twice or heard as "Lamb" after one, is the name alone; any other word is
+/// not, nor "Lamb" bare or after "ok", "okay" or "oh".
 #[test]
 fn a_greeted_name_is_the_name_alone_and_nothing_more_is() {
     for alone in [
@@ -1885,6 +1905,14 @@ fn a_greeted_name_is_the_name_alone_and_nothing_more_is() {
         "Turn the lamp off.",
         "Hello hello hi hey Lamp",
         "",
+        // Food, and everyday words before it (the Reviewer-lead's P2-1).
+        "Lamb.",
+        "Lamb!",
+        "Lamb, lamb.",
+        "Okay, lamb.",
+        "Ok lamb",
+        "Oh, lamb.",
+        "Oh. Lamb?",
     ] {
         assert!(!greeted_name_alone(not), "{not:?}");
     }
