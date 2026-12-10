@@ -100,4 +100,4 @@ o06~Rachel~O~billboard|song~When I say top song, tell me Billboard's number one.
 o07~Rachel~O~bbc|headline~Every morning at seven, tell me the top BBC headline.~~~path=agent;eng=openclaw;trig=clock;at=07:00;grant=net;step=run;beh=try+runnow
 o08~Rachel~O~gas~When I say gas price, tell me the US average gas price.~~~path=agent;eng=openclaw;trig=asks;asks=gas price;grant=net;step=run;beh=try+phrase
 o09~Rachel~O~reddit~At six pm, tell me the day's top Reddit post.~~~path=agent;eng=openclaw;trig=clock;at=18:00;grant=net;step=run;beh=try+runnow
-o10~Rachel~O~github|trending~When I say trending, tell me the top trending GitHub repo.~~~path=agent;eng=openclaw;trig=asks;asks=trending;grant=net;step=run;beh=try+phrase
+o10~Rachel~O~github|trending~When I say trending, tell me the top trending GitHub repo.~~~path=agent;eng=openclaw;trig=asks;asks1=trending;grant=net;step=run;beh=try+phrase

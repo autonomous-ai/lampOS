@@ -46,4 +46,14 @@ assert score.judged(said(PARTY % '"party time"', "When you say “party time”,
 assert score.judged(said(PARTY % '"party"', "When you say “party”, it glows red."), PHRASE)[0] != []
 assert score.judged(said(PARTY % '"party time"', "It glows red."), PHRASE)[0] != []
 assert score.judged(said(PARTY % '"lets have party"', "When you say “lets have party”, it glows red."), PHRASE)[0] != []
+WEEKDAYS = {"words": "Every weekday at six pm, turn the light off.", "mark": "",
+            "expect": {"path": "fast", "trig": "clock", "days": "weekdays", "step": "light"}}
+CLOCK = '[trigger]\ntopic = "clock/local"\ndays = %s\n[[do]]\nlight = { out = true }\n'
+for days in ['"weekdays"', '["weekdays"]', '["mon", "tue", "wed", "thu", "fri"]', '["fri", "weekdays"]']:
+    assert score.judged(line(CLOCK % days), WEEKDAYS)[0] == [], days
+for days in ['["weekend"]', '["mon", "tue"]', '["workdays"]', '[]']:
+    assert score.judged(line(CLOCK % days), WEEKDAYS)[0] != [], days
+SUNDAY = dict(WEEKDAYS, expect=dict(WEEKDAYS["expect"], days="sun"))
+assert score.judged(line(CLOCK % '"sun"'), SUNDAY)[0] == []
+assert score.judged(line(CLOCK % '["weekend"]'), SUNDAY)[0] != []
 print("ok")

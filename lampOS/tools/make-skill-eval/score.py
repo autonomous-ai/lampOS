@@ -128,6 +128,28 @@ def one_word_kept(asks, word, said):
     return None
 
 
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+DAY_WORDS = {"weekdays": DAYS[:5], "weekend": DAYS[5:]}
+
+
+def day_set(days):
+    """A trigger's days as lamp-skills reads them (daily::Weekdays::parse):
+    one name or a list of them, each a day (mon to sun), "weekdays" or
+    "weekend"; None when any name is none of those, or none is given."""
+    names = [days] if isinstance(days, str) else days
+    if not isinstance(names, list) or not names:
+        return None
+    out = set()
+    for name in names:
+        if name in DAY_WORDS:
+            out |= set(DAY_WORDS[name])
+        elif name in DAYS:
+            out.add(name)
+        else:
+            return None
+    return out
+
+
 def check_params(toml, scripts, expect, mark, asked="", said=""):
     """The EXPECT keys skill.toml breaks, each with what it holds."""
     bad = []
@@ -169,8 +191,7 @@ def check_params(toml, scripts, expect, mark, asked="", said=""):
             bad.append(f"{key}: during.from {during.get('from')} (want {expect[key]})")
     if "days" in expect:
         days = trig.get("days")
-        ok = {"weekdays": days in ("weekdays", ["mon", "tue", "wed", "thu", "fri"]),
-              "sun": days in (["sun"], "sun")}.get(expect["days"], False)
+        ok = day_set(days) is not None and day_set(days) == day_set(expect["days"])
         if not ok:
             bad.append(f"days: {days} (want {expect['days']})")
     if "for" in expect and secs(trig.get("for")) != secs(expect["for"]):
