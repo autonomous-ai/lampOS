@@ -890,9 +890,9 @@ fn a_look_only_the_voices_line_holds_reaches_spans_line() {
     let shared = Shared::default();
     // The marks as the detector's thread takes them off voice/activity.
     shared.with(|spans| {
-        spans.voice_activity(false, Some((true, 3)), 1_000_000);
-        spans.voice_activity(false, Some((true, 3)), 1_400_000);
-        spans.voice_activity(false, Some((false, 3)), 1_480_000);
+        spans.voice_activity(false, Some((true, 3)), 1_000_000, true);
+        spans.voice_activity(false, Some((true, 3)), 1_400_000, true);
+        spans.voice_activity(false, Some((false, 3)), 1_480_000, true);
     });
     let mut heard = Heard::default();
     feed_heard(Some(&shared), &mut heard, 1_700_000, 1_750_000);
@@ -902,4 +902,57 @@ fn a_look_only_the_voices_line_holds_reaches_spans_line() {
     assert_eq!(heard.span(1_750_000), Some(1_000_000));
     feed_heard(Some(&shared), &mut heard, 2_000_000, 2_050_000);
     assert_eq!(heard.span(2_050_000), None);
+}
+
+/// Review P2 of a510291b0c: SPAN's voice line needs LAMP_EYES_HEARD_ACTIVITY,
+/// as without the eyes' own detector. With it off, the voice's parts still
+/// gate the line, but SPAN's line is the eyes' own spans alone, as before.
+#[test]
+fn with_heard_activity_off_the_voices_line_is_not_joined() {
+    for line in [false, true] {
+        let shared = Shared::default();
+        shared.with(|spans| {
+            spans.voice_activity(false, Some((true, 3)), 1_000_000, line);
+            spans.voice_activity(false, Some((false, 3)), 1_400_000, line);
+        });
+        let mut heard = Heard::default();
+        feed_heard(Some(&shared), &mut heard, 1_200_000, 1_250_000);
+        assert!(heard.speech(1_250_000), "{line}");
+        assert_eq!(
+            heard.span(1_250_000),
+            line.then_some(1_000_000),
+            "HEARD_ACTIVITY {line}"
+        );
+    }
+}
+
+/// Review P3 of a510291b0c: request 7's line holds to 5.30 s; request 8's
+/// first mark, at 5.05 s, is taken before a look framed at 5.00 s is asked.
+/// That look is still held by request 7's line, from its first mark; one
+/// framed after 5.05 s by request 8's, the newest that holds it.
+#[test]
+fn a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before() {
+    let mut spans = Spans::default();
+    spans.voice_line_mark(false, Some((true, 7)), 4_700_000);
+    spans.voice_line_mark(false, Some((true, 7)), 4_800_000);
+    spans.voice_line_mark(false, Some((false, 7)), 4_880_000);
+    spans.voice_line_mark(false, Some((true, 8)), 5_050_000);
+    assert_eq!(spans.span_at(5_000_000), Some(4_700_000));
+    assert_eq!(spans.span_at(5_100_000), Some(5_050_000));
+    // Past request 7's hold, only request 8's.
+    assert_eq!(
+        spans.span_at(4_800_000 + VOICE_HOLD_US + 1),
+        Some(5_050_000)
+    );
+    // Only the newest VOICE_LINES_KEPT lines are kept.
+    for request in 9..9 + VOICE_LINES_KEPT as u64 {
+        spans.voice_line_mark(false, Some((true, request)), request * 1_000_000);
+    }
+    assert_eq!(spans.voice_lines.len(), VOICE_LINES_KEPT);
+    assert!(
+        spans
+            .voice_lines
+            .iter()
+            .all(|(request, _, _)| *request >= 9)
+    );
 }
