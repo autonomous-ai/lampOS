@@ -110,6 +110,9 @@ systemctl restart lamp-amp-auto || fail "lamp-amp-auto did not restart"   # a re
 systemctl enable -q lamp-hatv2-reset.service && systemctl restart lamp-hatv2-reset.service || fail "lamp-hatv2-reset did not start"
 fan=active
 bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fan="from the next boot (pwm5 overlay)"
+# Each daemon-reload above has lampos-setup-done.path start what lampos.target wants again, on a
+# lamp set up from the app: lamp-voice was back on the speaker within a second (lamp-fd08, 10 Dec).
+systemctl stop lamp-voice
 # The speaker and the voice's microphone open in the formats lamp-voice asks for (24 kHz with
 # 480/960-frame period and buffer: lampOS's pro-respeaker-lite dmix refused it on lamp-9e5f).
 head -c 3840 /dev/zero | aplay -q -D device_speaker -t raw -f S16_LE -c 2 -r 24000 --period-size=480 --buffer-size=960 - 2>/tmp/hatv2-aplay.err \
