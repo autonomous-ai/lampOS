@@ -744,9 +744,11 @@ pub fn ask_next(
     ask_said(socket, picture, wait, next_ms).map(|(answer, _)| answer)
 }
 
-/// The longest a share puts the next look off: past lamp-npu's own most
-/// (its tail, a run of at most 450 ms and its margin, 590 ms).
-pub const MOST_PUT_OFF_MS: u64 = 600;
+/// The longest a share puts the next look off: lamp-npu's own most
+/// (`LooksFirst::longest_share`: its tail of 150 ms, a run of at most 450 ms
+/// and its margin of 40 ms, 640 ms) and a little more; a test in lamp-npu
+/// fails if the two drift apart.
+pub const MOST_PUT_OFF_MS: u64 = 650;
 
 /// [`ask_next`], and what the answer said of looks first ([`Said`]).
 pub fn ask_said(

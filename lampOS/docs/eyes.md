@@ -770,8 +770,8 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
   look 250 ms later than without `,asd`. The line also says `"shares":true`:
   while a line is heard, lamp-npu's answer may give Light-ASD's visual run a
   window (`"next_after_ms":N`, at most once for each of its reads a second),
-  and the next look waits for it, at most `npu::MOST_PUT_OFF_MS` (600 ms)
-  after the answer: about 280 ms later than at four a second, once a
+  and the next look waits for it, at most `npu::MOST_PUT_OFF_MS` (650 ms)
+  after the answer: about 330 ms later than at four a second, once a
   second (npu.md, "Looks first"). Without `,asd` the line and the loop
   are as before; a lamp-npu without looks first reads past the field and
   says nothing back, and the loop is as before too.
