@@ -622,6 +622,8 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
             ProviderOutput::MakeWaiting { request } => (format!("make_waiting:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
+            // A look asked by its call, dropped or not (`LookAsked`).
+            ProviderOutput::LookAsked { request, .. } => (format!("look_asked:{request}"), false),
             other => panic!("the second route never sends {other:?}"),
         };
         if labels.last() != Some(&label) || !label.starts_with("audio:") {
@@ -27446,4 +27448,104 @@ fn the_cant_tell_note_goes_last_on_the_routes_own_look_with_a_picture() {
             "LOOK"
         );
     }
+}
+
+/// `LAMP_LOOK_FIGURES_SEEN` with `LAMP_LOOK_CARRIES_STILL` (the integration
+/// of #9900 and #9756): a line that carries a parked look's still has that
+/// look's own still in its chat, so a price its answer gives, which no
+/// lookup backs, is asked once more to be read off the picture alone, never
+/// looked up, and that reading is what the line says.
+#[tokio::test]
+async fn a_carried_look_s_price_is_asked_again_from_its_still() {
+    const LINE: &str = "Sorry, so how much?";
+    const TAG: &str = "The tag says $12.50.";
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, how much is this?".to_owned()),
+                Ok(String::new()),
+                Ok(LINE.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"how much is this?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("It's $12.50."), Ok(ChatEvent::Done)],
+                vec![text(TAG), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .checking_live_facts(true)
+        .asking_figures_off_the_picture(true)
+        .announcing(false);
+    engine.submit(start(9611));
+    engine.submit(audio(9611, 1));
+    engine.submit(end(9611));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9611, 1, None)));
+    engine.stop_through(9611);
+    // Room sound: a line that comes to no words parks the look.
+    engine.submit(start(9612));
+    engine.submit(audio(9612, 1));
+    engine.submit(end(9612));
+    let _ = look_and_words(&mut engine).await;
+    engine.retire_through(9612);
+    assert!(engine.shared.look_parked.lock().unwrap().is_some());
+    engine.submit(start(9613));
+    engine.submit(held(9613, 9611, 77));
+    engine.submit(audio(9613, 1));
+    engine.submit(end(9613));
+    let (mut carried, mut said) = (None, Vec::new());
+    loop {
+        match tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("the line ends")
+        {
+            ProviderOutput::LookCarried {
+                request,
+                session,
+                look,
+            } => carried = Some((request, session, look)),
+            ProviderOutput::Transcript {
+                request: Some(9613),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => break,
+            _ => {}
+        }
+    }
+    assert_eq!(carried, Some((9613, 1, 9611)));
+    assert_eq!(said.concat().trim(), TAG, "{said:?}");
+    let asked = script.asked.lock().unwrap();
+    // The look's call, the line with the carried still, and the line asked
+    // again to read the picture alone: no lookup's round.
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(
+        format!("{:?}", asked[1]).contains("image"),
+        "{:?}",
+        asked[1]
+    );
+    assert!(
+        asked[2]
+            .iter()
+            .filter(|message| message.role == "system")
+            .filter_map(Message::words)
+            .any(|words| words.starts_with(crate::live_fact::PICTURE_NOTE_OPENS)),
+        "{:?}",
+        asked[2]
+    );
 }
