@@ -10525,18 +10525,24 @@ fn conversation_with_gate_inner(
                         )?;
                     }
                 }
-                // A line that carried the parked look put it back: its answer
-                // played nothing, so the look goes on as its own look turn
-                // once the lines over it end, never dropped for what that
-                // line played (the look run on #9756, 9 Dec). Only from a
-                // line told that look on its session.
                 // `LAMP_LOOK_SAYS_AT_ONCE`: the route said its look phrase at
-                // once for this line, or took that look back for a refused
-                // round.
+                // once for this line: the look it asks is wanted now, in any
+                // language, not only once its words read as a look in
+                // English; or it took that look back for a refused round.
                 ProviderOutput::LookAtOnce {
                     request,
                     taken_back: false,
-                } => look_at_once = Some(request),
+                } => {
+                    look_at_once = Some(request);
+                    at_once_look_wanted(
+                        looks,
+                        request,
+                        reply.as_ref().map(|current| current.owner.turn()),
+                        (last_reminder_turn, service_turn, look_taken_back),
+                        &mut look_wanted,
+                        trace,
+                    )?;
+                }
                 ProviderOutput::LookAtOnce {
                     request,
                     taken_back: true,
@@ -10544,6 +10550,11 @@ fn conversation_with_gate_inner(
                     look_taken_back = Some(request);
                     taken_back_look(&mut look_wanted, look_held, request, trace)?;
                 }
+                // A line that carried the parked look put it back: its answer
+                // played nothing, so the look goes on as its own look turn
+                // once the lines over it end, never dropped for what that
+                // line played (the look run on #9756, 9 Dec). Only from a
+                // line told that look on its session.
                 ProviderOutput::LookPutBack {
                     request,
                     session,
@@ -18981,6 +18992,44 @@ fn renew_words_look(
     );
     *asked_us = now_us;
     true
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE`: the route said its look phrase at once for the
+/// spoken line `request` (`LookAtOnce`): the look it asks is wanted now, as
+/// [`record_look_intent`] takes one from the lamp's words, whatever language
+/// the phrase is said in (the third review's P3: read from its English words
+/// alone, a phrase in Vietnamese left no look to park for a line that cut in
+/// before the call, and nothing followed it). Only with looks on, for the
+/// turn in hand (`current`), never a reminder's, a linked service's, or one
+/// whose look was taken back (`no_look`), and once: the phrase's words after
+/// it ask nothing more.
+fn at_once_look_wanted(
+    enabled: bool,
+    request: u64,
+    current: Option<u64>,
+    (last_reminder_turn, service_turn, taken_back): (Option<u64>, Option<u64>, Option<u64>),
+    look_wanted: &mut Option<(u64, u64)>,
+    trace: &mut SessionState,
+) -> Result<()> {
+    if !enabled
+        || current != Some(request)
+        || last_reminder_turn.is_some_and(|reminder| request <= reminder)
+        || service_turn == Some(request)
+        || taken_back == Some(request)
+        || look_wanted.is_some_and(|(of, _)| of == request)
+    {
+        return Ok(());
+    }
+    let now = monotonic_us();
+    *look_wanted = Some((request, now));
+    eprintln!(
+        "lamp-voice: request {request}'s look phrase was said at once: its look is wanted now ({})",
+        crate::look_at_once::ENVIRONMENT
+    );
+    record(
+        trace,
+        json!({"kind":"look_asked","turn":request,"at_us":now}),
+    )
 }
 
 /// `LAMP_LOOK_SAYS_AT_ONCE`: the route took back the look its phrase, said
