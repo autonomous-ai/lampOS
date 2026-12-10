@@ -1833,6 +1833,12 @@ impl Days {
         }
         let by_match = self.rank_match_first && words;
         let mut more = found.len() > limit;
+        // #9773: an `also` word's matches count as the query's, here and in
+        // the fused re-rank below.
+        let counted = std::iter::once(query.unwrap_or_default())
+            .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
+            .collect::<Vec<_>>()
+            .join(" ");
         // The keyword order: the index's, or by match count (#9762).
         let mut ranked: Option<Vec<Record>> = None;
         let mut ids: Vec<u64> = if by_match {
@@ -1845,11 +1851,6 @@ impl Days {
                     Ok((record, day))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            // #9773: an `also` word's matches count as the query's.
-            let counted = std::iter::once(query.unwrap_or_default())
-                .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
-                .collect::<Vec<_>>()
-                .join(" ");
             let records = rank_match_first(&counted, pool);
             let ids = records.iter().map(|record| record.id).collect();
             ranked = Some(records);
@@ -1931,7 +1932,7 @@ impl Days {
                         Ok((record, day))
                     })
                     .collect::<Result<Vec<_>>>()?;
-                let ranked = rank_match_first(query.unwrap_or_default(), pool);
+                let ranked = rank_match_first(&counted, pool);
                 Some(meaning_in(ranked, &lifted))
             };
         }
