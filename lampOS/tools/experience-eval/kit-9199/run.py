@@ -19,8 +19,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # user@host from the team's lamp table (lamphost.sh, set by run.sh / row-9784.sh); no lamp is kept in the repo.
 # The team kits' options; the clock batch opens its own ControlMaster (clock_connection).
 HOST = os.environ.get("LAMP_SSH_TARGET", "LAMP_SSH_TARGET-not-set")
+# LAMP_SSH_OPTS: extra options, split on spaces as lamphost.sh checked them (#10108's ROW).
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none",
-       "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", HOST]
+       "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", *os.environ.get("LAMP_SSH_OPTS", "").split(), HOST]
 UNITS = ["lamp-voice", "lamp-name", "lamp-policy", "lamp-actions", "lamp-controls", "lamp-schedule", "lamp-body",
          "lamp-skills"]
 lines, lock = [], threading.Condition()

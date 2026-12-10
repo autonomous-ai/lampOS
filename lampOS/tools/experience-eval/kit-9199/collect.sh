@@ -6,7 +6,7 @@
 cd "$(dirname "$0")" || exit 1
 . ./lamphost.sh; lamp_from_table || exit 2
 mkdir -p realuse; echo $$ > realuse/collect.pid
-SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none "$LAMP_SSH_TARGET")
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ControlPath=none ${LAMP_SSH_OPTS:-} "$LAMP_SSH_TARGET")
 while true; do
   "${SSH[@]}" "sudo -n journalctl -f -n 0 -o short-unix -u lamp-voice -u lamp-name -u lamp-policy -u lamp-actions -u lamp-controls" 2>/dev/null |
     while IFS= read -r line; do printf '%s\n' "$line" >> "realuse/journal-$(date +%Y%m%d).log"; done

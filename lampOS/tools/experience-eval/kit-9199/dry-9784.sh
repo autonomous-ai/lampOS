@@ -55,6 +55,14 @@ check putback-fail-stopped 'has "RESULT: STOPPED: put-back not OK"' 'has "lock K
 
 world kai lamp-52e6; kit lamp-52e6
 check kai-allowed 'has "lamp-52e6 (Kai, orangepi@lamp-52e6.local)"' 'has "put-back OK"' '! has REFUSED' 'logs lock.log "release seventh"'
+# LAMP_USER / LAMP_SSH_OPTS (#10108's ROW, the PM 19:33): a lamp whose login and key are not the team's.
+world lu lamp-52e6; kit lamp-52e6 LAMP_USER=lampuser 'LAMP_SSH_OPTS=-i /keys/k1 -o IdentitiesOnly=yes'
+check lamp-user-and-ssh-opts 'has "lamp-52e6 (Kai, lampuser@lamp-52e6.local)"' 'has "put-back OK"' '! has REFUSED' \
+  'grep -q -- "-i /keys/k1 -o IdentitiesOnly=yes lampuser@lamp-52e6.local" "$W/ssh.log"' '! grep -q "orangepi@" "$W/ssh.log"'
+world lb lamp-52e6; kit lamp-52e6 'LAMP_SSH_OPTS=-o ProxyCommand=$(touch /tmp/lv4-should-not-exist)'
+check lamp-ssh-opts-shell-word-refused 'has "REFUSED: LAMP_SSH_OPTS word"' '[[ ! -e /tmp/lv4-should-not-exist && ! -s $W/ssh.log ]]'
+world lc lamp-52e6; kit lamp-52e6 'LAMP_USER=root;x'
+check lamp-user-not-a-login-refused 'has "REFUSED: LAMP_USER"'
 
 world unknown lamp-ffff; kit lamp-ffff
 check unknown-lamp 'has "REFUSED: lamp-ffff is not in"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
@@ -214,6 +222,8 @@ check ab-10108b-scenes-b-g-join-switch 'has "GUARD ab-base: installed build 1932
   'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "Environment=LAMP_CALLED_NAME_JOINS=on" "$W/stage-body.txt"' \
   '! grep -q "LAMP_NAME_ALONE_LOOKS\|LAMP_NAME_ALONE_GREETED\|LAMP_RECALL_CHECKING_LINE\|LAMP_REMINDER_SAID_FIXED" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes B,G$" "$O/run.txt"'
+WBUILD=19326 world ab10108u lamp-b028; ARM=10108b abart ab10108u lamp-voice; ARM=10108b ABB= DRY_HOUR=23 kab lamp-b028 LAMP_USER=lampuser
+check ab-10108b-put-back-names-the-lamp-user 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "/home/lampuser/loans.txt" "$W/back-body.txt"' '! grep -q "/home/orangepi/" "$W/back-body.txt"'
 WBUILD=19145 world ab10108c lamp-b028; ARM=10108b abart ab10108c lamp-voice; ARM=10108b ABB= DRY_HOUR=23 kab lamp-b028
 check ab-10108b-on-19145-refused 'has "GUARD ab-base: installed build 19145, arm B (#10108) is built on build 19326.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
 # goal2b (10 Dec): goal2 + #10049 on 18765, the scene-D timer row; same switches, SCENES=D only.

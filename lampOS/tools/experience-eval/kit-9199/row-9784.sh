@@ -183,7 +183,7 @@ log() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/log.txt"; }
 FAILS=0
 guard() { log "GUARD $1: $2 -> $3"; [[ $3 == pass || $3 == NOTE ]] || FAILS=$((FAILS + 1)); [[ $3 == pass || $3 == NOTE ]]; }
 CM="-o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-ee9784-%C -o ControlPersist=10m"
-q() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CM "$LAMP_SSH_TARGET" "$@"; }
+q() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CM $LAMP_SSH_OPTS "$LAMP_SSH_TARGET" "$@"; }
 state() { q 'bash -s' <"$HERE/lamp/state.sh" 2>&1; }
 spk() { state | grep '^speaker ' | tr '\n' ' '; }
 hour() { echo $((10#${DRY_HOUR:-$(date +%H)})); }
@@ -224,7 +224,7 @@ for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ 
 systemctl daemon-reload
 systemctl restart $AB_UNITS lamp-update
 [ -e $SD ] && mv -n $SD \$AS/staged
-echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/orangepi/loans.txt
+echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/$LAMP_USER/loans.txt
 echo UNSTAGED
 echo "ASIDE \$(du -sh /var/lib/ee9784-aside 2>/dev/null | cut -f1)"
 EOF
