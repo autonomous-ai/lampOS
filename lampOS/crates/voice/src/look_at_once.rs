@@ -102,6 +102,25 @@ impl LookSaid {
         }
     }
 
+    /// What is still held as the round ends: an opening that is only the
+    /// lamp's words for a look, its closing mark not yet written ("Let me
+    /// look"), is not said; any other is said whole. Nothing once decided.
+    pub fn finish(&mut self) -> String {
+        if self.decided || self.opening.is_empty() {
+            return String::new();
+        }
+        self.decided = true;
+        let opening = std::mem::take(&mut self.opening);
+        let closed = format!("{}.", opening.trim_end());
+        match look_opening(&closed) {
+            LookOpening::Said(end) if end == closed.len() => {
+                self.dropped = true;
+                String::new()
+            }
+            _ => opening,
+        }
+    }
+
     /// Whether a leading look phrase was dropped.
     pub fn dropped(&self) -> bool {
         self.dropped
@@ -175,6 +194,29 @@ mod tests {
             assert_eq!(words, pieces.concat(), "{pieces:?}");
             assert!(!look.dropped(), "{pieces:?}");
         }
+    }
+
+    /// The round ends with the opening still held (the independent review's
+    /// P3: the round's last words skipped it): a phrase alone is not said,
+    /// anything else is, whole; nothing is held twice.
+    #[test]
+    fn what_is_held_as_the_round_ends_is_said_unless_it_is_the_phrase() {
+        let mut look = LookSaid::default();
+        assert_eq!(look.piece("Let me".into()), None);
+        assert_eq!(look.finish(), "Let me");
+        assert!(!look.dropped());
+        assert_eq!(look.finish(), "");
+        assert_eq!(look.piece(" look.".into()).as_deref(), Some(" look."));
+        let mut look = LookSaid::default();
+        assert_eq!(look.piece("Let me look".into()), None);
+        assert_eq!(look.finish(), "");
+        assert!(look.dropped());
+        let mut look = LookSaid::default();
+        assert_eq!(look.finish(), "", "nothing held, nothing said");
+        assert_eq!(
+            look.piece("Let me look. A mug.".into()).as_deref(),
+            Some("A mug.")
+        );
     }
 
     /// An opening that stays undecided past the coordinator's reach is said.
