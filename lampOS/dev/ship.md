@@ -13,11 +13,17 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `lm app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
-To try your program with no lamp, run it against `lm sim` as an ordinary program.
+To try a program of this guide (`import lamp`) with no lamp, run it against `lm sim` as an ordinary
+program; an app's code is another library (below).
 
 Not sure why some commands start with `lm` and others with `lamp`? See [which tool when](README.md#which-tool-when).
 
 ## Your app's folder
+
+**An app's code uses the SDK, `from lampos import Lamp`** ([Program it](../sdk/python/README.md#program-it)),
+not this guide's `import lamp`: on the lamp an app finds its own `src/` and `lampos`, not this kit, and
+`check` does not catch that. `lm sim` does not run it; try it against
+[`lamp fake`](../sdk/python/README.md#try-it-with-the-fake-lamp-no-lamp-needed).
 
 An app is a program packaged to run on the lamp by itself: a folder with `app.json` and `src/`. This
 is the smallest `app.json` the check takes, in a folder `my-app` beside `src/my_app.py`:

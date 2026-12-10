@@ -61,8 +61,8 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 and one `npm install`.
 
 **Which kit you get:** that command, and the `pip` line further down, install the last published
-kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
-[Versions](lampOS/dev/CHANGELOG.md).
+kit; these pages may also describe newer work not published yet. [Versions](lampOS/dev/CHANGELOG.md) says which
+kit first has a thing.
 
 Or from a clone (the two lines above), which installs the clone's kit, not the last release:
 
