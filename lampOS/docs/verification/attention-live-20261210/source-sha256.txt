@@ -1,0 +1,29 @@
+# The originals, on the vision builder's Mac under lamp-vision-evals/data/attention-live-20261209/
+# (run = monitor-quiet/run-20261210-223043, mon = run/attn-mon-1796916687766,
+#  rec = run/1796916678951, pps = product-path-smoke/run-20261211-000210). sha256 of each original.
+
+# Copied unchanged (the committed file has the same sha256)
+e116cd22c2043866bf40b7148f8f3464e83357fcbe0f5cef2fdd9d62f43abe68  run/scores.txt -> scores.txt
+ed7214a796da189aba57a8dec70226ad58e0da1f684e187fff8021ffc03a6ce1  run/cpu.txt -> cpu.txt
+bad34fbc0b6023e07b5184765e0a098b41a30e208be11aaa9a372d488d1ea67c  run/session-start.txt -> session-start.txt
+e36b0acf6bcbb73310d327a6bbd9f722285c3f1eaaaa0155b6b9e85161a769cc  mon/eyes-cpu.txt -> eyes-cpu.txt
+dffc6398087234964afac99443fff9a6fd4fa35a9185981642d94c150b385715  mon/clock-pairs.txt -> clock-pairs.txt
+a52eca28c2b1006c8634665edae5c53a23df7f4c6b58a70018c669efdf6dba78  pps/row-10098-lines.txt -> product-path-20261211/row-10098-lines.txt
+7bf7012ccf6566656b540e98bad2cba3fdc61ec921f02c13e455b1e2e1286081  pps/summary.txt -> product-path-20261211/summary.txt
+a9c18b0ced9081ebdadf3ff1a8da2695b31b14f533ca0c2528f12eb53db2ee4b  pps/verify-main.txt -> product-path-20261211/verify-main.txt
+a9c18b0ced9081ebdadf3ff1a8da2695b31b14f533ca0c2528f12eb53db2ee4b  pps/verify-store-probe.txt -> product-path-20261211/verify-store-probe.txt
+
+# Extracts: only lamp-eyes' counter lines (NPU 10 s and minute lines, SPEECH_OWN, SPEAKING_ASD, ASD_MFCC minute
+# lines, and "N frames, looked at N" lines); no lamp-voice line, no face line
+19670deeb9afe5d6fd229ddc07c0d2b58cb64da5a69c4f01e99d7f7ff35f1bca  mon/journal-mono.txt -> journal-counters.txt
+8e02060a795650ea64bea77ce14ce5922ef4fb2a9005dbc917965170b7156d70  pps/journal-main.txt -> product-path-20261211/journal-counters-main.txt
+
+# Derived by the scorer's own functions (score_monitor_build.py), counts only: seconds.tsv and steps.json
+45ae13a6c365642c8cbb7f361d9b8a87f092684b746b1af496fab05c4a9a2874  run/lines.json
+42c23506179848e002171f942fcbb6d9a41061222af13e5f16491898c52f982e  run/truth.json
+01884524942ac4d307caf5e22f524243be14cd6489929fe399419454c20a1ace  run/scores.json
+a866deb1a5dfb5d640ba917c1a5b240132246546237daad4cb22fa35c74ab28e  mon/bus/humans_faces_tracked.jsonl
+fd85fef2f99be94458752093312868f77ce7e771df529e5b74e302200f9d6720  rec/replay-fix-off/attention.jsonl
+d580e7a09003a203db3a3dfddaf996193a6b3f81a39c9833ec86e1becedfab1a  rec/replay-fix-lips/attention.jsonl
+244ffe8acd600e2d7385c62b78993cfc1329eaea84afdd15030600b562a24239  scripts/score_monitor_build.py
+c2ea6eec090baed43e827edd95bd3ad8221c983b6777c54cad1458163a386c8b  scripts/cpu_phases.py

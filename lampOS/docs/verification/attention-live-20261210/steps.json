@@ -1,0 +1,141 @@
+{
+ "_about": "The played set's steps on the lamp's monotonic clock (us): 8 close-ups of one person ('alone') and 7 of a silent listener with others talking ('tv'), between two white flashes that map the media clock to the lamp's. Clip names left out.",
+ "steps": [
+  {
+   "step": null,
+   "kind": "flash",
+   "media_at_s": 3.0,
+   "length_s": 0.2,
+   "lamp_at_us": 555327186417.0,
+   "lamp_end_us": 555327386425.3666
+  },
+  {
+   "step": 1,
+   "kind": "alone",
+   "media_at_s": 8.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555332386634.5315,
+   "lamp_end_us": 555404389646.5067
+  },
+  {
+   "step": 2,
+   "kind": "alone",
+   "media_at_s": 82.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555406389730.1727,
+   "lamp_end_us": 555478392742.1478
+  },
+  {
+   "step": 3,
+   "kind": "alone",
+   "media_at_s": 156.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555480392825.8138,
+   "lamp_end_us": 555552395837.789
+  },
+  {
+   "step": 4,
+   "kind": "alone",
+   "media_at_s": 230.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555554395921.455,
+   "lamp_end_us": 555626398933.43
+  },
+  {
+   "step": 5,
+   "kind": "alone",
+   "media_at_s": 304.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555628399017.0961,
+   "lamp_end_us": 555700402029.0713
+  },
+  {
+   "step": 6,
+   "kind": "alone",
+   "media_at_s": 378.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555702402112.7372,
+   "lamp_end_us": 555774405124.7124
+  },
+  {
+   "step": 7,
+   "kind": "alone",
+   "media_at_s": 452.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555776405208.3783,
+   "lamp_end_us": 555848408220.3535
+  },
+  {
+   "step": 8,
+   "kind": "alone",
+   "media_at_s": 526.2,
+   "length_s": 72.0,
+   "lamp_at_us": 555850408304.0195,
+   "lamp_end_us": 555922411315.9946
+  },
+  {
+   "step": 9,
+   "kind": "tv",
+   "media_at_s": 600.2,
+   "length_s": 30.0,
+   "lamp_at_us": 555924411399.6606,
+   "lamp_end_us": 555954412654.6503
+  },
+  {
+   "step": 10,
+   "kind": "tv",
+   "media_at_s": 632.2,
+   "length_s": 30.0,
+   "lamp_at_us": 555956412738.3163,
+   "lamp_end_us": 555986413993.3059
+  },
+  {
+   "step": 11,
+   "kind": "tv",
+   "media_at_s": 664.2,
+   "length_s": 30.0,
+   "lamp_at_us": 555988414076.9719,
+   "lamp_end_us": 556018415331.9615
+  },
+  {
+   "step": 12,
+   "kind": "tv",
+   "media_at_s": 696.2,
+   "length_s": 30.0,
+   "lamp_at_us": 556020415415.6274,
+   "lamp_end_us": 556050416670.6172
+  },
+  {
+   "step": 13,
+   "kind": "tv",
+   "media_at_s": 728.2,
+   "length_s": 30.0,
+   "lamp_at_us": 556052416754.2831,
+   "lamp_end_us": 556082418009.2728
+  },
+  {
+   "step": 14,
+   "kind": "tv",
+   "media_at_s": 760.2,
+   "length_s": 30.0,
+   "lamp_at_us": 556084418092.9387,
+   "lamp_end_us": 556114419347.9283
+  },
+  {
+   "step": 15,
+   "kind": "tv",
+   "media_at_s": 792.2,
+   "length_s": 30.0,
+   "lamp_at_us": 556116419431.5944,
+   "lamp_end_us": 556146420686.584
+  },
+  {
+   "step": null,
+   "kind": "flash",
+   "media_at_s": 824.2,
+   "length_s": 0.2,
+   "lamp_at_us": 556148420770.25,
+   "lamp_end_us": 556148620778.6166
+  }
+ ]
+}
