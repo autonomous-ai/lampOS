@@ -78,8 +78,11 @@ pub fn has_speaker() -> bool {
     locked(&SPEAKER).is_some()
 }
 
-/// A program's sound (24 kHz mono S16LE) to the page.
+/// A program's sound (24 kHz mono S16LE) to the page; none on a silent lamp (`voice::silent`).
 pub fn sound(pcm: &[u8]) {
+    if crate::voice::silent() {
+        return;
+    }
     let mut message = Vec::with_capacity(1 + pcm.len());
     message.push(page_audio::SPEAKER);
     message.extend_from_slice(pcm);
@@ -213,11 +216,11 @@ fn finished(id: u64, cancelled: &AtomicBool, most: Duration) {
     }
 }
 
-/// The page says `text`. False with no page speaking for the lamp: the host does then, as before.
+/// The page says `text`. False with no page speaking for the lamp, or a silent one: the host's side goes on then, as before.
 pub fn say(text: &str, cancelled: &AtomicBool, about: Duration) -> bool {
     let id = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
     let line = json!({"type": "say", "id": id, "text": text}).to_string();
-    if !to_speaker(Message::text(line)) {
+    if crate::voice::silent() || !to_speaker(Message::text(line)) {
         return false;
     }
     // A browser with no voice answers at once; one that never answers is not waited for past three times a lamp's own time.
@@ -227,7 +230,10 @@ pub fn say(text: &str, cancelled: &AtomicBool, about: Duration) -> bool {
 
 /// The page plays the sound file at `path`. False with no page speaking for the lamp, or a file it cannot be handed.
 pub fn clip(path: &str, cancelled: &AtomicBool) -> bool {
-    if !has_speaker() || std::fs::metadata(path).is_ok_and(|file| file.len() > MOST_CLIP) {
+    if crate::voice::silent()
+        || !has_speaker()
+        || std::fs::metadata(path).is_ok_and(|file| file.len() > MOST_CLIP)
+    {
         return false;
     }
     let Ok(bytes) = std::fs::read(path) else {
@@ -533,7 +539,7 @@ fn live(stream: TcpStream, token: &str, audio: &Path) -> io::Result<()> {
         let (mut reader, out, taken) = (lamp.try_clone()?, out.clone(), Arc::clone(&taken));
         thread::spawn(move || {
             while let Ok(Some((kind, payload))) = page_audio::read_frame(&mut reader) {
-                if kind == page_audio::SPEAKER {
+                if kind == page_audio::SPEAKER && !crate::voice::silent() {
                     let mut message = vec![page_audio::SPEAKER];
                     message.extend_from_slice(&payload);
                     let _ = out.try_send(Message::Binary(message.into()));
@@ -681,8 +687,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&lamp.dir);
     }
 
+    /// Run on its own, with and without `LAMP_SIM_SPEAKER=silent`: it holds the process's one speaker.
+    #[test]
+    #[ignore = "run by a_silent_lamp_sends_the_pages_speaker_nothing"]
+    fn what_the_pages_speaker_is_sent() {
+        let heard = !crate::voice::silent();
+        let (out, queued) = mpsc::sync_channel(8);
+        *locked(&SPEAKER) = Some(Speaker { page: 1, out });
+        let clip_file = std::env::temp_dir().join(format!("sim-page-clip-{}", std::process::id()));
+        std::fs::write(&clip_file, b"RIFF").unwrap();
+        // Already stopped by its asker, so nothing waits for a page that never answers.
+        let stopped = AtomicBool::new(true);
+        sound(&[1, 2]);
+        assert_eq!(queued.try_iter().count() > 0, heard, "a program's sound");
+        assert_eq!(say("Hello", &stopped, Duration::from_secs(1)), heard);
+        assert_eq!(queued.try_iter().count() > 0, heard, "a spoken line");
+        assert_eq!(clip(clip_file.to_str().unwrap(), &stopped), heard);
+        assert_eq!(queued.try_iter().count() > 0, heard, "a clip");
+        let _ = std::fs::remove_file(&clip_file);
+    }
+
+    #[test]
+    fn a_silent_lamp_sends_the_pages_speaker_nothing() {
+        for speaker in ["silent", "on"] {
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "page::tests::what_the_pages_speaker_is_sent"])
+                .args(["--ignored", "--test-threads=1"])
+                .env("LAMP_SIM_SPEAKER", speaker)
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout);
+            assert!(ran.status.success(), "{speaker}: {said}");
+            assert!(said.contains("1 passed"), "{speaker}: {said}");
+        }
+    }
+
     #[test]
     fn a_page_with_the_token_is_the_microphone_and_once_on_the_speaker() {
+        // A developer's silent shell: the page rightly gets no sound (tested above).
+        if crate::voice::silent() {
+            return;
+        }
         let lamp = lamp("admitted");
         let mut page = open(lamp.port, &format!("http://localhost:{}", lamp.port)).unwrap();
         page.send(Message::text(json!({"t": lamp.token}).to_string()))
