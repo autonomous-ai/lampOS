@@ -19001,7 +19001,7 @@ fn renew_words_look(
 /// alone, a phrase in Vietnamese left no look to park for a line that cut in
 /// before the call, and nothing followed it). Only with looks on, for the
 /// turn in hand (`current`), never a reminder's, a linked service's, or one
-/// whose look was taken back (`no_look`), and once: the phrase's words after
+/// whose look was taken back (`taken_back`), and once: the phrase's words after
 /// it ask nothing more.
 fn at_once_look_wanted(
     enabled: bool,
