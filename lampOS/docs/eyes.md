@@ -4250,6 +4250,79 @@ with the known face's id the eyes keep beside the known file
   that case. Host tests (`speaking::one_face_tests`,
   `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
   not played on a lamp.
+- **The eyes' own speech detector as the line (`LAMP_EYES_SPEECH_OWN=on`;
+  off unless set, only with `LAMP_EYES_SPEAKING_HEARD` in force, #9157).**
+  The line gate above, and `LAMP_EYES_SPEAKING_ONE_FACE`'s, open on the
+  eyes' own spans of speech sound instead of `voice/heard`
+  (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
+  and SHA-256, at `/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx` or
+  `LAMP_EYES_SPEECH_OWN_MODEL`) runs under tract on a thread of its own on
+  `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
+  probability per 32 ms window with its state carried. A span opens after 2
+  windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
+  from 96 ms before the first; a
+  pause with no window at 0.05 or over is inside it while it is under
+  0.64 s; it ends with its last such window. **The line is these spans or
+  the voice's own speech parts** (`voice/activity`'s runs of `speaking`,
+  each held 0.5 s past its end), so the eyes' spans fill in talk the
+  voice's detector misses. A part going on covers no look past its last
+  `speaking` mark and 0.5 s; with no mark for 1 s it ends at its last one,
+  and a voice that restarted ends it at once. If `voice/activity` cannot be
+  subscribed, that is said once at start and the line is the eyes' spans
+  alone. No span starts before reading began again after a break (the
+  lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
+  reaches into what was not read. Each block is timed by the voice's
+  sequence from the smallest publish delay of the last 5 s; a block lost, a
+  voice restart or 0.2 s with no sound (a mute, sleep) ends a span at once
+  and starts the model afresh, as does a hole the voice's count does not
+  show (every block of the last 0.5 s 60 ms or more later than the timing
+  has them). No sound is read while no look has been made for 5 s (the
+  camera closed) or while the lamp itself speaks (`voice/state`) and
+  0.3 s after: what is left of its voice after the echo canceller opens
+  nothing. **Its limit: someone who cuts in while the lamp speaks is not
+  read speaking until 0.3 s after the lamp stops.** On the take-a-look
+  runs a new line cut the lamp's audible answer 7 times in 141 answers
+  (4 Dec) and 17 times in the 48 the rotated journal kept (7 Dec, a
+  played slideshow in a busier room). Whether a strong span could be let
+  through over the lamp's voice is unmeasured: no microphone recording
+  of the lamp speaking exists yet. At each look the spans at its frame's time are the line
+  (`own_speech::feed_heard` into `mesh::Heard`): an open span covers its
+  start to its end so far and, while its newest window is speech, every
+  later time, so a look asked while the talk goes on is in the line and
+  one in a pause is not until the talk comes back. `--mouth-on-heard`
+  follows the same line, and voice/heard is not read. A model or bus that
+  cannot be had is said once and the gate reads `voice/heard`, as without
+  the switch. The sound is in memory only, a window at a time, never
+  written, logged or said on
+  the bus; the journal says counts once a minute. Why: the voice's line
+  detector is made for conversation turns; on the 9 Dec monitor runs its
+  lines covered 73-86% of the played talk, opened late and missed short or
+  quiet bursts, while the rule with the talk itself as its lines caught
+  95%. Development numbers only, offline, with the PLAYED wav standing in
+  for the microphone (lamp-vision-evals `data/attention-own-vad-20261209/`):
+  each look scored with the spans as they stood when it asked (lead 0),
+  with the Light-ASD running-mean veto at -1.75: see the first round in
+  lamp-vision-evals. The settings now in force were chosen on the lamp's
+  own microphone, over the three live monitor runs that kept it, tuned on
+  two and tested on the third each way (`lampmic-cv/`), scored as the
+  live attention read is, per look (reads landing 1 s late); the settings in force
+  are those tuned on the two offices. Held out (each run by the settings
+  tuned on the other two, re-scored with Silero restarted after each hold
+  and no span before reading began again, `joint-r7/`), alone talk seconds
+  caught, alone silent seconds read speaking and TV, with today's veto:
+  quiet room 87.3%, 8.0%, 6.6% (the spans alone before: 77.8%, 7.7%,
+  13.1%; the voice's lines alone 78.7%, 6.5%, 12.6%); noisy office 69.4%,
+  3.3%, 11.8%; loud office 79.7%, 20.1%, 12.4%. The hold while the lamp speaks is in
+  those numbers: without it the quiet room reads 8 more silent seconds
+  speaking. Tuned with the spans, Light-ASD's veto (#9827's bars) gains
+  catch with a lower bar and no veto on long lines (held out,
+  quiet 90.5%, 8.3%, 9.3%) but reads more of the TV as speaking; the
+  quiet room's remaining false seconds are talk edges (17 of 25) and
+  short room sounds over before a read lands (5). With office babble mixed in 10 dB under
+  the talk the gate stays open and the running-mean
+  veto lets about 90% of alone silent seconds through. Host tests
+  (`own_speech::tests`; with the model, which is not in git, tract
+  against ONNX Runtime to 1e-4); not played on a lamp.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
   set, only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** An audio-visual speaker
   model: whether a face's lips move in time with the sound heard. With it on,
