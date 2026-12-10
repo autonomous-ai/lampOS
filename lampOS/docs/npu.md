@@ -333,7 +333,9 @@ them, only a development lamp runs them, by path.
   75.1% of speaking seconds (494 of 655 and 538 of 716) at 2.6 and 2.4%
   false (67 of 2,535 and 79 of 3,334 silent seconds; gated by heard lines),
   against 69.3 and 68.4% (454 of 655 and 490 of 716) for the earlier
-  2-meeting fine-tune (sources below).
+  2-meeting fine-tune, its own bar 0.25 (each counted in
+  `docs/verification/attention-20261208-10/asd/per-second-counts.txt`, the
+  folder the attention figures' docs fix adds).
   - `asd_visual_conv3d_int16.nb`, 24,684,624 bytes, SHA-256
     `d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f`: the
     authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
@@ -351,8 +353,9 @@ them, only a development lamp runs them, by path.
       scores wrong with no error, so lamp-eyes refuses any head but the
       pinned one;
     - the bar 0.4: a second reads speaking with half its frames over it.
-      It was picked on validation only; bar 0 catches about 81% at 4.1
-      and 4.4% false.
+      It was picked on validation only; bar 0, gated, catches 80.5 and
+      81.7% (527 of 655 and 585 of 716) at 4.1 and 4.4% false (105 of 2,535
+      and 148 of 3,334), in the same `per-second-counts.txt`.
 - **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
   with `raw`; an app's model of such an input is refused at its load). The
   eyes send f32 values; lamp-npu makes each the model's int16 at its fixed
@@ -425,9 +428,9 @@ them, only a development lamp runs them, by path.
     (part 3) is to measure that CPU against the NPU goal's bound.
 - **The sources of these figures** are in
   `docs/verification/npu-light-asd-lamp-6baf-20261208/`, its README giving
-  each figure's file and line: the held-out seconds (`asd_sec_eval.py`
-  re-run on the saved replays, n of N), the lamp's `vpm_run` comparisons of
-  8 and 9 Dec, the bar check at 0 and 0.4, and the socket run of 8 Dec. The
+  each figure's file and line: the lamp's `vpm_run` comparisons of 8 and 9
+  Dec, the bar check at 0 and 0.4, and the socket run of 8 Dec; the held-out
+  seconds are counted in `docs/verification/attention-20261208-10/asd/`. The
   two runs beside a look (the table above, and `vpm_run`'s YuNet beside the
   visual encoder) kept no output: their scripts are there, and their figures
   are as #9821's comment of 8 Dec 15:58 gives them.
