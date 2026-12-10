@@ -2470,6 +2470,85 @@ fn with_looks_first_an_encoder_that_never_fits_between_the_looks_is_busy_in_time
     assert_eq!(visual["ok"], true, "{visual}");
 }
 
+/// Looks every `every` until `stop`, each saying the next is due `every`
+/// on and taking a share: a share's `next_after_ms` puts the next look
+/// off. Each answer, and the longest a share put a look off.
+fn looking_shares(
+    socket: &Path,
+    every: Duration,
+    stop: Arc<AtomicBool>,
+) -> std::thread::JoinHandle<(Vec<Value>, Duration)> {
+    let socket = socket.to_owned();
+    std::thread::spawn(move || {
+        let mut answers = Vec::new();
+        let mut put_off = Duration::ZERO;
+        let mut at = Instant::now();
+        while !stop.load(Ordering::SeqCst) {
+            let natural = at + every;
+            let next_ms = natural
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u64;
+            let (answer, _) = ask(&socket, &faces::ask_line_shares(next_ms), &frame()).unwrap();
+            let mut next = natural;
+            if let Some(after) = answer[faces::NEXT_AFTER_MS].as_u64() {
+                next = next.max(Instant::now() + Duration::from_millis(after));
+                put_off = put_off.max(next - natural);
+            }
+            answers.push(answer);
+            std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            at = next;
+        }
+        (answers, put_off)
+    })
+}
+
+#[test]
+fn with_looks_first_a_heard_line_shares_one_visual_window_with_the_looks() {
+    // Looks each 100 ms and a 150 ms visual run (scaled from 250 and 380):
+    // it never fits between two looks, so a look's answer gives it a share
+    // once per ask, the next look comes after the run, and every look
+    // stays on the NPU, none held past its hold.
+    let dir = tempfile::tempdir().unwrap();
+    let lines = LooksFirst {
+        hold: Duration::from_millis(30),
+        burst: Duration::from_millis(20),
+        share_tail: Duration::from_millis(30),
+        share_every: Duration::from_millis(400),
+        share_run_most: Duration::from_millis(200),
+        share_margin: Duration::from_millis(10),
+        ..LooksFirst::default()
+    };
+    let (faces, _, _) =
+        with_slow_asd_and(dir.path(), Duration::from_millis(150), looks_first(lines));
+    let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(warm["ok"], true, "{warm}");
+    let stop = Arc::new(AtomicBool::new(false));
+    let looks = looking_shares(&socket, Duration::from_millis(100), stop.clone());
+    std::thread::sleep(Duration::from_millis(250));
+    let mut read = 0;
+    for _ in 0..5 {
+        let asked = Instant::now();
+        let (visual, _) = visual_on_its_own(&socket).join().unwrap();
+        if visual["ok"] == true {
+            read += 1;
+        }
+        std::thread::sleep(Duration::from_millis(500).saturating_sub(asked.elapsed()));
+    }
+    stop.store(true, Ordering::SeqCst);
+    let (looks, put_off) = looks.join().unwrap();
+    assert!(read >= 4, "{read} of 5 read");
+    for look in &looks {
+        assert_eq!(look["ok"], true, "{look}");
+    }
+    // Its own tail, the run and the margin past the answer, less the
+    // cadence: about 90 ms here.
+    assert!(put_off <= Duration::from_millis(150), "{put_off:?}");
+    let line = faces.looks_first_line().unwrap();
+    assert!(line.contains(" 0 told busy behind it"), "{line}");
+    assert!(!line.contains("; 0 shares"), "{line}");
+}
+
 #[test]
 fn faces_still_answers_while_asd_is_unavailable() {
     // Light-ASD's models missing (a failed fetch or load): its asks are

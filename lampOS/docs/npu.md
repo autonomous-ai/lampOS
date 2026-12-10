@@ -142,8 +142,10 @@ One ask per connection:
   then exactly 245,760 bytes: the eyes' `Picture` planes as bytes. With
   `,asd` in the switch the line also says when the eyes' next look is due,
   `"next_ms":N` from the ask (#9157), read only with `LAMP_NPU_LOOKS_FIRST`
-  ("Looks first" below), whose answers then also say `"looks_first":true`;
-  a lamp-npu without it reads past the field.
+  ("Looks first" below), whose answers then also say `"looks_first":true`,
+  with `"shares":true` (the eyes take a share: a `faces` answer may say
+  `"next_after_ms":N`, the next look no sooner); a lamp-npu without it
+  reads past both fields.
 - The answer: one line,
   `{"ok":true,"op":"faces","model":"b51681db39c6","ms":{"input","npu"},
   "tensors":[{"dims":[1,C,H,W],"format":"i16","quant":{"dfp":FL}}…12],"bytes":N}`,
@@ -405,7 +407,7 @@ them, only a development lamp runs them, by path.
     fields it names); eyes that do not say it get exactly what off gives;
   - **an encoder starts only where the due look would wait for it at most
     100 ms** (`LooksFirst::hold`): never while a look's op is under way or
-    within 120 ms of its answer (`burst`: its next op may follow, a `mesh`
+    within 100 ms of its answer (`burst`: its next op may follow, a `mesh`
     after the decode and crop, the check's `print` after the CPU's activity
     print), and only if its expected run ends by the due, less 5 ms
     (`early`), plus the hold. The expected run is the longest of its runs
@@ -431,8 +433,32 @@ them, only a development lamp runs them, by path.
     encoder (mean and most ms), those told `busy`, the encoder runs, those
     that waited for the looks (mean ms) and those told `busy` for them, and
     the longest a look's `mesh` or `print` came after the op before it, with
-    how many came past the burst: the measure to size the burst by
-    (`Faces::looks_first_line`).
+    how many came past the burst: the measure to size the burst by (10 Dec
+    12:30: at most 65 and 85 ms, none past it, so 100 ms), and the shares
+    with the longest a look's answer put the next look off
+    (`Faces::looks_first_line`);
+  - **a share while a line is heard** (10 Dec 12:30 on lamp-6baf: looks
+    first alone kept every look on the NPU and Light-ASD read nothing, the
+    eyes looking four times a second at a face that moved): eyes that take
+    one (`"shares":true` beside `next_ms`) get it at a look's answer when a
+    visual ask waits that cannot fit before the due look, for an ask that
+    arrived at least 0.9 s after the last one given a share (`share_every`:
+    one visual window a second, in step with the lone face's reads), with a
+    run expected at most 450 ms (`share_run_most`). The answer says
+    `"next_after_ms":N`, the look's tail (130 ms: its mesh and its burst,
+    `share_tail`), the run and 10 ms (`share_margin`): the eyes put their
+    next look there, and the run starts after the look's last op and its
+    burst. A visual ask that gets none and can never fit at the eyes' said
+    cadence (fast reads' other ask) is told `busy` at once, so the next
+    read is not held up behind it. A minute of a heard line simulated with
+    the planner (`looks_first::tests::a_heard_lines_minute…`: looks every
+    250 ms, a 380 ms visual run asked each second, a print 85 ms after a
+    look's mesh in one look of eight): 60 reads, 0 looks on the CPU, the
+    look after a share at most 278 ms later than due (348 ms with a 450 ms
+    run), a look after one that also printed held at most 81 ms, on the
+    NPU; about three looks a second while a line is heard against four;
+    with fast reads the same 60 reads, the other ask each second `busy`;
+    while one face sits still (500 ms) no share, the run in the gap.
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
   silent): against the Mac's ONNX of the same weights, features within
