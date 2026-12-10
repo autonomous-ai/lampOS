@@ -219,10 +219,25 @@ fn feed(
     feed_faces(eyes, vec![("f1", f1_speaks)], &[], None, boot, done)
 }
 
+thread_local! {
+    /// How long a feeder's thread waits before its first look, for this
+    /// test's feeders only: a thread slow to start, as on a loaded machine
+    /// (#10051). Zero, at once.
+    static FIRST_LOOK_LATE: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+}
+
+/// How long [`feed_faces`] waits for its thread's first look before it
+/// gives up and returns all the same.
+const FIRST_LOOK_WAIT: Duration = Duration::from_secs(10);
+
 /// [`feed`] with `in_view` the faces in each look, by passing id, each
 /// speaking it or silent; none, looks with no face in them. With `mouths`,
 /// each look reads every face's mouth by the next of them in turn instead.
 /// Each mouth is read by the mesh, but `corners`'s by its corners.
+/// It returns once the eyes have its first look, so a line submitted after
+/// it is never judged before its faces are in view (#10051: under load the
+/// thread's first look came after the line's 40 ms, and a yes by their face
+/// alone in view was judged with no face).
 fn feed_faces(
     eyes: Arc<SpeakingFaces>,
     in_view: Vec<(&'static str, bool)>,
@@ -231,7 +246,10 @@ fn feed_faces(
     boot: &'static str,
     done: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
+    let late = FIRST_LOOK_LATE.with(std::cell::Cell::get);
+    let (looked, first_look) = std::sync::mpsc::channel::<()>();
+    let feeder = std::thread::spawn(move || {
+        std::thread::sleep(late);
         let mut frame = 0u64;
         while !done.load(Ordering::Acquire) {
             let mouth = (!mouths.is_empty()).then(|| mouths[frame as usize % mouths.len()]);
@@ -268,9 +286,15 @@ fn feed_faces(
             };
             frame += 1;
             eyes.look(Instant::now(), Some(((boot, frame), &faces)));
+            if frame == 1 {
+                let _ = looked.send(());
+            }
             std::thread::sleep(Duration::from_millis(2));
         }
-    })
+    });
+    // Ended without a look (`done` already set) or looked: either way on.
+    let _ = first_look.recv_timeout(FIRST_LOOK_WAIT);
+    feeder
 }
 
 /// A face's mouth read speaking in one look of four and unread in the
@@ -8754,6 +8778,28 @@ async fn a_bare_forget_on_a_yes_after_a_call_between_is_held_not_run() {
     .await;
     assert!(!ran, "the keep is never forgotten on that yes");
     assert!(held, "held and asked instead");
+}
+
+/// #10051: the same, with each line's feeder slow to its first look (200 ms,
+/// past the line's 40 ms), as a loaded machine made it once in 196 runs.
+/// Each line is still judged with its faces in view, so the yes is held and
+/// asked: the harness waits for the feeder's first look.
+#[tokio::test]
+async fn a_feeder_slow_to_its_first_look_still_has_the_yes_judged_with_its_face() {
+    FIRST_LOOK_LATE.with(|late| late.set(Duration::from_millis(200)));
+    let (ran, held) = bare_forget_on_a_later_yes(
+        "row-10051-first-look-late",
+        "What's the weather tomorrow?",
+        "Sunny tomorrow. Shall I forget your parking spot?",
+        Some((
+            crate::remember::RECALL,
+            json!({"query": "weather tomorrow"}),
+        )),
+    )
+    .await;
+    FIRST_LOOK_LATE.with(|late| late.set(Duration::ZERO));
+    assert!(!ran, "the keep is never forgotten on that yes");
+    assert!(held, "held and asked, its face in view though fed late");
 }
 
 /// El's P3 2 at 2c7cdd0d21: "Want me to set a reminder so you don't
