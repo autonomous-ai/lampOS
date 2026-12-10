@@ -7428,6 +7428,257 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
     );
 }
 
+/// A look's turn whose chat's first event comes after `first_event_after`,
+/// with `LAMP_LOOK_WAITS_LONGER` `on` or not: what it said, and when it
+/// ended.
+async fn look_said(on: bool, first_event_after: Duration) -> (Vec<String>, Duration) {
+    let script = Arc::new(Script {
+        chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(first_event_after),
+        ..Script::default()
+    });
+    look_turn_said(script, on, None).await
+}
+
+/// [`look_said`] on `script`'s chats, a newer line marked begun at
+/// `newer_at` if given.
+async fn look_turn_said(
+    script: Arc<Script>,
+    on: bool,
+    newer_at: Option<Duration>,
+) -> (Vec<String>, Duration) {
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine
+        .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
+        .waiting_longer_for_looks(on);
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 1,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: None,
+    });
+    let begun = tokio::time::Instant::now();
+    if let Some(at) = newer_at {
+        tokio::time::sleep(at).await;
+        *engine.shared.begun.lock().unwrap() = Some((2, 1));
+    }
+    let mut said = Vec::new();
+    loop {
+        match engine.next().await {
+            ProviderOutput::Transcript {
+                request: Some(_),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
+            ProviderOutput::TurnFailed { .. } => panic!("failed"),
+            _ => {}
+        }
+    }
+}
+
+/// `LAMP_LOOK_WAITS_LONGER` (lamp-6baf, 9 Dec 07:17: 12 looks of the quiet
+/// run ended at 5 s with "I couldn't get a good look.", the chat's first
+/// token p90 3.9 s and 12 past 5 s). With it, a look not begun in 5 s says
+/// "Still looking." once; begun at 6 s, its answer follows that line, and
+/// begun in 4 s it has no holding line.
+#[tokio::test(start_paused = true)]
+async fn a_look_begun_at_six_seconds_says_it_is_still_looking_once_then_answers() {
+    let (late, after) = look_said(true, Duration::from_secs(6)).await;
+    assert_eq!(late, [STILL_LOOKING, " A blue mug."]);
+    assert!(
+        after >= Duration::from_secs(6) && after < Duration::from_millis(6_100),
+        "{after:?}"
+    );
+    let (soon, _) = look_said(true, Duration::from_secs(4)).await;
+    assert_eq!(soon, ["A blue mug."]);
+}
+
+/// The Reviewer-lead's P2 on #9930: rendered ahead, the holding line goes
+/// as audio the coordinator never counts as the look's answer (`spoken:
+/// false`, as a wait sound goes), before any of the answer, with no words
+/// of it in the turn; the answer after it is spoken. So a line that cuts the
+/// look's turn after "Still looking." alone still has the look parked
+/// (`LAMP_LOOK_ANSWER_OUTLASTS`; the coordinator's
+/// `a_looks_holding_line_alone_is_no_answer_played`).
+#[tokio::test(start_paused = true)]
+async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_secs(6)),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine
+        .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
+        .waiting_longer_for_looks(true);
+    engine
+        .shared
+        .fixed_clips
+        .keep(STILL_LOOKING, vec![9; 2 * PACKET_SAMPLES]);
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 1,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: None,
+    });
+    // The clip's samples (9) counted as they come, unspoken or spoken; a
+    // wait sound before it may come unspoken too.
+    let (mut unspoken, mut spoken, mut said) = (0, 0, Vec::new());
+    let mut clip_spoken = 0;
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio {
+                spoken: false,
+                samples,
+                ..
+            } => {
+                assert_eq!(spoken, 0, "the holding line comes before the answer");
+                unspoken += samples.iter().filter(|sample| **sample == 9).count();
+            }
+            ProviderOutput::Audio {
+                spoken: true,
+                samples,
+                ..
+            } => {
+                clip_spoken += samples.iter().filter(|sample| **sample == 9).count();
+                spoken += samples.len();
+            }
+            ProviderOutput::Transcript {
+                request: Some(_),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { .. } => break,
+            ProviderOutput::TurnFailed { .. } => panic!("failed"),
+            _ => {}
+        }
+    }
+    assert_eq!(unspoken, 2 * PACKET_SAMPLES, "its clip, unspoken");
+    assert_eq!(clip_spoken, 0, "none of its clip spoken");
+    assert!(spoken > 0, "the answer's audio is spoken");
+    assert_eq!(said, ["A blue mug."]);
+}
+
+/// `LAMP_LOOK_WAITS_LONGER`: a look never begun says "Still looking." at
+/// 5 s and "I couldn't get a good look." at 12 s, from the same start.
+#[tokio::test(start_paused = true)]
+async fn a_look_never_begun_says_it_could_not_look_at_twelve_seconds() {
+    let (never, after) = look_said(true, Duration::from_secs(60)).await;
+    assert_eq!(
+        never,
+        [STILL_LOOKING.to_owned(), format!(" {COULD_NOT_LOOK}")]
+    );
+    assert!(
+        after >= LOOK_WAITS_WITHIN && after < LOOK_WAITS_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
+/// The review's P3 on #9930: a look whose still the chat refuses after its
+/// holding line is asked again without it, inside the same 12 s, with no
+/// second "Still looking.".
+#[tokio::test(start_paused = true)]
+async fn a_look_refused_after_its_holding_line_is_asked_again_with_no_second_one() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![text("A blue mug."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        round_after: Mutex::new([Duration::from_secs(7), Duration::from_secs(1)].into()),
+        ..Script::default()
+    });
+    let (said, after) = look_turn_said(script, true, None).await;
+    assert_eq!(said, [STILL_LOOKING, " A blue mug."]);
+    assert!(
+        after >= Duration::from_secs(8) && after < Duration::from_millis(8_100),
+        "{after:?}"
+    );
+}
+
+/// The review's P3 on #9930: once a newer line began, no holding line and
+/// no longer wait: the look ends at 5 s as before.
+#[tokio::test(start_paused = true)]
+async fn a_look_says_no_holding_line_once_a_newer_line_began() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(vec![vec![text("A blue mug."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_secs(6)),
+        ..Script::default()
+    });
+    let (said, after) = look_turn_said(script, true, Some(Duration::from_secs(2))).await;
+    assert_eq!(said, [COULD_NOT_LOOK]);
+    assert!(
+        after >= LOOK_BEGIN_WITHIN && after < LOOK_BEGIN_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
+/// The review's P2 on #9930: a spoken line that carries the owner's app
+/// photo (`LAMP_ATTACHMENTS`), which rides on any next line, is no look:
+/// with the switch, a slow chat still ends at the line's own bound, with no
+/// "Still looking.".
+#[tokio::test(start_paused = true)]
+async fn a_spoken_line_with_the_owners_photo_keeps_its_own_bound() {
+    crate::attachments::TEST_PHOTO.with(|photo| *photo.borrow_mut() = Some(vec![0xFF, 0xD8, 0xFF]));
+    let script = Arc::new(Script {
+        heard: Mutex::new(vec![Ok("What's the weather like?".to_owned())].into()),
+        chats: Mutex::new(vec![vec![text("Sunny today."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_secs(6)),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.waiting_longer_for_looks(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let begun = tokio::time::Instant::now();
+    let mut said = Vec::new();
+    let ended = loop {
+        match tokio::time::timeout(Duration::from_secs(30), engine.next()).await {
+            Ok(ProviderOutput::Transcript {
+                request: Some(_),
+                text,
+                ..
+            }) if !text.is_empty() => said.push(text),
+            Ok(ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. })
+            | Err(_) => break begun.elapsed(),
+            _ => {}
+        }
+    };
+    assert!(
+        format!("{:?}", script.asked.lock().unwrap()).contains("image_url"),
+        "the photo went with the line"
+    );
+    assert!(
+        !said.iter().any(|line| line.contains(STILL_LOOKING)),
+        "{said:?}"
+    );
+    assert!(ended < LOOK_BEGIN_WITHIN, "{ended:?} {said:?}");
+}
+
+/// `LAMP_LOOK_WAITS_LONGER` off: a look not begun in 5 s says it could not
+/// look at 5 s, with no holding line, as before.
+#[tokio::test(start_paused = true)]
+async fn a_look_without_the_longer_wait_ends_at_five_seconds_as_before() {
+    let (off, after) = look_said(false, Duration::from_secs(6)).await;
+    assert_eq!(off, [COULD_NOT_LOOK]);
+    assert!(
+        after >= LOOK_BEGIN_WITHIN && after < LOOK_BEGIN_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
 /// A full look whose still never came arrives as the no-look note without
 /// `look`: it is a look all the same, with 5 s and the line, never a silent
 /// end at 3 s (the reviewer on #1154).
@@ -27916,4 +28167,179 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
             .expect("the can't-tell note");
         assert!(cant_tell < heard && heard < at, "{words}");
     }
+}
+
+/// `LAMP_LOOK_CARRIES_STILL` with `LAMP_LOOK_WAITS_LONGER` (the integration
+/// of #9756 and #9930; lamp-6baf, 9 Dec, 07:22:45 to 07:23:28: request 26
+/// carried request 24's look, its chat had not begun in 4.5 s, it said its
+/// thoughts are slow, and the look was never answered). The carrying line
+/// that times out puts its look back and tells the coordinator
+/// (`LookPutBack`), never that it carried it; the look goes on as its own
+/// look's turn, which takes its parked ask, and that picture round, not
+/// begun in 5 s, says "Still looking." once and is answered at about 6 s.
+#[tokio::test(start_paused = true)]
+async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
+    const LINE: &str = "Sorry, which one?";
+    const READ: &str = "It says \"Please knock.\"";
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what does this say?".to_owned()),
+                Ok(String::new()),
+                Ok(LINE.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"what does this say?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                // The carrying line's round: it never begins in time.
+                vec![text("Sorry?"), Ok(ChatEvent::Done)],
+                // The look's own turn: it begins at 6 s.
+                vec![text(READ), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        round_after: Mutex::new(
+            [
+                Duration::ZERO,
+                Duration::from_secs(60),
+                Duration::from_secs(6),
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .waiting_longer_for_looks(true)
+        .announcing(false);
+    // "Still looking." rendered ahead, so it goes as audio that is not the
+    // answer, with no words of it (#9930's P2 fix): its 9s are counted below.
+    engine
+        .shared
+        .fixed_clips
+        .keep(STILL_LOOKING, vec![9; 2 * PACKET_SAMPLES]);
+    engine.submit(start(9631));
+    engine.submit(audio(9631, 1));
+    engine.submit(end(9631));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9631, 1, None)));
+    engine.stop_through(9631);
+    // Room sound: a line that comes to no words parks the look.
+    engine.submit(start(9632));
+    engine.submit(audio(9632, 1));
+    engine.submit(end(9632));
+    let _ = look_and_words(&mut engine).await;
+    engine.retire_through(9632);
+    assert!(engine.shared.look_parked.lock().unwrap().is_some());
+    // The line told the look held carries its still; its chat never begins.
+    engine.submit(start(9633));
+    engine.submit(held(9633, 9631, 77));
+    engine.submit(audio(9633, 1));
+    engine.submit(end(9633));
+    let mut seen = Vec::new();
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(30), engine.next())
+            .await
+            .expect("the line ends");
+        let over = matches!(
+            event,
+            ProviderOutput::TurnComplete { request: 9633, .. }
+                | ProviderOutput::TurnFailed { request: 9633, .. }
+        );
+        seen.push(event);
+        if over {
+            break;
+        }
+    }
+    assert!(
+        seen.iter().any(|event| matches!(
+            event,
+            ProviderOutput::LookPutBack {
+                request: 9633,
+                session: 1,
+                look: 9631
+            }
+        )),
+        "{seen:?}"
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|event| matches!(event, ProviderOutput::LookCarried { .. })),
+        "{seen:?}"
+    );
+    assert!(
+        format!("{:?}", script.asked.lock().unwrap()[1]).contains("image"),
+        "the line carried the still"
+    );
+    assert!(engine.shared.look_parked.lock().unwrap().is_some(), "back");
+    engine.retire_through(9633);
+    // The coordinator sends the look on as its own turn.
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 9634,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: Some(9631),
+    });
+    let begun = tokio::time::Instant::now();
+    let mut said = Vec::new();
+    let mut holding = 0;
+    loop {
+        match tokio::time::timeout(Duration::from_secs(30), engine.next())
+            .await
+            .expect("the look's turn ends")
+        {
+            ProviderOutput::Audio {
+                request: 9634,
+                spoken: false,
+                samples,
+                ..
+            } => holding += samples.iter().filter(|sample| **sample == 9).count(),
+            ProviderOutput::Transcript {
+                request: Some(9634),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { request: 9634, .. } => break,
+            ProviderOutput::TurnFailed { request: 9634, .. } => panic!("failed: {said:?}"),
+            _ => {}
+        }
+    }
+    let after = begun.elapsed();
+    assert_eq!(
+        holding,
+        2 * PACKET_SAMPLES,
+        "\"Still looking.\" said, unspoken"
+    );
+    assert_eq!(said, [READ]);
+    assert!(
+        after >= Duration::from_secs(6) && after < Duration::from_millis(6_100),
+        "{after:?}"
+    );
+    assert!(engine.shared.look_parked.lock().unwrap().is_none());
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(
+        asked.len(),
+        3,
+        "the call, the carrying line, the look's turn"
+    );
+    let turn = format!("{:?}", asked[2].last());
+    assert!(
+        turn.contains("They asked: \\\"what does this say?\\\"") && turn.contains("image"),
+        "the look's turn took its parked ask and its picture: {turn}"
+    );
 }

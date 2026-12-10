@@ -232,7 +232,7 @@ each line plays exactly as before.
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
 | The second route's own words before a look, and before a search with `LAMP_SECOND_CHECKING_LINE` | `second_provider::LOOKING` ("Let me look."), `CHECKING` ("Let me check.") | said as the turn's text, in English | the owner's words (`language::fixed_in`), and the next round is told those words were said (Thirteen's P2 on #4707) |
-| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look.") | the down lines rendered by this route's voice after a turn and kept in memory (`LAMP_SECOND_DOWN_LINE`, on in the product); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on) | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
+| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (`LAMP_SECOND_DOWN_LINE`, on in the product); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on), and the holding line once at 5 s with `LAMP_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
 | The second route's answer to a stop said over it, or within 3 s after it, or said to it while it is quiet with a skill run under way (#8475) | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`LAMP_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (`LAMP_RING_STOP_ENDS_IT`, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`LAMP_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's lines when a wordless cut-in is picked up again | `cut_in_wordless::BRIDGE` ("Anyway,"), `AGAIN` ("Oops, cut off again. Anyway,"), `PAUSE` ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want me to go on.") | rendered ahead as the stop line; the first two then the cut answer's rest (`LAMP_CUT_IN_WORDLESS_RESUMES`, the memory owner's call, 5 Nov; on in the product, #7413) | the owner's words, rendered ahead (`language::fixed_in`); the rest in the answer's own words |
@@ -561,7 +561,37 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   slower to read, and on lamp-52e6 one of two real looks went past 3 s.
   Past it the lamp says "I couldn't get a good look." (`COULD_NOT_LOOK`;
   journal: `look round had not begun in … ms`) rather than nothing after
-  "Let me look." (the first builder, 2026-10-16 21:25). A written
+  "Let me look." (the first builder, 2026-10-16 21:25). With
+  `LAMP_LOOK_WAITS_LONGER=on` (off unless set), a look's first round whose
+  still is in the chat (a look's turn only: a spoken line carrying a
+  still is no look and keeps its own bound; with #9756 a carried line that
+  times out puts its look back, and that look then goes on as its own look
+  turn, which gets this wait) and
+  has not begun within those 5 s says "Still looking." (`STILL_LOOKING`,
+  in the owner's language, from its clip rendered ahead when there is one)
+  once a turn and waits up to 12 s from the same start
+  (`LOOK_WAITS_WITHIN`) before `COULD_NOT_LOOK`. From its clip the line
+  goes as a wait sound goes (`spoken: false`, `unspoken`), never counted as
+  the look's answer, so with `LAMP_LOOK_ANSWER_OUTLASTS` a line that cuts
+  the look's turn after it alone still has the look parked
+  (`coordinator::Reply::answer_played`; the Reviewer-lead's P2 on #9930);
+  with no clip yet its words go through the voice and count as played.
+  Begun meanwhile, its answer follows that line, and a still refused after it is asked again
+  without it within the same 12 s with no second line. A spoken line with
+  the owner's app photo (`LAMP_ATTACHMENTS`) is no look, since the photo
+  rides on any next line: it keeps its own bound and the slow line. Never
+  two holding lines, none once a newer line began; a stop, a privacy close
+  or a newer line that ends the turn ends the wait with it. The chat's watchdog (`net::STALL`, 30 s)
+  never cuts first. Journal: `picture round had not begun in N ms; said it
+  is still looking[ from its clip rendered ahead, A ms of audio], waits to
+  12000 ms`, then `began in N ms, M ms after it
+  said it is still looking` or `had not begun in N ms either; the lamp
+  says it could not look`. Before, 5 s and "I couldn't get a good look.";
+  after, "Still looking." at 5 s and an answer up to 12 s: on the lamp
+  this trades a "couldn't get a good look" at 5 s for an answer up to
+  12 s (lamp-6baf, 9 Dec 07:17: 12 looks ended at 5 s, the first token's
+  p90 3.90 s and 12 past 5 s, against p90 2.46 s and none past 5 s the
+  night before). A written
   onboarding line of the fixed form (`(Say only this, nothing before or
   after it: "…")`, `onboarding::fixed_words`) not begun in time, or whose
   first round fails before any word (an HTTP 402, lamp-52e6 29 Oct 07:35),
