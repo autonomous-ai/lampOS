@@ -74,7 +74,10 @@ jobs:
         run: bash lampOS/tools/native-sim-test.sh
       - name: build (release)
         working-directory: lampOS
-        run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
+        run: |
+          cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge \
+            -p lamp-tasks --features lamp-tasks/sim-paths
+          cargo build --release --locked -p lamp-cloud --example forwarder
       - name: pack, then run the unpacked bundle with the kit
         working-directory: lampOS
         run: |
