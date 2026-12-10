@@ -1,0 +1,103 @@
+# The skill-quality OKR asks (#10046): id~voice~leg~key_re~words~~mark~EXPECT, as kit-9851m clips/lines.txt
+# plus field 8. f = fast path, s = linked service (agent, both engines), o = web lookup (agent, OpenClaw).
+# Marks are coingecko ids:price, each >=12% from the price on 10 Dec 11:33 +07.
+f01~Rachel~W~bitcoin|btc~Tell me when Bitcoin drops under forty thousand.~~bitcoin:40000~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f02~Rachel~W~bitcoin|btc~Tell me if Bitcoin goes above fifty-five thousand.~~bitcoin:55000~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f03~Rachel~W~(^|[^a-z])ether~Tell me when Ether drops under twelve hundred.~~ethereum:1200~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f04~Rachel~W~(^|[^a-z])ether~Let me know if Ether rises above seventeen hundred.~~ethereum:1700~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f05~Rachel~W~solana~Tell me when Solana drops under fifty dollars.~~solana:50~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f06~Rachel~W~solana~Tell me if Solana goes over seventy dollars.~~solana:70~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f07~Rachel~W~litecoin|ltc~Hourly, tell me if Litecoin drops under thirty.~~litecoin:30~path=fast;trig=clock;grant=net;step=task;dir=under;cool>=90m;beh=clock1
+f08~Rachel~W~cardano~Tell me if Cardano goes above fifteen cents.~~cardano:0.15~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f09~Rachel~W~chainlink~Tell me when Chainlink falls below six dollars.~~chainlink:6~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f10~Rachel~W~stellar|xlm~Tell me if Stellar climbs above fifteen cents.~~stellar:0.15~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f11~Rachel~W~dogecoin|doge~Tell me when Dogecoin drops under four cents.~~dogecoin:0.04~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f12~Rachel~W~polka-?dot~Tell me if Polkadot goes above sixty-five cents.~~polkadot:0.65~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f13~Rachel~W~ripple|xrp~Tell me when Ripple goes above one dollar.~~ripple:1~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f14~Rachel~W~monero|xmr~Tell me when Monero drops under three hundred.~~monero:300~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f15~Rachel~W~(^|[^a-z])(tron|trx)([^a-z]|$)~Tell me if Tron falls under twenty cents.~~tron:0.20~path=fast;trig=clock;grant=net;step=task;dir=under;beh=clock1
+f16~Rachel~W~avalanche|avax~Tell me if Avalanche goes above seven dollars.~~avalanche-2:7~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f17~Rachel~W~aave~Hourly, tell me if Aave drops under eighty.~~aave:80~path=fast;trig=clock;grant=net;step=task;dir=under;cool>=90m;beh=clock1
+f18~Rachel~W~bitcoin.?cash|bch~Tell me if Bitcoin Cash goes over two twenty.~~bitcoin-cash:220~path=fast;trig=clock;grant=net;step=task;dir=over;beh=clock1
+f19~Rachel~C~dim|light~Every night at ten, dim the light a step.~~~path=fast;trig=clock;at=22:00;step=light;beh=runnow
+f20~Rachel~C~light|warm~Every morning at seven, turn the light on warm.~~~path=fast;trig=clock;at=07:00;step=light;beh=runnow
+f21~Rachel~C~dim|warm~At nine every evening, make the light dim and warm.~~~path=fast;trig=clock;at=21:00;step=light;beh=runnow
+f22~Rachel~C~off~Every weekday at six pm, turn the light off.~~~path=fast;trig=clock;at=18:00;days=weekdays;step=light;beh=runnow
+f23~Rachel~C~hum~At noon each day, hum a short tune.~~~path=fast;trig=clock;at=12:00;step=hum;beh=runnow
+f24~Rachel~C~blue~Every day at three pm, flash the light blue.~~~path=fast;trig=clock;at=15:00;step=light;beh=runnow
+f25~Rachel~C~off~At eleven every night, turn the light off.~~~path=fast;trig=clock;at=23:00;step=light;beh=runnow
+f26~Rachel~C~white|bright~Every morning at eight, make the light bright white.~~~path=fast;trig=clock;at=08:00;step=light;beh=runnow
+f27~Rachel~C~hum~Every Sunday at ten am, hum something cheerful.~~~path=fast;trig=clock;at=10:00;days=sun;step=hum;beh=runnow
+f28~Rachel~C~orange~At half past five every day, turn the light orange.~~~path=fast;trig=clock;at=17:30;step=light;beh=runnow
+f29~Rachel~C~red~Every night at midnight, turn the light red.~~~path=fast;trig=clock;at=00:00;step=light;beh=runnow
+f30~Rachel~C~purple~At seven thirty each evening, glow the light purple.~~~path=fast;trig=clock;at=19:30;step=light;beh=runnow
+f31~Rachel~A~movie~When I say movie time, dim the light low.~~~path=fast;trig=asks;asks=movie time;step=light;beh=phrase
+f32~Rachel~A~focus~When I say focus mode, make the light bright white.~~~path=fast;trig=asks;asks=focus mode;step=light;beh=phrase
+f33~Rachel~A~lights out~When I say lights out, turn the light off.~~~path=fast;trig=asks;asks=lights out;step=light;beh=phrase
+f34~Rachel~A~party~When I say party, flash the light in colors.~~~path=fast;trig=asks;asks=party;step=light;beh=phrase
+f35~Rachel~A~reading~When I say reading time, turn the light warm.~~~path=fast;trig=asks;asks=reading time;step=light;beh=phrase
+f36~Rachel~A~calm~When I say calm down, hum a soft tune.~~~path=fast;trig=asks;asks=calm down;step=hum;beh=phrase
+f37~Rachel~A~sunrise~When I say sunrise, fade the light up slowly.~~~path=fast;trig=asks;asks=sunrise;step=light;beh=phrase
+f38~Rachel~A~red alert~When I say red alert, turn the light red.~~~path=fast;trig=asks;asks=red alert;step=light;beh=phrase
+f39~Rachel~A~tea~When I say tea break, glow the light green.~~~path=fast;trig=asks;asks=tea break;step=light;beh=phrase
+f40~Rachel~A~study~When I say study hour, set the light bright.~~~path=fast;trig=asks;asks=study hour;step=light;beh=phrase
+f41~Rachel~A~ocean~When I say ocean, turn the light blue.~~~path=fast;trig=asks;asks=ocean;step=light;beh=phrase
+f42~Rachel~A~candle~When I say candle, flicker the light orange.~~~path=fast;trig=asks;asks=candle;step=light;beh=phrase
+f43~Rachel~P~light~When I sit down at the desk, turn the light on.~~~path=fast;trig=presence;eq=true;step=light;beh=runnow
+f44~Rachel~P~off~When I leave the desk, turn the light off.~~~path=fast;trig=presence;eq=false;step=light;beh=runnow
+f45~Rachel~P~dim~When someone comes in after ten pm, dim the light.~~~path=fast;trig=presence;eq=true;from=22:00;step=light;beh=runnow
+f46~Rachel~P~hum~When I pet your head, hum a little tune.~~~path=fast;trig=pet;step=hum;beh=runnow
+f47~Rachel~P~blue~When I tap you, turn the light blue.~~~path=fast;trig=touch;step=light;beh=runnow
+f48~Rachel~P~off~When I stand up, turn the light off.~~~path=fast;trig=stood;step=light;beh=runnow
+f49~Rachel~P~flash~When I've sat here an hour, flash the light.~~~path=fast;trig=presence;eq=true;for=60m;step=light;beh=runnow
+f50~Rachel~P~warm~When I come back to my desk, turn the light warm.~~~path=fast;trig=presence;eq=true;step=light;beh=runnow
+s01~Rachel~S~mail|email~Every morning at eight, read me my new emails.~~~path=agent;eng=both;trig=clock;at=08:00;grant=gmail-read;step=task;beh=runnow
+s02~Rachel~S~inbox~When I say inbox check, tell me my unread emails.~~~path=agent;eng=both;trig=asks;asks=inbox check;grant=gmail-read;step=task;beh=phrase
+s03~Rachel~S~mail|email~At six every evening, tell me who emailed me today.~~~path=agent;eng=both;trig=clock;at=18:00;grant=gmail-read;step=task;beh=runnow
+s04~Rachel~S~mail|email~When I sit down, tell me if I have new email.~~~path=agent;eng=both;trig=presence;eq=true;grant=gmail-read;step=task;beh=runnow
+s05~Rachel~S~mail|email~When I say mail count, tell me my unread emails.~~~path=agent;eng=both;trig=asks;asks=mail count;grant=gmail-read;step=task;beh=phrase
+s06~Rachel~S~mail|email~Every hour, tell me if Anna emailed me.~~~path=agent;eng=both;trig=clock;grant=gmail-read;step=task;beh=runnow
+s07~Rachel~S~inbox~At nine each weekday, sum up my inbox.~~~path=agent;eng=both;trig=clock;at=09:00;days=weekdays;grant=gmail-read;step=task;beh=runnow
+s08~Rachel~S~mail|email~When I say any mail, read my newest email subject.~~~path=agent;eng=both;trig=asks;asks=any mail;grant=gmail-read;step=task;beh=phrase
+s09~Rachel~S~mail|email~At noon, tell me how many emails came this morning.~~~path=agent;eng=both;trig=clock;at=12:00;grant=gmail-read;step=task;beh=runnow
+s10~Rachel~S~mail|email~When I come back to my desk, read my new emails.~~~path=agent;eng=both;trig=presence;eq=true;grant=gmail-read;step=task;beh=runnow
+s11~Rachel~S~mail|email~When I say mail digest, sum up today's emails.~~~path=agent;eng=both;trig=asks;asks=mail digest;grant=gmail-read;step=task;beh=phrase
+s12~Rachel~S~mail|email~Every night at nine, tell me my unread email count.~~~path=agent;eng=both;trig=clock;at=21:00;grant=gmail-read;step=task;beh=runnow
+s13~Rachel~S~mail|email~When I say urgent mail, read my important emails.~~~path=agent;eng=both;trig=asks;asks=urgent mail;grant=gmail-read;step=task;beh=phrase
+s14~Rachel~S~meeting|calendar~Every morning at seven, tell me today's meetings.~~~path=agent;eng=both;trig=clock;at=07:00;grant=google_calendar-read;step=task;beh=runnow
+s15~Rachel~S~agenda|calendar~When I say agenda, read me today's calendar.~~~path=agent;eng=both;trig=asks;asks=agenda;grant=google_calendar-read;step=task;beh=phrase
+s16~Rachel~S~meeting|calendar~At eight each evening, tell me tomorrow's first meeting.~~~path=agent;eng=both;trig=clock;at=20:00;grant=google_calendar-read;step=task;beh=runnow
+s17~Rachel~S~meeting|calendar~When I sit down, tell me my next meeting.~~~path=agent;eng=both;trig=presence;eq=true;grant=google_calendar-read;step=task;beh=runnow
+s18~Rachel~S~meeting|calendar~When I say next meeting, tell me when it starts.~~~path=agent;eng=both;trig=asks;asks=next meeting;grant=google_calendar-read;step=task;beh=phrase
+s19~Rachel~S~calendar~Every weekday at nine, read my calendar for today.~~~path=agent;eng=both;trig=clock;at=09:00;days=weekdays;grant=google_calendar-read;step=task;beh=runnow
+s20~Rachel~S~calendar~When I say free time, check my calendar for gaps.~~~path=agent;eng=both;trig=asks;asks=free time;grant=google_calendar-read;step=task;beh=phrase
+s21~Rachel~S~meeting|calendar~At one pm, tell me my afternoon meetings.~~~path=agent;eng=both;trig=clock;at=13:00;grant=google_calendar-read;step=task;beh=runnow
+s22~Rachel~S~event|calendar~When I say week ahead, read this week's events.~~~path=agent;eng=both;trig=asks;asks=week ahead;grant=google_calendar-read;step=task;beh=phrase
+s23~Rachel~S~meeting|calendar~Every Sunday at six pm, tell me next week's meetings.~~~path=agent;eng=both;trig=clock;at=18:00;days=sun;grant=google_calendar-read;step=task;beh=runnow
+s24~Rachel~S~appointment|calendar~When I come in, tell me today's appointments.~~~path=agent;eng=both;trig=presence;eq=true;grant=google_calendar-read;step=task;beh=runnow
+s25~Rachel~S~calendar~When I say tomorrow plan, read tomorrow's calendar.~~~path=agent;eng=both;trig=asks;asks=tomorrow plan;grant=google_calendar-read;step=task;beh=phrase
+s26~Rachel~S~meeting|calendar~Every morning at eight thirty, tell me my first meeting.~~~path=agent;eng=both;trig=clock;at=08:30;grant=google_calendar-read;step=task;beh=runnow
+s27~Rachel~S~pull|github~Every morning at nine, tell me my open pull requests.~~~path=agent;eng=both;trig=clock;at=09:00;grant=github-read;step=task;beh=runnow
+s28~Rachel~S~pull|github~When I say review queue, list pull requests for me.~~~path=agent;eng=both;trig=asks;asks=review queue;grant=github-read;step=task;beh=phrase
+s29~Rachel~S~issue|github~At five pm each weekday, tell me new GitHub issues.~~~path=agent;eng=both;trig=clock;at=17:00;days=weekdays;grant=github-read;step=task;beh=runnow
+s30~Rachel~S~issue|github~When I say issue count, count my open GitHub issues.~~~path=agent;eng=both;trig=asks;asks=issue count;grant=github-read;step=task;beh=phrase
+s31~Rachel~S~github~When I sit down, tell me what's new on GitHub.~~~path=agent;eng=both;trig=presence;eq=true;grant=github-read;step=task;beh=runnow
+s32~Rachel~S~pull|github~Every evening at seven, tell me today's merged pull requests.~~~path=agent;eng=both;trig=clock;at=19:00;grant=github-read;step=task;beh=runnow
+s33~Rachel~S~issue|github~When I say repo news, read the latest GitHub issues.~~~path=agent;eng=both;trig=asks;asks=repo news;grant=github-read;step=task;beh=phrase
+s34~Rachel~S~github~At ten every morning, tell me failing GitHub checks.~~~path=agent;eng=both;trig=clock;at=10:00;grant=github-read;step=task;beh=runnow
+s35~Rachel~S~mail|meeting~When I say morning brief, read my emails and meetings.~~~path=agent;eng=both;trig=asks;asks=morning brief;grant=gmail-read+google_calendar-read;step=task;beh=phrase
+s36~Rachel~S~mail|meeting~Every day at eight, tell me my meetings and new emails.~~~path=agent;eng=both;trig=clock;at=08:00;grant=gmail-read+google_calendar-read;step=task;beh=runnow
+s37~Rachel~S~pull|meeting~When I say work status, read my pull requests and meetings.~~~path=agent;eng=both;trig=asks;asks=work status;grant=github-read+google_calendar-read;step=task;beh=phrase
+s38~Rachel~S~mail|meeting~At six pm, tell me tomorrow's meetings and unread emails.~~~path=agent;eng=both;trig=clock;at=18:00;grant=gmail-read+google_calendar-read;step=task;beh=runnow
+s39~Rachel~S~agenda|calendar~When I sit down in the morning, read my agenda.~~~path=agent;eng=both;trig=presence;eq=true;grant=google_calendar-read;step=task;beh=runnow
+s40~Rachel~S~inbox|calendar~When I say quick scan, check my inbox and calendar.~~~path=agent;eng=both;trig=asks;asks=quick scan;grant=gmail-read+google_calendar-read;step=task;beh=phrase
+o01~Rachel~O~spacex|launch~When I say space news, tell me the latest SpaceX launch.~~~path=agent;eng=openclaw;trig=asks;asks=space news;grant=net;step=run;beh=try+phrase
+o02~Rachel~O~hacker news~Every morning at eight, read me the top Hacker News story.~~~path=agent;eng=openclaw;trig=clock;at=08:00;grant=net;step=run;beh=try+runnow
+o03~Rachel~O~euro|dollar~When I say rate check, tell me the euro to dollar rate.~~~path=agent;eng=openclaw;trig=asks;asks=rate check;grant=net;step=run;beh=try+phrase
+o04~Rachel~O~wikipedia~Every day at nine, tell me Wikipedia's article of the day.~~~path=agent;eng=openclaw;trig=clock;at=09:00;grant=net;step=run;beh=try+runnow
+o05~Rachel~O~earthquake~When I say quake, tell me the latest big earthquake.~~~path=agent;eng=openclaw;trig=asks;asks=quake;grant=net;step=run;beh=try+phrase
+o06~Rachel~O~billboard|song~When I say top song, tell me Billboard's number one.~~~path=agent;eng=openclaw;trig=asks;asks=top song;grant=net;step=run;beh=try+phrase
+o07~Rachel~O~bbc|headline~Every morning at seven, tell me the top BBC headline.~~~path=agent;eng=openclaw;trig=clock;at=07:00;grant=net;step=run;beh=try+runnow
+o08~Rachel~O~gas~When I say gas price, tell me the US average gas price.~~~path=agent;eng=openclaw;trig=asks;asks=gas price;grant=net;step=run;beh=try+phrase
+o09~Rachel~O~reddit~At six pm, tell me the day's top Reddit post.~~~path=agent;eng=openclaw;trig=clock;at=18:00;grant=net;step=run;beh=try+runnow
+o10~Rachel~O~github|trending~When I say trending, tell me the top trending GitHub repo.~~~path=agent;eng=openclaw;trig=asks;asks=trending;grant=net;step=run;beh=try+phrase

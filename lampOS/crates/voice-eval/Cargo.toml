@@ -43,3 +43,8 @@ lamp-expression = { path = "../expression" }
 # `examples/same_voice_pairs.rs`: the voice's CAM++ print in the example's
 # own process, so its bars can be read on labelled clips without a lamp (#829).
 lamp-same-voice = { path = "../same-voice" }
+# `examples/make_skill_eval.rs` (#10046): asks made by the voice's own make
+# code on a build host; lamp-tasks' own try judge on a host launch, and a
+# runtime for the agent's stand-in chat.
+lamp-tasks = { path = "../tasks" }
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }

@@ -886,6 +886,41 @@ a person said reach the table (`score::tests::no_words_said_reach_the_table`).
   <suite>` lines, per arm and suite (the asker's 18:49 shape), is a
   follow-up.
 
+## Made skills by text on a build host: `make_skill_eval` (#10046)
+
+The skill-quality OKR's asks, each made by the voice's own make code as
+text: which path made it, what it made, and how its tried run went. From
+`lampOS/`, on a build host (not a lamp), the relay key on standard input:
+
+```sh
+cargo build -p lamp-skills -p lamp-voice-eval --example make_skill_eval
+target/debug/examples/make_skill_eval --asks tools/make-skill-eval/asks.txt \
+  --skills target/debug/lamp-skills --unit deploy/product/lamp-voice.service \
+  --second deploy/product/settings/second.json [--engines hermes,openclaw] \
+  [--only f01,s02] [--jobs 4] < RELAY.key > run.jsonl
+python3 tools/make-skill-eval/score.py tools/make-skill-eval/asks.txt run.jsonl
+```
+
+- **Real:** `make_skill_local::make_in` (request 1, the ask as the heard
+  line and the request), every `Environment=` switch of the voice unit, the
+  chat of the product's `second.json` through the relay, the route to the
+  agent, `lamp-skills pack` and the repairs, and lamp-tasks' own try judge
+  (`lamp_tasks::make_try::Tries`).
+- **Stand-in:** lamp-tasks' sockets (its targets name the engine); the
+  agent's make run, one call of the same chat on the handed-over rules and
+  lamp-tasks' guide without its check (no Hermes or OpenClaw); a try's
+  fence, a plain `python3` with a `lampos` module that counts `say`s; no
+  lamp-skills manage socket, so nothing goes on.
+- **Scored** (`score.py`, its check `test_score.py`): the path (made.json's
+  `made_with`), each EXPECT key skill.toml shows, and a script's try; per
+  agent cell also its route alone (handed to that engine), the real part
+  of an agent make on a host. A skill's run on its trigger, run-now and its
+  phrase need a lamp: not seen. Linked services are none on a host, so a
+  word that routes only when its service is linked ("agenda", "events")
+  never routes there.
+- The key is kept only in a 0700 folder of the run, 0600, removed at its
+  end; never in an argument, the environment or the output.
+
 ## Physical runner (prepared, not executed)
 
 When Lamp returns, the operator first performs the readiness checks in the

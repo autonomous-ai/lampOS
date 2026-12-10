@@ -3220,6 +3220,7 @@ dependencies = [
  "lamp-same-voice",
  "lamp-skills",
  "lamp-sound-fixtures",
+ "lamp-tasks",
  "lamp-turn-end",
  "lamp-turn-end-wire",
  "lamp-turn-owner",
@@ -3229,6 +3230,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "signal-hook",
+ "tokio",
 ]
 
 [[package]]
