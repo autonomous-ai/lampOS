@@ -175,16 +175,22 @@ A pass that is blocked (the lock's state unreadable, no quiet moment) or
 leaves something owed is tried again after 5 s, then 10 s and so on to
 5 minutes between tries, until the 30 minutes are spent. What is still owed
 then is paid by the next `keys.*` request, `keys.get` included, which looks
-at the file first. A file that can't be read is never taken as owing
-nothing: the helper keeps trying it within the same 30 minutes. When the
+at the file first. A request that owes nothing itself (`keys.get`, or one
+refused) gives such a debt one pass: it looks for the quiet moment and
+lamp-update's lock for at most 5 s (`keys::ONE_PASS_MOST`), pays what it
+can, and leaves; what stays owed is left for the next change or the
+unit's next start (Sixth's P3 on #9846). A file that can't be read is
+never taken as owing nothing: a change's helper keeps trying it within
+the same 30 minutes. When the
 file can't be written the helper still makes its own change's restarts. This holds for a removed choice or key as for a
 kept one: the voice and Phonon read it only as they start, so a removal is
 in force once they have restarted, never before. Each helper that waits holds one of the socket's 4 connections
 (`MaxConnections=4`) while it does: in a busy room, a fifth `keys.*` within
-that half hour, `keys.get` included, gets `unavailable`, "the lamp's keys
-are not running", until one restart is done (the reviewer's P3 4 on
-#2167). Left so: four changes in half an hour is not a person's use, and
-handing the restart to one waiter would need a unit of its own.
+that half hour gets `unavailable`, "the lamp's keys are not running",
+until one restart is done (the reviewer's P3 4 on #2167). Only changes
+wait that long, since a `keys.get` waits at most its one pass: four
+changes in half an hour is not a person's use, and handing the restart to
+one waiter would need a unit of its own.
 
 The voice's start lines name the host each time, never the path: DeepSeek's
 chat, search and observation pass say "with the person's own key, at
