@@ -11552,8 +11552,10 @@ pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that
 /// Only the exact value `on`: the note before told lines (any of
 /// [`told_lines_note`]'s four) also says that of two lines about the same
 /// thing, the one said on the later day holds now, whatever day each one
-/// names. On 1208j/1208k's ON arm (TOLD-DROP-FIX), 5 of 16 asks whose told
-/// lines held the answer and whose answer left it out were a change told
+/// names. On 1208j/1208k's ON arm, 5 of the 14 owner asks whose told lines
+/// held the answer and whose answer left it out (10 of 356 on 1208j, 4 of
+/// 192 on 1208k; ~/lamp-rows/memory-builder/score-v2/TOLD-DROP-FIX.md:25-29)
+/// were a change told
 /// beside an older line on the same thing (hamish-a04, hamish-a08 twice,
 /// henrike-a29, june-a07): the model answered "nothing newer than" the
 /// line naming the latest date, or from the older line. Off, every note
