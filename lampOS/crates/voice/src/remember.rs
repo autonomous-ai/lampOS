@@ -37024,6 +37024,7 @@ mod tests {
                 &[],
                 &[],
                 FOCUS_JOURNAL,
+                false,
             );
             set_hits_places_20_for_test(false);
             set_lookup_focus_for_test(false);
