@@ -707,6 +707,23 @@ impl Refusal {
     }
 }
 
+/// A request as a refusal's journal line names it: its method and path
+/// only when they are the forwarder's own, never its query, headers or
+/// body. A search path holds the search token and any other path is the
+/// caller's own words, so neither is written out.
+fn asked_name(method: &str, path: &str) -> String {
+    let method = match method {
+        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" => method,
+        _ => "another method",
+    };
+    let path = match path {
+        CHAT_PATH | RESPONSES_PATH | MODELS_PATH | MESSAGES_PATH | COUNT_PATH => path,
+        _ if path.starts_with(search::PREFIX) => "/v1/search/…",
+        _ => "another path",
+    };
+    format!("{method} {path}")
+}
+
 fn find_head_end(bytes: &[u8]) -> Option<usize> {
     bytes.windows(4).position(|window| window == b"\r\n\r\n")
 }
@@ -945,7 +962,9 @@ impl Forwarder {
         })
     }
 
-    async fn read(&self, stream: &mut TcpStream) -> Result<Asked, Refusal> {
+    /// `named`: the request as a refusal's journal line names it
+    /// ([`asked_name`]), set once its first line is read.
+    async fn read(&self, stream: &mut TcpStream, named: &mut String) -> Result<Asked, Refusal> {
         let mut bytes = Vec::with_capacity(4096);
         let mut chunk = [0u8; 4096];
         let head_end = tokio::time::timeout(HEAD_WITHIN, async {
@@ -976,6 +995,7 @@ impl Forwarder {
             return Err(Refusal::Bad);
         }
         let path = target.split('?').next().unwrap_or_default().to_owned();
+        *named = asked_name(method, &path);
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
         let mut api_key: Option<String> = None;
         let mut think_fast = None;
@@ -1108,8 +1128,11 @@ impl Forwarder {
         started.then_some(permit).ok_or(Refusal::TooMany)
     }
 
-    async fn refuse(stream: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
+    /// The refusal answered, and journaled in one line: the request as
+    /// `named` ([`asked_name`]), the status and its short words.
+    async fn refuse(stream: &mut TcpStream, refusal: &Refusal, named: &str) -> io::Result<()> {
         let (code, reason, message) = refusal.status();
+        eprintln!("lamp-cloud: the Hermes forwarder: refused {named}: {code} {message}");
         let body = serde_json::json!({
             "error": { "message": message, "type": "lamp_forwarder", "code": code }
         })
@@ -1125,7 +1148,8 @@ impl Forwarder {
     }
 
     async fn answer(&self, mut stream: TcpStream, unread: OwnedSemaphorePermit) -> io::Result<()> {
-        let read = self.read(&mut stream).await;
+        let mut named = String::from("an unread request");
+        let read = self.read(&mut stream, &mut named).await;
         drop(unread);
         let request = match read {
             Ok(Asked::Relay(request)) => request,
@@ -1133,19 +1157,19 @@ impl Forwarder {
                 let search = self.search.as_ref().expect("asked only when served");
                 return search.answer(&mut stream, ask).await;
             }
-            Err(refusal) => return Self::refuse(&mut stream, &refusal).await,
+            Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
         };
         if request.path == COUNT_PATH {
             return match messages::count_tokens(&request.body) {
                 Some(count) => Self::json_here(&mut stream, &count).await,
-                None => Self::refuse(&mut stream, &Refusal::Bad).await,
+                None => Self::refuse(&mut stream, &Refusal::Bad, &named).await,
             };
         }
         // A Responses request is a chat from here on, its answer translated.
         let chat = request.path != MODELS_PATH;
         // Held to the answer's end, so a stop drains it (#8735).
         let _flight = match chat.then(|| self.take_off()) {
-            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping).await,
+            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping, &named).await,
             flight => flight.flatten(),
         };
         // The person's own model (#8735): no relay, so no meter.
@@ -1167,7 +1191,7 @@ impl Forwarder {
                     };
                 }
                 Ok(None) => {}
-                Err(refusal) => return Self::refuse(&mut stream, &refusal).await,
+                Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
             }
         }
         // Rebuild from the original request after an own-key auth refusal:
@@ -1191,7 +1215,7 @@ impl Forwarder {
         };
         let mut answer = match upstream.bearer_auth(&self.key).send().await {
             Ok(answer) => answer,
-            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable).await,
+            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named).await,
         };
         let status = answer.status();
         let mut translate = Self::translate(&answer, &request.responses, &request.messages);
