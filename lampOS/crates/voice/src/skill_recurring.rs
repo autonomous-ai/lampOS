@@ -157,8 +157,8 @@ pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, w
      time or every day (\"every day at nine, say good morning\", \"remind me every day at \
      nine to take my pills\") stay a reminder. An ask a built-in skill does is a make too: \
      the lamp turns that skill on when it is off. A hello when they come back or sit down is \
-     Welcome back's, the lamp's one greeter: the lamp names it when it is on and never makes \
-     a second one unless they then ask to make their own. How you \
+     Welcome back's, the lamp's one greeter: the lamp names it and its undo when it is \
+     on. How you \
      answer when they speak to you (units, answer length, what to call them) is keep_rule's. \
      Never say a standing skill will act later, on a repeat or on \
      their phrase unless this call made it; a reminder or timer its own function set is none.";
@@ -342,10 +342,8 @@ mod tests {
         assert!(RULE_TOLD.contains("is make_skill's, never this"));
         assert!(RULE_TOLD.contains("greet me when I sit down"));
         assert!(STANDING_TOLD.contains("Welcome back's, the lamp's one greeter"));
-        assert!(
-            STANDING_TOLD
-                .contains("never makes a second one unless they then ask to make their own")
-        );
+        assert!(STANDING_TOLD.contains("names it and its undo when it is on"));
+        assert!(!STANDING_TOLD.contains("never makes a second one"));
         assert!(!STANDING_TOLD.contains("light out"));
         assert!(STANDING_TOLD.contains("every day at nine, say good morning"));
         assert!(STANDING_TOLD.contains("stay a reminder"));
