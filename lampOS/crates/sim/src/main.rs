@@ -792,6 +792,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // `--faces[=mouth,seems]`: the eyes' own detector, mesh and reader on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
     // Off unless asked for: the stand-ins stay the default. It reads `sight.jpg`, so the host's webcam must be open for the lamp's whole life.
+    // Whether `--faces=who` started: the eyes then know faces, and the kit gets no know-nobody stand-in.
+    let mut recognising = false;
     if let Some(words) = args
         .iter()
         .find(|a| *a == "--faces" || a.starts_with("--faces="))
@@ -823,6 +825,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             }
             Ok(eyes) => {
+                recognising = switches.who;
                 people = people.seeing(&bus, eyes, switches.seems)?;
                 eprintln!(
                     "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
@@ -1083,6 +1086,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         if page_camera || (!camera_on_mark && !camera_always) {
             _kit_picture = Some(lamp_sim::kit_stand_ins::picture(&run)?);
+        }
+        if !recognising && let Err(error) = lamp_sim::kit_stand_ins::who(&run) {
+            eprintln!("lamp-sim: eyes/who has no stand-in: {error}");
         }
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
