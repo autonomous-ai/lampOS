@@ -448,8 +448,20 @@ fn is_written_day(part: &str) -> bool {
     ];
     // As written lower-cased, and without accents.
     const VI_DAYS: [&str; 14] = [
-        "thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy", "chủ nhật", "thu hai",
-        "thu ba", "thu tu", "thu nam", "thu sau", "thu bay", "chu nhat",
+        "thứ hai",
+        "thứ ba",
+        "thứ tư",
+        "thứ năm",
+        "thứ sáu",
+        "thứ bảy",
+        "chủ nhật",
+        "thu hai",
+        "thu ba",
+        "thu tu",
+        "thu nam",
+        "thu sau",
+        "thu bay",
+        "chu nhat",
     ];
     let number = |text: &str, most: u32| {
         (1..=2).contains(&text.len())
@@ -480,11 +492,23 @@ mod written_date_tests {
     fn without_dates_takes_out_only_a_written_day() {
         for (dated, said) in [
             ("Dentist tomorrow (Fri 11 Dec)", "Dentist tomorrow"),
-            ("dentist tomorrow (fri 11 dec) at nine", "dentist tomorrow at nine"),
+            (
+                "dentist tomorrow (fri 11 dec) at nine",
+                "dentist tomorrow at nine",
+            ),
             ("Exams next week (Mon 7 Dec–Sun 13 Dec)", "Exams next week"),
-            ("Họp thứ sáu tuần sau (thứ Sáu 11/12)", "Họp thứ sáu tuần sau"),
-            ("hop thu sau tuan sau (thu sau 11/12)", "hop thu sau tuan sau"),
-            ("Cuối tuần này (thứ Bảy 5/12–Chủ nhật 6/12)", "Cuối tuần này"),
+            (
+                "Họp thứ sáu tuần sau (thứ Sáu 11/12)",
+                "Họp thứ sáu tuần sau",
+            ),
+            (
+                "hop thu sau tuan sau (thu sau 11/12)",
+                "hop thu sau tuan sau",
+            ),
+            (
+                "Cuối tuần này (thứ Bảy 5/12–Chủ nhật 6/12)",
+                "Cuối tuần này",
+            ),
             ("Lunch (Fri 11 Dec) (room 4B)", "Lunch (room 4B)"),
         ] {
             assert_eq!(without_dates(dated), said);

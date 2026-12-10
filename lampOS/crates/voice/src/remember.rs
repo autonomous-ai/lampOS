@@ -40072,7 +40072,10 @@ mod tests {
             "My locker code is 441, from today (Thu 10 Dec)",
             "Gym locker code is 441"
         ));
-        assert!(same_numbers("Khám răng", "Khám răng ngày mai (thứ Sáu 11/12)"));
+        assert!(same_numbers(
+            "Khám răng",
+            "Khám răng ngày mai (thứ Sáu 11/12)"
+        ));
         assert!(same_numbers(
             "Dentist tomorrow at 3",
             "Dentist tomorrow at 3 (Fri 11 Dec)"
