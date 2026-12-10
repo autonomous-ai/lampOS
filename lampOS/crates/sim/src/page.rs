@@ -1,14 +1,21 @@
-//! The virtual lamp's own small page (`lamp-sim run DIR --page`): the browser is the lamp's microphone and speaker, with no Node and no
-//! ffmpeg, so the one-command bundle (`tools/native-sim.sh`) has them. lamp-sim serves three embedded files and one websocket on 127.0.0.1
+//! The virtual lamp's own small page (`lamp-sim run DIR --page`): the browser is the lamp's camera, microphone and speaker, with no Node
+//! and no ffmpeg, so the one-command bundle (`tools/native-sim.sh`) has them. lamp-sim serves three embedded files and one websocket on 127.0.0.1
 //! only. The microphone goes to the lamp through the same private socket the try-it page uses (`page_audio.rs`), and the real voice's
 //! sound comes back from it. With no real voice, the page also speaks the stand-in's lines (the browser's own speech) and plays a
 //! program's sound and clips, once the person has turned the page's speaker on; until then, and with no page open, the host plays them as
 //! before.
 //!
+//! The camera is `--camera`'s rule with the browser's in place of the host's: the page opens it only while the lamp wants a picture (a
+//! computer's camera mark, or the kit asking), and only after the person turned it on there; the pictures are `DIR/sight.jpg` (0600),
+//! removed when it closes, when the page goes, when the lamp ends and at the next start.
+//!
 //! Who may use it: the websocket answers only a page that sends the run's token as its first message. The token is in the link's fragment
 //! (never in a request line), the link is shown once on a terminal and kept in `DIR/page.link` (0600) for the run, and every request must
 //! name this server in `Host` (and, for the websocket, in `Origin`), so another site's page cannot reach it.
-use crate::page_audio::{self, frame};
+use crate::{
+    camera::{self, Warp},
+    page_audio::{self, frame},
+};
 use serde_json::{Value, json};
 use std::{
     io::{self, IsTerminal, Read, Write},
@@ -77,6 +84,117 @@ pub fn sound(pcm: &[u8]) {
     message.push(page_audio::SPEAKER);
     message.extend_from_slice(pcm);
     to_speaker(Message::Binary(message.into()));
+}
+
+/// The lamp's side of the page's camera.
+struct Eyes {
+    /// Where the picture goes, and how the head turns it; None before the lamp set it.
+    sight: Option<(PathBuf, Option<Warp>)>,
+    asked: Option<Instant>,
+    wanted: bool,
+    page: Option<(u64, mpsc::SyncSender<Message>)>,
+    /// The newest picture, as the page gave it, for the kit's own file.
+    newest: Option<(Vec<u8>, Instant)>,
+}
+
+static EYES: Mutex<Eyes> = Mutex::new(Eyes {
+    sight: None,
+    asked: None,
+    wanted: false,
+    page: None,
+    newest: None,
+});
+/// The largest picture a page may send.
+const MOST_PICTURE: usize = 512 * 1024;
+/// A picture older than this is not shown to the kit as the lamp's.
+const PICTURE_FRESH: Duration = Duration::from_secs(2);
+
+fn wanted_line(wanted: bool) -> Message {
+    Message::text(json!({"type": "camera", "wanted": wanted}).to_string())
+}
+
+impl Eyes {
+    fn forget(&mut self) {
+        self.newest = None;
+        if let Some((sight, _)) = &self.sight {
+            let _ = std::fs::remove_file(sight.with_extension("jpg.tmp"));
+            let _ = std::fs::remove_file(sight);
+        }
+    }
+
+    fn step(&mut self, marked: bool, now: Instant) {
+        if marked {
+            self.asked = Some(now);
+        }
+        let wanted = self
+            .asked
+            .is_some_and(|at| now.duration_since(at) < camera::KEEP_OPEN);
+        if wanted != self.wanted {
+            self.wanted = wanted;
+            if let Some((_, out)) = &self.page {
+                let _ = out.try_send(wanted_line(wanted));
+            }
+            if !wanted {
+                self.forget();
+            }
+        }
+    }
+
+    fn picture(&mut self, page: u64, jpeg: &[u8], now: Instant) {
+        // Only the newest page's, and only while the lamp is looking.
+        if !self.wanted || self.page.as_ref().is_none_or(|(held, _)| *held != page) {
+            return;
+        }
+        if let Some((sight, warp)) = &self.sight {
+            camera::sight_from(jpeg, sight, warp.as_ref());
+            self.newest = Some((jpeg.to_vec(), now));
+        }
+    }
+
+    fn gone(&mut self, page: u64) {
+        if self.page.as_ref().is_some_and(|(held, _)| *held == page) {
+            self.page = None;
+            self.forget();
+        }
+    }
+}
+
+/// The lamp's picture goes to `sight`; one left by an earlier run is removed.
+pub fn sight_at(sight: &Path, warp: Option<Warp>) {
+    let mut eyes = locked(&EYES);
+    eyes.sight = Some((sight.to_owned(), warp));
+    eyes.forget();
+}
+
+/// Called on every tick, as the host camera's `step` is: `marked` while the lamp wants a picture now.
+pub fn camera_step(marked: bool) {
+    locked(&EYES).step(marked, Instant::now());
+}
+
+/// What the developer kit's programs see with `--page`.
+#[derive(Debug, PartialEq)]
+pub enum KitSees {
+    /// No page holds a camera: the stand-in's test picture.
+    TestPicture,
+    /// A page does, and has not sent a picture yet: nothing, so a program's first frame is the person's camera, not the test picture.
+    Nothing,
+    Picture(Vec<u8>),
+}
+
+impl Eyes {
+    fn kit_sees(&self, now: Instant) -> KitSees {
+        match (&self.page, &self.newest) {
+            (None, _) => KitSees::TestPicture,
+            (Some(_), Some((jpeg, at))) if now.duration_since(*at) < PICTURE_FRESH => {
+                KitSees::Picture(jpeg.clone())
+            }
+            (Some(_), _) => KitSees::Nothing,
+        }
+    }
+}
+
+pub fn kit_sees() -> KitSees {
+    locked(&EYES).kit_sees(Instant::now())
 }
 
 /// Waits until the page says it finished `id`, its asker stops it (the page is told), the page goes, or `most` passes.
@@ -186,12 +304,12 @@ impl Page {
     pub fn announce(&self) {
         if io::stderr().is_terminal() {
             eprintln!(
-                "lamp-sim: for the lamp's microphone and speaker, open this in your browser:\n    http://127.0.0.1:{}/#{}",
+                "lamp-sim: for the lamp's camera, microphone and speaker, open this in your browser:\n    http://127.0.0.1:{}/#{}",
                 self.port, self.token
             );
         } else {
             eprintln!(
-                "lamp-sim: the page for the lamp's microphone and speaker: the link is in {}",
+                "lamp-sim: the page for the lamp's camera, microphone and speaker: the link is in {}",
                 self.link_file.display()
             );
         }
@@ -241,12 +359,13 @@ impl Server {
     }
 }
 
-/// Removes the link's file when the lamp ends.
+/// Removes the link's file and the last picture when the lamp ends.
 pub struct LinkGuard(pub PathBuf);
 
 impl Drop for LinkGuard {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+        locked(&EYES).forget();
     }
 }
 
@@ -295,12 +414,15 @@ fn handle(mut stream: TcpStream, port: u16, token: &str, audio: &Path) -> io::Re
     let mut first = head.lines().next().unwrap_or("").split_whitespace();
     let (method, target) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
     let host_ours = header(&head, "host").is_some_and(|host| ours(host, port));
-    if method == "GET" && target == "/live" && header(&head, "upgrade").is_some() {
+    if method == "GET" && matches!(target, "/live" | "/see") && header(&head, "upgrade").is_some() {
         let origin_ours = header(&head, "origin")
             .and_then(|origin| origin.strip_prefix("http://"))
             .is_some_and(|origin| ours(origin, port));
         if host_ours && origin_ours {
-            return live(stream, token, audio);
+            return match target {
+                "/see" => see(stream, token),
+                _ => live(stream, token, audio),
+            };
         }
     }
     // The head was only looked at: it is read before the answer, so closing does not reset the connection under it.
@@ -329,24 +451,75 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-fn live(stream: TcpStream, token: &str, audio: &Path) -> io::Result<()> {
+/// A websocket for a page that sends the token first, taking messages of at most `most` bytes; None for any other.
+fn admitted(
+    stream: TcpStream,
+    token: &str,
+    most: usize,
+) -> io::Result<Option<tungstenite::WebSocket<TcpStream>>> {
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let config = WebSocketConfig::default()
-        .max_message_size(Some(MOST_IN))
-        .max_frame_size(Some(MOST_IN));
+        .max_message_size(Some(most))
+        .max_frame_size(Some(most));
     let mut socket = tungstenite::accept_with_config(stream, Some(config))
         .map_err(|error| io::Error::other(error.to_string()))?;
     // The first message is the token: nothing is opened for a page without it.
-    let admitted = matches!(
+    let known = matches!(
         socket.read(),
         Ok(Message::Text(text)) if serde_json::from_str::<Value>(&text)
             .is_ok_and(|said| said["t"].as_str().is_some_and(|given| same(given, token)))
     );
-    if !admitted {
+    if !known {
         let _ = socket.close(None);
         let _ = socket.flush();
-        return Ok(());
+        return Ok(None);
     }
+    Ok(Some(socket))
+}
+
+/// The page's camera: the lamp says when it wants a picture, the page sends JPEGs while it does.
+fn see(stream: TcpStream, token: &str) -> io::Result<()> {
+    let Some(mut socket) = admitted(stream, token, MOST_PICTURE)? else {
+        return Ok(());
+    };
+    let page = PAGES.fetch_add(1, Ordering::SeqCst) + 1;
+    let (out, queued) = mpsc::sync_channel::<Message>(QUEUED);
+    {
+        let mut eyes = locked(&EYES);
+        let _ = out.try_send(wanted_line(eyes.wanted));
+        eyes.forget();
+        // A newer page takes the camera: the older one's queue closes and its socket ends.
+        eyes.page = Some((page, out));
+    }
+    socket.get_ref().set_read_timeout(Some(READ_WAIT))?;
+    loop {
+        match socket.read() {
+            Ok(Message::Binary(jpeg)) => locked(&EYES).picture(page, &jpeg, Instant::now()),
+            Ok(Message::Close(_)) => break,
+            Ok(_) => {}
+            Err(error) if waiting(&error) => {}
+            Err(_) => break,
+        }
+        match queued.try_recv() {
+            Ok(message) => {
+                if socket.send(message).is_err() {
+                    break;
+                }
+            }
+            Err(mpsc::TryRecvError::Disconnected) => break,
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+    locked(&EYES).gone(page);
+    let _ = socket.close(None);
+    let _ = socket.flush();
+    Ok(())
+}
+
+fn live(stream: TcpStream, token: &str, audio: &Path) -> io::Result<()> {
+    let Some(mut socket) = admitted(stream, token, MOST_IN)? else {
+        return Ok(());
+    };
     let lamp = UnixStream::connect(audio)?;
     let (out, queued) = mpsc::sync_channel::<Message>(QUEUED);
     let page = PAGES.fetch_add(1, Ordering::SeqCst) + 1;
@@ -553,6 +726,66 @@ mod tests {
         }
         assert!(!has_speaker());
         let _ = std::fs::remove_dir_all(&lamp.dir);
+    }
+
+    #[test]
+    fn a_picture_is_kept_only_while_the_lamp_looks_and_is_removed_after() {
+        let dir = std::env::temp_dir().join(format!("sim-page-eyes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sight = dir.join("sight.jpg");
+        std::fs::write(&sight, b"left by an earlier run").unwrap();
+        let mut eyes = Eyes {
+            sight: Some((sight.clone(), None)),
+            asked: None,
+            wanted: false,
+            page: None,
+            newest: None,
+        };
+        eyes.forget();
+        assert!(!sight.exists());
+        let jpeg = [0xff, 0xd8, 1, 2, 3, 0xff, 0xd9];
+        let now = Instant::now();
+        let (out, told) = mpsc::sync_channel(8);
+        eyes.page = Some((1, out));
+        eyes.picture(1, &jpeg, now);
+        assert!(!sight.exists(), "nothing asked for a picture");
+
+        eyes.step(true, now);
+        assert!(told.try_recv().unwrap().to_text().unwrap().contains("true"));
+        eyes.picture(2, &jpeg, now);
+        assert!(!sight.exists(), "not the page that holds the camera");
+        eyes.picture(1, b"not a picture", now);
+        assert!(!sight.exists());
+        eyes.picture(1, &jpeg, now);
+        assert_eq!(std::fs::read(&sight).unwrap(), jpeg);
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(&sight).unwrap().permissions(),
+        );
+        assert_eq!(mode & 0o777, 0o600);
+
+        // The mark is over: kept open for a moment, then closed and the picture gone.
+        eyes.step(false, now + camera::KEEP_OPEN / 2);
+        assert!(sight.exists());
+        eyes.step(false, now + camera::KEEP_OPEN);
+        assert!(!sight.exists());
+        assert!(
+            told.try_recv()
+                .unwrap()
+                .to_text()
+                .unwrap()
+                .contains("false")
+        );
+
+        // A page that goes takes its picture with it.
+        eyes.step(true, now);
+        assert_eq!(eyes.kit_sees(now), KitSees::Nothing);
+        eyes.picture(1, &jpeg, now);
+        assert_eq!(eyes.kit_sees(now), KitSees::Picture(jpeg.to_vec()));
+        eyes.gone(1);
+        assert_eq!(eyes.kit_sees(now), KitSees::TestPicture);
+        assert!(!sight.exists() && eyes.newest.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -24,7 +24,7 @@ use std::{
 };
 
 /// The camera stays open this long after the last mark asked for it.
-const KEEP_OPEN: Duration = Duration::from_secs(10);
+pub(crate) const KEEP_OPEN: Duration = Duration::from_secs(10);
 /// The quality of the picture written.
 const QUALITY: u8 = 80;
 
@@ -220,6 +220,32 @@ fn pump(mut out: ChildStdout, sight: &Path, warp: Option<&Warp>, stop: &AtomicBo
 /// coded data stuffs every 0xFF, so an 0xFFD9 is the end). This is right for
 /// ffmpeg's plain MJPEG, which carries no embedded thumbnail (a JPEG inside the
 /// JPEG would end the picture at the thumbnail's end).
+/// One picture from the page's camera (`--page`) as the lamp's sight: turned with the head as the host camera's is, written whole, 0600.
+/// A picture that is not one is passed over.
+pub(crate) fn sight_from(jpeg: &[u8], sight: &Path, warp: Option<&Warp>) {
+    use std::os::unix::fs::OpenOptionsExt;
+    if frame(jpeg) != Some((0, jpeg.len())) {
+        return;
+    }
+    let turned = warp.map(|warp| warped(jpeg, &Model::shipped(), warp));
+    let bytes = match &turned {
+        Some(Some(bytes)) => bytes.as_slice(),
+        Some(None) => return,
+        None => jpeg,
+    };
+    let temp = sight.with_extension("jpg.tmp");
+    let _ = std::fs::remove_file(&temp);
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, bytes));
+    if written.is_ok() {
+        let _ = std::fs::rename(&temp, sight);
+    }
+}
+
 pub fn frame(bytes: &[u8]) -> Option<(usize, usize)> {
     let start = bytes.windows(2).position(|w| w == [0xff, 0xd8])?;
     let end = bytes[start + 2..]
