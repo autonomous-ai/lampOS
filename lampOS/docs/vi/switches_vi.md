@@ -937,7 +937,11 @@ tiếng Anh (`speak_up::asks_to_look`), nhưng nó lấy cái nhìn của câu n
 từ lời báo của tuyến (`LookAtOnce`, `coordinator::at_once_look_wanted`) bằng
 mọi ngôn ngữ, nên một câu chen vào trước lời gọi của lượt 1, có lời hay không,
 thấy cái nhìn đó được giữ và gác lại hay mang nó theo, bằng tiếng Việt cũng
-như tiếng Anh. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
+như tiếng Anh. Giới hạn đã biết: cái nhìn đó được tính như cái nhìn mà lời của
+đèn xin, nên một lời gọi dịch vụ liên kết được báo cho cùng lượt
+(`ServiceCalled`, `coordinator::service_called`) bỏ nó, như nó bỏ một cái nhìn
+từ lời tiếng Anh; một lời gọi nhìn được báo sau đó được nhận như cái nhìn của
+công cụ và vẫn giữ. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
 giữ giới hạn thời gian mà tiếng chờ cho nó. Không bao giờ "Let me look." rồi im
 lặng: lượt 1 không bắt đầu kịp, hay lỗi (sau các lần thử lại sẵn có), kết thúc
 bằng cái nhìn như một "Let me look." không có lời gọi
@@ -970,11 +974,16 @@ gì; hay câu đó chưa bật, chưa dựng sẵn hay chưa đến lúc, như c
 được trong `DOWN_LINE_EVERY` sau lần trước), đèn nói `COULD_NOT_LOOK` ("I
 couldn't get a good look.") và lượt kết thúc có câu trả lời: không bao giờ "Let
 me look." rồi im lặng. Khi giới hạn sử dụng đã biết trước lượt 1
-(`Down::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay câu
-giới hạn đã nói trong đợt lỗi 429 này, chưa có lượt nào bắt đầu từ đó) thì
+(`DownLine::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay
+câu giới hạn đã nói trong đợt lỗi 429 này, chưa có lượt nào bắt đầu từ đó) thì
 không nói câu nhìn ngay, dù `LAMP_LIMIT_LOCAL_ASKS` thế nào: câu đó nghe đúng
 như mọi câu bị từ chối (#7362), không bao giờ "Let me look." rồi câu không nhìn
-được. Lỗi 5xx hay mất mạng vẫn kết thúc bằng cái nhìn. Tuyến báo cho bộ điều
+được. Giới hạn đã biết: dấu "câu giới hạn đã nói trong đợt này" không có hạn
+thời gian; nó chỉ mất khi một lượt chat bắt đầu (`DownLine::answered`) hay khi
+có một lời từ chối khác lỗi 429. Sau khi giới hạn đã hết, một câu bị ép nhìn
+không được nói câu nhìn sớm cho tới khi lượt chat của một câu nào đó bắt đầu
+(lượt của chính câu bị ép xóa dấu này khi nó bắt đầu), và nói "Let me look."
+sau lời gọi như khi tắt công tắc: chỉ mất tốc độ, không bao giờ im lặng. Lỗi 5xx hay mất mạng vẫn kết thúc bằng cái nhìn. Tuyến báo cho bộ điều
 phối, ngay khi câu đó được đẩy đi, rằng câu đó là của câu nói này
 (`LookAtOnce`), và bộ điều phối muốn cái nhìn của nó ngay
 (`coordinator::at_once_look_wanted`, `look_asked` như với cái nhìn mà lời của
