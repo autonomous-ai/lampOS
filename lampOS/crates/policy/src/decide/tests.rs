@@ -1454,6 +1454,7 @@ fn a_picture_is_the_eyes_frame_when_it_is_written_never_one_taken_before() {
     };
     for scene in [1, 2, 3] {
         keep_frame(&path, &eyes_frame(40));
+        let old_written = std::time::Instant::now();
         let server = answering(with_length(GOOD));
         SCENE_PORT.store(server.port, Ordering::SeqCst);
         SCENE.store(scene, Ordering::SeqCst);
@@ -1499,8 +1500,16 @@ fn a_picture_is_the_eyes_frame_when_it_is_written_never_one_taken_before() {
             .unwrap();
         assert_eq!(picture, encoded(200), "scene {scene}");
         assert_ne!(picture, encoded(40), "scene {scene}");
+        // Its own age, the new frame's: younger than the frame written
+        // before the request began. Not a fixed 500 ms, which a loaded
+        // runner passed between the lookup's write and the take (scene 3,
+        // 510.8 ms; #9674, run 48494715046, 10 Dec).
         let age = taken.borrow().as_ref().unwrap().age;
-        assert!(age < Duration::from_millis(500), "scene {scene}: {age:?}");
+        assert!(
+            age < old_written.elapsed(),
+            "scene {scene}: {age:?}, the old frame's {:?}",
+            old_written.elapsed()
+        );
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
