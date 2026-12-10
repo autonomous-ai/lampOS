@@ -2565,6 +2565,16 @@ dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trư�
 một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
 không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
 
+Với `LAMP_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, không có trong unit
+sản phẩm, đi cùng `LAMP_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
+các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
+điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
+trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
+trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
+hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
+biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự. Tắt thì giữ nguyên
+từng byte.
+
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
 Tắt nếu không đặt; bật trong sản phẩm từ lần bật cả bộ ký ức (#9390; #8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
