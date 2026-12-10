@@ -2432,12 +2432,22 @@ impl<P: Persistence> Engine<P> {
                 // Known to fail on that computer (#5199): refused now, with
                 // why, rather than after the person's yes. A session the
                 // person named is already running there (#5535): its
-                // engine's sign-in is not asked about.
+                // engine's sign-in is not asked about. Nor is it for the
+                // lamp's own Codex or Claude Code on its direct session
+                // (#9646, #9647): installed by the app's tap, its login is
+                // kept only in its namespace, so Harness's look of the lamp
+                // says it signed out; the session's own fence gate decides.
+                let direct_here = *target == crate::runtime::LAMP_TARGET
+                    && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
+                    && crate::direct::takes_runs(target_value.engine, false);
                 if let Some((code, message)) = self
                     .readiness
                     .get(target)
                     .filter(|_| session.is_none())
                     .and_then(|known| known.refusal(target_value.engine))
+                    .filter(|(code, _)| {
+                        !(direct_here && *code == crate::readiness::ENGINE_NOT_SIGNED_IN)
+                    })
                 {
                     return Err(err(code, message));
                 }
@@ -7710,6 +7720,74 @@ mod tests {
                 crate::readiness::COMPUTER_OFFLINE
             );
         }
+    }
+
+    /// #9646, #9647: the lamp's own Codex, installed by the app's tap and
+    /// on its fenced direct session, is said signed out by Harness's look
+    /// (its login lives only in its namespace): a spoken task there still
+    /// prepares. A computer's Codex said signed out, or the lamp's with its
+    /// direct session off or not fenced, is refused as before.
+    #[test]
+    fn the_lamps_fenced_direct_codex_said_signed_out_still_prepares() {
+        use crate::readiness::{Computer, ENGINE_NOT_SIGNED_IN, EngineKnown, Reading};
+        use EngineKind::Codex;
+        let signed_out = Computer {
+            engines: BTreeMap::from([(
+                "codex".to_owned(),
+                EngineKnown {
+                    installed: Some(Reading {
+                        value: true,
+                        read_ms: 0,
+                    }),
+                    signed_in: Some(Reading {
+                        value: false,
+                        read_ms: 0,
+                    }),
+                    ..EngineKnown::default()
+                },
+            )]),
+            ..Computer::default()
+        };
+        let mut engine = lamp_engine_rig(vec![Codex], Some(Codex));
+        engine.set_readiness(BTreeMap::from([
+            ("lamp".to_owned(), signed_out.clone()),
+            ("desk".to_owned(), signed_out),
+        ]));
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::tests::put_fenced(
+            root.path(),
+            Codex,
+            &crate::direct::tests::fenced_wrapper(Codex),
+            crate::direct::tests::FENCED_SCRIPT,
+        );
+        let unfenced = tempfile::tempdir().unwrap();
+        let direct = std::sync::Arc::new(crate::direct::Direct::new(
+            Box::new(crate::direct::tests::Fake::of(
+                lamp_agent_gateway::Engine::Codex,
+            )),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        ));
+        let prepared = |engine: &mut Engine<Memory>, target: &str| {
+            let request = lamp_prepare(engine, target, None);
+            engine
+                .handle(&request, &clock(0), false)
+                .map(|_| launched_engine(engine))
+                .map_err(|error| error.code)
+        };
+        crate::direct::set_test_lamp(Some(direct));
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let lamp = prepared(&mut engine, "lamp");
+        let desk = prepared(&mut engine, "desk");
+        crate::direct::set_test_root(Some(unfenced.path().to_path_buf()));
+        let lamp_unfenced = prepared(&mut engine, "lamp");
+        crate::direct::set_test_lamp(None);
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let lamp_direct_off = prepared(&mut engine, "lamp");
+        crate::direct::set_test_root(None);
+        assert_eq!(lamp, Ok(Codex));
+        assert_eq!(desk, Err(ENGINE_NOT_SIGNED_IN));
+        assert_eq!(lamp_unfenced, Err(ENGINE_NOT_SIGNED_IN));
+        assert_eq!(lamp_direct_off, Err(ENGINE_NOT_SIGNED_IN));
     }
 
     /// #8697: the person's default agent on a computer is kept in its own

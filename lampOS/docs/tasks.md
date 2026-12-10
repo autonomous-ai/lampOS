@@ -1916,7 +1916,13 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `offline` is `computer_offline`; the engine said not installed there
     (an explicit `installed: false`, from an older Harness or the raw
     probe) is `engine_missing`; known `signedIn: false` (Claude Code and
-    Codex only) is `engine_not_signed_in`, in that order. Unknown always
+    Codex only) is `engine_not_signed_in`, in that order. The lamp's own
+    Codex or Claude Code on its direct session (its switch on and its
+    program lamp-update's namespaced one, `lamp_tasks::direct::takes_runs`;
+    #9646, #9647) is never refused `engine_not_signed_in`: installed by the
+    app's tap, its login is kept only in its namespace, so Harness's look of
+    the lamp reads it signed out; the session's own fence gate decides. Test:
+    `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`. Unknown always
     proceeds: `installed` null goes whatever `installable` says, and
     Harness's own refusal of a failed start (`ENGINE_NOT_INSTALLED`)
     decides (#8283). Harness's CLI says `installed` only as `true` or
@@ -7342,7 +7348,10 @@ changes nothing on a lamp without the agent. With the switch on, the agent is
 one of the lamp's engines (the app may make it the default) as soon as
 lamp-update's namespaced wrapper is there, whether or not Harness's last look
 reported it, and never while its wrapper is any other, plain or #9671's
-first, plain tap wrapper included (#9646, #9647).
+first, plain tap wrapper included (#9646, #9647). Harness's look of the lamp
+reads such an agent signed out (its login lives only in its namespace), so a
+spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
+while its direct session takes runs (above, "Refused at `prepare`").
 
 A skill's `do.task`, a make and a live ask on Codex or Claude Code, the
 lamp's default, take the same path as a skill run or make on Hermes's direct
