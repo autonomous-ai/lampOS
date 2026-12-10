@@ -70,6 +70,28 @@ pub fn read_looks_from_environment() -> bool {
     std::env::var(READ_LOOKS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
+/// How a line's looks are read for who spoke it: [`SHORT_LINE_ENVIRONMENT`]
+/// and [`READ_LOOKS_ENVIRONMENT`], given. The second route's rule holds the
+/// ones its start set (`heeding_by_switches`), so the worker's tests read
+/// them from the product unit as the lamp does (#9963).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reading {
+    /// [`SHORT_LINE_ENVIRONMENT`].
+    pub short_line: bool,
+    /// [`READ_LOOKS_ENVIRONMENT`].
+    pub read_looks: bool,
+}
+
+impl Reading {
+    /// The two switches as this process's environment sets them.
+    pub fn from_environment() -> Self {
+        Self {
+            short_line: short_line_from_environment(),
+            read_looks: read_looks_from_environment(),
+        }
+    }
+}
+
 /// Where the voice reads that the eyes judge whether a face is speaking at
 /// this lamp (`LAMP_EYES_SPEAKING=on`, the eyes' own switch, set in the
 /// voice's unit too): a held forget's yes then counts only from the held
@@ -597,7 +619,17 @@ impl SpeakingFaces {
     /// A lost id the eyes say a face follows as of `to` is that face's
     /// ([`Looks::links_at`], #4885).
     pub fn speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
-        self.speakers_with_boot_padded(from, to, short_line_from_environment())
+        self.speakers_with_boot_read(from, to, Reading::from_environment())
+    }
+
+    /// [`Self::speakers_with_boot`], the looks read as `reading` says.
+    pub fn speakers_with_boot_read(
+        &self,
+        from: Instant,
+        to: Instant,
+        reading: Reading,
+    ) -> Speakers {
+        self.speakers_with_boot_padded(from, to, reading.short_line, reading.read_looks)
     }
 
     /// As [`Self::speakers_with_boot`], a line shorter than
@@ -605,16 +637,22 @@ impl SpeakingFaces {
     /// ([`Self::line_counted`]), whatever [`SHORT_LINE_ENVIRONMENT`] says:
     /// for a held face rename's yes with `LAMP_NAME_LEARN_FIX` (#7419).
     pub fn short_line_speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
-        self.speakers_with_boot_padded(from, to, true)
+        self.speakers_with_boot_padded(from, to, true, read_looks_from_environment())
     }
 
-    fn speakers_with_boot_padded(&self, from: Instant, to: Instant, padded: bool) -> Speakers {
+    fn speakers_with_boot_padded(
+        &self,
+        from: Instant,
+        to: Instant,
+        padded: bool,
+        read_looks: bool,
+    ) -> Speakers {
         let links = self
             .looks
             .lock()
             .map(|looks| looks.links_at(to))
             .unwrap_or_default();
-        let rules = (padded, read_looks_from_environment());
+        let rules = (padded, read_looks);
         self.line_counted(from, to, rules, |look, ids| {
             let mut ids: Vec<String> = ids
                 .iter()
@@ -1130,7 +1168,18 @@ impl SpeakingFaces {
     /// As [`Self::turned_speakers`], each id with the eyes' boot, as
     /// [`Self::speakers_with_boot`] gives them.
     pub fn turned_speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
-        self.turned_counted(from, to, read_looks_from_environment(), |look, ids| {
+        self.turned_speakers_with_boot_read(from, to, read_looks_from_environment())
+    }
+
+    /// [`Self::turned_speakers_with_boot`], with [`READ_LOOKS_ENVIRONMENT`]
+    /// given as `read_looks`.
+    pub fn turned_speakers_with_boot_read(
+        &self,
+        from: Instant,
+        to: Instant,
+        read_looks: bool,
+    ) -> Speakers {
+        self.turned_counted(from, to, read_looks, |look, ids| {
             ids.iter().map(|id| format!("{}/{id}", look.boot)).collect()
         })
     }

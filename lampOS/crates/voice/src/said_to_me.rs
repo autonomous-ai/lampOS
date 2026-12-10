@@ -436,10 +436,20 @@ pub fn pose(pitch: Option<f32>, looking: Option<bool>, looks: usize) -> String {
 
 /// The rule, on one line (see the module).
 pub fn judge(line: Line<'_>) -> Said {
+    judge_with(line, crate::attention::mom_not_the_name_on())
+}
+
+/// [`judge`], `mom_out` saying whether "mom" is left out of the words
+/// written for the name (`LAMP_MOM_NOT_THE_NAME`), as the second route's
+/// rule holds it (#9963).
+pub fn judge_with(line: Line<'_>, mom_out: bool) -> Said {
     let words = line.heard.split_whitespace().count();
     // The walk Lamp leads by voice (#8871): an answer to its waiting ask
     // is said to it, from its own voice, as a yes awaited is.
-    if named(line) || yes_awaited() || crate::onboarding::walk_v2::holds_answer(line.second_voice) {
+    if named(line, mom_out)
+        || yes_awaited()
+        || crate::onboarding::walk_v2::holds_answer(line.second_voice)
+    {
         return Said::Stands;
     }
     if line.going_on {
@@ -520,17 +530,22 @@ pub fn judge(line: Line<'_>) -> Said {
 /// fewer) in a conversation's window stand, the first in [`judge`]'s order;
 /// `None` for a longer line, one out of the window, or one held (#7698).
 pub fn short_stood_by(line: Line<'_>) -> Option<&'static str> {
+    short_stood_by_with(line, crate::attention::mom_not_the_name_on())
+}
+
+/// [`short_stood_by`], with `mom_out` as [`judge_with`] takes it.
+pub fn short_stood_by_with(line: Line<'_>, mom_out: bool) -> Option<&'static str> {
     if !line.going_on
         || line.heard.split_whitespace().count() > SHORT_WORDS
-        || matches!(judge(line), Said::Held(_))
+        || matches!(judge_with(line, mom_out), Said::Held(_))
     {
         return None;
     }
-    Some(if named(line) {
+    Some(if named(line, mom_out) {
         "named"
     } else if yes_awaited() {
         "yes awaited"
-    } else if judge(line) == Said::FollowUp {
+    } else if judge_with(line, mom_out) == Said::FollowUp {
         "follow_ups"
     } else if line.asked_lets_in() {
         "lamp_asked"
@@ -550,10 +565,10 @@ fn bare_yes_or_no(heard: &str) -> bool {
 }
 
 /// The lamp's name heard in the line's sound or written in its words.
-fn named(line: Line<'_>) -> bool {
+fn named(line: Line<'_>, mom_out: bool) -> bool {
     line.name_heard
-        || crate::attention::called(line.heard)
-        || crate::attention::called_by_name_on(line.heard, true)
+        || crate::attention::called_with(line.heard, mom_out)
+        || crate::attention::called_by_name_on_with(line.heard, true, mom_out)
 }
 
 /// A pitch (radians) outside [`PITCH_DEG`]; unknown is not.
