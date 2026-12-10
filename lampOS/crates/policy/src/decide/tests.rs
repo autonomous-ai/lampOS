@@ -1468,12 +1468,15 @@ fn a_picture_is_the_eyes_frame_when_it_is_written_never_one_taken_before() {
             &questions(),
             LONG,
             &|| {
+                // Before the take: its age is read at once, and the re-encoding
+                // after it would otherwise widen the old frame's span.
+                let at = std::time::Instant::now();
                 let now = crate::pictures::take_now(&path).map_err(|_| Failed::Withdrawn)?;
                 let picture = Picture {
                     key: "lamp-sight-picture-871".into(),
                     jpeg: now.jpeg.clone(),
                 };
-                *taken.borrow_mut() = Some(now);
+                *taken.borrow_mut() = Some((now, at));
                 Ok(vec![picture])
             },
             &|delivery| told.borrow_mut().push(delivery),
@@ -1500,15 +1503,22 @@ fn a_picture_is_the_eyes_frame_when_it_is_written_never_one_taken_before() {
             .unwrap();
         assert_eq!(picture, encoded(200), "scene {scene}");
         assert_ne!(picture, encoded(40), "scene {scene}");
-        // Its own age, the new frame's: younger than the frame written
-        // before the request began. Not a fixed 500 ms, which a loaded
-        // runner passed between the lookup's write and the take (scene 3,
-        // 510.8 ms; #9674, run 48494715046, 10 Dec).
-        let age = taken.borrow().as_ref().unwrap().age;
+        // Its own age, the new frame's: at the take, younger than the old
+        // frame was then by most of the lookup's gap (frame 200 is kept at
+        // least 100 ms after the old one, 1.1 s in scene 2), less 50 ms for
+        // the file clock. Not a fixed 500 ms, which a loaded runner passed
+        // between the lookup's write and the take (scene 3, 510.8 ms; #9674,
+        // run 48494715046, 10 Dec). The old frame's age would fail it (the
+        // Reviewer-lead's P2 on #10059).
+        let (age, taken_at) = {
+            let taken = taken.borrow();
+            let (now, at) = taken.as_ref().unwrap();
+            (now.age, *at)
+        };
+        let old_then = taken_at.duration_since(old_written);
         assert!(
-            age < old_written.elapsed(),
-            "scene {scene}: {age:?}, the old frame's {:?}",
-            old_written.elapsed()
+            age + Duration::from_millis(50) < old_then,
+            "scene {scene}: {age:?}, the old frame's then {old_then:?}"
         );
     }
     std::fs::remove_dir_all(&dir).unwrap();
