@@ -866,11 +866,11 @@ Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_A
 là `worker::LOOK_DESCRIPTION_ASKED_ABOUT`, rồi một dấu cách, rồi một câu
 (`worker::LOOK_ODD_WORDS_NOTE`, `worker::look_description_with`): tai của đèn
 nghe méo chữ, nên một câu hỏi đèn về "this" hay "these", có bao nhiêu, hay một
-thứ ghi gì (biển, nhãn, mã hay mật khẩu) là hỏi về thứ trước mặt dù có một từ
-lạ, trừ khi điều vừa nói đã nêu nó là gì; khi đó gọi `take_a_look` thay vì hỏi
-lại họ muốn nói gì, và gọi lại dù vừa nhìn xong; không bao giờ nói không thấy,
-không đọc được hay không biết thứ trước mặt mà chưa gọi nó; không dùng cho
-"okay", "yeah" hay lời không hỏi gì. Mô tả dài 946 byte, 1.051 byte khi có ghi
+thứ ghi gì (biển, nhãn, mã hay mật khẩu), dù có một từ lạ, vẫn là hỏi về thứ
+trước mặt (chỉ trừ khi điều vừa nói đã nêu nó là gì); với một câu hỏi như thế,
+gọi `take_a_look` thay vì hỏi lại họ muốn nói gì, và gọi lại dù vừa nhìn xong;
+không bao giờ nói không thấy, không đọc được hay không biết thứ trước mặt mà
+chưa gọi nó; không dùng cho "okay", "yeah" hay lời không hỏi gì. Mô tả dài 946 byte, 1.051 byte khi có ghi
 chú point-light theo sau, trong giới hạn 16.384 byte của tuyến
 (`second_provider::MOST_DESCRIPTION_BYTES`). Tắt, hay bật mà không có
 `LAMP_LOOK_ASKED_ABOUT`, thì mô tả giữ nguyên từng byte như trước.
@@ -879,12 +879,22 @@ Lý do: trong các lần chạy thử nhìn trên lamp-6baf ngày 11 Dec, mô h�
 mà không nhìn khi bộ chuyển giọng nói thành chữ làm méo câu hỏi: "Can you re
 this for me?", "Can you count? These for me?", "Can we read this link for
 me?", "how many are there?", "what's the Wi-Fi password?". Chạy lại ngoại
-tuyến, chỉ bằng chữ, 5 lần mỗi câu qua deepseek-v4.1-flash-1017
-(`look-hillclimb-20261208/replay-desc-20261211` trong bộ đánh giá thị giác):
+tuyến, chỉ bằng chữ, 5 lần mỗi câu qua deepseek-v4.1-flash-1017, so D (có câu
+này) với A (chỉ mô tả asked-about)
+([verification/look-odd-words-replay-20261211](../verification/look-odd-words-replay-20261211/README.md)):
 tỉ lệ nhìn ở các cảnh cần nhìn từ 93,5 % lên 94,9 % (n=1055); các câu bị méo
 từng bị bỏ lỡ được nhìn 25 trên 35, so với 12; nhìn nhầm ở các cảnh không cần
-nhìn từ 1,3 % lên 1,9 % (n=155), và ở các câu trong phòng ngày 7 Dec từ 8,7 %
-lên 10,9 % (n=275). Còn nợ: một lần chạy trên đèn với công tắc bật. Chi tiết ở
+nhìn từ 1,3 % lên 1,9 % (n=155); ở các câu trong phòng ngày 7 Dec từ 8,7 % lên
+10,9 % tính trên mọi câu (n=275, 55 câu × 5 lần), nhưng từ 5 xuống 2 trên 95
+tính trên 19 câu đèn đã trả lời.
+
+Cái giá về riêng tư: mỗi lần nhìn nhầm gửi một ảnh camera ra khỏi đèn tới mô
+hình. Nhìn nhầm tăng ở nolook-04 ("Hey Lamp, what time is it?" như bộ cảnh
+viết, bị nghe méo, hỏi ngay sau một lần nhìn), từ 1 lên 3 trên 5 lần chạy, và ở
+các câu trong phòng mà đèn không trả lời, hai câu trong đó từ 1 lên 5 trên 5 và
+từ 1 lên 3 trên 5 (chỉ ghi bằng số, trong thư mục trên). Còn nợ: một lần chạy
+trên đèn với công tắc bật, và lần chạy đó phải cho thấy nhìn nhầm ở các cảnh
+không cần nhìn không tăng thì công tắc mới được bật trong sản phẩm. Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
