@@ -42,6 +42,8 @@ const PATTERNS_RULE: &str = " A pattern is something the person does again and a
 
 const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
 
+const KEEP_DETAILS_RULE: &str = " Every fact and profile line keeps the specifics the person said, verbatim: times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"). One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at 7, with Theo at the allotment\", not \"porridge with Theo\". The health, medicine and money rule above still applies.";
+
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 
 const CHAPTER: &str = "You read what a lamp kept about one person over one week (Monday to Sunday) and write that week's chapter: a short summary, in plain words, of what the week held for them. Reply with one JSON object only, no other text.
@@ -98,7 +100,8 @@ pub fn summary_user(input: &Value) -> String {
 }
 
 /// The system prompt, with patterns and feelings asked for only as
-/// `switches` has them.
+/// `switches` has them, and settle's and keep details' rules only with
+/// theirs on.
 pub fn system(switches: Switches) -> String {
     let mut prompt = String::from(OPENING);
     if switches.feelings {
@@ -121,6 +124,9 @@ pub fn system(switches: Switches) -> String {
     if switches.settle {
         prompt.push_str(SETTLE_RULE);
     }
+    if switches.keep_details {
+        prompt.push_str(KEEP_DETAILS_RULE);
+    }
     prompt
 }
 
@@ -141,21 +147,25 @@ mod tests {
             patterns: false,
             feelings: false,
             settle: false,
+            keep_details: false,
         },
         Switches {
             patterns: true,
             feelings: false,
             settle: false,
+            keep_details: false,
         },
         Switches {
             patterns: false,
             feelings: true,
             settle: false,
+            keep_details: false,
         },
         Switches {
             patterns: true,
             feelings: true,
             settle: false,
+            keep_details: false,
         },
     ];
 
@@ -215,6 +225,7 @@ mod tests {
             patterns: true,
             feelings: false,
             settle: false,
+            keep_details: false,
         });
         assert!(patterns.contains("\"patterns\"") && patterns.contains("two different days"));
         assert!(!patterns.contains("\"feelings\""));
@@ -222,9 +233,47 @@ mod tests {
             patterns: false,
             feelings: true,
             settle: false,
+            keep_details: false,
         });
         assert!(feelings.contains("\"feelings\"") && feelings.contains("\"feeling\""));
         assert!(!feelings.contains("\"patterns\""));
+    }
+
+    #[test]
+    fn keep_details_examples_name_no_health_or_money_detail() {
+        let examples: String = KEEP_DETAILS_RULE
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        assert!(examples.contains("porridge at 7, with theo at the allotment"));
+        for word in [
+            "health", "medic", "pill", "doctor", "hospital", "clinic", "money", "bank", "pay",
+            "rent", "price", "cost", "debt", "loan", "salary", "$",
+        ] {
+            assert!(!examples.contains(word), "{word} in {examples}");
+        }
+    }
+
+    #[test]
+    fn keep_details_adds_its_rule_only_when_on() {
+        for switches in ALL {
+            let on = system(Switches {
+                keep_details: true,
+                ..switches
+            });
+            assert_eq!(on, format!("{}{KEEP_DETAILS_RULE}", system(switches)));
+            assert!(!system(switches).contains("verbatim"));
+            assert!(on.contains("times, days, dates, amounts, numbers, names and places"));
+            assert!(on.contains("keeps every old detail the new words do not change"));
+            assert!(on.is_ascii());
+            // The base exclusion stays, and the rule's own examples name
+            // no health, medicine or money detail (RL P2 on #9915).
+            assert!(on.contains("Leave out health, medicine, money"));
+            assert!(on.contains("The health, medicine and money rule above still applies."));
+        }
     }
 
     #[test]
