@@ -1,0 +1,4 @@
+{"record_start": "zsh -f \"$FRI_REC\" start {attempt} {segment}",
+ "record_stop": "zsh -f \"$FRI_REC\" stop {attempt} {segment}",
+ "record_stopped": "zsh -f \"$FRI_REC\" stopped {attempt} {segment}",
+ "play": "/usr/bin/afplay -v {level} {wav}"}
