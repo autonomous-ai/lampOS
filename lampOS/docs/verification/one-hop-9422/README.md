@@ -36,7 +36,7 @@ python3.12 -I verify_frozen_order.py V2_INVENTORY_TSV a85941f74c8dc889c515dbffb5
 The first command checks the actual WAV bytes. The last needs only the
 inventory and order: it checks every scheduled arm, scene and matched pair
 against the original frozen crossover, with consistent frame counts and PCM
-hashes within v2. Each of the four blocks plays the same 20 files; each of
+hashes within v2. Each of the four blocks plays the same 20 files (block 5 a prefix of them); each of
 the 40 pairs matches on scene, raw PCM hash and frame count, in the
 original off/on/on/off order. Keep the v2 result apart from the 2 December
 timings; its hashes differ from the historical ones by design.
@@ -82,8 +82,8 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   - `route_marks.py` labels the on play `all_relay`, and the off play has
     no `route_marks.py` row or the label `no_line_socket` (`mixed_speech` or
     `unresolved` does not count).
-- **Computed by** `onehop_rule.py` (`second/9658-followups-reply` at `c278a8f1c4`), from the
-  four blocks' `reply_time.py` and `route_marks.py` outputs and the receipts.
+- **Computed by** `onehop_rule.py` (`second/9658-followups-reply` at `78fc0ea603`), from the
+  four blocks' (and block 5's) `reply_time.py` and `route_marks.py` outputs and the receipts.
 - **Statistic.** For each counted pair, the saving *s* = ordinary − one hop
   and the slowdown *d* = one hop − ordinary. Both are read at the nearest
   rank (the lower of the two middle values for an even count), as in #9658's
@@ -101,13 +101,17 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
 - **Beside the verdict:** each block's `reply_time.py` bases (for example
   `unresolved_cue` or `no_answer_stages`), so a play that drops as `not_timed` shows why.
 - **A fifth block, for the goal row's count only** (the first builder, 10 Dec 16:55;
-  c7582106649). After block 4, one more guarded restart into the one-hop arm, then the
-  20 clips again from A0 in order, as many as end by 12:15: no play starts after 12:13,
-  and nothing plays from 12:15 (the weekday lunch has no played sound). At least A0–A9
-  are expected (50 one-hop plays in all, about 32 timed at Wednesday's 64%). Block 5 is
-  never in a pair or in the rule above. It counts only in the one-hop arm's median,
-  p90 and timed count (`onehop_rule.py`'s optional `b5`), which #9658's goal row reads
-  with its 30-reply bar.
+  c7582106649). Blocks 1–4 end by 12:05. Then one more guarded restart into the one-hop
+  arm, and the 20 clips again from A0 in order: no play starts after 12:13, and nothing
+  plays from 12:15 (the weekday lunch has no played sound). The holder's back timer
+  fires at 12:15 and retries its gate until 12:30; the put-back is silent. From 10:00
+  at 54 s a play, blocks 1–4 end about 11:56, so about A0–A11 (some 52 one-hop plays,
+  about 33 timed at Wednesday's 64%). Block 5 is never in a pair or in the rule above.
+  It counts only in the one-hop arm's median, p90 and timed count (`onehop_rule.py`'s
+  optional `b5`), and only if its release and speech configuration are known and equal
+  block 3's and its invocation read no near route; then each of its plays only with an
+  `all_relay` route. Otherwise `fifth_block` says why and it is left out. #9658's goal
+  row reads that number with its 30-reply bar.
 - **Also reported, outside the rule:** each arm's median, p90 and timed count
   over all its timed plays, and whether that reaches 30. Whether a one-hop
   median counts toward #9658's goal is the first builder's ruling.
@@ -195,10 +199,14 @@ parent process. The exact runtime source separately establishes that the
 one-hop option reaches the second-route worker.
 
 1. On the holder, take `python3 -I arm_settings.py --one-hop observe` immediately
-   before and after each of the four blocks. Check the Mac-clock
+   before and after each of the four blocks, and of block 5. Check the Mac-clock
    playback ledger against the lamp-minus-Mac offset for the same capture.
    Each complete played attempt must fit inside its before/after bracket.
-2. From this directory, run the four-block check on the holder. Supply
+2. From this directory, run the four-block check on the holder. `block_settings.py`
+   checks blocks 1–4. Block 5's two snapshots must show the same voice SHA-256,
+   boot and common configuration digest as block 3's, the arm on, and an invocation
+   of its own. The holder checks that, and if it fails, block 5 is left out
+   (`fifth_block`). Supply
    the same voice SHA-256 and each pair of snapshots in playback order.
    The output contains the common configuration digest and four lamp-wall
    brackets in nanoseconds. Keep every missed, interrupted or unverified
