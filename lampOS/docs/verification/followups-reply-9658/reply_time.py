@@ -11,7 +11,9 @@ voice_exchange, voice_said in the recorder's envelope) and the merge's
 `whole_answer.native_groups` reads the recording once for every play, and
 `event_questions.measure` gives each play its basis and answer start. A play's
 records end at the next play's start. A clip may be played more than once;
-each play is its own row.
+each play is its own row. Without `bus/voice_exchange.jsonl`, each play is
+timed to the answered request's first positive playout instead, a cue
+included, and the output says so.
 
     python3.12 -I reply_time.py PULLED ENDPOINTS.tsv > reply-time.json
 """
@@ -24,6 +26,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent / "friday-acoustic-pairs-9658"
 sys.path.insert(0, str(KIT))
+from event_playout import delta_ns, pick_output  # noqa: E402
 from event_questions import TOPICS, measure, ms, stats  # noqa: E402
 from whole_answer import native_groups  # noqa: E402
 
@@ -46,14 +49,37 @@ def plays_of(lines):
     return sorted(plays.values(), key=lambda p: (p["mac_start"], p["n"]))
 
 
+def first_sound(play, group, totals):
+    """Without voice/exchange: the answered request's first positive playout,
+    through the reviewed `pick_output` with no cue reported. It is the lamp's
+    first reply sound, a cue included if one was played."""
+    verdicts = group["voice/turn"]
+    answers = [(h, b) for h, b in verdicts if b["verdict"] == "answered"]
+    if not answers:
+        return dict(basis="no_answer")
+    if len(verdicts) != 1:
+        return dict(basis="multiple_verdicts")
+    header, verdict = answers[0]
+    joined = dict(request=verdict["request"], session=None, cue_status="reported_absent",
+                  route_offsets_ms={})
+    basis, _, answer = pick_output(group, joined, header, totals)
+    row = dict(basis=basis)
+    if answer:
+        h, body = answer
+        row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
+    return row
+
+
 def read(pulled, endpoints):
     if not (pulled / "bus").is_dir():
         raise ValueError("pulled folder lacks bus/")
     plays = plays_of(endpoints)
-    groups, totals = native_groups(pulled, plays, (*TOPICS, "voice/exchange"))
+    exchange = (pulled / "bus" / "voice_exchange.jsonl").is_file()
+    topics = (*TOPICS, "voice/exchange") if exchange else TOPICS
+    groups, totals = native_groups(pulled, plays, topics)
     rows = []
     for p, g in zip(plays, groups):
-        m = measure(p, g, totals, True)
+        m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals)
         row = dict(play=p["n"], clip=p["clip"], basis=m.get("basis"),
                    answer_start_ms=m.get("answer_start_ms"))
         if m.get("answer_start_ms") is not None and p["last_word_ms"] is not None:
@@ -62,7 +88,8 @@ def read(pulled, endpoints):
         rows.append(row)
     timed = [r["last_voiced_to_answer_start_ms"] for r in rows if r.get("last_voiced_to_answer_start_ms") is not None]
     s = stats(timed)
-    return dict(plays=len(rows), bases=dict(Counter(r["basis"] for r in rows)),
+    return dict(plays=len(rows), measure="first answer playout" if exchange else
+                "first reply sound, a cue included (no voice/exchange)", bases=dict(Counter(r["basis"] for r in rows)),
                 last_voiced_to_answer_start=s, at_least_30=s["timed"] >= 30, rows=rows)
 
 

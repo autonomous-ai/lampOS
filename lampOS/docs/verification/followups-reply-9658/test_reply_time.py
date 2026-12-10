@@ -39,6 +39,18 @@ class ReplyTime(unittest.TestCase):
         self.assertEqual(got["last_voiced_to_answer_start"]["timed"], 2)
         self.assertFalse(got["at_least_30"])
 
+    def test_without_exchange_the_first_reply_sound_is_timed_and_labelled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = Path(tmp) / "kit"
+            (kit / "s0/bus").mkdir(parents=True)
+            records(kit, "voice/turn", [(MONO + 4_400_000, dict(request=1, verdict="answered"))])
+            records(kit, "voice/playout", [play(1, 1, 5_200_000, 0.2)])
+            records(kit, "voice/timing", [])
+            start = WALL / 1000
+            got = r.read(kit / "s0", [HEAD + "\n", f"1\tq1\t2650\t{start:.3f}\t{start + 4:.3f}\tmatch\n"])
+        self.assertEqual([row.get("last_voiced_to_answer_start_ms") for row in got["rows"]], [2550])
+        self.assertIn("cue included", got["measure"])
+
     def test_a_play_with_two_windows_or_a_folder_without_bus_is_refused(self):
         with self.assertRaises(ValueError):
             r.plays_of([HEAD + "\n", "1\tq\t1\t10.0\t14.0\tmatch\n", "1\tq\t1\t20.0\t24.0\tmatch\n"])
