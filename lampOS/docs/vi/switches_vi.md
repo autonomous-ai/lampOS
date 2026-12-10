@@ -262,7 +262,8 @@ người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
 ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
-keywords told`. Lần recall của một câu hỏi tổng quát
+keywords told`. Khi bật `LAMP_MEMORY_EMBED_CACHE`, chữ đã có trong bộ nhớ
+đệm vẫn được trả theo nghĩa cả khi một lần nhúng bị cắt còn đang chạy. Lần recall của một câu hỏi tổng quát
 (`LAMP_MEMORY_OVERALL_SPAN`) không bao giờ được gộp: nó không có chữ nào để
 xếp. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
@@ -351,6 +352,20 @@ tự gộp, kể cả khi chỉ gộp theo một cái tên. Gợi ý có giới 
 không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trong tệp nào
 được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
 không.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Bộ nhớ đệm câu hỏi (#9388, `LAMP_MEMORY_EMBED_CACHE`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động, cùng `LAMP_MEMORY_SEMANTIC=on` (chỉ backend
+local). Khi bật, vector câu hỏi của một lần tìm theo nghĩa được giữ tối đa 32
+cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì không nhúng lại
+(~180 ms trên một đèn). Chỉ giữ câu hỏi, không giữ dòng đã lưu; mọi lần quên
+như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
+được trả lời sớm hơn một chút. Mô hình tự viết `about` của recall bằng lời
+của nó, nên một recall ít khi trùng chữ với lần tìm trước, và riêng nó tiết
+kiệm ít.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 

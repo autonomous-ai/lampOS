@@ -2039,6 +2039,22 @@ words).
   (`semantic_missing=N queued=M pending=P`). A backlog of 200 at ~179 ms
   each on a lamp (7 Dec) would otherwise hold memory half a minute; until
   it is filled, a find answers from part of it.
+- **Question cache (`LAMP_MEMORY_EMBED_CACHE`, off).** With `on` in
+  lamp-memory's environment beside the switch (local backend only), a find's
+  question vector is kept in the process, at most 32
+  (`EMBED_CACHE_ENTRIES`, the oldest use dropped first) for 120 s
+  (`EMBED_CACHE_TTL`), keyed by its words lower-cased with their spacing
+  collapsed (the tokenizer is uncased, so the vector is the same). The same
+  words asked again within that time, by any find, are not embedded again
+  (~180 ms on a lamp). A turn's bounded embed (`vector_within`, #9771) reads
+  and fills it too; one cut at its bound keeps nothing, so the recall after
+  it embeds those words again. It holds questions only, never a kept line's words or
+  vector: stored vectors and forgets are as above, and a find still scores
+  only the asker's own active lines. Any value but `on`, `off` or empty is
+  said and meaning search stays off. The model writes recall's `about` in
+  its own words, so a recall seldom repeats the turn's hits search or any
+  search in the 120 s before, and alone it saves little; it is the seam for
+  a recall that reuses the turn's question.
 - **Scope.** A known person's own (`p-` ids) only. The room's, a guest's and
   a rules scope are never indexed and are refused (`bad_person`). Only the
   person's active kept things are answered, whatever a backend returns: a
