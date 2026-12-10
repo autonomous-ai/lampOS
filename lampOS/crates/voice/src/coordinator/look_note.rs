@@ -231,6 +231,9 @@ pub(super) struct LookNote {
     step: Option<Step>,
     /// The walk's line for its look turn, by the turn it was asked for.
     walk_line: Option<(u64, String)>,
+    /// That line kept once taken, for the look's turn sent again for its
+    /// cut answer ([`Self::walk_line_for`]).
+    walk_kept: Option<(u64, String)>,
     /// The skills' notes and walks, read as a search begins.
     walks: Option<SearchWalks>,
 }
@@ -304,6 +307,39 @@ impl LookNote {
             return true;
         }
         false
+    }
+
+    /// Whether `turn` is one of the search's turns (the one the person
+    /// spoke, its looks', its note's, the walk's): a look of one is the
+    /// search's, which a push ends, held or not.
+    pub fn is_search_turn(&self, turn: u64) -> bool {
+        self.search
+            .as_ref()
+            .is_some_and(|search| search.turns.contains(&turn))
+    }
+
+    /// `LAMP_LOOK_ANSWER_OUTLASTS`: the search's newest look, whose turn
+    /// `before` a line cut before any of its answer played, went again as
+    /// the turn `look_turn`. That turn takes the cut one's place, the same
+    /// look counted once: whether it goes on with the search, as
+    /// [`Self::looked`] answers. Any other turn is no search's (the
+    /// Reviewer-lead's P2 on #9896: a cut search's look went on in a turn
+    /// that took no skill's look, so its walk stopped there).
+    pub fn looked_again(&mut self, before: u64, look_turn: u64) -> bool {
+        let Some(search) = self
+            .search
+            .as_mut()
+            .filter(|search| search.look_turn == Some(before))
+        else {
+            return false;
+        };
+        search.look_turn = Some(look_turn);
+        search.took(look_turn);
+        if search.spent_turn == Some(before) {
+            search.spent_turn = Some(look_turn);
+            return false;
+        }
+        true
     }
 
     /// Whether `turn` is a search's look's turn left as the lamp's own
@@ -394,6 +430,7 @@ impl LookNote {
         self.pending = None;
         self.step = None;
         self.walk_line = None;
+        self.walk_kept = None;
     }
 
     /// A push on the body (`body/hand`, #2904) ends the search as a stop by
@@ -649,6 +686,20 @@ impl LookNote {
         self.walk_line
             .take_if(|(of, _)| *of == turn)
             .map(|(_, line)| line)
+    }
+
+    /// As [`Self::walk_line`], and with `keep` (`LAMP_LOOK_ANSWER_OUTLASTS`)
+    /// the line is kept for that look's turn sent again for its cut answer,
+    /// so it names its place too (the re-review's P3 on #9896), until
+    /// another look's line is taken or the search ends.
+    pub fn walk_line_for(&mut self, turn: u64, keep: bool) -> Option<String> {
+        let line = self.walk_line(turn).or_else(|| {
+            self.walk_kept
+                .take_if(|(of, _)| *of == turn)
+                .map(|(_, line)| line)
+        });
+        self.walk_kept = line.clone().filter(|_| keep).map(|line| (turn, line));
+        line
     }
 }
 
@@ -1119,5 +1170,67 @@ mod tests {
         assert!(line.contains("(You looked to the left; the picture is that look.)"));
         assert!(line.contains("say it."));
         assert_eq!(state.walk_line(2), None);
+    }
+
+    /// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 on #9896): a
+    /// search's look whose turn was cut before any of its answer played goes
+    /// on in the turn sent again in its place, which is the search's as the
+    /// cut one was, the look counted once; a turn that was no search's
+    /// newest look's is none.
+    #[test]
+    fn a_search_s_look_sent_again_for_its_cut_answer_goes_on_with_it() {
+        let mut state = note_on();
+        state.asked(1, true, Some(look_for(json!({}))));
+        assert!(state.looked(1, 2));
+        // Turn 2 was cut: its look goes again as turn 4.
+        assert!(state.looked_again(2, 4));
+        assert_eq!(
+            state.answered(2, 7, worker()),
+            Err("not a skill's search's look")
+        );
+        assert_eq!(state.answered(4, 7, worker()), Ok(()));
+        // The look is counted once, the search's turns are its own.
+        assert_eq!(state.search.as_ref().map(|search| search.looks), Some(1));
+        assert_eq!(state.pushed(Some(4)), Some((None, true)));
+        // No search, or not its newest look's turn: nothing.
+        let mut state = note_on();
+        assert!(!state.looked_again(2, 4));
+        state.asked(1, true, Some(look_for(json!({}))));
+        state.looked(1, 2);
+        assert!(!state.looked_again(3, 4));
+        assert_eq!(
+            state.answered(4, 7, worker()),
+            Err("not a skill's search's look")
+        );
+    }
+
+    /// The re-review's P3 on #9896: a walk step's look whose turn is sent
+    /// again for its cut answer names its place again; without the switch,
+    /// once, as before, and a newer look's line, or the search's end, lets
+    /// the kept one go.
+    #[test]
+    fn a_walk_s_line_is_kept_for_its_look_sent_again() {
+        let line = "(You looked to the left; the picture is that look.)";
+        let mut state = note_on();
+        state.walk_line = Some((2, line.to_owned()));
+        assert_eq!(state.walk_line_for(2, true).as_deref(), Some(line));
+        assert_eq!(
+            state.walk_line_for(2, true).as_deref(),
+            Some(line),
+            "sent again"
+        );
+        assert_eq!(state.walk_line_for(3, true), None, "another look's turn");
+        assert_eq!(state.walk_line_for(2, true), None, "let go by it");
+        // Off: once.
+        let mut state = note_on();
+        state.walk_line = Some((2, line.to_owned()));
+        assert_eq!(state.walk_line_for(2, false).as_deref(), Some(line));
+        assert_eq!(state.walk_line_for(2, false), None);
+        // The search's end lets it go.
+        let mut state = note_on();
+        state.walk_line = Some((2, line.to_owned()));
+        state.walk_line_for(2, true);
+        state.clear();
+        assert_eq!(state.walk_line_for(2, true), None);
     }
 }
