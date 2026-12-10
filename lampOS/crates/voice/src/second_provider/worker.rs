@@ -11541,7 +11541,11 @@ impl Heeding {
             return false;
         }
         self.carried_decline = Some((request, note));
-        if let Some(before) = self.before_let_out.as_mut().filter(|before| before.request == cut) {
+        if let Some(before) = self
+            .before_let_out
+            .as_mut()
+            .filter(|before| before.request == cut)
+        {
             before.request = request;
         }
         true

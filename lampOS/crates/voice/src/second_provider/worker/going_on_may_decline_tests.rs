@@ -541,8 +541,14 @@ fn a_carry_is_declinable_only_right_after_and_never_for_its_work() {
     let now = monotonic_us();
     assert_eq!(judged(&mut heeding, 9, now, "Any", signs(vec![])), None);
     assert!(judged(&mut heeding, 10, now + 3 * S, "What is it?", signs(vec![])).is_some());
-    assert!(!heeding.carrying_a_decline(8, 10), "not the declinable line's words");
-    assert!(!heeding.carrying_a_decline(9, 11), "not the line held after it");
+    assert!(
+        !heeding.carrying_a_decline(8, 10),
+        "not the declinable line's words"
+    );
+    assert!(
+        !heeding.carrying_a_decline(9, 11),
+        "not the line held after it"
+    );
     assert_eq!(carrying(&heeding, 10), (None, true, false));
     // The held line asks for the lamp's own work: said to the lamp.
     let mut heeding = self::heeding(true, Some(18));
@@ -563,9 +569,18 @@ fn a_carry_is_declinable_only_right_after_and_never_for_its_work() {
     // A line let out after the going-on line: nothing declinable carries.
     let mut heeding = self::heeding(true, Some(5));
     let now = monotonic_us();
-    assert_eq!(judged(&mut heeding, 9, now, "And tomorrow?", signs(vec![])), None);
-    assert_eq!(judged(&mut heeding, 10, now + S, "And Friday?", signs(vec![])), None);
-    assert!(!heeding.carrying_a_decline(9, 10), "10 was let out, not held");
+    assert_eq!(
+        judged(&mut heeding, 9, now, "And tomorrow?", signs(vec![])),
+        None
+    );
+    assert_eq!(
+        judged(&mut heeding, 10, now + S, "And Friday?", signs(vec![])),
+        None
+    );
+    assert!(
+        !heeding.carrying_a_decline(9, 10),
+        "10 was let out, not held"
+    );
     // A newer line judged after the carry ends it.
     let mut heeding = self::heeding(true, Some(18));
     let now = monotonic_us();
@@ -573,7 +588,11 @@ fn a_carry_is_declinable_only_right_after_and_never_for_its_work() {
     assert!(judged(&mut heeding, 10, now + 3 * S, "What is it?", signs(vec![])).is_some());
     assert!(heeding.carrying_a_decline(9, 10));
     assert!(judged(&mut heeding, 11, now + 6 * S, "Never mind.", signs(vec![])).is_some());
-    assert_eq!(carrying(&heeding, 10), (None, true, false), "a newer line ends it");
+    assert_eq!(
+        carrying(&heeding, 10),
+        (None, true, false),
+        "a newer line ends it"
+    );
 }
 
 /// The carry's switch is nothing without `LAMP_GOING_ON_MAY_DECLINE`: `on`
