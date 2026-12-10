@@ -1224,16 +1224,8 @@ pub fn service_asked(
     words: &str,
     linked: impl FnOnce() -> Option<Vec<String>>,
 ) -> Option<&'static str> {
-    let words: Vec<String> = words
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let said = |phrase: &[&str]| {
-        words
-            .windows(phrase.len())
-            .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
-    };
+    let words = words_of(words);
+    let said = |phrase: &[&str]| says(&words, phrase);
     if let Some((code, _)) = SERVICE_WORDS.iter().find(|(_, phrase)| said(phrase)) {
         return Some(code);
     }
@@ -1249,22 +1241,54 @@ pub fn service_asked(
 /// by naming the grant (`LAMP_MAKE_NO_CANNOT`; the lead's rule, the first
 /// builder on #7261: the bare word decides nothing). None names none.
 pub fn service_hint(words: &str) -> Option<&'static str> {
-    let words: Vec<String> = words
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let said = |phrase: &[&str]| {
-        words
-            .windows(phrase.len())
-            .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
-    };
+    let words = words_of(words);
+    let said = |phrase: &[&str]| says(&words, phrase);
     let all = || SERVICE_WORDS.iter().chain(LINKED_WORDS);
     // A service's own name first ("Linear" over "issues"), then any word.
     all()
         .find(|(code, phrase)| code.starts_with(phrase[0]) && said(phrase))
         .or_else(|| all().find(|(_, phrase)| said(phrase)))
         .map(|(code, _)| *code)
+}
+
+/// Whether a draft's grant of the service `code` is one the request means
+/// (#10046): `words` name it by [`SERVICE_WORDS`] or [`LINKED_WORDS`],
+/// linked or not, or `linked` (the codes `lamp-services` tells linked now,
+/// asked only when no word names it, as for [`service_asked`]) holds it,
+/// so "every morning at eight, read me my schedule" granted
+/// `google_calendar-read` is a service skill with the calendar linked. A
+/// grant of a service neither named nor in a list `lamp-services` tells
+/// was copied from the services example
+/// (`make_skill_local::web_task_for_agent`: `github-read` for "the latest
+/// SpaceX launch"); with no list told (`lamp-services` down or late), every
+/// grant counts, as before #10046. Whole words, any case.
+pub fn service_meant(
+    words: &str,
+    code: &str,
+    linked: impl FnOnce() -> Option<Vec<String>>,
+) -> bool {
+    let words = words_of(words);
+    SERVICE_WORDS
+        .iter()
+        .chain(LINKED_WORDS)
+        .any(|(named, phrase)| *named == code && says(&words, phrase))
+        || linked().is_none_or(|linked| linked.iter().any(|kept| kept == code))
+}
+
+/// `words` as whole words, lowercase, for [`says`].
+fn words_of(words: &str) -> Vec<String> {
+    words
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether `words` ([`words_of`]) hold `phrase`, its words in order.
+fn says(words: &[String], phrase: &[&str]) -> bool {
+    words
+        .windows(phrase.len())
+        .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
 }
 
 /// lamp-tasks' code only, never the run's words.
@@ -1771,6 +1795,68 @@ pub(crate) mod tests {
             }),
             Some("gmail")
         );
+    }
+
+    /// #10046: a grant's service is meant when the words name it, linked or
+    /// not, by either list, or when it is linked on the lamp (a request in
+    /// other words, or another language); one neither named nor linked was
+    /// copied from the services example. With no list told (`lamp-services`
+    /// down or late) every grant is meant, as before.
+    #[test]
+    fn a_service_is_meant_when_the_words_name_it_or_it_is_linked() {
+        let nothing = || Some(vec![]);
+        let unknown = || None;
+        assert!(service_meant(
+            "read my GitHub notifications at nine",
+            "github",
+            nothing
+        ));
+        assert!(service_meant(
+            "say my new issues at nine",
+            "github",
+            nothing
+        ));
+        assert!(service_meant(
+            "when I sit down, read my agenda",
+            "google_calendar",
+            nothing
+        ));
+        assert!(service_meant(
+            "every morning at eight, read me my new mail",
+            "gmail",
+            || panic!("never asked when the words name it")
+        ));
+        let space = "when I say space news, tell me the latest SpaceX launch";
+        assert!(!service_meant(space, "github", nothing));
+        assert!(service_meant(space, "github", unknown));
+        assert!(!service_meant(space, "github", || Some(vec![
+            "gmail".to_owned()
+        ])));
+        assert!(service_meant(space, "github", || Some(vec![
+            "github".to_owned()
+        ])));
+        assert!(!service_meant(
+            "every morning at eight, read me the top Hacker News story",
+            "github",
+            nothing
+        ));
+        assert!(!service_meant(
+            "read my GitHub notifications",
+            "gmail",
+            nothing
+        ));
+        let schedule = "every morning at eight, read me my schedule";
+        let calendar = || Some(vec!["google_calendar".to_owned()]);
+        assert!(service_meant(schedule, "google_calendar", calendar));
+        assert!(!service_meant(schedule, "google_calendar", nothing));
+        assert!(service_meant(schedule, "google_calendar", unknown));
+        // A deliberate non-English request ("every morning at eight, read me
+        // my schedule" in French): no word list names it, the link does.
+        assert!(service_meant(
+            "chaque matin à huit heures, lis-moi mon programme",
+            "google_calendar",
+            calendar
+        ));
     }
 
     /// The first builder on #7261 (the lead's rule): the bare word never
