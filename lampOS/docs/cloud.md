@@ -3960,7 +3960,13 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   answer within 10 min; each write to Hermes taken within 30 s. An
   unreachable relay is 502. One request per connection.
 - **Logs:** one line when it starts listening, or why it couldn't (no state
-  folder, the port taken); never a body, the token or the key.
+  folder, the port taken); one line per refusal it answers itself,
+  `lamp-cloud: the Hermes forwarder: refused <method> <path>: <status>
+  <short words>` (`refused POST /v1/deepseek/chat/completions: 400 only the
+  model deepseek-flash`; 401, 404, 405, 411, 413, 429, 502, 503 alike), the
+  path without its query, and only one of the forwarder's own (a search
+  path as `/v1/search/…`, its token never written; any other as `another
+  path`); never a body, a header, the token or the key.
 - **The person's own model** (#8735, with `LAMP_OWN_KEYS=on`, which the
   product unit sets; docs/own-keys.md, "The lamp's agent"): when the person
   has given their own model key, the agent's chat goes to their model, not
