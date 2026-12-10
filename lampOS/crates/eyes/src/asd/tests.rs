@@ -1856,3 +1856,23 @@ fn the_minute_line_counts_the_looks_without_span() {
         counts.line()
     );
 }
+
+/// #9827's HOLD P3: a crop thread that could not start closes the NPU
+/// thread's queue, so the NPU thread, already waiting on it, ends.
+#[test]
+fn a_crop_thread_that_cannot_start_lets_the_npu_thread_end() {
+    let asks = Arc::new(AskQueue::default());
+    let waiting = asks.clone();
+    let (ended, done) = mpsc::channel();
+    std::thread::spawn(move || {
+        let counts = Mutex::new(Counts::default());
+        let _ = ended.send(waiting.take(|| 0, &counts).is_none());
+    });
+    let started = closed_if_not_started(Err::<(), _>(std::io::Error::other("no thread")), &asks);
+    assert!(started.is_err());
+    assert_eq!(done.recv_timeout(Duration::from_secs(5)), Ok(true));
+    // Started, the queue stays open.
+    let open = AskQueue::default();
+    assert!(closed_if_not_started(Ok(()), &open).is_ok());
+    assert!(!open.closed.load(std::sync::atomic::Ordering::SeqCst));
+}

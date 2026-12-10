@@ -1035,9 +1035,15 @@ pub fn connect_mfcc(socket: &Path) -> std::io::Result<UnixStream> {
 
 /// Reads the voice's MFCCs into `sound` for as long as the eyes run: one
 /// connection at a time, again a second after it ends or fails, said in the
-/// journal the first time each way only.
-pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc<Mutex<Counts>>) {
-    let _ = std::thread::Builder::new()
+/// journal the first time each way only. An error only if its thread could
+/// not be started: the read is then not started ([`Asd::start`]), never left
+/// with no sound and nothing said.
+pub fn spawn_sound_reader(
+    socket: PathBuf,
+    sound: Arc<Mutex<Sound>>,
+    counts: Arc<Mutex<Counts>>,
+) -> std::io::Result<()> {
+    std::thread::Builder::new()
         .name("asd-sound".to_owned())
         .spawn(move || {
             let mut said_missing = false;
@@ -1087,7 +1093,8 @@ pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }
-        });
+        })
+        .map(drop)
 }
 
 // ---------------------------------------------------------------------------
@@ -2316,6 +2323,13 @@ impl AskQueue {
     }
 }
 
+/// A thread's start, `started`: failed, the NPU thread's queue is closed
+/// first, so that thread, already waiting on it, ends instead of waiting
+/// forever for reads no crop thread will hand it (#9827's HOLD P3).
+fn closed_if_not_started<T>(started: std::io::Result<T>, asks: &AskQueue) -> std::io::Result<T> {
+    started.inspect_err(|_| asks.close())
+}
+
 /// The read's handle in the eyes' look loop: frames offered while a line is
 /// heard go to its crop thread, which hands due seconds to its NPU thread;
 /// the verdicts come back through [`Asd::verdicts`].
@@ -2349,7 +2363,9 @@ impl Asd {
     /// `faces_socket`, the voice's MFCCs at `mfcc_socket`.
     pub fn start(head: Head, faces_socket: PathBuf, mfcc_socket: PathBuf) -> std::io::Result<Self> {
         let asd = Self::start_with(head, Npu::new(faces_socket))?;
-        spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone());
+        // Failing, `asd` goes: its crop thread finds the frames' channel
+        // closed and closes the NPU thread's queue, so both end.
+        spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone())?;
         Ok(asd)
     }
 
@@ -2442,7 +2458,7 @@ impl Asd {
         let crop_held = held.clone();
         let crop_oldest = oldest.clone();
         let crop_asks = asks.clone();
-        std::thread::Builder::new()
+        let crop = std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
                 let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
@@ -2543,7 +2559,8 @@ impl Asd {
                     crop_held.store(cropper.held(), Ordering::SeqCst);
                     crop_oldest.store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
                 }
-            })?;
+            });
+        closed_if_not_started(crop, &asks)?;
         Ok(Self {
             sender,
             verdicts,
