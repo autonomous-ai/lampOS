@@ -11516,8 +11516,10 @@ pub(crate) fn set_told_own_private_for_test(on: bool) {
 /// cap took a place first and cut a line ranked above it: on 10 Dec (corpus
 /// night 1208k, ask noor-a09) the search ranked the answering line 6th, a
 /// noticed thing ranked 9th took the sixth place, and the lamp said it did
-/// not know. Under the cap, the same lines in the same order. Off, byte for
-/// byte as before. Read once.
+/// not know. Under the cap, the same lines in the same order, except with
+/// `every` (an overall ask): its [`OVERALL_PER_DAY`] then reads the day's
+/// lines in rank order, so a noticed thing ranked low on a full day gives
+/// way to a line ranked above it. Off, byte for byte as before. Read once.
 pub const NOTICED_IN_RANK_ENVIRONMENT: &str = "LAMP_MEMORY_NOTICED_IN_RANK";
 static NOTICED_IN_RANK_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
@@ -36647,6 +36649,159 @@ mod tests {
         let (on, _, on_ids) = told(inside.clone(), true);
         assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5], "{on}");
         assert_eq!(on, told(inside, false).0);
+    }
+
+    /// `LAMP_MEMORY_NOTICED_IN_RANK` in the room's scope (no person): a
+    /// thing noticed here ranked past the six no longer cuts the sixth.
+    #[test]
+    fn the_noticed_in_rank_switch_keeps_the_rooms_ranked_lines() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let mut entries: Vec<Value> = (1..=7)
+            .map(|n: u64| {
+                json!({"id":n,"kind":"exchange","at_unix_ms":NOW - n * 60_000,
+                "heard":format!("the kayak trip number {n}"),"said":"Okay."})
+            })
+            .collect();
+        entries.push(
+            json!({"id":9,"kind":"observation","at_unix_ms":NOW - 86_400_000,
+            "text":"Prefers kayaking at dawn.","category":"preference","active":true}),
+        );
+        let answer = json!({"ok":true,"entries":entries});
+        let told = |in_rank: bool| {
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_noticed_in_rank_for_test(in_rank);
+            let told = journal_told(
+                &answer,
+                "kayak",
+                None,
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                false,
+            );
+            set_noticed_in_rank_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            told.unwrap()
+        };
+        let (off, _, off_ids) = told(false);
+        assert_eq!(off_ids, vec![9, 1, 2, 3, 4, 5], "{off}");
+        assert!(off.contains("(noticed here"), "{off}");
+        let (on, _, on_ids) = told(true);
+        assert_eq!(on_ids, vec![1, 2, 3, 4, 5, 6], "{on}");
+        assert!(on.contains("(someone here said"), "{on}");
+    }
+
+    /// `LAMP_MEMORY_NOTICED_IN_RANK` with `every` (an overall ask): the
+    /// [`OVERALL_PER_DAY`] rule reads a day's lines in rank order, so on a
+    /// full day a noticed thing ranked last gives way though the six are
+    /// not full; off, it was put first and took one of the day's two.
+    #[test]
+    fn the_noticed_in_rank_switch_reads_an_overall_asks_days_in_rank() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let line = |id: u64, ago: u64, heard: &str| {
+            json!({"id":id,"kind":"exchange","at_unix_ms":NOW - ago * DAY,
+            "heard":heard,"said":"Lovely."})
+        };
+        let answer = json!({"ok":true,"entries":[
+            line(1, 1, "The wedding is in June"),
+            line(2, 1, "We danced at the wedding"),
+            {"id":9,"kind":"observation","at_unix_ms":NOW - DAY,
+                "text":"Prefers the wedding in spring.","category":"preference","active":true},
+            line(4, 2, "The wedding cake is lemon")
+        ]});
+        let told = |in_rank: bool| {
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_noticed_in_rank_for_test(in_rank);
+            let told = journal_told_up_to(
+                &answer,
+                "the wedding",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                true,
+                0,
+            );
+            set_noticed_in_rank_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            told.map(|(_, _, ids)| ids)
+        };
+        assert_eq!(told(false), Some(vec![9, 1, 4]));
+        assert_eq!(told(true), Some(vec![1, 2, 4]));
+    }
+
+    /// `LAMP_MEMORY_NOTICED_IN_RANK` with `LAMP_MEMORY_TOLD_MEANING`'s free
+    /// places: a noticed thing still counts as sharing a word wherever it
+    /// ranks, so a marked line takes only a place left free, as off; only
+    /// past the cap does the noticed thing ranked last give way.
+    #[test]
+    fn the_noticed_in_rank_switch_keeps_told_meanings_free_places() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let line = |id: u64, heard: &str, meant: bool| {
+            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW - 86_400_000,
+                "heard":heard,"said":"Lovely."});
+            if meant {
+                entry["meant"] = json!(true);
+            }
+            entry
+        };
+        let noticed = json!({"id":9,"kind":"observation","at_unix_ms":NOW - 86_400_000,
+            "text":"Prefers the wedding in spring.","category":"preference","active":true});
+        let told = |entries: &[Value], most: usize, in_rank: bool| {
+            let answer = json!({"ok":true,"entries":entries});
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_noticed_in_rank_for_test(in_rank);
+            let told = journal_told_up_to(
+                &answer,
+                "the wedding",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                most,
+                false,
+                TOLD_MEANING_MOST,
+            );
+            set_noticed_in_rank_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            told.map(|(_, _, ids)| ids)
+        };
+        let under = [
+            line(1, "The wedding is in June", false),
+            line(3, "We booked the old mill by the river", true),
+            line(2, "Our wedding song is old", false),
+            noticed.clone(),
+        ];
+        assert_eq!(told(&under, 3, true), Some(vec![9, 1, 2]), "no free place");
+        assert_eq!(told(&under, 4, true), Some(vec![9, 1, 3, 2]), "one free");
+        for most in [3, 4] {
+            assert_eq!(told(&under, most, true), told(&under, most, false));
+        }
+        let past = [
+            line(1, "The wedding is in June", false),
+            line(3, "We booked the old mill by the river", true),
+            line(2, "Our wedding song is old", false),
+            line(4, "The wedding cake is lemon", false),
+            line(5, "The wedding dress is blue", false),
+            noticed,
+        ];
+        assert_eq!(told(&past, 4, false), Some(vec![9, 1, 2, 4]));
+        assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5]));
     }
 
     /// #9390 lookup focus: a kept thing is a hit by a word's root too
