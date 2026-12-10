@@ -4901,19 +4901,21 @@ fn step_taken_out(text: &str, table: &toml::Table, index: usize) -> Option<(Stri
 
 /// The light's colour a made step's `name` means, as `lamp-skills` takes
 /// it (`lamp_msgs::Light::COLOURS`): any case, spaces, `_` and `-` aside,
-/// and "warm white" as `warm` (#10046: "turn the light warm" and "fade the
+/// "warm white" as `warm` (#10046: "turn the light warm" and "fade the
 /// light up" were written "warm white", "warmwhite" and "warm_white" in 41
-/// drafts of two eval runs, each refused and its colour loosened out).
+/// drafts of two eval runs, each refused and its colour loosened out), and
+/// "magenta" as `purple`, the nearer of the light's two by hue ("flash the
+/// light in colors", 32 drafts of one run).
 fn colour_meant(name: &str) -> Option<&'static str> {
     let bare: String = name
         .chars()
         .filter(|c| !matches!(c, ' ' | '_' | '-'))
         .collect::<String>()
         .to_lowercase();
-    let bare = if bare == "warmwhite" {
-        "warm"
-    } else {
-        bare.as_str()
+    let bare = match bare.as_str() {
+        "warmwhite" => "warm",
+        "magenta" => "purple",
+        bare => bare,
     };
     lamp_msgs::Light::COLOURS
         .into_iter()
@@ -4929,22 +4931,39 @@ fn colour_meant(name: &str) -> Option<&'static str> {
 /// read as the same skill with those colours, is given back as it came,
 /// for the check to say why.
 pub fn colour_named(text: &str) -> String {
+    colours_named(text, "do", &|step| {
+        step.get_mut("light")
+            .and_then(toml::Value::as_table_mut)
+            .and_then(|light| light.get_mut("colour"))
+    })
+}
+
+/// [`colour_named`] for a light show's file (`shows/NAME.toml`, #7245):
+/// each `[[light]]` frame's colour (#10046: "flash the light in colors"
+/// written with a "magenta" frame, refused by lamp-skills' show check).
+pub fn show_colour_named(text: &str) -> String {
+    colours_named(text, "light", &|frame| frame.get_mut("colour"))
+}
+
+/// The text of [`colour_named`] and [`show_colour_named`]: each item of
+/// the `list` array of tables, its colour reached by `colour`.
+fn colours_named(
+    text: &str,
+    list: &str,
+    colour: &dyn Fn(&mut toml::Value) -> Option<&mut toml::Value>,
+) -> String {
     let Ok(table) = toml::from_str::<toml::Table>(text) else {
         return text.to_owned();
     };
     let mut expected = table.clone();
     let mut renamed: Vec<(String, &str)> = Vec::new();
-    for step in expected
-        .get_mut("do")
+    for item in expected
+        .get_mut(list)
         .and_then(toml::Value::as_array_mut)
         .into_iter()
         .flatten()
     {
-        let Some(colour) = step
-            .get_mut("light")
-            .and_then(toml::Value::as_table_mut)
-            .and_then(|light| light.get_mut("colour"))
-        else {
+        let Some(colour) = colour(item) else {
             continue;
         };
         let Some(name) = colour.as_str().map(str::to_owned) else {
@@ -10917,6 +10936,9 @@ pub fn keep_asked(
     // The person's one-word phrase kept as the lamp's two-word one (Leo,
     // 10 Dec), its asks lifted to the top first.
     let line = request.heard.unwrap_or(request.request);
+    for (_, show) in &mut files.shows {
+        *show = show_colour_named(show);
+    }
     files.toml = one_word_asks_kept(
         &said_beside_asks_taken(&colour_named(&asks_lifted(&files.toml))),
         line,
@@ -17738,12 +17760,25 @@ light = { colour = "green", level = 3, for = "20s" }
         );
         for kept in [
             want.clone(),
-            made_with(pet, "light = { colour = \"magenta\", level = 3 }"),
+            made_with(pet, "light = { colour = \"teal\", level = 3 }"),
             made_with(pet, "say = { text = \"A warm white glow.\" }"),
             "not = toml = at all".to_owned(),
         ] {
             assert_eq!(colour_named(&kept), kept);
         }
+        assert_eq!(
+            colour_named(&made_with(pet, "light = { colour = \"magenta\" }")),
+            made_with(pet, "light = { colour = \"purple\" }")
+        );
+        // A show's frames too ("flash the light in colors").
+        let show = "[[light]]\ncolour = \"red\"\nlevel = 5\nfor = \"2s\"\n\n[[light]]\n\
+                    colour = \"magenta\"\nlevel = 1\nfor = \"2s\"\n";
+        assert_eq!(
+            show_colour_named(show),
+            show.replace("\"magenta\"", "\"purple\"")
+        );
+        let teal = show.replace("magenta", "teal");
+        assert_eq!(show_colour_named(&teal), teal);
         // A said start's light is read after it (`keep_asked`).
         set_said_here(Some(true));
         let said = BUSY.replace("\"red\"", "\"warm white\"");

@@ -4312,12 +4312,15 @@ gone ([switches.md](switches.md)). What happens:
      that, a `[[do]]` light's colour written under another name of one the
      light has is written as that one, in the text, before a said start is
      read (#10046, `made_skill::colour_named`, called by `keep_asked`: any
-     case, spaces, `_` and `-` aside, and "warm white" as `warm`; "turn the
-     light warm" and "fade the light up slowly" were written "warm white",
-     "warmwhite" and "warm_white" in 41 drafts of two eval runs, refused by
-     `lamp-skills` and their colour loosened out; journaled `a made skill
-     tidied: its light's colour "<name>" taken as <colour>`; a colour no
-     name of the list, such as "magenta", stays for the check; test
+     case, spaces, `_` and `-` aside, "warm white" as `warm` and "magenta"
+     as `purple`, the nearer by hue; "turn the light warm" and "fade the
+     light up slowly" were written "warm white", "warmwhite" and
+     "warm_white" in 41 drafts of two eval runs, and "flash the light in
+     colors" with "magenta", refused by `lamp-skills` and their colour
+     loosened out; a light show's frames alike, `show_colour_named` on
+     each `shows/NAME.toml`; journaled `a made skill tidied: its light's
+     colour "<name>" taken as <colour>`; a colour no name of the list,
+     such as "teal", stays for the check; test
      `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
      A step it can't say is told how to write it, each kind in it judged on its own
      (`made_skill::step_hint`), never the form of a kind that was fine

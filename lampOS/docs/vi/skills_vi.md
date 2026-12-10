@@ -567,12 +567,15 @@ sau:
      một bước đèn `[[do]]` viết dưới tên khác của một màu đèn có được viết
      lại thành đúng màu đó, ngay trong văn bản, trước khi đọc khởi động
      nói (#10046, `made_skill::colour_named`, gọi trong `keep_asked`: không
-     kể hoa thường, dấu cách, `_` và `-`, và "warm white" thành `warm`;
-     "turn the light warm" và "fade the light up slowly" bị viết "warm
-     white", "warmwhite" và "warm_white" trong 41 bản nháp của hai lần chạy
-     eval, bị `lamp-skills` từ chối rồi việc nới lỏng bỏ màu ra; nhật ký
-     `a made skill tidied: its light's colour "<name>" taken as <colour>`;
-     màu không phải tên nào trong danh sách, như "magenta", giữ nguyên cho
+     kể hoa thường, dấu cách, `_` và `-`, "warm white" thành `warm` và
+     "magenta" thành `purple`, màu gần hơn theo sắc độ; "turn the light
+     warm" và "fade the light up slowly" bị viết "warm white", "warmwhite"
+     và "warm_white" trong 41 bản nháp của hai lần chạy eval, còn "flash
+     the light in colors" với "magenta", bị `lamp-skills` từ chối rồi việc
+     nới lỏng bỏ màu ra; các khung của một light show cũng vậy,
+     `show_colour_named` trên mỗi `shows/NAME.toml`; nhật ký `a made skill
+     tidied: its light's colour "<name>" taken as <colour>`; màu không phải
+     tên nào trong danh sách, như "teal", giữ nguyên cho
      bước kiểm tra; test
      `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
      Một khởi động nói (`[said]`) nằm cạnh chính `asks` khởi động nó, khi
