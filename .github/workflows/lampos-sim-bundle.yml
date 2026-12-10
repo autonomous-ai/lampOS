@@ -12,6 +12,8 @@ on:
     paths:
       - 'lampOS/crates/sim/**'
       - 'lampOS/dev/bridge/**'
+      - 'lampOS/crates/ears/**'
+      - 'lampOS/crates/name/**'
       - 'lampOS/tools/native-sim*.sh'
       - '.github/workflows/lampos-sim-bundle.yml'
   pull_request:
@@ -74,7 +76,7 @@ jobs:
         run: bash lampOS/tools/native-sim-test.sh
       - name: build (release)
         working-directory: lampOS
-        run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge -p lamp-actions -p lamp-phonon
+        run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge -p lamp-actions -p lamp-phonon -p lamp-ears -p lamp-name
       - name: pack, then run the unpacked bundle with the kit
         working-directory: lampOS
         run: |

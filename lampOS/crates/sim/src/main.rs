@@ -545,11 +545,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if lamp_sim::controls::wanted(args) {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
-    // `LAMP_SOUNDS=on` (sounds.rs): the real lamp-ears and lamp-name on the host's microphone, said in words before anything starts if it cannot.
-    let mut sounds =
-        lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
+    // Room sounds and "Hey Lamp" (sounds.rs): the real lamp-ears and lamp-name on the lamp's microphone, said in words before
+    // anything starts if it cannot.
+    let own_page = lamp_sim::page::wanted(args)
+        .map_err(std::io::Error::other)?
+        .is_some();
+    let mut sounds = lamp_sim::sounds::asked(
+        std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref(),
+        own_page
+            && lamp_sim::kit::wanted(args)
+                .map_err(std::io::Error::other)?
+                .is_some(),
+        &bin,
+    );
     if sounds
-        && let Some(why) = lamp_sim::sounds::refusal(args.iter().any(|a| a == "--microphone"), &bin)
+        && let Some(why) =
+            lamp_sim::sounds::refusal(own_page || args.iter().any(|a| a == "--microphone"), &bin)
     {
         return Err(std::io::Error::other(why));
     }
@@ -974,7 +985,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
-    // `LAMP_SOUNDS=on`, its weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
+    // Room sounds, their weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
     if sounds {
         let folder = lamp_sim::faces::models_folder(dir, None);
         let yes = lamp_sim::sounds::give_yes(dir)?;
@@ -986,7 +997,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::sounds::apply(&launch, &mut command);
             children.push(command.spawn()?);
         }
-        eprintln!("{}", lamp_sim::sounds::TOLD);
+        eprintln!("{}", lamp_sim::sounds::told(own_page));
     }
     children.push(
         watched_group(bin.join("lamp-control"))
