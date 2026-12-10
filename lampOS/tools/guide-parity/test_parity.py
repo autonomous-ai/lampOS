@@ -156,6 +156,14 @@ def test_a_program_that_looks_once_a_second_may_be_a_look_apart():
     assert compare(run(5.002), run(4.0), tick=1.0) == []
     assert compare(run(6.1), run(4.0), tick=1.0)
     assert next(p for p in PROGRAMS if p.id == "p4-focus-buddy").tick == 1.0
+    # p4-turn-to-face sends a gaze at most every 0.5 s: its last gap before the clearing one is the beat's phase.
+    assert next(p for p in PROGRAMS if p.id == "p4-turn-to-face").tick == 0.5
+    far = recording(actions=[{"t": 0.0, "kind": "call", "name": "body/gaze", "payload": {}},
+                             {"t": 0.64, "kind": "call", "name": "body/gaze", "payload": {}}])
+    near = recording(actions=[{"t": 0.0, "kind": "call", "name": "body/gaze", "payload": {}},
+                              {"t": 0.1, "kind": "call", "name": "body/gaze", "payload": {}}])
+    assert compare(far, near)
+    assert compare(far, near, tick=0.5) == []
 
 
 @pytest.mark.parametrize("difference, code, strict, fails", [
@@ -290,3 +298,24 @@ def test_every_row_has_its_program_and_every_lesson_a_row():
     lessons = {f"tutorials/{p.name}" for p in (DEV / "tutorials").glob("0*.md")}
     pages = {f"tutorials/cli/{p.name}" for p in (DEV / "tutorials" / "cli").glob("0*.md")}
     assert lessons | pages <= {p.path for p in PROGRAMS}
+
+
+def test_a_cli_page_counts_the_lm_commands_in_each_gap_between_actions():
+    from run import commands_in_gaps
+
+    by_id = {program.id: program for program in PROGRAMS}
+    assert commands_in_gaps(by_id["cli04"]) == (2, 1)  # echo + pub, then pub
+    assert commands_in_gaps(by_id["cli05"]) == (2, 1, 1)  # echo + call, call, call
+    assert commands_in_gaps(by_id["py01"]) == ()
+
+
+def test_the_real_gap_may_be_longer_by_the_links_cost_per_command_and_never_the_other_way():
+    def run(*times):
+        return {"program": "x", "exit": [0], "end": {}, "actions": [
+            {"t": t, "kind": "call", "name": "n", "payload": {}} for t in times]}
+
+    assert compare(run(0, 1.0), run(0, 1.5)) == []  # within 0.5 s
+    assert compare(run(0, 1.0), run(0, 1.9))  # 0.9 s more: refused without the allowance
+    assert compare(run(0, 1.0), run(0, 1.9), link=0.2, commands=(2,)) == []  # 0.5 + 2 x 0.2
+    assert compare(run(0, 1.0), run(0, 2.1), link=0.2, commands=(2,))  # still too far
+    assert compare(run(0, 1.9), run(0, 1.0), link=0.2, commands=(2,))  # virtual slower: no allowance

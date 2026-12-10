@@ -61,6 +61,10 @@ export declare const topics: {
   readonly body_limits: Topic<"body/limits", BodyLimits>;
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly body_unplug_request: Topic<"body/unplug_request", unknown>;
   /** body/unplug_state */
   readonly body_unplug_state: Topic<"body/unplug_state", unknown>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -109,6 +113,8 @@ export declare const topics: {
   readonly expression_sleep_claim: Topic<"expression/sleep_claim", ExpressionSleepClaim>;
   /** Planned behaviors, shadow/enabled status, missing facts and warnings */
   readonly expression_state: Topic<"expression/state", ExpressionState>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
   /** The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… */
   readonly eyes_camera_closed: Topic<"eyes/camera_closed", CameraClosed>;
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
@@ -201,6 +207,8 @@ export declare const topics: {
   readonly reports_request: Topic<"reports/request", ReportsRequest>;
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
   readonly reports_state: Topic<"reports/state", ReportsState>;
+  /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
+  readonly ring_unplug_state: Topic<"ring/unplug_state", unknown>;
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   readonly room_activity: Topic<"room/activity", RoomActivity>;
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
@@ -979,7 +987,7 @@ export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session
 export type TouchGesture = "touch" | "tap" | "stroke" | "hold" | "slide";
 
 /** A request for the final owner, never a microphone/camera permit or proof of applied output. */
-export type TouchIntent = "stop" | "notice" | "attend" | "stroke" | "sleep" | "wake" | "slide" | "factory_reset" | "software_mute" | "shutdown";
+export type TouchIntent = "stop" | "notice" | "attend" | "stroke" | "sleep" | "wake" | "slide" | "factory_reset" | "software_mute" | "shutdown" | "open_setup";
 
 export type TouchSource = "primary" | "reset" | "head" | "strip";
 

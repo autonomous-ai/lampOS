@@ -1,0 +1,10 @@
+lm sim try 1: 226 ms rc=0 bytes=44
+lm sim try 2: 238 ms rc=0 bytes=44
+lm sim try 3: 260 ms rc=0 bytes=44
+lm sim try 4: 275 ms rc=0 bytes=44
+lm sim try 5: 258 ms rc=0 bytes=44
+lm sim try 6: 276 ms rc=0 bytes=44
+lm sim try 7: 267 ms rc=0 bytes=44
+lm sim try 8: 272 ms rc=0 bytes=44
+lm sim try 9: 271 ms rc=0 bytes=44
+lm sim try 10: 261 ms rc=0 bytes=44

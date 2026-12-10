@@ -1,0 +1,27 @@
+# 9 Dec 2026, 18:45 to 18:46 (UTC+7). An OrangePi lamp, build 18890. Kit 0.1.87, ROS 2 Jazzy, plain rclpy on a laptop.
+# Under the lamp lock; no face in view for 10 min before (eyes journal); the kit door was switched on for the run and off after, as found.
+# Bridge: python3 -m lamp ros2 --lamp <lamp>:8765      Client: python3 ros2_coverage.py --groups --list-only --seconds 20 (this branch)
+# List and listen only: no publish, no service call. Lines about the lock and the kit door are the run script's, the rest is the client's.
+the lamp acquired by nine
+kit door before: inactive
+kit on
+lm 0.1.87 (lampos-kit)
+[INFO] [1796816761.922198108] [lamp_bridge]: ready: the lamp's 150 topics are under /lamp/, publish under /lamp/pub/, 24 services (another ROS terminal may take some seconds to find them)
+[INFO] [1796816761.923154477] [lamp_bridge]: kept to this computer (--lan opens it to your network)
+topics listed in ROS 2: 142 of 142 (to publish: 142)
+services in ROS 2: 24 of 24
+topics that spoke in 20 s: 50
+group                  topics  in ROS 2  spoke  to publish
+Body                       15        15     11          15
+Brain                      40        40      8          40
+Light                      10        10      4          10
+People and the room        13        13      3          13
+Privacy                     3         3      0           3
+Senses                     20        20      4          20
+System                     13        13      8          13
+Voice                      28        28     12          28
+all                       142       142     50         142
+== 2026-12-09 18:46:36 done
+kit off
+kit door after: inactive
+the lamp released

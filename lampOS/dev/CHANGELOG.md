@@ -25,6 +25,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.88 · not released yet
+
+- The reference and the Python and JavaScript catalogs list four topics of the unplug skill that a lamp has: `body/unplug_request` (from the first unplug run), `body/unplug_cancel` (from the first "never mind"), `expression/unplug_state` and `ring/unplug_state` (from the first fold the body confirmed ready), each until the lamp restarts. **Do not publish on any of the four from a program.** The bridge accepts it, but any message there (a request, a cancel, or a first declaration) can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. The bridge's acceptance is a product gap, with the first builder (#9075).
+- The reference's `TouchIntent` lists `open_setup` (the reset pinhole's short press, only with `SETUP_PRESS_SWITCH` on): the lamp had it already, the catalogs did not.
+
 ## 0.1.87 · 9 December 2026
 
 - Nothing new here: it is the kit of 0.1.59 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,

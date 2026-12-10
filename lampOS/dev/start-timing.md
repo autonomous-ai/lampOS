@@ -46,6 +46,26 @@ the network has Connect SDK on, which is by design.
 
 ## Results
 
+### 9 December 2026, kit 0.1.87, our own lamp awake: 6.8 s, with the released kit
+
+The same steps on our own lamp (the 8 December lamp), with the kit the start script now pins, 0.1.87,
+not the earlier pin. The lamp was awake (`muted: false`) and nobody was in the room for the 10 minutes
+before the run (`room/presence` every 20 s: `someone: false`). The kit was turned on for the run and off
+after, and the bridge was `inactive` before and after. One `ubuntu:24.04` container, clean as above, run
+twice; the lamp named on the command line.
+
+| run | found | nodded |
+|---|---|---|
+| first, clean | 4.6 s | 6.8 s |
+| again, warm | 0.8 s | 3.0 s |
+
+The goal is 120 s: it holds, by more than ten times. One container and one run each, not three, on
+one network and one computer.
+
+The figures are read from the run's own stamped output, kept in
+[tutorials/evidence/start-timing-0.1.87-20261209.txt](tutorials/evidence/start-timing-0.1.87-20261209.txt)
+(the lamp's name replaced). Its `== start` and `== end` stamps are one clock and its idle and run stamps another, seven hours apart (Vietnam time and UTC); the seconds in the tables are the script's own, not read from either clock.
+
 ### 9 December 2026, kit 0.1.58, a second team lamp: 8.7 s on a clean computer
 
 The same steps on another lamp of ours, on the same network, awake (`voice/mute` said `muted: false`;

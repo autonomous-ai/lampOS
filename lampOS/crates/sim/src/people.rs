@@ -17,8 +17,9 @@
 //! (`LAMP_EYES_PRESENCE_FILE`, as the product's lamp-voice.service sets it) to
 //! know someone is at the lamp, so news held for a person is told once one
 //! is there (`voice/src/task_news.rs` `someone_there`).
+use crate::faces::Eyes;
 use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{Face, Faces, RoomPresence, SeenBy, Speech};
+use lamp_msgs::{Face, Faces, HumanSeems, RoomPresence, SeenBy, Speech};
 use std::{io, path::Path, time::Duration};
 
 /// The eyes' presence file in the lamp's folder (`LAMP_EYES_PRESENCE_FILE` for the real voice).
@@ -39,6 +40,14 @@ pub struct People {
     /// The presence file, and whether it is there now.
     present: std::path::PathBuf,
     kept: bool,
+    /// With `--faces` (faces.rs): the real eyes, and the `humans/seems` publisher and the last look it said. Without it the stand-in says what it always did.
+    real: Option<Real>,
+}
+
+struct Real {
+    eyes: Eyes,
+    seems: Option<Publisher>,
+    said_seq: u64,
 }
 
 impl People {
@@ -56,7 +65,23 @@ impl People {
             said: None,
             present: dir.join(PRESENT),
             kept: false,
+            real: None,
         })
+    }
+
+    /// Faces from the real eyes in place of the fixed stand-in (`--faces`); `seems` says whether `humans/seems` is said.
+    pub fn seeing(mut self, bus: &Bus, eyes: Eyes, seems: bool) -> io::Result<People> {
+        let seems = if seems {
+            Some(bus.publisher_declared(HumanSeems::TOPIC, &HumanSeems::declaration(), "eyes")?)
+        } else {
+            None
+        };
+        self.real = Some(Real {
+            eyes,
+            seems,
+            said_seq: 0,
+        });
+        Ok(self)
     }
 
     /// Says `room/presence` once a second, and at once when someone comes or goes.
@@ -88,6 +113,9 @@ impl People {
 
     /// The count now, from the file.
     pub fn count(&self) -> usize {
+        if let Some(real) = &self.real {
+            return real.eyes.latest().map_or(0, |look| look.faces.faces.len());
+        }
         std::fs::read_to_string(&self.file)
             .ok()
             .and_then(|text| text.trim().parse().ok())
@@ -98,17 +126,40 @@ impl People {
     /// Says who is in view, once, and keeps the presence file to match: fresh while someone is in view (the voice takes a file
     /// older than 1.5 s as nobody), gone when nobody is.
     pub fn say(&mut self) -> io::Result<()> {
-        let count = self.count();
+        let look = self.real.as_ref().and_then(|real| real.eyes.latest());
+        let count = if self.real.is_some() {
+            look.as_ref().map_or(0, |look| look.faces.faces.len())
+        } else {
+            self.count()
+        };
         if count > 0 {
             // Whole or not at all, as the eyes write it.
             let mut writing = self.present.clone().into_os_string();
             writing.push(".new");
-            std::fs::write(&writing, format!("{FACE_SIZE:.3}\n"))?;
+            let size = look.as_ref().map_or(FACE_SIZE, |look| look.near);
+            std::fs::write(&writing, format!("{size:.3}\n"))?;
             std::fs::rename(&writing, &self.present)?;
             self.kept = true;
         } else if self.kept {
             let _ = std::fs::remove_file(&self.present);
             self.kept = false;
+        }
+        if let (Some(real), Some(look)) = (self.real.as_mut(), look.as_ref()) {
+            if let (Some(seems), Some(read)) = (real.seems.as_mut(), look.seems)
+                && look.seq != real.said_seq
+            {
+                seems.publish_json(lamp_ipc::monotonic_us(), &read)?;
+            }
+            real.said_seq = look.seq;
+            self.faces
+                .publish_json(lamp_ipc::monotonic_us(), &look.faces)?;
+            return Ok(());
+        }
+        if self.real.is_some() {
+            // The eyes see nobody (or the camera is closed): an empty list, as the stand-in's no-one.
+            self.faces
+                .publish_json(lamp_ipc::monotonic_us(), &Faces { faces: Vec::new() })?;
+            return Ok(());
         }
         let faces = (0..count)
             .map(|k| Face {

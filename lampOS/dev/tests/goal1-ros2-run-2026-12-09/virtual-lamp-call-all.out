@@ -1,0 +1,43 @@
+# 9 Dec 2026, 21:06 (UTC+7). The virtual lamp (the image lampos-virtual, built from this repository on 8 Dec), one container; ROS 2 Jazzy in a second container on its network namespace.
+# Bridge: lm ros2 --lamp 127.0.0.1:8765 --publish demo/ros2_check     Client: python3 ros2_coverage.py --groups --call-all --virtual-lamp --seconds 10 (this branch)
+# --call-all calls every one of the 24 services once with the example of its catalog entry, the app services in the order deploy, start, logs, stop, remove first; it acts on the lamp, so it refuses without --virtual-lamp and with --list-only.
+topics listed in ROS 2: 142 of 142 (to publish: 142)
+services in ROS 2: 24 of 24
+topics that spoke in 10 s: 17
+group                  topics  in ROS 2  spoke  to publish
+Body                       15        15      5          15
+Brain                      40        40      1          40
+Light                      10        10      2          10
+People and the room        13        13      2          13
+Privacy                     3         3      0           3
+Senses                     20        20      2          20
+System                     13        13      1          13
+Voice                      28        28      4          28
+all                       142       142     17         142
+publish round trip: heard in 0.01 s
+service call apps/list: ok in 0.09 s
+  apps/deploy      ok in 0.10 s
+  apps/start       ok in 0.09 s
+  apps/logs        ok in 0.09 s
+  apps/stop        ok in 0.11 s
+  apps/remove      ok in 0.09 s
+  actions/call     ok in 0.13 s
+  actions/tools    ok in 0.09 s
+  apps/list        ok in 0.09 s
+  body/gaze        ok in 0.10 s
+  body/mood        ok in 9.81 s
+  eyes/who         ok in 0.02 s
+  lamp/socket      ok in 0.02 s
+  memory/call      refused in 0.10 s: memory/call failed: memory isn't open to the kit yet
+  schedule/call    ok in 0.09 s
+  skills/call      ok in 0.09 s
+  skills/check     ok in 0.09 s
+  skills/list      ok in 0.10 s
+  skills/push      ok in 0.09 s
+  skills/remove    ok in 0.09 s
+  skills/tools     ok in 0.09 s
+  tasks/call       refused in 0.09 s: tasks/call failed: no such socket
+  think/fast       refused in 0.10 s: think/fast failed: no such socket
+  think/slow       refused in 0.09 s: think/slow failed: tasks refused or did not answer: unavailable
+  voice/say        ok in 1.46 s
+services that answered: 24 of 24
