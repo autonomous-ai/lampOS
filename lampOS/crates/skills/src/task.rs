@@ -1609,26 +1609,29 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
 /// hold ("holds: not yet."), so the head is no sign it holds and the judge
 /// decides (Reviewer 3's P2 on #10101). Twin of
 /// `lamp_tasks::watch_judge::DENIALS`.
-pub const HOLDS_DENIALS: [&str; 8] = [
-    "no", "not", "none", "nope", "false", "doesn't", "isn't", "hasn't",
+pub const HOLDS_DENIALS: [&str; 14] = [
+    "no", "not", "none", "nope", "false", "never", "doesn't", "isn't", "hasn't", "didn't", "don't",
+    "won't", "wasn't", "aren't",
 ];
 
-/// Whether `after` (a head's words) opens with one of [`HOLDS_DENIALS`]:
-/// case aside, a whole word ("Notably" is not "not"), a curly apostrophe
-/// read as a straight one.
+/// Whether `after` (a head's words) opens with one of [`HOLDS_DENIALS`],
+/// or with "it" and then one ("it doesn't"): case aside, whole words
+/// ("Notably" is not "not"), a curly apostrophe read as a straight one.
 fn denies(after: &str) -> bool {
-    let word: String = after
-        .trim_start_matches(|c: char| !c.is_alphanumeric())
-        .chars()
-        .take_while(|c| c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}'))
-        .map(|c| {
-            if c == '\u{2019}' {
-                '\''
-            } else {
-                c.to_ascii_lowercase()
-            }
+    let mut words = after
+        .split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}')))
+        .map(|word| {
+            word.trim_matches(['\'', '\u{2019}'])
+                .replace('\u{2019}', "'")
+                .to_ascii_lowercase()
         })
-        .collect();
+        .filter(|word| !word.is_empty());
+    let first = words.next().unwrap_or_default();
+    let word = if first == "it" {
+        words.next().unwrap_or_default()
+    } else {
+        first
+    };
     HOLDS_DENIALS.contains(&word.as_str())
 }
 
@@ -1944,7 +1947,7 @@ pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 /// The sentences to say of lamp-tasks' answer to a hand-over (`answer`),
 /// when the run ended well and its agent's answer is in it
 /// (`lamp_tasks::skill_task::told_answer`): markdown's marks and a list
-/// number opening a sentence (`2.`) left out, one sentence a line, a
+/// number opening a line (`2.`) left out, one sentence a line, a
 /// sentence longer than the say service takes
 /// (`lamp_voice::say::MOST_WORDS_BYTES`) cut at its words. A longer answer
 /// is cut at the last sentence end within [`MOST_TOLD_CHARS`] (at its
@@ -1957,24 +1960,39 @@ pub fn told(answer: &str) -> Option<Vec<String>> {
     if answer.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
         return None;
     }
-    let text: String = answer
+    // Each of the answer's own lines, its marks left out: a newline alone
+    // says where a line opens, never a sentence's end.
+    let raw_lines: Vec<String> = answer
         .get("answer")?
         .as_str()?
-        .chars()
-        .map(|c| match c {
-            '*' | '#' | '`' | '|' | '>' => ' ',
-            c if c.is_control() => ' ',
-            c => c,
+        .split('\n')
+        .map(|raw| {
+            raw.chars()
+                .map(|c| match c {
+                    '*' | '#' | '`' | '|' | '>' => ' ',
+                    c if c.is_control() => ' ',
+                    c => c,
+                })
+                .collect()
         })
         .collect();
+    // Each word, and whether it opens a line with more words after it.
+    let words = raw_lines.iter().flat_map(|raw| {
+        let more = raw.split_whitespace().nth(1).is_some();
+        raw.split_whitespace()
+            .enumerate()
+            .map(move |(at, word)| (at == 0 && more, word))
+    });
     let most = lamp_voice::say::MOST_WORDS_BYTES;
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
-    for word in text.split_whitespace() {
+    for (opens_line, word) in words {
         // A bullet's dash alone is no word to say, nor a list number
-        // (`2.`, `2)`) opening a line (Reviewer 3's P3 on #10101).
+        // (`2.`, `2)`) opening a line of the answer with more words after
+        // it (Reviewer 3's P3 on #10101); one opening a sentence ("How
+        // many? 4.") or alone ("3.") is the agent's own and said.
         if word.chars().all(|c| c == '-')
-            || (line.is_empty()
+            || (opens_line
                 && word
                     .strip_suffix(['.', ')'])
                     .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())))
@@ -2927,6 +2945,17 @@ mod tests {
             "**Holds:** No. Solana is at $60.",
             "holds: doesn't hold, Solana is at $60.",
             "holds: isn\u{2019}t over $70, Solana is at $60.",
+            "holds: never crossed, Solana is at $60.",
+            "holds: didn't cross, Solana is at $60.",
+            "holds: don't worry, Solana is at $60.",
+            "holds: won't yet, Solana is at $60.",
+            "holds: wasn't over $70, Solana is at $60.",
+            "holds: aren't there, Solana is at $60.",
+            "holds: it doesn't, Solana is at $60.",
+            "holds: It isn\u{2019}t over $70, Solana is at $60.",
+            // The ceiling (the pre-review's P3): a denial word in an idiom
+            // that says it holds is judged all the same, Unsure unjudged.
+            "holds: no doubt, it's above $70.",
         ] {
             assert_eq!(after_holds_head(text), None, "{text}");
             assert_eq!(
@@ -2941,6 +2970,8 @@ mod tests {
             "holds: yes, Solana is at $72",
             "holds: Notably, Solana is at $72.",
             "holds: Nonetheless Solana is at $72.",
+            "holds: it's above $70, Solana is at $72.",
+            "holds: it crossed, Solana is at $72.",
         ] {
             assert!(after_holds_head(text).is_some(), "{text}");
             assert_eq!(watch_ran(&answer(text)).0, Ran::Words, "{text}");
@@ -2961,8 +2992,23 @@ mod tests {
         assert_eq!(
             told(&answer("Prices:\n1) Solana 72.\n2. Ethereum 3100.")),
             Some(vec![
-                "Prices: 1) Solana 72.".to_owned(),
+                "Prices: Solana 72.".to_owned(),
                 "Ethereum 3100.".to_owned()
+            ])
+        );
+        // A number opening a sentence, not a line, is the agent's own (the
+        // pre-review's P2): said, as is one alone.
+        assert_eq!(told(&answer("3.")), Some(vec!["3.".to_owned()]));
+        assert_eq!(
+            told(&answer("How many unread emails? 4.")),
+            Some(vec!["How many unread emails?".to_owned(), "4.".to_owned()])
+        );
+        assert_eq!(
+            told(&answer("Solana is at $72. 5. Ethereum is at 3100.")),
+            Some(vec![
+                "Solana is at $72.".to_owned(),
+                "5.".to_owned(),
+                "Ethereum is at 3100.".to_owned()
             ])
         );
         // Not the head: another word, or no colon after it.

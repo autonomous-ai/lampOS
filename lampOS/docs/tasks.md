@@ -3825,7 +3825,7 @@ for each run, and is answered once the run ends
   the gateway launcher's words
   (`gateway::prompt`), which stand in for the run's own, carry it too,
   before the task's data (`SkillRun::watch`). An answer with words but no
-  head, or with a head whose words open with a denial (`no`, `not`, `none`, `nope`, `false`, `doesn't`, `isn't`, `hasn't`,
+  head, or with a head whose words open with a denial (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, or `it` and then one of them,
   `watch_judge::DENIALS`, as lamp-skills' `task::HOLDS_DENIALS`: "holds:
   not yet."), is judged by meaning (`watch_judge::holds`, `Agent::judge`: one
   chat through lamp-cloud's forwarder, `think::ask`, the local token,

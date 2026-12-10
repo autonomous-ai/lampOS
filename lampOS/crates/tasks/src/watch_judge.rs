@@ -61,26 +61,30 @@ pub fn asks(answer: &str) -> bool {
 
 /// The words that, opening what follows a `holds:` head, say it doesn't
 /// hold. Twin of lamp-skills' `task::HOLDS_DENIALS`.
-pub const DENIALS: [&str; 8] = [
-    "no", "not", "none", "nope", "false", "doesn't", "isn't", "hasn't",
+pub const DENIALS: [&str; 14] = [
+    "no", "not", "none", "nope", "false", "never", "doesn't", "isn't", "hasn't", "didn't", "don't",
+    "won't", "wasn't", "aren't",
 ];
 
-/// Whether `after` (a head's words) opens with one of [`DENIALS`]: case
-/// aside, a whole word ("Notably" is not "not"), a curly apostrophe read as
-/// a straight one. Twin of lamp-skills' `task::denies`.
+/// Whether `after` (a head's words) opens with one of [`DENIALS`], or
+/// with "it" and then one ("it doesn't"): case aside, whole words
+/// ("Notably" is not "not"), a curly apostrophe read as a straight one.
+/// Twin of lamp-skills' `task::denies`.
 fn denies(after: &str) -> bool {
-    let word: String = after
-        .trim_start_matches(|c: char| !c.is_alphanumeric())
-        .chars()
-        .take_while(|c| c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}'))
-        .map(|c| {
-            if c == '\u{2019}' {
-                '\''
-            } else {
-                c.to_ascii_lowercase()
-            }
+    let mut words = after
+        .split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}')))
+        .map(|word| {
+            word.trim_matches(['\'', '\u{2019}'])
+                .replace('\u{2019}', "'")
+                .to_ascii_lowercase()
         })
-        .collect();
+        .filter(|word| !word.is_empty());
+    let first = words.next().unwrap_or_default();
+    let word = if first == "it" {
+        words.next().unwrap_or_default()
+    } else {
+        first
+    };
     DENIALS.contains(&word.as_str())
 }
 
@@ -182,6 +186,8 @@ mod tests {
             "holds: yes, Solana is at $72",
             "holds: Notably, Solana is at $72.",
             "holds: Nonetheless Solana is at $72.",
+            "holds: it's above $70, Solana is at $72.",
+            "holds: it crossed, Solana is at $72.",
         ] {
             assert!(!asks(answer), "{answer:?}");
         }
@@ -195,6 +201,16 @@ mod tests {
             "**Holds:** No. Solana is at $60.",
             "holds: doesn't hold, Solana is at $60.",
             "holds: isn\u{2019}t over $70, Solana is at $60.",
+            "holds: never crossed, Solana is at $60.",
+            "holds: didn't cross, Solana is at $60.",
+            "holds: don't worry, Solana is at $60.",
+            "holds: won't yet, Solana is at $60.",
+            "holds: wasn't over $70, Solana is at $60.",
+            "holds: aren't there, Solana is at $60.",
+            "holds: it doesn't, Solana is at $60.",
+            "holds: It isn\u{2019}t over $70, Solana is at $60.",
+            // The ceiling: a denial word in an idiom is judged all the same.
+            "holds: no doubt, it's above $70.",
         ] {
             assert!(asks(answer), "{answer:?}");
         }
