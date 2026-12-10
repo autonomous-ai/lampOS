@@ -103,7 +103,7 @@ here.
 | File here | Original under lamp-vision-evals `data/` | Original's SHA-256 |
 |---|---|---|
 | `held-out-r7.json` | `attention-own-vad-20261209/joint-r7/joint-cv.json` | `cd4c9a2931c0e98597739e7ad3a96d81f5bc20d9f16a3e1d48b32a43b8a00fc6` |
-| `held-out-r7.log` | `attention-own-vad-20261209/joint-r7/cv.log` | `c3c7cead8617a2ef63a70dde6558184b2cf943d420859e55d3dd50b3b7b35046` |
+| `held-out-r7-cv.txt` (the log, renamed: `*.log` is not committed) | `attention-own-vad-20261209/joint-r7/cv.log` | `c3c7cead8617a2ef63a70dde6558184b2cf943d420859e55d3dd50b3b7b35046` |
 | `before-r7-cv.txt` | `attention-own-vad-20261209/lampmic-cv/cv.txt` | `8bfe0f2b9a11e7ab3ff7224714b4fdc991318b52dd0973787ac4823fd8128cb1` |
 | `quiet-errors-round5.json` | `attention-own-vad-20261209/joint/why-quiet.json` | `8ef5a881ad33e44720fca7fc123ab7dedd7afb4d0b495caf7a068c25f3af1c05` |
 | `quiet-errors-round5-nohold.json` | `attention-own-vad-20261209/joint/why-quiet-nohold.json` | `9ac43a14212b07ed0e0bc487a66a99aeca76f90dcd7d15fe6bb7bb6c5388d1dd` |
