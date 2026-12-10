@@ -693,7 +693,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The voice and the volume. The bus first: the voice tells its lines on it.
     let bus = lamp_bus::Bus::new(&bus_root)?;
     let (say, act) = (dir.join("say.sock"), dir.join("act.sock"));
-    // `LAMP_PHONON=on` with the kit: lamp-sim's own lamp-phonon (phonon_run.rs), before the stand-in voice that speaks through it. With no page
+    // With the kit, unless `LAMP_PHONON=off`: lamp-sim's own lamp-phonon (phonon_run.rs), before the stand-in voice that speaks through it. With no page
     // as the speaker, this computer's plays what it puts on `speaker1/play`.
     if kit_port.is_some()
         && real_voice.is_none()
