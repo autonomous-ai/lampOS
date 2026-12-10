@@ -5,9 +5,10 @@
 //! that topic, so a keyless virtual lamp in a container really talks in the browser.
 //!
 //! Off unless `LAMP_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
-//! `LAMP_PHONON=on`). Phonon not up yet (the model is still being fetched, the socket not there), refusing or
-//! failing before its first sound: the stand-in speaks as it always did (the host's engine, else a silent wait
-//! as long as the line), so the lamp's say never fails for it and goal 3's timing rows are as they were.
+//! `LAMP_PHONON=on`). Phonon not up YET (it has never served: the model is still being fetched): a line is not
+//! said and the asker is told so ([`NOT_READY`]), never a silent "spoken". Phonon given up (the container leaves
+//! `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound: the
+//! stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
     Audio,
@@ -28,6 +29,8 @@ use std::{
 pub const SOCKET_ENVIRONMENT: &str = "LAMP_SIM_PHONON_SOCKET";
 /// The voice's name (one of `lamp_msgs::phonon::VOICES`); anything else, or none: the first, Freya.
 pub const VOICE_ENVIRONMENT: &str = "LAMP_SIM_PHONON_VOICE";
+/// Why a line is not said while the voice is still on its way.
+pub const NOT_READY: &str = "not ready: downloading the voice";
 /// Samples in a block: 10 ms at 24 kHz, as the real voice's blocks.
 const BLOCK_SAMPLES: usize = SAMPLE_RATE as usize / 100;
 /// How far ahead of the clock a block is put on the bus: the real voice's own lead (40 ms).
@@ -42,6 +45,7 @@ pub struct Phonon {
     voice: &'static str,
     out: Mutex<Publisher>,
     sequence: AtomicU64,
+    served: AtomicBool,
 }
 
 impl Phonon {
@@ -56,7 +60,7 @@ impl Phonon {
         Self::at(bus, socket.into(), voice)
     }
 
-    fn at(bus: &Bus, socket: PathBuf, voice: &'static str) -> Option<Self> {
+    pub(crate) fn at(bus: &Bus, socket: PathBuf, voice: &'static str) -> Option<Self> {
         match bus.publisher_declared(
             Audio::PLAY_TOPIC,
             &Audio::speaker_declaration(),
@@ -67,6 +71,7 @@ impl Phonon {
                 voice,
                 out: Mutex::new(out),
                 sequence: AtomicU64::new(0),
+                served: AtomicBool::new(false),
             }),
             Err(error) => {
                 eprintln!(
@@ -75,6 +80,18 @@ impl Phonon {
                 None
             }
         }
+    }
+
+    /// Whether the voice is still on its way: `lamp-phonon` has never served, and the container has not given it up.
+    pub fn not_ready(&self) -> bool {
+        if self.served.load(Ordering::Relaxed) {
+            return false;
+        }
+        if self.socket.exists() {
+            self.served.store(true, Ordering::Relaxed);
+            return false;
+        }
+        !self.socket.with_extension("failed").exists()
     }
 
     /// Says `text`, blocking until its sound has played out or `cancelled`. False when Phonon did not speak
@@ -233,6 +250,21 @@ mod tests {
             blocks += 1;
         }
         assert_eq!(blocks, 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_voice_is_not_ready_until_phonon_first_serves_or_is_given_up() {
+        let (dir, bus) = scratch("ready");
+        let phonon = Phonon::at(&bus, dir.join("p.sock"), "Freya").unwrap();
+        assert!(phonon.not_ready(), "no socket yet: still downloading");
+        std::fs::write(dir.join("p.failed"), "").unwrap();
+        assert!(!phonon.not_ready(), "given up: the stand-in speaks");
+        std::fs::remove_file(dir.join("p.failed")).unwrap();
+        std::fs::write(dir.join("p.sock"), "").unwrap();
+        assert!(!phonon.not_ready(), "it serves");
+        std::fs::remove_file(dir.join("p.sock")).unwrap();
+        assert!(!phonon.not_ready(), "served once: a restart falls back");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -120,6 +120,7 @@ if [ "${LAMP_PHONON:-off}" = on ]; then
         done
         wait "$pid" 2>/dev/null || true; rm -f "$PH/phonon.sock"; sleep 5
       done
+      : > "$PH/phonon.failed"   # lamp-sim then lets the stand-in speak again instead of answering "not ready"
       echo "lamp-phonon: stopped five times in a row; the stand-in voice speaks as before" >&2
     ) >> "$PH.log" 2>&1 &
   else

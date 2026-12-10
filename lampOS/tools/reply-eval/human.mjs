@@ -25,13 +25,18 @@ function sessionWithPrivacy(bundle, rater, privacy) {
     const position = (rater - 1) * 30 + index;
     const pair = packet.data.pairs[position % 200];
     if (privacy?.withheld.has(pair.id)) return null;
+    // A pair with an unrun attempt is never served: it can't earn a win, and it
+    // stays in the 200 as missing (#9695, 9 Dec: the PM's measurement-only panel).
+    if ([pair.left, pair.right].some(id => answers.get(id).status === 'not_run')) return null;
     const swap=swapSides(bundle,rater,pair.id);
     const left = answers.get(swap?pair.right:pair.left), right = answers.get(swap?pair.left:pair.right);
     // No expected answer or character rubric: this is a preference decision.
     return { id: pair.id, primary: position < 200, prompt: left.prompt, context: left.context,
       left: { reply: left.reply, status: left.status }, right: { reply: right.reply, status: right.status } };
   }).filter(Boolean);
-  return { packet_sha256: packet.sha256, ...(privacy ? { export_sha256: privacy.sha256, withheld_assigned: 30 - items.length } : {}), rater, items };
+  const unrun = Array.from({ length: 30 }, (_, index) => packet.data.pairs[((rater - 1) * 30 + index) % 200])
+    .filter(pair => [pair.left, pair.right].some(id => answers.get(id).status === 'not_run')).length;
+  return { packet_sha256: packet.sha256, ...(privacy ? { export_sha256: privacy.sha256, withheld_assigned: 30 - unrun - items.length } : {}), unrun_assigned: unrun, rater, items };
 }
 function validateVote(bundle, vote, privacy) {
   const s = sessionWithPrivacy(bundle, vote.rater, privacy);
@@ -94,7 +99,10 @@ export function ratingServer(bundle, directory, receipt) {
   bundle = structuredClone(bundle);
   receipt = structuredClone(receipt);
   const privacy = validatePrivacy(bundle, receipt);
-  need(Object.values(bundle.data.answerMap).every(m => m.status !== 'not_run'), 'collect every pair before opening human ratings');
+  // Unrun and withheld pairs are left out of every session (see sessionWithPrivacy): at least one pair must be
+  // collected and not withheld, so a fully withheld or unrun packet never opens.
+  need(Object.entries(bundle.data.pairMap).some(([id, p]) => !privacy?.withheld.has(id)
+    && [p.lamp_answer, p.comparator_answer].every(answer => bundle.data.answerMap[answer].status !== 'not_run')), 'no collected, unwithheld pair to rate');
   mkdirSync(directory,{recursive:true,mode:0o700});
   const binding = join(directory,'packet.json');
   if (existsSync(binding)) need(JSON.parse(readFileSync(binding,'utf8')).sha256 === bundle.data.packet.sha256 && JSON.parse(readFileSync(binding,'utf8')).export_sha256 === privacy.sha256,'ratings directory belongs to another packet or privacy export');
