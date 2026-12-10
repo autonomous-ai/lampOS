@@ -32903,9 +32903,7 @@ mod tests {
                     let on = |yes: bool| yes.then(|| "on".to_owned());
                     super::heeding_by_switches(&mut rule, &|name| match name {
                         crate::second_provider::SIMPLE_CALL_ENVIRONMENT => on(simple),
-                        crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT => {
-                            on(may_decline)
-                        }
+                        crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT => on(may_decline),
                         crate::second_provider::GOING_ON_FOLLOW_UP_NOTE_ENVIRONMENT => on(note),
                         _ => None,
                     });
