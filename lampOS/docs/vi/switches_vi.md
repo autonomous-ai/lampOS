@@ -747,8 +747,11 @@ tối đa 640 ms), nên lần nhìn đó đến muộn hơn khoảng 330 ms như
 Lượt chạy ngắn (tối đa 25 ms, của bộ mã hóa âm thanh) được chen vào giữa các
 bước của một lần nhìn. Mỗi phút journal của lamp-npu ghi một dòng đếm: lần
 nhìn, lượt chạy, phần chia đã cho và đã dùng, p95 và lâu nhất của mỗi bộ mã
-hóa. Không dùng cùng `LAMP_EYES_ASD_LOOK_WAITS` (bật trong unit lamp-eyes của
-sản phẩm): hai cái sẽ chờ nhau. Tắt thì không phần nào của nó chạy: lần nhìn
+hóa. Khi lamp-npu trả lời `looks_first`, `LAMP_EYES_ASD_LOOK_WAITS` (bật trong
+unit lamp-eyes của sản phẩm) tự đứng ngoài và journal của mắt ghi một lần, vì
+hai cái sẽ chờ nhau. Phần chia không được cho một lần hỏi không còn kịp chạy
+trong khe trước hạn của nó, và chỉ được đếm là đã dùng khi lượt chạy của chính
+lần hỏi đó kết thúc trong khe. Tắt thì không phần nào của nó chạy: lần nhìn
 gặp bộ mã hóa đang chạy được trả `busy` ngay và bộ mã hóa chạy khi được hỏi,
 như trước.
 

@@ -449,6 +449,12 @@ impl NextLook {
         !next.kept || next.due.is_none_or(|due| now >= due)
     }
 
+    /// Whether lamp-npu's last `faces` answer said looks first: the due is
+    /// then kept ([`NextLook::reached`]).
+    pub fn kept(&self) -> bool {
+        self.0.lock().expect("next look").kept
+    }
+
     /// The due in ms from `now`, for the ask's line; none before the first
     /// look.
     pub fn next_ms(&self, now: Instant) -> Option<u64> {
@@ -462,6 +468,15 @@ impl NextLook {
 /// and with it once [`NextLook::reached`].
 pub fn may_look(next_look: Option<&NextLook>, now: Instant) -> bool {
     next_look.is_none_or(|next| next.reached(now))
+}
+
+/// Whether `LAMP_EYES_ASD_LOOK_WAITS` (`asked`) holds a due look for
+/// Light-ASD's read now: never while lamp-npu runs looks first
+/// ([`NextLook::kept`]), which holds Light-ASD for the look, so the two would
+/// wait on each other; as asked otherwise, so with lamp-npu's looks first
+/// off it is exactly as before.
+pub fn asd_look_waits(asked: bool, next_look: Option<&NextLook>) -> bool {
+    asked && !next_look.is_some_and(NextLook::kept)
 }
 
 /// The next look's due from a look whose cadence is `every`: that cadence

@@ -432,7 +432,9 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     eyes' breaker) once the next look would come too late to leave the
     eyes' 1.2 s room for its run and answer (`asd_wait` less the run and
     150 ms, `asd_margin`); a second past a due with no look, the eyes have
-    stopped looking and it runs as it comes;
+    stopped looking and an ask still in time runs as it comes (a visual
+    ask has about 650 ms, so one asked within about 350 ms after the
+    missed due waits and is told `busy`);
   - **a look that finds an encoder running waits for it** while the run is
     expected to end within 100 ms of the look's arrival, inside the eyes'
     150 ms for the whole ask, trying the NPU at each wake; otherwise it is
@@ -440,11 +442,12 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   - so while the eyes look four times a second a visual run (0.3 to 0.4 s)
     never fits; twice a second (one face sitting still) leaves room for one
     after each look; the audio run (a few ms) fits almost anywhere;
-  - **never with lamp-eyes' `LAMP_EYES_ASD_LOOK_WAITS`**, which the
-    product's lamp-eyes unit sets on since #9157's switch-on, so a lamp
-    with looks first takes that line out: that one holds a due look while
-    Light-ASD asks, up to 400 ms late, while this one holds Light-ASD for
-    the look, so each would wait on the other;
+  - **lamp-eyes' `LAMP_EYES_ASD_LOOK_WAITS` stands aside** while this
+    answers `looks_first` (`lamp_eyes::npu::asd_look_waits`, said once in
+    the eyes' journal): that one holds a due look while Light-ASD asks, up
+    to 400 ms late, while this one holds Light-ASD for the look, so each
+    would wait on the other. The product's lamp-eyes unit sets it on since
+    #9157's switch-on, so this switch alone is enough on a product lamp;
   - each minute the journal says the looks' asks, those held behind an
     encoder (mean and most ms), those told `busy`, the encoder runs, those
     that waited for the looks (mean ms) and those told `busy` for them, and
@@ -453,7 +456,8 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     12:30: at most 65 and 85 ms, none past it; 120 ms keeps room above
     that, as a share starts its run at the burst's end), the shares with
     the longest a look's answer put the next look off and how many were
-    used (their visual run went in the window; a share given in one minute
+    used (the shared ask's visual run went so as to end within its window,
+    `Waiting::shared_until`; a share given in one minute
     and used in the next is counted in each, so one line may say one more
     used than given), the looks told `busy`
     behind a short run, and each encoder's run p95 and most
@@ -470,9 +474,11 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     left without), at least 0.75 s after the last share (`share_apart`),
     with a run expected at most 450 ms (`share_run_most`), and only if the
     encoder's heat budget (`asd_each`) would let it run: an ask it would
-    refuse is told `rate` before it waits, and given none. The answer says
-    `"next_after_ms":N`, the look's tail (150 ms: its mesh's lead of 30 ms
-    and the burst, `share_tail`), the run and 40 ms (`share_margin`, for a
+    refuse is told `rate` before it waits, and given none. Nor is one given
+    to an ask whose run could not start in the window before its deadline
+    (`Waiting::deadline`): the looks are not put off for nothing. The
+    answer says `"next_after_ms":N`, the look's tail (150 ms: its mesh's
+    lead of 30 ms and the burst, `share_tail`), the run and 40 ms (`share_margin`, for a
     run longer than expected): at most 640 ms (`longest_share`), which the
     eyes take whole (`lamp_eyes::npu::MOST_PUT_OFF_MS`, 650; a lamp-npu test
     reads it). The eyes put their next look there, and the run starts after
