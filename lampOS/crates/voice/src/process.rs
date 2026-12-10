@@ -3905,6 +3905,7 @@ fn second_route_worker_environment(
         crate::look_told::TOLD_ENVIRONMENT,
         crate::look_told::KEPT_ENVIRONMENT,
         crate::look_told::ABOUT_ENVIRONMENT,
+        crate::look_told::ODD_WORDS_ENVIRONMENT,
         // Nothing after "Let me look." is said before the picture.
         crate::look_first::ENVIRONMENT,
         crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
@@ -4383,6 +4384,7 @@ mod tests {
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
             crate::look_told::ABOUT_ENVIRONMENT,
+            crate::look_told::ODD_WORDS_ENVIRONMENT,
             crate::look_first::ENVIRONMENT,
             crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
             crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
@@ -5945,6 +5947,7 @@ mod tests {
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
                     || name == crate::look_told::ABOUT_ENVIRONMENT
+                    || name == crate::look_told::ODD_WORDS_ENVIRONMENT
                     || name == crate::look_first::ENVIRONMENT
                     || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
                     || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
@@ -6155,6 +6158,7 @@ mod tests {
                     "LAMP_LOOK_CARRIES_STILL=on",
                     "LAMP_LOOK_FIGURES_SEEN=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
+                    "LAMP_LOOK_ODD_WORDS=on",
                     "LAMP_LOOK_OUTLASTS_WORDLESS=on",
                     "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
