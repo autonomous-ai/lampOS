@@ -4935,6 +4935,19 @@ impl DownLine {
             .is_some_and(|at| at.elapsed() < LIMIT_TRY_AGAIN)
     }
 
+    /// Whether the usage limit is known: its word heard within
+    /// [`LIMIT_TRY_AGAIN`] ([`Self::limited`]), or this run of 429s already
+    /// heard its line ([`say_limit`]), no round begun since. A chat asked now
+    /// would be refused, and its line says nothing more for most asks
+    /// (`LAMP_LOOK_SAYS_AT_ONCE` says no look phrase ahead of it).
+    fn limit_known(&self) -> bool {
+        self.limited()
+            || self
+                .refused_since
+                .lock()
+                .is_ok_and(|since| since.is_some_and(|(_, said)| said.is_some()))
+    }
+
     /// How long this run of 429s has lasted ([`say_limit`]).
     fn lasted(&self) -> Duration {
         self.refused_since
@@ -25513,6 +25526,16 @@ async fn answer(
                 );
                 eprintln!("{line}");
                 forces_look = shared.look_says_at_once && heard && forced == Some(Some(LOOK_CALL));
+                // Not with the usage limit known: its chat would be refused,
+                // and a later ask hears nothing then (#7362), never "Let me
+                // look." and a could-not-look line (the third review's P3).
+                if forces_look && shared.down.as_ref().is_some_and(|down| down.limit_known()) {
+                    forces_look = false;
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round 1: the force makes it call {LOOK_CALL}, but the usage limit is known: no look phrase said at once ({})",
+                        crate::look_at_once::ENVIRONMENT
+                    );
+                }
                 // Which check refused a reminders line its force (#8181).
                 if crate::tools::reminders_asked::on()
                     && let Some(line) = crate::tools::reminders_asked::declined_line(request, asked)
