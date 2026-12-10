@@ -104,6 +104,13 @@ pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
 /// update (the old one superseded), retire (superseded, nothing new) or
 /// skip (a duplicate). Sent `settle:true` to Days only when on.
 pub const SETTLE_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SETTLE";
+/// Knowledge (#9425, the approved proposal): `on` only, and only with
+/// [`ENVIRONMENT`] and [`PATTERNS_ENVIRONMENT`] on. A day's prepare also
+/// gives the person's live patterns, and the prompt asks for one seen
+/// again in its same words, citing the day's records and the pattern; Days
+/// then adds those records and their day to it, so a habit's evidence
+/// builds up over weeks. Sent `knowledge:true` to Days only when on.
+pub const HABIT_WEEKS_ENVIRONMENT: &str = "LAMP_MEMORY_HABIT_WEEKS";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -335,11 +342,15 @@ pub fn monday_of(day: i64) -> i64 {
 }
 
 /// The `nightly_prepare` line for `person`'s `day` (`YYYY-MM-DD`), after
-/// record `after_id`; `settle:true` only with [`SETTLE_ENVIRONMENT`] on.
-pub fn prepare_line(person: &str, day: &str, after_id: u64, settle: bool) -> Value {
+/// record `after_id`; `settle:true` only with [`SETTLE_ENVIRONMENT`] on,
+/// `knowledge:true` only with [`HABIT_WEEKS_ENVIRONMENT`] on.
+pub fn prepare_line(person: &str, day: &str, after_id: u64, switches: Switches) -> Value {
     let mut line = json!({"op":"nightly_prepare","person":person,"day":day,"after_id":after_id});
-    if settle {
+    if switches.settle {
         line["settle"] = json!(true);
+    }
+    if switches.knowledge {
+        line["knowledge"] = json!(true);
     }
     line
 }
@@ -354,6 +365,9 @@ pub fn apply_line(person: &str, job: &str, switches: Switches, proposal: Value) 
             "patterns":switches.patterns,"feelings":switches.feelings,"proposal":proposal});
         if switches.settle {
             line["settle"] = json!(true);
+        }
+        if switches.knowledge {
+            line["knowledge"] = json!(true);
         }
         line
     };
@@ -478,12 +492,14 @@ fn nonzero(keys: &[&str], counts: &[u64]) -> String {
 }
 
 /// The two sensitive kinds' switches, passed through to apply, and
-/// settle's ([`SETTLE_ENVIRONMENT`]), passed to prepare and apply.
+/// settle's ([`SETTLE_ENVIRONMENT`]) and knowledge's
+/// ([`HABIT_WEEKS_ENVIRONMENT`]), passed to prepare and apply.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Switches {
     pub patterns: bool,
     pub feelings: bool,
     pub settle: bool,
+    pub knowledge: bool,
 }
 
 impl Switches {
@@ -493,6 +509,8 @@ impl Switches {
             patterns: on(PATTERNS_ENVIRONMENT),
             feelings: on(FEELINGS_ENVIRONMENT),
             settle: on(SETTLE_ENVIRONMENT),
+            // Knowledge grows patterns: without them it has none to grow.
+            knowledge: on(HABIT_WEEKS_ENVIRONMENT) && on(PATTERNS_ENVIRONMENT),
         }
     }
 }
@@ -879,7 +897,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 &person,
                 &day_name(day),
                 after_id,
-                self.switches.settle,
+                self.switches,
             ))
             .ok_or(Refused)
             .and_then(|answer| prepared_of(&answer));
@@ -1248,6 +1266,11 @@ fn start(
     if switches.settle {
         eprintln!(
             "lamp-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call ({SETTLE_ENVIRONMENT})"
+        );
+    }
+    if switches.knowledge {
+        eprintln!(
+            "lamp-voice: nightly knowledge on: a day's call is given the person's live patterns, and one seen again gains that day's records as sources ({HABIT_WEEKS_ENVIRONMENT})"
         );
     }
     night.bounds.quiet_for = quiet;

@@ -1943,6 +1943,30 @@ health or money row changes only from words the person asked to keep. A
 forget of what the new item rests on takes it and restores nothing. Off,
 the night runs as before.
 
+### Habits over weeks (knowledge)
+
+#9425, off unless set, in no product unit. With the voice's
+`LAMP_MEMORY_HABIT_WEEKS=on` beside `LAMP_MEMORY_NIGHTLY=on` and
+`LAMP_MEMORY_NIGHTLY_PATTERNS=on`, a pattern's evidence builds up over
+weeks, in the same nightly call (no call or token added). Each day's
+prepare also lists in `existing` up to 16 of the person's live patterns
+(`nightly::KNOWN_PATTERNS`, most recently used first, each with its
+`days`), so the model can cite one as the earlier day: a night sees only
+one day of records, and last week's line is often not among the newest
+32 items. The prompt asks for a pattern seen again in its same words,
+citing the day's records and the pattern's id. Such a proposal is still
+dropped `restates`, and now also adds each cited record of the job (never
+an item) on a day the live pattern lacks as its source, up to 16 sources
+(`nightly::GROWN_CITES`), with that day in its `detail.days`. Without it a
+pattern kept only its first two cites; those exchanges expire at 30 days
+and their `sources` links with them, so a habit older than a month fell
+under `LAMP_MEMORY_NOTE_HABITS`' two-cite bar and was no longer told. A
+forget of any added record takes the pattern (`nightly::with_doomed`), as
+of its first cites. No new table, kind or model call; off, neither line
+carries `knowledge` and the night runs as before. A "settled" bar (3 days
+over 14) at open time is not applied: the note already tells most days
+first.
+
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, off)
 
 Off unless set, and in no product unit. With `--memory-days` and
@@ -4644,7 +4668,8 @@ night away).
 - **Switches passed through:** `patterns` is `true` only with
   `LAMP_MEMORY_NIGHTLY_PATTERNS=on`, `feelings` only with
   `LAMP_MEMORY_NIGHTLY_FEELINGS=on`; off, the prompt names neither and Days
-  drops them (`off`).
+  drops them (`off`). `knowledge:true` goes on both lines only with
+  `LAMP_MEMORY_HABIT_WEEKS=on` and patterns on ("Habits over weeks").
 - **Bounds:** at most 16 calls, 1 MiB of prompt and reply and 200k tokens a
   night (the relay's `usage`, else a token a byte; a call whose reserve
   does not fit is not made), 60 s a call, a reply at most 60 KiB, and an

@@ -42,6 +42,8 @@ const PATTERNS_RULE: &str = " A pattern is something the person does again and a
 
 const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
 
+const KNOWLEDGE_RULE: &str = " A \"pattern\" in \"existing\" is one the lamp already holds: when this day's records show it again, give it again in its same words, citing this day's record ids and the pattern's id; the lamp adds this day to it.";
+
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 
 const CHAPTER: &str = "You read what a lamp kept about one person over one week (Monday to Sunday) and write that week's chapter: a short summary, in plain words, of what the week held for them. Reply with one JSON object only, no other text.
@@ -115,6 +117,9 @@ pub fn system(switches: Switches) -> String {
     if switches.patterns {
         prompt.push_str(PATTERNS_RULE);
     }
+    if switches.patterns && switches.knowledge {
+        prompt.push_str(KNOWLEDGE_RULE);
+    }
     if switches.feelings {
         prompt.push_str(FEELINGS_RULE);
     }
@@ -141,21 +146,25 @@ mod tests {
             patterns: false,
             feelings: false,
             settle: false,
+            knowledge: false,
         },
         Switches {
             patterns: true,
             feelings: false,
             settle: false,
+            knowledge: false,
         },
         Switches {
             patterns: false,
             feelings: true,
             settle: false,
+            knowledge: false,
         },
         Switches {
             patterns: true,
             feelings: true,
             settle: false,
+            knowledge: false,
         },
     ];
 
@@ -215,6 +224,7 @@ mod tests {
             patterns: true,
             feelings: false,
             settle: false,
+            knowledge: false,
         });
         assert!(patterns.contains("\"patterns\"") && patterns.contains("two different days"));
         assert!(!patterns.contains("\"feelings\""));
@@ -222,6 +232,7 @@ mod tests {
             patterns: false,
             feelings: true,
             settle: false,
+            knowledge: false,
         });
         assert!(feelings.contains("\"feelings\"") && feelings.contains("\"feeling\""));
         assert!(!feelings.contains("\"patterns\""));

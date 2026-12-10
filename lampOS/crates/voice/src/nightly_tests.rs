@@ -671,6 +671,7 @@ fn the_switches_pass_through_and_shape_the_prompt() {
         patterns: true,
         feelings: false,
         settle: false,
+        knowledge: false,
     };
     assert!(matches!(night.step(), Step::Applied(_)));
     let applied = memory.applied();
@@ -696,6 +697,34 @@ fn settle_passes_to_prepare_and_apply_and_shapes_the_prompt() {
     let system = &asked.lock().unwrap()[0].0;
     assert!(system.contains("\"settle\"") && system.contains("\"retire\""));
     assert!(!crate::nightly_prompt::system(Switches::default()).contains("\"settle\""));
+}
+
+#[test]
+fn knowledge_passes_to_prepare_and_apply_and_shapes_the_prompt() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let model = FakeModel::answering(PROPOSAL);
+    let asked = model.asked.clone();
+    let (mut night, _) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.switches = Switches {
+        patterns: true,
+        knowledge: true,
+        ..Switches::default()
+    };
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(night.memory.prepared()[0]["knowledge"], true);
+    assert_eq!(memory.applied()[0]["knowledge"], true);
+    let rule = "in its same words";
+    assert!(asked.lock().unwrap()[0].0.contains(rule));
+    let patterns = Switches {
+        patterns: true,
+        ..Switches::default()
+    };
+    assert!(!crate::nightly_prompt::system(patterns).contains(rule));
+    assert!(
+        prepare_line(ANNA, "2026-10-13", 0, patterns)
+            .get("knowledge")
+            .is_none()
+    );
 }
 
 #[test]

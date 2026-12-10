@@ -68,6 +68,12 @@ pub const SETTLE_MOST: usize = 32;
 /// [`MAX_INPUT_BYTES`], so the day's records always keep the rest: an item
 /// that would pass it is left out.
 pub const SETTLE_BYTES: usize = MAX_INPUT_BYTES / 4;
+/// Knowledge (#9425, the voice's `LAMP_MEMORY_HABIT_WEEKS`): a prepare's
+/// `existing` also lists this many of the person's live patterns at most,
+/// most recently used first, so a later night can cite one as an earlier
+/// day; and a pattern seen again grows to this many sources at most.
+pub const KNOWN_PATTERNS: usize = 16;
+pub const GROWN_CITES: u64 = 16;
 /// The kinds that fade: an episode, a feeling or a pattern is a day's
 /// detail, not a lasting fact, so it ages out unused and gives way at
 /// [`MAX_ITEMS`] (the Reviewer-lead's P2 on #5097). Facts, profile lines
@@ -370,6 +376,8 @@ struct Apply<'a> {
     /// Settle (#9682): a fact or profile line's `settle`, and a kept thing
     /// as an old item to update or retire.
     settle: bool,
+    /// Knowledge (#9425): a pattern seen again grows ([`seen_again`]).
+    knowledge: bool,
 }
 
 impl Apply<'_> {
@@ -892,8 +900,9 @@ fn overlaps_existing(
 }
 
 /// The person's current profile lines and newest facts, episodes and
-/// ahead items, for a prepare.
-fn existing(db: &rusqlite::Connection, person: &Person) -> Result<Vec<Value>> {
+/// ahead items, for a prepare; with `knowledge` (#9425), then their live
+/// patterns, at most [`KNOWN_PATTERNS`], each with its `days`.
+fn existing(db: &rusqlite::Connection, person: &Person, knowledge: bool) -> Result<Vec<Value>> {
     let mut statement = db.prepare(
         "SELECT e.id,n.kind,e.day,e.text,n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND ((n.kind='profile') OR (n.kind IN ('fact','episode','ahead') AND e.rid IN (SELECT e2.rid FROM entries e2 JOIN nightly_items n2 ON n2.rid=e2.rid WHERE e2.person=?1 AND e2.active=1 AND n2.kind IN ('fact','episode','ahead') ORDER BY e2.at_unix_ms DESC,e2.id DESC LIMIT ?2))) ORDER BY CASE n.kind WHEN 'profile' THEN 0 ELSE 1 END,e.id",
     )?;
@@ -908,6 +917,16 @@ fn existing(db: &rusqlite::Connection, person: &Person) -> Result<Vec<Value>> {
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut rows = rows;
+    if knowledge {
+        rows.extend(
+            db.prepare("SELECT e.id,n.kind,e.day,e.text,n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' ORDER BY e.used_unix_ms DESC,e.id DESC LIMIT ?2")?
+                .query_map(params![person.as_str(), KNOWN_PATTERNS as u64], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?,
+        );
+    }
     Ok(rows
         .into_iter()
         .map(|(id, kind, day, text, detail)| told(id, &kind, &day, &text, &detail))
@@ -1033,13 +1052,15 @@ impl Days {
     /// after `after_id` (`nightly_prepare`), or `None` when there is none.
     /// With `settle` (#9682), `similar` gives the person's current facts,
     /// profile lines and kept things that the records' words find
-    /// ([`similar`]), which the apply may update or retire.
+    /// ([`similar`]), which the apply may update or retire. With
+    /// `knowledge` (#9425), `existing` lists the person's live patterns too.
     pub fn nightly_prepare(
         &mut self,
         person: &Person,
         day: &str,
         after_id: u64,
         settle: bool,
+        knowledge: bool,
     ) -> Result<Option<Value>> {
         known(person)?;
         // The nightly pass writes what reads marked used ([`Days::mark_used`]).
@@ -1071,7 +1092,7 @@ impl Days {
         if state.is_none() && pending >= MAX_PENDING {
             return Err(Error::new("busy", "too many nightly jobs are pending"));
         }
-        let existing = existing(&tx, person)?;
+        let existing = existing(&tx, person, knowledge)?;
         let (lines, changes, adds) = allowance(&tx, person, &day)?;
         let generation = generation(&tx, person)?;
         let rows = tx
@@ -1128,7 +1149,9 @@ impl Days {
     }
 
     /// `nightly_apply`: each item of `proposal` checked alone, the good
-    /// ones kept, the bad ones dropped and counted by reason.
+    /// ones kept, the bad ones dropped and counted by reason. With
+    /// `knowledge` (#9425), a pattern seen again grows ([`seen_again`]).
+    #[allow(clippy::too_many_arguments)]
     pub fn nightly_apply(
         &mut self,
         person: &Person,
@@ -1137,6 +1160,7 @@ impl Days {
         patterns: bool,
         feelings: bool,
         settle: bool,
+        knowledge: bool,
     ) -> Result<Value> {
         known(person)?;
         // `give_way` orders by last use: the held marks first.
@@ -1238,6 +1262,7 @@ impl Days {
             patterns,
             feelings,
             settle,
+            knowledge,
         };
         let empty = Map::new();
         let proposal = proposal.as_object().unwrap_or(&empty);
@@ -1276,7 +1301,7 @@ impl Days {
                             && reason == "restates"
                             && let Some(text) = item.get("text").and_then(Value::as_str)
                         {
-                            seen_again(&tx, person, text, now)?;
+                            seen_again(&tx, &apply, item, text, now)?;
                         }
                         Err(reason)
                     }
@@ -1629,8 +1654,21 @@ fn give_way(tx: &Transaction<'_>, apply: &mut Apply<'_>) -> Result<bool> {
 }
 
 /// A pattern proposed again that restates a live one of the person's: the
-/// live one is re-confirmed, used `now`, so it does not fade.
-fn seen_again(tx: &Transaction<'_>, person: &Person, text: &str, now: u64) -> Result<()> {
+/// live one is re-confirmed, used `now`, so it does not fade. With
+/// knowledge (#9425), its evidence builds up over weeks: each of the
+/// proposal's cited records (the job's records, never an item) on a day
+/// the live one lacks becomes its source, up to [`GROWN_CITES`], and that
+/// day joins its `detail.days`. A forget of any of them takes it
+/// ([`with_doomed`]), as of its first cites. The proposal passed every
+/// other check of [`Apply::pattern`] before `restates`.
+fn seen_again(
+    tx: &Transaction<'_>,
+    apply: &Apply<'_>,
+    item: &Value,
+    text: &str,
+    now: u64,
+) -> Result<()> {
+    let person = apply.person;
     let proposal = tidy::Proposal {
         text: text.into(),
         category: tidy::Category::Preference,
@@ -1639,15 +1677,52 @@ fn seen_again(tx: &Transaction<'_>, person: &Person, text: &str, now: u64) -> Re
         on: None,
         replaces: None,
     };
-    let live: Vec<(u64, String)> = tx
-        .prepare("SELECT e.id,e.text FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND n.kind='pattern' AND e.active=1")?
-        .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+    let live: Vec<(u64, i64, String, String)> = tx
+        .prepare("SELECT e.id,e.rid,e.text,n.detail FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND n.kind='pattern' AND e.active=1")?
+        .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    for (id, pattern) in live {
-        if tidy::restates(&proposal, &[pattern]) {
+    let cited = cites(item.get("cites")).unwrap_or_default();
+    for (id, rid, pattern, detail) in live {
+        if !tidy::restates(&proposal, &[pattern]) {
+            continue;
+        }
+        tx.execute(
+            "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
+            params![person.as_str(), id, now],
+        )?;
+        if !apply.knowledge {
+            continue;
+        }
+        let mut detail: Value = serde_json::from_str(&detail).unwrap_or_else(|_| json!({}));
+        let mut days: BTreeSet<String> = detail["days"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|day| day.as_str().map(str::to_owned))
+            .collect();
+        let mut held: u64 =
+            tx.query_row("SELECT count(*) FROM sources WHERE child=?", [rid], |r| {
+                r.get(0)
+            })?;
+        let before = days.len();
+        for source in cited
+            .iter()
+            .filter(|id| apply.batch_ids.contains(id))
+            .filter_map(|id| apply.sources.get(id))
+        {
+            if held < GROWN_CITES && !days.contains(&source.day) {
+                held += tx.execute(
+                    "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
+                    params![rid, source.rid],
+                )? as u64;
+                days.insert(source.day.clone());
+            }
+        }
+        if days.len() > before {
+            detail["days"] = json!(days);
             tx.execute(
-                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
-                params![person.as_str(), id, now],
+                "UPDATE nightly_items SET detail=?2 WHERE rid=?1",
+                params![rid, detail.to_string()],
             )?;
         }
     }
@@ -2357,6 +2432,103 @@ mod tests {
         assert_eq!(s.active(kept), Some(true), "re-confirmed on day 60");
         s.1.maintain(NOW + (60 + FADE_DAYS + 1) * DAY_MS).unwrap();
         assert_eq!(s.active(kept), None, "not seen again since");
+    }
+
+    /// #9425: with `knowledge`, a prepare lists Mai's live patterns, and a
+    /// pattern seen again on a new day gains that day's record as a source
+    /// and the day in `detail.days`; a forget of that record takes it.
+    /// Without, neither.
+    #[test]
+    fn with_knowledge_a_pattern_seen_again_builds_up_over_weeks() {
+        let mut s = Scratch::new("knowledge");
+        let day_of = |at: u64| {
+            Day::at(at, &crate::store::LocalTime::Offset(0))
+                .unwrap()
+                .to_string()
+        };
+        let prepare = |s: &mut Scratch, at: u64, knowledge: bool| {
+            s.ask(
+                json!({"op":"nightly_prepare","person":MAI,"day":day_of(at),"knowledge":knowledge}),
+                at + 10,
+            )
+        };
+        let apply = |s: &mut Scratch, input: &Value, cites: Value, knowledge: bool, at: u64| {
+            s.ask(
+                json!({"op":"nightly_apply","person":MAI,"job":input["input"]["job"],"patterns":true,"knowledge":knowledge,
+                    "proposal":{"patterns":[{"text":"Puts on jazz when home in the evening.","cites":cites}]}}),
+                at + 20,
+            )
+        };
+        let grown = |s: &Scratch, id: u64| -> (u64, Value) {
+            s.1.db
+                .query_row(
+                    "SELECT (SELECT count(*) FROM sources WHERE child=e.rid),n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=? AND e.id=?",
+                    params![MAI, id],
+                    |r| Ok((r.get(0)?, serde_json::from_str(&r.get::<_, String>(1)?).unwrap())),
+                )
+                .unwrap()
+        };
+        let first_at = NOW - 21 * DAY_MS;
+        let first = s.say(first_at, "I'm home, put on some jazz.", "Sure.");
+        let input = s.prepare(first_at, first_at + 10);
+        let fact = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"habit","claim":"Put on jazz at home.","cites":[first]}]}),
+            false,
+            first_at + 20,
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        let second_at = NOW - 14 * DAY_MS;
+        let second = s.say(second_at, "Home again, jazz please.", "Sure.");
+        let input = prepare(&mut s, second_at, true);
+        let made = apply(&mut s, &input, json!([second, fact]), true, second_at);
+        assert_eq!(made["accepted"]["pattern"], 1, "{made}");
+        let pattern = made["ids"][0].as_u64().unwrap();
+        assert_eq!(grown(&s, pattern).0, 2);
+
+        // Off: the pattern is not listed, and seen again it only stays.
+        let third_at = NOW - 7 * DAY_MS;
+        let third = s.say(third_at, "Just got home, jazz on.", "Sure.");
+        let off = prepare(&mut s, third_at, false);
+        let listed = |input: &Value| {
+            input["input"]["existing"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["id"] == pattern)
+        };
+        assert!(!listed(&off), "{off}");
+        let again = apply(&mut s, &off, json!([third, fact]), false, third_at);
+        assert_eq!(again["reasons"], json!({"restates":1}), "{again}");
+        let (sources, detail) = grown(&s, pattern);
+        assert_eq!(sources, 2, "{detail}");
+        assert_eq!(detail["days"].as_array().unwrap().len(), 2, "{detail}");
+
+        // On: listed with its days, and the day's record and day join it.
+        let fourth = s.say(NOW, "I'm home, jazz please.", "Sure.");
+        let on = prepare(&mut s, NOW, true);
+        assert!(listed(&on), "{on}");
+        let told = on["input"]["existing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == pattern)
+            .unwrap();
+        assert_eq!(told["kind"], "pattern");
+        assert_eq!(told["days"].as_array().unwrap().len(), 2, "{told}");
+        assert!(told.get("quotes").is_none(), "{told}");
+        let again = apply(&mut s, &on, json!([fourth, pattern]), true, NOW);
+        assert_eq!(again["reasons"], json!({"restates":1}), "{again}");
+        let (sources, detail) = grown(&s, pattern);
+        assert_eq!(sources, 3, "{detail}");
+        let days = detail["days"].as_array().unwrap();
+        assert_eq!(days.len(), 3, "{detail}");
+        assert!(days.contains(&json!(day_of(NOW))), "{detail}");
+
+        // A forget of the record it gained takes it.
+        s.ask(json!({"op":"forget","person":MAI,"id":fourth}), NOW + 30);
+        assert_ne!(s.active(pattern), Some(true));
     }
 
     #[test]

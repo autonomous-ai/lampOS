@@ -549,8 +549,12 @@ mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voi
 chúng sau các quy tắc của người đó, như một gợi ý, không bao giờ là mệnh
 lệnh và không bao giờ nói ra là đã nhận thấy. Không có trường này, ghi chú
 giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad_request`).
-Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
-note".
+Với công tắc `LAMP_MEMORY_HABIT_WEEKS` của voice (#9425, tắt), một mẫu lặp
+lại ở đêm sau được thêm các bản ghi của đêm đó làm nguồn và thêm ngày của
+chúng vào `days` (memory.md, "Habits over weeks"), nên số ngày của thói
+quen tăng dần và nó vẫn giữ đủ hai nguồn khi các hội thoại đầu tiên hết
+hạn. Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a
+person's note".
 
 ## Bản ghi dịch vụ (`service_record`, `LAMP_SERVICE_RECORDS` của voice)
 
@@ -2369,14 +2373,15 @@ biệt là đơn vị ghi: Tiers ghi cả đêm hoặc không gì, nên một m�
 cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm tra riêng: mục hỏng
 bị bỏ và đếm theo lý do, mục tốt được ghi.
 
-- `nightly_prepare {person, day, after_id?}`: các bản ghi đủ điều kiện của
+- `nightly_prepare {person, day, after_id?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
   trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
   phút sau nó, và điều đã giữ trong ngày), theo id sau `after_id`, tối đa 128 bản ghi và
   64 KiB; kèm `existing` (mọi dòng hồ sơ hiện tại, rồi 32 fact, episode,
   ahead mới nhất). Chỉ người đã biết (`p-` và 16 chữ số hex); phòng hay phạm
-  vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ.
-- `nightly_apply {person, job, proposal, patterns?, feelings?}`: từng mục
+  vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ. Với
+  `knowledge` (#9425), `existing` có thêm tối đa 16 mẫu lặp lại còn hiệu lực.
+- `nightly_apply {person, job, proposal, patterns?, feelings?, knowledge?}`: từng mục
   được kiểm tra riêng; câu trả lời đếm `accepted`, `dropped` theo loại và
   `reasons` theo lý do, không bao giờ kèm chữ. `patterns` và `feelings` mặc
   định tắt: mục của chúng bị bỏ `off`.

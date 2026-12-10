@@ -300,10 +300,14 @@ enum Extra {
         /// Settle (#9682): the similar older items given too; off unless sent.
         #[serde(default)]
         settle: bool,
+        /// Knowledge (#9425): the person's live patterns given too; off
+        /// unless sent.
+        #[serde(default)]
+        knowledge: bool,
     },
     /// Nightly pass B: the model's proposal, each item checked alone
-    /// (`Days::nightly_apply`). `patterns`, `feelings` and `settle` are off
-    /// unless sent.
+    /// (`Days::nightly_apply`). `patterns`, `feelings`, `settle` and
+    /// `knowledge` (#9425: a pattern seen again grows) are off unless sent.
     NightlyApply {
         #[serde(default)]
         person: Who,
@@ -316,6 +320,8 @@ enum Extra {
         feelings: bool,
         #[serde(default)]
         settle: bool,
+        #[serde(default)]
+        knowledge: bool,
     },
     /// Nightly pass B (#9396): the known persons' days within `days_back`
     /// not yet applied, ids and days only (`Days::nightly_pending`).
@@ -1395,7 +1401,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day,
             after_id,
             settle,
-        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle)? {
+            knowledge,
+        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle, knowledge)? {
             Some(input) => json!({"ok":true,"input":input}),
             None => json!({"ok":true,"reason":"nothing"}),
         },
@@ -1406,7 +1413,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             patterns,
             feelings,
             settle,
-        } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings, settle)?,
+            knowledge,
+        } => store.nightly_apply(
+            &one(person)?,
+            &job,
+            &proposal,
+            patterns,
+            feelings,
+            settle,
+            knowledge,
+        )?,
         Extra::NightlyPending { days_back } => {
             let pending: Vec<Value> = store
                 .nightly_pending(days_back)?
