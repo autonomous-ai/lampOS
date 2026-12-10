@@ -1599,6 +1599,14 @@ pub fn refused_fields(line: &str) -> String {
 /// markdown between the word and its colon (`**Holds**:`, the third
 /// read's P3). `lamp_tasks::watch_judge::asks` reads it the same way.
 pub fn after_holds_head(text: &str) -> Option<&str> {
+    after_head(text, true)
+}
+
+/// [`after_holds_head`], a list number (`1.`, `1)`) before the word
+/// skipped only when `numbered`: at the start of the text or of a line,
+/// never mid-line, where a number is the agent's own ("SOL: 72. holds: …",
+/// RL's HOLD on #10101 at b31fe073a1).
+fn after_head(text: &str, numbered: bool) -> Option<&str> {
     let marks = |c: char| {
         c.is_whitespace() || matches!(c, '*' | '_' | '`' | '#' | '"' | '\'' | '-' | '>' | '•')
     };
@@ -1607,7 +1615,7 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
     let start = start
         .trim_start_matches(|c: char| c.is_ascii_digit())
         .strip_prefix(['.', ')'])
-        .filter(|_| start.starts_with(|c: char| c.is_ascii_digit()))
+        .filter(|_| numbered && start.starts_with(|c: char| c.is_ascii_digit()))
         .map_or(start, |rest| rest.trim_start_matches(marks));
     let word = HOLDS_HEAD.trim_end_matches(':');
     let after = start
@@ -1622,15 +1630,18 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
 /// `text` without any [`HOLDS_HEAD`] the agent wrote as one (RL's P2 on
 /// #10101): at its start, at the start of any line, or after a sentence's
 /// end, a comma, a colon or a semicolon ("Checked it, holds: …",
-/// "Update:\nholds: …", "Checked it. 1. holds: …"), each with any list or
-/// quote marker before it ([`after_holds_head`]). `holds:` inside a
+/// "Update:\nholds: …", "Checked it.\n1. holds: …"), each with any list
+/// or quote marker before it ([`after_holds_head`]; a list number only at
+/// the start of the text or a line, so "SOL: 72. holds: …" keeps its 72). `holds:` inside a
 /// sentence ("Solana holds: above 70 now") is the agent's words and kept.
 pub fn without_holds_heads(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     let mut boundary = true;
     loop {
-        if boundary && let Some(after) = after_holds_head(rest) {
+        // A list number is skipped only at the start of the text or a line.
+        let line_start = out.is_empty() || out.ends_with('\n');
+        if boundary && let Some(after) = after_head(rest, line_start) {
             if !out.is_empty() && !after.starts_with(char::is_whitespace) {
                 out.push(' ');
             }
@@ -2832,7 +2843,7 @@ mod tests {
             "Update:\nholds: Solana is at $72.10, over your $70 mark.",
             "## Result\nholds: Solana is at $72.10, over your $70 mark.",
             "I checked the price\nholds: Solana is at $72.10, over your $70 mark.",
-            "Checked it. 1. holds: Solana is at $72.10, over your $70 mark.",
+            "Checked it.\n1. holds: Solana is at $72.10, over your $70 mark.",
             "Checked it. holds: Solana is at $72.10, over your $70 mark.",
         ] {
             for (read, want) in [
@@ -2848,6 +2859,14 @@ mod tests {
                     "{said}"
                 );
             }
+        }
+        // A number mid-line before the head is the agent's own: kept (RL's
+        // HOLD at b31fe073a1), judged yes and unjudged.
+        let sol = "SOL: 72. holds: over your 70 mark.";
+        assert_eq!(without_holds_heads(sol), "SOL: 72. over your 70 mark.");
+        for read in [watch_ran(&judged(sol, true)), watch_ran(&answer(sol))] {
+            let said = read.1.unwrap().join(" ");
+            assert!(said.contains("72.") && !said.contains("holds"), "{said}");
         }
         // `holds` in the agent's own words is kept, judged or not.
         for text in [

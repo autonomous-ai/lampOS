@@ -8224,7 +8224,8 @@ the same code for both writers.
   said aloud: at the answer's start, at the start of any line, or after a
   sentence's end, a comma, a colon or a semicolon ("Checked it, holds:
   …", "Update:" then "holds: …" on the next line), a list or quote marker
-  before it included (`task::without_holds_heads`, applied by
+  before it included, a list number (`1.`) only at the start of a line,
+  so "SOL: 72. holds: …" keeps its 72 (`task::without_holds_heads`, applied by
   `task::watch_ran` to the raw answer before it is told). `holds` in the
   agent's own words is kept ("Solana holds: above 70 now", "The shelf
   holds three books."). Any other reading, and every run with the switch

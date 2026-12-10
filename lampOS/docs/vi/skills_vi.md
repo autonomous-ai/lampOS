@@ -4290,7 +4290,8 @@ cả hai người viết.
   watch still holds, told already` cho lần chạy điều kiện đúng. `holds:`
   agent viết như một đầu (ở đầu câu trả lời, đầu bất kỳ dòng nào, hay sau
   dấu chấm hết câu, dấu phẩy, hai chấm hoặc chấm phẩy, kể cả dấu đầu dòng
-  trước nó) không bao giờ được đọc thành tiếng
+  trước nó; số thứ tự `1.` chỉ khi ở đầu dòng, nên "SOL: 72. holds: …"
+  giữ số 72) không bao giờ được đọc thành tiếng
   (`task::without_holds_heads`, `task::watch_ran` áp dụng trên câu trả
   lời gốc trước khi nói); `holds` trong lời của chính agent được giữ
   ("Solana holds: above 70 now"). Mọi cách đọc khác, và mọi lần chạy khi
