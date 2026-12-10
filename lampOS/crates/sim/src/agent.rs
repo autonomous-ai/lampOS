@@ -187,7 +187,13 @@ fn part(program: &Path, before: &str, path: &OsString, log: &Path) -> io::Result
 
 impl Plan {
     /// Starts the three; lamp-tasks serves `tasks_folder` for lamp-control.
-    pub fn start(self, dir: &Path, tasks_folder: &Path, bus_root: &Path) -> io::Result<Vec<Child>> {
+    pub fn start(
+        self,
+        dir: &Path,
+        tasks_folder: &Path,
+        bus_root: &Path,
+        boot_id: &str,
+    ) -> io::Result<Vec<Child>> {
         let home = dir.join("agent");
         let [cloud, state, oc_home, tasks_home, store] =
             ["cloud", "state", "openclaw-home", "tasks-home", "store"].map(|name| home.join(name));
@@ -289,6 +295,8 @@ impl Plan {
             "--set-up-later",
             "--sign-in-by-code",
         ]);
+        // A Mac has no /proc boot id for lamp-tasks to read: the lamp's own.
+        tasks.arg("--boot-id").arg(boot_id);
         for (flag, path) in [
             ("--bus-root", bus_root.to_owned()),
             ("--socket", tasks_folder.join("request.sock")),
@@ -349,6 +357,17 @@ impl Plan {
             eprintln!("lamp-sim: --agent: lamp-mcp did not pair: the agent has no lamp tools");
         })
     }
+}
+
+/// Ends each part's process group, and forgets them.
+pub fn stop(parts: &mut Vec<Child>) {
+    for child in parts.iter_mut() {
+        if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+        }
+        let _ = child.wait();
+    }
+    parts.clear();
 }
 
 /// A fresh code and the door's pin, from the running lamp-control.
