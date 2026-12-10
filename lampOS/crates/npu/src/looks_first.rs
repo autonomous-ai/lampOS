@@ -969,10 +969,11 @@ mod tests {
     /// millisecond on one NPU with the planner itself: the eyes look every
     /// `every`, never before the due they said or were given (a faces run
     /// of 8 ms, its mesh `mesh_gap` after its answer for 7 ms, and in one
-    /// look of eight a print `print_gap` after the mesh's answer for 9 ms:
-    /// the longest gap seen, 10 Dec); Light-ASD reads each face every
-    /// `hop`, one after another, the audio run of 7 ms then the visual run
-    /// (the eyes' own order), each with the eyes' 1.2 s.
+    /// look of eight a print `print_gap` after the mesh's answer for 9 ms);
+    /// Light-ASD reads each face every `hop`, one after another, the audio
+    /// run of 7 ms then the visual run (the eyes' own order), each with the
+    /// eyes' 1.2 s. Arithmetic on instants only, so each minute counts the
+    /// same on every run.
     fn heard_line(first: &LooksFirst, line: Line) -> Counted {
         let t0 = Instant::now();
         let end = t0 + ms(60_000);
@@ -1134,6 +1135,12 @@ mod tests {
         counted
     }
 
+    /// Whether a look's longest hold in a simulated minute is within 5 ms
+    /// of the `said` ms npu.md gives for it.
+    fn held_near(counted: &Counted, said: u64) -> bool {
+        counted.held_most >= ms(said - 5) && counted.held_most <= ms(said + 5)
+    }
+
     #[test]
     fn a_heard_lines_minute_keeps_every_look_on_the_npu_and_reads_once_a_second() {
         let first = LooksFirst::default();
@@ -1142,6 +1149,9 @@ mod tests {
         let counted = heard_line(&first, Line::of(250, 1000, 380));
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
         assert!(counted.held_most <= first.hold, "{counted:?}");
+        // A look after one that also printed is held for the rest of the
+        // run: at most 51 ms in this minute, as npu.md says.
+        assert!(held_near(&counted, 51), "{counted:?}");
         assert!(counted.reads[0] >= 59, "{counted:?}");
         // The look after a share comes at most its own 8 ms faces run (and
         // up to 7 ms it waited behind an audio run) and 150 + 380 + 40 ms
@@ -1186,6 +1196,8 @@ mod tests {
         let counted = heard_line(&first, line);
         assert_eq!(counted.on_cpu, 0, "{counted:?}");
         assert!(counted.held_most <= first.hold, "{counted:?}");
+        // At most 72 ms, as npu.md says.
+        assert!(held_near(&counted, 72), "{counted:?}");
         // Every read is still made: the audio run goes between the ops,
         // and the visual run's window holds the longer tail within the
         // next look's hold.

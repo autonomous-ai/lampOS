@@ -498,7 +498,9 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     with a 450 ms run), a look after one that also printed held at most
     51 ms, on the NPU; about three looks a second while a line is heard
     against four. Each run 25 ms longer than expected and the mesh 110 ms
-    late: 60 reads, held at most 72 ms, none on the CPU. A print on every
+    late: 60 reads, held at most 72 ms, none on the CPU. The simulation is
+    arithmetic on instants, so it counts the same each time, and the two
+    tests hold the 51 and 72 ms to within 5 ms. A print on every
     look 95 ms after its mesh: 60 reads, no audio run refused. Two faces
     read each second in the same order: about 30 reads each. Fast reads
     (a visual ask each 0.5 s, as a measurement build's eyes asked; not in
