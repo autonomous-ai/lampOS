@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.92 · not released yet
+
+- `lm hello` with no name moves nothing: it names the lamp it finds (`lm hello lamp-1a2b` nods it).
+- `lm deploy` on an app's folder says it is an app and names `lamp app push`.
+
 ## 0.1.89 · 10 December 2026
 
 - The released kit with 0.1.88's changes too (below; 0.1.88 itself was not released).

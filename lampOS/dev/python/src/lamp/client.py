@@ -2627,6 +2627,11 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
     else:
         raise FileNotFoundError(f"no file or folder {str(path)!r}")
     if entry not in found:
+        if "app.json" in found and any(each.startswith("src/") for each in found):
+            raise ValueError(
+                f"{str(path)!r} is an app's folder (app.json and src/), and deploy takes programs. "
+                f"An app goes on your lamp with the SDK's command: lamp app push {path}"
+            )
         raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or lm deploy --entry)")
     files: dict[str, str] = {}
     size = 0
