@@ -644,19 +644,39 @@ struct PauseChat {
     words: Option<String>,
 }
 
+/// A line's pause offers at most: two, or three with
+/// `LAMP_SECOND_PAUSE_OFFER_SOON=on` (#9658).
+const PAUSE_OFFERS: u8 = 2;
+const SOON_PAUSE_OFFERS: u8 = 3;
+
 impl PauseChat {
+    /// With [`crate::coordinator::early_finalize::SOON_ENVIRONMENT`] `on`: up to
+    /// [`SOON_PAUSE_OFFERS`] offers a line.
+    fn soon() -> Self {
+        Self::default()
+    }
+
+    fn most(&self) -> u8 {
+        PAUSE_OFFERS
+    }
+
     fn update(&mut self, transcript: &Transcript, early: &mpsc::UnboundedSender<Early>) {
-        if !self.quiet || (self.issued == 2 && self.words.is_none()) {
+        if !self.quiet || (self.issued == self.most() && self.words.is_none()) {
             return;
         }
         let (words, _) = transcript.words();
+        self.offer(words, early);
+    }
+
+    /// The words at a pause: offered, if they are new and the line has offers left.
+    fn offer(&mut self, words: String, early: &mpsc::UnboundedSender<Early>) {
         if self.words.as_ref() == Some(&words) {
             return;
         }
         if self.words.take().is_some() {
             let _ = early.send(Early::Resumed);
         }
-        if self.issued < 2
+        if self.issued < self.most()
             && words
                 .split_whitespace()
                 .filter(|w| w.chars().any(char::is_alphanumeric))
@@ -1574,6 +1594,26 @@ fn closed_by_service(
 
 #[cfg(test)]
 mod tests {
+
+    /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
+    /// third time; without it, two at most (#9658).
+    #[test]
+    fn soon_allows_a_third_pause_offer() {
+        let offers = |mut chat: PauseChat| {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            chat.quiet = true;
+            for words in ["what time is it", "what time is it now", "what time is it now please", "what time is it now please lamp"] {
+                chat.offer(words.to_owned(), &tx);
+            }
+            let mut n = 0;
+            while let Ok(event) = rx.try_recv() {
+                n += usize::from(matches!(event, Early::PauseWords(_)));
+            }
+            n
+        };
+        assert_eq!(offers(PauseChat::default()), 2);
+        assert_eq!(offers(PauseChat::soon()), 3);
+    }
     use super::*;
 
     const QUERY: &str = "model=nova-3-general&encoding=linear16&sample_rate=16000&channels=1\
