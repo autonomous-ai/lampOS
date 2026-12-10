@@ -397,8 +397,9 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory
 
 ## Dòng nói sau là dòng còn đúng (#9674, `LAMP_MEMORY_TOLD_LATER_HOLDS`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; bộ điều phối chỉ chuyển nó
-cho worker của tuyến thoại thứ hai. Cùng với `LAMP_MEMORY_HITS_TOLD` hoặc
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), nhưng
+chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL` bật;
+bộ điều phối chỉ chuyển nó cho worker của tuyến thoại thứ hai. Cùng với `LAMP_MEMORY_HITS_TOLD` hoặc
 `LAMP_MEMORY_HITS_JOURNAL`, ghi chú đứng trước các dòng đã nói (cả bốn dạng: cửa
 sổ lưu hoặc tuần, có hay không `LAMP_MEMORY_TOLD_SAID_DAY`) nói thêm, ngay trước
 câu kết: nếu hai dòng nói về cùng một việc thì dòng nói vào ngày sau là dòng còn
