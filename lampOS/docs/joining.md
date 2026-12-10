@@ -395,13 +395,11 @@ see that nothing changes. A piece switched on for lamp-4ace, or one that
 changes defaults, runs there for a few minutes first. The builder's
 evidence is not run again (the first builder's answer to `fifth-P1`).
 
-**Who reads what turns a default on.** A pull request that changes a default
-or turns a switch on needs the first builder's own `READ-OK`, or a reader
-the PM names when the first builder is away. A pull request that touches
-privacy (what is heard, seen, kept or said about a person) needs TWO READS,
-two different readers on its head. The pull request says so in its first
-line or its body's first 400 characters, and the train bot counts them (see
-"Trains, reads and promotes").
+**Who reads a pull request** (Leo's ruling, 10 December 2026, agreed with
+the owner and the team). Every pull request, one that changes a default,
+turns a switch on or touches privacy included, needs one `READ-OK` at its
+current head from someone other than its author. A `HOLD` still blocks
+until its writer lifts it.
 
 **The switch is for that first minute, not for life** (the owner,
 2026-10-15: "opt in is wasteful"; we use every sensor and part the lamp
@@ -427,7 +425,7 @@ answer is **yes** when the proposal fixes a failure measured on a lamp,
 ships off unless set (or is a bug fix with a failing test first), and names
 its played before-and-after count. It is **no** to anything that changes
 what the lamp says or does unprompted without that count (the repository's
-`CLAUDE.md`, rule 8). Privacy also gets TWO READS.
+`CLAUDE.md`, rule 8).
 
 **The lead's calls.** These always go to the lead (or the owner), never
 decided by the PM: a new paid or external service, a person's data leaving
@@ -897,8 +895,7 @@ runs on the PM's machine, one bot at a time. A pull request is carried when:
 
 - it is not a draft and is into `lamp-voice`;
 - its newest `READ-OK` names its head, or a head with the **same patch**
-  (a plain rebase keeps a read, and TWO READS count the reads on an earlier
-  head with the same patch). When a rebase changed only the pull request's
+  (a plain rebase keeps a read). When a rebase changed only the pull request's
   own docs (Markdown under a `docs/` folder), **one** reader's restate at
   the new head is enough: the other reader's earlier read still counts for
   the unchanged code. Any other file counts as code, such as a skill's
@@ -973,16 +970,7 @@ request.
 - **The silent reader** may HOLD again on its return, and that HOLD stands as
   usual.
 
-**TWO READS** (in capitals), said in a comment's first line,
-anywhere in a `READ ASK` or anywhere in the body, need two different
-readers on the head, as does a Queue `READ ASK` naming the pull request
-(its head or `#N` on the first line). Put `#N` or the full sha on the
-ask's first line, and post one `READ ASK` per pull request when any of them is
-ONE READ; the bot reads only the Queue's last 3 days (7 Nov, #5653).
-A line opening
-`ONE READ` then `:`, a dash, `(` or the line's end, outside quotes, fences
-and indented code, opts out of a
-mere mention in its own text only; a later `ONE READ` doesn't undo an ask. A pull
+A pull
 request that conflicts is told once per head: rebase it. A train is one
 ARM64 run and then a rebase merge; there is one train open at a time, and a
 pull request that fails gets `HOLD train N` and is left out. Pull requests
@@ -1050,8 +1038,8 @@ none recurs:
 - **A default-on pull request trains only after its lamp check.** The bot
   reads only `READ-OK`. So a pull request that turns a switch on in the
   product goes on `train-hold.txt` when it is first read, and comes off only
-  when both are posted on its head: a `PASS` of its named lamp check, and the
-  first builder's default-on `READ-OK`. On 5 Nov #5430, #5404 and #5331 merged
+  when both are posted on its head: a `PASS` of its named lamp check, and a
+  `READ-OK` from someone other than its author. On 5 Nov #5430, #5404 and #5331 merged
   before their checks, so build 10434 could not be the candidate and #5464
   had to turn four switches off.
 - **Before naming N, read every pull request merged since the last
@@ -1088,8 +1076,6 @@ train bot counts only comments (until #5212 lands).
   over a rebase with the same patch.
 - `HOLD <sha>`: with file:line and the fix. After the fix, the reader posts
   a new `READ-OK`.
-- `TWO READS`: privacy and default-changing pull requests need two readers;
-  the PM names the second.
 - A lamp check: the tester posts the verdict with the journal excerpt and
   removes `needs:lamp-check`; at a promote, `PASS N #PR` or `FAIL N #PR`
   goes on #6811.
