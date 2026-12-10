@@ -1,0 +1,32 @@
+name: lampOS probe, agent parts on macOS
+
+# Branch only, never merged: do lamp-tasks and the model forwarder compile on a Mac?
+on:
+  push:
+    branches: [sim-1/agent-mac-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: lamp-tasks
+        working-directory: lampOS
+        run: cargo build --release --locked -p lamp-tasks
+      - name: forwarder
+        if: always()
+        working-directory: lampOS
+        run: cargo build --release --locked -p lamp-cloud --example forwarder
+      - name: both start
+        working-directory: lampOS
+        run: |
+          target/release/lamp-tasks 2>&1 | head -5 || true
+          target/release/examples/forwarder 2>&1 | head -5 || true
