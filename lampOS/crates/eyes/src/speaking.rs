@@ -2971,6 +2971,9 @@ mod lips_tests {
             .map(|look| (20.0, 5.0, if look < 6 { 0.002 } else { 0.05 }, false))
             .collect();
         let said = states(&each(true, &looks));
+        // One open look and one crossing: under `LIPS_LEAST_OPEN` (#9638's
+        // HOLD P2-1: this fails with the bar at 1).
+        assert_eq!(said[6], SpeakingState::No, "{said:?}");
         assert_eq!(said[7], SpeakingState::Yes, "{said:?}");
         assert!(
             said[14..].iter().all(|state| *state == SpeakingState::No),
