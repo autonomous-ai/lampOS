@@ -5029,6 +5029,12 @@ pub fn serve(
     ) {
         engine = engine.cutting_first_words(words);
     }
+    if std::env::var(crate::second_provider::FIRST_AT_MARK_ENVIRONMENT).as_deref() == Ok("on") {
+        eprintln!(
+            "lamp-voice second: an answer's first piece goes at its ! or ? without waiting for the next piece (LAMP_SECOND_FIRST_AT_MARK)"
+        );
+        engine = engine.cutting_first_at_mark(true);
+    }
     if look_by_call {
         engine = engine.looking_by_call();
         // What the person asked and told it goes beside the look's picture

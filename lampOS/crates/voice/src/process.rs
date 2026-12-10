@@ -3641,6 +3641,7 @@ fn second_route_worker_environment(
         crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT,
         crate::second_provider::net::QUIET_HELD_ENVIRONMENT,
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
+        crate::second_provider::FIRST_AT_MARK_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
         crate::second_provider::net::CHAT_KEPT_ENVIRONMENT,
         // The day's thinking counted in this worker (#7347): numbers only.
@@ -5858,6 +5859,7 @@ mod tests {
                     || name == crate::onboarding::learn_later::ENVIRONMENT
                     || name == crate::owner_link::ENVIRONMENT
                     || name == crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT
+                    || name == crate::second_provider::FIRST_AT_MARK_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
                     || name == lamp_msgs::chosen_voice::ENVIRONMENT
@@ -6175,6 +6177,7 @@ mod tests {
                     "LAMP_SECOND_DEEPSEEK_BASE_URL=https://relay.example.invalid/deepseek",
                     "LAMP_SECOND_FACE_NAME=on",
                     "LAMP_SECOND_FEW_TOOLS=on",
+                    "LAMP_SECOND_FIRST_AT_MARK=on",
                     "LAMP_SECOND_FIRST_WORDS=4",
                     "LAMP_SECOND_FLUX=on",
                     "LAMP_SECOND_GEMINI_BASE_URL=https://relay.example.invalid/v1beta",
