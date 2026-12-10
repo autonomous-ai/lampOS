@@ -46,9 +46,9 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** In a second terminal, run `lm sim` (step by step: activate `.venv` first).
+**No lamp?** In a second terminal, run `curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash`.
 Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
+`lm mirror` shows it in 3D. Part 2 needs a lamp.
 
 ## How your lamp works
 

@@ -71,7 +71,7 @@ main() {
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
     if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
         printf 'the kit is installed, and no lamp answered (fine if you have none).\n'
-        printf '  No lamp? In a second terminal run %s/lm sim. It prints a line like\n' "$bin"
+        printf '  No lamp? In a second terminal run:\n    curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash\n  It prints a line like\n'
         printf '    export LAMP=127.0.0.1:8765\n'
         printf '  which you paste in this terminal too.\n'
         printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"

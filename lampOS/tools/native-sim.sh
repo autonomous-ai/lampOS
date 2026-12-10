@@ -25,7 +25,7 @@ main() { # all of it in a function: a download cut short through `curl | bash` r
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Darwin-arm64) platform=macos-arm64 ;;
-  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); use tools/virtual-lamp-docker.sh or lm sim" >&2; exit 2 ;;
+  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); run lm sim" >&2; exit 2 ;;
 esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
