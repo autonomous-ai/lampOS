@@ -12082,10 +12082,12 @@ fn journal_told(
     // [`TOLD_RANKED_ENVIRONMENT`]'s floor reads the focus words as heard, a
     // name still capitalised and a word still accented ([`root_tokens`]):
     // folded, "What did Mark say about the exam?" asked "exam mark", and
-    // "mark" took "I marked forty essays" (the pre-review on #9921).
+    // "mark" took "I marked forty essays" (the pre-review on #9921). Split
+    // as [`root_tokens`] splits, so "talk-show" gives the floor "show" and
+    // never "talk" (the second pre-review on #9921).
     let floor = focused.as_ref().map(|_| {
-        heard
-            .split_whitespace()
+        root_words(heard)
+            .into_iter()
             .filter(|word| hit_words(word).iter().any(|word| wanted.contains(word)))
             .collect::<Vec<_>>()
             .join(" ")
@@ -12288,14 +12290,11 @@ fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
 /// an `s`.
 fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'static str>)> {
     let (accented, bare) = hit_stop_words();
-    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
-    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .map(|word| word.trim_matches('\''))
-        .map(|word| word.strip_suffix("'s").unwrap_or(word))
-        .filter(|word| !word.is_empty())
+    root_words(text)
+        .into_iter()
         .map(|raw| {
             let lower = raw.to_lowercase();
-            let key = hit_words(raw)
+            let key = hit_words(&raw)
                 .pop()
                 .filter(|key| !accented.contains(key) && !bare.contains(key));
             let verb = ROOT_VERBS
@@ -12308,6 +12307,19 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
                 .then_some(lower);
             (key, form, verb)
         })
+        .collect()
+}
+
+/// The words of `text` as [`root_tokens`] reads them: composed, a curly
+/// apostrophe straight, split at anything but a letter, digit or
+/// apostrophe, a possessive's `'s` off.
+fn root_words(text: &str) -> Vec<String> {
+    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|word| word.trim_matches('\''))
+        .map(|word| word.strip_suffix("'s").unwrap_or(word))
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
         .collect()
 }
 
@@ -34898,7 +34910,10 @@ mod tests {
     /// pre-review on #9921): the floor reads the focus words as heard, so
     /// "Mark" asked capitalised is no root of "marked", nor "résumé"
     /// accented of "resumed", and "getting" still finds "get" (the 8 Dec
-    /// eamon line). Focus off, the same.
+    /// eamon line). Focus off, the same. Under focus (the second
+    /// pre-review): an ask of no focus word reads the floor as heard, a
+    /// time word the span took and a word split off a focus word
+    /// ("talk-show") are not in it.
     #[test]
     fn the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
         const NOW: u64 = 1_792_000_000_000;
@@ -34914,7 +34929,13 @@ mod tests {
                         {"id":2,"kind":"exchange","at_unix_ms":NOW,
                             "heard":"We resumed the meeting at noon.","said":"Okay."},
                         {"id":114,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."}
+                            "heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."},
+                        {"id":3,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"I'll mention it to Ciara.","said":"Okay."},
+                        {"id":4,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"Yesterday was long.","said":"Okay."},
+                        {"id":5,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"We talked budgets.","said":"Okay."}
                     ]}),
                 },
             );
@@ -34947,7 +34968,19 @@ mod tests {
                 "focus {focus}"
             );
         }
-        // Folded as the focus words are, the floor would take both.
+        // No focus word: the floor is the ask as heard.
+        assert_eq!(told(true, "What have I mentioned?"), vec![3]);
+        // The span's time word and a hyphened word's other half stay out.
+        assert_eq!(
+            told(true, "What did I say about the exam yesterday?"),
+            Vec::<u64>::new()
+        );
+        assert_eq!(
+            told(true, "What was the talk-show host's name?"),
+            Vec::<u64>::new()
+        );
+        // Folded as the focus words are, the floor would take both; the
+        // whole ask, or "talk-show" whole, would take the other two.
         assert_eq!(
             shares_a_root(&["I marked forty essays tonight.", "Okay."], "exam mark"),
             Some(0)
@@ -34956,6 +34989,52 @@ mod tests {
             shares_a_root(&["We resumed the meeting at noon.", "Okay."], "resume"),
             Some(0)
         );
+        assert_eq!(
+            shares_a_root(
+                &["Yesterday was long.", "Okay."],
+                "What did I say about the exam yesterday?"
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            shares_a_root(&["We talked budgets.", "Okay."], "talk-show"),
+            Some(0)
+        );
+    }
+
+    /// The room's search under `LAMP_MEMORY_LOOKUP_FOCUS` (`journal_told`
+    /// with no person): its ranked floor reads the ask as heard too.
+    #[test]
+    fn the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
+        const NOW: u64 = 1_792_000_000_000;
+        let told = |heard: &str| {
+            let (socket, served) = memory(
+                &format!("ranked-focus-room-{}", heard.len()),
+                3,
+                |request| match (request["op"].as_str(), request["person"].as_str()) {
+                    (Some("kept"), _) | (_, Some(_)) => json!({"ok":true,"entries":[]}),
+                    _ => json!({"ok":true,"entries":[
+                        {"id":1,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"I marked forty essays tonight.","said":"Okay."},
+                        {"id":114,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."}
+                    ]}),
+                },
+            );
+            set_hits_told_for_test(true);
+            set_told_ranked_for_test(true);
+            set_lookup_focus_for_test(true);
+            let (_, _, ids) =
+                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[]));
+            set_lookup_focus_for_test(false);
+            set_told_ranked_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            ids.journal
+        };
+        assert_eq!(told("What did Mark say about the exam?"), Vec::<u64>::new());
+        assert_eq!(told("what am I getting Roisin now?"), vec![114]);
     }
 
     /// [`shares_a_root`]'s floor, word by word and line by line: RL's P2s
