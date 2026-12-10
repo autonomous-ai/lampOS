@@ -2616,6 +2616,9 @@ async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
         ));
         std::fs::write(&known, "A").unwrap();
         std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        // Stamped by the precise clock, as `known_file` is: a lagging coarse
+        // file clock could date it before the first frame (#9674).
+        written_now(&known_face_of(&known));
         // Read while her face was named: the pair the line may find.
         assert!(eyes.known_with_boot(&known).is_some(), "{what}");
         clean(&known);
