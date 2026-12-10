@@ -12310,8 +12310,14 @@ fn hits_with_journal_told(
         None
     } else {
         let (answer, late) = timed(
-            // Their own search only: the room's is never fused (#9681).
-            &hits_meaning_fields(for_person(search.clone(), person)),
+            // Their own search only: the room's is never fused (#9681), nor
+            // an overall ask's recall, which has no words to rank or mark
+            // and which a memory's `recall` refuses with them.
+            &if overall.is_some() {
+                for_person(search.clone(), person)
+            } else {
+                hits_meaning_fields(for_person(search.clone(), person))
+            },
             &(person.map(str::to_owned), thread.to_vec()),
         );
         cut += usize::from(late);
@@ -12444,8 +12450,8 @@ fn hits_with_journal_told(
 /// someone here for the room's, or you, the lamp) and when (with
 /// [`HITS_TOLD_ENVIRONMENT`], "said earlier on" its day); one sharing
 /// none is not told, unless `every` (an overall ask's span,
-/// [`overall_span`]): then each is told, the person's side when none is
-/// shared. Nothing when none is left. With [`lookup_focus_on`], the words
+/// [`overall_span`]): then each is told but a question or a secret, the
+/// person's side when none is shared. Nothing when none is left. With [`lookup_focus_on`], the words
 /// asked are `heard`'s [`focus_words`], as its search asked them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told(
@@ -12538,8 +12544,9 @@ fn journal_told(
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
             // `every`: the person's questions (a line ending in "?") tell
-            // nothing.
-            if every && sides[0].ends_with('?') {
+            // nothing, nor a line holding a secret ([`secret_line`]), private
+            // or not: an overall ask names none.
+            if every && (sides[0].ends_with('?') || sides.iter().any(|side| secret_line(side))) {
                 return None;
             }
             // Only with the switch: off, the week's lines as before. With
@@ -35377,9 +35384,10 @@ mod tests {
     /// without `LAMP_MEMORY_RECALL_STEM` too, so a conversation that fills
     /// the limit still leaves the span's older lines; the person's
     /// questions (ending in "?"), newest of all, are not told, nor a private
-    /// line, nor a third line of one day, while an order and statements that
-    /// start like questions are; a line only the lamp spoke is told as the
-    /// lamp's. Made-up lines.
+    /// line (with `LAMP_MEMORY_TOLD_OWN_PRIVATE` off, as here), nor a third
+    /// line of one day, while an order and statements that start like
+    /// questions are; a line only the lamp spoke is told as the lamp's.
+    /// Made-up lines.
     #[test]
     fn an_overall_recall_tells_statements_not_the_conversation_or_asks() {
         const NOW: u64 = 1_792_000_000_000;
@@ -35483,6 +35491,125 @@ mod tests {
         ] {
             assert!(!note.contains(not_told), "{not_told}: {note}");
         }
+    }
+
+    /// An overall ask with `LAMP_MEMORY_HITS_MEANING` and the product's told
+    /// switches on (`LAMP_MEMORY_TOLD_RANKED`, `LAMP_MEMORY_TOLD_OWN_PRIVATE`;
+    /// the pre-review on #9972): its recall carries no `fused` nor
+    /// `meaning_within_ms`, which a memory's `recall` refuses as
+    /// `bad_request` (as this one does), and its lines are told. Made-up
+    /// lines.
+    #[test]
+    fn an_overall_ask_sends_no_meaning_fields_with_hits_meaning_on() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        fn answer(request: &Value) -> Value {
+            let meaning =
+                request.get("fused").is_some() || request.get("meaning_within_ms").is_some();
+            match request["op"].as_str() {
+                Some("recall") if meaning => json!({"ok":false,"error":"bad_request"}),
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"id":31,"kind":"exchange","at_unix_ms":NOW-3*DAY,
+                        "heard":"We came third in the regatta.","said":"Well rowed."},
+                    {"id":32,"kind":"exchange","at_unix_ms":NOW-DAY,
+                        "heard":"Gatsby went into his hibernation box.","said":"Sleep well, Gatsby."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        }
+        let (socket, served) = memory_within("overall-meaning", 2, answer);
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_overall_span_for_test(true);
+        set_told_ranked_for_test(true);
+        set_told_own_private_for_test(true);
+        set_hits_meaning_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "how has my week been?",
+            NOW,
+            None,
+            &[],
+            Some(&[30]),
+        );
+        set_hits_meaning_for_test(false);
+        set_told_own_private_for_test(false);
+        set_told_ranked_for_test(false);
+        set_overall_span_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let asked = served.join().unwrap();
+        assert_eq!(asked[1]["op"], "recall", "{asked:?}");
+        for line in &asked {
+            assert_eq!(line.get("fused"), None, "{line}");
+            assert_eq!(line.get("meaning_within_ms"), None, "{line}");
+        }
+        assert_eq!(ids.journal, vec![32, 31]);
+        assert!(note.unwrap().0.contains("Gatsby went into"));
+    }
+
+    /// An overall ask with the product's told switches on
+    /// (`LAMP_MEMORY_TOLD_RANKED`, `LAMP_MEMORY_TOLD_OWN_PRIVATE`, as
+    /// lamp-voice.service sets them; the pre-review on #9972): a line sharing
+    /// no word with the ask is told, `every` never taking `TOLD_RANKED`'s
+    /// floor; the asker's own private line is told with
+    /// [`TOLD_OWN_PRIVATE_MARK`]; a line holding a secret is never told,
+    /// private ("bank") or not. Made-up lines.
+    #[test]
+    fn an_overall_ask_with_the_told_switches_tells_own_private_never_a_secret() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"id":41,"kind":"exchange","at_unix_ms":NOW-4*DAY,
+                        "heard":"My bank card PIN is 4821.","said":"Noted."},
+                    {"id":42,"kind":"exchange","at_unix_ms":NOW-3*DAY,
+                        "heard":"We came third in the regatta.","said":"Well rowed."},
+                    {"id":43,"kind":"exchange","at_unix_ms":NOW-2*DAY,
+                        "heard":"My PIN is 4821.","said":"Noted."},
+                    {"id":44,"kind":"exchange","at_unix_ms":NOW-DAY,
+                        "heard":"My doctor changed my prescription.","said":"Noted."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        }
+        let (socket, served) = memory_within("overall-told-switches", 2, answer);
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_overall_span_for_test(true);
+        set_told_ranked_for_test(true);
+        set_told_own_private_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "how has my week been?",
+            NOW,
+            None,
+            &[],
+            Some(&[30]),
+        );
+        set_told_own_private_for_test(false);
+        set_told_ranked_for_test(false);
+        set_overall_span_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        served.join().unwrap();
+        let note = note.unwrap().0;
+        assert_eq!(ids.journal, vec![44, 42], "{note}");
+        assert!(!note.contains("4821"), "{note}");
+        let line = |words: &str| note.lines().find(|line| line.contains(words)).unwrap();
+        assert!(
+            line("my prescription").ends_with(TOLD_OWN_PRIVATE_MARK),
+            "{note}"
+        );
+        assert!(
+            !line("the regatta").contains(TOLD_OWN_PRIVATE_MARK),
+            "{note}"
+        );
     }
 
     /// `LAMP_MEMORY_OVERALL_SPAN` acts only with `LAMP_MEMORY_LOOKUP_FOCUS`:

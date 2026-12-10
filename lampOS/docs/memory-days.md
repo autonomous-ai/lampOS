@@ -688,7 +688,8 @@ when it is today; the 14 days to today for "fortnight", "couple of weeks",
 "two weeks"; "yesterday", "last night" and "last week" as the told search
 reads them; to today with "since"), and tells up to 6 of them newest first,
 at most 2 of one day, never the person's questions (a line ending in "?", as
-speech to text punctuates it), with no room's search after it. An ask that
+speech to text punctuates it) nor a line holding a secret (a PIN, a code),
+with no room's search after it. An ask that
 names no asker ("how was the week?", "how have things been lately?"), or
 names a topic, the news, a plan, the lamp, someone else, "this" or "that",
 the household ("we"), another month, year or date (any digit), or no time
