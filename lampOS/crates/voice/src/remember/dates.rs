@@ -220,6 +220,13 @@ fn dated<'a>(
     }
     spans.extend(start.map(|from| (from, text.len())));
     let raw: Vec<&str> = spans.iter().map(|&(from, to)| &text[from..to]).collect();
+    // The text before each word, back to the word before it.
+    let gaps: Vec<&str> = spans
+        .iter()
+        .scan(0, |end, &(from, to)| {
+            Some(&text[std::mem::replace(end, to)..from])
+        })
+        .collect();
     let words: Vec<String> = raw.iter().map(|word| word.to_lowercase()).collect();
     // A line with a unit longer than a day is read by #9377's rules alone
     // (#9959).
@@ -231,7 +238,7 @@ fn dated<'a>(
     let mut copied = 0;
     let mut at = 0;
     while at < words.len() {
-        let Some((last, meant, vi)) = read(&words, &raw, at, today, past, told) else {
+        let Some((last, meant, vi)) = read(&words, &raw, &gaps, at, today, past, told) else {
             at += 1;
             continue;
         };
@@ -261,6 +268,7 @@ fn dated<'a>(
 fn read(
     words: &[String],
     raw: &[&str],
+    gaps: &[&str],
     at: usize,
     today: i64,
     past: bool,
@@ -285,6 +293,19 @@ fn read(
     let earlier = words[..at].iter().any(|word| {
         matches!(word.as_str(), "yesterday" | "ago" | "last") || WEEKDAYS.contains(&word.as_str())
     });
+    // A count that ends a decimal, a range or a bigger number is no count
+    // of days ("1.5", "3-4", "3 or 4", "two to three", "twenty-one days
+    // ago"): as said.
+    let tail = at.checked_sub(1).is_some_and(|before| {
+        // "1.5", "3-4", "two-three", "3 - 4", "3/4": no space between, or
+        // a dash or a slash; "at 10, 3 days ago" is two things.
+        let gap = gaps[at];
+        let glued = !gap.contains(char::is_whitespace)
+            || matches!(gap.trim(), "-" | "\u{2013}" | "\u{2014}" | "/");
+        let ranged = matches!(words[before].as_str(), "or" | "to" | "and")
+            && before.checked_sub(1).is_some_and(|k| said_count(&words[k]));
+        (glued && said_count(&words[before])) || BIGGER.contains(&words[before].as_str()) || ranged
+    });
     Some(
         match (word(at)?, word(at + 1), word(at + 2), word(at + 3)) {
             ("the", Some("day"), Some("after"), Some("tomorrow")) => (at + 3, ahead(2), false),
@@ -297,7 +318,7 @@ fn read(
             ("yesterday", ..) => (at, ahead(-1), false),
             ("this", Some("weekend"), ..) => (at + 1, Meant::Span(monday + 5, monday + 6), false),
             ("next", Some("week"), ..) => (at + 1, Meant::Span(monday + 7, monday + 13), false),
-            (count, Some("day" | "days"), Some("ago"), _) if told && !earlier => {
+            (count, Some("day" | "days"), Some("ago"), _) if told && !earlier && !tail => {
                 (at + 2, ahead(-number(count)?), false)
             }
             ("next", ..) => {
@@ -387,6 +408,20 @@ fn number(word: &str) -> Option<i64> {
             .map(|at| at as i64 + 1),
     }
 }
+
+/// Whether a word is a number as said: digits, or a number word up to ten,
+/// or a tens or a hundred ([`BIGGER`]).
+fn said_count(word: &str) -> bool {
+    word.bytes().all(|byte| byte.is_ascii_digit())
+        || number(word).is_some()
+        || BIGGER.contains(&word)
+}
+
+/// Number words a count of days may end ("twenty-one", "a hundred and
+/// two").
+const BIGGER: &[&str] = &[
+    "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred",
+];
 
 /// Whether a bare lower-case "mai" (not after "ngày") means tomorrow.
 /// Speech-to-text writes a name in lower case too, and "mai mốt" is "some
@@ -624,6 +659,46 @@ mod tests {
             "Started the course two days ago (Mon 30 Nov)",
         ),
         ("Dentist next Friday", "Dentist next Friday (Fri 11 Dec)"),
+        // A count that ends a decimal, a range or a bigger number: as said.
+        ("Flew in 1.5 days ago", "Flew in 1.5 days ago"),
+        ("Flew in 1,5 days ago", "Flew in 1,5 days ago"),
+        ("Saw Lan 3-4 days ago", "Saw Lan 3-4 days ago"),
+        ("Saw Lan 3 - 4 days ago", "Saw Lan 3 - 4 days ago"),
+        ("Lan 3\u{2013}4 days ago", "Lan 3\u{2013}4 days ago"),
+        ("Saw Lan 3/4 days ago", "Saw Lan 3/4 days ago"),
+        ("Saw Lan 3~4 days ago", "Saw Lan 3~4 days ago"),
+        ("Saw Lan two-three days ago", "Saw Lan two-three days ago"),
+        ("Saw Lan 3 or 4 days ago", "Saw Lan 3 or 4 days ago"),
+        ("Saw Lan 3 to 4 days ago", "Saw Lan 3 to 4 days ago"),
+        (
+            "Saw Lan two or three days ago",
+            "Saw Lan two or three days ago",
+        ),
+        (
+            "Saw Lan two to three days ago",
+            "Saw Lan two to three days ago",
+        ),
+        (
+            "Saw Lan between 3 and 4 days ago",
+            "Saw Lan between 3 and 4 days ago",
+        ),
+        (
+            "Moved in twenty-one days ago",
+            "Moved in twenty-one days ago",
+        ),
+        (
+            "Moved in twenty one days ago",
+            "Moved in twenty one days ago",
+        ),
+        (
+            "Moved in a hundred and two days ago",
+            "Moved in a hundred and two days ago",
+        ),
+        // A number before the count and a space after its comma: two things.
+        (
+            "Called at 10, 3 days ago",
+            "Called at 10, 3 days ago (Sun 29 Nov)",
+        ),
     ];
 
     #[test]
