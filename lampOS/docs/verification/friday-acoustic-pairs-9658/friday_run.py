@@ -31,7 +31,7 @@ import arm_settings  # noqa: E402
 
 # The holder's private guard (a port of Third's row-1210-v4 guard.py, the 10 Dec
 # rule for any lamp-voice restart): staged on the lamp and checked against this.
-GUARD_SHA = "e00be21eb12beaa8ea6205c1def9455ffc555e39c8e728407224cac588368035"
+GUARD_SHA = "12f36e7fe57fd093d01300b441be4018ac00dea547ddcb33071ccba9027fca61"
 GUARD_WITHIN = 480  # the gate's 300 s, the restart's 60 s, its 30 s and 90 s
 ORDER_SHA = "0277585c53ccab42e166e4c5063cc61cb9ea532b75952f578aa6768130242f11"
 DROPIN = "/run/systemd/system/lamp-voice.service.d/zz-9658-friday.conf"
