@@ -45,5 +45,22 @@ class GoalRow(unittest.TestCase):
         self.assertIn("no verdict on one release (inconclusive)", text)
 
 
+@unittest.skipUnless(KIT, "set FRIDAY_KIT to the sealed kit folder")
+class Chain(unittest.TestCase):
+    """onehop_rule's real output, not a hand-made one, goes into goal_row (Friday's chain)."""
+
+    def test_onehop_rules_own_output_renders_a_goal_row(self):
+        import tempfile
+        import onehop_rule
+        from test_onehop_rule import manifest
+        _, ledger, cases, _ = inputs(pause_requests=4)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = onehop_rule.decide(manifest(Path(tmp), [1850.0] * 40))
+        self.assertEqual(out["verdict"], "one hop better")
+        status, text = g.row(ledger, cases, kit=KIT, onehop=out)
+        self.assertIn("one hop", text)
+        self.assertIn(str(out["counted_pairs"]), text)
+
+
 if __name__ == "__main__":
     unittest.main()
