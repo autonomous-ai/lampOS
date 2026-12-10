@@ -268,12 +268,15 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 
 /// Whether a make handed to the lamp's agent `engine` may write its own
 /// code granted `net` (#7742): OpenClaw, a gateway agent whose run's
-/// script reaches the web from its own skill-start fence, with
+/// script reaches the web from its own skill-start fence, and Codex and
+/// Claude Code (#9646, #9647), whose makes lamp-tasks takes only on their
+/// direct path, where a run granted `net` goes through that same fence
+/// (`lamp_tasks::direct`, `skill_task`'s `gateway_way_out`); with
 /// `LAMP_TASK_NET_GATEWAY` on (`skill_task_yes::gateway_net_on`) and the
-/// `internet:` make on ([`crate::make_no_cannot::net_by_agent`]). Else the
-/// make is told and checked as before.
+/// `internet:` make on ([`crate::make_no_cannot::net_by_agent`]). Else
+/// (Hermes) the make is told and checked as before, held by #8079.
 pub(crate) fn net_code_by(engine: &str) -> bool {
-    engine == "OpenClaw"
+    matches!(engine, "OpenClaw" | "Codex" | "Claude Code")
         && crate::skill_task_yes::gateway_net_on()
         && crate::make_no_cannot::net_by_agent()
 }
@@ -16083,14 +16086,90 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // Off on this thread once the make is done: code a model wrote is
         // never granted `net` outside it.
         assert!(!made_skill::net_code_here_for_tests());
-        // The switch off, or Hermes: never the code way.
-        assert!(net_code_by("OpenClaw"));
+        // The switch off, or Hermes: never the code way. Codex and Claude
+        // Code as OpenClaw (#9646, #9647).
+        for engine in ["OpenClaw", "Codex", "Claude Code"] {
+            assert!(net_code_by(engine), "{engine}");
+        }
         assert!(!net_code_by("Hermes"));
         crate::skill_task_yes::set_gateway_net_here(Some(false));
-        assert!(!net_code_by("OpenClaw"));
+        for engine in ["OpenClaw", "Codex", "Claude Code"] {
+            assert!(!net_code_by(engine), "{engine}");
+        }
         crate::skill_task_yes::set_gateway_net_here(None);
         made_skill::set_code_at_once_here(None);
         net_make_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #9646, #9647 (Finn 10 Dec): with the watch taught (#8079) and Claude
+    /// Code the lamp's agent, a web make is its own code granted `net` as on
+    /// OpenClaw: it is told [`net_code_told`], never [`net_told`], and its
+    /// watch on the web (a trigger, granted `net`, a script that fetches)
+    /// is kept as its own, `made_with` claude, waiting for the yes to its
+    /// code; never held as an `internet:` line for DeepSeek to remake.
+    #[test]
+    fn a_claude_code_web_watch_is_kept_as_its_own_net_code() {
+        if made_skill::a_python_here().is_none() {
+            eprintln!("skipped: no python3 here to parse a made script with");
+            return;
+        }
+        lamp_c0a4_here(Some(true));
+        made_skill::set_code_at_once_here(Some(false));
+        assert!(crate::make_no_cannot::watch_taught());
+        let (root, keeping) = keeping("net-code-claude");
+        let toml = CODE_TOML
+            .replace("grants = [\"camera\"]", "grants = [\"net\"]")
+            .replace("take a photo", "fetch the Bitcoin price from the web");
+        let answer = format!(
+            "```skill.toml\n{toml}```\n\n```SKILL.md\n{AGENT_CODE_CARD}```\n\n\
+             ```scripts/main.py\n{}```\n",
+            net_code_main()
+        );
+        assert!(web_watch(&answer).is_some(), "{answer}");
+        let rules_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let tasks = {
+            let rules_seen = rules_seen.clone();
+            crate::make_skill_agent::tests::stub(
+                Some("claude"),
+                std::sync::Arc::new(move |rules: &str| {
+                    rules_seen.lock().unwrap().push(rules.to_owned());
+                    Some(answer.clone())
+                }),
+            )
+        };
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, "internet: the Bitcoin price".to_owned())]);
+        let told = make_with_by(
+            0,
+            None,
+            BITCOIN,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        assert_eq!(
+            (served.join().unwrap().len(), tasks.hand_overs()),
+            (1, 1),
+            "{told}"
+        );
+        let rules = rules_seen.lock().unwrap()[0].clone();
+        assert!(rules.contains(&net_code_told()), "{rules}");
+        assert!(!rules.contains(&net_told()), "{rules}");
+        assert_eq!(told["made"], "photo-booth", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        assert_eq!(
+            made_with_of(&keeping, "photo-booth").as_deref(),
+            Some("claude"),
+            "{told}"
+        );
+        made_skill::set_code_at_once_here(None);
+        lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -18147,6 +18226,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(Some(true));
         made_skill::set_code_at_once_here(Some(false));
         assert!(net_code_by("OpenClaw") && !net_code_by("Hermes"));
+        assert!(net_code_by("Codex") && net_code_by("Claude Code"));
         let toml = CODE_TOML
             .replace("grants = [\"camera\"]", "grants = [\"net\"]")
             .replace("take a photo", "fetch the Bitcoin price from the web");
@@ -18236,6 +18316,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(Some(true));
         WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(true)));
         assert!(net_code_by("OpenClaw"));
+        assert!(net_code_by("Codex") && net_code_by("Claude Code"));
         let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
         for (at, deepseeks) in [
             vec![watch.clone()],

@@ -3702,7 +3702,17 @@ cả hai người viết.
     của kỹ năng được tạo có thể được cấp `net`.** Script của lần chạy đó ra
     web công khai từ hàng rào skill-start của chính nó, nên một lần tạo
     `internet:` được giao cho OpenClaw viết thành code có `net`
-    (`make_skill_local::net_code_by`). Theo quyết định của chủ đèn ngày
+    (`make_skill_local::net_code_by`). **Codex và Claude Code cũng vậy
+    (#9646, #9647, Finn 10/12):** lamp-tasks chỉ nhận make của chúng trên
+    đường direct, nơi một lần chạy có `net` đi qua đúng hàng rào đó
+    (`gateway_way_out` của `skill_task`), nên chúng cũng được bảo
+    `net_code_told` và việc theo dõi web của chúng được giữ là của chúng
+    (`made_with` codex hoặc claude), không bao giờ bị #8079 giữ lại thành
+    dòng `internet:` để DeepSeek làm lại (trước đó Claude Code được bảo
+    `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
+    DeepSeek làm lại). Hermes vẫn như trước. Test:
+    `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`.
+    Theo quyết định của chủ đèn ngày
     18/11, `made_skill::code_held` và `put_on_scripts` khi đó cho phép `net`
     cùng code riêng của kỹ năng được tạo, bất kể ai viết, cả lúc lưu lẫn lúc
     manage helper của lamp-skills bật nó sau lời đồng ý; vì vậy
@@ -4110,7 +4120,7 @@ cả hai người viết.
   đánh giá không phải phản ứng nhanh đến dạng giữa mà không được bảo thêm
   gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
   như trước. Trên đèn
-  OpenClaw mà agent viết make web thành code (`net_code_by`:
+  OpenClaw (hoặc Codex, Claude Code, #9646, #9647) mà agent viết make web thành code (`net_code_by`:
   `LAMP_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve
   trên #8706): tuyến của #7742 vẫn giữ nguyên, câu trả lời bị giữ lại được
