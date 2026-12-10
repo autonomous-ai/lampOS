@@ -262,11 +262,12 @@ giữ nhờ đèn làm việc của nó; một câu mới hơn được xét th�
 Kết quả `voice/turn` duy nhất của câu bị cắt chờ câu trả lời đó: `held_back`
 nếu bị từ chối mà không công cụ nào chạy, `answered` nếu lời được nói hoặc kết
 thúc theo cách khác; lời không được mang tiếp thì báo `answered` ngay. Tắt thì
-như hiện nay (lamp-dbda, 9/12, p2: hai trong ba lần đánh thức nhầm của cuộc
-gọi tại bàn là kiểu mang lời này).
+như hiện nay (lamp-dbda, 9/12, p2: hai trong bốn lần đánh thức nhầm của cuộc
+gọi tại bàn là kiểu mang lời này; fw_score trên p2: 4, 4,1/giờ, #9697
+c7564666257).
 
-Người dùng nhận thấy: lời nói ngay sau câu trả lời mà kéo dài quá 20 s vẫn có
-thể bị bỏ qua như phần đầu của nó; mọi thứ khác như trước.
+Người dùng nhận thấy: lời chen vào một câu mà đèn có thể bỏ qua thì cũng có thể
+bị bỏ qua; mọi thứ khác như trước.
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
