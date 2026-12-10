@@ -680,9 +680,23 @@ mod tests {
             .unwrap();
         let _ = call.write_all(ASK);
         assert!(read_all(&call).is_empty());
+        // Waits for its own line: the relay can also say something of a
+        // connection that isn't this test's (an address another test bound
+        // and let go, reused; #9674: ARM64 run 48512647392, 10 Dec, "closed a
+        // connection past the most at once"). Whatever is said, none of it is
+        // piped.
         let began = Instant::now();
-        while lines.lock().unwrap().is_empty() {
-            assert!(began.elapsed() < Duration::from_secs(10));
+        while !lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("did not answer"))
+        {
+            assert!(
+                began.elapsed() < Duration::from_secs(10),
+                "{:?}",
+                lines.lock().unwrap()
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
         stop.store(true, Ordering::Release);
@@ -690,7 +704,6 @@ mod tests {
         for line in lines.lock().unwrap().iter() {
             assert!(!line.contains("tok_secret"), "{line}");
             assert!(!line.contains("Bearer") && !line.contains("POST"), "{line}");
-            assert!(line.contains("did not answer"), "{line}");
         }
     }
 
