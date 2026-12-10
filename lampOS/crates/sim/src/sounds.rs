@@ -121,6 +121,16 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
     }
 }
 
+/// What the body is given beside the real lamp-name: it turns to a call (`--look-at-name on`, as `deploy/product/lamp-body.service` has it).
+/// Nothing with the switch off, so the stand-in body is as it was.
+pub fn body_arguments(sounds_on: bool) -> &'static [&'static str] {
+    if sounds_on {
+        &["--look-at-name", "on"]
+    } else {
+        &[]
+    }
+}
+
 /// The developer's yes to room sounds, in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), as the product's
 /// readers read it (`lamp_msgs::consent`). Given by turning the microphone on, said at start, kept only in that folder. The file's path.
 pub fn give_yes(dir: &Path) -> std::io::Result<PathBuf> {
@@ -278,6 +288,17 @@ mod tests {
             apply(&bare, &mut command);
             assert_eq!(seen(command), "unset", "{:?}", launch.program);
         }
+    }
+
+    #[test]
+    fn the_body_turns_to_a_call_only_with_the_switch_and_as_the_product_unit_says() {
+        assert!(body_arguments(false).is_empty());
+        let unit = include_str!("../../../deploy/product/lamp-body.service");
+        let line = unit
+            .lines()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        assert!(line.contains(&body_arguments(true).join(" ")), "{line}");
     }
 
     #[test]
