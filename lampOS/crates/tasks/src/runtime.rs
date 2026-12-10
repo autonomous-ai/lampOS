@@ -6307,7 +6307,11 @@ pub fn serve<C: Clock>(
     // they are written again if it comes within `SEARCH_TOKEN_WAIT`
     // (`write_settings`); OpenClaw's write waits for its gateway to check
     // the text, minutes at most (`openclaw_config::GATEWAY_WAITS`, #7268).
-    let openclaw = lamp_side.as_ref().filter(|_| openclaw_on).map(|side| {
+    // A simulated lamp (`sim-paths`, a token named) has its settings written
+    // by the simulator, which turns the file and command tools off: these
+    // writes would put the lamp's own tool grants back.
+    let own_settings = openclaw_on && lamp_agent_gateway::openclaw::sim_token().is_none();
+    let openclaw = lamp_side.as_ref().filter(|_| own_settings).map(|side| {
         let skills = crate::openclaw_config::skills_on(
             std::env::var(crate::openclaw_config::SKILLS_SWITCH)
                 .ok()
