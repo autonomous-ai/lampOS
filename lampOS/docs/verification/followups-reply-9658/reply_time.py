@@ -20,6 +20,7 @@ included, and the output says so.
 
 import csv
 import json
+import tempfile
 from decimal import Decimal
 import sys
 from collections import Counter
@@ -77,27 +78,100 @@ def first_sound(play, group, totals):
     return row
 
 
+EPOCH_GAP_US = 10_000_000
+
+
+def by_restart(pulled, topics, into):
+    """One folder per voice run under `into`, and each run's start (µs, lamp
+    wall clock). A voice restarted between blocks numbers its requests from 1
+    again, and the reviewed `native_groups` counts requests across a whole
+    recording. Each topic's publisher boot changes at a restart; boots whose
+    first records come within 10 s of each other are one run."""
+    lines = {}
+    first = {}
+    for topic in topics:
+        name = topic.replace("/", "_") + ".jsonl"
+        declaration, records = None, []
+        with (pulled / "bus" / name).open("rb") as stream:
+            for line in stream:
+                record = json.loads(line)
+                if "declaration" in record:
+                    declaration = line
+                    continue
+                boot = record["header"]["boot"]
+                wall = record["header"]["at_unix_ms"] * 1000
+                first[topic, boot] = min(first.get((topic, boot), wall), wall)
+                records.append((boot, line))
+        lines[topic] = (name, declaration, records)
+    starts = []
+    for wall in sorted(first.values()):
+        if not starts or wall - starts[-1][-1] > EPOCH_GAP_US:
+            starts.append([wall])
+        else:
+            starts[-1].append(wall)
+    runs = [group[0] for group in starts]
+    run_of = {key: max(i for i, r in enumerate(runs) if r <= wall) for key, wall in first.items()}
+    for topic, (name, declaration, records) in lines.items():
+        out = {}
+        for i in range(len(runs)):
+            folder = into / str(i) / "bus"
+            folder.mkdir(parents=True, exist_ok=True)
+            out[i] = (folder / name).open("wb")
+            if declaration is not None:
+                out[i].write(declaration)
+        for boot, line in records:
+            out[run_of[topic, boot]].write(line)
+        for f in out.values():
+            f.close()
+    return runs
+
+
 def read(pulled, endpoints):
     if not (pulled / "bus").is_dir():
         raise ValueError("pulled folder lacks bus/")
     plays = plays_of(endpoints)
     exchange = (pulled / "bus" / "voice_exchange.jsonl").is_file()
     topics = (*TOPICS, "voice/exchange") if exchange else TOPICS
-    groups, totals = native_groups(pulled, plays, topics)
-    rows = []
-    for p, g in zip(plays, groups):
-        m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals)
-        row = dict(play=p["n"], clip=p["clip"], basis=m.get("basis"),
-                   answer_start_ms=m.get("answer_start_ms"),
-                   request=m.get("request"), verdict_at_us=m.get("verdict_at_us"))
-        if p["last_word_ms"] is not None:
-            tail = ms(p["mac_end"] - p["mac_start"] - p["last_word_ms"] * 1_000_000)
-            for k, out in (("answer_start_ms", "last_voiced_to_answer_start_ms"),
-                           ("verdict_ms", "last_voiced_to_verdict_ms"),
-                           ("scheduled_ms", "last_voiced_to_scheduled_ms")):
-                if m.get(k) is not None:
-                    row[out] = round(m[k] + tail, 6)
-        rows.append(row)
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = by_restart(pulled, topics, Path(tmp))
+        paired = []
+        # A play belongs to the latest run begun by its start (a restart's
+        # first records may come a little after the play it precedes).
+        run = {id(p): max((i for i, r in enumerate(runs) if r <= p["start"] + EPOCH_GAP_US), default=None)
+               for p in plays}
+        for i in range(len(runs)):
+            mine = [p for p in plays if run[id(p)] == i]
+            if not mine:
+                continue
+            groups, totals = native_groups(Path(tmp) / str(i), mine, topics)
+            paired += [(p, g, totals) for p, g in zip(mine, groups)]
+        taken = {id(p) for p, _, _ in paired}
+        rows = []
+        for p in plays:
+            if id(p) not in taken:
+                rows.append(dict(play=p["n"], clip=p["clip"], basis="no_run"))
+        for p, g, totals in sorted(paired, key=lambda x: x[0]["mac_start"]):
+            rows.append(row_of(p, g, totals, exchange))
+    rows.sort(key=lambda r: r["play"])
+    return summary(rows, exchange)
+
+
+def row_of(p, g, totals, exchange):
+    m = measure(p, g, totals, True) if exchange else first_sound(p, g, totals)
+    row = dict(play=p["n"], clip=p["clip"], basis=m.get("basis"),
+               answer_start_ms=m.get("answer_start_ms"),
+               request=m.get("request"), verdict_at_us=m.get("verdict_at_us"))
+    if p["last_word_ms"] is not None:
+        tail = ms(p["mac_end"] - p["mac_start"] - p["last_word_ms"] * 1_000_000)
+        for k, out in (("answer_start_ms", "last_voiced_to_answer_start_ms"),
+                       ("verdict_ms", "last_voiced_to_verdict_ms"),
+                       ("scheduled_ms", "last_voiced_to_scheduled_ms")):
+            if m.get(k) is not None:
+                row[out] = round(m[k] + tail, 6)
+    return row
+
+
+def summary(rows, exchange=False):
     timed_rows = [r for r in rows if r.get("last_voiced_to_answer_start_ms") is not None]
     s = stats([r["last_voiced_to_answer_start_ms"] for r in timed_rows])
     stages = {}
