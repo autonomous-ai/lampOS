@@ -47,7 +47,7 @@ body, the try-it page, the real voice, an agent, memory, and the container's thi
 It talks with the lamp's own voice, no key needed. The first start fetches the voice (about 65 MB)
 into `~/.lampsim/phonon`; until it serves, or if that fails, the stand-in speaks. It plays on this
 computer through `paplay`, `aplay` or `ffplay` (macOS: `brew install ffmpeg`), or on the browser
-page with `--page-audio`. `LAMP_PHONON=off` leaves it out; `LAMP_PHONON_VOICE=Name` picks another
+page with `--page-audio`. `LAMP_PHONON=off` or `LAMP_SIM_SPEAKER=silent` leaves it out; `LAMP_PHONON_VOICE=Name` picks another
 voice.
 
 ## Run it

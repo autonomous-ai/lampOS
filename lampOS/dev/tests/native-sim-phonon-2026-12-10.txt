@@ -65,3 +65,15 @@ lines naming Phonon: 2
 phonon.failed
       5 lamp-update: the channel cannot be reached: 127.0.0.1:443: Connection refused (os error 111); asking again in 5 s
       5 lamp-update: the channel cannot be reached: 127.0.0.1:443: Connection refused (os error 111); asking again in 2 s
+
+
+11 Dec: LAMP_SIM_SPEAKER=silent now leaves Phonon out (the runs above that set it were made before that). Release binaries on the same server, no-op players first on PATH:
+
+== LAMP_SIM_SPEAKER=silent, the page connected
+outcome: spoken
+the page got 0.00 s of sound
+lamp-phonon running: 0; model folder: none; lines naming Phonon: 0
+== not silent (the page's sound counted, no sound device)
+outcome: spoken
+the page got 2.00 s of sound
+lamp-phonon running: 1; model folder: there; lines naming Phonon: 1
