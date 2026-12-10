@@ -15,7 +15,7 @@ use std::{
         net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -218,29 +218,40 @@ fn card() -> Option<Vec<u8>> {
 }
 
 /// The kit's own sight file (`RUN/lampos-eyes/sight.jpg`, a link to the lamp's until now) becomes the test picture, written again while the
-/// lamp runs. Only the kit reads it: the lamp's `DIR/sight.jpg` stays unwritten, as with its camera off.
-pub fn picture(run: &Path) -> io::Result<()> {
+/// lamp runs. Only the kit reads it: the lamp's `DIR/sight.jpg` stays unwritten, as with its camera off. With `--page` it holds the
+/// browser's picture while there is one, so the file is 0600 and goes when the returned guard does, at the lamp's end.
+pub fn picture(run: &Path) -> io::Result<KitPicture> {
     let card = card().ok_or_else(|| io::Error::other("the test picture is not readable"))?;
     let folder = run.join("lampos-eyes");
     let (at, next) = (folder.join("sight.jpg"), folder.join("sight.next"));
-    let write = move || -> io::Result<()> {
+    // Held over each write, so none lands after the guard removed the file.
+    let ended = Arc::new(Mutex::new(false));
+    let guard = KitPicture {
+        folder,
+        ended: Arc::clone(&ended),
+    };
+    // False once the lamp ended.
+    let write = move || -> io::Result<bool> {
+        let ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
+        if *ended {
+            return Ok(false);
+        }
         // `--page`: the browser's picture once its camera is on, else the test picture.
         match crate::page::kit_sees() {
-            crate::page::KitSees::Picture(seen) => fs::write(&next, seen)?,
-            crate::page::KitSees::TestPicture => fs::write(&next, &card)?,
+            crate::page::KitSees::Picture(seen) => crate::camera::put_private(&next, &at, &seen)?,
+            crate::page::KitSees::TestPicture => crate::camera::put_private(&next, &at, &card)?,
             crate::page::KitSees::Nothing => {
                 let _ = fs::remove_file(&at);
-                return Ok(());
             }
         }
-        fs::rename(&next, &at)
+        Ok(true)
     };
     write()?;
     thread::Builder::new()
         .name("kit test picture".into())
         .spawn(move || {
-            // Ends when the folder is gone or cannot be written: the kit then says no frame.
-            while write().is_ok() {
+            // Ends with the lamp, or when the folder is gone or cannot be written: the kit then says no frame.
+            while matches!(write(), Ok(true)) {
                 // A page's camera is passed on about as often as the bridge looks (200 ms).
                 thread::sleep(match crate::page::kit_sees() {
                     crate::page::KitSees::TestPicture => EVERY,
@@ -248,7 +259,27 @@ pub fn picture(run: &Path) -> io::Result<()> {
                 });
             }
         })?;
-    Ok(())
+    Ok(guard)
+}
+
+/// Removes the kit's sight file at the lamp's end, and stops its writer.
+pub struct KitPicture {
+    folder: PathBuf,
+    ended: Arc<Mutex<bool>>,
+}
+
+impl Drop for KitPicture {
+    fn drop(&mut self) {
+        let mut ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
+        *ended = true;
+        forget_kit_picture(&self.folder);
+    }
+}
+
+/// The kit's sight file in `folder` (`RUN/lampos-eyes`), and the one being written.
+pub(crate) fn forget_kit_picture(folder: &Path) {
+    let _ = fs::remove_file(folder.join("sight.jpg"));
+    let _ = fs::remove_file(folder.join("sight.next"));
 }
 
 #[cfg(test)]
@@ -319,10 +350,30 @@ mod tests {
         fs::create_dir_all(run.join("lampos-eyes")).unwrap();
         std::os::unix::fs::symlink("/nonexistent/sight.jpg", run.join("lampos-eyes/sight.jpg"))
             .unwrap();
-        picture(&run).unwrap();
+        let _lamp = picture(&run).unwrap();
         let bytes = fs::read(run.join("lampos-eyes/sight.jpg")).unwrap();
         assert!(bytes.starts_with(&[0xff, 0xd8]) && bytes.ends_with(&[0xff, 0xd9]));
         // The writer may be between its write and its rename: gone on a later try, and then the thread ends.
         assert!((0..100).any(|_| fs::remove_dir_all(&run).is_ok()));
+    }
+
+    #[test]
+    fn the_kits_picture_is_private_and_gone_at_the_end() {
+        let run = std::env::temp_dir().join(format!("sim-kit-picture-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        let folder = run.join("lampos-eyes");
+        fs::create_dir_all(&folder).unwrap();
+        let guard = picture(&run).unwrap();
+        let at = folder.join("sight.jpg");
+        let mode =
+            std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&at).unwrap().permissions());
+        assert_eq!(mode & 0o777, 0o600);
+        fs::write(folder.join("sight.next"), b"half").unwrap();
+        drop(guard);
+        assert!(!at.exists() && !folder.join("sight.next").exists());
+        // The writer wrote on while the lamp ran; it writes nothing now.
+        thread::sleep(EVERY * 2);
+        assert!(!at.exists());
+        let _ = fs::remove_dir_all(&run);
     }
 }

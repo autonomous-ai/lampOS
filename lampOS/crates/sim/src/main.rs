@@ -1055,6 +1055,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     );
     // The kit's door, under the same watcher; "up" is said once it takes a connection.
     let mut kit: Option<Child> = None;
+    // The kit's own copy of the picture goes at the lamp's end, on every way out.
+    let mut _kit_picture = None;
     if let Some(port) = kit_port {
         let run = lamp_sim::kit::run_folder(dir)?;
         // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own lamp-actions, and stand-ins for the
@@ -1079,7 +1081,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             );
         }
         if page_camera || (!camera_on_mark && !camera_always) {
-            lamp_sim::kit_stand_ins::picture(&run)?;
+            _kit_picture = Some(lamp_sim::kit_stand_ins::picture(&run)?);
         }
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
