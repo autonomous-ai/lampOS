@@ -862,19 +862,27 @@ mod tests {
         ] {
             keep(&path, look);
             let asked = std::time::Instant::now();
-            while state.look() != painted {
+            // A changed look is painted on the step that reads it. The watch
+            // takes the change on its own thread, so it can come during a
+            // step, and that step is the one that paints it: the step after
+            // it, the same look within the ring's 25 ms, paints nothing
+            // (#9674: ARM64 run 48464062352, 10 Dec, `Red`, 12 frames). The
+            // step is known by the look it said it painted.
+            let before = loop {
                 assert!(
                     asked.elapsed() < LOOK_EVERY * 2,
                     "{look:?} not followed within {:?}",
                     LOOK_EVERY * 2
                 );
+                let before = sink.0.borrow().len();
                 fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+                if state.said == Some(painted) {
+                    break before;
+                }
                 std::thread::sleep(Duration::from_millis(2));
-            }
-            let before = sink.0.borrow().len();
-            fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+            };
+            assert_eq!(state.look(), painted, "{look:?}");
             let frames = sink.0.borrow();
-            // A changed look is painted on the very next step.
             assert_eq!(frames.len(), before + 1, "{look:?}");
             let last = frames.last().unwrap();
             match painted {
