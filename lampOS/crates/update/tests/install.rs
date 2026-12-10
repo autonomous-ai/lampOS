@@ -1926,7 +1926,10 @@ fn the_art_1208m_switches_are_on_in_their_own_units() {
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service").iter().filter(|set| **set == line).count();
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
             let mentioned = text
                 .lines()
                 .filter(|set| !set.starts_with('#') && set.contains(switch))
