@@ -91,6 +91,30 @@ enum Live {
     /// with no answer and put the look back (`LookPutBack`), as "22." did in
     /// the look run of 9 Dec (#9756).
     PlayedThenPutBack(usize, u64),
+    /// Alone, a line whose look phrase the route says at once
+    /// (`LAMP_LOOK_SAYS_AT_ONCE`): told so (`LookAtOnce`) when `told`, else
+    /// the model's own phrase; "Let me look." with `packets` of audio; then as
+    /// `then` says.
+    LookPhrase {
+        told: bool,
+        packets: usize,
+        then: PhraseThen,
+    },
+}
+
+/// What a [`Live::LookPhrase`] line does after its phrase.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PhraseThen {
+    /// Its round's look call comes this many capture frames later
+    /// (`LookAsked`), then its end: a slow round 1.
+    AskAfter(u64),
+    /// Its round refused: the look told taken back, then the turn fails.
+    TakenBackFailed,
+    /// Its round refused and a due timer rung in its place: the look told
+    /// taken back, the timer's line with `packets` of audio, then its end.
+    TakenBackRung(usize),
+    /// The turn fails after the phrase, nothing told.
+    Fails,
 }
 
 /// How the Live route answers a turn the lamp wrote itself (a "Sorry?").
@@ -656,6 +680,9 @@ struct Peers {
     /// A look's answer held for `Script::answer_after_push`: its peer and
     /// what it says.
     held_answer: Option<(usize, Vec<ProviderOutput>)>,
+    /// What a [`Live::LookPhrase`] line tells at a capture frame: the frame,
+    /// its peer and what it says.
+    phrase_tail: Option<(u64, usize, Vec<ProviderOutput>)>,
     /// Controls' queue into the voice's hand controls (`Script::hand_stop`).
     hand: Option<crate::hand_controls::TestControls>,
     /// The step's try window, opened at this time (`Script::near_opens_ms`).
@@ -818,6 +845,14 @@ impl Peers {
             && let Some((index, answer)) = self.held_answer.take()
         {
             self.peers[index].queued.extend(answer);
+        }
+        if self
+            .phrase_tail
+            .as_ref()
+            .is_some_and(|(at, ..)| self.frames >= *at)
+            && let Some((_, index, tail)) = self.phrase_tail.take()
+        {
+            self.peers[index].queued.extend(tail);
         }
         // Say the first push immediately, then refresh at the topic's
         // promised 100 ms cadence. Every publication writes the latest file;
@@ -1566,6 +1601,84 @@ impl Peers {
                             self.finish(index, request);
                             continue;
                         }
+                        // Alone, a line whose look phrase is said at once.
+                        let phrase = self
+                            .live_requests
+                            .iter()
+                            .position(|&r| r == request)
+                            .and_then(|p| self.script.live.get(p).copied())
+                            .and_then(|answer| match answer {
+                                Live::LookPhrase {
+                                    told,
+                                    packets,
+                                    then,
+                                } if self.script.only => Some((told, packets, then)),
+                                _ => None,
+                            });
+                        if let Some((told, packets, then)) = phrase {
+                            let taken_back = ProviderOutput::LookAtOnce {
+                                request,
+                                taken_back: true,
+                            };
+                            if told {
+                                self.peers[index]
+                                    .queued
+                                    .push_back(ProviderOutput::LookAtOnce {
+                                        request,
+                                        taken_back: false,
+                                    });
+                            }
+                            self.peers[index]
+                                .queued
+                                .push_back(ProviderOutput::Transcript {
+                                    request: Some(request),
+                                    text: "Let me look.".into(),
+                                    finished: true,
+                                });
+                            self.audio(index, request, packets, SECOND);
+                            let failed = ProviderOutput::TurnFailed {
+                                request,
+                                stage: FailedStage::AwaitingResponse,
+                                reason: Fault::RateLimited,
+                            };
+                            match then {
+                                PhraseThen::AskAfter(frames) => {
+                                    let tail = vec![
+                                        ProviderOutput::LookAsked {
+                                            request,
+                                            session: self.second_session,
+                                            dropped: None,
+                                            search: false,
+                                            call: None,
+                                        },
+                                        ProviderOutput::GenerationComplete { request },
+                                        ProviderOutput::TurnComplete {
+                                            request,
+                                            idle: true,
+                                        },
+                                    ];
+                                    self.phrase_tail = Some((self.frames + frames, index, tail));
+                                }
+                                PhraseThen::TakenBackFailed => {
+                                    let queued = &mut self.peers[index].queued;
+                                    queued.push_back(taken_back);
+                                    queued.push_back(failed);
+                                }
+                                PhraseThen::TakenBackRung(packets) => {
+                                    let queued = &mut self.peers[index].queued;
+                                    queued.push_back(taken_back);
+                                    queued.push_back(ProviderOutput::Transcript {
+                                        request: Some(request),
+                                        text: " Your timer is done.".into(),
+                                        finished: true,
+                                    });
+                                    self.audio(index, request, packets, SECOND);
+                                    self.finish(index, request);
+                                }
+                                PhraseThen::Fails => self.peers[index].queued.push_back(failed),
+                            }
+                            continue;
+                        }
                         if self.script.second_looks
                             && !std::mem::replace(&mut self.second_looked, true)
                         {
@@ -1701,7 +1814,8 @@ impl Peers {
                         | Live::CarriedOther(_)
                         | Live::CarriedLate(_)
                         | Live::CarriedAnswer(..)
-                        | Live::PlayedThenPutBack(..) => self.finish(index, request),
+                        | Live::PlayedThenPutBack(..)
+                        | Live::LookPhrase { .. } => self.finish(index, request),
                         Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
                             let queued = &mut self.peers[index].queued;
                             queued.push_back(ProviderOutput::LookAsked {
@@ -2133,6 +2247,7 @@ fn run(script: Script) -> Run {
         capture_stalled_until: None,
         last_hand_publish_us: None,
         held_answer: None,
+        phrase_tail: None,
         hand,
         near_opens,
         call_words_held: None,
@@ -2404,6 +2519,97 @@ fn the_second_route_s_own_phrase_asks_its_look_after_the_tool_s_is_dropped() {
             .count(),
         1
     );
+}
+
+/// The look phrase's run through the loop (`LAMP_LOOK_SAYS_AT_ONCE`): alone,
+/// a line that says "Let me look." and then `then`, told said at once by the
+/// route when `told`; its look turn answered, and the run's time for a slow
+/// round.
+fn look_phrase(told: bool, then: PhraseThen) -> Run {
+    let _one = super::pilot_faults::one_session();
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-loop-look-at-once-{}-{told}-{then:?}.jpg",
+        std::process::id()
+    ));
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+    TEST_EYES_ANSWER.set(true);
+    let run = run(Script {
+        only: true,
+        second: false,
+        written: Written::Said(6),
+        mute_at_frame: Some(2_600),
+        limit: Duration::from_secs(60),
+        ..Script::question(Live::LookPhrase {
+            told,
+            packets: 6,
+            then,
+        })
+    });
+    TEST_EYES_ANSWER.set(false);
+    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    let _ = std::fs::remove_file(&still);
+    run
+}
+
+fn dropped_why(run: &Run) -> Vec<String> {
+    run.events("look_dropped")
+        .iter()
+        .map(|e| e["why"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: the route
+/// says "Let me look." at once and its round's call comes 16 s later (a
+/// resend after a lost link). Told the phrase was said at once, the
+/// coordinator takes the call's ask as the phrase's look, its wait counted
+/// from the call: the look goes, with a still asked again so it is fresh.
+/// A phrase of the model's own (not told) is counted from the phrase, as
+/// before, and dropped.
+#[test]
+fn a_look_said_at_once_goes_after_a_slow_round_with_a_fresh_still() {
+    let at_once = look_phrase(true, PhraseThen::AskAfter(1_600));
+    let own = look_phrase(false, PhraseThen::AskAfter(1_600));
+    // The look's turn is the next request, 2.
+    assert_eq!(look_turns(&at_once), [2], "{}", at_once.summary());
+    assert!(
+        dropped_why(&at_once).is_empty(),
+        "{:?}",
+        dropped_why(&at_once)
+    );
+    assert_eq!(
+        at_once.events("look_full_asked").len(),
+        2,
+        "its still asked again: {}",
+        at_once.summary()
+    );
+    let still = at_once.events("look_full_still");
+    assert_eq!(still.len(), 1);
+    assert_eq!(still[0]["still"], true);
+    assert!(look_turns(&own).is_empty(), "{}", own.summary());
+    assert_eq!(dropped_why(&own), ["it could not begin in time"]);
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: a round
+/// refused after the phrase said at once, told taken back, sends no still,
+/// whether the turn then fails or ends with a timer rung at the limit (whose
+/// line, after the phrase, asks no look either). A phrase of the model's own
+/// and a turn that then fails, nothing told, is not dropped: its look goes
+/// as before.
+#[test]
+fn a_look_said_at_once_and_taken_back_sends_no_still() {
+    for then in [PhraseThen::TakenBackFailed, PhraseThen::TakenBackRung(6)] {
+        let run = look_phrase(true, then);
+        assert!(look_turns(&run).is_empty(), "{then:?}: {}", run.summary());
+        assert_eq!(
+            dropped_why(&run),
+            ["its round was refused before its look was asked"],
+            "{then:?}"
+        );
+        assert!(run.events("look_full_still").is_empty(), "{then:?}");
+    }
+    let own = look_phrase(false, PhraseThen::Fails);
+    assert_eq!(look_turns(&own), [2], "{}", own.summary());
+    assert!(dropped_why(&own).is_empty(), "{:?}", dropped_why(&own));
 }
 
 /// A skill's look step on the second route (`LAMP_SECOND_SKILL_LOOK`,
