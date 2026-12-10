@@ -790,7 +790,11 @@ impl SttStream {
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start_on(socket, on_flux)
+        if on_flux {
+            Self::start_flux(socket)
+        } else {
+            Self::start(socket)
+        }
     }
 }
 
