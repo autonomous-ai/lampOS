@@ -205,8 +205,8 @@ one-hop option reaches the second-route worker.
 2. From this directory, run the four-block check on the holder. `block_settings.py`
    checks blocks 1–4. Block 5's two snapshots must show the same voice SHA-256,
    boot and common configuration digest as block 3's, the arm on, and an invocation
-   of its own. The holder checks that, and if it fails, block 5 is left out
-   (`fifth_block`). Supply
+   of its own. The holder checks that; if it fails, block 5 is left out of
+   `onehop_rule.py`'s manifest (which reads no settings), and the post says so. Supply
    the same voice SHA-256 and each pair of snapshots in playback order.
    The output contains the common configuration digest and four lamp-wall
    brackets in nanoseconds. Keep every missed, interrupted or unverified
