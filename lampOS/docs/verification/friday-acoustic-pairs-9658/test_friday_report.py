@@ -103,6 +103,14 @@ class Report(unittest.TestCase):
         self.assertIn("pause 4 with a sound just before the word, 2 for other reasons", text)
         self.assertIn("off 0 with a sound just before the word, 0 for other reasons", text)
 
+    def test_a_word_reader_that_read_nothing_leaves_it_to_the_speaker_events(self):
+        summary, ledger, cases, words = inputs(pause_requests=2)
+        for a in ARMS:
+            words["arms"][a].update(timed=0, p50_ms=None, p90_ms=None, within_2200=0, reasons={"no_word_topics": 40})
+        text = fr.render(summary, ledger, cases, words, None)
+        self.assertIn("speaker event", text.splitlines()[0])
+        self.assertIn("the speaker event decides", text)
+
     def test_without_first_words_the_speaker_events_decide(self):
         s, l, c, _ = inputs(pause_requests=2)
         for r in c["rows"]:

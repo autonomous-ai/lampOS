@@ -123,6 +123,11 @@ def decide(words, cases, counts, quality):
 
 
 def render(summary, ledger, cases, words, quality):
+    # A first-word reader that read no case in any arm (no mic audio or no
+    # topic carrying words was recorded) cannot decide: speaker events do.
+    unread = words is not None and all(words["arms"][a]["timed"] == 0 for a in ARMS)
+    if unread:
+        words = None
     counts = ledger_counts(ledger, cases)
     paired = (words or cases)["paired_saving"]
     chosen, reasons = decide(words, cases, counts, quality)
@@ -183,6 +188,8 @@ def render(summary, ledger, cases, words, quality):
     lines += ["", f"**Rule** (c7546142006): the goal row's arm is **{chosen}**."]
     if chosen == "end" and reasons:
         lines.append("Pause stays out because: " + "; ".join(reasons) + ".")
+    if unread:
+        lines.append("The first-word reader read no case (no mic audio or no topic carrying words was recorded), so the speaker event decides.")
     lines.append(
         "Cases whose relay routes named near speech: "
         + "; ".join(f"{a} {counts[a]['speech_near_cases']}/{counts[a]['route_read']}" for a in ARMS)

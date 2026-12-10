@@ -35,6 +35,10 @@ def case_word(case, ledger, segment, eligible, last, reader):
     mic = segment / "audio1/mic1_audio.jsonl"
     if not (segment / "bus").is_dir() or not clock.is_file() or not mic.is_file():
         return dict(row, reason="missing_segment")
+    # The words the voice said and its exchange are kept only with a holder's
+    # yes (they carry words); without them the first word is not read.
+    if not all((segment / "bus" / f).is_file() for f in ("voice_said.jsonl", "voice_exchange.jsonl")):
+        return dict(row, reason="no_word_topics")
     offset = int(clock.read_text().strip())
     start, end = ledger["play_start_ns"], ledger["play_end_ns"]
     play = dict(

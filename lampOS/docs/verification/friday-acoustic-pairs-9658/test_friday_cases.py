@@ -59,6 +59,16 @@ class Cases(unittest.TestCase):
         self.assertEqual({a: r["arms"][a]["endpoint_tiers_timed"] for a in fc.ARMS},
                          {"off": {"complete": 1}, "end": {"uncertain": 1}, "pause": {"held": 1}})
 
+    def test_without_exchange_each_case_is_timed_to_its_first_sound(self):
+        # A recorder that keeps no topic carrying words: no voice_exchange.
+        for c in self.mine:
+            (self.run_dir / "segments" / f"{c['attempt']:03d}" / "bus" / "voice_exchange.jsonl").unlink()
+        r = fc.report(self.run_dir, BASE)
+        got = {a: r["arms"][a]["last_voiced_to_answer_start"]["median_ms"] for a in fc.ARMS}
+        self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
+        mine = [row for row in r["rows"] if row["clip"] == self.clip]
+        self.assertTrue(all(row["measure"] == "first_sound_cue_included" for row in mine))
+
     def test_missing_segment_and_changed_ledger_are_reported_or_refused(self):
         os.unlink(self.run_dir / "segments" / f"{self.mine[1]['attempt']:03d}")
         r = fc.report(self.run_dir, BASE)

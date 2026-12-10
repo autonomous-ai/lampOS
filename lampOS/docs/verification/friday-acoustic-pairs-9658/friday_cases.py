@@ -21,6 +21,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from event_playout import delta_ns, pick_output
 from event_questions import QUESTIONS, REFERENCE_SHA, TOPICS, measure, ms, pinned_table, stats
 from friday_run import ORDER_SHA
 from whole_answer import native_groups
@@ -41,6 +42,29 @@ def reference_tables(base):
         value = r["last_word_ms"]
         last[int(r["n"])] = r["id"], None if value in ("-", "") else int(value)
     return eligible, last
+
+
+def first_sound(play, group, totals, eligible):
+    """Without `voice/exchange` in a segment (a recorder that keeps no topic
+    carrying words): the answered request's first positive playout through
+    the reviewed `pick_output`, no cue reported, so a cue counts as the first
+    reply sound. The row says so (`measure`)."""
+    verdicts = group["voice/turn"]
+    answers = [(h, b) for h, b in verdicts if b["verdict"] == "answered"]
+    row = dict(play=play["n"], eligible=eligible, whole=play["whole"], verdicts=len(verdicts),
+               answered=len(answers), measure="first_sound_cue_included")
+    if not answers:
+        return dict(row, basis="no_answer")
+    if len(verdicts) != 1:
+        return dict(row, basis="multiple_verdicts")
+    header, verdict = answers[0]
+    joined = dict(request=verdict["request"], session=None, cue_status="reported_absent", route_offsets_ms={})
+    basis, _, answer = pick_output(group, joined, header, totals)
+    row.update(basis=basis, request=verdict["request"])
+    if answer:
+        h, body = answer
+        row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
+    return row
 
 
 def tier(waits):
@@ -65,9 +89,13 @@ def case_row(case, ledger, segment, eligible, last):
         n=case["attempt"], clip=case["clip"], mac_start=start, mac_end=end, offset=offset,
         start=(start + offset) // 1000, end=(end + offset) // 1000, whole=True,
     )
-    groups, totals = native_groups(segment, [play], (*TOPICS, "voice/exchange"))
     s0_play = case["s0_play"]
-    measured = measure(play, groups[0], totals, s0_play in eligible)
+    if (segment / "bus" / "voice_exchange.jsonl").is_file():
+        groups, totals = native_groups(segment, [play], (*TOPICS, "voice/exchange"))
+        measured = measure(play, groups[0], totals, s0_play in eligible)
+    else:
+        groups, totals = native_groups(segment, [play], TOPICS)
+        measured = first_sound(play, groups[0], totals, s0_play in eligible)
     row.update({k: v for k, v in measured.items() if k not in ("play",)})
     ref_clip, last_ms = last.get(s0_play, (None, None))
     if ref_clip != case["clip"]:
