@@ -182,7 +182,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   lamp (lamp-ears' no-slide route): the real voice's when it runs, and with no key the stand-in voice's, which says exactly
   the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Without
   `--microphone` the switch is refused in words before anything starts. Neither of these ends the lamp, and each is said in
-  one line with how to try again: weights that cannot be fetched (offline, a proxy; curl gives up connecting after 20 s) leave
+  one line with how to try again: weights that cannot be fetched (offline, a proxy) leave
   `LAMP_SOUNDS` off for that run; a host microphone that cannot be read (none there, no permission, no `ffmpeg`; with or without
   `LAMP_SOUNDS`) leaves the lamp's microphone silent until the next start. Nothing is recorded: lamp-ears keeps only its two-second
   classifier window in memory, no raw export (`LAMP_BUS_AUDIO` is removed from both programs' environment even when the
