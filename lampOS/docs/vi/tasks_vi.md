@@ -3989,7 +3989,12 @@ công tắc không đổi gì trên đèn không có agent. Khi công tắc bậ
 engine của đèn (app có thể đặt nó làm mặc định) ngay khi wrapper có namespace
 của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay không, và
 không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu tiên của
-#9671 (#9646, #9647).
+#9671 (#9646, #9647). Lần xem của Harness trên đèn đọc agent như vậy là chưa
+đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
+việc nói cho đèn không bao giờ từ chối nó `engine_not_signed_in` khi phiên
+trực tiếp của nó nhận run (`lamp_tasks::direct::takes_runs`); cổng fence của
+phiên quyết định. Test:
+`the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
 `do.task` của một skill, một make và một câu hỏi trực tiếp trên Codex hoặc
 Claude Code, agent mặc định của đèn, đi cùng đường như skill run hay make trên
