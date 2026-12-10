@@ -780,3 +780,32 @@ rằng nó có thể là thứ họ nói. Ảnh tĩnh được một câu mang t
 (`LAMP_LOOK_CARRIES_STILL`) cũng kèm ghi chú này, sau các ghi chú của cái nhìn
 và trước ghi chú mang theo. Tắt thì lời gửi cho mô hình giữ nguyên từng chữ
 như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
+
+## Con số đọc trên ảnh (#9900, `LAMP_LOOK_FIGURES_SEEN`, cùng `LAMP_LIVE_FACT_CHECKED`)
+
+- `LAMP_LIVE_FACT_CHECKED`: tắt trừ khi đặt đúng `on`; chỉ truyền cho worker
+  của tuyến thứ hai. Mỗi câu trả lời được xét theo chính lời của nó: một câu
+  nói ra một con số "sống" (giá, tiền tệ, đơn vị vàng, nhiệt độ hay gió cạnh
+  một từ thời tiết, phần trăm hay điểm cạnh một từ thị trường, tỷ số…) mà
+  không có lần tra cứu nào trong lượt xác nhận thì không được nói ra. Nếu vòng
+  đó chưa gọi gì, mô hình được hỏi lại một lần với việc tra cứu bắt buộc
+  (`weather` hoặc `web_search`); không được nữa thì đèn nói "Sorry, I couldn't
+  look that up just now." (`live_fact::COULD_NOT_LINE`).
+- `LAMP_LOOK_FIGURES_SEEN`: tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng
+  `LAMP_LIVE_FACT_CHECKED=on` (không có thì worker báo và không đổi gì); chỉ
+  truyền cho worker của tuyến thứ hai. Lời của câu trả lời không bao giờ tự
+  xác nhận một con số. Trong một lượt nhìn mà ảnh tĩnh của chính cái nhìn còn
+  trong cuộc trò chuyện (không bao giờ là ảnh của chủ đèn gửi từ ứng dụng, và
+  không còn sau khi ảnh bị từ chối, bị thay sau các lời gọi của vòng đầu, hay
+  bị quên), một con số bị giữ mà không cần tra cứu (`live_fact::needs_lookup`:
+  không có dấu hiệu "sống" như today, trừ "now", "current", "up", "down" của
+  chính tấm nhãn đứng ngay trước một giá ("now $9.99", "down to $9.99") hay
+  "now" ngay sau giá; trước một phần trăm hay điểm thì đó là biến động thị
+  trường và vẫn được tra cứu; không phải thời tiết, vàng, thị trường, hàng
+  hóa, cặp tiền tệ hay quy đổi giữa hai loại tiền) được hỏi lại một lần
+  với `live_fact::PICTURE_NOTE` thay cho tra cứu: chỉ nói những con số in rõ
+  trên ảnh, như "the tag says …", hoặc rằng không đọc được. Vòng đó có 5 s để
+  bắt đầu; không được thì đèn nói `live_fact::CANT_READ_LINE` thay vì im lặng.
+  Một con số vẫn cần tra cứu thì bị giữ và tra cứu như mọi vòng. Tắt thì con
+  số bị giữ được tra cứu như trước. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md).
