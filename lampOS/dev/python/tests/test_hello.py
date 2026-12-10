@@ -1,5 +1,5 @@
-"""lm hello, the first thing to run: it finds the lamp on this network and nods it, once; with
-several lamps there it moves none."""
+"""lm hello, the first thing to run: the lamp named nods once; with no name it says what it finds on
+this network and moves nothing."""
 
 from __future__ import annotations
 
@@ -37,12 +37,25 @@ def nods(bridge) -> list:
     return [request for service, request in bridge.calls if service == "body/mood"]
 
 
-def test_the_one_lamp_here_nods_once(capsys, monkeypatch, body):
+def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     bridge, _, at = body
-    monkeypatch.setattr(cli, "_lamps_here", lambda: [(at, at)])
-    code, out, _ = lm(capsys, "hello")
+    monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at)])
+    code, out, err = lm(capsys, "hello")
+    assert code == 2
+    assert f"one lamp here, lamp-1a2b.local ({at}), and it was not moved" in err
+    assert "lm hello lamp-1a2b.local" in err and "lm sim" in err
+    assert "export LAMP" not in out + err  # start.sh pastes that line: never for an unnamed lamp
+    assert nods(bridge) == []
+    code, out, _ = lm(capsys, "hello", "--json")
+    assert code == 2 and json.loads(out)["exit"] == 2 and nods(bridge) == []
+
+
+def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
+    bridge, _, at = body
+    monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
+    code, out, _ = lm(capsys, "hello", at)
     assert code == 0
-    assert out.splitlines()[:3] == ["looking for your lamp on this network...", f"found {at}", "it nodded."]
+    assert out.splitlines()[:2] == [f"found {at}", "it nodded."]
     assert f"export LAMP={at}" in out
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
 
@@ -76,8 +89,7 @@ def test_no_lamp_says_what_to_turn_on(capsys, monkeypatch):
 def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):
     with closing(lamp_bridge()) as bridge:
         FakeBody(bridge, drop=True)
-        monkeypatch.setattr(cli, "_lamps_here", lambda: [(f"127.0.0.1:{bridge.port}",) * 2])
-        code, out, err = lm(capsys, "hello")
+        code, out, err = lm(capsys, "hello", f"127.0.0.1:{bridge.port}")
     assert code == 1 and "it nodded" not in out and err
 
 
