@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -286,6 +287,15 @@ fn take(path: &Path) -> Option<String> {
     Some(text)
 }
 
+/// Whole or not there: the running lamp reads and removes the file, and one read half written is a lost word. The temporary name is
+/// each write's own: two of the page's buttons may be writing at once.
+fn put_whole(dir: &Path, file: &str, text: &str) -> io::Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    let part = dir.join(format!(".{file}.{}.{n}", std::process::id()));
+    std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, dir.join(file)))
+}
+
 /// Makes one thing happen to the lamp in `dir`, from the words of `lamp-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what
 /// the command line and the page's buttons both call. `None` for words that are none of them.
 pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
@@ -312,7 +322,7 @@ pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
         ["sat", minutes] if minutes.parse::<u16>().is_ok() => ("sat", (*minutes).to_owned()),
         _ => return None,
     };
-    Some(std::fs::write(dir.join(file), text))
+    Some(put_whole(dir, file, &text))
 }
 
 /// A reading from `key=value` words (`pm2_5=41 co2_ppm=1350`); the rest of
