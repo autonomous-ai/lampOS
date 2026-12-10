@@ -395,10 +395,12 @@ trong 30 ngày có dấu hiệu sửa lại ("Saturday instead") và chung một
 với dòng đó; một thay đổi đã tìm thấy nhưng xếp dưới dòng đó được chuyển lên
 ngay trước nó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
 
-Chi phí tính vào giới hạn hits của lượt, 60 ms (`remember::HITS_WITHIN`):
-bench đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn đó. Khi bật
-`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm quá giới hạn
-bị bỏ cả, lượt đó chỉ kể những điều đã nhớ. Hôm nay chưa unit sản phẩm nào bật
+Chi phí tính vào giới hạn hits của lượt (60 ms, `remember::HITS_WITHIN`):
+chỉ dùng chung với danh sách đã nhớ khi bật riêng `LAMP_MEMORY_HITS_JOURNAL`;
+với `LAMP_MEMORY_HITS_TOLD`, mỗi lần tìm của người đó có giới hạn riêng tính từ
+lúc nó bắt đầu (remember.rs:11806). Bench đo +66 ms p90 mỗi lần tìm (n = 200
+lần tìm, `days::tests::correction_pull_cost`), hơn cả giới hạn đó. Lần tìm trả
+lời quá giới hạn của nó bị bỏ cả, lượt đó chỉ kể những điều đã nhớ. Hôm nay chưa unit sản phẩm nào bật
 hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
