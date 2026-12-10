@@ -61,4 +61,12 @@ case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
 : > "$work/fake/released"
 said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
 case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
+# `--mujoco` with no world to be had says so and starts the lamp without it; a bare `--mujoco` never reaches lamp-sim.
+printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
+printf '#!/bin/sh\necho "options: $*"\n' > "$work/made/$name/lamp-sim"
+rm -rf "$work/home"; mkdir -p "$work/home"; printf good > "$work/fake/sum"
+said=$(HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" PATH="$work/bin:$PATH" \
+  bash -s -- --mujoco < "$tools/native-sim.sh" 2>&1) || fail "--mujoco with no world ended the start" "$said"
+case $said in *"--mujoco is OFF"*) ;; *) fail "--mujoco off not said" "$said" ;; esac
+case $(ran "$said") in *--mujoco*) fail "a bare --mujoco reached lamp-sim" "$said" ;; esac
 echo "native-sim-test: ok"

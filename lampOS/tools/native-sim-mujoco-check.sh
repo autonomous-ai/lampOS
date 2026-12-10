@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# One line, as a developer runs it: `native-sim.sh BUNDLE --mujoco`. First with no GL library asked for (physics, no pictures), the lamp
+# must follow the world; then, with OSMesa, the head camera must draw.
+#   native-sim-mujoco-check.sh BUNDLE.tar.gz            (the world's lamp-sim-mujoco.tar.gz beside it)
+set -euo pipefail
+bundle=$1
+tools=$(cd "$(dirname "$0")" && pwd)
+export LAMP_SIM_SPEAKER=silent
+log=$(mktemp)
+sim=
+trap '[ -z "$sim" ] || kill "$sim" 2>/dev/null; rm -f "$log"' EXIT
+run() { # run MUJOCO_GL: starts it and waits for "up"
+  MUJOCO_GL=$1 bash "$tools/native-sim.sh" "$bundle" --mujoco --camera=always --kit=8797 --listen 127.0.0.1:7797 > "$log" 2>&1 &
+  sim=$!
+  for _ in $(seq 1 1800); do grep -q 'lamp-sim: up on' "$log" && return 0; kill -0 "$sim" 2>/dev/null || break; sleep 0.1; done
+  cat "$log"; echo "the lamp did not come up" >&2; return 1
+}
+stop() { kill "$sim"; wait "$sim" 2>/dev/null || true; sim=; }
+expect() { for _ in $(seq 1 100); do grep -q "$1" "$log" && return 0; sleep 0.1; done; cat "$log"; echo "not said: $1" >&2; return 1; }
+run disable
+expect 'no head camera here'
+expect 'the servos follow the MuJoCo world'
+stop
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libosmesa6 > /dev/null
+rm -f "$HOME/.lampsim/native/sight.jpg"
+run osmesa
+expect 'the servos follow the MuJoCo world'
+for _ in $(seq 1 150); do [ -s "$HOME/.lampsim/native/sight.jpg" ] && break; sleep 0.1; done
+[ -s "$HOME/.lampsim/native/sight.jpg" ] || { cat "$log"; echo "the head camera drew nothing" >&2; exit 1; }
+stop
+echo "native-sim-mujoco-check: ok"

@@ -80,7 +80,19 @@ jobs:
         run: |
           bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
           cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
-      # A pull request's run, a fork's among them, builds and runs its bundle and keeps nothing.
+      # `native-sim.sh --mujoco`'s download, the same for both platforms: built once, on Linux, and run there.
+      - uses: actions/setup-python@v5
+        if: matrix.platform == 'linux-x64'
+        with:
+          python-version: '3.12'
+      - name: pack the MuJoCo world, then one line starts it
+        if: matrix.platform == 'linux-x64'
+        run: |
+          git lfs pull --include robots/lamp/hardware/cad/glb/lamp.glb
+          python -m venv "$RUNNER_TEMP/mj" && "$RUNNER_TEMP/mj/bin/pip" install -q -r lampOS/tools/mujoco/requirements-build.txt
+          "$RUNNER_TEMP/mj/bin/python" lampOS/tools/mujoco/lamp/build_assets.py --out "$RUNNER_TEMP/model"
+          bash lampOS/tools/native-sim-mujoco-pack.sh "$RUNNER_TEMP/model" "$RUNNER_TEMP/bundle"
+          bash lampOS/tools/native-sim-mujoco-check.sh "$RUNNER_TEMP/bundle/lamp-sim-linux-x64.tar.gz"
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
@@ -118,5 +130,5 @@ jobs:
       - name: attach both bundles and their checksums
         working-directory: bundles
         run: |
-          for platform in linux-x64 macos-arm64; do sha256sum -c "lamp-sim-$platform.tar.gz.sha256"; done
+          for part in linux-x64 macos-arm64 mujoco; do sha256sum -c "lamp-sim-$part.tar.gz.sha256"; done
           gh release upload "$TAG" lamp-sim-*.tar.gz lamp-sim-*.tar.gz.sha256 --clobber

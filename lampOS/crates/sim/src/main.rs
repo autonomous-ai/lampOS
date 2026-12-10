@@ -681,7 +681,32 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut servo_bus = found_bus(&counts)?;
     // A MuJoCo world the servos follow (`--mujoco SOCKET`, tools/mujoco): its
     // head camera is the eyes' sight then, in place of the host's camera.
-    let world = lamp_sim::mujoco::wanted(args).map(lamp_sim::mujoco::Link::start);
+    // lamp-sim's own world (`--mujoco-world`), started and waited for, so that the servos begin where its joints are. If it cannot be had or
+    // ends, the lamp runs on with its own model.
+    let mut world_part: Option<Child> = None;
+    let own = lamp_sim::mujoco::own_world(args, dir).map_err(std::io::Error::other)?;
+    let socket = match own {
+        None => lamp_sim::mujoco::wanted(args),
+        Some((python, given)) => {
+            let socket = dir.join("world.sock");
+            let _ = std::fs::remove_file(&socket);
+            match watched_group(python).args(given).spawn() {
+                Ok(mut child) => {
+                    let until = std::time::Instant::now() + Duration::from_secs(60);
+                    while !socket.exists()
+                        && std::time::Instant::now() < until
+                        && matches!(child.try_wait(), Ok(None))
+                    {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                    world_part = Some(child);
+                }
+                Err(error) => eprintln!("lamp-sim: the MuJoCo world did not start: {error}"),
+            }
+            Some(socket)
+        }
+    };
+    let world = socket.map(lamp_sim::mujoco::Link::start);
     if let Some(world) = &world {
         servo_bus = servo_bus.following(world.clone());
     }
@@ -875,8 +900,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::bus_speaker::run(&bus);
         }));
     }
-    let kit_camera =
-        std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT).map(std::path::PathBuf::from);
+    // With a MuJoCo world the kit's `camera/jpeg` is the simulated head's, drawn while a program listens (the bridge writes this file).
+    let kit_camera = std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT)
+        .map(std::path::PathBuf::from)
+        .or_else(|| (world.is_some() && kit_port.is_some()).then(|| dir.join("camera-wanted")));
+    let head_camera = world.is_some();
     threads.push(spawn_named("ring", move || {
         let mut tick = 0u32;
         loop {
@@ -1038,7 +1066,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 "lamp-sim: think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
             );
         }
-        if !camera_on_mark && !camera_always {
+        if !camera_on_mark && !camera_always && !head_camera {
             lamp_sim::kit_stand_ins::picture(&run)?;
         }
         if !recognising && let Err(error) = lamp_sim::kit_stand_ins::who(&run) {
@@ -1047,6 +1075,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
                 .args(lamp_sim::kit::arguments(port, &bus_root, &run))
+                .envs(head_camera.then(|| ("LAMP_BRIDGE_CAMERA_WANTED", dir.join("camera-wanted"))))
                 .process_group(0)
                 .spawn()?,
         );
@@ -1181,6 +1210,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-controls ended");
             ended = true;
         }
+        if let Some(child) = world_part.as_mut()
+            && matches!(child.try_wait(), Ok(Some(_)))
+        {
+            eprintln!("lamp-sim: the MuJoCo world ended: the lamp runs on with its own model");
+            world_part = None;
+        }
         if let Some(child) = kit.as_mut()
             && matches!(child.try_wait(), Ok(Some(_)))
         {
@@ -1193,6 +1228,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             children.push(body);
             children.extend(controls);
             children.extend(kit);
+            children.extend(world_part.take());
             children.extend(
                 voice
                     .as_mut()
