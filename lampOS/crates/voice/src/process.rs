@@ -3703,6 +3703,8 @@ fn second_route_worker_environment(
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // And recall's other words for the same thing (#9773).
         crate::remember::RECALL_ALSO_ENVIRONMENT,
+        // Their own told search asks 20 places, the extra ones last (#9388).
+        crate::remember::HITS_PLACES_20_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4361,6 +4363,7 @@ mod tests {
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
+            crate::remember::HITS_PLACES_20_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5929,6 +5932,7 @@ mod tests {
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::RECALL_ALSO_ENVIRONMENT
+                    || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6208,6 +6212,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",
                     "LAMP_MEMORY_HITS_MEANING_MS=250",
+                    "LAMP_MEMORY_HITS_PLACES_20=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_HITS_WITHIN_MS=150",

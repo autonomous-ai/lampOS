@@ -11303,6 +11303,52 @@ pub const HITS_JOURNAL_DAYS: i64 = 7;
 /// some are left out here ([`journal_told`]), in few bytes.
 const HITS_JOURNAL_ASKED: usize = 8;
 const HITS_JOURNAL_BYTES: usize = 4_096;
+
+/// Only the exact value `on` (#9388, 1208j replay S2): the person's own
+/// told search ([`hits_with_journal_told`]) asks [`HITS_PLACES_ASKED`]
+/// entries in [`HITS_PLACES_BYTES`], not the 10 (8 unstemmed) in 4,096
+/// bytes, so a line ranked 11 to 20 can still be told. Those extra places
+/// only fill told places the first ones leave free ([`journal_told`]): a
+/// line in the first places is never pushed out by a noticed line from
+/// the extra ones. The room's search is never widened. Off, byte for byte
+/// as before. Read once.
+pub const HITS_PLACES_20_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_PLACES_20";
+static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
+/// The person's own told search with [`HITS_PLACES_20_ENVIRONMENT`].
+const HITS_PLACES_ASKED: usize = 20;
+const HITS_PLACES_BYTES: usize = 8_192;
+#[cfg(test)]
+thread_local! {
+    /// [`HITS_PLACES_20_ENVIRONMENT`] for one test's own thread.
+    static HITS_PLACES_20_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`HITS_PLACES_20_ENVIRONMENT`] is on in this process.
+pub fn hits_places_20_on() -> bool {
+    #[cfg(test)]
+    if HITS_PLACES_20_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *HITS_PLACES_20_SWITCH
+        .get_or_init(|| std::env::var(HITS_PLACES_20_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`hits_places_20_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_hits_places_20_for_test(on: bool) {
+    HITS_PLACES_20_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`]:
+/// [`HITS_JOURNAL_ASKED`], or [`RECALL_STEM_ENTRIES`] with
+/// [`recall_stem_on`] ([`stem_fields`]).
+fn hits_first_places() -> usize {
+    if recall_stem_on() {
+        HITS_JOURNAL_ASKED.max(RECALL_STEM_ENTRIES as usize)
+    } else {
+        HITS_JOURNAL_ASKED
+    }
+}
 /// Said before the journal lines.
 /// It says the lines are a few of the last [`HITS_JOURNAL_DAYS`] days, not
 /// all talk, and sends older days, a miss and a "try harder" to `recall`:
@@ -12783,16 +12829,21 @@ fn hits_with_journal_told(
     let journal = if person.is_none() {
         None
     } else {
-        let (answer, late) = timed(
-            // Their own search only: the room's is never fused (#9681), nor
-            // an overall ask's recall, which has no words to rank or mark.
-            &if overall.is_some() {
-                for_person(search.clone(), person)
-            } else {
-                hits_meaning_fields(for_person(search.clone(), person))
-            },
-            &(person.map(str::to_owned), thread.to_vec()),
-        );
+        // Their own search only: the room's is never fused (#9681), nor
+        // an overall ask's recall, which has no words to rank or mark.
+        let mut own = if overall.is_some() {
+            for_person(search.clone(), person)
+        } else {
+            hits_meaning_fields(for_person(search.clone(), person))
+        };
+        // [`HITS_PLACES_20_ENVIRONMENT`]: theirs only (the room's below asks
+        // `search` as it is), and never an overall ask's recall, which has
+        // its own [`OVERALL_ASKED`] (art 1208m).
+        if hits_places_20_on() && overall.is_none() {
+            own["limit"] = json!(HITS_PLACES_ASKED);
+            own["max_bytes"] = json!(HITS_PLACES_BYTES);
+        }
+        let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
         // A recall's lines come oldest first: an overall ask's newest first.
         answer.map(|mut answer| {
@@ -13000,11 +13051,14 @@ fn journal_told_up_to(
     let mut count = HitsCount::default();
     let focus = told_on && lookup_focus_on();
     let mut ids = vec![];
-    let mut found: Vec<(bool, u64, String, &str, i64, bool, bool)> = answer
+    // The tuple ends with the found line's place in the answer, first
+    // place 0 (`LAMP_MEMORY_HITS_PLACES_20`).
+    let mut found: Vec<(bool, u64, String, &str, i64, bool, bool, usize)> = answer
         .get("entries")?
         .as_array()?
         .iter()
-        .filter_map(|entry| {
+        .enumerate()
+        .filter_map(|(place, entry)| {
             let id = entry.get("id")?.as_u64()?;
             let at = entry.get("at_unix_ms")?.as_u64()?;
             let day = local_day(at, zone);
@@ -13037,6 +13091,7 @@ fn journal_told_up_to(
                         day,
                         false,
                         true,
+                        place,
                     )
                 });
             }
@@ -13131,22 +13186,30 @@ fn journal_told_up_to(
             if !shares && text.is_empty() {
                 return None;
             }
-            Some((false, id, text, who, day, private, shares))
+            Some((false, id, text, who, day, private, shares, place))
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order). With
     // `LAMP_MEMORY_NOTICED_IN_RANK`, only once the first `most` ranked are
     // taken (after `every` and the free places, which see rank order).
+    // With `LAMP_MEMORY_HITS_PLACES_20`, the places past the first ones
+    // come after all of those, so they only fill told places left free
+    // (with NOTICED_IN_RANK: in rank order before the cut, art 1208m).
     let in_rank = noticed_in_rank_on();
-    if !in_rank {
-        found.sort_by_key(|(noticed, ..)| !noticed);
+    let first = hits_places_20_on().then(hits_first_places);
+    let extra = |place: usize| first.is_some_and(|first| place >= first);
+    if in_rank {
+        found.sort_by_key(|line| extra(line.7));
+    } else {
+        found.sort_by_key(|line| (extra(line.7), !line.0));
     }
     // `every`: at most [`OVERALL_PER_DAY`] of one day.
     if every {
         let mut days = vec![];
-        // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`) and
-        // whether it shares a word (`TOLD_MEANING`): the day is before them.
-        found.retain(|(.., day, _, _)| {
+        // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`),
+        // whether it shares a word (`TOLD_MEANING`) and its place
+        // (`HITS_PLACES_20`): the day is before them.
+        found.retain(|(.., day, _, _, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
             told < OVERALL_PER_DAY
@@ -13171,7 +13234,7 @@ fn journal_told_up_to(
     }
     let lines: Vec<String> = found
         .into_iter()
-        .map(|(_, id, text, who, day, private, _)| {
+        .map(|(_, id, text, who, day, private, _, _)| {
             ids.push(id);
             count.told += 1;
             count.bytes += text.len();
@@ -37143,6 +37206,116 @@ mod tests {
         let (on, _, on_ids) = told(inside.clone(), true);
         assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5], "{on}");
         assert_eq!(on, told(inside, false).0);
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
+    /// fill told places left free. A line at place 7 stays told when places
+    /// 11 to 16 hold noticed lines; a noticed line at place 10 is still one
+    /// of the first. Off, the noticed lines first, as before.
+    #[test]
+    fn the_places_20_switch_tells_the_extra_places_only_in_free_ones() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let entries: Vec<Value> = (0..20u64)
+            .map(|place| match place {
+                // Place 7: the line asked about.
+                6 => json!({"id":6,"kind":"exchange","at_unix_ms":NOW - 60_000,
+                    "heard":"the kayak trip is on Sunday","said":"Okay."}),
+                9..=15 => json!({"id":place,"kind":"observation",
+                    "at_unix_ms":NOW - place * 60_000,"active":true,
+                    "category":"preference","text":format!("Likes kayak spot {place}.")}),
+                _ => json!({"id":place,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                    "heard":"the weather is fine","said":"Okay."}),
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let told = |places: bool| {
+            set_hits_told_for_test(true);
+            set_recall_stem_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_hits_places_20_for_test(places);
+            let told = journal_told(
+                &answer,
+                "kayak",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+            );
+            set_hits_places_20_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_recall_stem_for_test(false);
+            set_hits_told_for_test(false);
+            told.unwrap().2
+        };
+        assert_eq!(told(false), [9, 10, 11, 12, 13, 14], "off: noticed first");
+        assert_eq!(told(true), [9, 6, 10, 11, 12, 13]);
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388): their own told search asks 20
+    /// places in 8,192 bytes, so a line at place 15 fills a free told place;
+    /// the room's search is asked as before. Off, byte for byte as before.
+    #[test]
+    fn the_places_20_switch_widens_their_own_told_search_only() {
+        const NOW: u64 = 1_792_000_000_000;
+        fn answer(request: &Value) -> Value {
+            if request["op"] != "search" || request["person"] != "p-1" {
+                return json!({"ok":true,"entries":[]});
+            }
+            let limit = request["limit"].as_u64().unwrap();
+            let entries: Vec<Value> = (0..limit.min(20))
+                .map(|place| {
+                    let heard = match place {
+                        0 => "the kayak trip is on Sunday",
+                        14 => "the kayak paddle is in the shed",
+                        _ => "the weather is fine",
+                    };
+                    json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                        "heard":heard,"said":"Okay."})
+                })
+                .collect();
+            json!({"ok":true,"entries":entries})
+        }
+        let heard = "Where is my kayak?";
+        let run = |places: bool| {
+            let (socket, served) = memory(
+                if places {
+                    "places-20-on"
+                } else {
+                    "places-20-off"
+                },
+                3,
+                answer,
+            );
+            set_hits_told_for_test(true);
+            set_hits_places_20_for_test(places);
+            let (_, _, ids) =
+                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
+            set_hits_places_20_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            (ids.journal, served.join().unwrap())
+        };
+        let room = json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
+            "max_bytes":HITS_JOURNAL_BYTES});
+        let (off, asked) = run(false);
+        assert_eq!(off, [1]);
+        assert_eq!(
+            asked[1],
+            json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
+                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1"})
+        );
+        assert_eq!(asked[2], room);
+        let (on, asked) = run(true);
+        assert_eq!(on, [1, 15]);
+        assert_eq!(
+            asked[1],
+            json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"person":"p-1"})
+        );
+        assert_eq!(asked[2], room, "the room's search is never widened");
     }
 
     /// #9390 lookup focus: a kept thing is a hit by a word's root too

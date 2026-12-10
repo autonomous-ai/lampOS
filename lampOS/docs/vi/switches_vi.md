@@ -553,3 +553,16 @@ gia đình, sở thích) nằm cuối: trên kho corpus 1208k một người có
 như vậy, dòng câu hỏi cần nằm ở vị trí 9-10, 15-16, có khi 17; 12 dòng chỉ tới
 được lần đầu. Tắt thì 6 dòng, từng byte như trước. Tắt cho tới khi một hàng
 corpus cho thấy câu hỏi về chính mình tốt lên mà không rò.
+
+## Hai mươi chỗ cho lần tìm của chính họ (#9388, `LAMP_MEMORY_HITS_PLACES_20`)
+
+Tắt trừ khi đặt đúng `on`, không có trong unit sản phẩm nào; điều phối chỉ
+chuyển nó cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_HITS_TOLD`
+hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
+(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
+mục trong 8.192 byte thay cho 8 (10 với `LAMP_MEMORY_RECALL_STEM`) trong 4.096.
+Các chỗ thêm chỉ lấp những chỗ kể còn trống (`remember::journal_told`): một
+dòng trong các chỗ đầu không bao giờ bị một dòng "đã để ý" từ chỗ thêm đẩy ra.
+Lần tìm của căn phòng vẫn như trước. Tắt thì từng byte như trước. Tắt cho tới
+khi một hàng corpus cho thấy tốt lên, không mất dòng nào đang được kể, và p90
+của lần tìm vẫn dưới 400 ms.
