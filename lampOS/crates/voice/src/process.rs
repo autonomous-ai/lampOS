@@ -3912,6 +3912,8 @@ fn second_route_worker_environment(
         crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
         crate::look_told::CANT_TELL_ENVIRONMENT,
         crate::look_asked::ENVIRONMENT,
+        // A picture round says it is still looking at 5 s and waits to 12 s.
+        crate::second_provider::LOOK_WAITS_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         // A line the model declines says nothing and carries no
         // conversation (#3945).
@@ -4387,6 +4389,7 @@ mod tests {
             crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
             crate::look_told::CANT_TELL_ENVIRONMENT,
             crate::look_asked::ENVIRONMENT,
+            crate::second_provider::LOOK_WAITS_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
             crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
@@ -5948,6 +5951,7 @@ mod tests {
                     || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
                     || name == crate::look_told::CANT_TELL_ENVIRONMENT
                     || name == crate::look_asked::ENVIRONMENT
+                    || name == crate::second_provider::LOOK_WAITS_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
                     || name == crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT
@@ -6154,6 +6158,7 @@ mod tests {
                     "LAMP_LOOK_OUTLASTS_WORDLESS=on",
                     "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
+                    "LAMP_LOOK_WAITS_LONGER=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",
                     "LAMP_MAKE_AGENT_GUIDE=on",

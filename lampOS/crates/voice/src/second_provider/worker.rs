@@ -5937,6 +5937,21 @@ pub fn serve(
         );
     }
     engine = engine.waiting_for_written(written_wait);
+    // A first round that carries a picture says it is still looking at 5 s
+    // and waits to 12 s before it says it could not look
+    // (`LAMP_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
+    let look_waits_longer = std::env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    if look_waits_longer {
+        eprintln!(
+            "lamp-voice second: a look's round with its own still not begun in {} ms says it is still looking, once, and may begin as late as {} ms (LAMP_LOOK_WAITS_LONGER)",
+            crate::second_provider::LOOK_BEGIN_WITHIN.as_millis(),
+            crate::second_provider::LOOK_WAITS_WITHIN.as_millis()
+        );
+    }
+    engine = engine.waiting_longer_for_looks(look_waits_longer);
     // A lamp the backend places in mainland China waits longer for a first
     // round (#6414); read once at the worker's start.
     let in_china =

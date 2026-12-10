@@ -834,3 +834,24 @@ và không bao giờ bị buộc nhìn, dù lời của nó là gì. Câu trả 
 nhìn ("I'll look.") mà không gọi hàm thì để như trước, có chủ ý. Tắt thì
 không buộc gì và không có `tool_choice` nào được gửi. Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
+
+## Cái nhìn chờ lâu hơn (#9930, `LAMP_LOOK_WAITS_LONGER`)
+
+Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai. Khi bật,
+vòng đầu của một lượt nhìn mà ảnh tĩnh của chính cái nhìn đã ở trong cuộc trò
+chuyện (chỉ lượt nhìn; không bao giờ là một câu nói kèm ảnh của chủ đèn gửi từ
+ứng dụng, câu đó giữ giới hạn và câu báo chậm của riêng nó), nếu chưa bắt đầu
+trong 5 s (`LOOK_BEGIN_WITHIN`), nói "Still looking." (`STILL_LOOKING`, bằng
+ngôn ngữ của chủ đèn, từ đoạn âm thanh đã dựng sẵn khi có) một lần mỗi lượt,
+rồi chờ tới 12 s tính từ cùng lúc bắt đầu (`LOOK_WAITS_WITHIN`) trước khi nói
+"I couldn't get a good look." (`COULD_NOT_LOOK`). Bắt đầu trong khoảng đó thì
+câu trả lời theo sau câu chờ; ảnh bị từ chối sau câu chờ thì được hỏi lại
+không kèm ảnh trong cùng 12 s, không có câu chờ thứ hai. Không có câu chờ nào
+khi một câu mới hơn đã bắt đầu; một lần dừng, đóng quyền riêng tư hay một câu
+mới hơn kết thúc lượt thì kết thúc luôn việc chờ. Từ đoạn âm thanh dựng sẵn,
+câu chờ được gửi như một tiếng chờ (`spoken: false`), không bao giờ tính là câu
+trả lời của cái nhìn, nên với `LAMP_LOOK_ANSWER_OUTLASTS` một câu cắt ngang
+lượt nhìn sau riêng câu chờ đó vẫn để cái nhìn được giữ lại
+(`coordinator::Reply::answer_played`); chưa có đoạn dựng sẵn thì lời của nó đi
+qua giọng nói và được tính là đã phát. Tắt thì cái nhìn kết thúc ở 5 s như
+trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
