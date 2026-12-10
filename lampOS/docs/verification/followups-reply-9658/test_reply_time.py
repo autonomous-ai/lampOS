@@ -54,33 +54,45 @@ class ReplyTime(unittest.TestCase):
         self.assertEqual(got["stages_on_timed"]["last voiced -> turn decision"]["timed"], 1)
         self.assertIn("cue included", got["measure"])
 
-    def test_two_voice_runs_that_both_number_request_1_are_each_timed(self):
+    def test_late_answer_topics_stay_in_their_run_and_a_restart_starts_a_new_one(self):
+        """Reviewer 1's HOLD (c7573952981): voice/turn and voice/playout first
+        publish at a first answer, long after voice/timing's heartbeat; only
+        a new voice/timing boot is a restart."""
+        def add(kit, topic, boot, payloads):
+            path = kit / "s0/bus" / (topic.replace("/", "_") + ".jsonl")
+            keep = path.read_text() if path.exists() else ""
+            old = BOOT[topic]
+            BOOT[topic] = boot
+            try:
+                records(kit, topic, payloads)
+            finally:
+                BOOT[topic] = old
+            fresh = path.read_text().splitlines(keepends=True)
+            path.write_text(keep + "".join(fresh[1:] if keep else fresh))
+
+        beat = lambda t: (t, dict(request=0, event="state", state="listening", accepting_input=True))
         with tempfile.TemporaryDirectory() as tmp:
             kit = Path(tmp) / "kit"
             (kit / "s0/bus").mkdir(parents=True)
-            later = 120_000_000  # the second run's records, 120 s on, under new boots
-            records(kit, "voice/turn", [(MONO + 4_400_000, dict(request=1, verdict="answered"))])
-            records(kit, "voice/playout", [play(1, 1, 5_200_000, 0.2)])
-            records(kit, "voice/timing", [])
-            for topic, extra in (("voice/turn", [(MONO + later + 4_400_000, dict(request=1, verdict="answered"))]),
-                                 ("voice/playout", [play(1, 1, later + 5_700_000, 0.2)])):
-                old = BOOT[topic]
-                BOOT[topic] = "12" * 8
-                try:
-                    path = kit / "s0/bus" / (topic.replace("/", "_") + ".jsonl")
-                    keep = path.read_text()
-                    records(kit, topic, extra)
-                    fresh = path.read_text().splitlines(keepends=True)[1:]  # without its declaration
-                    path.write_text(keep + "".join(fresh))
-                finally:
-                    BOOT[topic] = old
+            # Run 1: heartbeats from the voice's start, a line held back at
+            # 5 s (voice/turn's first record), and its first playout only at
+            # 65 s (play 1, request 2), the second at 125 s (play 2, request 3).
+            add(kit, "voice/timing", "cd" * 8, [beat(MONO), beat(MONO + 60_000_000)])
+            add(kit, "voice/turn", "ab" * 8, [(MONO + 5_000_000, dict(request=1, verdict="held_back")),
+                                              (MONO + 64_400_000, dict(request=2, verdict="answered")),
+                                              (MONO + 124_400_000, dict(request=3, verdict="answered"))])
+            add(kit, "voice/playout", "ef" * 8, [play(1, 2, 65_200_000, 0.2), play(2, 3, 125_200_000, 0.2)])
+            # Run 2, after a restart at 180 s: new boots, request 1 again (play 3).
+            add(kit, "voice/timing", "34" * 8, [beat(MONO + 180_000_000)])
+            add(kit, "voice/turn", "12" * 8, [(MONO + 244_400_000, dict(request=1, verdict="answered"))])
+            add(kit, "voice/playout", "56" * 8, [play(1, 1, 245_700_000, 0.2)])
             start = WALL / 1000
             got = r.read(kit / "s0", [HEAD + "\n",
-                                      f"1\tA0\t2650\t{start:.3f}\t{start + 4:.3f}\tmatch\n",
-                                      f"2\tA0\t2650\t{start + 120:.3f}\t{start + 124:.3f}\tmatch\n"])
-        self.assertEqual([row.get("last_voiced_to_answer_start_ms") for row in got["rows"]], [2550, 3050])
+                                      f"1\tA0\t2650\t{start + 60:.3f}\t{start + 64:.3f}\tmatch\n",
+                                      f"2\tA1\t2650\t{start + 120:.3f}\t{start + 124:.3f}\tmatch\n",
+                                      f"3\tA0\t2650\t{start + 240:.3f}\t{start + 244:.3f}\tmatch\n"])
+        self.assertEqual([row.get("last_voiced_to_answer_start_ms") for row in got["rows"]], [2550, 2550, 3050])
         self.assertNotIn("repeated_verdict_request", got["bases"])
-        self.assertEqual(got["last_voiced_to_answer_start"]["timed"], 2)
 
     def test_a_play_with_two_windows_or_a_folder_without_bus_is_refused(self):
         with self.assertRaises(ValueError):

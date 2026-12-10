@@ -85,10 +85,14 @@ def by_restart(pulled, topics, into):
     """One folder per voice run under `into`, and each run's start (µs, lamp
     wall clock). A voice restarted between blocks numbers its requests from 1
     again, and the reviewed `native_groups` counts requests across a whole
-    recording. Each topic's publisher boot changes at a restart; boots whose
-    first records come within 10 s of each other are one run."""
+    recording. A run begins where `voice/timing`'s publisher boot changes: it
+    publishes from the voice's start (a 100 ms state heartbeat), while
+    `voice/turn` and `voice/playout` first publish only at a first answer, so
+    their own first records say nothing of a restart (Reviewer 1's HOLD,
+    c7573952981). Every record of every topic goes to the run under way at its
+    wall time."""
     lines = {}
-    first = {}
+    timing_starts = {}
     for topic in topics:
         name = topic.replace("/", "_") + ".jsonl"
         declaration, records = None, []
@@ -98,19 +102,17 @@ def by_restart(pulled, topics, into):
                 if "declaration" in record:
                     declaration = line
                     continue
-                boot = record["header"]["boot"]
                 wall = record["header"]["at_unix_ms"] * 1000
-                first[topic, boot] = min(first.get((topic, boot), wall), wall)
-                records.append((boot, line))
+                if topic == "voice/timing":
+                    boot = record["header"]["boot"]
+                    timing_starts[boot] = min(timing_starts.get(boot, wall), wall)
+                records.append((wall, line))
         lines[topic] = (name, declaration, records)
-    starts = []
-    for wall in sorted(first.values()):
-        if not starts or wall - starts[-1][-1] > EPOCH_GAP_US:
-            starts.append([wall])
-        else:
-            starts[-1].append(wall)
-    runs = [group[0] for group in starts]
-    run_of = {key: max(i for i, r in enumerate(runs) if r <= wall) for key, wall in first.items()}
+    runs = sorted(timing_starts.values()) or [0]
+
+    def run_at(wall):
+        return max((i for i, began in enumerate(runs) if began <= wall), default=0)
+
     for topic, (name, declaration, records) in lines.items():
         out = {}
         for i in range(len(runs)):
@@ -119,8 +121,8 @@ def by_restart(pulled, topics, into):
             out[i] = (folder / name).open("wb")
             if declaration is not None:
                 out[i].write(declaration)
-        for boot, line in records:
-            out[run_of[topic, boot]].write(line)
+        for wall, line in records:
+            out[run_at(wall)].write(line)
         for f in out.values():
             f.close()
     return runs
