@@ -93,10 +93,11 @@ enum Live {
     PlayedThenPutBack(usize, u64),
     /// Alone, a line whose look phrase the route says at once
     /// (`LAMP_LOOK_SAYS_AT_ONCE`): told so (`LookAtOnce`) when `told`, else
-    /// the model's own phrase; "Let me look." with `packets` of audio; then as
-    /// `then` says.
+    /// the model's own phrase; its words `text` with `packets` of audio; then
+    /// as `then` says.
     LookPhrase {
         told: bool,
+        text: &'static str,
         packets: usize,
         then: PhraseThen,
     },
@@ -115,6 +116,8 @@ enum PhraseThen {
     TakenBackRung(usize),
     /// The turn fails after the phrase, nothing told.
     Fails,
+    /// Nothing more: its round is still under way when the next line begins.
+    Waits,
 }
 
 /// How the Live route answers a turn the lamp wrote itself (a "Sorry?").
@@ -1610,12 +1613,13 @@ impl Peers {
                             .and_then(|answer| match answer {
                                 Live::LookPhrase {
                                     told,
+                                    text,
                                     packets,
                                     then,
-                                } if self.script.only => Some((told, packets, then)),
+                                } if self.script.only => Some((told, text, packets, then)),
                                 _ => None,
                             });
-                        if let Some((told, packets, then)) = phrase {
+                        if let Some((told, text, packets, then)) = phrase {
                             let taken_back = ProviderOutput::LookAtOnce {
                                 request,
                                 taken_back: true,
@@ -1632,7 +1636,7 @@ impl Peers {
                                 .queued
                                 .push_back(ProviderOutput::Transcript {
                                     request: Some(request),
-                                    text: "Let me look.".into(),
+                                    text: text.into(),
                                     finished: true,
                                 });
                             self.audio(index, request, packets, SECOND);
@@ -1676,6 +1680,7 @@ impl Peers {
                                     self.finish(index, request);
                                 }
                                 PhraseThen::Fails => self.peers[index].queued.push_back(failed),
+                                PhraseThen::Waits => {}
                             }
                             continue;
                         }
@@ -2541,6 +2546,7 @@ fn look_phrase(told: bool, then: PhraseThen) -> Run {
         limit: Duration::from_secs(60),
         ..Script::question(Live::LookPhrase {
             told,
+            text: "Let me look.",
             packets: 6,
             then,
         })
@@ -2610,6 +2616,72 @@ fn a_look_said_at_once_and_taken_back_sends_no_still() {
     let own = look_phrase(false, PhraseThen::Fails);
     assert_eq!(look_turns(&own), [2], "{}", own.summary());
     assert!(dropped_why(&own).is_empty(), "{:?}", dropped_why(&own));
+}
+
+/// `LAMP_LOOK_SAYS_AT_ONCE` (the third review's P3), through the loop: the
+/// phrase said at once in another language ("Để tôi xem."), and a line
+/// that comes to nothing (room sound) begun over it before the round's
+/// call. Told the phrase is the line's (`LookAtOnce`), the coordinator wants
+/// its look whatever the language, so the wordless line parks it
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`) and it goes on after it. Untold, the
+/// words alone ask no look outside English: nothing is parked, and nothing
+/// follows the phrase.
+#[test]
+fn a_look_said_at_once_in_another_language_is_parked_and_goes_on() {
+    let _one = super::pilot_faults::one_session();
+    let run_with = |told: bool| {
+        let still = std::env::temp_dir().join(format!(
+            "lamp-voice-loop-look-at-once-vi-{}-{told}.jpg",
+            std::process::id()
+        ));
+        TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
+        TEST_EYES_ANSWER.set(true);
+        TEST_LOOK_OUTLASTS.set(true);
+        let run = run(Script {
+            only: true,
+            second: false,
+            speak_again: Some(When::Accepted(8)),
+            live: vec![
+                Live::LookPhrase {
+                    told,
+                    text: "Để tôi xem.",
+                    packets: 60,
+                    then: PhraseThen::Waits,
+                },
+                Live::Unclear,
+            ],
+            turns: 3,
+            turn_taking: TurnTaking::VadOnly,
+            mute_at_frame: Some(1_100),
+            written: Written::Said(6),
+            ..Script::question(Live::Answer(60))
+        });
+        TEST_LOOK_OUTLASTS.set(false);
+        TEST_EYES_ANSWER.set(false);
+        TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+        let _ = std::fs::remove_file(&still);
+        run
+    };
+    let told = run_with(true);
+    let parked = told.events("look_parked");
+    assert_eq!(parked.len(), 1, "{}", told.summary());
+    assert_eq!(parked[0]["turn"], 1);
+    assert_eq!(told.events("look_resumed").len(), 1, "{}", told.summary());
+    assert!(
+        looks_dropped(&told).is_empty(),
+        "{:?}",
+        looks_dropped(&told)
+    );
+    assert_eq!(look_turns(&told).len(), 1, "{}", told.summary());
+    assert_eq!(look_ofs(&told), [Some(1)], "{}", told.summary());
+    let untold = run_with(false);
+    assert!(
+        untold.events("look_asked").is_empty(),
+        "{}",
+        untold.summary()
+    );
+    assert!(untold.events("look_parked").is_empty());
+    assert!(look_turns(&untold).is_empty(), "{}", untold.summary());
 }
 
 /// A skill's look step on the second route (`LAMP_SECOND_SKILL_LOOK`,
