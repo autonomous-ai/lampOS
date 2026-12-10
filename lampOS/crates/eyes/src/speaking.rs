@@ -4067,3 +4067,173 @@ mod one_face_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod asd_tests {
+    //! `LAMP_EYES_SPEAKING_ASD` (#9157; #9827's HOLD P2-2): with HEARD on and
+    //! a line heard, Light-ASD's verdict for the face's last read decides
+    //! while it stands (`asd::FRESH_US`); stale, missing or with no line
+    //! heard, HEARD's (and ONE_FACE's) reading, and with HEARD off nothing
+    //! changes.
+    use super::*;
+    use crate::asd::{FRESH_US, Verdict, Verdicts};
+    use std::sync::Arc;
+
+    const LOOK_US: u64 = 250_000;
+
+    fn marks(eyes: f32) -> [(f32, f32); 5] {
+        [
+            (0.0, 0.0),
+            (eyes, 0.0),
+            (eyes / 2.0, 10.0),
+            (0.0, 20.0),
+            (eyes, 20.0),
+        ]
+    }
+
+    /// Face 1's verdicts over meshed looks 250 ms apart, the head still, a
+    /// face turned 5 degrees with its eyes 20 px apart and the one near face:
+    /// its mouth `opens`, HEARD and ONE_FACE as given, a line heard at every
+    /// look or at none, and Light-ASD's verdict for face 1 (`yes` or not)
+    /// ending `age_us` before the last look, or none.
+    fn each(
+        heard: bool,
+        one_face: bool,
+        line: bool,
+        verdict: Option<(bool, u64)>,
+        opens: &[f32],
+    ) -> Vec<(SpeakingState, Reason, Option<SpeakingFrom>, f32)> {
+        let verdicts = Arc::new(Verdicts::default());
+        let last_us = (opens.len() as u64 - 1) * LOOK_US;
+        if let Some((yes, age_us)) = verdict {
+            verdicts.set(
+                1,
+                Verdict {
+                    yes,
+                    share: if yes { 0.8 } else { 0.1 },
+                    at_us: last_us - age_us,
+                },
+            );
+        }
+        let mut mouths = Mouths {
+            steady: true,
+            heard,
+            one_face,
+            ..Mouths::default()
+        };
+        mouths.set_asd(verdicts);
+        opens
+            .iter()
+            .enumerate()
+            .map(|(at, &open)| {
+                mouths.set_head_moved(Some(false), 0);
+                mouths.set_line_heard(line);
+                mouths.set_alone(Some(1));
+                let (said, detail) = mouths.judge_with_diagnostics(
+                    1,
+                    &marks(20.0),
+                    Some(5.0),
+                    Some(open),
+                    at as u64 * LOOK_US,
+                );
+                (said.state, detail.reason, said.from, said.score)
+            })
+            .collect()
+    }
+
+    fn last(
+        said: &[(SpeakingState, Reason, Option<SpeakingFrom>, f32)],
+    ) -> (SpeakingState, Reason) {
+        let (state, reason, _, _) = *said.last().expect("looks");
+        (state, reason)
+    }
+
+    /// Talking: the mouth opens and shuts every look, HEARD's `yes`.
+    fn talking() -> Vec<f32> {
+        (0..12)
+            .map(|look| [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look % 6])
+            .collect()
+    }
+
+    /// A shut mouth that does not move, HEARD's `no`.
+    fn still() -> Vec<f32> {
+        vec![0.004; 12]
+    }
+
+    /// Talking softly: under the score's bar and the lips', ONE_FACE's `yes`.
+    fn barely() -> Vec<f32> {
+        (0..12)
+            .map(|look| if look % 2 == 0 { 0.003 } else { 0.006 })
+            .collect()
+    }
+
+    #[test]
+    fn with_a_line_heard_a_fresh_verdict_decides_either_way() {
+        // Without a verdict, HEARD's reading: still `no`, talking `yes`.
+        assert_eq!(
+            last(&each(true, false, true, None, &still())).0,
+            SpeakingState::No
+        );
+        assert_eq!(
+            last(&each(true, false, true, None, &talking())).0,
+            SpeakingState::Yes
+        );
+        // A fresh `yes` makes the still face speaking, a fresh `no` the
+        // talking one not, both from Light-ASD, its share the score.
+        for age_us in [0, FRESH_US] {
+            let yes = each(true, false, true, Some((true, age_us)), &still());
+            assert_eq!(last(&yes), (SpeakingState::Yes, Reason::Asd), "{age_us}");
+            let (_, _, from, score) = *yes.last().unwrap();
+            assert_eq!((from, score), (None, 0.8));
+            let no = each(true, false, true, Some((false, age_us)), &talking());
+            assert_eq!(last(&no), (SpeakingState::No, Reason::Asd), "{age_us}");
+        }
+    }
+
+    #[test]
+    fn a_verdict_past_a_second_and_a_half_falls_back_to_the_heard_reading() {
+        // At the last look; a verdict stands 1.5 s either side of its end,
+        // so the earlier looks still read it.
+        let stale = FRESH_US + 1;
+        for (yes, opens) in [(true, still()), (false, talking())] {
+            assert_eq!(
+                each(true, false, true, Some((yes, stale)), &opens).last(),
+                each(true, false, true, None, &opens).last(),
+                "{yes}"
+            );
+        }
+        // And to ONE_FACE's: the one near face talking softly is its `yes`
+        // once Light-ASD's `no` is stale, never while it stands.
+        let fresh = each(true, true, true, Some((false, 0)), &barely());
+        assert_eq!(last(&fresh), (SpeakingState::No, Reason::Asd));
+        let fallen = each(true, true, true, Some((false, stale)), &barely());
+        assert_eq!(last(&fallen), (SpeakingState::Yes, Reason::OneFace));
+        assert_eq!(
+            fallen.last(),
+            each(true, true, true, None, &barely()).last()
+        );
+    }
+
+    #[test]
+    fn with_no_line_heard_a_fresh_verdict_decides_nothing() {
+        for opens in [still(), talking()] {
+            let said = each(true, false, false, Some((true, 0)), &opens);
+            assert_eq!(said, each(true, false, false, None, &opens));
+            assert!(said.iter().all(|(_, reason, _, _)| *reason != Reason::Asd));
+        }
+        // The talking face Light-ASD reads `yes` is still `no` with no line.
+        let said = each(true, false, false, Some((true, 0)), &talking());
+        assert_eq!(last(&said), (SpeakingState::No, Reason::NotHeard));
+    }
+
+    #[test]
+    fn with_heard_off_the_verdicts_change_nothing() {
+        for (yes, opens) in [(true, still()), (false, talking())] {
+            for line in [false, true] {
+                let said = each(false, false, line, Some((yes, 0)), &opens);
+                assert_eq!(said, each(false, false, line, None, &opens), "{yes} {line}");
+                assert!(said.iter().all(|(_, reason, _, _)| *reason != Reason::Asd));
+            }
+        }
+    }
+}
