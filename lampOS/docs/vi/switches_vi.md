@@ -664,3 +664,16 @@ trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại gi�
 11/12 02:54, Amendment 15). Kiểm thử:
 `hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
 Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
+
+## Hai mươi chỗ cho lần tìm của chính họ (#9388, `LAMP_MEMORY_HITS_PLACES_20`)
+
+Tắt trừ khi đặt đúng `on`, không có trong unit sản phẩm nào; điều phối chỉ
+chuyển nó cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_HITS_TOLD`
+hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
+(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
+mục trong 8.192 byte thay cho 8 (10 với `LAMP_MEMORY_RECALL_STEM`) trong 4.096.
+Các chỗ thêm chỉ lấp những chỗ kể còn trống (`remember::journal_told`): một
+dòng trong các chỗ đầu không bao giờ bị một dòng "đã để ý" từ chỗ thêm đẩy ra.
+Lần tìm của căn phòng vẫn như trước. Tắt thì từng byte như trước. Tắt cho tới
+khi một hàng corpus cho thấy tốt lên, không mất dòng nào đang được kể, và p90
+của lần tìm vẫn dưới 400 ms.

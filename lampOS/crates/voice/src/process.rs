@@ -3727,6 +3727,8 @@ fn second_route_worker_environment(
         crate::remember::unplaced_no_ask::ENVIRONMENT,
         // And an overall ask ("how has my week been?") as its span's lines.
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
+        // Their own told search asks 20 places, the extra ones last (#9388).
+        crate::remember::HITS_PLACES_20_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4352,6 +4354,7 @@ mod tests {
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::unplaced_no_ask::ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
+            crate::remember::HITS_PLACES_20_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
@@ -5906,6 +5909,7 @@ mod tests {
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
+                    || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT
@@ -6159,6 +6163,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",
                     "LAMP_MEMORY_HITS_MEANING_MS=250",
+                    "LAMP_MEMORY_HITS_PLACES_20=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_HITS_WITHIN_MS=150",
