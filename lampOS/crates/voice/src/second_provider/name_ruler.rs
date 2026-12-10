@@ -1046,7 +1046,7 @@ mod tests {
                 ruler.step(*at, *score);
             }
             ruler.sound_heard_by(
-                &fake(Some("Hey Lamp."), 300, &taken),
+                fake(Some("Hey Lamp."), 300, &taken),
                 7,
                 &vec![3; 16_000 * 5],
                 16_500_000,
