@@ -14692,7 +14692,9 @@ enum DaysJob {
     /// #10058), in its place in the queue: never written, it goes through
     /// the writer as an exchange whose write failed, so it ends what its
     /// boundary ends and marks only the conversation it lands in incomplete
-    /// (no tidy-up, its folds left), never a later one.
+    /// (no tidy-up, its folds left), never a later one. With
+    /// [`EXCHANGE_WAIT_ENVIRONMENT`], one the waiting thread gives up on is
+    /// marked then, as one it takes is queued then.
     Lost {
         request: u64,
         at_unix_ms: u64,
@@ -18183,12 +18185,11 @@ impl ExchangeParts {
     }
 
     /// An exchange of `person`'s, for `request`, not journalled for `why`
-    /// (#10058): counted, said with counts only (with
-    /// [`LOOKUP_DEBUG_ENVIRONMENT`] on, with the request and the reason too:
-    /// #9674's no-answer rows, ~5% of recall turns), and
-    /// its place in the queue marked by a [`DaysJob::Lost`], so only the
-    /// conversation it lands in skips its tidy-up. With the queue full, no
-    /// marker either: kept as [`HandOns::unmarked`].
+    /// (#10058): counted, said with counts only, and its place in the queue
+    /// marked by a [`DaysJob::Lost`], so only the conversation it lands in
+    /// skips its tidy-up. With the queue full, no marker either: kept as
+    /// [`HandOns::unmarked`]. With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the
+    /// request and the reason are journalled too ([`exchange_lost_line`]).
     fn lose(
         &self,
         why: &str,
@@ -19593,7 +19594,7 @@ pub const FOLD_LEFT: &str =
 /// The journal's line for a conversation whose every exchange a fold
 /// observed: its end sends none again.
 pub const FOLDS_OBSERVED_ALL: &str = "lamp-voice provider: observation pass: every exchange of the conversation was observed at a fold; none sent at its end";
-/// The journal's line for an exchange not journalled ([`DaysClient::lose`],
+/// The journal's line for an exchange not journalled ([`ExchangeParts::lose`],
 /// #10058), with why (`busy`, `poisoned`, `held`, `too_long`,
 /// `queue_full`), whether
 /// its place was marked, and the count so far; never a word of it.
@@ -34959,7 +34960,8 @@ mod tests {
     /// RL's P2 on #9919: with `LAMP_MEMORY_EXCHANGE_WAIT` on, a finished
     /// exchange whose context is busy returns at once (the caller is the
     /// second worker's turn end), and is still handed on, in order, once the
-    /// context frees within `EXCHANGE_WAIT`; off, it is lost at once.
+    /// context frees within `EXCHANGE_WAIT`; off, it is lost at once. A
+    /// lost one marks its place for the writer (#10058).
     #[test]
     fn a_busy_context_never_holds_the_turns_end_and_its_exchange_is_still_kept() {
         let (jobs, work) = sync_channel(4);
@@ -34967,7 +34969,11 @@ mod tests {
         let held = client.context.lock().unwrap();
         assert!(!client.finished_exchange_of(40, NOW, "asked", "said", None));
         drop(held);
-        assert!(work.try_recv().is_err(), "off: lost, as before");
+        assert!(
+            matches!(work.try_recv(), Ok(DaysJob::Lost { request: 40, .. })),
+            "off: lost, as before, its place marked"
+        );
+        assert!(work.try_recv().is_err());
 
         client.waiter.on.store(true, Ordering::Release);
         let held = client.context.lock().unwrap();
@@ -34998,7 +35004,11 @@ mod tests {
         assert!(started.elapsed() < Duration::from_millis(50));
         std::thread::sleep(EXCHANGE_WAIT + Duration::from_millis(100));
         drop(held);
-        assert!(work.recv_timeout(Duration::from_millis(100)).is_err());
+        assert!(matches!(
+            work.recv_timeout(Duration::from_millis(100)),
+            Ok(DaysJob::Lost { request: 43, .. })
+        ));
+        assert!(work.try_recv().is_err());
         assert_eq!(client.lost.load(Ordering::Acquire), lost + 1);
     }
 

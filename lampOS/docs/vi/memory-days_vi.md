@@ -289,7 +289,9 @@ gửi vì hàng đợi quan sát đã đầy (`busy=N`).
 
 Một lượt không được ghi vào nhật ký (ngữ cảnh đang bận hoặc bị hỏng khóa, nhật ký đang dừng,
 dài quá 60.000 byte, hoặc hàng đợi đã đầy) để lại một dấu `DaysJob::Lost`
-đúng chỗ của nó trong hàng đợi. Bộ ghi coi dấu đó như một lượt ghi bị lỗi:
+đúng chỗ của nó trong hàng đợi; khi bật `LAMP_MEMORY_EXCHANGE_WAIT`, một lượt
+mà luồng chờ bỏ cuộc thì được đánh dấu lúc nó bỏ cuộc, cũng như một lượt nó
+nhận được thì được xếp hàng lúc đó. Bộ ghi coi dấu đó như một lượt ghi bị lỗi:
 nó kết thúc đúng những gì lượt ấy lẽ ra kết thúc, và chỉ đánh dấu cuộc trò
 chuyện chứa nó là không trọn. Cuộc trò chuyện đó không được dọn, không có
 lượt quan sát và không có ghi chú cuộc trò chuyện, các lần gộp của nó bị để
