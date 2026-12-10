@@ -319,10 +319,13 @@ async fn run_full_with_audio(
             // The eyes, while the line is said: A and B in view, those in
             // `speaking` read speaking.
             let done = Arc::new(AtomicBool::new(false));
+            // Its first look is in before the line is submitted (#10051).
+            let (looked, first_look) = std::sync::mpsc::channel::<()>();
             let feeder = {
                 let (eyes, done) = (eyes.clone(), done.clone());
                 let speaking: Vec<&'static str> = speaking.iter().map(|who| face_of(who)).collect();
                 std::thread::spawn(move || {
+                    let mut looked = Some(looked);
                     while !done.load(Ordering::Acquire) {
                         let faces = lamp_msgs::Faces {
                             faces: ["f1", "f2"]
@@ -352,11 +355,15 @@ async fn run_full_with_audio(
                         };
                         frame += 1;
                         eyes.look(Instant::now(), Some((("eyes", frame), &faces)));
+                        if let Some(looked) = looked.take() {
+                            let _ = looked.send(());
+                        }
                         std::thread::sleep(Duration::from_millis(2));
                     }
                     frame
                 })
             };
+            let _ = first_look.recv_timeout(Duration::from_secs(10));
             engine.submit(start(request));
             engine.submit(audio(request, 1));
             if sight.is_some() {
