@@ -11528,7 +11528,7 @@ impl Heeding {
     /// line's note and may be declined as that line could be, unless its own
     /// words ask for the lamp's work; a decline undoes what that line's
     /// let-out began. Whether it may be: on lamp-dbda on 9 Dec (p2, 904),
-    /// two of the desk call's three false wakes were such carries, each
+    /// two of the desk call's four false wakes (fw_score on p2: 4, 4.1/h, #9697 c7564666257) were such carries, each
     /// spoken under a held line that was never told it might be talk.
     pub(crate) fn carrying_a_decline(&mut self, cut: u64, request: u64) -> bool {
         let Some((_, _, note)) = self

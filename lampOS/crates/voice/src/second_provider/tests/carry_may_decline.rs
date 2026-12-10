@@ -4,7 +4,7 @@
 //! one rule held, and its words were answered in that held line's place.
 //! The held line was never told it might be talk, so the model could not
 //! decline it, and the cut line's verdict was `Answered`: two of the arm's
-//! three false wakes. With [`Engine::carrying_declines`], the held line may
+//! four false wakes (fw_score on p2: 4, 4.1/h, #9697 c7564666257). With [`Engine::carrying_declines`], the held line may
 //! be declined as the cut line could be, and the cut line's one verdict
 //! waits on that answer.
 use super::*;
@@ -132,7 +132,8 @@ fn said_the_answer(spoken: &[String]) -> bool {
 
 /// p2's 548 then 549, with the switch: the carried answer declined says
 /// nothing, and the cut line's one verdict is `HeldBack`, so it is no false
-/// wake; the held line's is `HeldBack` as before.
+/// wake; the held line's is `HeldBack` as before, told once, at its
+/// admission (the Reviewer-lead's P2-1 on #10027).
 #[tokio::test(start_paused = true)]
 async fn a_carried_going_on_line_declined_says_nothing_and_is_held_back_once() {
     let (told, asked, spoken, _) = carried(true, true, vec![round_of(ANSWER, true)]).await;
@@ -146,6 +147,13 @@ async fn a_carried_going_on_line_declined_says_nothing_and_is_held_back_once() {
     assert!(
         told.iter()
             .all(|told| *told != (2, lamp_msgs::TurnVerdict::Answered)),
+        "{told:?}"
+    );
+    assert_eq!(
+        told.iter()
+            .filter(|told| **told == (2, lamp_msgs::TurnVerdict::HeldBack))
+            .count(),
+        1,
         "{told:?}"
     );
 }
