@@ -151,8 +151,8 @@ then differ in relay as well as in route (c7573445410). **The first
 builder chose (10 Dec, 10:16): Backend answers normal routes for lamp-dbda
 Fri 10:00–12:15**, so both arms use the normal relay and the rule above
 applies as written. The voice reads its routes at start and every
-`ttl_seconds`; the holder's install restarts it after 10:00, so every block
-starts on the normal answer. A play whose worker read a near route in the
+`ttl_seconds`: the voice must start after 10:00 (the holder's install does
+it), so every block begins on the normal answer. A play whose worker read a near route in the
 window (`routes: chat near` or `speech near` in its invocation's journal)
 does not count in a pair, and is reported with its count.
 
