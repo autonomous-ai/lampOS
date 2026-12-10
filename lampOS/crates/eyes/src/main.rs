@@ -1427,7 +1427,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     );
     let own_speech = if own_asked && speaking_heard {
         let model = lamp_eyes::own_speech::model_path();
-        match lamp_eyes::own_speech::start(&model) {
+        // SPAN's voice line by its speech marks needs LAMP_EYES_HEARD_ACTIVITY,
+        // as without the eyes' own detector.
+        let voice_line = std::env::var(lamp_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on");
+        match lamp_eyes::own_speech::start(&model, voice_line) {
             Ok(spans) => {
                 eprintln!(
                     "lamp-eyes: LAMP_EYES_SPEECH_OWN=on: the speaking read's line is the eyes' own speech spans on {} (Silero VAD, {}) or the voice's own speech parts on voice/activity, in place of voice/heard",
