@@ -376,7 +376,6 @@ Environment=LAMP_SEEN_ACTIVITY=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=LAMP_DESK_TIME=on
-# LAMP_RECALL_CHECKING_LINE: its row in docs/switches.md (#9784).
 Environment=LAMP_RECALL_CHECKING_LINE=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
