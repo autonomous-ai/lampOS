@@ -191,8 +191,8 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
   lamp-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
   (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
-  second signs, and the rest of the unit's `LAMP_NAME*` and call lines, not the ones about naming people), the same values, and
-  a test fails when the unit and the simulator part. That keyed path is unit-tested only here (no key was used). The keyless
+  second signs, and the other switches listed there, not the ones about naming people), the same values as the unit, and
+  a test fails when a listed value differs from the unit's or the unit gains a `LAMP_NAME*` line that is neither listed nor left out. That keyed path is unit-tested only here (no key was used). The keyless
   stand-in voice has no call logic of its own and is given none: the body's turn is what a keyless lamp shows. Sleep wake by
   name is not wired (it needs the second microphone's sleep audio).
 - Mic: capture host mic, resample to 16 kHz mono S16, 20 ms blocks (320 samples), publish
