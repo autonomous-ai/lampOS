@@ -12,7 +12,8 @@ mod privacy_runtime;
 const USAGE: &str = "usage: lamp-ears [--device ALSA_NAME] [--rise-db DB] [--bus-root ABSOLUTE_DIR]\n       lamp-ears check [--rise-db DB] FILE...";
 const HELP: &str = "Listens to the room microphone and says how loud the room is. See docs/ears.md.
 
-  --device    the room microphone (plug:device_micro1)
+  --device    the room microphone (plug:device_micro1); bus:mic1 reads mic1/audio off the bus instead
+              (a developer's computer beside lamp-sim --microphone; privacy route on or no-slide only)
   --rise-db   how far over the room's quiet a sound must rise to be sudden, 10 to 60 (30)
   --bus-root  the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
 
@@ -206,6 +207,11 @@ mod serve {
         )?;
         if lamp_ears::privacy::enabled(privacy.as_deref()) {
             return crate::privacy_runtime::run(arguments);
+        }
+        if lamp_ears::bus_input::is_bus_device(&arguments.device) {
+            return Err(io::Error::other(
+                "--device bus:mic1 needs LAMP_PRIVACY_CONTROLS=on or no-slide (the lamp's own privacy owner reads it)",
+            ));
         }
         if lamp_ears::classes::enabled(std::env::var("LAMP_EARS_CLASSES").ok().as_deref()) {
             log("LAMP_EARS_CLASSES=on needs LAMP_PRIVACY_CONTROLS=on; no classifier runs");

@@ -545,6 +545,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if lamp_sim::controls::wanted(args) {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
+    // `LAMP_SOUNDS=on` (sounds.rs): the real lamp-ears and lamp-name on the host's microphone, said in words before anything starts if it cannot.
+    let sounds = lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
+    if sounds
+        && let Some(why) = lamp_sim::sounds::refusal(args.iter().any(|a| a == "--microphone"), &bin)
+    {
+        return Err(std::io::Error::other(why));
+    }
     // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
     let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
     if let Some(port) = kit_port {
@@ -725,7 +732,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut people = People::on(&bus, dir)?;
     let mut stimuli = Stimuli::on(&bus, dir, &clock_id)?;
     let mut senses = Senses::on(&bus, dir, lamp_ipc::monotonic_us())?;
-    if real_voice.is_some() {
+    // Beside the real voice, or the real ears (`LAMP_SOUNDS=on`), the microphone is real: no `ears/level` is made up.
+    if real_voice.is_some() || sounds {
         senses = senses.beside_real_voice();
     }
     let view = dir.join("ring.json");
@@ -894,6 +902,24 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    // `LAMP_SOUNDS=on`: the weights are the product's pins, fetched once (models.rs); then the real lamp-ears and lamp-name, which end with the lamp.
+    if sounds {
+        let folder = lamp_sim::faces::models_folder(dir, None);
+        lamp_sim::sounds::ensure_weights(&folder).map_err(std::io::Error::other)?;
+        let yes = lamp_sim::sounds::give_yes(dir)?;
+        for launch in [
+            lamp_sim::sounds::ears(&bin, &bus_root, &folder, &yes),
+            lamp_sim::sounds::name(&bin, &bus_root, &folder),
+        ] {
+            let mut command = watched_group(launch.program);
+            command.args(&launch.args);
+            for (name, value) in &launch.env {
+                command.env(name, value);
+            }
+            children.push(command.spawn()?);
+        }
+        eprintln!("{}", lamp_sim::sounds::TOLD);
+    }
     children.push(
         watched_group(bin.join("lamp-control"))
             .env("LAMP_CONTROL", "on")

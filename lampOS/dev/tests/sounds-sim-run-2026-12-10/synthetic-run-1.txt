@@ -1,0 +1,13 @@
+weights ready in 3.5 s (/tmp/lsc-1735403/models)
+lamp-ears: LAMP_EARS_CLASSES=on: ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written
+lamp-ears: privacy controls on; microphone waits for Voice's fresh permission
+lamp-name: started models=/tmp/lsc-1735403/models loaded_ms=347 listening_to=mic1/audio sleep_source=off least=0.9 near=0.5 quiet_below=off step_ms=10 wake=0.03 stop_least=off rescue=off not_while_speaking=off bus_root=/tmp/lsc-1735403/bus
+run 30 s, synthetic room: noise, a click at 12.0 s, a 440 Hz tone 15-17 s, a noise burst 19-21 s
+ears/level messages: 295
+ears/classes: 55 scored (first at 1.0 s after the feed began), 8 unavailable; highest scores speech 0.04 music 0.03 door 0.02 laughter 0.02
+ears/body: 0
+ears/sudden at (s): [12.30, 15.30, 19.30]
+name/heard: 0 (a synthetic room is not the name: none expected)
+lamp-ears: 6.1 % of one core, RSS 42 MB
+lamp-name: 30.1 % of one core, RSS 24 MB
+lamp-ears and lamp-name started 0.0 s before the feed began

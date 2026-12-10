@@ -67,6 +67,14 @@ rise was out of reach there. A lamp without that card starts ears all the
 same (the line may fail). `lamp-ears check FILE...` runs the same listening over
 recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 
+### On a developer's computer: `--device bus:mic1`
+
+`--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `lamp-sim --microphone`
+publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
+`ears/level`, `ears/sudden`, `ears/classes` and `ears/body` are the lamp's own code; it works only on the privacy route
+(`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
+and drops the oldest, and writes nothing. With it, `LAMP_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/lampOS/consent/room-sounds.json`; it is read only with this device. In no product unit. See `simulator-lamp.md` (`LAMP_SOUNDS=on`).
+
 ## Optional microphone privacy boundary (#755)
 
 `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide (whose
