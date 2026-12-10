@@ -4614,9 +4614,14 @@ with the known face's id the eyes keep beside the known file
     parsing; the longest block 94 µs on the quietest run. By the
     Mac-to-lamp scale (×7) about 0.35% of a lamp core. Not run on a lamp.
   - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
-    for the pinned fine-tune: 75.4 and 75.1% of the held-out meetings'
-    speaking seconds at 2.6 and 2.4% false while a line is heard; bar 0
-    gave about 81% at 4.1 and 4.4%) reads speaking; a read with
+    for the pinned fine-tune: 75.4% (494 of 655) and 75.1% (538 of 716) of
+    the held-out meetings' speaking seconds at 2.6% (67 of 2,535) and 2.4%
+    (79 of 3,334) false while a line is heard; bar 0 gave 80.5% (527 of
+    655) and 81.7% (585 of 716) at 4.1% (105 of 2,535) and 4.4% (148 of
+    3,334); the replay of #9827 at ad7d19da24, before its slots were
+    centred, counted in
+    [verification/attention-20261208-10/asd](verification/attention-20261208-10/asd/README.md))
+    reads speaking; a read with
     half its frames over it is `yes` (reason `asd`), else `no`, and stands
     1.5 s. Its `yes` is a read of the lips against the sound (`from` none),
     so it counts as a face seen talking: it can anchor
@@ -4659,8 +4664,11 @@ with the known face's id the eyes keep beside the known file
 
   **Development numbers,** offline, the lamp's own code
   (`lamp-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
-  (IS1009a, four close-ups), by `asd_eval.py` at W 1 s, caught / false, with
-  the AVA weights (before the fine-tune and its bar of 0.4):
+  (IS1009a, four close-ups: 287 talk and 1,041 silent two-second
+  stretches), by `asd_eval.py` at W 1 s, caught / false in %, with the AVA
+  weights (before the fine-tune and its bar of 0.4). Every cell's counts are
+  in [verification/attention-20261208-10/asd](verification/attention-20261208-10/asd/README.md)
+  (`ava-table-counts.txt`):
 
   | The read | Bar 0 | Bar −0.1 | Bar −0.2 |
   |---|---|---|---|
@@ -4671,16 +4679,19 @@ with the known face's id the eyes keep beside the known file
   | Boxes from YuNet on every frame, the lookahead, a read a second | 88.2 / 0.9 | 91.6 / 1.8 | 94.1 / 2.6 |
   | One frame in two (12.5 a second) | 80.8 / 1.1 | 83.3 / 2.1 | 86.4 / 3.0 |
   | Columbia_test's slots, a read a second, all 25 frames arriving | 89.2 / 2.2 | 91.6 / 2.8 | 93.4 / 4.9 |
-  | **The same, 21 of 25 arriving, the rest filled (as shipped)** | **86.8 / 1.2** | **88.9 / 2.7** | **91.3 / 4.2** |
+  | **The same, 21 of 25 arriving, the rest filled (#9827 at ad7d19da24)** | **86.8 / 1.2** | **88.9 / 2.7** | **91.3 / 4.2** |
   | 21 arriving, a lone face every half second | 83.6 / 1.0 | 87.1 / 1.4 | 90.2 / 3.1 |
   | The offline study (ASD.md: 1, 2 and 4 s chunks averaged) | 90.6 / 1.0 | | 95.8 / 2.0 |
 
   The rows above Columbia_test's slots paired each frame with the 40 ms of
   sound before it and had every frame. Detection on every frame isn't
   needed: moving the looks' boxes does as well, without its NPU time. 12.5
-  frames a second loses 8 points. The 4 missing of 25 move the scores down
-  more than they lose: at equal false the two read alike (all 25 at bar 0.1:
-  86.1 / 1.1). A listener's false reads at bar 0: 1.6%.
+  frames a second loses 8 points (255 to 232 of 287 stretches at bar 0).
+  The 4 missing of 25 move the scores down more than they lose: at equal
+  false the two read alike (all 25 at bar 0.1: 86.1 / 1.1, 247 and 11). A
+  listener's false reads at bar 0: 1.6% (13 of 801). The row marked with
+  #9827's ad7d19da24 is the replay before #9827 centred its slots on the
+  frames (9c24357052); the merged read was not scored on its own.
 
   **Cost while a line is heard,** a 1280 x 960 MJPEG frame on the Mac:
   zune-jpeg's whole grey decode 2.9 ms; libjpeg-turbo's whole frame 2.65 ms;
