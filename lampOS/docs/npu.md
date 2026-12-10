@@ -384,7 +384,10 @@ them, only a development lamp runs them, by path.
     once, with `retry_ms` 50 (`Spec::first`, `faces::ASD_BUSY_RETRY`), and the
     eyes do that look on the CPU, never against their breaker (`busy` is
     not a failure, eyes.md); a Light-ASD ask waits for a look's run, a few
-    milliseconds;
+    milliseconds, and at start, or after a look's model failed to load, for
+    that look's load too, at most `LOAD_DEADLINE` (30 s): a look takes the
+    NPU before its budget and its load, so its `busy` comes before any
+    budget is spent;
   - each thread has its own watchdog clock (`Faces::hung`).
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
