@@ -1246,7 +1246,8 @@ pub const UPDATE_LOOK_EVERY: Duration = Duration::from_secs(10);
 /// within its watch (`updates.md` step 9, `MainPID`), so a zone's
 /// `lamp-schedule` restart or a voice restart for new keys must never fall
 /// in it. While an update holds the lock, the quiet is waited for again
-/// [`UPDATE_LOOK_EVERY`] later. At most `most` in all; why not.
+/// [`UPDATE_LOOK_EVERY`] later, or once `most` is spent if that comes
+/// first. At most `most` in all; why not.
 pub fn quiet_and_unlocked(
     ears: &mut impl Ears,
     records: &lamp_update::records::Records,
@@ -1269,10 +1270,13 @@ pub fn quiet_and_unlocked(
             Err(why) if why.kind() == io::ErrorKind::WouldBlock => installing = true,
             Err(why) => return Err(format!("the update's state could not be checked: {why}")),
         }
-        if ears.now_ms().saturating_sub(started) >= most.as_millis() as u64 {
+        let spent = Duration::from_millis(ears.now_ms().saturating_sub(started));
+        if spent >= most {
             return Err("an update was installing all along".into());
         }
-        ears.listen(UPDATE_LOOK_EVERY);
+        // Never past `most`: a one-pass caller's bound holds while an update
+        // holds the lock too (Reviewer-lead's P2 on #10028).
+        ears.listen(UPDATE_LOOK_EVERY.min(most.saturating_sub(spent)));
     }
 }
 
