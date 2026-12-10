@@ -563,7 +563,30 @@ sau:
      dặn đúng phần bị lỗi.** `plainly` chỉ nói `for` của mood khi lớn hơn
      0 và tối đa 2m, `for` chỉ khi có mood, màu chỉ khi thuộc danh sách
      của đèn (`lamp_msgs::Light::COLOURS`, cùng danh sách
-     `lamp_skills::light_call` dùng) và mức từ 1 đến 5. Một bước không
+     `lamp_skills::light_call` dùng) và mức từ 1 đến 5. Trước đó, màu của
+     một bước đèn `[[do]]` viết dưới tên khác của một màu đèn có được viết
+     lại thành đúng màu đó, ngay trong văn bản, trước khi đọc khởi động
+     nói (#10046, `made_skill::colour_named`, gọi trong `keep_asked`: không
+     kể hoa thường, dấu cách, `_` và `-`, và "warm white" thành `warm`;
+     "turn the light warm" và "fade the light up slowly" bị viết "warm
+     white", "warmwhite" và "warm_white" trong 41 bản nháp của hai lần chạy
+     eval, bị `lamp-skills` từ chối rồi việc nới lỏng bỏ màu ra; nhật ký
+     `a made skill tidied: its light's colour "<name>" taken as <colour>`;
+     màu không phải tên nào trong danh sách, như "magenta", giữ nguyên cho
+     bước kiểm tra; test
+     `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
+     Một khởi động nói (`[said]`) nằm cạnh chính `asks` khởi động nó, khi
+     cả `LAMP_MADE_SKILL_ASKS` cùng bật, được bỏ ra trước, cả bảng hoặc
+     một dòng của nó, chỉ khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó
+     (`made_skill::said_beside_asks_taken`; nhật ký `a made skill tidied:
+     [said] beside its asks, which start it`; #10046: "when I say lights
+     out, turn the light off" được viết với cả hai, bị từ chối "asks beside
+     [said]", và lần sửa của khởi động nói giữ nó ở một màu, mà tắt đèn
+     hay tiếng ngân thì không phải); khởi động nói bị từ chối vì lý do khác
+     được dặn thêm, sau dạng của nó, rằng lời người dùng đặt để khởi động
+     là `asks` với bước bất kỳ (`SAID_OR_ASKS`). Test
+     `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
+     Một bước không
      nói được thì được dặn cách viết, mỗi loại trong bước được xét riêng
      (`made_skill::step_hint`), không bao giờ dặn dạng của một loại vốn
      đúng (lamp-9adf, 11/11 10:01: một bước gồm cử chỉ, đèn có màu đèn
@@ -3735,7 +3758,18 @@ cả hai người viết.
     `LAMP_TASK_NET_GATEWAY=on` có trong `lamp-voice`, `lamp-tasks` và
     `lamp-skills-manage@` (lamp-9adf, 18/11 21:37: thiếu nó, helper từ chối
     kỹ năng bitcoin-price đã lưu với "a grant the lamp doesn't have: net").
-    Khi tắt, `net` chỉ đi cùng `scripts/agent.py` của chính đèn.
+    Khi tắt, `net` chỉ đi cùng `scripts/agent.py` của chính đèn. Với
+    `LAMP_MAKE_WATCH_ON_OPENCLAW` bật (#9798), một yêu cầu theo dõi trên
+    web mà DeepSeek xét theo nghĩa là watch (`watch_judged`) được làm thành
+    watch theo đồng hồ của dạng giữa như trên Hermes, không giao cho
+    OpenClaw viết code; từ #10046 cả khi DeepSeek thất bại cũng vậy (câu
+    `cannot:` mà brief không yêu cầu, một dạng không phải kỹ năng, hay bản
+    nháp các lần sửa không cứu được): "tell me when Bitcoin drops under
+    forty thousand" bị trả lời bằng `cannot:` ở 3 trên 4 lần trượt trên
+    OpenClaw của hai lần chạy eval, không được xét, và OpenClaw viết nó
+    thành code. Việc xét thêm khoảng một giây cho lần tạo thất bại, chỉ
+    trên đường này. Test
+    `with_the_switch_on_openclaw_deepseeks_cannot_for_a_watch_is_the_middle_forms_watch`.
     `code_held` giữ `net` cùng mọi quyền, kể cả `camera`, `look`, micro và
     `notes` riêng của kỹ năng (#7901, thiết kế đã chốt: mọi quyền khai báo
     của kỹ năng được tạo đều bật, không chặn gì). Test:

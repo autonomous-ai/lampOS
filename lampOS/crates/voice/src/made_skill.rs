@@ -4814,6 +4814,136 @@ fn step_taken_out(text: &str, table: &toml::Table, index: usize) -> Option<(Stri
         .then_some((tidied, expected))
 }
 
+/// The light's colour a made step's `name` means, as `lamp-skills` takes
+/// it (`lamp_msgs::Light::COLOURS`): any case, spaces, `_` and `-` aside,
+/// and "warm white" as `warm` (#10046: "turn the light warm" and "fade the
+/// light up" were written "warm white", "warmwhite" and "warm_white" in 41
+/// drafts of two eval runs, each refused and its colour loosened out).
+fn colour_meant(name: &str) -> Option<&'static str> {
+    let bare: String = name
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '_' | '-'))
+        .collect::<String>()
+        .to_lowercase();
+    let bare = if bare == "warmwhite" {
+        "warm"
+    } else {
+        bare.as_str()
+    };
+    lamp_msgs::Light::COLOURS
+        .into_iter()
+        .find(|colour| *colour == bare)
+}
+
+/// A made skill's `skill.toml` with each `[[do]]` light's colour written
+/// under another name of one the light has ([`colour_meant`]) written as
+/// that one (#10046), in the text itself, before a said start is read and
+/// the skill paced, checked and packed ([`keep_asked`]), so all of them
+/// read one text. Only the name changes: the skill glows the colour its
+/// words named. A colour no name of the list, or a text that then doesn't
+/// read as the same skill with those colours, is given back as it came,
+/// for the check to say why.
+pub fn colour_named(text: &str) -> String {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    let mut expected = table.clone();
+    let mut renamed: Vec<(String, &str)> = Vec::new();
+    for step in expected
+        .get_mut("do")
+        .and_then(toml::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        let Some(colour) = step
+            .get_mut("light")
+            .and_then(toml::Value::as_table_mut)
+            .and_then(|light| light.get_mut("colour"))
+        else {
+            continue;
+        };
+        let Some(name) = colour.as_str().map(str::to_owned) else {
+            continue;
+        };
+        if lamp_msgs::Light::COLOURS.contains(&name.as_str()) {
+            continue;
+        }
+        let Some(meant) = colour_meant(&name) else {
+            continue;
+        };
+        *colour = toml::Value::String(meant.to_owned());
+        if !renamed.iter().any(|(was, _)| *was == name) {
+            renamed.push((name, meant));
+        }
+    }
+    if renamed.is_empty() {
+        return text.to_owned();
+    }
+    let mut named = text.to_owned();
+    for (was, meant) in &renamed {
+        for quote in ['"', '\''] {
+            named = named.replace(&format!("{quote}{was}{quote}"), &format!("\"{meant}\""));
+        }
+    }
+    if toml::from_str::<toml::Table>(&named).ok() != Some(expected) {
+        return text.to_owned();
+    }
+    for (was, meant) in &renamed {
+        eprintln!("lamp-voice: a made skill tidied: its light's colour {was:?} taken as {meant}");
+    }
+    named
+}
+
+/// A made skill's `skill.toml` with a `[said]` start taken out when its
+/// `asks` start it, with both switches on ([`said_on`], [`asks_on`]):
+/// #10046, "when I say lights out, turn the light off" and "when I say calm
+/// down, hum a soft tune" were written with both, refused as a said start
+/// ("asks beside [said]"), and the said start's repair then held them to
+/// one colour, which an off or a hum isn't. The person named the words
+/// that start it; the said start is taken out, its whole table or its one
+/// line, only when the text then reads as the same skill without it.
+pub fn said_beside_asks_taken(text: &str) -> String {
+    if !said_on() || !asks_on() {
+        return text.to_owned();
+    }
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    if !table.contains_key("asks") || !table.contains_key("said") {
+        return text.to_owned();
+    }
+    let mut expected = table.clone();
+    expected.remove("said");
+    // `said = { ... }` on one line, or a `[said]` table to the next header.
+    let taken = field_taken_out(text, &table, &|table| Some(table), "said")
+        .map(|(taken, _)| taken)
+        .or_else(|| {
+            let (mut start, mut from, mut to) = (0, None, text.len());
+            for line in text.split_inclusive('\n') {
+                let head = line.trim();
+                if from.is_some() && head.starts_with('[') && !head.starts_with("[said.") {
+                    to = start;
+                    break;
+                }
+                if head.strip_prefix("[said]").is_some_and(|rest| {
+                    let rest = rest.trim_start();
+                    rest.is_empty() || rest.starts_with('#')
+                }) {
+                    from = Some(start);
+                }
+                start += line.len();
+            }
+            let from = from?;
+            Some(format!("{}{}", &text[..from], &text[to..]))
+        })
+        .filter(|taken| toml::from_str::<toml::Table>(taken).ok().as_ref() == Some(&expected));
+    let Some(taken) = taken else {
+        return text.to_owned();
+    };
+    eprintln!("lamp-voice: a made skill tidied: [said] beside its asks, which start it");
+    taken
+}
+
 /// `text` with `parent`'s `key` taken out, and the table it then reads as,
 /// if one line or one entry of a one-line table taken out makes it read as
 /// `table` without that field and nothing else ([`tidied`]).
@@ -9888,6 +10018,13 @@ const SAID_ONLY: &str = "A start said to the lamp is [said] told = \"what they t
                          back to them\", when = \"when they say ...\", in place of [trigger], \
                          with no [ask]; and one [[do]] step light = { colour } (level 1-5 only \
                          if asked), nothing else";
+/// What a said start's repair is told after [`SAID_ONLY`] with
+/// [`ASKS_ENVIRONMENT`] on (#10046): words the person names to start it
+/// are asks, with any step, never a said start, which takes one colour
+/// ("when I say lights out, turn the light off" repaired twice into a said
+/// start with its light out, then handed to the agent).
+const SAID_OR_ASKS: &str = "; words they name to start it (\"when I say lights out\") are asks = \
+                            [\"lights out\"] in place of [said], with any step";
 
 /// What the making model is told of a said start (#6526), with
 /// [`SAID_ENVIRONMENT`] on (`make_skill_local`): its form, as [`said_asked`]
@@ -9992,7 +10129,10 @@ fn said_asked(text: &str) -> Result<Option<Said>, Refused> {
         eprintln!("lamp-voice: {SAID_NOT_HELD}: {why}");
         Refused(
             SAID_NOT_HELD.into(),
-            Some(format!("The lamp refused it: {why}. {SAID_ONLY}")),
+            Some(format!(
+                "The lamp refused it: {why}. {SAID_ONLY}{}",
+                if asks_on() { SAID_OR_ASKS } else { "" }
+            )),
         )
     };
     let beside = [
@@ -10687,6 +10827,9 @@ pub fn keep_asked(
     // A `do.task` running the agent's path is the agent's only with the
     // lamp's own script there, byte for byte (El's P2 on #7261).
     let _agent_script = AgentScript::set(agent_script_only(&files.scripts));
+    // A light's colour under another name of one it has, and a said start
+    // beside the asks that start it (#10046): one text read from here on.
+    files.toml = said_beside_asks_taken(&colour_named(&files.toml));
     // A start said to the lamp (#6526), only with its switch: kept as a
     // function the voice picks, never a trigger on what the room says.
     // Off, a `[said]` goes on below and is refused as any part a made
@@ -17465,6 +17608,104 @@ light = { colour = "green", level = 3, for = "20s" }
             "light = { colour = \"warm\", level = 1, for = \"10m\" }",
         );
         assert!(tidied(&colour).contains("level = 1, for = \"10m\""));
+    }
+
+    /// #10046: "turn the light warm" and "fade the light up slowly" were
+    /// written "warm white", "warmwhite" and "warm_white" (41 drafts in two
+    /// eval runs), refused by lamp-skills and their colour loosened out.
+    /// Each name of a colour the light has is written as it, in the text,
+    /// a said start's light too; a colour none names, and words in a say,
+    /// are left as they came.
+    #[test]
+    fn a_lights_colour_under_another_name_is_written_as_the_lights_own() {
+        let pet = "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\nrearm = \"ends\"\n";
+        let want = made_with(
+            pet,
+            "light = { colour = \"warm\", level = 3, for = \"10m\" }",
+        );
+        for name in [
+            "warm white",
+            "warmwhite",
+            "warm_white",
+            "Warm-White",
+            "WARM",
+        ] {
+            let text = made_with(
+                pet,
+                &format!("light = {{ colour = \"{name}\", level = 3, for = \"10m\" }}"),
+            );
+            assert_eq!(colour_named(&text), want, "{name}");
+            capped(&colour_named(&text)).unwrap();
+        }
+        let single = made_with(
+            pet,
+            "light = { colour = 'warm white', level = 3, for = \"10m\" }",
+        );
+        assert_eq!(colour_named(&single), want);
+        assert_eq!(
+            colour_named(&made_with(pet, "light = { colour = \"White\" }")),
+            made_with(pet, "light = { colour = \"white\" }")
+        );
+        for kept in [
+            want.clone(),
+            made_with(pet, "light = { colour = \"magenta\", level = 3 }"),
+            made_with(pet, "say = { text = \"A warm white glow.\" }"),
+            "not = toml = at all".to_owned(),
+        ] {
+            assert_eq!(colour_named(&kept), kept);
+        }
+        // A said start's light is read after it (`keep_asked`).
+        set_said_here(Some(true));
+        let said = BUSY.replace("\"red\"", "\"warm white\"");
+        assert!(said_asked(&said).is_err());
+        assert_eq!(
+            said_asked(&colour_named(&said)).unwrap().unwrap().colour,
+            "warm"
+        );
+        set_said_here(None);
+    }
+
+    /// #10046: "when I say lights out, turn the light off" was written with
+    /// its asks and a `[said]` start, refused ("asks beside [said]"), and
+    /// the said start's repair held it to one colour. With both switches
+    /// on, the said start beside the asks is taken out, as a table or one
+    /// line; alone, or with a switch off, it stays for the check. Its
+    /// repair is told the asks are the words named to start it.
+    #[test]
+    fn a_said_start_beside_the_asks_that_start_it_is_taken_out() {
+        let asks = "asks = [\"lights out\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                    [permissions]\nlight = true\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\n\
+                    light = { out = true }\n";
+        let table = asks.replace(
+            "[ask]",
+            "[said]\ntold = \"lights out\"\nwhen = \"when they say lights out\"\n\n[ask]",
+        );
+        let line = asks.replace(
+            "version = \"1.0.0\"\n",
+            "version = \"1.0.0\"\nsaid = { told = \"lights out\", when = \"when they say it\" }\n",
+        );
+        let last = format!("{asks}\n[said]\ntold = \"lights out\"\nwhen = \"when they say it\"\n");
+        let read = |text: &str| toml::from_str::<toml::Table>(text).unwrap();
+        for (said, asked) in [(true, true), (true, false), (false, true)] {
+            set_said_here(Some(said));
+            set_asks_here(Some(asked));
+            for text in [&table, &line, &last] {
+                let taken = said_beside_asks_taken(text);
+                if said && asked {
+                    assert_eq!(read(&taken), read(asks), "{text}");
+                } else {
+                    assert_eq!(&taken, text);
+                }
+            }
+            let alone = table.replace("asks = [\"lights out\"]\n", "");
+            assert_eq!(said_beside_asks_taken(&alone), alone);
+            let Err(Refused(_, Some(lines))) = said_asked(&alone) else {
+                panic!("{alone}");
+            };
+            assert_eq!(lines.contains(SAID_OR_ASKS), asked, "{lines}");
+        }
+        set_said_here(None);
+        set_asks_here(None);
     }
 
     /// #10046: "when I tap you, turn the light blue" was made on a pat

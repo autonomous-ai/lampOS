@@ -4308,8 +4308,18 @@ gone ([switches.md](switches.md)). What happens:
      and a repair is told the part that failed.** `plainly` says a mood's
      `for` only above 0 and at most 2m, a `for` only with a mood, a colour
      only from the light's own list (`lamp_msgs::Light::COLOURS`, the one
-     `lamp_skills::light_call` holds it to) and a level 1 to 5. A step it
-     can't say is told how to write it, each kind in it judged on its own
+     `lamp_skills::light_call` holds it to) and a level 1 to 5. Before
+     that, a `[[do]]` light's colour written under another name of one the
+     light has is written as that one, in the text, before a said start is
+     read (#10046, `made_skill::colour_named`, called by `keep_asked`: any
+     case, spaces, `_` and `-` aside, and "warm white" as `warm`; "turn the
+     light warm" and "fade the light up slowly" were written "warm white",
+     "warmwhite" and "warm_white" in 41 drafts of two eval runs, refused by
+     `lamp-skills` and their colour loosened out; journaled `a made skill
+     tidied: its light's colour "<name>" taken as <colour>`; a colour no
+     name of the list, such as "magenta", stays for the check; test
+     `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
+     A step it can't say is told how to write it, each kind in it judged on its own
      (`made_skill::step_hint`), never the form of a kind that was fine
      (lamp-9adf, 11 Nov 10:01: a gesture, a light of a colour the light
      hasn't and a fine say in one step was told only the say's form, and
@@ -8036,7 +8046,16 @@ the same code for both writers.
   watch on the web by its meaning: the shape of a bare line shows no
   trigger (Kai, 8 Dec 20:5x, 2 of 2: told a watch stays a clock skill,
   DeepSeek still answered "tell me if Bitcoin drops under one million"
-  with the bare line, and OpenClaw wrote it as code). Every other web
+  with the bare line, and OpenClaw wrote it as code). So is DeepSeek's
+  failure, judged the same way once it would be handed to OpenClaw
+  (#10046: its `cannot:`, a form no skill's, or a draft its repairs
+  didn't mend; "tell me when Bitcoin drops under forty thousand" was
+  answered with a `cannot:` in 3 of 4 OpenClaw misses of two eval runs,
+  never judged, and OpenClaw wrote it as code; a `cannot:` the brief
+  itself asks for stays DeepSeek's and is never judged; the judge adds
+  about a second to a failed make only on that path; test
+  `with_the_switch_on_openclaw_deepseeks_cannot_for_a_watch_is_the_middle_forms_watch`).
+  Hermes gets there through its own answer, held as a watch. Every other web
   make, or one judged no watch, unsure or late, still goes to OpenClaw as
   code
   (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
@@ -9802,7 +9821,18 @@ made skill is refused at install.
    system prompt names it too), so the longest brief stays within 2,960
    bytes. Anything else beside `[said]` is refused with lines for a repair
    (`made_skill::said_asked`), and the person hears "I couldn't make that
-   one." if the repairs are used up.
+   one." if the repairs are used up. With `LAMP_MADE_SKILL_ASKS` on too
+   (#10046), a `[said]` beside the `asks` that start it is taken out
+   first, its table or its one line, only when the text then reads as the
+   same skill without it (`made_skill::said_beside_asks_taken`, in
+   `keep_asked`; journaled `a made skill tidied: [said] beside its asks,
+   which start it`): "when I say lights out, turn the light off" was
+   written with both, refused ("asks beside [said]"), and the said
+   start's repair held it to one colour, which an off or a hum isn't. A
+   said start refused otherwise is told, after its form, that the words
+   the person names to start it are asks with any step
+   (`SAID_OR_ASKS`). Test
+   `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
 2. **The package, written by the lamp** (`made_skill::Said::toml`): a
    written skill's function (`tool = "written_<name with _ for ->"`, the
    name at most 40 bytes), with no trigger and no `[ask]`, so nothing the
