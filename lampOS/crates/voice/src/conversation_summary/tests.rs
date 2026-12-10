@@ -1263,3 +1263,115 @@ fn a_batch_folded_after_the_note_was_read_stays_told() {
     let (_, lines) = told_after_note(summaries, &thread, tom, start);
     assert_eq!(lines.matches("You: ").count(), 4, "{lines}");
 }
+
+/// Exchanges of `whose` enough to be due, each "I said-N".
+fn due_lines(whose: &str, at: Instant) -> Mutex<Thread> {
+    let thread = Mutex::new(Thread::new());
+    for request in 1..=(Thread::KEPT_A_SCOPE as u64) {
+        exchange(
+            &mut thread.lock().unwrap(),
+            request,
+            &format!("I said-{request}"),
+            "Ok.",
+            Some(whose),
+            at,
+        );
+    }
+    thread
+}
+
+/// #10058: a talk dropped at a skipped end lets its lines go from the
+/// summary, so a turn's end after it folds none of them into the scope's
+/// next note; another scope keeps its own.
+#[test]
+fn a_dropped_talk_leaves_no_line_for_a_later_note() {
+    let summaries = own_summaries();
+    let start = Instant::now();
+    let now = start + Duration::from_secs(1);
+    let thread = due_lines("tom", start);
+    summaries
+        .lock()
+        .unwrap()
+        .keep(Some("mai".into()), "mai's".into(), start);
+    let (note, rest) = dropped_from(Some("tom"), summaries, &thread, now, || {});
+    assert!(!note && rest > 0, "{note} {rest}");
+    for job in jobs_due(summaries, &thread, now, || {}) {
+        summarize(job, &folding, summaries, || now, |_, _, _| {});
+    }
+    assert_eq!(told_from(summaries, Some("tom"), now, 64 * 1024), "");
+    let mai = summaries.lock().unwrap().of(Some("mai"), now);
+    assert_eq!(mai.as_deref(), Some("mai's"));
+    assert_eq!(summaries.lock().unwrap().drops_of(Some("tom")), 1);
+    assert_eq!(summaries.lock().unwrap().drops_of(Some("mai")), 0);
+}
+
+/// #10058: a turn's end landing inside a drop, after its lines were let go
+/// and before the count: it reads the old count but finds no line of the
+/// dropped talk, so no note of it is kept.
+#[test]
+fn a_turn_inside_a_drop_keeps_no_line_of_the_dropped_talk() {
+    let summaries = own_summaries();
+    let start = Instant::now();
+    let now = start + Duration::from_secs(1);
+    let thread = due_lines("tom", start);
+    let mut inside = Vec::new();
+    dropped_from(Some("tom"), summaries, &thread, now, || {
+        inside = jobs_due(summaries, &thread, now, || {});
+    });
+    for job in inside {
+        summarize(job, &folding, summaries, || now, |_, _, _| {});
+    }
+    assert_eq!(told_from(summaries, Some("tom"), now, 64 * 1024), "");
+}
+
+/// #10058: a fold of the scope begun before its drop is never kept: one
+/// still waiting is not even asked of the model, and one with the model
+/// when the drop lands is thrown away; a fold begun after is kept.
+#[test]
+fn a_fold_begun_before_a_drop_is_never_kept() {
+    let summaries = own_summaries();
+    let start = Instant::now();
+    let now = start + Duration::from_secs(1);
+    // Waiting when the drop lands: the model is never asked.
+    let thread = due_lines("tom", start);
+    let jobs = jobs_due(summaries, &thread, now, || {});
+    assert!(!jobs.is_empty(), "the exchanges were due");
+    dropped_from(Some("tom"), summaries, &thread, now, || {});
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    for job in jobs {
+        summarize(
+            job,
+            &|input: &str| {
+                asked.fetch_add(1, Ordering::AcqRel);
+                folding(input)
+            },
+            summaries,
+            || now,
+            |_, _, _| {},
+        );
+    }
+    assert_eq!(asked.load(Ordering::Acquire), 0);
+    assert_eq!(told_from(summaries, Some("tom"), now, 64 * 1024), "");
+    // With the model when the drop lands: thrown away.
+    let empty = Mutex::new(Thread::new());
+    let thread = due_lines("tom", start);
+    for job in jobs_due(summaries, &thread, now, || {}) {
+        summarize(
+            job,
+            &|input: &str| {
+                dropped_from(Some("tom"), summaries, &empty, now, || {});
+                folding(input)
+            },
+            summaries,
+            || now,
+            |_, _, _| {},
+        );
+    }
+    assert_eq!(told_from(summaries, Some("tom"), now, 64 * 1024), "");
+    // Begun after: kept.
+    let thread = due_lines("tom", start);
+    for job in jobs_due(summaries, &thread, now, || {}) {
+        summarize(job, &folding, summaries, || now, |_, _, _| {});
+    }
+    assert!(told_from(summaries, Some("tom"), now, 64 * 1024).contains("said-1"));
+}
