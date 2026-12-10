@@ -5,7 +5,8 @@ is a product base plus the drop-in's Environment lines; each restart gives a new
 pid and invocation. `observe` runs the real arm_settings.snapshot over a fake
 /proc. Restarts go only through the staged guard (`guard_fri.py arm-env` and
 `back --until`), as on the lamp. Faults are set with FAKE_FAULT: dropin_present,
-restart_fails, wrong_binary, ignores_dropin, restore_keeps_dropin, guard_hold.
+restart_fails, wrong_binary, ignores_dropin, restore_keeps_dropin, guard_hold,
+dies_mid_block.
 """
 
 import hashlib
@@ -55,6 +56,10 @@ def main(state, command, stdin):
             dropin.write_bytes(stdin)
             s["restarts"] += 1
             print("GUARD OK: running: " + "a" * 64)
+    elif command == "systemctl show -p ActiveState -p NRestarts lamp-voice.service":
+        s["shows"] = s.get("shows", 0) + 1
+        dead = fault == "dies_mid_block" and s["shows"] > 4
+        print(f"ActiveState={'failed' if dead else 'active'}\nNRestarts={3 if dead else 0}")
     elif command == "systemctl is-active lamp-voice.service || true":
         print("active" if s["active"] else "failed")
     elif m := re.fullmatch(r"cd (\S+) && python3 -I arm_settings.py observe", command):

@@ -31,7 +31,7 @@ import arm_settings  # noqa: E402
 
 # The holder's private guard (a port of Third's row-1210-v4 guard.py, the 10 Dec
 # rule for any lamp-voice restart): staged on the lamp and checked against this.
-GUARD_SHA = "12f36e7fe57fd093d01300b441be4018ac00dea547ddcb33071ccba9027fca61"
+GUARD_SHA = "d290e66cf693b4c25bbe52f9c97335ed7f3a56335d9cf0c25b79dfc70ede0be1"
 GUARD_WITHIN = 480  # the gate's 300 s, the restart's 60 s, its 30 s and 90 s
 ORDER_SHA = "0277585c53ccab42e166e4c5063cc61cb9ea532b75952f578aa6768130242f11"
 DROPIN = "/run/systemd/system/lamp-voice.service.d/zz-9658-friday.conf"
@@ -121,6 +121,15 @@ class Lamp:
         last = out[-1] if out else ""
         if not last.startswith("GUARD OK"):
             raise Stop(f"guard: {last or 'no answer'}")
+
+    def voice_state(self):
+        """lamp-voice's ActiveState and NRestarts: between a block's guarded restarts
+        nothing else restarts it, so a change means it went down mid-block."""
+        out = self.run(f"systemctl show -p ActiveState -p NRestarts {UNIT}")
+        state = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+        if not state.get("NRestarts", "").isdigit() or not state.get("ActiveState"):
+            raise Stop("the voice's state could not be read")
+        return state["ActiveState"], int(state["NRestarts"])
 
     def set_arm(self, arm, ready_within):
         self.guarded("arm-env", dropin(arm, self.near).encode())
@@ -297,7 +306,7 @@ def run(args):
         near_url(url)
     lamp = Lamp(shlex.split(args.ssh), log, near, args.guard)
     played, outcome, changed, previous_end = [], "incomplete", False, None
-    block, ready = None, None
+    block, ready, block_state = None, None, None
     # The case in progress and whether its recorder runs, for an interrupted run.
     current, recording, play_started, stop_confirmed = None, False, False, None
     stop_at = last_start_ns(args.last_start)
@@ -317,6 +326,12 @@ def run(args):
             if case["block"] != block:
                 lamp.set_arm(case["arm"], args.ready_within)
                 block, ready = case["block"], time.monotonic()
+                block_state = lamp.voice_state()
+            # The voice must still be the block's: up, never restarted by systemd since
+            # (Reviewer 3: nothing else watches it between the guarded restarts). A change
+            # stops the run, and the restore's guard rolls a down voice back.
+            if lamp.voice_state() != block_state or block_state[0] != "active":
+                raise Stop(f"attempt {n}: the voice went down or restarted itself mid-block")
             before = lamp.observe()
             if before["voice_sha256"] != args.voice_sha256:
                 raise Stop("the running voice is not the reviewed build")
@@ -350,6 +365,8 @@ def run(args):
                     stopped = True
                     break
             recording, stop_confirmed = not stopped, stopped
+            if lamp.voice_state() != block_state:
+                raise Stop(f"attempt {n}: the voice went down or restarted itself during the case")
             after = lamp.observe()
             try:
                 routes = lamp.route_counts(case_since_s, timeout=10)

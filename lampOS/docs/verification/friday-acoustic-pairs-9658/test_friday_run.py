@@ -137,6 +137,16 @@ class DryRun(unittest.TestCase):
         played = [r for r in ledger if r["played"]]
         self.assertTrue(played and all(r["block"] in (1, 2) for r in played))
 
+    def test_a_voice_that_dies_mid_block_stops_the_run_and_restores_through_the_guard(self):
+        order, pin = self.small(6)
+        with pin:
+            code, summary, ledger, calls, state = self.run_kit("dies", fault="dies_mid_block", order=order)
+        self.assertEqual(code, 1)
+        self.assertIn("the voice went down or restarted itself", summary["outcome"])
+        self.assertEqual(summary["product"], "PRODUCT RESTORED")
+        self.assertEqual(sum("guard_fri.py back --until" in c for c in calls), 1)
+        self.assertLess(sum(1 for r in ledger if r["played"]), 6)
+
     def test_a_pinned_guard_is_required(self):
         order, pin = self.small(3)
         self.guard.write_text("# changed\n")
