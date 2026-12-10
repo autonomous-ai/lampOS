@@ -24,7 +24,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 48608821677 --repo "$GITHUB_REPOSITORY" -n lamp-sim-macos-arm64 -D got
+          gh run download 48616003966 --repo "$GITHUB_REPOSITORY" -n lamp-sim-macos-arm64 -D got
           mkdir unpacked && tar -C unpacked -xzf got/lamp-sim-macos-arm64.tar.gz
           install -m 755 .github/probe/fake-forwarder.py unpacked/lamp-sim-macos-arm64/lamp-forwarder
           mkdir bundle && tar -C unpacked -czf bundle/lamp-sim-macos-arm64.tar.gz lamp-sim-macos-arm64
