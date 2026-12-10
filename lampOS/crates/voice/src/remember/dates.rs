@@ -132,6 +132,12 @@ pub fn undated(text: &str) -> Cow<'_, str> {
     Cow::Owned(left)
 }
 
+/// A text without the dates [`keep_text`] and [`told_text`] put in, for
+/// the words it is matched by (`remember::hit_words`, `content_words`,
+/// `said_kept_words`, `kept_words`, `same_numbers`); every other
+/// parenthetical stays. One rule with lamp-memory's search words.
+pub use lamp_local_time::without_dates;
+
 /// Which words a text is dated by. With `LAMP_TOLD_DATES` off, #9377's,
 /// unchanged, so `LAMP_KEEP_DATES` reads a keep exactly as before
 /// ([`rules`]).
@@ -1292,6 +1298,32 @@ mod tests {
         ] {
             let read = told_text(said, true, now(), Some(&zone));
             assert_eq!(undated(&read), said, "{read}");
+        }
+    }
+
+    /// The match words skip exactly the dates a keep or a told line gains,
+    /// raw or folded, a span's too: [`day_told`]'s format is the one
+    /// `lamp_local_time::without_dates` reads.
+    #[test]
+    fn without_dates_takes_out_every_date_put_in() {
+        let zone = zone();
+        for said in [
+            "Dentist tomorrow at nine",
+            "Hiking this weekend, then exams next week",
+            "Họp thứ sáu tuần sau",
+            "Ngày mai đi khám răng",
+        ] {
+            for rules in [Rules::Keep, Rules::Told] {
+                let kept = keep_text(said, true, now(), Some(&zone), rules);
+                assert_ne!(kept, said);
+                assert_eq!(without_dates(&kept), said, "{kept}");
+                let folded = super::super::about_fold(&kept);
+                assert_eq!(
+                    without_dates(&folded),
+                    super::super::about_fold(said),
+                    "{folded}"
+                );
+            }
         }
     }
 

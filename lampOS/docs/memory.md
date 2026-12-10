@@ -2862,7 +2862,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember::tests` for the observation pass's bare answers, on and off.
 - **A keep's relative day words get their date** (#9377,
   `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
-  set). "Remember I have a doctor's appointment tomorrow" was kept as
+  set, on in the product unit, #9390). "Remember I have a doctor's appointment tomorrow" was kept as
   said, so days later the lamp still spoke of "tomorrow". With the switch,
   every `remember`'s text, as `remember::request` sends it (the one place
   a keep's text is written from, on either memory), goes through
@@ -2895,6 +2895,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the text is byte for byte as before. With the switch a kept thing is
     shown to the session in its dated words, as the store has it, so a
     correction or a "said again" matches it.
+  - **Match words:** the date put in is no word a kept thing is matched
+    by (`dates::without_dates` in `remember::hit_words`, `content_words`
+    and `said_kept_words`: only a date exactly as written, so "(room 4B)"
+    keeps its words): a turn's hits, the journal lines' "already told"
+    check, linking, corrections and a said-back keep match on the said
+    words, so "(Fri 11 Dec)" never makes "fri", "dec" or "sun" a hit for
+    "friend", "December" or "the sun". Shown and stored text keep the date.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).

@@ -10,8 +10,12 @@ const QUERY_WORDS: usize = 16;
 /// Normalize only the search representation. Vietnamese d-with-stroke is
 /// not a diacritic in SQLite's tokenizer, so fold it explicitly. FTS5's
 /// `unicode61 remove_diacritics 2` handles the other Vietnamese accents.
+/// A date the voice put in after a relative day word ("(Fri 11 Dec)",
+/// "(thứ Sáu 11/12)", `LAMP_KEEP_DATES`) is left out
+/// (`lamp_local_time::without_dates`), so recall, ranking and a forget's
+/// walk never match a kept thing on "fri", "thu", "sau" or "12" alone.
 pub fn text(value: &str) -> String {
-    value
+    lamp_local_time::without_dates(value)
         .nfc()
         .flat_map(char::to_lowercase)
         .map(|character| if character == 'đ' { 'd' } else { character })
@@ -524,6 +528,26 @@ mod newer_first_tests {
         let corrected = corrected_by(&lines);
         assert_eq!(corrected, [Some(2), Some(2), None]);
         assert_eq!(newer_first(&corrected), [2, 0, 1]);
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::*;
+
+    /// A written date is no search or match word; other parentheticals
+    /// keep theirs.
+    #[test]
+    fn a_kept_date_is_left_out_of_the_search_text() {
+        assert_eq!(
+            text("Khám răng ngày mai (thứ Sáu 11/12)"),
+            "khám răng ngày mai"
+        );
+        assert_eq!(content_words("Dentist tomorrow (Fri 11 Dec)"), ["dentist", "tomorrow"]);
+        assert_eq!(
+            content_words("Parking spot B2 (level 3)"),
+            ["parking", "spot", "level"]
+        );
     }
 }
 

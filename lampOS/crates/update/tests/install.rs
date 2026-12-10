@@ -10751,24 +10751,26 @@ fn the_product_voice_unit_names_no_9304_switch() {
     }
 }
 
-/// `LAMP_TOLD_DATES` is on in the product (#9390): set `=on` exactly once in
-/// the voice's unit, and named by no other product unit.
+/// `LAMP_TOLD_DATES` and `LAMP_KEEP_DATES` are on in the product (#9390):
+/// each set `=on` exactly once in the voice's unit, and named by no other
+/// product unit.
 #[test]
 fn the_product_voice_unit_turns_told_dates_on() {
-    let switch = "LAMP_TOLD_DATES";
-    let line = format!("Environment={switch}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(switch))
-            .count();
-        let want = usize::from(*unit == "lamp-voice.service");
-        assert_eq!(on, want, "{unit}: {line}");
-        assert_eq!(mentioned, want, "{unit}: {switch}");
+    for switch in ["LAMP_TOLD_DATES", "LAMP_KEEP_DATES"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
     }
 }
 

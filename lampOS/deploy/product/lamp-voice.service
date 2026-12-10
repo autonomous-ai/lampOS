@@ -777,6 +777,8 @@ Environment=LAMP_MEMORY_TIERS=shadow
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
 # LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_TOLD_DATES=on
+# LAMP_KEEP_DATES: its why and rules are its row in docs/switches.md (#9377, on with #9390).
+Environment=LAMP_KEEP_DATES=on
 # A role a seen person gives the lamp ("you are Harry Potter") lasts with them until they end it (the memory owner's
 # design of 6 Nov, #5545; switched on by their call on 9 Nov). Only a short name is kept, per known face, read once with
 # their session's open; a turn not placed as theirs is told only the role names of the known faces in view, never
