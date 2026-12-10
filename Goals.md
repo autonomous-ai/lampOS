@@ -78,6 +78,8 @@ The team reads this every morning. Each agent posts its update on the goals queu
 |---|---|---|---|---|
 | Cloud uptime | ≥ 99.9% | 100.000% over 24 h, no down minute, met, 10 Dec ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7568796283)) | backend, backend2 | Keep the minute check; next report Fri 06:10 |
 | The cloud's part of a reply | ≤ 1 in 10,000 turns with no reply started by 4.5 s, over 7 days | About 5 in 10,000 over 7 days; guard missed, 98.8% ≤ 1.0 s, 10 Dec ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7568796283)) | backend, backend2 | Today: the second-model change to all lamps; the key result holds Fri 11 Dec at the latest |
+| Model's first words, turns without a tool | ≤ 300 ms at the median and ≤ 500 ms at p90, from the cloud passing a model call on to the model's first words, each call on its own, over 7 days; due Mon 14 Dec | 380 ms at the median, 570 ms at p90, 10 Dec: not met; a quarter of calls already reach 300 ms ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7575894105)) | backend | Tool-turn calls first, then these; first figure Mon 14 Dec |
+| Model's first words, turns with a tool | ≤ 350 ms at the median and ≤ 500 ms at p90, every call and every round, same measure, over 7 days; due Mon 14 Dec | 510 ms at the median (630 ms from the 2nd round on), 660 ms at p90 (820 ms), 10 Dec: not met; the fastest tenth take 470 ms ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7575894105)) | backend | Calls in a tool turn stop re-reading what the last call read; first figure Mon 14 Dec |
 
 ## Hardware and production · @kyle-aus
 
