@@ -891,9 +891,6 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    /// Third's yes (04:37): said once, after 10 s with no permission, and
-    /// never again in the process's life; a permission in between starts the
-    /// 10 s again.
     #[test]
     fn the_yes_file_is_the_lamps_own_unless_the_bus_microphone_names_another() {
         let own = std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE);
@@ -910,6 +907,9 @@ mod tests {
         );
     }
 
+    /// Third's yes (04:37): said once, after 10 s with no permission, and
+    /// never again in the process's life; a permission in between starts the
+    /// 10 s again.
     #[test]
     fn no_permission_is_said_once_after_ten_seconds() {
         let mut unpermitted = Unpermitted::default();

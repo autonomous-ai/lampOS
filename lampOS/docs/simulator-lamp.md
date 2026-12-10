@@ -182,7 +182,8 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   lamp (lamp-ears' no-slide route): the real voice's when it runs, and with no key the stand-in voice's, which says exactly
   the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Without
   `--microphone` the switch is refused in words before anything starts. Nothing is recorded: lamp-ears keeps only its two-second
-  classifier window in memory, no raw export (`LAMP_BUS_AUDIO` is not set), lamp-name keeps no sound. With it on, lamp-ears
+  classifier window in memory, no raw export (`LAMP_BUS_AUDIO` is removed from both programs' environment even when the
+  developer's shell has it on, and lamp-ears refuses `bus:mic1` with it on), lamp-name keeps no sound. With it on, lamp-ears
   says `ears/level`, so the stand-in's level stops (a hand clap still tells `ears/sudden`). The weights (YAMNet's graph and
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).

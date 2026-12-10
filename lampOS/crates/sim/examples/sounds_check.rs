@@ -60,10 +60,8 @@ fn ticks(pid: u32) -> Option<(u64, u64)> {
 
 fn start(launch: &sounds::Launch) -> std::io::Result<Child> {
     let mut command = Command::new(&launch.program);
-    command.args(&launch.args).stdin(Stdio::null());
-    for (name, value) in &launch.env {
-        command.env(name, value);
-    }
+    command.stdin(Stdio::null());
+    sounds::apply(launch, &mut command);
     command.spawn()
 }
 
