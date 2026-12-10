@@ -9695,6 +9695,10 @@ pub struct DaysClient {
     /// journalled so far. With [`forget_all_on`], a thing remembered in it
     /// is kept with them, so forgetting it removes them too (#1693).
     current: Arc<Mutex<Current>>,
+    /// With [`recall_deeper_on`]: the scope (the person's, `None` the
+    /// room's) and time of the last recall that found nothing and did not
+    /// look deeper itself, so the next one in that scope looks deeper.
+    recalled_nothing: Mutex<Option<(Option<String>, Instant)>>,
     /// Held and queued answers, shared with the writer (#2145).
     hand_ons: Arc<HandOns>,
     /// [`crate::early_words::on`] or [`crate::follows_face::on`], read when
@@ -11095,17 +11099,59 @@ pub(crate) fn set_recall_stem_for_test(on: bool) {
 /// asked. Off, `line` as it is.
 fn stem_fields(line: &mut Value) {
     if recall_stem_on() {
-        line["stem"] = json!(true);
-        let asked = line["limit"].as_u64().unwrap_or(0);
-        line["limit"] = json!(asked.max(RECALL_STEM_ENTRIES));
+        stemmed(line);
     }
 }
 
+/// `line` asks for stemmed words and at least [`RECALL_STEM_ENTRIES`],
+/// never fewer than it asked: [`stem_fields`], and a recall asked again
+/// ([`RECALL_DEEPER_ENVIRONMENT`]).
+fn stemmed(line: &mut Value) {
+    line["stem"] = json!(true);
+    let asked = line["limit"].as_u64().unwrap_or(0);
+    line["limit"] = json!(asked.max(RECALL_STEM_ENTRIES));
+}
+
+/// Only the exact value `on`, with the Days client (#9762, part 2): a recall
+/// within [`RECALL_DEEPER_WITHIN`] of one in the same scope that found
+/// nothing (they said "think harder" or "try again", or asked the same
+/// again, and the model asked once more) looks deeper, once: stemmed words
+/// with their four-character fallback, [`RECALL_STEM_ENTRIES`] entries and
+/// the conversation going on left out ([`stemmed`]), within the same bytes,
+/// and its answer says it looked again (`looked_deeper`). Every other
+/// recall, and every turn's hits, ask as before: no call is added. An older
+/// memory refuses `stem`, and the recall is sent as before. Read once.
+pub const RECALL_DEEPER_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_DEEPER";
+static RECALL_DEEPER_SWITCH: OnceLock<bool> = OnceLock::new();
+/// How long after a recall that found nothing the next one looks deeper.
+pub const RECALL_DEEPER_WITHIN: Duration = Duration::from_secs(120);
+#[cfg(test)]
+thread_local! {
+    /// [`RECALL_DEEPER_ENVIRONMENT`] for one test's own thread.
+    static RECALL_DEEPER_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`RECALL_DEEPER_ENVIRONMENT`] is on in this process.
+pub fn recall_deeper_on() -> bool {
+    #[cfg(test)]
+    if RECALL_DEEPER_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *RECALL_DEEPER_SWITCH
+        .get_or_init(|| std::env::var(RECALL_DEEPER_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`recall_deeper_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_recall_deeper_for_test(on: bool) {
+    RECALL_DEEPER_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// The most entries a recall's answer may hold and still be told, and what
-/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`],
-/// [`RECALL_ENTRIES`] off.
+/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`], and
+/// what a deeper recall may ([`recall_deeper_on`]); [`RECALL_ENTRIES`] off.
 fn recall_entries() -> usize {
-    if recall_stem_on() {
+    if recall_stem_on() || recall_deeper_on() {
         RECALL_STEM_ENTRIES as usize
     } else {
         RECALL_ENTRIES as usize
@@ -12807,6 +12853,7 @@ impl DaysClient {
             kept_since_note: Arc::new(AtomicBool::new(false)),
             link_used: AtomicBool::new(link_used_on()),
             current,
+            recalled_nothing: Mutex::new(None),
             hand_ons,
             early,
         })
@@ -13751,6 +13798,15 @@ impl DaysClient {
             // `LAMP_MEMORY_RECALL_STEM` (#9390 F2).
             stem_fields(&mut request);
         }
+        // Asked again after nothing was found (`LAMP_MEMORY_RECALL_DEEPER`).
+        let deeper = call.name == RECALL && recall_deeper_on() && self.asked_again(person);
+        if deeper {
+            stemmed(&mut request);
+            eprintln!(
+                "lamp-voice provider: a recall within {} s of one that found nothing looks deeper ({RECALL_DEEPER_ENVIRONMENT})",
+                RECALL_DEEPER_WITHIN.as_secs()
+            );
+        }
         // #2510 take #4: what a person changed, only when they ask about
         // their own past, in their own scope: never the room's, nor a line
         // whose lease no longer holds them ([`history_allowed`]).
@@ -14006,6 +14062,13 @@ impl DaysClient {
                 return (gone(), false);
             };
             fit_found(&mut result.0, Some(&mut result.1));
+            if recall_deeper_on() {
+                let nothing = result.1.is_empty() && result.0.get("service_records").is_none();
+                self.recalled(person, nothing && !deeper);
+            }
+            if deeper {
+                result.0["looked_deeper"] = json!(true);
+            }
             result
         } else {
             // A forget reaches what is queued and held: nothing made before
@@ -15115,6 +15178,31 @@ impl DaysClient {
         lease: Option<&crate::memory_scope::ScopeLease>,
     ) -> Result<AppFacts, Listed> {
         app_facts_listed(&self.socket, person, left, lease)
+    }
+
+    /// Whether a recall in `person`'s scope comes within
+    /// [`RECALL_DEEPER_WITHIN`] of one there that found nothing; once: it
+    /// is let go.
+    fn asked_again(&self, person: Option<&str>) -> bool {
+        let Ok(mut last) = self.recalled_nothing.lock() else {
+            return false;
+        };
+        let again = last.as_ref().is_some_and(|(whose, at)| {
+            whose.as_deref() == person && at.elapsed() <= RECALL_DEEPER_WITHIN
+        });
+        if again {
+            *last = None;
+        }
+        again
+    }
+
+    /// A recall in `person`'s scope answered: `nothing` found (and it did
+    /// not look deeper itself), the next one there looks deeper
+    /// ([`Self::asked_again`]); otherwise none does.
+    fn recalled(&self, person: Option<&str>, nothing: bool) {
+        if let Ok(mut last) = self.recalled_nothing.lock() {
+            *last = nothing.then(|| (person.map(str::to_owned), Instant::now()));
+        }
     }
 
     /// A recall or search: the room's alone, or for someone known theirs
@@ -28514,6 +28602,7 @@ mod tests {
             kept_since_note: Arc::new(AtomicBool::new(false)),
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
+            recalled_nothing: Mutex::new(None),
             hand_ons: Arc::new(HandOns::default()),
             early: false,
         };
@@ -32607,6 +32696,47 @@ mod tests {
         assert!(without_current(&theirs, &room).get("not_ids").is_none());
     }
 
+    /// #9762 part 2 (`LAMP_MEMORY_RECALL_DEEPER`): a recall asked again
+    /// after one that found nothing looks deeper once (stemmed, 10
+    /// entries) and says so; the one after it asks as before. Off, every
+    /// recall asks as before.
+    #[test]
+    fn a_recall_asked_again_after_nothing_looks_deeper_once() {
+        let (socket, served) = memory("recall-deeper", 5, |_| json!({"ok":true,"entries":[]}));
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let run = || {
+            client
+                .run_at(
+                    &call(RECALL, json!({"about":"boat"})),
+                    FIRST_READ,
+                    NOW,
+                    Some(&EAST),
+                    None,
+                )
+                .0
+        };
+        // Off: asked again, as before.
+        run();
+        assert!(run().get("looked_deeper").is_none());
+        set_recall_deeper_for_test(true);
+        run();
+        let deeper = run();
+        let after = run();
+        set_recall_deeper_for_test(false);
+        assert_eq!(deeper["looked_deeper"], true, "{deeper}");
+        assert!(after.get("looked_deeper").is_none(), "{after}");
+        let read = served.join().unwrap();
+        let plain = json!({"op":"search","query":"boat","day":null,"limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
+        for n in [0, 1, 2, 4] {
+            assert_eq!(read[n], plain, "{n}");
+        }
+        assert_eq!(read[3]["stem"], true, "{}", read[3]);
+        assert_eq!(read[3]["limit"], RECALL_STEM_ENTRIES);
+        assert_eq!(read[3]["max_bytes"], RECALL_BYTES);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
     /// #9390 F2, Fifth's nits on #9626: the switch never lowers a limit
     /// asked for, and an older memory's `bad_request` to the new fields is
     /// asked once more without them, as before the switch.
@@ -35961,6 +36091,7 @@ mod tests {
             kept_since_note: Arc::new(AtomicBool::new(false)),
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
+            recalled_nothing: Mutex::new(None),
             hand_ons: Arc::new(HandOns::default()),
             early: false,
         };
@@ -36264,6 +36395,7 @@ mod tests {
             kept_since_note: Arc::new(AtomicBool::new(false)),
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
+            recalled_nothing: Mutex::new(None),
             hand_ons: Arc::new(HandOns::default()),
             early: false,
         }
@@ -36750,6 +36882,7 @@ mod tests {
             kept_since_note: Arc::new(AtomicBool::new(false)),
             link_used: AtomicBool::new(false),
             current: Arc::new(Mutex::new(Current::default())),
+            recalled_nothing: Mutex::new(None),
             hand_ons: Arc::new(HandOns::default()),
             early: false,
         }

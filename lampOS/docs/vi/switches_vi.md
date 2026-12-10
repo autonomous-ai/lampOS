@@ -219,6 +219,20 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Tra lại sâu hơn khi được hỏi lại (#9762, `LAMP_MEMORY_RECALL_DEEPER`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ worker của tuyến thoại
+thứ hai nhận. Khi bật, một lần `recall` đến trong vòng 120 giây sau một lần
+`recall` cùng phạm vi (của chính người đó, hoặc của phòng) không tìm thấy gì
+(người đó nói "nghĩ kỹ lại", "thử lại" hoặc hỏi lại, và model gọi `recall` lần
+nữa) sẽ tra sâu hơn, một lần: hỏi như `LAMP_MEMORY_RECALL_STEM` (`"stem":true`,
+ít nhất 10 mục, bỏ qua cuộc trò chuyện đang diễn ra), cùng 2.400 byte, và câu
+trả lời có `"looked_deeper":true`. Lần sau đó hỏi như cũ. Không thêm lượt gọi
+nào vào bất kỳ lượt nào; gợi ý của một lượt không đổi. Bộ nhớ cũ từ chối `stem`
+thì gửi lại như trước. Tắt thì giống hệt trước.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
 ## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
