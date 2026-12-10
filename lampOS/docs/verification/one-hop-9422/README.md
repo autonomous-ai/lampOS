@@ -104,7 +104,7 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   c7582106649). Blocks 1–4 end by 12:05. Then one more guarded restart into the one-hop
   arm, and the 20 clips again from A0 in order: no play starts after 12:13, and nothing
   plays from 12:15 (the weekday lunch has no played sound). The holder's back timer
-  fires at 12:15 and retries its gate until 12:30; the put-back is silent. From 10:00
+  fires at 12:20 and retries its gate until 12:30; the put-back is silent. From 10:00
   at 54 s a play, blocks 1–4 end about 11:56, so about A0–A11 (some 52 one-hop plays,
   about 33 timed at Wednesday's 64%). Block 5 is never in a pair or in the rule above.
   It counts only in the one-hop arm's median, p90 and timed count (`onehop_rule.py`'s
