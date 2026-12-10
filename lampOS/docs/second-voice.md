@@ -6592,7 +6592,7 @@ after a take-over, but now for every turn:
         held line may be declined (LAMP_GOING_ON_CARRY_MAY_DECLINE), and per line `answers
         request N's cut words in its place and may be declined as it could
         be; request N's verdict waits on this answer`. Why: on lamp-dbda on
-        9 Dec (p2, the desk call), two of the arm's three false wakes were
+        9 Dec (p2, the desk call), two of the arm's four false wakes (fw_score on p2: 4, 4.1/h, #9697 c7564666257) were
         such carries, spoken under a held line never told it might be talk.
         Tests: the engine's `carry_may_decline` (declined, answered, refused
         by the worker, off) and the worker's

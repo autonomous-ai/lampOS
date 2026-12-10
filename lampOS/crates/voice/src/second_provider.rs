@@ -1932,7 +1932,7 @@ fn carry_the_wait(shared: &Shared, cut: u64, request: u64) -> bool {
 
 /// The cut request whose verdict `request`'s answer tells
 /// ([`carry_the_wait`]), told `verdict` now, once.
-fn told_for_the_carry(shared: &Shared, request: u64, verdict: lamp_msgs::TurnVerdict) {
+fn told_for_the_carry(shared: &Shared, request: u64, verdict: lamp_msgs::TurnVerdict) -> bool {
     let cut = shared
         .carried_verdict
         .lock()
@@ -1944,6 +1944,7 @@ fn told_for_the_carry(shared: &Shared, request: u64, verdict: lamp_msgs::TurnVer
     {
         told(cut, verdict);
     }
+    cut.is_some()
 }
 
 /// Where the worker reads whether a skill's answer with `"look": true`
@@ -5853,7 +5854,7 @@ struct Turn {
 /// Whether a request was judged in a busy room (`worker::Heeding`).
 pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
-/// `LAMP_GOING_ON_MAY_DECLINE`: whether a held request (the second) that
+/// `LAMP_GOING_ON_CARRY_MAY_DECLINE`: whether a held request (the second) that
 /// answers a request's cut words in its place (the first) may be declined
 /// as the first could be ([`Engine::carrying_declines`]).
 pub type CarryDecline = Arc<dyn Fn(u64, u64) -> bool + Send + Sync>;
@@ -7530,7 +7531,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_GOING_ON_MAY_DECLINE=on` (#9697 goal 2): a held request that
+    /// `LAMP_GOING_ON_CARRY_MAY_DECLINE=on` (#9697 goal 2): a held request that
     /// answers, in its place, the words of a request it cut short (#1712)
     /// may be declined as that request could be, when `carries` says so.
     /// The cut request's verdict, if it waited for its first round
@@ -28178,7 +28179,7 @@ async fn answer(
             let answered = answered_after_waiting(shared, request);
             // A carried answer declined with no tool run: the cut request it
             // answered is held back, its one verdict (#9697 goal 2).
-            told_for_the_carry(
+            let carried = told_for_the_carry(
                 shared,
                 request,
                 if ran.load(Ordering::Relaxed) {
@@ -28189,9 +28190,12 @@ async fn answer(
             );
             // Its words said and told `Answered`: that stays its one verdict.
             if let Some(told) = shared.verdicts.as_ref().filter(|_| !answered) {
-                if !ran.load(Ordering::Relaxed) {
+                // A held line that carried a cut line's answer was told
+                // `HeldBack` at its admission, unless its verdict waited:
+                // once (the Reviewer-lead's P2-1 on #10027).
+                if !ran.load(Ordering::Relaxed) && (!carried || waited) {
                     told(request, lamp_msgs::TurnVerdict::HeldBack);
-                } else if waited {
+                } else if ran.load(Ordering::Relaxed) && waited {
                     told(request, lamp_msgs::TurnVerdict::Answered);
                 }
             }
