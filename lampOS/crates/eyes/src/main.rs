@@ -1537,9 +1537,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         .ok()
         .as_deref()
         == Some("on");
-    // SPAN's line comes only from voice/activity: without it the switch is
-    // dropped (below, once the bus is up), never `no` for every face.
-    // Its line: the eyes' own spans (LAMP_EYES_SPEECH_OWN), else voice/activity's.
+    // SPAN's line: the eyes' own spans (LAMP_EYES_SPEECH_OWN), else
+    // voice/activity's. With neither the switch is dropped (below), never
+    // `no` for every face.
     let span_lost =
         span_asked && !(speaking_heard && (activity_lines.is_some() || own_speech.is_some()));
     let span_on = span_asked && !span_lost;
@@ -1588,11 +1588,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     {
         if span_on {
             eprintln!(
-                "lamp-eyes: {}=on: a SPAN line with no Light-ASD read of its own yet is no while the lone face's own reads at its last look judged on them, the newest at most {} s old and {} s of its sound or more, average under {}",
+                "lamp-eyes: {}=on: while a SPAN line has no Light-ASD read of its own yet, the lone face reads no if its own reads, as they stood at its last look judged on reads, averaged under {} over {} s or more of its sound, the newest at most {} s old",
                 lamp_eyes::speaking::CARRY_ENVIRONMENT,
-                lamp_eyes::speaking::CARRY_US / 1_000_000,
+                lamp_eyes::speaking::SPAN_ASD_VETO,
                 lamp_eyes::speaking::CARRY_SOUND_US / 1_000_000,
-                lamp_eyes::speaking::SPAN_ASD_VETO
+                lamp_eyes::speaking::CARRY_US / 1_000_000
             );
         } else {
             eprintln!(
@@ -1604,7 +1604,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     if span_lost {
         eprintln!(
-            "lamp-eyes: {}=on needs LAMP_EYES_SPEAKING_HEARD and a readable LAMP_EYES_HEARD_ACTIVITY: dropped, read as without it",
+            "lamp-eyes: {}=on needs LAMP_EYES_SPEAKING_HEARD and a line to read, LAMP_EYES_SPEECH_OWN in force or a readable LAMP_EYES_HEARD_ACTIVITY: dropped, read as without it",
             lamp_eyes::speaking::SPAN_ENVIRONMENT
         );
     }
