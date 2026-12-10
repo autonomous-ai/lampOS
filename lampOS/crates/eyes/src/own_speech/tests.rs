@@ -283,6 +283,31 @@ fn a_look_in_a_pause_reads_speech_once_the_talk_comes_back() {
     assert!(spans.speech_at(pause_look_us));
 }
 
+/// #10076's HOLD P3: while its newest window is speech an open span covers
+/// a later look only up to GAP_US past that window's end, the gap after
+/// which the detector's thread ends it itself; so a thread that died
+/// outside the lock leaves no line open for every later look.
+#[test]
+fn an_open_span_goes_on_past_its_newest_window_only_for_the_gap() {
+    let mut spans = Spans::default();
+    spans.open(1_000_000, 1_500_000);
+    for at_us in [1_200_000, 1_500_000, 1_500_000 + GAP_US] {
+        assert!(spans.speech_at(at_us), "{at_us}");
+        assert_eq!(spans.span_at(at_us), Some(1_000_000), "{at_us}");
+    }
+    assert!(!spans.speech_at(1_500_001 + GAP_US));
+    assert_eq!(spans.span_at(1_500_001 + GAP_US), None);
+    assert!(spans.is_open(), "the thread ends it, not the ask");
+    // The next speech window moves the bound on.
+    spans.voiced(1_532_000);
+    assert!(spans.speech_at(1_532_000 + GAP_US));
+    assert!(!spans.speech_at(1_532_001 + GAP_US));
+    // In a pause, only to its end so far.
+    spans.paused();
+    assert!(spans.speech_at(1_531_999));
+    assert!(!spans.speech_at(1_532_000));
+}
+
 #[test]
 fn spans_older_than_kept_are_let_go() {
     let mut spans = Spans::default();
@@ -866,6 +891,7 @@ fn the_span_line_joins_the_voices_line_from_its_requests_first_mark() {
     spans.open(900_000, 1_900_000);
     assert_eq!(spans.span_at(1_500_000), Some(900_000));
     // Its own span alone past the voice's hold, while it goes on.
+    spans.voiced(2_100_000);
     assert_eq!(spans.span_at(2_200_000), Some(900_000));
     // It ends; a new request is a new line.
     spans.close(900_000, 1_900_000, 2_300_000);
