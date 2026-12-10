@@ -112,6 +112,10 @@ enum Extra {
         /// keywords, says `"meant":true`. Absent, as before.
         #[serde(default)]
         meant: bool,
+        /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
+        /// share no word gives them (`Wider::day_lines`). Absent, as before.
+        #[serde(default)]
+        day_lines: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -158,6 +162,9 @@ enum Extra {
         /// As `search`'s.
         #[serde(default)]
         alias: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        day_lines: bool,
     },
     Forget {
         #[serde(default)]
@@ -1052,6 +1059,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             fused,
             meaning_within_ms,
             meant,
+            day_lines,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1072,6 +1080,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 alias,
                 fused,
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
+                day_lines,
             };
             let (records, more, meant_only) = store.search_wider_more(
                 &person,
@@ -1168,6 +1177,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             alias,
+            day_lines,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1188,6 +1198,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 alias,
                 fused: false,
                 meaning_within: None,
+                day_lines,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
@@ -1864,6 +1875,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "not_ids",
                 "guest",
                 "alias",
+                "day_lines",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());

@@ -540,6 +540,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_FORGET_ABOUT", "on"),
     ("LAMP_MEMORY_FORGET_JUST_KEPT", "on"),
     ("LAMP_MEMORY_RECALL_V2", "on"),
+    ("LAMP_MEMORY_DAY_LINES_NO_WORD", "on"),
     ("LAMP_MEMORY_DOUBT_UNDOES", "on"),
     ("LAMP_MEMORY_UNSURE_NOT_KEPT", "on"),
     ("LAMP_MEMORY_GUEST_MARKED", "on"),
