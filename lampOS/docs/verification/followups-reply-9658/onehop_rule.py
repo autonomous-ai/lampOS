@@ -3,15 +3,20 @@ decision rule"), applied to the trial's outputs. Numbers and codes only.
 
 Input: a manifest JSON naming, for each block b1..b4, its reply_time.py
 output, its route_marks.py output (the block's voice invocation), the serving
-release Backend's receipt names for it, and how many near-route reads
-(`routes: chat near` or `speech near`) its invocation's journal holds:
+release and speech configuration Backend's receipt names for it, and how many
+near-route reads (`routes: chat near` or `speech near`) its invocation's
+journal holds (blocks 2 and 3 share one invocation, so one count):
 
-    {"b1": {"reply": "reply-b1.json", "routes": "routes-b1.json",
-            "release": "...", "near_reads": 0}, ... "b4": {...}}
+    {"b1": {"reply": "reply-b1.json", "routes": "routes-b1.json", "release": "...",
+            "speech_config": "...", "near_reads": 0}, ... "b4": {...}}
+
+A clip played more than once in a block (a replay after an interruption) is
+taken at its first play by play number; the replays are reported, not used.
 
 Blocks are off, on, on, off. Pair k is scene k (clip A{k-1}) in b1 and b2 for
 k <= 20, and in b3 and b4 for k > 20. A pair counts only if both plays are
-timed, both blocks name one known release, neither block read a near route,
+timed, both blocks name one known release and one known speech
+configuration, neither block's invocation read a near route,
 the on play's route row is `all_relay`, and the off play has no route row or
 `no_line_socket`. A play's route row is the one with its request whose
 first mark is nearest its verdict, within 30 s (the same monotonic clock).
@@ -52,18 +57,21 @@ def route_of(row, routes):
 def plays(block):
     reply = json.loads(Path(block["reply"]).read_text())
     routes = json.loads(Path(block["routes"]).read_text())
-    by_clip = {}
-    for row in reply["rows"]:
+    by_clip, replays = {}, 0
+    for row in sorted(reply["rows"], key=lambda row: int(row["play"])):
         if row["clip"] in by_clip:
-            raise ValueError(f"clip {row['clip']} played twice in one block")
+            replays += 1
+            continue
         by_clip[row["clip"]] = dict(row, route=route_of(row, routes))
-    return by_clip
+    return by_clip, replays
 
 
 def decide(manifest):
     if set(manifest) != set(ARMS):
         raise ValueError("the manifest needs b1, b2, b3 and b4")
-    blocks = {b: plays(manifest[b]) for b in ARMS}
+    read = {b: plays(manifest[b]) for b in ARMS}
+    blocks = {b: read[b][0] for b in ARMS}
+    replays = {b: read[b][1] for b in ARMS}
     pairs = []
     for k in range(1, 41):
         off_b, on_b = ("b1", "b2") if k <= 20 else ("b4", "b3")
@@ -71,12 +79,15 @@ def decide(manifest):
         off, on = blocks[off_b].get(clip), blocks[on_b].get(clip)
         why = None
         rel_off, rel_on = manifest[off_b].get("release"), manifest[on_b].get("release")
+        cfg_off, cfg_on = manifest[off_b].get("speech_config"), manifest[on_b].get("speech_config")
         if off is None or on is None:
             why = "not_played"
         elif off.get(TIMED) is None or on.get(TIMED) is None:
             why = "not_timed"
         elif not rel_off or rel_off != rel_on:
             why = "release"
+        elif not cfg_off or cfg_off != cfg_on:
+            why = "speech_config"
         elif manifest[off_b].get("near_reads") != 0 or manifest[on_b].get("near_reads") != 0:
             why = "near_route"
         elif on["route"] != "all_relay":
@@ -109,7 +120,7 @@ def decide(manifest):
     for p in pairs:
         if not p["counted"]:
             reasons[p["why"]] = reasons.get(p["why"], 0) + 1
-    return dict(verdict=verdict, counted_pairs=len(counted), not_counted=reasons,
+    return dict(verdict=verdict, counted_pairs=len(counted), not_counted=reasons, replays=replays,
                 median_saving_ms=median_s, p90_slowdown_ms=p90_d, arms=arms, pairs=pairs)
 
 

@@ -10,7 +10,7 @@ import onehop_rule as r  # noqa: E402
 
 
 def manifest(tmp, on_ms, off_ms=2600.0, on_route="all_relay", off_routes=False, release=("x", "x", "x", "x"),
-             near=(0, 0, 0, 0), unanswered_on=0):
+             near=(0, 0, 0, 0), unanswered_on=0, config=("v", "v", "v", "v"), replay_b2=False):
     """Each block plays A0..A19 once. on_ms: one hop's 40 times (b2 then b3)."""
     out = {}
     for i, (b, arm) in enumerate(r.ARMS.items()):
@@ -30,10 +30,14 @@ def manifest(tmp, on_ms, off_ms=2600.0, on_route="all_relay", off_routes=False, 
             if basis != "no_answer":
                 row[r.TIMED] = ms
             rows.append(row)
+        if replay_b2 and b == "b2":
+            # A0 played again last (an interruption's replay), slower.
+            rows.append(dict(play=21, clip="A0", basis="cue_free", request=21, verdict_at_us=at + 60_000_000,
+                             **{r.TIMED: 9999.0}))
         (Path(tmp) / f"reply-{b}.json").write_text(json.dumps(dict(rows=rows)))
         (Path(tmp) / f"routes-{b}.json").write_text(json.dumps(dict(rows=routes)))
         out[b] = dict(reply=str(Path(tmp) / f"reply-{b}.json"), routes=str(Path(tmp) / f"routes-{b}.json"),
-                      release=release[i], near_reads=near[i])
+                      release=release[i], speech_config=config[i], near_reads=near[i])
     return out
 
 
@@ -75,6 +79,14 @@ class OneHopRule(unittest.TestCase):
             got = r.decide(manifest(tmp, [2400.0] * 40, near=(0, 0, 0, 3)))
         self.assertEqual((got["counted_pairs"], got["not_counted"]), (20, {"near_route": 20}))
         self.assertEqual(got["verdict"], "one hop better")
+        with tempfile.TemporaryDirectory() as tmp:
+            got = r.decide(manifest(tmp, [2400.0] * 40, config=("v", "w", "v", "v")))
+        self.assertEqual(got["not_counted"], {"speech_config": 20})
+
+    def test_a_replayed_clip_is_taken_at_its_first_play(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            got = r.decide(manifest(tmp, [2400.0] * 40, replay_b2=True))
+        self.assertEqual((got["replays"]["b2"], got["counted_pairs"], got["median_saving_ms"]), (1, 40, 200))
 
 
 if __name__ == "__main__":
