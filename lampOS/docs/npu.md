@@ -326,7 +326,7 @@ design and its measures beside it, `ASD-NPU.md`). Until the Store publishes
 them, only a development lamp runs them, by path.
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
-  inside; `npu-tools/convert_asd.sh`). Their weights are Light-ASD's AVA
+  inside; `training/npu-yunet/convert_asd.sh`). Their weights are Light-ASD's AVA
   weights fine-tuned on 14 AMI meetings cut the way the lamp cuts frames
   (9 Dec; `training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
   picked on validation only, the held-out IS1009a and ES2004a read 75.4 and
