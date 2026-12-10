@@ -140,10 +140,15 @@ const SHORTLY_US: u64 = 500_000;
 /// up. The test's own producer was on time then, so only the worker's last
 /// word ([`Rig::tick_or_fail`]) says so (#9674: ARM64 run 48223689253, 9 Dec,
 /// and job 147081803070, 8 Dec, ended cleanly in 0.5 s with no stall seen).
-/// The lib's tests judge the same as a held-up attempt (#8466).
-const WORKER_HELD_UP: [&str; 2] = [
+/// The lib's tests judge the same as a held-up attempt (#8466). So does a
+/// Controls state 50 ms old or more when the worker read it, with the
+/// producer on time: the fence names that check since #10035, and ARM64
+/// loop 48446526266 (10 Dec) ended one real-worker scenario on it in 1,043
+/// rounds under one load thread.
+const WORKER_HELD_UP: [&str; 3] = [
     "Controls privacy drain overflow",
     "privacy authority drain overflow",
+    "privacy Controls publisher/clock/order changed: already aged when read",
 ];
 
 /// What the rig's failures read as when the worker fails closed: the
