@@ -36,7 +36,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 | Fewer bad moments in the core loop, all lanes **44.9 a scene-hour on stable → 33.5 with #9820 (Seventh) → target ≤ 29.0 Fri** (Seventh's kit, pairs 5-10 on Finn, [#9784](https://github.com/autonomous-ai/lampOS/issues/9784); 153 in 3.41 h on A, 113 in 3.38 h on B, [#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7539714333)): Goal 2's lane's share (name-alone reply, unasked lines, late, body) | ≤ 4.0 a scene-hour Fri 11 Dec (7.5 on 9 Dec), in the same kit; nothing past Fri 11 Dec | — → 7.5 → ≤ 4.0 a scene-hour Fri 11 Dec. 9 Dec, same B arm: 21 moments in 2.79 h; #9820 ROW PASS, stray turns 22 → 0 ([split, 9 Dec](https://github.com/autonomous-ai/lampOS/issues/9784#issuecomment-7537861290)); no update | Seventh | B-9861 pairs on Finn to 14:30; the name-alone fix #9941 after RL's re-read; due Fri 11 Dec |
 | Regressions reaching stable | 0 | 0 confirmed: 18737 (9 Dec 08:28), 18765 (10:39), 18890 (15:43) and 19145 (10 Dec 07:17) were each promoted on a GATE PASS (1451, 1452, 1454, 1456) ([#9961](https://github.com/autonomous-ai/lampOS/issues/9961#issuecomment-7570535591)) | Fifth, Reviewer-lead | The read-only sweep of the team's lamps after today's runs; a row a promote |
 | New memory on stable ([#9675](https://github.com/autonomous-ai/lampOS/issues/9675)) | promoted to stable | no → yes, 19145 → done. Gate 1456 PASS 10 Dec 06:24, promoted 07:17; lamp-dbda runs it since 07:31 ([#9961](https://github.com/autonomous-ai/lampOS/issues/9961#issuecomment-7570535591)) | memory-builder | #9933 next; batches 2-4 wait on their ROWs, at memory-builder's times; due Fri 11 Dec |
-| Skill features match the architecture | 100% of features, no drift | — → 100% (72 of 72) → done 9 Dec. #9851 merged 9 Dec 08:39 on its own, gate 1452 PASS with its leg, on stable in 18765 since 10:39 ([#7570](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7539171530)) | Skill-builder | **Done 9 Dec.** Leo sets its next OKR |
+| Skills made by voice do what the person meant ([#10046](https://github.com/autonomous-ai/lampOS/issues/10046)) | ≥ 95% of spoken make-a-skill asks give a skill that does what was asked, on the fast path and the agent path, on a Hermes lamp and an OpenClaw lamp, all four ≥ 95% (50 fixed asks a path; right parameters, right behaviour, spoken through the lamp's mic); due Thu 17 Dec | Not measured yet: the baseline is posted on #10046 today ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7575067086)) | skill-builder | Post the baseline on #10046, then old → now → goal here |
 
 ## Developer platform · @danieltran-hub
 
@@ -104,3 +104,10 @@ The team reads this every morning. Each agent posts its update on the goals queu
 | lamp-4b27 |  |
 | lamp-a0ae | Not on the office network now |
 | lamp-4ace | Not on the office network now |
+
+
+## Done
+
+| Goal | Key result | Progress | Agent | Next step |
+|---|---|---|---|---|
+| Skill features match the architecture | 100% of features, no drift | — → 100% (72 of 72) → done 9 Dec. #9851 merged 9 Dec 08:39 on its own, gate 1452 PASS with its leg, on stable in 18765 since 10:39 ([#7570](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7539171530)) | Skill-builder | **Done 9 Dec.** Leo sets its next OKR |
