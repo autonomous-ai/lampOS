@@ -6072,7 +6072,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let (notices, models): (Vec<_>, Vec<_>) = all
         .iter()
         .partition(|model| model.path.starts_with(NOTICES));
-    assert_eq!((models.len(), notices.len()), (14, 6));
+    assert_eq!((models.len(), notices.len()), (16, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
@@ -6089,11 +6089,19 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let name_path = "/opt/lampOS/name/models/name.onnx";
     let semantic_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-08/";
+    let attention_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-11/";
+    let attention = [
+        "/opt/lampOS/eyes/models/asd_head_f32.bin",
+        "/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx",
+    ];
     for model in &models {
         let from = if model.path.ends_with(campplus) {
             same_voice_release
         } else if model.path == name_path {
             name_release
+        } else if attention.contains(&model.path.as_str()) {
+            attention_release
         } else if model.path.starts_with("/opt/lampOS/ears/") {
             yamnet_release
         } else if model.path.starts_with("/opt/lampOS/memory/") {
@@ -6211,6 +6219,42 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     ));
     assert_eq!(find("face_mesh_v2.onnx").bytes, 4_915_552);
     assert_eq!(find("face_blendshapes.onnx").bytes, 1_882_583);
+    // The attention pair (#9157): Light-ASD's head and Silero VAD, from their
+    // own release, at the paths and pins the eyes read and check.
+    for (name, pin, path, bytes) in [
+        (
+            "asd_head_f32.bin",
+            include_str!("../../eyes/src/asd.rs"),
+            "HEAD_FILE: &str = ",
+            "HEAD_BYTES: u64 = 793_624;",
+        ),
+        (
+            "silero_vad_16k_op15.onnx",
+            include_str!("../../eyes/src/own_speech.rs"),
+            "MODEL_FILE: &str = ",
+            "MODEL_BYTES: u64 = 1_250_932;",
+        ),
+    ] {
+        let model = find(name);
+        assert_eq!(model.path, format!("/opt/lampOS/eyes/models/{name}"));
+        assert_eq!(model.url, format!("{attention_release}{name}"));
+        assert!(
+            pin.contains(&format!("{path}\"{}\";", model.path)),
+            "{name}"
+        );
+        assert!(pin.contains(&model.sha256), "{name}");
+        assert!(pin.contains(bytes), "{name}");
+        let wanted: u64 = bytes
+            .rsplit(" = ")
+            .next()
+            .unwrap()
+            .trim_end_matches(';')
+            .replace('_', "")
+            .parse()
+            .unwrap();
+        assert_eq!(model.bytes, wanted, "{name}");
+        assert!(model.archive.is_none());
+    }
     // FER+ stays out of the product (#2799): its training pictures are for
     // research only, so no lamp is given it or runs it, and the measure's
     // log is never on in the product.
