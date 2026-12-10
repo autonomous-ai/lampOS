@@ -602,6 +602,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(5));
     }
 
+    /// A claim a test waits out. Long beside the steps it takes before that, so a test thread kept waiting on a busy machine does not
+    /// see it end early (150 ms did, #10122).
+    const SHORT_MS: u64 = 2_000;
+
+    fn until_the_short_claim_ends() {
+        std::thread::sleep(Duration::from_millis(SHORT_MS + 100));
+    }
+
     #[test]
     fn a_person_s_newer_light_is_shown_over_an_older_skill_claim_and_its_renewals() {
         let (mut ring, mut asker, mut person, clock, root) = with_person("person-newer");
@@ -656,12 +664,12 @@ mod tests {
         // Another asker's claim, genuinely later: shown over the person's light.
         std::thread::sleep(Duration::from_millis(20));
         asker
-            .publish_json(3, &claim_of("skill:other", "green", 150, &clock))
+            .publish_json(3, &claim_of("skill:other", "green", SHORT_MS, &clock))
             .unwrap();
         ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "green");
         // It ends: the person's light is back, not the old red.
-        std::thread::sleep(Duration::from_millis(250));
+        until_the_short_claim_ends();
         ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "blue");
         // The first asker's claim still holds, so sending it again is a renewal: it stays given way, whoever held the ring between.
@@ -692,7 +700,7 @@ mod tests {
             .unwrap();
         ring.step(&clock).unwrap();
         asker
-            .publish_json(2, &claim_of("skill:b", "green", 150, &clock))
+            .publish_json(2, &claim_of("skill:b", "green", SHORT_MS, &clock))
             .unwrap();
         ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "green", "the newer claim takes over");
@@ -702,7 +710,7 @@ mod tests {
             .unwrap();
         ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "green");
-        std::thread::sleep(Duration::from_millis(250));
+        until_the_short_claim_ends();
         ring.step(&clock).unwrap();
         assert_eq!(
             colour_shown(&ring),
@@ -728,11 +736,11 @@ mod tests {
             ring.step(&clock).unwrap();
             std::thread::sleep(Duration::from_millis(20));
             asker
-                .publish_json(3, &claim_of("skill:b", "green", 150, &clock))
+                .publish_json(3, &claim_of("skill:b", "green", SHORT_MS, &clock))
                 .unwrap();
             ring.step(&clock).unwrap();
             assert_eq!(colour_shown(&ring), "green");
-            std::thread::sleep(Duration::from_millis(250));
+            until_the_short_claim_ends();
             asker
                 .publish_json(4, &claim_of("skill:a", "red", 5_000, &clock))
                 .unwrap();
