@@ -4287,7 +4287,84 @@ cả hai người viết.
   (`an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement`,
   `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
   `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
-  `a_runs_version_is_the_one_its_hand_over_line_carries`). **Lời từ chối
+  `a_runs_version_is_the_one_its_hand_over_line_carries`). **Chỉ đúng
+  khi thật sự đúng (#10046, `LAMP_WATCH_HOLDS`, bật trong unit sản
+  phẩm):** trước đây mọi câu trả lời có lời của việc theo dõi đều được coi
+  là điều kiện đúng, nên đèn trông vào agent trả lời một dấu gạch khi điều
+  kiện không đúng (brief `make_no_cannot::SCRIPT`). Trên Alex ở 19145
+  (10/12, hàng 14:54) agent lại trả lời bằng lời, 118 đến 261 byte, và 8
+  việc theo dõi chưa vượt mốc đã được ghi nhật ký `its watch holds: told
+  once` và xếp hàng làm tin, là báo động sai: f06 Solana trên 70 ở 60.28
+  ("Solana is at 60.28 dollars, under your 70"), f07 Litecoin dưới 30 ở
+  35.98, f08 Cardano trên 0.15 ở 0.13, f09 Chainlink dưới 6 ở 7.43, f10
+  Stellar trên 0.15 ở 0.12, f12 Polkadot trên 0.65 ở 0.55, f14 Monero
+  dưới 300 ở 347.28 và f16 Avalanche trên 7 ở 5.69 (thêm một ở hàng
+  16:19, f17 Aave dưới 70 ở 91.80; trên Finn với Hermes, f18 Bitcoin Cash
+  trên 220 ở 184.23); việc theo dõi Bitcoin và Ethereum sáng hôm đó qua
+  được chỉ vì agent tình cờ trả lời dấu gạch. Khi bật công tắc,
+  `task::hand` đánh dấu dòng giao việc của bước `tell_once` là `"watch":
+  true` (`task::WATCH_MARK`), trừ lần chạy được hỏi bằng giọng nói
+  (`task::watch_sent`: lamp-tasks không bảo agent dùng đầu `holds:` hay
+  dấu gạch, nên người hỏi nghe điều agent tìm được; brief đã làm mà
+  script in ra vẫn bảo trả lời một dấu gạch khi điều kiện không đúng, nên
+  agent vẫn có thể trả lời dấu gạch và người hỏi không nghe gì, như trước
+  #10046. Lời của nó không bao giờ được coi là điều kiện đúng, nên lần
+  chạy kết thúc sau cửa sổ hỏi 5 phút không nói gì khi không ai hỏi và
+  không đánh dấu). Với lần chạy của việc theo dõi có nói (runner giữ
+  câu trả lời của agent), lamp-tasks (`HandOver::watch`) bảo agent chỉ mở
+  đầu lời nói bằng `holds:` khi điều nó kiểm tra đang đúng; chỉ một dấu
+  gạch khi chắc chắn điều đó không đúng; và khi không biết được (không có
+  số đo, có lỗi), một câu ngắn không có cả hai
+  (`skill_task::WATCH_LINE`: cuối lời giao việc, sau `TELL_LINE`; trước
+  phần dữ liệu task trong lời của launcher gateway, `gateway::prompt`).
+  Brief đã làm mà script in ra vẫn bảo "a sentence or two what it found",
+  nên câu trả lời rất có thể đến không có đầu `holds:`; khi đó lamp-tasks
+  phán nó theo nghĩa (`watch_judge`: một lượt chat qua forwarder của
+  lamp-cloud, cùng đường và token của agent, tắt suy nghĩ, tối đa 8 giây,
+  với lời task và câu trả lời làm dữ liệu: yes nếu nó nói điều kiện đang
+  đúng, no nếu nó đưa số đo cho thấy không đúng, unsure nếu không có số
+  đo), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`
+  (không có khi không chắc, trễ hay không tới được; nhật ký `its watch's
+  answer judged … in N ms`, không bao giờ ghi lời). Việc phán trễ, không
+  tới được hay trả lời lạ để lần chạy đó im lặng và dấu đã nói giữ
+  nguyên; lần chạy sau của việc theo dõi được phán lại. lamp-skills đọc lần
+  chạy có đánh dấu bằng `task::watch_ran`: có đầu `holds:` (bỏ qua chữ
+  hoa thường, markdown và dấu đầu dòng hay trích dẫn, `- `, `> `, `1. `,
+  trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng; `false` là
+  không đúng và không có gì để nói (xoá dấu đã nói, như dấu gạch); dấu
+  gạch hay không có lời là không đúng, như trước; lời không có kết quả
+  (lần chạy không biết được), hay chỉ có đầu, là `Ran::Unsure`: không bao
+  giờ nói khi không ai hỏi, dấu giữ nguyên (nhật ký `its watch's answer
+  doesn't say it holds: nothing said`), nên lần chạy không biết được giữa
+  hai lần chạy điều kiện đúng không làm lần sau nói lại. Mốc đã vượt,
+  nói là "Solana is at 72, over your 70", thì được nói; mốc chưa vượt thì
+  không. Dấu gạch, hoặc
+  kết quả `false`, giữa hai lần chạy điều kiện đúng sẽ xoá dấu đã nói,
+  nên việc theo dõi nói lại khi mốc bị vượt lần nữa. Nhật ký chỉ ghi `its
+  watch still holds, told already` cho lần chạy điều kiện đúng. `holds:`
+  agent viết như một đầu (ở đầu câu trả lời, đầu bất kỳ dòng nào, hay sau
+  dấu chấm hết câu, dấu phẩy, hai chấm hoặc chấm phẩy, kể cả dấu đầu dòng
+  trước nó; số thứ tự `1.` chỉ khi ở đầu dòng, nên "SOL: 72. holds: …"
+  giữ số 72) không bao giờ được đọc thành tiếng
+  (`task::without_holds_heads`, `task::watch_ran` áp dụng trên câu trả
+  lời gốc trước khi nói); `holds` trong lời của chính agent được giữ
+  ("Solana holds: above 70 now"). Mọi cách đọc khác, và mọi lần chạy khi
+  tắt công tắc, nói lời như trước.
+  **lamp-skills và lamp-tasks đi cùng một chuyến tàu:** lamp-tasks cũ từ
+  chối dòng có đánh dấu; dòng được gửi lại không có dấu và lần chạy im
+  lặng: việc theo dõi có thể lỡ một báo động khi hai phần lệch một bản
+  dựng, không bao giờ báo sai. Tắt công tắc thì đọc như trước
+  (`task::ran`). Test:
+  `a_watch_holds_only_when_its_agent_or_the_judge_says_so`,
+  `a_watchs_run_asked_by_voice_goes_unmarked`,
+  `a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet`,
+  `a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds`,
+  `the_judge_asks_the_forwarder_and_reads_its_verdict`,
+  `hand_marks_only_a_watchs_line_and_only_with_the_switch_on`,
+  `a_watchs_answer_that_never_said_it_holds_is_not_told`,
+  `a_watchs_run_asks_its_agent_for_the_holds_head`,
+  `a_watchs_unheaded_answer_is_judged_by_its_meaning`,
+  `only_unheaded_words_are_judged_and_only_yes_or_no_decides`. **Lời từ chối
   không có mạng một lần một ngày:** trên
   đèn mà agent không tới được internet, `NO_NET_SAID` được nói nhiều nhất
   một lần cho mỗi skill trong 24 giờ với lần chạy không ai hỏi bằng giọng
