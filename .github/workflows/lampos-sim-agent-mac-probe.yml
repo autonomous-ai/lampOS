@@ -1,32 +1,52 @@
 name: lampOS probe, agent parts on macOS
 
-# Branch only, never merged: do lamp-tasks and the model forwarder compile on a Mac?
+# Branch only, never merged: does the native sim's agent RUN on a Mac? The built bundle, native-sim.sh,
+# and a local fake model in place of the forwarder (no key, no model call).
 on:
   push:
     branches: [sim-1/agent-mac-probe]
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   probe:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Rust 1.96.0
+      - uses: actions/checkout@v4
+        with:
+          ref: sim-1/agent-native-paths
+          path: agent
+      - name: the built bundle, its forwarder swapped for the fake model
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: lamp-tasks
-        working-directory: lampOS
-        run: cargo build --release --locked -p lamp-tasks
-      - name: forwarder
-        if: always()
-        working-directory: lampOS
-        run: cargo build --release --locked -p lamp-cloud --example forwarder
-      - name: both start
-        working-directory: lampOS
+          gh run download 48608821677 --repo "$GITHUB_REPOSITORY" -n lamp-sim-macos-arm64 -D got
+          mkdir unpacked && tar -C unpacked -xzf got/lamp-sim-macos-arm64.tar.gz
+          install -m 755 .github/probe/fake-forwarder.py unpacked/lamp-sim-macos-arm64/lamp-forwarder
+          mkdir bundle && tar -C unpacked -czf bundle/lamp-sim-macos-arm64.tar.gz lamp-sim-macos-arm64
+      - name: start it as a developer does, then ask the agent
         run: |
-          target/release/lamp-tasks 2>&1 | head -5 || true
-          target/release/examples/forwarder 2>&1 | head -5 || true
+          export LAMP_SIM_SPEAKER=silent LAMPOS_VOICE_RELAY_KEY=not-a-key
+          bash agent/lampOS/tools/native-sim.sh bundle/lamp-sim-macos-arm64.tar.gz --listen 127.0.0.1:7799 --kit=8799 > run.log 2>&1 &
+          sim=$!
+          lamp=$HOME/.lampsim/native/agent
+          for _ in $(seq 400); do
+            grep -qs "gateway is ready" "$lamp/tasks.log" && grep -qsE "can say|did not" run.log && break
+            kill -0 $sim 2>/dev/null || break
+            sleep 1
+          done
+          grep -E "^native-sim|agent|up on" run.log || true
+          ok=0
+          LAMP=127.0.0.1:8799 PYTHONPATH=agent/lampOS/dev/python/src:agent/lampOS/dev/python/vendor \
+            perl -e 'alarm 120; exec @ARGV' python3 -m lamp.cli slow "Turn the light green" 2>&1 | tee slow.log || true
+          grep -q FAKE-MODEL slow.log || ok=1
+          echo "--- forwarder"; cut -c1-300 "$lamp/forwarder.log" | tail -4 || true
+          echo "--- tasks"; grep -vE "harness |token" "$lamp/tasks.log" | tail -15 || true
+          echo "--- openclaw"; grep -iE "error|fail" "$lamp/openclaw.log" | grep -vi token | head -15 || true
+          kill $sim; sleep 6
+          echo "--- left listening"; lsof -nP -iTCP -sTCP:LISTEN | grep -E ":(7741|18789|7799|8799) " || echo none
+          exit $ok
