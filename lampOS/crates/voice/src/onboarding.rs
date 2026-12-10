@@ -5334,10 +5334,15 @@ impl Onboarding {
         // (row 10 try 4 on lamp-52e6).
         let guided = led.guided_us.is_some_and(|at| at > asked_us);
         led.looked_since = face.and(led.looked_since.or(Some(now_us)));
-        let settled = self.nudge && guided;
+        // With the face photos, a face held steady 3 s is taken where it
+        // is, from the first look: the photos' own countdown frames it, and
+        // the body's gaze keeps the head moving, so "still" never came and a
+        // face in the middle heard "at the edge" (lamp-0c89, 10 Dec 10:51).
+        let photos = face_photos_on();
+        let settled = (self.nudge && guided) || photos;
         let released = self.released;
         let held = if settled {
-            face.filter(|_| released)
+            face.filter(|face| released && (!photos || face.size >= NEAR))
         } else {
             face.filter(|face| still && (face.good() || guided))
         };
@@ -5387,6 +5392,9 @@ impl Onboarding {
             && quiet_us >= GUIDE_EVERY_US
             && led.guided_us == Some(asked_us)
             && (!off_middle || looked)
+            // With the photos, a face in the middle is never told it is at
+            // the edge: held back only by a hand on the lamp, it waits.
+            && !(photos && face.is_some_and(|face| face.good()))
         {
             led.guided_us = Some(now_us);
             let note = match face {
