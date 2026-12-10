@@ -76,7 +76,7 @@ Two jobs say how many rows match, in their log and summary. `lampOS guide parity
 the programs on the container: the goal's number. A pull request that touches the guide's programs,
 the kit, the container or this test builds the image from its own tree; the nightly run takes the
 image the virtual lamp image's nightly published. `lampOS guide parity` runs them on `lm sim`, in
-minutes: `lm sim`'s count, not the goal's. On the day all 28 match, `--strict` goes on by default.
+minutes: `lm sim`'s count, not the goal's. The container job runs with `--strict`: a row that differs fails it. The `lm sim` job does not (`KNOWN`).
 
 ## What may differ in time
 

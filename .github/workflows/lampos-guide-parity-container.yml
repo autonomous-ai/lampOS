@@ -5,7 +5,7 @@ name: lampOS guide parity (container)
 # and summary. A pull request builds the image from its own tree, with no layer cache: the repository's
 # Actions cache is full of the ARM64 build's, and this image's compile layers would push it out. The
 # nightly run takes the image the nightly of `lampOS virtual lamp image` published (nightly-<10 of the sha>).
-# A row that differs is reported; a program that errors or changed fails the job (run.py).
+# --strict: a row that differs fails the job, as does a program that errors or changed (run.py).
 # lampos-guide-parity.yml runs the same programs on `lm sim`, in minutes.
 on:
   pull_request:
@@ -76,7 +76,7 @@ jobs:
           sys.exit("the virtual lamp did not come up in two minutes")
           EOF
       - name: every program on the container, against the real lamp's recordings
-        run: python lampOS/tools/guide-parity/run.py --virtual 127.0.0.1:8765 --out "$RUNNER_TEMP/parity-runs"
+        run: python lampOS/tools/guide-parity/run.py --strict --virtual 127.0.0.1:8765 --out "$RUNNER_TEMP/parity-runs"
       - name: keep the recordings (what each program asked of the lamp, with its times)
         if: always()
         uses: actions/upload-artifact@v4
