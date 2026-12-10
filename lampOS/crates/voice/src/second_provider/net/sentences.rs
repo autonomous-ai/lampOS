@@ -153,6 +153,14 @@ impl Sentences {
         None
     }
 
+    /// The text written so far, when it ends in `!` or `?` with nothing
+    /// after it yet: an answer's first piece that need not wait for the
+    /// whitespace the next piece brings (`LAMP_SECOND_FIRST_AT_MARK`, #9658).
+    /// A `.` waits as before ("3.5" may be split across pieces).
+    pub fn at_mark(&mut self) -> Option<String> {
+        None
+    }
+
     /// The text written so far that no sentence, clause or first words
     /// have taken yet.
     pub fn pending(&self) -> &str {
@@ -433,6 +441,44 @@ mod tests {
                 "-3 at night."
             ]
         );
+    }
+
+    /// An answer's first piece may end at its `!` or `?` before the next
+    /// piece's whitespace comes; the text said is the same.
+    #[test]
+    fn a_first_piece_goes_at_its_mark_and_the_text_is_unchanged() {
+        let mut sentences = Sentences::default();
+        assert!(sentences.push("Hey").is_empty());
+        assert_eq!(sentences.at_mark(), None);
+        assert!(sentences.push("!").is_empty());
+        assert_eq!(sentences.at_mark().as_deref(), Some("Hey!"));
+        assert!(sentences.push(" It").is_empty());
+        assert_eq!(sentences.push("'s bright. Is"), ["It's bright."]);
+        assert_eq!(sentences.finish().as_deref(), Some("Is"));
+
+        let mut asked = Sentences::default();
+        asked.push("Shall I dim it?");
+        assert_eq!(asked.at_mark().as_deref(), Some("Shall I dim it?"));
+        assert_eq!(asked.finish(), None);
+    }
+
+    /// A `.`, a mark alone, a mark already followed by whitespace and a
+    /// list marker still waiting are not cut at a mark.
+    #[test]
+    fn only_a_closing_bang_or_question_is_a_mark() {
+        for (text, cut) in [
+            ("It is 3.", None),
+            ("?", None),
+            ("!!", None),
+            ("Hey! ", None),
+            ("Done!\n-", None),
+            ("Really?", Some("Really?")),
+            ("Oh wow!", Some("Oh wow!")),
+        ] {
+            let mut sentences = Sentences::default();
+            let said = sentences.push(text);
+            assert_eq!(sentences.at_mark().as_deref(), cut, "{text:?} {said:?}");
+        }
     }
 
     #[test]
