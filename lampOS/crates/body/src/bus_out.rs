@@ -856,8 +856,13 @@ impl Publishing {
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
         let mut hand = bus.publisher_declared(Hand::TOPIC, &Hand::declaration(), SOURCE)?;
         hand.expires_after(Some(LASTS));
-        let gesture =
-            bus.publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), SOURCE)?;
+        // Looked for with every message: a program listens just before it
+        // asks for a move, and the move's `began` may follow another
+        // gesture's news by less than the bus's usual rescan.
+        let gesture = bus
+            .clone()
+            .rescan_every(Duration::ZERO)
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), SOURCE)?;
         let limits =
             bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), SOURCE)?;
         Ok(Self {
@@ -2088,6 +2093,31 @@ mod tests {
             ]
         );
         assert_eq!((out.let_go, out.gestures_let_go), (0, 0));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A program listens to `body/gesture` just before it asks for a move,
+    /// and the body may have said another gesture's end a moment before:
+    /// the new listener still gets the move's `began`.
+    #[test]
+    fn a_listener_that_just_came_gets_the_next_gesture_news() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut first = bus
+            .subscribe_typed(BodyGesture::TOPIC, "first", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.gesture("settle", GestureState::Over);
+        first.recv(Duration::from_secs(5)).unwrap().expect("sent");
+        let mut late = bus
+            .subscribe_typed(BodyGesture::TOPIC, "late", BodyGesture::TYPE)
+            .unwrap();
+        out.gesture("nod", GestureState::Began);
+        first.recv(Duration::from_secs(5)).unwrap().expect("sent");
+        let got = late.recv(Duration::from_secs(1)).unwrap();
+        assert!(got.is_some(), "the new listener was not sent the began");
         std::fs::remove_dir_all(root).unwrap();
     }
 
