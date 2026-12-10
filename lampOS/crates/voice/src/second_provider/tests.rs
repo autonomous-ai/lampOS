@@ -11003,8 +11003,8 @@ fn the_look_asked_about_names_questions_about_a_thing_in_view() {
 }
 
 /// The sentence `LAMP_LOOK_ODD_WORDS` tells after the asked-about
-/// description, word for word as the offline replay ran it (the vision
-/// evals' `look-hillclimb-20261208/replay-desc-20261211`, its D).
+/// description, word for word as the offline replay ran it
+/// (`docs/verification/look-odd-words-replay-20261211`, its D).
 const ODD_WORDS_SENTENCE: &str = "Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
 
 /// `LAMP_LOOK_ODD_WORDS` with `LAMP_LOOK_ASKED_ABOUT` (lamp-6baf's look runs,
@@ -11026,7 +11026,10 @@ fn the_look_odd_words_follow_the_asked_about_description_after_one_space() {
         super::worker::LOOK_ODD_WORDS_NOTE,
         format!(" {ODD_WORDS_SENTENCE}")
     );
-    assert_eq!(crate::look_told::ODD_WORDS_ENVIRONMENT, "LAMP_LOOK_ODD_WORDS");
+    assert_eq!(
+        crate::look_told::ODD_WORDS_ENVIRONMENT,
+        "LAMP_LOOK_ODD_WORDS"
+    );
 }
 
 /// `LAMP_LOOK_ODD_WORDS` without `LAMP_LOOK_ASKED_ABOUT` does nothing: the
@@ -11073,6 +11076,70 @@ fn the_look_odd_words_with_the_point_light_note_fit_the_routes_bound() {
         "{}",
         look.description.len()
     );
+}
+
+/// `LAMP_LOOK_ODD_WORDS` read by the look tool itself
+/// ([`super::worker::look_tool`] and [`super::worker::look_tool_with`],
+/// with and without its arguments), from the process's environment: in a
+/// child process a case, the switches set there and nowhere else. On with
+/// `LAMP_LOOK_ASKED_ABOUT` on, the asked-about description and the note;
+/// on with it off, the description as it was, byte for byte, so the two
+/// switches read in each other's place fail here.
+#[test]
+fn the_look_odd_words_are_read_through_the_look_tool() {
+    const CHILD: &str = "LAMP_TEST_LOOK_ODD_WORDS_THROUGH_THE_TOOL";
+    const NAME: &str = "second_provider::tests::the_look_odd_words_are_read_through_the_look_tool";
+    let about = crate::look_told::ABOUT_ENVIRONMENT;
+    let odd_words = crate::look_told::ODD_WORDS_ENVIRONMENT;
+    let expected = match std::env::var(CHILD).ok().as_deref() {
+        None => {
+            for case in ["with-asked-about", "without-asked-about"] {
+                let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+                command
+                    .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+                    .env(CHILD, case)
+                    .env(odd_words, "on");
+                if case == "with-asked-about" {
+                    command.env(about, "on");
+                } else {
+                    command.env_remove(about);
+                }
+                let output = command.output().unwrap();
+                let said = format!(
+                    "{}\n{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert!(output.status.success(), "{case}: {said}");
+                assert!(
+                    said.contains("1 passed"),
+                    "{case}: the child ran it: {said}"
+                );
+            }
+            return;
+        }
+        Some("with-asked-about") => {
+            assert!(crate::look_told::about_on() && crate::look_told::odd_words_on());
+            format!(
+                "{}{}",
+                super::worker::LOOK_DESCRIPTION_ASKED_ABOUT,
+                super::worker::LOOK_ODD_WORDS_NOTE
+            )
+        }
+        Some("without-asked-about") => {
+            assert!(!crate::look_told::about_on() && crate::look_told::odd_words_on());
+            super::worker::LOOK_DESCRIPTION.to_owned()
+        }
+        Some(case) => panic!("unknown case {case}"),
+    };
+    for told in [false, true] {
+        assert_eq!(
+            super::worker::look_tool_with(told).description,
+            expected,
+            "told {told}"
+        );
+    }
+    assert_eq!(super::worker::look_tool().description, expected);
 }
 
 /// A skill's answer's note for its picture: the words after "When the
