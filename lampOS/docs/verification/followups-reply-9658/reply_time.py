@@ -20,6 +20,7 @@ included, and the output says so.
 
 import csv
 import json
+from decimal import Decimal
 import sys
 from collections import Counter
 from pathlib import Path
@@ -36,7 +37,7 @@ def plays_of(lines):
     plays = {}
     for r in rows:
         n = int(r["n"])
-        start, end = round(float(r["play_start_lamp"]) * 1e9), round(float(r["play_end_lamp"]) * 1e9)
+        start, end = (int(Decimal(r[k]) * 1_000_000_000) for k in ("play_start_lamp", "play_end_lamp"))
         last = None if r["last_word_ms"] in ("", "-") else int(r["last_word_ms"])
         if n in plays:
             if (plays[n]["mac_start"], plays[n]["mac_end"]) != (start, end):
