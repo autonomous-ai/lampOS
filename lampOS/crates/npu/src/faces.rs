@@ -814,9 +814,13 @@ pub struct Counts {
     pub op_gap_most_us: AtomicU64,
     pub op_gaps_past_burst: AtomicU64,
     /// Shares given (one visual window while a line is heard), and the
-    /// longest a look's answer put the next look off by.
+    /// longest a look's answer put the next look off by; and shares whose
+    /// visual run went in its window.
     pub shares: AtomicU64,
     pub share_after_most_us: AtomicU64,
+    pub shares_used: AtomicU64,
+    /// Looks told `busy` behind a short run ([`looks_first::LooksFirst::short`]).
+    pub looks_busy_short: AtomicU64,
 }
 
 /// One model the socket runs: its op, where its file comes from and its
@@ -905,6 +909,9 @@ pub struct Faces {
     /// each look's answer and each encoder's end.
     turns: Mutex<Turns>,
     turned: Condvar,
+    /// With looks first, the minute's run lengths in µs, the audio
+    /// encoder's and the visual one's, for the minute line's p95 and most.
+    run_us: Mutex<[Vec<u32>; 2]>,
     pub counts: Counts,
 }
 
@@ -1047,6 +1054,7 @@ impl Faces {
             asd_running: Mutex::new(None),
             turns: Mutex::new(Turns::default()),
             turned: Condvar::new(),
+            run_us: Mutex::new([Vec::new(), Vec::new()]),
             counts: Counts::default(),
         })
     }
@@ -1428,8 +1436,15 @@ impl Faces {
         *self.clock(slot).lock().expect("running") = None;
         // With looks first, the NPU is let go at once, then the looks woken.
         if let Some(turn) = turn.take() {
-            slot.ran(Instant::now(), started.elapsed());
+            let took = started.elapsed();
+            slot.ran(Instant::now(), took);
             self.counts.runs.fetch_add(1, Ordering::Relaxed);
+            // At most a minute's worth kept: four runs a second.
+            let mut run_us = self.run_us.lock().expect("run lengths");
+            let of = &mut run_us[usize::from(slot.spec.op == ASD_VISUAL_OP)];
+            if of.len() < 240 {
+                of.push(u32::try_from(took.as_micros()).unwrap_or(u32::MAX));
+            }
             drop(gate.take());
             drop(turn);
         }
@@ -1547,6 +1562,9 @@ impl Faces {
                 }
                 Plan::Busy | Plan::Go => {
                     self.counts.looks_busy.fetch_add(1, Ordering::Relaxed);
+                    if turns.run.is_some_and(|(_, run)| run <= looks.short) {
+                        self.counts.looks_busy_short.fetch_add(1, Ordering::Relaxed);
+                    }
                     return Err(Refused::new(
                         "busy",
                         "the NPU is running Light-ASD's encoder past this look's hold",
@@ -1587,6 +1605,14 @@ impl Faces {
             let now = Instant::now();
             match looks.plan_run(&turns, now, expected, deadline) {
                 Plan::Go => {
+                    // A visual run that goes in a share's window used it.
+                    if visual
+                        && turns
+                            .last_share
+                            .is_some_and(|at| now < at + looks.longest_share())
+                    {
+                        self.counts.shares_used.fetch_add(1, Ordering::Relaxed);
+                    }
                     turns.waiting = None;
                     turns.run = Some((now, expected));
                     let waited = now.saturating_duration_since(from);
@@ -1640,15 +1666,36 @@ impl Faces {
         let gaps_past = take(&counts.op_gaps_past_burst);
         let shares = take(&counts.shares);
         let after_most_us = take(&counts.share_after_most_us);
+        let used = take(&counts.shares_used);
+        let busy_short = take(&counts.looks_busy_short);
         let mean_ms = |us: u64, of: u64| us.checked_div(of).map_or(0, |mean| mean / 1000);
+        // Each encoder's run lengths this minute: p95 and most, in ms.
+        let [audio, visual] = std::mem::take(&mut *self.run_us.lock().expect("run lengths"));
+        let spread = |mut runs: Vec<u32>| {
+            runs.sort_unstable();
+            let at = |share: usize| {
+                runs.get((runs.len() * share).div_ceil(100).saturating_sub(1))
+                    .copied()
+            };
+            match (at(95), runs.last()) {
+                (Some(p95), Some(most)) => format!(
+                    "{:.1}/{:.1}",
+                    f64::from(p95) / 1000.0,
+                    f64::from(*most) / 1000.0
+                ),
+                _ => "-".to_owned(),
+            }
+        };
         Some(format!(
-            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them ({runs_busy_audio} audio); a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst; {shares} shares, the next look at most {} ms after a look's answer",
+            "{} {looks} looks' asks, {held} held behind Light-ASD's encoder (mean {} ms, most {} ms), {looks_busy} told busy behind it; {runs} encoder runs, {waited} waited for the looks (mean {} ms), {runs_busy} told busy for them ({runs_busy_audio} audio); a look's mesh or print came at most {} ms after the op before it, {gaps_past} past the burst; {shares} shares ({used} used), the next look at most {} ms after a look's answer; {busy_short} looks told busy behind a short run; runs p95/most ms audio {} visual {}",
             looks_first::SWITCH,
             mean_ms(held_us, held),
             held_most_us / 1000,
             mean_ms(waited_us, waited),
             gap_most_us / 1000,
             after_most_us / 1000,
+            spread(audio),
+            spread(visual),
         ))
     }
 

@@ -2555,6 +2555,22 @@ fn with_looks_first_a_heard_line_shares_one_visual_window_with_the_looks() {
     let line = faces.looks_first_line().unwrap();
     assert!(line.contains(" 0 told busy behind it"), "{line}");
     assert!(!line.contains("; 0 shares"), "{line}");
+    // Every read made went in a share's window, said as used.
+    let used: u32 = line
+        .split(" shares (")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|used| used.parse().ok())
+        .unwrap();
+    assert!(used >= read, "{used} used, {read} read: {line}");
+    assert!(
+        line.contains("; 0 looks told busy behind a short run"),
+        "{line}"
+    );
+    // The visual runs' p95 and most: about the stand-in's 150 ms.
+    let visual = line.split(" visual ").last().unwrap();
+    let most: f64 = visual.split('/').nth(1).unwrap().parse().unwrap();
+    assert!((150.0..400.0).contains(&most), "{line}");
 }
 
 #[test]
