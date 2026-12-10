@@ -70,10 +70,13 @@ pub const MFCC_SOCKET: &str = "/run/lampos-voice-eyes/mfcc.sock";
 /// A frame scored over this reads speaking: lossAV's logit for "speaking",
 /// as Columbia_test reads it. 0.4 is the bar picked on validation only for
 /// the encoders #9821 pins and their head ([`HEAD_SHA256`]): a second with
-/// half its frames over it caught 75.4 and 75.1% of the held-out meetings'
-/// speaking seconds at 2.6 and 2.4% false, read only while a line is heard;
-/// bar 0 caught about 81% at 4.1 and 4.4% false (lamp-vision-evals
-/// `data/attention-climb-20261208/RESULTS.md`).
+/// half its frames over it caught 75.4% (494 of 655) and 75.1% (538 of 716)
+/// of the held-out meetings' speaking seconds at 2.6% (67 of 2,535) and 2.4%
+/// (79 of 3,334) false, read only while a line is heard; bar 0 caught 80.5%
+/// (527 of 655) and 81.7% (585 of 716) at 4.1% (105 of 2,535) and 4.4% (148
+/// of 3,334) (lamp-vision-evals `data/attention-climb-20261208/RESULTS.md`,
+/// #9827's replay at ad7d19da24, counted in
+/// `docs/verification/attention-20261208-10/asd/`).
 pub const ASD_BAR: f32 = 0.4;
 /// Light-ASD's crop scale (`cropScale`).
 pub const CROP_SCALE: f64 = 0.40;

@@ -1545,7 +1545,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let span_on = span_asked && !span_lost;
     if span_on {
         eprintln!(
-            "lamp-eyes: {}=on: while the voice's line is open by its speech marks (until {} ms past the last), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
+            "lamp-eyes: {}=on: while its line is open (the voice's speech marks until {} ms past the last, with LAMP_EYES_SPEECH_OWN joined with the eyes' own spans), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
             lamp_eyes::speaking::SPAN_ENVIRONMENT,
             lamp_eyes::mesh::SPAN_HOLD_US / 1_000,
             lamp_eyes::speaking::SPAN_ASD_VETO
