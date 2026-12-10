@@ -52,6 +52,15 @@ EVENTS = {
         # #10108: a called name's line takes the line after it (count-only: the reason's words are dropped).
         (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_CALLED_NAME_JOINS\)"),
          lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_CALLED_NAME_JOINS)"),
+        # #10108 (Reviewer 3, 11 Dec 00:54): the one case the join leaves out by design, one face in view at each line,
+        # not seen speaking both, in a room not quiet (worker.rs one_speaker's in_quiet over no_second_person's one_each
+        # text). Only that whole fixed product line is kept, short; every other not-said line stays dropped.
+        (re.compile(VOICE + r"request (\d+) is not said by the name of request (\d+): (?:no sign of a second person: 1 face "
+                    r"in view at request \d+'s end, 1 face in view at request \d+'s, no other voice heard and no two faces "
+                    r"seen speaking in the conversation, but not both in a quiet room; it is judged as its own"
+                    r"|one face in view at each, not both in a quiet room) \(LAMP_SECOND_NAME_CARRIES\)"),
+         lambda m: (f"lamp-voice second: request {int(m[1])} is not said by the name of request {int(m[2])}: one face in "
+                    f"view at each, not both in a quiet room (LAMP_SECOND_NAME_CARRIES)")),
     ],
     'lamp-name': [
         (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '

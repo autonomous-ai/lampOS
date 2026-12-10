@@ -185,7 +185,7 @@ check ab-9861-stages-lamp-voice-only 'has "RESULT: DONE: AB scored, 2 pairs, rc 
   'grep -q "Environment=LAMP_RECALL_CHECKING_LINE=on" "$W/stage-body.txt"' '! grep -q "lamp-body\|LAMP_BODY_CALL_NEEDS_LINE\|LAMP_REMINDER" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" && ! -e $W/upload-lamp-body ]]' \
   'grep -q "systemctl restart lamp-voice; echo ARM-OK" "$W/ab-arm-A.sh"' 'grep -q "^scenes F,A,B,C,D,E$" "$O/run.txt"' \
-  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0, name_carried 0, name_joined 0, reminder_fixed 0$" "$O/ab-report.txt"' \
+  'grep -q "scene F: answered 2/2" "$O/ab-report.txt"' 'grep -q "implicit: .*recall_lines 2, name_alone_looked 0, name_carried 0, name_joined 0, name_one_face_not_joined 0, reminder_fixed 0$" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 0): first sound p50 3.5 s, p90 3.5 s (n=2); real answer p50 3.5 s" "$O/ab-report.txt"' \
   'grep -q "recall asks (F, answered 2, recall line on 2): first sound p50 1.6 s, p90 1.6 s (n=2); real answer p50 4.1 s, p90 4.1 s (n=2)" "$O/ab-report.txt"' \
   'grep -q " START lamp-b028: #9784 experience-eval A/B .* B = + #9861 0a3d0f91e7 (lamp-voice artifact binary LAMP_RECALL_CHECKING_LINE=on), scenes F,A,B,C,D,E" "$H/posts.txt"' \
@@ -289,6 +289,24 @@ print("reason kept" if "tells the two apart" in k else "reason dropped")
 PY
 )
 check capture-10108-name-joined 'has "counts joined 1 carried 0"' 'has "reason dropped"' '! has "reason kept"'
+
+# #10108 (Reviewer 3, 11 Dec 00:54): the one-face, room-not-quiet line the join leaves out by design is kept short and
+# counted apart, for the ROW's report beside answered; it is never a join or a carry.
+R=$(cd "$K" && python3 - <<'PY' 2>&1
+import json, evaluation as ev, journal_counts as jc, score
+def raw(t, m): return json.dumps({"_SYSTEMD_UNIT": "lamp-voice.service", "_PID": "42", "_BOOT_ID": "a" * 32,
+                                  "__REALTIME_TIMESTAMP": str(int(t * 1e6)), "MESSAGE": "lamp-voice second: " + m}) + "\n"
+J = ("request 5 is not said by the name of request 4: no sign of a second person: 1 face in view at request 4's end, "
+     "1 face in view at request 5's, no other voice heard and no two faces seen speaking in the conversation, but not "
+     "both in a quiet room; it is judged as its own (LAMP_SECOND_NAME_CARRIES)")
+k = jc.sanitize(raw(1796000000.0, J))
+events = ev.parse([k])
+imp = score.implicit(events, ev.requests(events), 1796000000.0 - 1, 1796000002.0)
+print("counts one-face", imp["name_one_face_not_joined"]["count"], "joined", imp["name_joined"]["count"],
+      "carried", imp["name_carried"]["count"])
+PY
+)
+check capture-10108-one-face-not-joined 'has "counts one-face 1 joined 0 carried 0"'
 
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]

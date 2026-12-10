@@ -60,6 +60,12 @@ PRODUCT = [
     ("lamp-voice", "lamp-voice second: request 13 is said by the name of request 12: no sign of a second person: "
      "PRIVATE_WHY (LAMP_SECOND_NAME_CARRIES)",
      "lamp-voice second: request 13 is said by the name of request 12 (LAMP_SECOND_NAME_CARRIES)"),
+    # #10108 (Reviewer 3, 11 Dec): the one-face, room-not-quiet line the join leaves out, kept short.
+    ("lamp-voice", "lamp-voice second: request 9 is not said by the name of request 8: no sign of a second person: 1 face "
+     "in view at request 8's end, 1 face in view at request 9's, no other voice heard and no two faces seen speaking in "
+     "the conversation, but not both in a quiet room; it is judged as its own (LAMP_SECOND_NAME_CARRIES)",
+     "lamp-voice second: request 9 is not said by the name of request 8: one face in view at each, not both in a quiet "
+     "room (LAMP_SECOND_NAME_CARRIES)"),
 ]
 
 
@@ -90,6 +96,22 @@ class SanitizeTests(unittest.TestCase):
             "request 7: its answer is held back: held\n"))
         reqs = ev.requests(ev.parse([kept]))
         self.assertIsNotNone(next(iter(reqs.values()))["held"])
+
+    def test_only_the_one_face_room_not_quiet_line_counts_as_not_joined(self):
+        import score
+        one_face = PRODUCT[-1][1]
+        kept = journal_counts.sanitize(raw(1796000000.25, "lamp-voice", one_face))
+        self.assertIsNotNone(score.RX["name_one_face_not_joined"].search(kept))
+        # Other not-said reasons (a busy room, a room not known quiet with no face, two voices) are not this count.
+        for why in ("no voice check, and no one face was seen speaking both; 1 face in view at request 8's end, 1 face "
+                    "in view at request 9's, in a busy room",
+                    "no voice check, and no eyes read; no face in view at request 8's end, no face in view at request "
+                    "9's, in a room not known to be quiet",
+                    "two voices (cosine 0.12)"):
+            line = f"lamp-voice second: request 9 is not said by the name of request 8: {why}; it is judged as its own (LAMP_SECOND_NAME_CARRIES)"
+            with self.subTest(why=why):
+                kept = journal_counts.sanitize(raw(1796000000.25, "lamp-voice", line))
+                self.assertIsNone(kept and score.RX["name_one_face_not_joined"].search(kept))
 
     def test_other_body_lines_are_dropped(self):
         self.assertIsNone(journal_counts.sanitize(raw(1796000000.25, "lamp-body", "lamp-body: step 9 gesture nod")))
