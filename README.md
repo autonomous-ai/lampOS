@@ -26,10 +26,14 @@ These pages' `lampOS/…` paths start in the folder you are then in (from above 
 
 > **No lamp?** Three steps:
 > 1. Run the one command below without the lamp's name (end it at `| sh`). It installs the kit, says
->    no lamp answered, and prints an `export PATH=…` line: paste it.
+>    no lamp answered, and prints an `export PATH=…` line: paste it. If it finds exactly one lamp with
+>    Connect SDK on, that lamp nods, even if it is not yours; if it finds several, it lists them and
+>    moves none.
 > 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`. (This is the one way
 >    these pages use; it works with every kit.)
-> 3. Paste the `export LAMP=…` line it prints into the first terminal.
+> 3. Paste the `export LAMP=…` line it prints into the first terminal. Step 1 may have printed an
+>    `export … LAMP=…` of its own, naming a lamp it found: for the simulated one use `lm sim`'s line,
+>    and check with `echo $LAMP`.
 >
 > To watch it, run `lm mirror` in the first terminal: its page opens in your browser. Is `lm sim` on
 > another computer you reach over `ssh`? From yours, run
@@ -57,12 +61,14 @@ your lamp's label in place of `lamp-1a2b`:
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
+No `curl`? With `wget`, put `wget -qO-` in place of `curl -LsSf`; with neither, `sudo apt install curl`.
+
 **JavaScript or TypeScript?** After it, [set up the JS library](lampOS/dev/js/README.md#set-up): Node 22
 and one `npm install`.
 
 **Which kit you get:** that command, and the `pip` line further down, install the last published
-kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`, `lm sim --background`). See
-[Versions](lampOS/dev/CHANGELOG.md).
+kit; these pages can also describe work newer than it. [Versions](lampOS/dev/CHANGELOG.md) says which kit first
+has what.
 
 Or from a clone (the two lines above), which installs the clone's kit, not the last release:
 

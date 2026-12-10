@@ -39,8 +39,12 @@ branch (the default branch, `main`, has no SDK):
 different Python"). Check `python3 --version`; on 3.9, install a newer one
 (python.org, or `brew install python@3.12`) and make the venv with it.
 
+It needs `git` and `venv`, which a fresh Ubuntu or Debian lacks
+(`sudo apt install git python3-venv`). The sparse clone takes about 60 MB; a plain one is over a gigabyte.
+
 ```sh
-git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk lampOS/docs/vi
 python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
 pip install './lampOS/sdk/python[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
