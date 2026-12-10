@@ -224,7 +224,15 @@ pub fn picture(run: &Path) -> io::Result<()> {
     let folder = run.join("lampos-eyes");
     let (at, next) = (folder.join("sight.jpg"), folder.join("sight.next"));
     let write = move || -> io::Result<()> {
-        fs::write(&next, &card)?;
+        // `--page`: the browser's picture once its camera is on, else the test picture.
+        match crate::page::kit_sees() {
+            crate::page::KitSees::Picture(seen) => fs::write(&next, seen)?,
+            crate::page::KitSees::TestPicture => fs::write(&next, &card)?,
+            crate::page::KitSees::Nothing => {
+                let _ = fs::remove_file(&at);
+                return Ok(());
+            }
+        }
         fs::rename(&next, &at)
     };
     write()?;
@@ -233,7 +241,11 @@ pub fn picture(run: &Path) -> io::Result<()> {
         .spawn(move || {
             // Ends when the folder is gone or cannot be written: the kit then says no frame.
             while write().is_ok() {
-                thread::sleep(EVERY);
+                // A page's camera is passed on about as often as the bridge looks (200 ms).
+                thread::sleep(match crate::page::kit_sees() {
+                    crate::page::KitSees::TestPicture => EVERY,
+                    _ => Duration::from_millis(200),
+                });
             }
         })?;
     Ok(())
