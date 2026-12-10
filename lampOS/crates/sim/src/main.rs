@@ -592,7 +592,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
     let mut _eyes = None;
-    let (real_voice, voice_plan) = if lamp_sim::real_voice::wanted(args) {
+    let (mut real_voice, mut voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
         let file = lamp_sim::keys::path_from(&environment);
@@ -790,7 +790,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // A model that cannot be had (no network on the first run, a stalled one, a full disk) leaves the lamp running with its stand-in
         // face: real faces are an extra, and the rest of the lamp does not wait for them.
         match lamp_sim::faces::Eyes::start(&sight, &folder, switches, dir) {
-            Err(why) => eprintln!("{}", lamp_sim::faces::off_line(&why, &folder)),
+            Err(why) => {
+                eprintln!("{}", lamp_sim::faces::off_line(&why, &folder, switches.who));
+                // Nothing serves the eyes' socket now, so the voice (not started yet) is not told of it, at this start or a later one.
+                if let Some(plan) = &mut voice_plan {
+                    plan.who_socket = None;
+                }
+                if let Some(launch) = &mut real_voice {
+                    lamp_sim::who_here::not_told(&mut launch.set);
+                }
+            }
             Ok(eyes) => {
                 people = people.seeing(&bus, eyes, switches.seems)?;
                 eprintln!(
