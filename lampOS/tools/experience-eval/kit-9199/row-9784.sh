@@ -200,10 +200,12 @@ art() { local A=$KIT_HOME/art-${AB_HEAD:0:10} r st co hs nm ex dg l u w k s sums
 back_sh() { cat <<EOF
 #!/bin/sh
 # ee9784-ab put-back (seventh, row-9784 AB=1 on $LAMP): only the kit's own $CONF drop-ins and $SD. Safe twice.
-for u in $AB_UNITS lamp-update; do rm -f /run/systemd/system/\$u.service.d/$CONF; rmdir /run/systemd/system/\$u.service.d 2>/dev/null; done
+# Nothing is removed on the lamp (house rule): what goes is moved aside under /var/lib/ee9784-aside (same disk as $SD, so a rename), never over a file.
+AS=/var/lib/ee9784-aside/\$(date +%s%N); install -d -m 0700 \$AS
+for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ -e \$f ] && mv -n \$f \$AS/\$u.$CONF; rmdir /run/systemd/system/\$u.service.d 2>/dev/null; done
 systemctl daemon-reload
 systemctl restart $AB_UNITS lamp-update
-rm -rf $SD
+[ -e $SD ] && mv -n $SD \$AS/staged
 echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/orangepi/loans.txt
 echo UNSTAGED
 EOF
@@ -239,7 +241,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
     if [[ $w != - ]]; then
       echo "case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"STAGE-STOP $u starts \$c\"; exit 3;; esac"
       echo "install -d -m 0755 $SD/$u; cp -as \"\$(readlink -f \${c%/*})/.\" $SD/$u/; b=$SD/$u/$u"
-      echo "test -L \$b || { echo \"STAGE-STOP \$b is not a link\"; exit 3; }; rm -f \$b; install -m 0755 /tmp/ee9784-$u \$b; rm -f /tmp/ee9784-$u"
+      echo "test -L \$b || { echo \"STAGE-STOP \$b is not a link\"; exit 3; }; AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n \$b \$AS/link; install -m 0755 /tmp/ee9784-$u \$b; mv -n /tmp/ee9784-$u \$AS/upload"
       echo "echo \"$w  \$b\" | sha256sum -c --quiet || { echo 'STAGE-STOP the staged $u is not ${w:0:12}'; exit 3; }"; fi
     echo "{ echo '[Service]'; if [ -n \"\$b\" ]; then echo 'ExecStart='; echo \"ExecStart=\$b\${x#ExecStart=\$c}\"; fi;$(for k in "$@"; do printf " echo 'Environment=%s';" "$k"; done) } >$SD/dropins/$u.conf"
   done
@@ -248,7 +250,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
 arm_sh() { local a=$1 u d; echo "# ee9784-ab arm $a"; echo 'set -e'
   for u in $AB_UNITS; do d=/run/systemd/system/$u.service.d
     if [[ $a == B ]]; then echo "install -d -m 0755 $d; install -m 0644 $SD/dropins/$u.conf $d/$CONF"
-    else echo "rm -f $d/$CONF; rmdir $d 2>/dev/null || true"; fi; done
+    else echo "if [ -e $d/$CONF ]; then AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n $d/$CONF \$AS/$CONF; fi; rmdir $d 2>/dev/null || true"; fi; done
   echo "systemctl daemon-reload; systemctl restart $AB_UNITS; echo ARM-OK"; }
 # the readback an arm must give: A = as found (AB0); B = the pinned binary (or the found one for "-") and the values
 ab_expect() { local a=$1 l u w f s; for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2; f=$(grep "^$u " <<<"$AB0")
