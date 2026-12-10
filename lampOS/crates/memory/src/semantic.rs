@@ -1281,6 +1281,45 @@ mod tests {
         }
     }
 
+    /// The product's pairing (pre-review of #9924, P2-3): with
+    /// `LAMP_MEMORY_CORRECTION_PULL` on too, the pull runs after the
+    /// interleave. The change goes just before its line, the lines after it
+    /// (the 2nd and 4th meaning places included) move down by the pulled
+    /// count, and the tail is cut back to the limit.
+    #[test]
+    fn a_correction_pull_after_the_interleave_moves_the_meaning_places_down() {
+        const SOAP: &str = "the dish soap is under the sink";
+        const CHANGE: &str = "I moved it from the sink to the cupboard instead";
+        const MEAL: &str = "crab salad for dinner, a lovely meal";
+        const CLASS: &str = "a cooking class on Tuesday evening";
+        const DAY: u64 = 86_400_000;
+        let (mut store, dir) = open("fused-interleave-pull");
+        on(&mut store);
+        store.enable_recall_fused();
+        store.enable_rank_match_first();
+        store.enable_fused_interleave();
+        store.enable_correction_pull();
+        store.remember(&olivia(), NOW - 2 * DAY, SOAP).unwrap();
+        // An exchange: its words are `heard`, so `searched` gives its empty
+        // `text`, "" below.
+        store
+            .append(&olivia(), NOW - DAY, CHANGE, "Noted.", &[])
+            .unwrap();
+        for n in 0..12 {
+            let line = format!("dish rack number {n} by the window needs a screw");
+            store.remember(&olivia(), NOW, &line).unwrap();
+        }
+        store.remember(&olivia(), NOW, MEAL).unwrap();
+        store.remember(&olivia(), NOW, CLASS).unwrap();
+        ready(&mut store);
+        let found = searched(&mut store, &olivia(), "dish soap", 5);
+        assert_eq!(found.len(), 5, "{found:?}");
+        assert_eq!([&found[0], &found[1]], ["", SOAP], "{found:?}");
+        assert_eq!([&found[2], &found[4]], [MEAL, CLASS], "{found:?}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
     /// meaning search finding nothing above 0, keeps fusion's order with
     /// `LAMP_MEMORY_FUSED_INTERLEAVE` on as off. By match count alone the

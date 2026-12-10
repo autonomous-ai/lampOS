@@ -192,16 +192,21 @@ dinner at the Fox with Reg"); a change the search already found but ranked
 below that line moves up to the same place, and one ranked above it stays
 (`days::tests::correction_pull_moves_a_found_change_up_to_its_old_line`);
 a recall still answers in time order. The
-limit and bytes are the same: the tail is cut, and `more` says so. Never
+limit and bytes are the same: the tail is cut, and `more` says so. It runs
+after a fused search's ranking (`LAMP_MEMORY_FUSED_INTERLEAVE`'s 2nd and 4th
+places included): lines after a pulled change move down by the pulled
+count, and the tail is cut back to the limit
+(`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`). Never
 the room's scope, and never a line of `not_ids` (the conversation going on:
 a change said moments ago is not told back as a memory). The read is
 bounded, since it runs inside the turn's bounded hits search: at most 200
 of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
 of at most 200 later lines in M ms`, counts and time only. Its cost counts
-against the turn's hits bound, 60 ms (`remember::HITS_WITHIN`), which the
-kept list and the search share: with `LAMP_MEMORY_HITS_TOLD` or
-`LAMP_MEMORY_HITS_JOURNAL` on, a search answered after it is let go whole, so
+against the turn's bound on that search, `remember::hits_within()` (60 ms
+unless `LAMP_MEMORY_HITS_WITHIN_MS`): with `LAMP_MEMORY_HITS_JOURNAL` what
+the kept list left of it, with `LAMP_MEMORY_HITS_TOLD` its own from its
+start (#9633); a search answered after it is let go whole, so
 the turn tells none of the person's lines, only the kept things. The cost
 bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
 +66 ms p90 per search, more than that whole bound; the lamp p90 of the
