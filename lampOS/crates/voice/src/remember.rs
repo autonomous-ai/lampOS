@@ -11957,7 +11957,7 @@ fn hits_with_journal_told(
     };
     let lines = journal
         .as_ref()
-        .and_then(|answer| journal_told(answer, asked, person, today, zone, thread, &texts, most));
+        .and_then(|answer| journal_told(answer, heard, person, today, zone, thread, &texts, most));
     let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
     if let Some((_, _, told)) = &lines {
         ids.journal.extend(told);
@@ -11987,7 +11987,7 @@ fn hits_with_journal_told(
         }
         if let Some((more, more_count, more_ids)) = journal_told(
             &answer,
-            asked,
+            heard,
             None,
             today,
             zone,
@@ -12054,7 +12054,8 @@ fn hits_with_journal_told(
 /// the person's on a tie, cut to [`HIT_CHARS`], with who said it (they,
 /// someone here for the room's, or you, the lamp) and when (with
 /// [`HITS_TOLD_ENVIRONMENT`], "said earlier on" its day); one sharing
-/// none is not told. Nothing when none is left.
+/// none is not told. Nothing when none is left. With [`lookup_focus_on`],
+/// the words asked are `heard`'s [`focus_words`], as its search asked them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told(
     answer: &Value,
@@ -12076,7 +12077,22 @@ fn journal_told(
     } else {
         HITS_JOURNAL_DAYS
     };
-    let wanted = hit_words(heard);
+    let focus = told_on && lookup_focus_on();
+    let focused = focus
+        .then(|| focus_words(heard, focus_span(heard, today).is_some()).join(" "))
+        .filter(|words| !words.is_empty());
+    let wanted = hit_words(focused.as_deref().unwrap_or(heard));
+    // [`TOLD_RANKED_ENVIRONMENT`]'s floor reads the focus words as heard, a
+    // name still capitalised and a word still accented ([`root_tokens`]):
+    // folded, "What did Mark say about the exam?" asked "exam mark", and
+    // "mark" took "I marked forty essays" (the pre-review on #9921).
+    let floor = focused.as_ref().map(|_| {
+        heard
+            .split_whitespace()
+            .filter(|word| hit_words(word).iter().any(|word| wanted.contains(word)))
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
     let kept: Vec<(Vec<String>, Vec<String>)> = kept
         .iter()
         .map(|text| (hit_words(text), says_no(text)))
@@ -12084,7 +12100,6 @@ fn journal_told(
         .collect();
     let mut count = HitsCount::default();
     let mut ids = vec![];
-    let focus = told_on && lookup_focus_on();
     let mut found: Vec<(bool, u64, String, &str, i64, bool)> = answer
         .get("entries")?
         .as_array()?
@@ -12179,7 +12194,7 @@ fn journal_told(
             let lamp = if shared[usize::from(lamp)] > 0 {
                 lamp
             } else if told_on && told_ranked_on() {
-                shares_a_root(&sides, heard)? == 1
+                shares_a_root(&sides, floor.as_deref().unwrap_or(heard))? == 1
             } else {
                 return None;
             };
@@ -12226,8 +12241,10 @@ const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to ans
 /// Which side, heard (0) or said (1), holds a content word of `heard`, or
 /// its own -ing, -ed or plural form, or the root it is one of: the first
 /// that does. [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only
-/// small words with the ask is never told (RL P2s on #9921). Both texts
-/// are read word by word by one rule ([`root_tokens`]):
+/// small words with the ask is never told (RL P2s on #9921); with
+/// [`lookup_focus_on`], `heard` is the ask's words behind its focus words,
+/// as heard ([`journal_told`]). Both texts are read word by word by one
+/// rule ([`root_tokens`]):
 /// - each word's hit word ([`hit_words`]: folded, a plural's `s` off), left
 ///   out when small or common after that ("likes" as "like", "needs" as
 ///   "need", "chó" as "cho"); two words whose hit words are the same match;
@@ -34878,6 +34895,70 @@ mod tests {
         );
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
+    }
+
+    /// `LAMP_MEMORY_TOLD_RANKED` with `LAMP_MEMORY_LOOKUP_FOCUS` (the
+    /// pre-review on #9921): the floor reads the focus words as heard, so
+    /// "Mark" asked capitalised is no root of "marked", nor "résumé"
+    /// accented of "resumed", and "getting" still finds "get" (the 8 Dec
+    /// eamon line). Focus off, the same.
+    #[test]
+    fn the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
+        const NOW: u64 = 1_792_000_000_000;
+        let told = |focus: bool, heard: &str| {
+            let (socket, served) = memory(
+                &format!("ranked-focus-{focus}-{}", heard.len()),
+                2,
+                |request| match request["op"].as_str() {
+                    Some("kept") => json!({"ok":true,"entries":[]}),
+                    _ => json!({"ok":true,"entries":[
+                        {"id":1,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"I marked forty essays tonight.","said":"Okay."},
+                        {"id":2,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"We resumed the meeting at noon.","said":"Okay."},
+                        {"id":114,"kind":"exchange","at_unix_ms":NOW,
+                            "heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."}
+                    ]}),
+                },
+            );
+            set_hits_told_for_test(true);
+            set_told_ranked_for_test(true);
+            set_lookup_focus_for_test(focus);
+            let (_, _, ids) =
+                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], None);
+            set_lookup_focus_for_test(false);
+            set_told_ranked_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            ids.journal
+        };
+        for focus in [true, false] {
+            assert_eq!(
+                told(focus, "What did Mark say about the exam?"),
+                Vec::<u64>::new(),
+                "focus {focus}"
+            );
+            assert_eq!(
+                told(focus, "Where is my résumé?"),
+                Vec::<u64>::new(),
+                "focus {focus}"
+            );
+            assert_eq!(
+                told(focus, "what am I getting Roisin now?"),
+                vec![114],
+                "focus {focus}"
+            );
+        }
+        // Folded as the focus words are, the floor would take both.
+        assert_eq!(
+            shares_a_root(&["I marked forty essays tonight.", "Okay."], "exam mark"),
+            Some(0)
+        );
+        assert_eq!(
+            shares_a_root(&["We resumed the meeting at noon.", "Okay."], "resume"),
+            Some(0)
+        );
     }
 
     /// [`shares_a_root`]'s floor, word by word and line by line: RL's P2s
