@@ -34362,7 +34362,8 @@ mod tests {
             set_hits_told_for_test(told);
             let lines = |on: bool| {
                 dates::set_told_for_test(on);
-                let lines = journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 3);
+                let lines =
+                    journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 3, false);
                 dates::set_told_for_test(false);
                 lines.unwrap()
             };
