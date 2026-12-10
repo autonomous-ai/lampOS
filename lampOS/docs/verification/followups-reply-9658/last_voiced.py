@@ -51,7 +51,8 @@ def main(lines, out):
         if not line:
             continue
         clip, path = line.split("\t")
-        sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+        with open(path, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
         last, length = last_word_ms(path)
         out.write(f"{clip}\t{sha}\t{length}\t{'-' if last is None else last}\n")
 
