@@ -427,14 +427,19 @@ thoại về sau của chính người đó trong vòng 30 ngày, có một dấ
 ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
 đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
 lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
+Việc kéo chạy sau thứ hạng của lần tìm gộp (kể cả vị trí thứ 2 và thứ 4 của
+`LAMP_MEMORY_FUSED_INTERLEAVE`): các dòng sau một thay đổi được kéo vào bị đẩy
+xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
+(`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`).
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Thời gian kéo tính vào giới hạn hits của lượt, 60 ms
-(`remember::HITS_WITHIN`), chung với danh sách đã nhớ và lần tìm: khi bật
-`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`, lần tìm trả lời quá
-giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
+nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
+`remember::hits_within()` (60 ms trừ khi có `LAMP_MEMORY_HITS_WITHIN_MS`): với
+`LAMP_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
+`LAMP_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
+tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
 đã nhớ. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
 dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
