@@ -758,7 +758,13 @@ mod tests {
         let late = sight.clone();
         let opening = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(400));
-            std::fs::write(&late, JPEG).unwrap();
+            // Written beside and renamed into place, as the eyes keep their
+            // sight file (`lamp_eyes::kept`): a plain write could be read
+            // half written, which is told at once as "ask again" (#9674:
+            // ARM64 run 48463996028, 10 Dec, on a voice-only change).
+            let writing = late.with_extension("jpg.writing");
+            std::fs::write(&writing, JPEG).unwrap();
+            std::fs::rename(&writing, &late).unwrap();
         });
         let reply = camera.snapshot("c_1").unwrap();
         assert_eq!(reply["bytes"], 7);

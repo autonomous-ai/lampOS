@@ -7,6 +7,7 @@ mod agent_tasks_named;
 mod app_context_note;
 mod app_triggers_in_code;
 mod care_turn;
+mod carry_may_decline;
 mod chat_second_try;
 mod checking_line;
 mod clash_note;
@@ -6533,6 +6534,63 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
     );
     engine.submit(reminder(3, "  "));
     assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
+}
+
+/// `LAMP_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder
+/// on time, alone and not again is said as the lamp's own line, the offline
+/// ring's words, with no chat asked; a late one is still phrased by the
+/// chat. With the switch off, the on-time one is phrased by the chat too.
+#[tokio::test]
+async fn a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch() {
+    let on_time = |request, late, late_by_ms| ProviderInput::Reminder {
+        request,
+        session: 1,
+        privacy_generation: 1,
+        text: "stretch".into(),
+        late,
+        late_by_ms,
+        also: Vec::new(),
+        again: false,
+        ids: Vec::new(),
+        timer: false,
+    };
+    let line = crate::ring_clips::words(None, "stretch");
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Time to stretch."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .announcing(false)
+        .saying_reminders(true)
+        .saying_reminders_fixed(true);
+    engine.submit(on_time(1, false, Some(0)));
+    assert_eq!(
+        turn(&mut engine).await,
+        [
+            "started:1".to_owned(),
+            format!("said:{line}"),
+            format!("audio:{}", line.len()),
+            "generated".into(),
+            "complete".into(),
+        ]
+    );
+    assert!(script.asked.lock().unwrap().is_empty(), "no chat asked");
+    assert_eq!(*script.spoken.lock().unwrap(), [line.as_str()]);
+    // Late by ten minutes: the chat says how late.
+    engine.submit(on_time(2, true, Some(600_000)));
+    assert_eq!(turn(&mut engine).await[1], "said:Time to stretch.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
+
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Time to stretch."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    engine.submit(on_time(1, false, Some(0)));
+    assert_eq!(turn(&mut engine).await[1], "said:Time to stretch.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "the chat phrased it");
 }
 
 #[tokio::test]

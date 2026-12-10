@@ -78,6 +78,7 @@ impl Root {
             speaker_boost_dropin: self
                 .0
                 .join("etc/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
+            quiet_hours: self.0.join("etc/quiet-hours"),
             consent: self.0.join("var/consent"),
             privacy_light: self.0.join("var/light/privacy.json"),
             web_start: vec![],

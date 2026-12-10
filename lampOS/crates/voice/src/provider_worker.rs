@@ -1436,6 +1436,17 @@ pub(crate) fn reminder_note(
     reminder_policy::checked_note(text, also, late, late_by_ms, again)
 }
 
+/// Whether a due item is said on time, alone and not again
+/// (`LAMP_REMINDER_SAID_FIXED`, #9784).
+pub(crate) fn reminder_plain(
+    also: &[String],
+    late: bool,
+    late_by_ms: Option<u64>,
+    again: bool,
+) -> bool {
+    reminder_policy::plain(also, late, late_by_ms, again)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReminderDeferral {

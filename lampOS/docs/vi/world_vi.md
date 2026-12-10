@@ -40,7 +40,7 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `tasks_running` | Số tác vụ agent đang làm, đang khởi động hoặc đang cài đặt | `tasks/status` |
 | `privacy` | Nút trượt micro: `open`, `closed`, hoặc `unknown` khi không đọc được trong giây vừa qua hoặc đọc bị lỗi. Chỉ tính lần đọc mà chính bộ đọc của giọng nói chấp nhận (`MicrophonePrivacy::from_message` theo đồng hồ của lần khởi động này): một lease (thời hạn hiệu lực) không hợp lệ, của lần khởi động khác, hoặc có tin và lease không khớp nhau đều bị từ chối. Không bao giờ đoán là mở | `voice/privacy` |
 | `muted` | Chế độ tắt tiếng của chính giọng nói, tách biệt với nút trượt, theo giá trị được phát trong 3 giây của nó; không được phát thì không tính là tắt tiếng | `voice/mute` |
-| `quiet_hours` | 22:00 đến 07:00 theo múi giờ của đèn | `lamp_local_time::quiet_hours`, `--zone system` |
+| `quiet_hours` | Trong giờ yên lặng chủ đèn đặt trong app (mặc định tắt: không bao giờ), theo múi giờ của đèn | `lamp_local_time::quiet_hours`, `--zone system` |
 | `room` | `quiet`, `busy` hoặc `unknown`; `unknown` khi nguồn phát của nó đã mất | `room/state` |
 | `at_ms`, `seq` | Thời điểm tạo ảnh chụp (đồng hồ đơn điệu của đèn, ms) và số thứ tự kể từ khi lamp-world khởi động | |
 

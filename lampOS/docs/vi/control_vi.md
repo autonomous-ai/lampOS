@@ -134,10 +134,12 @@ một phút, tối đa 16 cụm từ, mỗi cụm tối đa 64 ký tự.
 **Giờ yên lặng cho skill run (#7625, `LAMP_CONTROL_QUIET_RUNS`, bật trừ khi
 đúng `off`):** `say` (trừ `say` của lượt chạy thử của một lần tạo, xem
 dưới), `sound` và `turn.start` của một skill run trên run socket bị từ chối `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a
-skill's run") trong đúng khung giờ yên lặng mà lamp-skills và đường "told"
-đọc (`lamp_local_time::quiet_hours`, hiện là `QuietWindow::DEFAULT`; chưa có
-cài đặt của chủ), không bao giờ là khung riêng của lamp-control, và cả khi
-chưa biết giờ địa phương của đèn. Một run do trigger hay lịch hẹn không thể
+skill's run", theo khung chủ đèn đặt) trong đúng khung giờ yên lặng mà
+lamp-skills và đường "told" đọc (`lamp_local_time::quiet_window`, giờ yên
+lặng chủ đèn đặt trong app, `/etc/lampOS/setup/quiet-hours`, đọc lại mỗi
+lần), không bao giờ là khung riêng của lamp-control, và cả khi chưa biết giờ
+địa phương của đèn. Khi chủ đèn tắt giờ yên lặng (mặc định) thì run không bao
+giờ bị từ chối vì nó, ở bất kỳ giờ nào, kể cả khi chưa biết giờ của đèn. Một run do trigger hay lịch hẹn không thể
 nói lúc nửa đêm, và `say` của chính run ngay sau một yêu cầu bằng giọng nói
 ban đêm cũng không: cổng của run không có khoảng mở. Riêng `say` của lượt
 chạy thử của một lần tạo thì không bị giữ (#9899): nó không bao giờ được nói
@@ -147,7 +149,7 @@ của nó vẫn bị giữ như mọi run. Câu trả lời ban đêm cho
 một yêu cầu bằng giọng nói chỉ đến qua đường "told" (một run trả câu trả lời
 về, với quyền `-read` qua Harness), nơi giữ giờ yên lặng và mở nó 5 phút sau
 lúc hỏi ([tasks.md](../tasks.md)). Lời `hello` của run nói khung giờ trong
-`limits` (`quiet_hours`: `{"from": "22:00", "to": "07:00"}`). Máy tính đã ghép đôi vẫn theo
+`limits` (`quiet_hours`: `{"from": "22:00", "to": "07:00"}`, hoặc `"off"` khi chủ đèn tắt giờ yên lặng, mặc định). Máy tính đã ghép đôi vẫn theo
 `--quiet-hours` (mặc định tắt). Ghi vào journal lúc khởi động.
 
 ## Số lần đổi ghi chú cho bộ nhớ của chủ nhân (C157)

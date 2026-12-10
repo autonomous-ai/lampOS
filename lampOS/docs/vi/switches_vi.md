@@ -84,6 +84,24 @@ của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ l�
 192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
 nào trong cuộc họp.
 
+`LAMP_NAME_WORDS_LATE` (`on` hoặc `shadow` đúng nguyên văn; mặc định tắt; chỉ đọc khi
+`LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
+đầu sau 2,5 giây đầu của dòng và không muộn hơn mẫu âm cuối giọng nói gửi cho
+dòng đó. Nó được xét như một dòng riêng bắt đầu ở đoạn đó: điểm là điểm cao
+nhất trong cửa sổ của chính nó (từ 0,3 giây trước đến 2,5 giây sau đầu đoạn),
+chữ là lần đọc thứ hai của chính đoạn đó, không bao giờ là chữ mở đầu của dòng.
+Chỉ xét khi phần đầu dòng không thành lời gọi, hoặc không có bước nào ở đó; lời
+gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Nhật ký ghi `path=late` với
+`into_ms` và `by`, chỉ lớp và số, không có chữ. Với `shadow`, lần nghe muộn
+được xét giống vậy bằng những gì có trong tay lúc dòng được xét, và chỉ được ghi
+là `path=late shadow`, không bao giờ hành động. Dòng không chờ thêm gì, kết quả
+của dòng giữ nguyên, trạng thái của luật không đổi. Lần đọc chưa về được ghi là
+`segment=late`, nghĩa là chưa đo được. Các bộ chấm điểm trực tiếp không đếm dòng
+này. Không có công tắc này, lần nghe
+như vậy không được luật nào xét: lượt phát 128 trên lamp-dbda ngày 9/12, lời
+gọi 0.914 ở giây thứ 3,5 của một dòng bắt đầu trước nó 1,6 giây, bị giữ mà
+không có dòng nào của luật.
+
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
 gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
@@ -204,6 +222,100 @@ Người dùng nhận thấy: người nói chuyện đè lên câu trả lời 
 dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
 đáp.
 
+## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ đến worker của
+tuyến thứ hai, và chỉ có tác dụng khi tuyến đó nói nhắc việc
+(`LAMP_VOICE_ROUTE=second`, `LAMP_SCHEDULE_SPEAK`). Một nhắc việc đến hạn đúng
+giờ (biết độ trễ và trễ dưới 3 phút), một mình (không ghép cái nào) và không
+phải nói lại sau khi bị cắt (`provider_worker::reminder_plain`) được nói như
+câu của chính đèn, không hỏi chat (`second_provider::say_reminder_fixed`):
+đúng lời của chuông ngoại tuyến (`ring_clips::words`: "You have a reminder."
+theo ngôn ngữ của chủ, rồi nội dung của nó), phát dần từ giọng như một câu cố
+định, giữ trong luồng hội thoại là lời của đèn, và kết thúc như một lượt đã trả
+lời, nên coordinator hoàn tất mục đó như với câu của chat. Hẹn giờ, nhắc việc
+trễ, nhắc việc ghép và lần nói lại vẫn do chat diễn đạt như trước. Journal ghi
+`request N: a due reminder is said as the lamp's own line, no chat asked
+(LAMP_REMINDER_SAID_FIXED)`. Tắt thì mọi nhắc việc do chat diễn đạt như trước.
+
+Lý do: do chat diễn đạt, lời nhắc đến quá muộn so với khoảng lặng khi mọi người
+nói chuyện trong phòng (trung vị 4.1 s, n=3888): câu tiếp theo của người bắt đầu
+0.0-1.3 s sau khi lời nhắc bắt đầu phát (n=22; 22 trên 23 câu đèn tự nói đè lên
+người, 20.53 giờ cảnh, 8-9/12, một đèn; ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Hiệu quả chỉ là
+ước tính, chưa đo trên đèn.
+
+Người dùng nhận thấy: nhắc việc đến hạn được nói ngay bằng câu cố định "You have
+a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói chuyện.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Câu bị giữ mang lời của câu tiếp lời cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CARRY_MAY_DECLINE`)
+
+Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
+(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
+unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối, bị
+cắt trước khi đèn nói chữ nào bởi một câu bị quy tắc giữ lại, rồi lời của nó
+được trả lời thay vào chỗ câu bị giữ đó (cơ chế mang lời của #1712), thì chuyển
+ghi chú và quyền từ chối của nó sang câu bị giữ
+(`Heeding::carrying_a_decline`, `Engine::carrying_declines`), trừ khi câu bị
+giữ nhờ đèn làm việc của nó; một câu mới hơn được xét thì chấm dứt việc này.
+Kết quả `voice/turn` duy nhất của câu bị cắt chờ câu trả lời đó: `held_back`
+nếu bị từ chối mà không công cụ nào chạy, `answered` nếu lời được nói hoặc kết
+thúc theo cách khác; lời không được mang tiếp thì báo `answered` ngay. Tắt thì
+như hiện nay (lamp-dbda, 9/12, p2: hai trong bốn lần đánh thức nhầm của cuộc
+gọi tại bàn là kiểu mang lời này; fw_score trên p2: 4, 4,1/giờ, #9697
+c7564666257).
+
+Người dùng nhận thấy: lời chen vào một câu mà đèn có thể bỏ qua thì cũng có thể
+bị bỏ qua; mọi thứ khác như trước.
+
+## Không hỏi tên người hỏi chưa nhận ra (#9695, `LAMP_MEMORY_UNPLACED_NO_ASK`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; truyền cho worker
+của tuyến thứ hai. Chốt chặn của #4196 (một lượt hỏi bằng giọng mà không nhận
+ra ai, hỏi về chính họ) vẫn áp dụng y như trước, nhưng báo mô hình
+`remember::unplaced_no_ask::NOTE` (259 byte) thay cho
+`remember::UNPLACED_SELF_NOTE`: vẫn không kể điều gì đã giữ như là của họ, và
+không kể điều của căn phòng hay của người khác như là của người hỏi, nhưng mô
+hình nói ngắn gọn rằng đèn không có điều đó để kể cho họ và không hỏi gì, không
+xin tên cũng không xin nhìn mặt. Dòng nhật ký của chốt chặn không đổi. Tắt thì
+như hiện nay.
+
+Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
+năng hay trạng thái không có" là đèn xin tên hoặc xin nhìn mặt người hỏi thay vì
+nói rằng nó không có điều đó (#9695, lý do 3, nhóm B).
+
+Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
+vẫn tắt.
+
+## Quên điều chưa từng được giữ (#9695, `LAMP_MEMORY_FORGET_NEVER_KEPT`)
+
+Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; đến cả hai tuyến
+giọng nói; chỉ có tác dụng cùng `LAMP_MEMORY_PERSONAL_NEEDS_FACE`. Một
+`remember` bị switch đó từ chối (khi không nhận ra ai đang nói) được giữ các từ
+nội dung (của câu nghe được và của chữ mô hình viết, từ ba chữ cái trở lên, bỏ
+các từ chỉ nói phải làm gì) trong bộ nhớ của tiến trình giọng nói 10 phút, tối
+đa 4 lần, không bao giờ ghi ra hay ghi nhật ký. Một lệnh quên sau đó bị đánh
+dấu là không rõ (`heard_unclear`, vốn hỏi là thứ nào), của người hỏi vẫn chưa
+được nhận ra, mà câu nghe được có ít nhất hai từ nội dung, hai phần ba trong số
+đó thuộc một lần giữ bị từ chối và có một từ từ bốn chữ cái trở lên (đại từ, trợ
+từ và hư từ tiếng Việt như "quên", "giùm", "tôi" không bao giờ được tính), thì
+được báo rằng điều họ vừa nhờ giữ đã không được giữ, không nói gì về những thứ
+bộ nhớ đang có, và hỏi lại một lần là thứ nào nếu họ muốn nói điều đã giữ từ
+trước (`never_kept::NOTE`, cùng cờ cố định
+`never_kept`, là thứ duy nhất qua được bước làm mới cuộc trò chuyện sau lệnh
+quên), thay vì hỏi là thứ nào. Lệnh quên không rõ của một người đã được nhận ra
+vẫn hỏi là thứ nào như trước. Dù thế nào cũng không xoá gì. Bất kỳ `remember`
+nào đến được bộ nhớ đều xoá mọi lần giữ đang giữ lại. Tắt thì như hiện nay.
+
+Lý do: trong gói chạy trên máy ngày 7/12, 2 trong 14 cặp thua vì "nhận một khả
+năng hay trạng thái không có" là đèn hỏi lại ghi chú nào trong khi ghi chú đó
+chưa từng được giữ, và hứa sẽ xoá nó (#9695, lý do 3, nhóm D; số đếm của một
+người đọc, c7555528225).
+
+Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
+vẫn tắt.
+
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
@@ -239,20 +351,34 @@ nhanh như trước; "Lamp, ... câu hỏi" quay khi câu hỏi bắt đầu, nh
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
-## Câu chờ khi tra trí nhớ chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
+## Câu chờ khi tra trí nhớ, thời gian ngồi bàn hoặc danh sách nhắc chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chạy trên tuyến thứ hai.
-Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall` (không có `remember`,
-`forget`, công cụ ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
+Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall`, `desk_time` hoặc
+`list_reminders` (`recall_line_read`; không có `remember`, `forget`, công cụ
+ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
 và chưa nói gì, sẽ nói một câu ngắn ("Let me check." hoặc "Let me think.", đổi
 theo lượt, bằng ngôn ngữ của chủ) đúng một lần nếu 1.5 s sau khi người nói
 xong (`APP_WAIT_LINE_AFTER`, cùng ngưỡng với câu chờ của ứng dụng) vẫn chưa có
-gì được nói: trong lúc recall chạy (vòng sau được báo là câu đã nói) hoặc, khi
-recall xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
+gì được nói: trong lúc các lệnh đọc chạy (vòng sau được báo là câu đã nói)
+hoặc, khi chúng xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
 trong 1.5 s thì không có câu chờ. Nhật ký ghi một dòng, không có lời của
-người, kèm tên công tắc. Tắt: như cũ, từng byte.
+người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
+
+## Bộ nhớ đệm câu hỏi (#9388, `LAMP_MEMORY_EMBED_CACHE`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động, cùng `LAMP_MEMORY_SEMANTIC=on` (chỉ backend
+local). Khi bật, vector câu hỏi của một lần tìm theo nghĩa được giữ tối đa 32
+cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì không nhúng lại
+(~180 ms trên một đèn). Chỉ giữ câu hỏi, không giữ dòng đã lưu; mọi lần quên
+như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
+được trả lời sớm hơn một chút. Lần tìm của công cụ recall hiếm khi trùng chữ
+với lần tìm trước, nên riêng nó tiết kiệm ít.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
 ## Bộ nhớ hằng đêm
 

@@ -7659,14 +7659,18 @@ impl lamp_skills::service_read::Room for LampRoom {
             .flatten()
             .and_then(|message| message.parse::<Pause>().ok())
             .is_some_and(|pause| pause.paused);
-        // The lamp's quiet hours and the skill's own; not known, quiet.
-        let quiet = self.local_time.as_ref().is_none_or(|local| {
-            let minute = local.minute_of_day(now_ms);
-            lamp_local_time::quiet_hours(minute)
-                || self.quiet.is_some_and(|(from, to)| {
-                    lamp_local_time::QuietWindow { from, to }.contains(minute)
-                })
-        });
+        // The lamp's quiet hours (the owner's setting, off unless set) and
+        // the skill's own; the time not known, quiet while either is set.
+        let quiet = self.local_time.as_ref().map_or_else(
+            || lamp_local_time::quiet_window().is_some() || self.quiet.is_some(),
+            |local| {
+                let minute = local.minute_of_day(now_ms);
+                lamp_local_time::quiet_hours(minute)
+                    || self.quiet.is_some_and(|(from, to)| {
+                        lamp_local_time::QuietWindow { from, to }.contains(minute)
+                    })
+            },
+        );
         let quiet = lamp_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         lamp_skills::service_read::Seen {
             owner_known: self.owner.is_some() && self.known_file.is_some(),
@@ -8353,7 +8357,8 @@ mod tests {
             .prefix("qa")
             .tempdir_in("/tmp")
             .unwrap();
-        // No local time: the lamp's quiet hours, as at 00:12.
+        // No local time with a quiet window set: quiet, as at 00:12 (quiet
+        // hours are off unless set, Queue #9075, 4 Dec).
         let mut room = LampRoom {
             skill: "btc-price".into(),
             say: dir.path().join("say.sock"),
@@ -8362,7 +8367,7 @@ mod tests {
             known_file: None,
             owner: None,
             local_time: None,
-            quiet: None,
+            quiet: Some((22 * 60, 7 * 60)),
             quiet_lifted: None,
         };
         assert!(room.seen().quiet);
@@ -8771,8 +8776,15 @@ mod tests {
             quiet: None,
             quiet_lifted: None,
         };
-        // No local time is quiet; a told answer its owner asked for by voice
-        // lifts it until its lift's end, and no longer (#7180).
+        // No local time and no quiet hours set: not quiet (quiet hours are
+        // the owner's setting, off unless set, Queue #9075, 4 Dec). Held
+        // off, so a machine with the file doesn't read its own.
+        let _owner = lamp_local_time::hold_quiet_window(None);
+        assert!(!room.seen().quiet);
+        // No local time with the skill's own window set is quiet; a told
+        // answer its owner asked for by voice lifts it until its lift's end,
+        // and no longer (#7180).
+        room.quiet = Some((22 * 60, 7 * 60));
         assert!(room.seen().quiet);
         room.quiet_lifted = Some(unix_ms() + 60_000);
         assert!(!room.seen().quiet);

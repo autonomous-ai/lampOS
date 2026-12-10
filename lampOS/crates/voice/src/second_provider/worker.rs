@@ -1598,6 +1598,12 @@ pub(crate) fn services_on_the_lamp(
         eprintln!(
             "lamp-voice second: the configured voice's connection is opened as a line begins (LAMP_SECOND_SPEECH_WARM)"
         );
+        if super::services::speech_warm_soon() {
+            eprintln!(
+                "lamp-voice second: the voice's warm comes after {} s with nothing sent, as the chat's (LAMP_SECOND_SPEECH_WARM_SOON)",
+                super::net::CHAT_WARM_AFTER_KEPT.as_secs()
+            );
+        }
     }
     // A speech socket opened as each answer begins (#2135's row).
     let speech_socket = std::env::var(super::services::SPEECH_SOCKET_ENVIRONMENT)
@@ -4419,6 +4425,15 @@ pub fn serve(
     // Forgets reach the account's history (`LAMP_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
     crate::cut_in_told::marking_cut_answers(files.cut_in_told);
+    let reminders_fixed = std::env::var(crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    if reminders_fixed {
+        eprintln!(
+            "lamp-voice second: a due reminder on time, alone and not again is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+        );
+    }
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -4441,6 +4456,9 @@ pub fn serve(
     .doing_though_held(though_held)
     .announcing(!route.only_voice)
     .saying_reminders(reminders)
+    // A plain due reminder said as the lamp's own line, with no chat asked
+    // (`LAMP_REMINDER_SAID_FIXED=on`, #9784).
+    .saying_reminders_fixed(reminders_fixed)
     // Words cut short in talk between people are never answered in a held
     // line's place (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945).
     .letting_go_cut_words_said_to_a_person(
@@ -5561,6 +5579,15 @@ pub fn serve(
             "lamp-voice second: a line let out only as begun within 20 s of the lamp's words may be declined even when it began over the lamp's answer; one asking for the lamp's own work is still said to it (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
         );
     }
+    // `LAMP_GOING_ON_CARRY_MAY_DECLINE=on` (#9697), only with the switch
+    // above: a held line answering such a line's cut words in its place may
+    // be declined as that line could be.
+    let carry_may_decline = crate::second_provider::going_on_carry_may_decline_on();
+    if carry_may_decline {
+        eprintln!(
+            "lamp-voice second: a held line that answers, in its place, the cut words of a line it may decline may be declined as that line could be; its verdict waits on that answer (LAMP_GOING_ON_CARRY_MAY_DECLINE)"
+        );
+    }
     engine = engine.declining_silently(declines_silent || going_on_may_decline);
     if let Some(voiced) = speech_tags {
         eprintln!(
@@ -5608,16 +5635,16 @@ pub fn serve(
         );
     }
     engine = engine.saying_checking(checking_line);
-    // A spoken turn whose round 1 only recalls says a short line if nothing
-    // is said 1.5 s after the person's words (`LAMP_RECALL_CHECKING_LINE=on`,
-    // #9784).
+    // A spoken turn whose round 1 only recalls, reads the desk time or lists
+    // reminders says a short line if nothing is said 1.5 s after the person's
+    // words (`LAMP_RECALL_CHECKING_LINE=on`, #9784).
     let recall_line = std::env::var(crate::second_provider::RECALL_LINE_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
     if recall_line {
         eprintln!(
-            "lamp-voice second: a turn whose first round only recalls says a short line if nothing is said soon (LAMP_RECALL_CHECKING_LINE)"
+            "lamp-voice second: a turn whose first round only recalls, reads the desk time or lists reminders says a short line if nothing is said soon (LAMP_RECALL_CHECKING_LINE)"
         );
     }
     engine = engine.saying_while_recalling(recall_line);
@@ -6239,7 +6266,7 @@ pub fn serve(
                 .as_deref(),
         ) {
             use crate::second_provider::name_rule::{
-                BARS_ENVIRONMENT, Bars, ENVIRONMENT, MORE_ENVIRONMENT, More,
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, LATE_ENVIRONMENT, MORE_ENVIRONMENT, More,
             };
             let given = std::env::var(BARS_ENVIRONMENT).ok();
             let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
@@ -6255,6 +6282,10 @@ pub fn serve(
                 .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars, more))
             {
                 Some(Ok(rule)) => {
+                    let late = crate::second_provider::name_rule::LateRule::from(
+                        std::env::var(LATE_ENVIRONMENT).ok().as_deref(),
+                    );
+                    rule.ruling_late(late);
                     let rule = Arc::new(rule);
                     if let Ok(mut heeding) = heeding.lock() {
                         heeding.ruling_by_name_words(Arc::clone(&rule));
@@ -6278,6 +6309,15 @@ pub fn serve(
                                 ""
                             }
                         );
+                    }
+                    match late {
+                        crate::second_provider::name_rule::LateRule::On => eprintln!(
+                            "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled too, as a line of its own begun there: its own window's score and its own segment's second read, never the line's own words; a call there opens the line, and each is said as path=late. No word is kept ({LATE_ENVIRONMENT})"
+                        ),
+                        crate::second_provider::name_rule::LateRule::Shadow => eprintln!(
+                            "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled with what is in hand when its line is ruled and only said, as path=late shadow: the line waits for nothing more and its ruling stands; a read still out is said as segment=late. No word is kept ({LATE_ENVIRONMENT}=shadow)"
+                        ),
+                        crate::second_provider::name_rule::LateRule::Off => {}
                     }
                     if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
                         let taken = heeding
@@ -6769,12 +6809,23 @@ pub fn serve(
         // `LAMP_GOING_ON_MAY_DECLINE` (read above): the one line it lets the
         // model decline, and every other line answered.
         if going_on_may_decline {
+            let carrying = heeding.clone();
             let heeding = heeding.clone();
             engine = engine.never_declining(Arc::new(move |request| {
                 heeding
                     .lock()
                     .is_ok_and(|heeding| heeding.never_declined(request))
             }));
+            // `LAMP_GOING_ON_CARRY_MAY_DECLINE`: a held line answering that
+            // line's cut words in its place may be declined as it could be
+            // (#1712's carry, #9697 goal 2).
+            if carry_may_decline {
+                engine = engine.carrying_declines(Arc::new(move |cut, request| {
+                    carrying
+                        .lock()
+                        .is_ok_and(|mut heeding| heeding.carrying_a_decline(cut, request))
+                }));
+            }
         }
         // And its first round's words wait only where talk not for the lamp
         // may be: a busy room, a second voice or face (#3945).
@@ -9388,6 +9439,15 @@ pub(crate) struct Heeding {
     /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
     /// ([`Self::conversation_note_for`]), and it may be declined.
     declinable: Option<u64>,
+    /// With it, a line held right after a declinable one, that one, and the
+    /// note it was told: `(held, declinable, note)`, read as the held line
+    /// starts to answer the declinable one's cut words in its place
+    /// ([`Self::carrying_a_decline`]).
+    held_after_declinable: Option<(u64, u64, &'static str)>,
+    /// With it, the held line answering a declinable line's cut words in its
+    /// place, and that line's note: it may be declined as that line could
+    /// be ([`Self::carrying_a_decline`]).
+    carried_decline: Option<(u64, &'static str)>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
     busy: Option<u64>,
     /// The requests judged where talk not for the lamp may be, newest
@@ -11314,6 +11374,8 @@ impl Heeding {
             going_on_may_decline: false,
             cut_in_may_decline: false,
             declinable: None,
+            held_after_declinable: None,
+            carried_decline: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             policy: None,
@@ -11458,6 +11520,35 @@ impl Heeding {
     /// for the lamp's own work is still said to it.
     pub(crate) fn letting_going_on_cut_ins_decline(&mut self) {
         self.cut_in_may_decline = true;
+    }
+
+    /// With [`Self::letting_going_on_decline`] (#9697 goal 2): `request`,
+    /// held right after the line it may decline (`cut`), answers that line's
+    /// words, cut short by it, in its place (#1712's carry). It is told that
+    /// line's note and may be declined as that line could be, unless its own
+    /// words ask for the lamp's work; a decline undoes what that line's
+    /// let-out began. Whether it may be: on lamp-dbda on 9 Dec (p2, 904),
+    /// two of the desk call's four false wakes (fw_score on p2: 4, 4.1/h, #9697 c7564666257) were such carries, each
+    /// spoken under a held line that was never told it might be talk.
+    pub(crate) fn carrying_a_decline(&mut self, cut: u64, request: u64) -> bool {
+        let Some((_, _, note)) = self
+            .held_after_declinable
+            .filter(|&(held, of, _)| held == request && of == cut)
+        else {
+            return false;
+        };
+        if self.asks_its_work(request) {
+            return false;
+        }
+        self.carried_decline = Some((request, note));
+        if let Some(before) = self
+            .before_let_out
+            .as_mut()
+            .filter(|before| before.request == cut)
+        {
+            before.request = request;
+        }
+        true
     }
 
     /// With [`Self::letting_going_on_decline`], whether `request` was said
@@ -13955,12 +14046,27 @@ impl Heeding {
         heard: &str,
         mut signs: Signs,
     ) -> Option<&'static str> {
+        // `LAMP_GOING_ON_MAY_DECLINE`: the line it may decline and the note
+        // it was told, read before this line's judging changes what the
+        // note is made from; a carry of it ends with any newer line.
+        let declinable_before = self
+            .going_on_may_decline
+            .then(|| {
+                self.declinable
+                    .and_then(|of| self.conversation_note_for(of).map(|note| (of, note)))
+            })
+            .flatten();
+        self.carried_decline = None;
         self.keep_the_name_in_its_line(request, said, &mut signs);
         // `LAMP_SIMPLE_CALL`: no camera sign is read for the line.
         if !self.simple_call {
             self.silence_turned(request, said, heard, &mut signs);
         }
         let verdict = self.judge(request, said, heard, signs.clone());
+        // Held, so that line's cut words may be answered in its place.
+        self.held_after_declinable = verdict
+            .and(declinable_before)
+            .map(|(of, note)| (request, of, note));
         self.held_since_start_by(verdict, heard);
         if self.said_lately.len() == SAID_KEPT {
             self.said_lately.pop_front();
@@ -16009,7 +16115,7 @@ impl Heeding {
                 } else if self.alone.is_some() {
                     ", only as the conversation going on: the model is told so"
                 } else {
-                    ""
+                    self.going_on_told(request)
                 };
                 let why = if self.simple_call {
                     why
@@ -16163,6 +16269,14 @@ impl Heeding {
     /// ([`Self::letting_going_on_cut_ins_decline`]), not the one for a line
     /// begun over the lamp's answer: that line is told [`CUT_IN_GOING_ON_NOTE`].
     pub(crate) fn conversation_note_for(&self, request: u64) -> Option<&'static str> {
+        // A held line answering a declinable line's cut words in its place
+        // ([`Self::carrying_a_decline`]): that line's note.
+        if let Some((_, note)) = self
+            .carried_decline
+            .filter(|&(of, _)| self.going_on_may_decline && of == request)
+        {
+            return Some(note);
+        }
         // `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`: the declinable line begun over
         // the lamp's answer loses the cut-in exemption, and is told so.
         let cut_in = self.going_on_may_decline
@@ -16179,6 +16293,42 @@ impl Heeding {
         } else {
             CONVERSATION_ALONE
         })
+    }
+
+    /// What the journal's `its answer is played` line adds for a line let
+    /// out only as begun within 20 s of the lamp's words with
+    /// `LAMP_GOING_ON_MAY_DECLINE` ([`Self::declinable`]): whether it began
+    /// over the lamp's answer, what it is told, and whether it may be
+    /// declined, as [`Self::conversation_note_for`] decides. `LAMP_SIMPLE_CALL`
+    /// clears [`Self::alone`], so the suffixes before this one never say it.
+    /// Empty for every other line.
+    pub(crate) fn going_on_told(&self, request: u64) -> &'static str {
+        if self.declinable != Some(request) {
+            return "";
+        }
+        // A line asking for the lamp's own work is told so first, though it
+        // began over the answer too: that is why it is never declined
+        // (Reviewer 1's P3 on #10042).
+        match (
+            self.conversation_note_for(request),
+            self.asks_its_work(request),
+        ) {
+            (Some(note), _) if note == CUT_IN_GOING_ON_NOTE => {
+                ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: told it may be people's talk, and may be declined (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)"
+            }
+            (Some(note), _) if note == FOLLOW_UP_NOTE => {
+                ", only as begun within 20 s of the lamp's words: told it is a follow-up, and may be declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+            (Some(_), _) => {
+                ", only as begun within 20 s of the lamp's words: told it may be people's talk, and may be declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+            (None, true) => {
+                ", only as begun within 20 s of the lamp's words, asking for the lamp's own work: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+            (None, false) => {
+                ", only as begun within 20 s of the lamp's words, begun over the lamp's answer: said to the lamp, never declined (LAMP_GOING_ON_MAY_DECLINE)"
+            }
+        }
     }
 
     /// [`AFTER_NEWS_NOTE`] for `request` when it was let out as the first
@@ -16227,7 +16377,9 @@ impl Heeding {
     /// (Reviewer-three's P3s on #4458).
     pub(crate) fn holds_round_one(&self, request: u64) -> bool {
         self.others_may_talk.contains(&request)
-            || (self.going_on_may_decline && self.declinable == Some(request))
+            || (self.going_on_may_decline
+                && (self.declinable == Some(request)
+                    || self.carried_decline.is_some_and(|(of, _)| of == request)))
     }
 }
 

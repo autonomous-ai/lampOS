@@ -189,13 +189,13 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The quiet hours (#3917): the lamp's zone, `--zone`, `system` by
     // default. One that can't be read keeps say and sound refused as quiet,
     // never a silent UTC: a computer's with a window set, and a skill run's
-    // whenever runs are held (#7625, the default).
+    // while runs are held and the owner has quiet hours set (#7625).
     let zone = option(arguments, "--zone").unwrap_or_else(|| "system".to_owned());
     let local_time = match lamp_local_time::LocalTime::zone(&zone) {
         Ok(local_time) => Some(Arc::new(local_time)),
         Err(error) => {
             eprintln!(
-                "lamp-control: {error}; a skill run's say and sound (and a computer's, with quiet hours set) are refused as quiet"
+                "lamp-control: {error}; a skill run's say and sound (while the owner has quiet hours set) and a computer's (with quiet hours set) are refused as quiet"
             );
             None
         }
@@ -216,10 +216,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "lamp-control: a skill run's say, sound and turn are not held in quiet hours ({QUIET_RUNS_ENVIRONMENT}=off)"
         );
     } else {
-        eprintln!(
-            "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {} local",
-            lamp_local_time::QuietWindow::DEFAULT
-        );
+        match lamp_local_time::quiet_window() {
+            Some(window) => eprintln!(
+                "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
+            ),
+            None => eprintln!(
+                "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
+            ),
+        }
     }
     // The rates are off unless `--rates default` (or
     // LAMP_CONTROL_RATES=default) turns them back on: every rate lifted but

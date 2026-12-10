@@ -768,7 +768,7 @@ folded, may wait up to that long for its first motion to begin.
 | `no_lease`, `lease_lost` | the action needs a lease the client doesn't hold |
 | `busy` | another client holds the part, or this one by another lease; a `turn.end` with no turn of this computer's, "not this computer's turn" |
 | `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or lamp-tasks' own words (its agent not ready, say) |
-| `quiet_hours` | `say`, `sound` and `turn.start` in this lamp's quiet hours, when it has them set (off by default), and a skill run's in the lamp's quiet hours, 22:00 to 07:00 (#7625; see "Limits, rates and quiet hours") |
+| `quiet_hours` | `say`, `sound` and `turn.start` in this lamp's quiet hours, when it has them set (off by default), and a skill run's in the lamp's quiet hours, the owner's setting from the app, off by default (#7625; see "Limits, rates and quiet hours") |
 | `private`, `paused`, `asleep` | reserved: no request is refused with them today. These states reach a client another way: its leases are lost with that `why` (a `lease` event), `lamp.changed`'s `lamp_state` says them, and a `say` the voice's privacy gate doesn't speak ends with a `done` of `how: "dropped"` and the voice's why. A gesture or move the body drops while private or asleep is not told |
 | `rate` | over a rate below; `retry_ms` says when |
 | `preparing` | `pose` while the lamp fetches its pose model on first use; `retry_ms` says when to ask again ("Poses") |
@@ -1135,10 +1135,12 @@ its time isn't known. **A skill's run is held to the lamp's quiet hours
 whatever that setting** (#7625, `LAMP_CONTROL_QUIET_RUNS`, on unless
 exactly `off`): a run's `say` (but a make's tried run's, below), `sound`
 and `turn.start` on the run socket are refused `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a skill's
-run") inside the very window lamp-skills and the told path read
-(`lamp_local_time::quiet_hours`, today `QuietWindow::DEFAULT`; there is no
-owner's setting yet), never a window of lamp-control's own, and while the
-lamp's time isn't known. A trigger's or a schedule's run can't talk at
+run", the window the owner set) inside the very window lamp-skills and the
+told path read (`lamp_local_time::quiet_window`, the owner's quiet hours from
+the app, `/etc/lampOS/setup/quiet-hours`, read at each run), never a window
+of lamp-control's own, and while the lamp's time isn't known. With the
+owner's quiet hours off (the default) a run is never refused for them, at
+any hour or with the time unknown. A trigger's or a schedule's run can't talk at
 night, and nor can a run's own `say` right after a spoken night ask: the
 run gate has no lift. A make's tried run's `say` alone is not held to them
 (#9899): it is never said live, but after the make, in its tried line
@@ -1147,7 +1149,7 @@ skill speaks failed its try. Its `sound` and `turn.start` are held as any run's.
 path, a run that hands its answer back (a `-read` grant through Harness),
 which keeps the quiet hours and lifts them for 5 minutes after the ask
 ([tasks.md](tasks.md)). A run's hello says the window in `limits`
-(`quiet_hours`: `{"from": "22:00", "to": "07:00"}`). Paired computers are as above.
+(`quiet_hours`: `{"from": "22:00", "to": "07:00"}`, or `"off"`). Paired computers are as above.
 Journaled at start.
 Besides that setting,
 the owner's per-client allowance, with the app's setting, will be the only
@@ -1519,8 +1521,8 @@ on the lamp that run on their own".
 - **A ceiling the skill can't raise:** `skill.toml`'s `[budget]` and
   `[quiet]` are written by the computer, so the lamp holds a pushed skill
   to the live door's rates at most (`say` 6 a minute and 60 an hour) and to
-  lamp-skills' own quiet hours (planned, 22:00 to 07:00 local), whatever the
-  skill declares. lamp-skills holds
+  the lamp's quiet hours (the owner's setting from the app, off by default;
+  planned), whatever the skill declares. lamp-skills holds
   it, for every skill it loaded as pushed (Eighth and Nine, #3504).
 - **The package** is the shape `lamp-skills pack` makes: ustar,
   `lamp-skill.json` first (format, name, version, and each file's path,

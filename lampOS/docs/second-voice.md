@@ -4034,6 +4034,19 @@ record is written.
   (`ReminderDeferral::Disabled`), for Gemini to say once it is back. The
   journal: `lamp-voice second: due reminders are said on this route, the
   lamp's only voice`.
+  With `LAMP_REMINDER_SAID_FIXED=on` (#9784, off unless set), one due on
+  time (its lateness known and under 3 minutes), alone and not said again
+  after a cut (`provider_worker::reminder_plain`) is said with no chat
+  asked (`say_reminder_fixed`): the offline ring's words
+  (`ring_clips::words`, "You have a reminder." in the owner's language and
+  its text), streamed from the voice as a fixed line, kept in the thread
+  as the lamp's words, the turn ended answered. Phrased by a chat it came
+  too late for room talk's gaps (p50 4.1 s, n=3888): the next person's
+  line began 0.0-1.3 s after its audio began (n=22; 22 of 23 unasked
+  lines over a person, 20.53 scene-hours, 8-9 Dec, one lamp;
+  ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). A timer, a late one,
+  joined ones and a repeat still go to the chat. Test:
+  `a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch`.
 - **The voice's own sayings are said**, as on Live (the first builder's
   20:15 on #1722): task news told unasked and progress news (each a
   written turn of the news's note, at the same quiet moment), a skill's say
@@ -6556,6 +6569,35 @@ after a take-over, but now for every turn:
       for Turn`). The journal says `its verdict waits for its first round:
       it may be declined (LAMP_GOING_ON_MAY_DECLINE)`. A call and every
       line with the switch off are told at admission, as before.
+      - **The carry, with `LAMP_GOING_ON_CARRY_MAY_DECLINE=on`** (off unless
+        set; only with this switch; not in the product unit; the PM at 02:41
+        on 10 Dec): a line it may decline,
+        cut short before any word of its answer by a line the one rule holds
+        (`cut_short`), whose words are answered in that held line's place
+        (#1712), passes its note and its decline to the held line: the
+        worker keeps the line held right after the declinable one, and that
+        one's note (`Heeding::held_after_declinable`, read in `heed_signs`
+        before the new line is judged), and `Heeding::carrying_a_decline`
+        gives the held line that note, its round one held, and the cut
+        line's let-out to undo, unless the held line asks for the lamp's
+        own work; a newer line judged ends it. The engine asks it through
+        `Engine::carrying_declines` as the held line starts to answer in
+        place. The cut line's verdict, if it waited, waits on the carry
+        instead of its own end (`wait_on_the_carry`, before `impl Drop for
+        Turn` could tell it): `held_back` if the carry is declined with no
+        tool run, `answered` as its words go out or as it ends any other way;
+        words not carried on (let go, or the line answered itself) tell it
+        `answered` at once (`tell_carry_waits`). Off, the engine is given no
+        hook and all is as before. The journal says, at the start, that such a
+        held line may be declined (LAMP_GOING_ON_CARRY_MAY_DECLINE), and per line `answers
+        request N's cut words in its place and may be declined as it could
+        be; request N's verdict waits on this answer`. Why: on lamp-dbda on
+        9 Dec (p2, the desk call), two of the arm's four false wakes (fw_score on p2: 4, 4.1/h, #9697 c7564666257) were
+        such carries, spoken under a held line never told it might be talk.
+        Tests: the engine's `carry_may_decline` (declined, answered, refused
+        by the worker, off) and the worker's
+        `a_held_line_carrying_a_going_on_lines_words_may_be_declined_as_it_could_be`
+        and `a_carry_is_declinable_only_right_after_and_never_for_its_work`.
       - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the
         model could not decline a line let out only as the conversation
         going on, though it may be people's talk.
@@ -6563,6 +6605,17 @@ after a take-over, but now for every turn:
         within 20 s of the lamp's words may be declined, and per line
         `not_for_me not taken: it was said to the lamp, not only as the
         conversation going on (LAMP_GOING_ON_MAY_DECLINE); asked once more`.
+        As `LAMP_SIMPLE_CALL` tells no line it is alone, each such line's
+        `its answer is played: begun within 20 s of the end of the lamp's
+        last words (LAMP_SIMPLE_CALL)` goes on (`Heeding::going_on_told`):
+        `, only as begun within 20 s of the lamp's words: told it may be
+        people's talk, and may be declined (LAMP_GOING_ON_MAY_DECLINE)`
+        (`told it is a follow-up` with the follow-up note), or, for an
+        exemption, `, only as begun within 20 s of the lamp's words, begun
+        over the lamp's answer: said to the lamp, never declined
+        (LAMP_GOING_ON_MAY_DECLINE)` (`asking for the lamp's own work` for
+        the other, which wins when a line is both). A decline itself is on the bus: the line's one
+        `voice/turn` verdict is `held_back`.
       - Tests: the worker's `going_on_may_decline` (each line kind on and
         off, a decline renews nothing, `not_for_me` offered only with the
         switch) and the engine's (`a_going_on_line_declined_says_nothing`,
@@ -6596,12 +6649,17 @@ after a take-over, but now for every turn:
         `LAMP_GOING_ON_MAY_DECLINE` too, so its answer renewed the window.
       - The journal says, at the start, `a line let out only as begun within
         20 s of the lamp's words may be declined even when it began over the
-        lamp's answer; ... (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)`.
+        lamp's answer; ... (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)`, and such a
+        line's `its answer is played` goes on `, only as begun within 20 s of
+        the lamp's words, begun over the lamp's answer: told it may be
+        people's talk, and may be declined
+        (LAMP_GOING_ON_CUT_IN_MAY_DECLINE)`.
       - Tests: the worker's `going_on_may_decline`
         (`room_talk_over_the_lamps_answer_may_be_declined_and_the_chain_ends`,
         `a_chain_of_going_on_lines_each_may_be_declined_with_the_cut_in_switch`,
         `the_cut_in_switch_keeps_own_work_and_calls_said_to_the_lamp`,
-        `the_cut_in_switch_is_nothing_without_the_going_on_switch`).
+        `the_cut_in_switch_is_nothing_without_the_going_on_switch`,
+        `the_played_line_says_what_a_going_on_line_is_told`).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A
@@ -10298,6 +10356,32 @@ segment's read it adds 4 calls of 400, no non-call play and nothing in the
 played meeting's 0.99 h. On the line's own read, or at lower bars, it opens
 plays of another name after a greeting, up to 39 more, so neither is
 offered.
+
+**A late hearing** (`LAMP_NAME_WORDS_LATE=on` or `shadow`, off unless set;
+only with `LAMP_NAME_WORDS=on`). The rule reads a line's first 2.5 s, and the quiet
+path counts a hearing as in a line for the line's whole length, so a call
+said a few seconds into a line already going is ruled by neither (lamp-dbda,
+9 Dec, play 128: a line begun 1.6 s before the call, the call at 0.914 3.5 s
+into it, held with no rule line). With the switch, a wake segment begun past
+the line's first 2.5 s and within its own sound is ruled as a line of its own
+begun there: its own window's best, its own segment's second read, never the
+line's own words, by the same paths and bars. Only a line its start makes no
+call has its late hearings ruled; the first late call opens the line as a
+call at its start would. The journal says each:
+
+`lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3510 by=segment (LAMP_NAME_WORDS_LATE)`
+
+`shadow` measures it without acting (`Ruled::shadow_late`). When the line is
+ruled, its late hearings are ruled the same way with what is in hand, and the
+journal says it as `path=late shadow`. The line waits for nothing more, and
+its own ruling stands. Nothing of the rule's state changes: a sure hearing in
+the window stays in the no-line count, and a second read still out is neither
+given up nor counted late. That read is said as `segment=late`, which means
+not measured, never a call. The live kit's saver keeps the line (`name
+words: `), but the scorers count only `path=WORD score=` lines, so neither
+goal changes:
+
+`lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)`
 
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A

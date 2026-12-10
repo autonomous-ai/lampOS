@@ -96,7 +96,8 @@ pub const STAGE_CLOCKS_ENVIRONMENT: &str = "LAMP_SECOND_STAGE_CLOCKS";
 pub use second_try::{CHAT_SECOND_TRY_ENVIRONMENT, ChatTold, SECOND_TRY_AFTER, second_try_on};
 pub use services::{
     CHAT_WARM_ENVIRONMENT, Listener, Net, RELAY_ROUTES_ENVIRONMENT, Routable,
-    SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT, SPEECH_WARM_ENVIRONMENT, Services,
+    SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT, SPEECH_WARM_ENVIRONMENT,
+    SPEECH_WARM_SOON_ENVIRONMENT, Services,
 };
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
@@ -406,9 +407,10 @@ pub const LOOKING: &str = "Let me look.";
 /// on: the search, our page's price read and the next round can take 4.5 s
 /// with nothing said (lamp-4ace on 31 Oct, #4684's run, line 1).
 pub const CHECKING: &str = "Let me check.";
-/// The other line a recall may be waited over with ([`RECALL_LINES`]).
+/// The other line a slow read may be waited over with ([`RECALL_LINES`]).
 pub const THINKING: &str = "Let me think.";
-/// What the lamp says over a turn whose first round only recalls, with
+/// What the lamp says over a turn whose first round only calls
+/// [`recall_line_read`] reads (recall, desk time, reminders listed), with
 /// [`RECALL_LINE_ENVIRONMENT`] on: one of these by the request, so the same
 /// filler is not said every time (rule 8).
 pub const RECALL_LINES: [&str; 2] = [CHECKING, THINKING];
@@ -1042,12 +1044,20 @@ pub const SAY_WITH_CALL_ENVIRONMENT: &str = "LAMP_SECOND_SAY_WITH_CALL";
 pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 
 /// Where the worker reads whether a spoken turn whose first round only
-/// calls `recall`, with no words of its own, says one of [`RECALL_LINES`]
-/// once if nothing is said [`APP_WAIT_LINE_AFTER`] after the person's words
-/// ended, over the recall or the round after it ([`Engine::saying_while_recalling`]):
-/// `on`, and nothing else. Recall turns took a median 3.55 s to their first
-/// audio against 1.91 s with no tool (#9784).
+/// calls `recall`, `desk_time` or `list_reminders` ([`recall_line_read`]),
+/// with no words of its own, says one of [`RECALL_LINES`] once if nothing is
+/// said [`APP_WAIT_LINE_AFTER`] after the person's words ended, over the
+/// reads or the round after them ([`Engine::saying_while_recalling`]): `on`,
+/// and nothing else. Recall turns took a median 3.55 s to their first audio
+/// against 1.91 s with no tool; desk time 3.70 s (n=31) and the reminder ask
+/// 3.26 s (n=29) from the words heard (#9784,
+/// ~/lamp-rows/seventh-goal2/CHECKING-LINE-FIGURES-1209.md).
 pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
+
+/// Where the worker reads whether a due reminder said on time, alone and
+/// not again is said as the lamp's own line, with no chat asked
+/// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
+pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
 
 /// Where the worker reads whether the chat is told a few emotion tags its
 /// voice may read ([`speech_tags`], [`Engine::speaking_tags`]): `on`, and
@@ -1248,6 +1258,33 @@ pub fn going_on_cut_in_may_decline_on() -> bool {
 /// [`going_on_cut_in_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
 /// state and the switch's value: `on` exactly, and only with it.
 pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
+    may_decline && value == Some("on")
+}
+
+/// `on` exactly, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697 goal 2, the Team Lead at
+/// 02:41 on 10 Dec): a held line that answers, in its place, the words of a
+/// line that switch lets the model decline, cut short by it (#1712's
+/// carry), may be declined as that line could be
+/// ([`Engine::carrying_declines`], `worker::Heeding::carrying_a_decline`).
+/// Its own switch, so a night may run `LAMP_GOING_ON_MAY_DECLINE` with or
+/// without it. Not in the product unit.
+pub const GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CARRY_MAY_DECLINE";
+
+/// Whether [`GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT`] is on in this process,
+/// with [`going_on_may_decline_on`]: without it, it is nothing.
+pub fn going_on_carry_may_decline_on() -> bool {
+    going_on_carry_may_decline_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_carry_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
+/// state and the switch's value: `on` exactly, and only with it.
+pub(crate) fn going_on_carry_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
     may_decline && value == Some("on")
 }
 
@@ -1793,6 +1830,8 @@ fn answer_told_later(shared: &Shared, request: u64) -> bool {
 /// Tells `Answered` for a request whose verdict waited
 /// ([`answer_told_later`]), once; nothing for any other.
 fn told_answered_later(shared: &Shared, request: u64) {
+    // A carried answer's words said: its cut request is answered.
+    told_for_the_carry(shared, request, lamp_msgs::TurnVerdict::Answered);
     if waited_for_its_round(shared, request)
         && let Some(told) = shared.verdicts.as_ref()
     {
@@ -1819,6 +1858,94 @@ fn waited_for_its_round(shared: &Shared, request: u64) -> bool {
         .answer_later
         .lock()
         .is_ok_and(|mut later| later.remove(&request))
+}
+
+/// With [`Engine::carrying_declines`]: `request`, cut short with none of its
+/// answer said, its verdict still waiting ([`answer_told_later`]), waits on
+/// its words' carry instead of its own end. Any older wait is told
+/// `Answered` first, as without the switch. Whether it waits.
+fn wait_on_the_carry(shared: &Shared, request: u64) -> bool {
+    if shared.carries_declines.is_none() {
+        return false;
+    }
+    tell_carry_waits(shared, None);
+    let waits = waited_for_its_round(shared, request);
+    if waits && let Ok(mut wait) = shared.carry_wait.lock() {
+        *wait = Some(request);
+    }
+    waits
+}
+
+/// A cut request waiting on its carry, and a carried answer's cut request
+/// not yet told, but `keep`'s: told `Answered`, their one verdict, as
+/// without the switch (the carry let go, answered as a line of its own, or
+/// replaced by a newer cut).
+fn tell_carry_waits(shared: &Shared, keep: Option<u64>) {
+    let waiting = shared
+        .carry_wait
+        .lock()
+        .ok()
+        .and_then(|mut wait| wait.take_if(|of| Some(*of) != keep));
+    let carried = shared
+        .carried_verdict
+        .lock()
+        .ok()
+        .and_then(|mut carried| carried.take_if(|(_, of)| Some(*of) != keep))
+        .map(|(_, of)| of);
+    if let Some(told) = shared.verdicts.as_ref() {
+        for of in waiting.into_iter().chain(carried) {
+            told(of, lamp_msgs::TurnVerdict::Answered);
+        }
+    }
+}
+
+/// With [`Engine::carrying_declines`]: `request`, held, answers `cut`'s words
+/// in its place. When `cut` waits on its carry and the worker says `request`
+/// may be declined as `cut` could be, `cut`'s verdict is told by
+/// `request`'s answer ([`told_for_the_carry`]); otherwise it is told
+/// `Answered` now, as without the switch. Whether `request` may be declined
+/// as `cut` could be: then it is told the worker's note for it.
+fn carry_the_wait(shared: &Shared, cut: u64, request: u64) -> bool {
+    let waiting = shared
+        .carry_wait
+        .lock()
+        .is_ok_and(|wait| *wait == Some(cut));
+    let carries = waiting
+        && shared
+            .carries_declines
+            .as_ref()
+            .is_some_and(|carries| carries(cut, request));
+    if carries {
+        if let Ok(mut wait) = shared.carry_wait.lock() {
+            wait.take();
+        }
+        if let Ok(mut carried) = shared.carried_verdict.lock() {
+            *carried = Some((request, cut));
+        }
+        eprintln!(
+            "lamp-voice second: request {request}: answers request {cut}'s cut words in its place and may be declined as it could be; request {cut}'s verdict waits on this answer (LAMP_GOING_ON_CARRY_MAY_DECLINE)"
+        );
+    } else {
+        tell_carry_waits(shared, None);
+    }
+    carries
+}
+
+/// The cut request whose verdict `request`'s answer tells
+/// ([`carry_the_wait`]), told `verdict` now, once.
+fn told_for_the_carry(shared: &Shared, request: u64, verdict: lamp_msgs::TurnVerdict) -> bool {
+    let cut = shared
+        .carried_verdict
+        .lock()
+        .ok()
+        .and_then(|mut carried| carried.take_if(|(by, _)| *by == request))
+        .map(|(_, cut)| cut);
+    if let Some(cut) = cut
+        && let Some(told) = shared.verdicts.as_ref()
+    {
+        told(cut, verdict);
+    }
+    cut.is_some()
 }
 
 /// Where the worker reads whether a skill's answer with `"look": true`
@@ -2779,6 +2906,16 @@ struct Shared {
     /// Of those, the ones told `Answered` as their words were said
     /// ([`told_answered_later`]), until their turn ends.
     answer_told: Mutex<std::collections::HashSet<u64>>,
+    /// Whether a held request answering a cut request's words in its place
+    /// may be declined as that one could be ([`Engine::carrying_declines`]).
+    carries_declines: Option<CarryDecline>,
+    /// With it, the cut request whose verdict waited and now waits on its
+    /// words' carry ([`wait_on_the_carry`]).
+    carry_wait: Mutex<Option<u64>>,
+    /// With it, the request answering a cut request's words in its place,
+    /// and that cut request, whose one verdict that answer tells
+    /// ([`told_for_the_carry`]).
+    carried_verdict: Mutex<Option<(u64, u64)>>,
     /// The Policy's decision for a line that waits for it
     /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
     policy_now: Option<PolicyNow>,
@@ -5017,6 +5154,36 @@ async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &s
     }
 }
 
+/// `LAMP_REMINDER_SAID_FIXED` (#9784): a due reminder on time, alone and
+/// not again, said as the lamp's own line, the offline ring's words
+/// ([`crate::ring_clips::words`]: "You have a reminder." in the owner's
+/// language, and its text), streamed from the voice with no chat asked.
+/// Phrased by a chat, it came too late for a gap in room talk (gaps p50
+/// 4.1 s, n=3888): the next person's line began 0.0-1.3 s after its audio
+/// began (n=22), and it was 22 of the 23 unasked lines over a person in
+/// 20.53 scene-hours on one lamp, 8-9 Dec (#9784,
+/// ~/lamp-rows/seventh-goal2/REMINDER-FIGURES-1209.md). Kept in the thread as the lamp's words, as any fixed line, so a
+/// question about what it just said is answered from them.
+async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
+    eprintln!(
+        "lamp-voice second: request {request}: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+    );
+    let most = crate::say::tts_cache::MOST_FRAMES as usize;
+    let why = "LAMP_REMINDER_SAID_FIXED";
+    if play_words(
+        shared,
+        (request, Instant::now()),
+        (&line, None, most),
+        why,
+        true,
+    )
+    .await
+    .is_some()
+    {
+        complete_fixed(shared, request).await;
+    }
+}
+
 /// A fixed answer's last events: its words are over, and its turn.
 async fn complete_fixed(shared: &Shared, request: u64) {
     if shared
@@ -5688,6 +5855,11 @@ struct Turn {
 /// Whether a request was judged in a busy room (`worker::Heeding`).
 pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
+/// `LAMP_GOING_ON_CARRY_MAY_DECLINE`: whether a held request (the second) that
+/// answers a request's cut words in its place (the first) may be declined
+/// as the first could be ([`Engine::carrying_declines`]).
+pub type CarryDecline = Arc<dyn Fn(u64, u64) -> bool + Send + Sync>;
+
 /// What the rule says of a line that waits for the Policy's decision
 /// (`LAMP_GOING_ON_ASKS`, #1522): in a busy room, a line it would let out
 /// only as a conversation going on. The turn then asks
@@ -6001,6 +6173,8 @@ pub struct Engine {
     kept: Option<KeptSound>,
     /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
     reminders: bool,
+    /// A plain one as a fixed line ([`Engine::saying_reminders_fixed`]).
+    reminders_fixed: bool,
     /// The room kept on this route when it is the lamp's only voice
     /// ([`Engine::keeping_room`]): told on the bus and kept in its file.
     room_tick: Option<Box<dyn FnMut(u64) + Send>>,
@@ -6189,6 +6363,9 @@ impl Engine {
                 said_to_it: None,
                 answer_later: Mutex::new(std::collections::HashSet::new()),
                 answer_told: Mutex::new(std::collections::HashSet::new()),
+                carries_declines: None,
+                carry_wait: Mutex::new(None),
+                carried_verdict: Mutex::new(None),
                 policy_now: None,
                 call_note: None,
                 name_sounded: None,
@@ -6317,6 +6494,7 @@ impl Engine {
             look: None,
             kept: None,
             reminders: false,
+            reminders_fixed: false,
             room_tick: None,
             memory: None,
             memory_camera_allowed: false,
@@ -7354,6 +7532,21 @@ impl Engine {
         self
     }
 
+    /// `LAMP_GOING_ON_CARRY_MAY_DECLINE=on` (#9697 goal 2): a held request that
+    /// answers, in its place, the words of a request it cut short (#1712)
+    /// may be declined as that request could be, when `carries` says so.
+    /// The cut request's verdict, if it waited for its first round
+    /// ([`answer_told_later`]), waits on the carry instead: `Answered` when
+    /// the carried answer's first words are said or it ends any other way,
+    /// `HeldBack` alone when it is declined with no tool run. Without it,
+    /// as before. Before any turn only.
+    pub fn carrying_declines(mut self, carries: CarryDecline) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.carries_declines = Some(carries);
+        }
+        self
+    }
+
     /// Installed only by a worker with the explicit requested-audio switch.
     pub(crate) fn requesting_audio(
         mut self,
@@ -7880,10 +8073,11 @@ impl Engine {
     }
 
     /// `LAMP_RECALL_CHECKING_LINE=on` ([`RECALL_LINE_ENVIRONMENT`], #9784):
-    /// a spoken turn whose round 1 only calls `recall`, with no words of its
-    /// own and nothing said yet, says one of [`RECALL_LINES`] once if still
+    /// a spoken turn whose round 1 only calls [`recall_line_read`] reads
+    /// (`recall`, `desk_time`, `list_reminders`), with no words of its own
+    /// and nothing said yet, says one of [`RECALL_LINES`] once if still
     /// nothing is said [`APP_WAIT_LINE_AFTER`] after the line ended, while
-    /// the recall or the round after it runs ([`said_while_recalls`]).
+    /// the reads or the round after them run ([`said_while_recalls`]).
     /// Before any turn only.
     pub fn saying_while_recalling(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -10299,6 +10493,12 @@ impl Engine {
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
+                // `LAMP_REMINDER_SAID_FIXED` (#9784): a reminder on time,
+                // alone and not again, said as the lamp's own line.
+                let fixed = (self.reminders_fixed
+                    && !timer
+                    && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
+                .then(|| crate::ring_clips::words(self.shared.language, &text));
                 // Deferred unless this route is the lamp's only voice and the
                 // lamp says its reminders: standing by, Gemini says them once
                 // it is back.
@@ -10336,6 +10536,9 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let task = tokio::spawn(async move {
+                    if let Some(line) = fixed {
+                        return say_reminder_fixed(&shared, request, line).await;
+                    }
                     answer(
                         &shared,
                         (request, lease),
@@ -10371,6 +10574,15 @@ impl Engine {
     /// (`LAMP_SCHEDULE_SPEAK`). Before any turn only.
     pub fn saying_reminders(mut self, on: bool) -> Self {
         self.reminders = on;
+        self
+    }
+
+    /// `LAMP_REMINDER_SAID_FIXED=on` ([`REMINDER_SAID_FIXED_ENVIRONMENT`],
+    /// #9784): a due reminder said on time, alone and not again
+    /// (`provider_worker::reminder_plain`) is said as the lamp's own line,
+    /// with no chat asked ([`say_reminder_fixed`]). Before any turn only.
+    pub fn saying_reminders_fixed(mut self, on: bool) -> Self {
+        self.reminders_fixed = on;
         self
     }
 
@@ -10752,6 +10964,9 @@ impl Engine {
             "lamp-voice second: request {}: ended before its answer: a newer line began; its words wait for that line's verdict",
             carried.request
         );
+        // `LAMP_GOING_ON_MAY_DECLINE`: its verdict, if it waited, waits on
+        // its words' carry, not on its own end.
+        wait_on_the_carry(&self.shared, carried.request);
         // Cut in its pause's grace, its answer still kept back
         // (`LAMP_ENDPOINT_PAUSE_JOIN`): never lost to another person's line.
         let in_the_grace = self.shared.pause_join
@@ -13757,6 +13972,9 @@ async fn spoken(
             }
             let_out
         });
+        // `LAMP_GOING_ON_MAY_DECLINE`: a cut request whose words are not
+        // carried on is answered, as without the switch.
+        tell_carry_waits(&shared, carried.as_ref().map(|carried| carried.request));
         if let Some(carried) = carried {
             // In flight before any wait, so a line begun meanwhile carries
             // them (the Reviewer on #2657; reviewer-three's P3 on the chain).
@@ -13849,6 +14067,7 @@ async fn spoken(
                 "lamp-voice second: request {request} is held, so request {}'s words, cut short by it, are answered in its place",
                 carried.request
             );
+            let carries_decline = carry_the_wait(&shared, carried.request, request);
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
             crate::seen_yes::answered_in_place(carried.request, request);
@@ -13899,9 +14118,22 @@ async fn spoken(
             } else {
                 Vec::new()
             };
+            // `LAMP_GOING_ON_CARRY_MAY_DECLINE`: the carry may be declined as
+            // the cut line could be, so it is told the worker's note for it
+            // (the cut line's), and its round 1 waits as that line's would.
+            let carried_note = carries_decline
+                .then(|| {
+                    shared
+                        .conversation_alone
+                        .as_ref()
+                        .and_then(|note| note(request))
+                        .map(str::to_owned)
+                })
+                .flatten();
             let notes = earlier
                 .into_iter()
                 .chain(notes)
+                .chain(carried_note)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
             tokio::join!(
@@ -21228,19 +21460,33 @@ where
     Ok((answering.await, true))
 }
 
+/// Whether a call named `name` is one a slow first round may be waited
+/// over with one of [`RECALL_LINES`] (`LAMP_RECALL_CHECKING_LINE`, #9784): a
+/// recall, the desk time or the reminders listed, the reads behind most late
+/// answers on 8-9 Dec (a tool round before any word).
+fn recall_line_read(name: &str) -> bool {
+    [
+        crate::remember::RECALL,
+        crate::desk_time::NAME,
+        crate::tools::reminders_asked::LIST,
+    ]
+    .contains(&name)
+}
+
 /// One of [`RECALL_LINES`] for `request`, in the owner's language.
 fn recall_line(shared: &Shared, request: u64) -> &'static str {
     shared.fixed(RECALL_LINES[(request % RECALL_LINES.len() as u64) as usize])
 }
 
-/// A recall's answer, `answering`, in a turn whose round 1 only recalls
-/// (`due`: when the line is said, timed from the person's words' end): with
-/// nothing said by then, the line is said once and `due` cleared; what was
-/// said, for the next round's note. An answer before then says nothing,
+/// A read's answer ([`recall_line_read`]: `name`, `answering`), in a turn
+/// whose round 1 only calls such reads (`due`: when the line is said, timed
+/// from the person's words' end): with nothing said by then, the line is
+/// said once and `due` cleared; what was said, for the next round's note. An answer before then says nothing,
 /// and `due` stands for the round after it.
 async fn said_while_recalls<T>(
     queue: &mut Queue<'_>,
     request: u64,
+    name: &str,
     due: &mut Option<tokio::time::Instant>,
     answering: impl std::future::Future<Output = T>,
 ) -> Result<(T, Option<&'static str>), Stop> {
@@ -21251,7 +21497,7 @@ async fn said_while_recalls<T>(
     let after = at.saturating_duration_since(tokio::time::Instant::now());
     let (answer, said) = said_if_slow(after, answering, move || async move {
         eprintln!(
-            "lamp-voice second: request {request}: a recall is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
             APP_WAIT_LINE_AFTER.as_millis()
         );
         queue.push(line.to_owned()).await
@@ -23187,8 +23433,9 @@ async fn answer(
         let mut look_first = (shared.look_before_words && shared.look_by_call && heard)
             .then(crate::look_first::LookFirst::default);
         let mut round = 0;
-        // When a turn whose round 1 only recalls says its line if nothing
-        // is said by then (`LAMP_RECALL_CHECKING_LINE`, #9784).
+        // When a turn whose round 1 only reads ([`recall_line_read`]) says
+        // its line if nothing is said by then (`LAMP_RECALL_CHECKING_LINE`,
+        // #9784).
         let mut recall_line_due: Option<tokio::time::Instant> = None;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
@@ -23623,8 +23870,8 @@ async fn answer(
                         }
                     }
                 } else if first && let Some(due) = recall_line_due.take() {
-                    // The round after a recall-only round 1, its line not
-                    // said over the recall: said once if this round has
+                    // The round after a read-only round 1, its line not
+                    // said over the reads: said once if this round has
                     // not begun by then (`LAMP_RECALL_CHECKING_LINE`).
                     match tokio::time::timeout_at(due, stream.next()).await {
                         Ok(next) => next,
@@ -23632,7 +23879,7 @@ async fn answer(
                             if !queue.started && !shared.newer_line_began(request) {
                                 let line = recall_line(shared, request);
                                 eprintln!(
-                                    "lamp-voice second: request {request}: chat round {round} after a recall had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
                                     APP_WAIT_LINE_AFTER.as_millis()
                                 );
                                 queue.push(line.to_owned()).await?;
@@ -25864,22 +26111,20 @@ async fn answer(
             // An app tool's slow call said [`CHECKING`] in this round
             // ([`said_while_app_answers`]).
             let mut app_waited = false;
-            // A spoken round 1 that only recalls, with nothing said: its
-            // line is due if nothing is said soon after the person's words
-            // (`LAMP_RECALL_CHECKING_LINE`, #9784).
+            // A spoken round 1 that only reads ([`recall_line_read`]), with
+            // nothing said: its line is due if nothing is said soon after the
+            // person's words (`LAMP_RECALL_CHECKING_LINE`, #9784).
             if shared.recall_line
                 && heard
                 && first_calls
                 && !queue.started
                 && !text.chars().any(char::is_alphanumeric)
                 && !calls.is_empty()
-                && calls
-                    .iter()
-                    .all(|call| call.name == crate::remember::RECALL)
+                && calls.iter().all(|call| recall_line_read(&call.name))
             {
                 recall_line_due = Some(begun + APP_WAIT_LINE_AFTER);
             }
-            // What was said over the recall, for the next round's note.
+            // What was said over the reads, for the next round's note.
             let mut recall_said: Option<&'static str> = None;
             if checking {
                 eprintln!(
@@ -26614,10 +26859,15 @@ async fn answer(
                         answering,
                     )
                     .await?
-                } else if call.name == crate::remember::RECALL && recall_line_due.is_some() {
-                    let (answer, said) =
-                        said_while_recalls(&mut queue, request, &mut recall_line_due, answering)
-                            .await?;
+                } else if recall_line_read(&call.name) && recall_line_due.is_some() {
+                    let (answer, said) = said_while_recalls(
+                        &mut queue,
+                        request,
+                        &call.name,
+                        &mut recall_line_due,
+                        answering,
+                    )
+                    .await?;
                     recall_said = recall_said.or(said);
                     answer
                 } else {
@@ -27878,6 +28128,18 @@ async fn answer(
         told_answered_later(shared, request);
         answered_after_waiting(shared, request);
     }
+    // A cut request older than this one still waiting on a carry that never
+    // came: answered, as without the switch.
+    let stale = shared
+        .carry_wait
+        .lock()
+        .ok()
+        .and_then(|mut wait| wait.take_if(|of| *of < request));
+    if let Some(of) = stale
+        && let Some(told) = shared.verdicts.as_ref()
+    {
+        told(of, lamp_msgs::TurnVerdict::Answered);
+    }
     let last = match ended {
         Ok(_) => {
             // Answered to its end: not left on a holding line
@@ -27916,11 +28178,25 @@ async fn answer(
             // admission without the switch.
             let waited = waited_for_its_round(shared, request);
             let answered = answered_after_waiting(shared, request);
+            // A carried answer declined with no tool run: the cut request it
+            // answered is held back, its one verdict (#9697 goal 2).
+            let carried = told_for_the_carry(
+                shared,
+                request,
+                if ran.load(Ordering::Relaxed) {
+                    lamp_msgs::TurnVerdict::Answered
+                } else {
+                    lamp_msgs::TurnVerdict::HeldBack
+                },
+            );
             // Its words said and told `Answered`: that stays its one verdict.
             if let Some(told) = shared.verdicts.as_ref().filter(|_| !answered) {
-                if !ran.load(Ordering::Relaxed) {
+                // A held line that carried a cut line's answer was told
+                // `HeldBack` at its admission, unless its verdict waited:
+                // once (the Reviewer-lead's P2-1 on #10027).
+                if !ran.load(Ordering::Relaxed) && (!carried || waited) {
                     told(request, lamp_msgs::TurnVerdict::HeldBack);
-                } else if waited {
+                } else if ran.load(Ordering::Relaxed) && waited {
                     told(request, lamp_msgs::TurnVerdict::Answered);
                 }
             }
