@@ -2045,7 +2045,8 @@ fn pay(
 /// Make the restarts owed, and keep each owed until its own restart is
 /// made. `published` is this request's ([`publish`]); whatever an earlier
 /// request left owed in `owed_file` is paid with it, so a request that
-/// changes nothing (`keys.get`) pays a debt too.
+/// changes nothing (`keys.get`) pays a debt too, though in one pass
+/// ([`settle_restarts_within`], [`ONE_PASS_MOST`]).
 ///
 /// Each pass waits for the lamp's quiet and lamp-update's lock (an update at
 /// work, the lock's state unreadable, a voice that never rests all block it)
@@ -2064,6 +2065,50 @@ pub fn settle_restarts(
     records: &lamp_update::records::Records,
     systemd: &mut impl crate::change::Systemd,
 ) -> Vec<String> {
+    settle_restarts_within(
+        published,
+        owed_file,
+        ears,
+        records,
+        systemd,
+        crate::change::QUIET_MOST,
+    )
+}
+
+/// How long a request that changes nothing (`keys.get`, a refusal) gives
+/// an earlier request's owed restart: one pass, the quiet moment and
+/// lamp-update's lock looked for this long in all (an update holding the
+/// lock is looked at again only within it), then it leaves. Its helper holds one of the socket's 4
+/// connections while it waits, so a debt the lamp can't pay for half an
+/// hour must not keep three page loads waiting with it and leave a
+/// change `unavailable` (Sixth's P3 on #9846). What stays owed is left in
+/// the file for the next change or the unit's next start.
+pub const ONE_PASS_MOST: Duration = RETRY_FIRST;
+
+/// How long a helper gives the restarts owed ([`settle_restarts_within`]):
+/// [`crate::change::QUIET_MOST`] when its own request owes one,
+/// [`ONE_PASS_MOST`] when it only finds an earlier request's debt.
+pub fn settle_bound(owes: bool) -> Duration {
+    if owes {
+        crate::change::QUIET_MOST
+    } else {
+        ONE_PASS_MOST
+    }
+}
+
+/// [`settle_restarts`], given at most `most` in all ([`settle_bound`]): [`change::QUIET_MOST`]
+/// for a request that owes a restart itself, [`ONE_PASS_MOST`] for one that
+/// only finds an earlier request's debt.
+///
+/// [`change::QUIET_MOST`]: crate::change::QUIET_MOST
+pub fn settle_restarts_within(
+    published: Published,
+    owed_file: &Path,
+    ears: &mut impl crate::change::Ears,
+    records: &lamp_update::records::Records,
+    systemd: &mut impl crate::change::Systemd,
+    most: Duration,
+) -> Vec<String> {
     use crate::change;
     let Published {
         mut unkept,
@@ -2081,7 +2126,7 @@ pub fn settle_restarts(
             ears,
             records,
             change::KEY_CHANGE_QUIET,
-            change::QUIET_MOST.saturating_sub(spent),
+            most.saturating_sub(spent),
         ) {
             Ok(held) => {
                 let pass = pay(&mut unkept, owed_file, ears, systemd, &mut said);
@@ -2098,10 +2143,14 @@ pub fn settle_restarts(
             Err(why) => why,
         };
         let spent = Duration::from_millis(ears.now_ms().saturating_sub(started));
-        if spent + wait >= change::QUIET_MOST {
+        if spent + wait >= most {
+            let within = if most.as_secs() >= 60 {
+                format!("{} min", most.as_secs() / 60)
+            } else {
+                format!("{} s", most.as_secs())
+            };
             said.push(format!(
-                "the restart owed was not made within {} min ({why}); the restart stays owed and the next request takes it, or the unit's next start",
-                change::QUIET_MOST.as_secs() / 60,
+                "the restart owed was not made within {within} ({why}); the restart stays owed and the next request takes it, or the unit's next start",
             ));
             return said;
         }

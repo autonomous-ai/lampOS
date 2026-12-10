@@ -2705,3 +2705,121 @@ fn legacy_connect_sdk_on_writes_and_restarts_under_one_lock_before_reply() {
     );
     assert!(records.lock().is_ok());
 }
+
+/// Sixth's P3 on #9846: a request that owes nothing itself (`keys.get`)
+/// gives an earlier change's debt one pass and leaves. In a room that never
+/// rests, three page loads each end within `ONE_PASS_MOST`, restart nothing
+/// and leave the debt owed, so they no longer hold the socket's connections
+/// for half an hour beside the change's own helper. Once the room rests, one
+/// such pass pays the debt.
+#[test]
+fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
+    use lamp_setup::keys::{self, Owed};
+    let (folder, records) = records_folder("keys-owed-one-pass");
+    fs::create_dir_all(&folder).unwrap();
+    let owed_file = folder.join("restart-owed");
+    let choice = folder.join("phonon.voice");
+    fs::write(&choice, "kept").unwrap();
+    let mut readers = Readers::started_on(choice.clone());
+    keys::owe(&phonon_removed(), &owed_file).unwrap();
+    fs::remove_file(&choice).unwrap();
+    let owed = Owed {
+        voice: true,
+        cloud: false,
+        phonon: true,
+    };
+    for _ in 0..3 {
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(|_| vec![Heard::State(Voice::Speaking), Heard::Speech]),
+        };
+        let said = keys::settle_restarts_within(
+            keys::publish(None, &owed_file),
+            &owed_file,
+            &mut ears,
+            &records,
+            &mut readers,
+            keys::ONE_PASS_MOST,
+        );
+        assert!(
+            ears.now <= (keys::ONE_PASS_MOST + Duration::from_secs(1)).as_millis() as u64,
+            "{} ms: {said:?}",
+            ears.now
+        );
+        assert!(readers.calls.is_empty(), "{said:?}");
+        assert_eq!(Owed::read(&owed_file), owed);
+        assert!(
+            !said.iter().any(|line| line.contains("trying again")),
+            "{said:?}"
+        );
+        assert!(
+            said.last().unwrap().contains("not made within 5 s (")
+                && said.last().unwrap().contains("the restart stays owed"),
+            "{said:?}"
+        );
+    }
+    assert_eq!(readers.phonon_holds.as_deref(), Some("kept"));
+    // A resting room while an update holds lamp-update's lock: the look again
+    // is cut to the pass's bound, never the whole 10 s (Reviewer-lead's P2 on
+    // #10028).
+    {
+        let _update = records.lock().unwrap();
+        let mut ears = resting();
+        let said = keys::settle_restarts_within(
+            keys::publish(None, &owed_file),
+            &owed_file,
+            &mut ears,
+            &records,
+            &mut readers,
+            keys::ONE_PASS_MOST,
+        );
+        assert!(
+            ears.now <= (keys::ONE_PASS_MOST + Duration::from_secs(1)).as_millis() as u64,
+            "{} ms: {said:?}",
+            ears.now
+        );
+        assert!(readers.calls.is_empty(), "{said:?}");
+        assert_eq!(Owed::read(&owed_file), owed);
+        assert!(
+            said.last()
+                .unwrap()
+                .contains("not made within 5 s (an update was installing"),
+            "{said:?}"
+        );
+    }
+    // The room rests: the next page load's one pass pays it.
+    let mut ears = resting();
+    let said = keys::settle_restarts_within(
+        keys::publish(None, &owed_file),
+        &owed_file,
+        &mut ears,
+        &records,
+        &mut readers,
+        keys::ONE_PASS_MOST,
+    );
+    assert_eq!(
+        readers.calls,
+        [
+            "restart lamp-phonon.service",
+            "try-restart lamp-voice.service"
+        ],
+        "{said:?}"
+    );
+    assert_eq!(
+        (&readers.phonon_holds, &readers.voice_holds),
+        (&None, &None)
+    );
+    assert!(Owed::read(&owed_file).is_empty());
+    let _ = fs::remove_dir_all(folder);
+}
+
+/// Reviewer-lead's P3 on #10028: the helper's bound follows whether its own
+/// request owes a restart, the half hour, or only found an earlier debt, one
+/// pass.
+#[test]
+fn only_a_request_that_owes_a_restart_waits_the_half_hour() {
+    use lamp_setup::keys;
+    assert_eq!(keys::settle_bound(true), change::QUIET_MOST);
+    assert_eq!(keys::settle_bound(false), keys::ONE_PASS_MOST);
+    assert!(keys::ONE_PASS_MOST < change::UPDATE_LOOK_EVERY);
+}

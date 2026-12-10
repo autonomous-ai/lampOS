@@ -1059,13 +1059,20 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     }
     // A restart this request owes, or one an earlier request left owed
     // because the lamp was never quiet or the update's lock could not be
-    // taken: either is paid now, and kept until it is (`keys::settle_restarts`).
+    // taken: either is paid now, and kept owed until it is
+    // (`keys::settle_restarts_within`). A request that owes nothing itself
+    // gives an earlier debt one pass only (`keys::settle_bound`).
     // Nothing to settle only when the file is read and owes nothing: one
     // that can't be read is settled, and tried again, as one that owes.
     let done = done.filter(|done| done.restart_voice);
     if done.is_none() && keys::owes_nothing(&owed_file) {
         return Ok(true);
     }
+    // A request that owes nothing itself (`keys.get`, a refusal) makes one
+    // pass at an earlier request's debt and leaves, so a debt the lamp can't
+    // pay for half an hour never keeps page loads holding the socket's
+    // connections (Sixth's P3 on #9846).
+    let most = keys::settle_bound(done.is_some());
     let bus = match bus_root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
@@ -1075,12 +1082,13 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     // to the end: a round puts its build back when the voice it restarted
     // changes process in its watch.
     let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
-    for line in keys::settle_restarts(
+    for line in keys::settle_restarts_within(
         published,
         &owed_file,
         &mut ears,
         &records,
         &mut change::Systemctl,
+        most,
     ) {
         eprintln!("lamp-setup: keys: {line}");
     }
