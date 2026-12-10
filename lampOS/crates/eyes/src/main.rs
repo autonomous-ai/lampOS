@@ -1550,10 +1550,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             "the voice's speech marks until {} ms past the last",
             lamp_eyes::mesh::SPAN_HOLD_US / 1_000
         );
-        let line = match (activity_lines.is_some(), own_speech.is_some()) {
+        // With the eyes' own detector, the voice's marks come in through it
+        // (`own_speech::start`'s voice line) when LAMP_EYES_HEARD_ACTIVITY is on;
+        // without it, through `activity_lines`.
+        let heard_activity = std::env::var(lamp_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on");
+        let line = match (
+            own_speech.is_some(),
+            activity_lines.is_some() || heard_activity,
+        ) {
             (true, true) => format!("{marks}, joined with the eyes' own spans"),
-            (true, false) => marks,
-            _ => "the eyes' own spans; voice/activity is not read".to_owned(),
+            (true, false) => "the eyes' own spans; voice/activity is not read".to_owned(),
+            (false, _) => marks,
         };
         eprintln!(
             "lamp-eyes: {}=on: while its line is open ({line}), the one near face is read speaking, vetoed when its Light-ASD reads since the line began average under {}; with two or more, LAMP_EYES_SPEAKING_HEARD's reading; with none open, no",
