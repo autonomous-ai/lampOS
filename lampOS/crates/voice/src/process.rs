@@ -3701,6 +3701,8 @@ fn second_route_worker_environment(
         // Read by the speech-to-text stream in this worker (#2527): without
         // it here the worker never saw the switch (lamp-c0a4's A/B).
         crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT,
+        // Its third pause offer (#9658); the coordinator reads it too.
+        crate::coordinator::early_finalize::SOON_ENVIRONMENT,
         crate::second_provider::net::QUIET_HELD_ENVIRONMENT,
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
@@ -5974,6 +5976,7 @@ mod tests {
                     || name == crate::onboarding::learn_later::ENVIRONMENT
                     || name == crate::owner_link::ENVIRONMENT
                     || name == crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT
+                    || name == crate::coordinator::early_finalize::SOON_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
                     || name == lamp_msgs::chosen_voice::ENVIRONMENT
@@ -6326,6 +6329,7 @@ mod tests {
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
                     "LAMP_SECOND_PAUSE_CHAT=on",
+                    "LAMP_SECOND_PAUSE_OFFER_SOON=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",

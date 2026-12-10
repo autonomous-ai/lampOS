@@ -8191,7 +8191,7 @@ fn conversation_with_gate_inner(
     // (`LAMP_SECOND_EARLY_FINALIZE`): off unless set.
     let mut early_finalize = rig
         .early_finalize
-        .then(early_finalize::EarlyFinalize::default);
+        .then(early_finalize::EarlyFinalize::from_switches);
     // A due end held while the second route's words so far end unfinished
     // (`LAMP_SECOND_UNFINISHED_WAIT`): off unless set.
     let unfinished_wait = rig.unfinished_wait;
