@@ -82,7 +82,8 @@ stay explicit and cannot earn preference credit. The human form never serves a
 pair with an unrun attempt: it stays in the 200 as `missing`, earns no win, and
 the report keeps `collection_complete: false` and `target_met: false`, so such a
 panel is a measurement, never a goal verdict (#9695, 9 Dec). It refuses only a
-packet with no collected pair.
+packet with no pair that is both collected and not withheld, so a packet whose
+collected pairs are all withheld no longer opens with empty sessions.
 
 The new directory is private (0700); files are 0600. `private.json` keeps source
 identities and the random key. Give judges only `packet.json` and their own
