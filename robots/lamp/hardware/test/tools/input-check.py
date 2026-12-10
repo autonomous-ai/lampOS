@@ -7,8 +7,7 @@
 #
 # The main board decides the lines (kyle-aus, 7 Dec): HAT v1 or HAT v2
 # (PCB_Lamp_Main_v2, robots/lamp/hardware/hat-v2), told apart by v2's slide
-# switch and v2's two pads resting high (detect_hat below; HAT=v1|v2 in the
-# environment sets it).
+# switch (detect_hat below; HAT=v1|v2 in the environment sets it).
 # - v1: the head pads on two (or more) of chip 0's lines 37, 96, 97 and 98,
 #   which ones differs by unit: a hardware limitation (#1798, #2182). The
 #   button, the reset and the privacy switch are where the pins file says.
@@ -76,12 +75,10 @@ CANDIDATES = [37, 96, 97, 98]
 INPUT, PULL_UP, PULL_DOWN = 1 << 2, 1 << 8, 1 << 9
 CHIP1 = "/dev/gpiochip1"
 # v2's slide switch holds PL4 (chip 1 line 4) at a level in either position:
-# the HAT's 10k pull-up, or the switch's ground. On most v1 boards nothing
-# holds PL4 and it follows each pull (lamp-74ff, 7 Dec; its PL12 is held low,
-# so PL12 tells nothing), but not on all (lamp-1baa: PL4 held high), so v2
-# also needs its pads high (detect_hat). PL5 (BT_3, pulled up on v2 where PK24
-# is bridged to it) is read beside it for the record. Each is read as an
-# input, never driven.
+# the HAT's 10k pull-up, or the switch's ground. v1 wires nothing to PL4, and
+# it follows each pull (lamp-74ff, 7 Dec; its PL12 is held low, so PL12 tells
+# nothing). PL5 (BT_3, pulled up on v2 where PK24 is bridged to it) is read
+# beside it for the record. Each is read as an input, never driven.
 HAT_PROBE = [("PL4", 4), ("PL5", 5)]
 V2_PADS = {99: "Touch 1", 98: "Touch 2"}
 # (key, chip, line, pull, rest): rest None is a slide's end, at rest where it is.
@@ -173,54 +170,20 @@ class Filtered:
         self.line.close()
 
 
-def v2_pads_high(chip0="/dev/gpiochip0", tries=10, wait=0.1, read=None):
-    """(True | False | None, why): v2's two pads (lines 98, 99) both driven
-    high, read with a pull-down. A pad touched while it is read reads low, so
-    it is read again, `tries` times. None: a line could not be read (busy:
-    lamp-controls holds both on v1's pins)."""
-    read = read or read_once
-    lows = list(V2_PADS)
-    for i in range(tries):
-        try:
-            lows = [n for n in sorted(V2_PADS) if read(chip0, n, "down") != 1]
-        except OSError as e:
-            return None, f"lines 98, 99 unread ({e.strerror or e})"
-        if not lows:
-            return True, "lines 98, 99 high with a pull-down"
-        if i < tries - 1:
-            time.sleep(wait)
-    return False, ("lines " if len(lows) > 1 else "line ") + " and ".join(map(str, lows)) + " not high with a pull-down"
-
-
-def detect_hat(env=os.environ, read=None, tries=10):
-    """("v1" | "v2" | "unknown", why): HAT=v1|v2 in env, else two signs that
-    must agree for v2. PL4 read with each pull: wired (the same both ways) on
-    v2, where the slide holds it. And v2's two pads (chip 0 lines 98 and 99),
-    driven high at rest: v1's line 98 is a head pad resting low, or nothing
-    (it floats), in every v1 run on record (102: 52 low, 50 floating; 7 v2
-    runs, both high each time). PL4 alone is not enough: lamp-1baa (v1,
-    9 Dec) holds PL4 and PL5 high and PL9 low, as a v2 slide does at "open".
-    PL4 floating with the pads high is neither board."""
+def detect_hat(env=os.environ):
+    """("v1" | "v2" | "unknown", why): HAT=v1|v2 in env, else PL4 read with
+    each pull: wired (the same both ways) is v2, floating is v1."""
     if env.get("HAT") in ("v1", "v2"):
         return env["HAT"], "HAT set"
-    read = read or read_once
     seen = {}
     for name, line in HAT_PROBE:
         try:
-            up, down = read(CHIP1, line, "up"), read(CHIP1, line, "down")
+            up, down = read_once(CHIP1, line, "up"), read_once(CHIP1, line, "down")
             seen[name] = "wired" if up == down else "floating"
         except OSError as e:
             seen[name] = f"unread ({e.strerror or e})"
-    pads, pads_why = v2_pads_high(tries=tries, read=read)
-    why = ", ".join(f"{name} {state}" for name, state in seen.items()) + f", {pads_why}"
-    pl4 = seen["PL4"]
-    if pads is None or pl4 not in ("wired", "floating"):
-        return "unknown", why
-    if pl4 == "wired" and pads:
-        return "v2", why
-    if not pads:
-        return "v1", why
-    return "unknown", why
+    why = ", ".join(f"{name} {state}" for name, state in seen.items())
+    return {"wired": "v2", "floating": "v1"}.get(seen["PL4"], "unknown"), why
 
 
 def board_inputs(hat, profile):

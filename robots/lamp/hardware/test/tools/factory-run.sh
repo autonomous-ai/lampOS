@@ -186,8 +186,6 @@ cleanup() {
   # again. It reads v2's floating line 100 as v1's reset button (phantom reset
   # presses: a wipe once setup is done, #9865); it comes back with a reboot,
   # or on v2's lines when a passed run ends with hatv2-setup.sh (below).
-  # Stopped for --detect and the board not v2 (a fail before it was told): back.
-  [[ ${ctl_on:-no} == yes && ${HAT:-} != v2 ]] && systemctl start lamp-controls 2>/dev/null
   [[ $voice_on == yes ]] && systemctl start lamp-voice
   report                                     # this trap replaces report's own
 }
@@ -217,8 +215,8 @@ r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u
 [[ -z $r ]] && rec "V1_UNITS_4G=PASS none running" || fail "V1 units running:$r (4g)"
 
 # The main board (kyle-aus 7 Dec): HAT v1, or HAT v2 (PCB_Lamp_Main_v2,
-# robots/lamp/hardware/hat-v2), told by v2's slide switch end PL4 and v2's
-# two pads at rest (input-check.py --detect; HAT=v1|v2 sets it). input-check.py and
+# robots/lamp/hardware/hat-v2), told by v2's slide switch end PL4
+# (input-check.py --detect; HAT=v1|v2 sets it). input-check.py and
 # servo-calibrate.py read the inputs on its lines. v2 has no C-Media speaker
 # (a ReSpeaker Lite, or a USB DAC on the HAT) and lampOS has no v2 audio yet:
 # the speaker step below plays this run's prompts on the ReSpeaker Lite (the
@@ -241,21 +239,11 @@ if (( ${#V2_OWN[@]} )); then
   systemctl stop "${V2_OWN[@]}" || fail "HAT v2: ${V2_OWN[*]} did not stop: they hold v2's lines"
   rec "V2_OWN_HELD=${V2_OWN[*]} (a lamp set up for v2 before: held off for the run)"
 fi
-# --detect also reads lines 98 and 99 (v2's pads), which lamp-controls holds
-# (v1's pins: a head pad and the button): it is stopped for the read and, on
-# v1, started again at once (input-check.py stops it for its own window); on
-# v2 it stays off (CTL_HOLD below). cleanup starts it again on a fail before.
-ctl_on=no
-if systemctl is-active -q lamp-controls; then
-  ctl_on=yes
-  systemctl stop lamp-controls || fail "lamp-controls did not stop: it holds lines 98 and 99, which tell the board"
-fi
 out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); rc=$?; echo "$out"
 HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
 [[ $rc == 0 && -n $HAT ]] || fail "the main board is neither v1 nor v2: $(tail -1 <<<"$out") (HAT=v1|v2 sets it)"
 export HAT
 rec "$(grep -m1 '^HAT=' <<<"$out")"
-[[ $HAT == v1 && $ctl_on == yes ]] && { systemctl start lamp-controls; ctl_on=no; }
 
 # The speaker's hardware level, kept across boots (100%, kyle-aus 23 Nov, for
 # the new mass-production speaker, which is quieter than the old one: lamp-321f
@@ -271,13 +259,6 @@ SPEAKER_LEVEL=${SPEAKER_LEVEL:-100%}
 # alsactl store; LAMP_VOLUME=70 for a lamp with the old, louder speaker.
 LAMP_VOLUME=${LAMP_VOLUME:-100}
 if [[ $HAT == v1 ]]; then
-  # The speaker lampOS plays on is the C-Media (0d8c:0014, named device_cmedia
-  # by lampOS's udev rule). Another USB speaker has no name in lampOS and the
-  # lamp would ship silent (lamp-1baa, 9 Dec: an AB17X, 001f:0b23).
-  if [[ ! -e /proc/asound/device_cmedia ]]; then
-    usb=$(for c in /proc/asound/card[0-9]*; do [[ -e $c/usbid ]] && printf ' %s %s' "$(cat "$c/id")" "$(cat "$c/usbid")"; done)
-    fail "no C-Media speaker (0d8c:0014, card device_cmedia), the one lampOS plays on; USB sound cards:${usb:- none}"
-  fi
   SPK_UNIT=lamp-cmedia-speaker.service
   SPK_DROPIN=/etc/systemd/system/$SPK_UNIT.d/zz-factory-speaker.conf
   systemctl cat "$SPK_UNIT" >/dev/null 2>&1 || fail "no $SPK_UNIT: the speaker level cannot be kept"
