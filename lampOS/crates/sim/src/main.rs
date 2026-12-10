@@ -958,7 +958,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();
-    let mut body = body_command(&bin, dir, &bus_root)?.spawn()?;
+    // With the kit, and lamp-expression to give them, the body takes its moves (kit_parts.rs).
+    let expression = kit_port.is_some()
+        && !lamp_sim::real_voice::services_outside(args)
+        && bin.join(lamp_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
+    let mut body = body_command(&bin, dir, &bus_root, expression)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real lamp-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1058,8 +1062,26 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut kit: Option<Child> = None;
     // The kit's own copy of the picture goes at the lamp's end, on every way out.
     let mut _kit_picture = None;
+    // Parts the lamp goes on without (kit_parts.rs).
+    let mut extras: Vec<(&str, Child)> = Vec::new();
     if let Some(port) = kit_port {
         let run = lamp_sim::kit::run_folder(dir)?;
+        // The lamp's own schedule, expression and controls, where they are beside lamp-sim (kit_parts.rs): before lamp-actions,
+        // which offers the timers when the schedule answers.
+        if !lamp_sim::real_voice::services_outside(args) {
+            let (parts, missing) =
+                lamp_sim::kit_parts::parts(&bin, &bus_root, dir, &boot_id, controls.is_none())?;
+            for line in missing {
+                eprintln!("lamp-sim: {line}");
+            }
+            for part in parts {
+                let child = watched_group(part.program)
+                    .args(part.args)
+                    .envs(part.env.iter().copied())
+                    .spawn()?;
+                extras.push((part.name, child));
+            }
+        }
         // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own lamp-actions, and stand-ins for the
         // think sockets and, with no camera asked for, the picture (kit_stand_ins.rs).
         if !lamp_sim::real_voice::services_outside(args) {
@@ -1068,6 +1090,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     watched_group(program)
                         .args(given)
                         .env("LAMP_SHORT_DONE", "on")
+                        .envs(lamp_sim::kit_parts::actions_environment(&bin, dir))
                         .spawn()?,
                 ),
                 None => eprintln!(
@@ -1195,7 +1218,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root).and_then(|mut c| c.spawn()) {
+                match body_command(&bin, dir, &bus_root, expression).and_then(|mut c| c.spawn()) {
                     Ok(next) => {
                         body = next;
                         eprintln!("lamp-sim: lamp-body started again");
@@ -1234,6 +1257,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-controls ended");
             ended = true;
         }
+        extras.retain_mut(|(name, child)| {
+            let gone = matches!(child.try_wait(), Ok(Some(_)));
+            if gone {
+                eprintln!("lamp-sim: {name} ended; the lamp goes on without it");
+            }
+            !gone
+        });
         if let Some(child) = kit.as_mut()
             && matches!(child.try_wait(), Ok(Some(_)))
         {
@@ -1246,6 +1276,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             children.push(body);
             children.extend(controls);
             children.extend(kit);
+            children.extend(extras.drain(..).map(|(_, child)| child));
             children.extend(
                 voice
                     .as_mut()
@@ -1272,7 +1303,12 @@ const GAZE: &str = "428,341";
 
 /// The real `lamp-body` on the simulated servo bus; its exit reports go to
 /// `DIR/body.log`, one after another.
-fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
+fn body_command(
+    bin: &Path,
+    dir: &Path,
+    bus_root: &Path,
+    expression: bool,
+) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
     // A real V1 lamp's reach (as lamp-75c9's product unit has it): its own map, read and holding, and the app's reach under it,
@@ -1280,6 +1316,9 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
     // `--reach-map-owner-self on` (the body's opt-in for the virtual lamp; no product unit passes it).
     let map = lamp_sim::reach::write_map(dir, &counts)?;
     let mut command = watched(bin.join("lamp-body"));
+    if expression {
+        command.env(lamp_sim::kit_parts::BODY.0, lamp_sim::kit_parts::BODY.1);
+    }
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
@@ -1560,7 +1599,13 @@ mod tests {
     fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
         let dir = std::env::temp_dir().join(format!("lsm-reach-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let command = body_command(Path::new("/nowhere"), &dir, Path::new("/nowhere/bus")).unwrap();
+        let command = body_command(
+            Path::new("/nowhere"),
+            &dir,
+            Path::new("/nowhere/bus"),
+            false,
+        )
+        .unwrap();
         let env: std::collections::HashMap<_, _> = command
             .get_envs()
             .filter_map(|(key, value)| {
