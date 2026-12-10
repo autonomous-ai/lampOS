@@ -430,22 +430,6 @@ lock: the lamp's door asks no password, and a program you let the agent deploy c
 
 `lm mcp --help` lists the flags. Ctrl-C or the agent closing its input ends it.
 
-## `ros2` · Your lamp in ROS 2 (0.1.59)
-
-Every topic and service under `/lamp/` on this computer's ROS 2, until Ctrl-C.
-Only this computer can reach them; `--lan` opens them to every ROS node on your
-network ([what that allows](ros2/README.md#who-can-reach-it)).
-It needs ROS (Jazzy), which pip does not bring, and a clone for now: the released kit
-has no `lm ros2` yet.
-
-```sh
-source /opt/ros/jazzy/setup.bash
-lm ros2 --lamp lamp-1a2b.local
-ros2 topic echo /lamp/room/presence      # in another terminal
-```
-
-[The ROS 2 page](ros2/README.md) has the setup, the container, services and publishing.
-
 ## `deploy` · Put a program on the lamp
 
 Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
