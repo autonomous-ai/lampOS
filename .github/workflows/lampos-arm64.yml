@@ -1,7 +1,7 @@
 # One-off loop of three privacy_worker tests that failed on ARM64 as
 # non-change failures (#9674: 9 Dec, "worker survived the expiry deadline";
 # 7 Dec, the 900 ms lapse and the no-slide grant), on train 8's merged ARM64
-# archive (#10002's run 48400000393, tree 5a6754f1ad = lamp-voice b202fbac8c, with #9997's held-up retry and report). No
+# archive (#10035's run 48444356431: the order-changed fault names its check). No
 # push/PR trigger, publication, signing or write permission; dispatched by hand
 # on this branch only.
 name: lampOS on ARM64
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: autonomous-ai/lampOS
-          run-id: 48400000393
+          run-id: 48444356431
           github-token: ${{ github.token }}
           name: lampos-arm64-tests
           path: ${{ runner.temp }}
