@@ -637,11 +637,23 @@ pub enum Early {
 
 /// Only one provisional chat can be held at once. Corrected words may replace
 /// it subject to the per-line budget. Existing End/Finalize behavior is independent.
-#[derive(Default)]
 struct PauseChat {
     quiet: bool,
     issued: u8,
     words: Option<String>,
+    /// The offers a line may make.
+    most: u8,
+}
+
+impl Default for PauseChat {
+    fn default() -> Self {
+        Self {
+            quiet: false,
+            issued: 0,
+            words: None,
+            most: PAUSE_OFFERS,
+        }
+    }
 }
 
 /// A line's pause offers at most: two, or three with
@@ -653,11 +665,14 @@ impl PauseChat {
     /// With [`crate::coordinator::early_finalize::SOON_ENVIRONMENT`] `on`: up to
     /// [`SOON_PAUSE_OFFERS`] offers a line.
     fn soon() -> Self {
-        Self::default()
+        Self {
+            most: SOON_PAUSE_OFFERS,
+            ..Self::default()
+        }
     }
 
     fn most(&self) -> u8 {
-        PAUSE_OFFERS
+        self.most
     }
 
     fn update(&mut self, transcript: &Transcript, early: &mpsc::UnboundedSender<Early>) {
@@ -1214,7 +1229,11 @@ where
     // stops at once rather than running on, paid, to the line's end (the
     // reviewer on #2171).
     let mut early_from_pause = false;
-    let mut pause_chat = PauseChat::default();
+    let mut pause_chat = if crate::coordinator::early_finalize::soon_on() {
+        PauseChat::soon()
+    } else {
+        PauseChat::default()
+    };
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
@@ -1602,7 +1621,12 @@ mod tests {
         let offers = |mut chat: PauseChat| {
             let (tx, mut rx) = mpsc::unbounded_channel();
             chat.quiet = true;
-            for words in ["what time is it", "what time is it now", "what time is it now please", "what time is it now please lamp"] {
+            for words in [
+                "what time is it",
+                "what time is it now",
+                "what time is it now please",
+                "what time is it now please lamp",
+            ] {
                 chat.offer(words.to_owned(), &tx);
             }
             let mut n = 0;

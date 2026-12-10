@@ -33,17 +33,46 @@ pub(super) fn from_environment() -> bool {
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
+/// Whether [`SOON_ENVIRONMENT`] is `on`.
+pub fn soon_on() -> bool {
+    std::env::var(SOON_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
 /// The speech heard in the current request since its last ask.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct EarlyFinalize {
     turn: Option<u64>,
     speech: u16,
+    /// The quiet a pause must reach before its words are asked for.
+    quiet: u16,
+}
+
+impl Default for EarlyFinalize {
+    fn default() -> Self {
+        Self {
+            turn: None,
+            speech: 0,
+            quiet: QUIET_BLOCKS,
+        }
+    }
 }
 
 impl EarlyFinalize {
     /// The asks at [`SOON_QUIET_BLOCKS`] (`LAMP_SECOND_PAUSE_OFFER_SOON=on`).
     pub(super) fn soon() -> Self {
-        Self::default()
+        Self {
+            quiet: SOON_QUIET_BLOCKS,
+            ..Self::default()
+        }
+    }
+
+    /// As the environment says: [`Self::soon`] with [`SOON_ENVIRONMENT`] `on`.
+    pub(super) fn from_switches() -> Self {
+        if soon_on() {
+            Self::soon()
+        } else {
+            Self::default()
+        }
     }
 
     /// One block of `turn` heard, `pause_blocks` into the pause it's in (0
@@ -57,7 +86,7 @@ impl EarlyFinalize {
             self.speech = self.speech.saturating_add(1);
             return false;
         }
-        if pause_blocks == QUIET_BLOCKS && self.speech >= SPEECH_BLOCKS {
+        if pause_blocks == self.quiet && self.speech >= SPEECH_BLOCKS {
             self.speech = 0;
             return true;
         }
