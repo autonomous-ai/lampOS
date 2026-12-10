@@ -1258,6 +1258,53 @@ async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined()
     }
 }
 
+/// The Reviewer-lead's P2 on #10141: a spoken stop ("Stop.", said just
+/// after the lamp's answer) ends a held call's carry as a hand's does. The
+/// question 3 s after it, still inside the call's 15 s, stays held under
+/// `LAMP_SIMPLE_CALL`; the one before the stop was the call's and asked.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry() {
+    let played = script(&["Lamp.", "What time is it?", "Stop.", "And the date?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = engine
+        .taking_simple_calls()
+        .ending_spoken_stops(true)
+        .heeding(Arc::new(|_, _, _, _, _| {
+            Some(crate::second_provider::SIMPLE_HELD)
+        }))
+        .looking_at_its_name(true);
+    say_the_name(&mut engine, true, true);
+    turn_within(&mut engine, Duration::from_secs(7)).await;
+    let mut at_s = 5_u64;
+    for (request, next_s) in [(2, 8_u64), (3, 9), (4, 12)] {
+        let later = Duration::from_secs(next_s - at_s);
+        at_s = next_s;
+        tokio::time::sleep(later).await;
+        *now.lock().unwrap() += later;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, NAME_READ_US + next_s * 1_000_000));
+        engine.submit(ended(request, false));
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+    }
+    let asked = asked(&played);
+    let asked_words = |end: &str| {
+        asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.ends_with(end))
+        })
+    };
+    assert!(
+        asked_words("What time is it?"),
+        "the call's line: {asked:?}"
+    );
+    assert!(
+        !asked_words("And the date?"),
+        "after the stop, held: {asked:?}"
+    );
+}
+
 /// The voice's window for a name held back at night is the stir's hold in
 /// `lamp-expression`, which this crate does not depend on outside tests.
 #[test]
