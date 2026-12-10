@@ -384,7 +384,8 @@ sổ lưu hoặc tuần, có hay không `LAMP_MEMORY_TOLD_SAID_DAY`) nói thêm,
 câu kết: nếu hai dòng nói về cùng một việc thì dòng nói vào ngày sau là dòng còn
 đúng (đổi kế hoạch hoặc đính chính), bất kể mỗi dòng nhắc đến ngày nào. Chỉ là
 ghi chú: dòng nào được kể, thứ tự và giới hạn không đổi. Tắt thì mọi ghi chú giống
-hệt trước. Số liệu (đêm 1208j/1208k, nhánh ON): 5 trong 16 câu hỏi có dòng trả
+hệt trước. Số liệu (đêm 1208j/1208k, nhánh ON): 5 trong 14 câu hỏi của chủ (10 trên 356 đêm 1208j, 4 trên 192 đêm 1208k;
+~/lamp-rows/memory-builder/score-v2/TOLD-DROP-FIX.md:25-29) có dòng trả
 lời đã được kể mà câu trả lời vẫn bỏ sót là một thay đổi được kể cạnh dòng cũ
 về cùng việc, và mô hình trả lời theo dòng kia.
 
