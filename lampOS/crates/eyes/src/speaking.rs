@@ -2929,25 +2929,61 @@ mod lips_tests {
         // to 0.0184, still over the open bar: it is read speaking either way.
         const NPU_DRIFT: f32 = 0.0036;
         let talking = [0.004, 0.035, 0.002, 0.022, 0.003, 0.03];
-        for drift in [NPU_DRIFT, -NPU_DRIFT] {
-            let looks: Vec<_> = (0..12)
-                .map(|look| {
-                    let open = talking[look % talking.len()];
-                    // Shut lips drift up, open ones down: the worst case.
-                    let drifted = if open < LIPS_SHUT_AT {
-                        open + drift.abs()
-                    } else {
-                        open - drift.abs()
-                    };
-                    (20.0, 5.0, drifted, false)
-                })
-                .collect();
-            let said = states(&each(true, &looks));
-            assert!(
-                said[4..].iter().all(|state| *state == SpeakingState::Yes),
-                "{drift}: {said:?}"
-            );
-        }
+        let looks: Vec<_> = (0..12)
+            .map(|look| {
+                let open = talking[look % talking.len()];
+                // Shut lips drift up, open ones down: the worst case.
+                let drifted = if open < LIPS_SHUT_AT {
+                    open + NPU_DRIFT
+                } else {
+                    open - NPU_DRIFT
+                };
+                (20.0, 5.0, drifted, false)
+            })
+            .collect();
+        let said = states(&each(true, &looks));
+        assert!(
+            said[4..].iter().all(|state| *state == SpeakingState::Yes),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn a_reading_at_a_bar_is_on_its_side_and_one_just_inside_is_between() {
+        // Exactly `LIPS_OPEN_AT` is open and exactly `LIPS_SHUT_AT` shut: a
+        // mouth moving between the two opens and shuts.
+        let at_bars: Vec<_> = (0..12)
+            .map(|look| {
+                let open = if look % 2 == 0 {
+                    LIPS_SHUT_AT
+                } else {
+                    LIPS_OPEN_AT
+                };
+                (20.0, 5.0, open, false)
+            })
+            .collect();
+        let said = states(&each(true, &at_bars));
+        assert!(
+            said[4..].iter().all(|state| *state == SpeakingState::Yes),
+            "{said:?}"
+        );
+        // Just inside both bars every reading is between them: no side, so
+        // no crossing.
+        let inside: Vec<_> = (0..12)
+            .map(|look| {
+                let open = if look % 2 == 0 {
+                    LIPS_SHUT_AT + 0.0001
+                } else {
+                    LIPS_OPEN_AT - 0.0001
+                };
+                (20.0, 5.0, open, false)
+            })
+            .collect();
+        let said = states(&each(true, &inside));
+        assert!(
+            said[4..].iter().all(|state| *state == SpeakingState::No),
+            "{said:?}"
+        );
     }
 
     #[test]
@@ -2960,6 +2996,45 @@ mod lips_tests {
             .collect();
         let said = states(&each(true, &looks));
         assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
+    }
+
+    /// #9638's HOLD P3-3, the two-person route: a still face whose box flips
+    /// so that `mouth_open` crosses both bars (0.006 to 0.02, the eye
+    /// distance stepping 8%, over `MOST_EYES_STEP`). The lips keep every fit
+    /// look, so they read it opening and shutting: `yes` with LIPS, and with
+    /// HEARD while a line is heard whatever LIPS is (with two near faces SPAN
+    /// gives HEARD's reading). STEADY alone drops each pair across a flip and
+    /// never reads it `yes`. Pinned as it is, so a change to it is seen.
+    #[test]
+    fn a_still_face_whose_box_flips_across_both_bars_reads_yes_on_the_lips() {
+        let flips = [18.2, 16.8, 18.2, 18.2, 16.8, 18.2, 16.8, 16.8, 18.2, 16.8];
+        let looks: Vec<_> = flips
+            .iter()
+            .map(|&eyes| (eyes, 0.0, if eyes > 17.5 { 0.02 } else { 0.006 }, false))
+            .collect();
+        let lips = states(&each(true, &looks));
+        assert!(lips.contains(&SpeakingState::Yes), "{lips:?}");
+        let steady = states(&each(false, &looks));
+        assert!(!steady.contains(&SpeakingState::Yes), "{steady:?}");
+        for line in [false, true] {
+            let mut mouths = Mouths {
+                steady: true,
+                heard: true,
+                ..Mouths::default()
+            };
+            let said: Vec<_> = looks
+                .iter()
+                .enumerate()
+                .map(|(at, &(eyes, turn, open, moved))| {
+                    mouths.set_head_moved(Some(moved), 0);
+                    mouths.set_line_heard(line);
+                    mouths
+                        .judge(1, &marks(eyes), Some(turn), Some(open), at as u64 * 250_000)
+                        .state
+                })
+                .collect();
+            assert_eq!(said.contains(&SpeakingState::Yes), line, "{line}: {said:?}");
+        }
     }
 
     #[test]
