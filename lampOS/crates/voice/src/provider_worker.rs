@@ -1347,6 +1347,20 @@ pub enum ProviderOutput {
         session: u64,
         look: u64,
     },
+    /// `LAMP_LOOK_SAYS_AT_ONCE` (`crate::look_at_once`): the second route
+    /// said its look phrase ("Let me look.") for the spoken line `request`
+    /// as its forced round 1 was asked, before any call (`taken_back`
+    /// false): the look the phrase's words ask is that line's own, which its
+    /// call's ask (or the route's own, for a round with none) joins, its wait
+    /// to begin counted from that ask. Told again with `taken_back` when
+    /// that round was refused (a usage limit, a 4xx) before any look was
+    /// asked: the look the phrase's words asked is dropped, and the line's
+    /// later words ask none, so no still is sent for it. Sent only with the
+    /// switch on; no input or speech is granted by it.
+    LookAtOnce {
+        request: u64,
+        taken_back: bool,
+    },
     /// `check_agent_task` answered `request` with a finished task's news, and
     /// the answer reached the model (#1390): the coordinator puts its `key` on
     /// that turn, so the tasks part is told it was heard only once the turn
@@ -1851,6 +1865,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::LookNoCall { request, .. }
         | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::LookPutBack { request, .. }
+        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
