@@ -1202,7 +1202,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             if let Some(launch) = &real_voice {
                 lamp_sim::real_voice::remove_key_home(&launch.key_home);
             }
-            end_parts(&mut children, Duration::from_secs(5));
+            end_parts(&mut children, PARTS_CLOSE_WITHIN);
             return Err(std::io::Error::other("the lamp ended"));
         }
     }
@@ -1360,6 +1360,11 @@ fn stand_in_voice(
         }
     }))
 }
+
+/// How long the parts have to close down before they are killed. lamp-sim serves their servo bus meanwhile, so lamp-body runs its whole
+/// rest after a move (2 s and more), and `tools/lamp-sim-check.sh` wants the lamp gone 3 s after the signal, half a second of which is
+/// the main loop's own.
+const PARTS_CLOSE_WITHIN: Duration = Duration::from_millis(1500);
 
 /// Ends each part's group and returns only when the groups are empty. Waiting for the child alone is not enough: that is the watcher shell,
 /// which the TERM ends at once while its part is still closing down, and a part of the old lamp that outlives lamp-sim removes the socket a
