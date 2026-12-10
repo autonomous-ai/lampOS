@@ -12,7 +12,8 @@ is a number:
   local_endpoint: at_us, includes_silence_wait_ms, silence_ms, speech_ms,
                   probability
 
-No words, ids or other kinds leave. Usage:
+The first line is the lamp's wall-minus-monotonic offset in µs. No words,
+ids or other kinds leave. Usage:
     python3 -I stage_records.py INVOCATION [INVOCATION ...]
 (the id from `systemctl show -p InvocationID --value lamp-voice`).
 """
@@ -20,6 +21,7 @@ No words, ids or other kinds leave. Usage:
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path("/var/lib/lampOS/voice/sessions")
@@ -71,6 +73,9 @@ def read(folder):
 
 
 if __name__ == "__main__":
+    # The lamp's wall clock less its monotonic clock, so at_us can be placed
+    # on the lamp's wall clock (as the c reads did).
+    print(json.dumps({"wall_minus_monotonic_us": round((time.time() - time.monotonic()) * 1e6)}))
     for invocation in sys.argv[1:]:
         if not re.fullmatch("[a-f0-9]{32}", invocation):
             raise SystemExit("expected an invocation id")
