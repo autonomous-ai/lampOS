@@ -12,10 +12,11 @@ Mac-side scripts for the 200-lamp factory round (#1700). They find the kit in
 - `fenv.sh ID IP` / `frun.sh` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `frun.sh` clears the old
   `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's;
   `full.sh` finishes only then
-- `burn.sh ID IP` — burn-in --quick, watched to its verdict
+- `burn.sh ID IP` — burn-in --quick, watched to its verdict; it fails, reading no result, when the run has not ended
+  within the watch
 - `finish.sh ID IP` — burn-in, recorded, then `rst.sh`; it goes on only on a pass or a heat-only failure, judged as
   `remote/burnrec.sh` judges it (thermal FAIL, storage PASS, memory PASS or STOPPED, 0 mismatches), with USB 4/4 and a
-  peak; anything else (an INCOMPLETE soak too) leaves the lamp on
+  measured peak; anything else (an INCOMPLETE soak too) leaves the lamp on
 - `rst.sh ID IP` — SEN63C gate (`sengate.sh`, every reset), factory reset, then `rstoff.sh` checks it over the hotspot via opidev1 and
   powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS:
