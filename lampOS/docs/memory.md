@@ -3020,7 +3020,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     digits or one to ten in words, English only, left as said after an
     earlier day word in the line (yesterday, ago, last or a weekday:
     "Yesterday Tess told me she flew in three days ago" is her day, not
-    the teller's). "in N days" and weekdays ("next", "last", "this" or
+    the teller's). A count that ends a decimal, a range or a bigger
+    number ("1.5 days ago", "3-4 days ago", "3 or 4 days ago", "two to
+    three days ago", "twenty-one days ago") is left as said too: read by
+    its last number it would be a day the person never said. "in N
+    days" and weekdays ("next", "last", "this" or
     "on" before one) are #9377's, the switch on or off: "in N days" may be
     a past duration or a negated perfect ("hasn't eaten in two days"), and
     "last Friday" may be an ordinal ("my last Friday at work"); dating
