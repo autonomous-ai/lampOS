@@ -1107,7 +1107,49 @@ impl Ruled {
         if let Some(decided) = decided_by_the_line(score, line, bars) {
             return decided.is_ok();
         }
-        let read = self.steps.segment(from, to).and_then(|segment| {
+        decide(score, line, self.window_read_back(from, to).as_ref(), bars).is_ok()
+    }
+
+    /// Whether the start of `request`'s line, begun at `began_us`, is a call
+    /// by what is in hand now, changing nothing: the ruling
+    /// `Ruler::rule` gives the line's start, with the two more steps as
+    /// `more` says. Off or in shadow, [`Self::calls_now`]. On, the hearing's
+    /// best over the line's own sound ([`Self::whole`]) ruled by
+    /// [`decide_more`], also with no step in the first 2.5 s, as the rule
+    /// does. A read still out is no call yet. The settle and the rule share
+    /// it, so a line whose start the rule makes a call never waits for a
+    /// late hearing's read (the Reviewer-lead's P2 on #10018).
+    pub fn start_calls_now(
+        &self,
+        request: u64,
+        began_us: u64,
+        line: Option<&Opening>,
+        bars: &Bars,
+        more: More,
+    ) -> bool {
+        if more != More::On {
+            return self.calls_now(began_us, line, bars);
+        }
+        let (from, to) = Self::window(began_us);
+        let first = self.steps.best(from, to);
+        let whole = match (self.whole(request, began_us), first) {
+            (Some(whole), Some(first)) => Some(whole.max(first)),
+            (whole, first) => whole.or(first),
+        };
+        let Some(whole) = whole else {
+            return false;
+        };
+        // As the rule takes it: no second read when the window's best and
+        // the line's own words decide it, else the read in hand.
+        let read = first
+            .filter(|first| decided_by_the_line(*first, line, bars).is_none())
+            .and_then(|_| self.window_read_back(from, to));
+        decide_more(whole, line, read.as_ref(), bars).is_ok()
+    }
+
+    /// The second read of the window `from..=to`'s segment, if it is back.
+    fn window_read_back(&self, from: u64, to: u64) -> Option<Opening> {
+        self.steps.segment(from, to).and_then(|segment| {
             self.readings
                 .iter()
                 .find(|(of, _)| *of == segment)
@@ -1115,8 +1157,7 @@ impl Ruled {
                     Reading::Done(Read::Back(opening)) => Some(*opening),
                     _ => None,
                 })
-        });
-        decide(score, line, read.as_ref(), bars).is_ok()
+        })
     }
 
     /// The late hearings of `request`'s line, begun at `began_us`
