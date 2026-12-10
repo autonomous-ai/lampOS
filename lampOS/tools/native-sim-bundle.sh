@@ -34,6 +34,13 @@ up=$(python3 -c "print(f'{$(now) - $start:.1f}')")
 grep -q 'the developer kit is on 127.0.0.1:8799' "$work/sim.log" || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
 LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" python3 -m lamp.cli hello
 kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
+# The schedule, the expression and the controls answer, and no part ended.
+kit() { LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" python3 -m lamp.cli "$@" 2>&1 || true; }
+need() { grep -q "$1" <<< "$2" || { echo "$2"; cat "$work/sim.log"; echo "$3 did not answer" >&2; exit 1; }; }
+need 'status: committed' "$(kit call actions/call '{"name":"set_timer","args":{"text":"tea","seconds":60}}')" lamp-schedule
+need 'enabled: true' "$(kit echo expression/state --once --seconds 10)" lamp-expression
+need 'enabled: true' "$(kit echo controls/state --once --seconds 10)" lamp-controls
+! grep 'ended; the lamp goes on without it' "$work/sim.log" || { cat "$work/sim.log"; exit 1; }
 
 bytes() { wc -c < "$1" | tr -d ' '; }
 total=0; for part in "$work/run/$name"/*; do total=$((total + $(bytes "$part"))); done
