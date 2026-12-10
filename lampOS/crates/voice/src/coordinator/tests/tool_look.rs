@@ -152,11 +152,13 @@ fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
 
 /// `LAMP_LOOK_SAYS_AT_ONCE` (the independent review's P3s): the second route
 /// says "Let me look." as the forced round 1 is asked, and the look its
-/// words ask is the one the round's call asks after it: one look, its still
-/// asked once, no tool's look beside it ([`renew_words_look`]); its wait to
-/// begin counts from the call, so a round 1 that takes 16 s (a resend after
-/// a lost link) still looks, where counted from the phrase it was dropped
-/// and the phrase was left with nothing after it.
+/// words ask is the one the round's call asks after it: one look, no tool's
+/// look beside it ([`renew_words_look`]); its wait to begin counts from the
+/// call, so a round 1 that takes 16 s (a resend after a lost link) still
+/// looks, where counted from the phrase it was dropped and the phrase was
+/// left with nothing after it; and its still, asked 16 s before, is asked
+/// again so the look finds it fresh (the second review's P3). A call 2 s
+/// after the phrase keeps the still the phrase asked: asked once.
 #[test]
 fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
     let mut eyes = Eyes::new("at-once");
@@ -178,14 +180,20 @@ fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
     let (_, phrase_us) = wanted.expect("its words ask the look");
     ask_for_still(&mut look, Some(&mut eyes.link), turn, phrase_us, &mut trace).unwrap();
     let call_us = phrase_us + 16_000_000;
-    assert!(renew_words_look(&mut wanted, turn, call_us));
+    assert!(renew_words_look(&mut wanted, &mut look, turn, call_us));
     assert!(
         !record_tool_look(look.full(), turn, Some(turn), None, &mut wanted, &mut trace).unwrap(),
         "no tool's look beside it"
     );
     assert_eq!(wanted, Some((turn, call_us)));
     ask_for_still(&mut look, Some(&mut eyes.link), turn, call_us, &mut trace).unwrap();
-    assert_eq!(eyes.asks().len(), 1, "its still is asked once");
+    let asks = eyes.asks();
+    assert_eq!(asks.len(), 2, "its still is asked again: {asks:?}");
+    assert_eq!(
+        look.asked_for(turn),
+        Some(asks[1]),
+        "the fresh one is the look's"
+    );
     let within = crate::sight::LOOK_BEGINS_WITHIN.as_micros() as u64;
     let ends = call_us + 300_000;
     assert!(
@@ -194,18 +202,41 @@ fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
     );
     assert!(ends - call_us <= within, "counted from its call, it goes");
     assert!(
-        !renew_words_look(&mut wanted, turn + 1, ends),
+        !renew_words_look(&mut wanted, &mut look, turn + 1, ends),
         "another turn's ask renews nothing"
     );
     assert_eq!(wanted, Some((turn, call_us)));
+    // A call 2 s after the phrase: the still the phrase asked goes with it.
+    let turn = 15;
+    record_look_intent(
+        true,
+        Some(turn),
+        "Let me look.",
+        None,
+        None,
+        &mut opening,
+        &mut wanted,
+        &mut trace,
+    )
+    .unwrap();
+    let (_, phrase_us) = wanted.unwrap();
+    ask_for_still(&mut look, Some(&mut eyes.link), turn, phrase_us, &mut trace).unwrap();
+    assert!(renew_words_look(
+        &mut wanted,
+        &mut look,
+        turn,
+        phrase_us + 2_000_000
+    ));
+    ask_for_still(&mut look, Some(&mut eyes.link), turn, phrase_us, &mut trace).unwrap();
+    assert_eq!(eyes.asks().len(), 1, "asked once");
 }
 
 /// `LAMP_LOOK_SAYS_AT_ONCE` (the independent review's P3): the turn whose
-/// round 1 was refused after the phrase fails with no look asked: the look
-/// its words asked is dropped and says so, so no still is sent. A look its
-/// call asked (`look_held`) stands, and so does another turn's.
+/// round 1 was refused after the phrase, told taken back, takes no look: the
+/// look its words asked is dropped and says so, so no still is sent. A look
+/// its call asked (`look_held`) stands, and so does another turn's.
 #[test]
-fn a_turn_that_fails_before_its_look_is_asked_takes_no_still() {
+fn a_look_taken_back_takes_no_still() {
     let (mut wanted, mut opening) = (None, None);
     let mut trace = SessionState::default();
     let said = |turn, opening: &mut _, wanted: &mut _, trace: &mut _| {
@@ -222,20 +253,23 @@ fn a_turn_that_fails_before_its_look_is_asked_takes_no_still() {
         .unwrap();
     };
     said(14, &mut opening, &mut wanted, &mut trace);
-    failed_words_look(&mut wanted, None, 14, &mut trace).unwrap();
+    taken_back_look(&mut wanted, None, 14, &mut trace).unwrap();
     assert!(wanted.is_none());
     let row = trace.last().unwrap();
     assert_eq!(row["kind"], "look_dropped");
     assert_eq!(row["by"], "words");
-    assert_eq!(row["why"], "its turn failed before its look was asked");
+    assert_eq!(
+        row["why"],
+        "its round was refused before its look was asked"
+    );
     said(15, &mut opening, &mut wanted, &mut trace);
-    failed_words_look(&mut wanted, Some((15, 1, true)), 15, &mut trace).unwrap();
+    taken_back_look(&mut wanted, Some((15, 1, true)), 15, &mut trace).unwrap();
     assert_eq!(
         wanted.map(|(turn, _)| turn),
         Some(15),
         "a call's look stands"
     );
-    failed_words_look(&mut wanted, None, 16, &mut trace).unwrap();
+    taken_back_look(&mut wanted, None, 16, &mut trace).unwrap();
     assert_eq!(
         wanted.map(|(turn, _)| turn),
         Some(15),

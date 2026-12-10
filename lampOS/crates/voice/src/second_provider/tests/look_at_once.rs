@@ -523,6 +523,70 @@ async fn a_wordless_line_during_round_1_parks_the_look_and_it_resumes() {
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
+/// How a refused turn went: its words, whether it asked a look, said the
+/// down line (`DownLineSaid`) and failed.
+#[derive(Debug, Default)]
+struct Refused {
+    said: Vec<String>,
+    looked: bool,
+    down: bool,
+    failed: bool,
+}
+
+/// An engine with the switch on, keeping the look's ask, saying its down
+/// lines, rendered ahead.
+async fn engine_down(script: Arc<Script>) -> Engine {
+    let engine = engine_with(script, true, true)
+        .telling_looks_what_was_said(true)
+        .saying_when_down(true);
+    engine.render_lines();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while engine
+            .shared
+            .down
+            .as_ref()
+            .unwrap()
+            .limit
+            .lock()
+            .unwrap()
+            .is_none()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the limit line is rendered ahead");
+    engine
+}
+
+/// A spoken line, `request`, to its turn's end.
+async fn refused(engine: &mut Engine, request: u64) -> Refused {
+    engine.submit(start(request));
+    engine.submit(audio(request, 1));
+    engine.submit(end(request));
+    let mut went = Refused::default();
+    loop {
+        match tokio::time::timeout(Duration::from_secs(10), engine.next())
+            .await
+            .expect("the turn ends")
+        {
+            ProviderOutput::Transcript {
+                request: Some(of),
+                text,
+                ..
+            } if of == request && !text.is_empty() => went.said.push(text.trim().to_owned()),
+            ProviderOutput::LookAsked { .. } => went.looked = true,
+            ProviderOutput::DownLineSaid { request: of } if of == request => went.down = true,
+            ProviderOutput::TurnFailed { request: of, .. } if of == request => {
+                went.failed = true;
+                return went;
+            }
+            ProviderOutput::TurnComplete { request: of, .. } if of == request => return went,
+            _ => {}
+        }
+    }
+}
+
 /// The independent review's P3: a usage limit, or a 4xx, on the forced
 /// round 1 after its phrase: the refusal's own line is said (the limit's,
 /// told to the coordinator), and no look is asked for it: no `LookAsked`,
@@ -535,61 +599,61 @@ async fn a_refused_round_says_its_refusal_and_asks_no_look() {
         ("4xx", net::Error::Status(401)),
     ] {
         let script = script_first_after(true, Duration::ZERO, vec![vec![Err(error)]]);
-        let mut engine = engine_with(script.clone(), true, true)
-            .telling_looks_what_was_said(true)
-            .saying_when_down(true);
-        engine.render_lines();
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while engine
-                .shared
-                .down
-                .as_ref()
-                .unwrap()
-                .limit
-                .lock()
-                .unwrap()
-                .is_none()
-            {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the limit line is rendered ahead");
-        engine.submit(start(1));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        let (mut said, mut looked, mut down, mut failed) = (Vec::new(), false, false, false);
-        loop {
-            match tokio::time::timeout(Duration::from_secs(10), engine.next())
-                .await
-                .expect("the turn ends")
-            {
-                ProviderOutput::Transcript {
-                    request: Some(1),
-                    text,
-                    ..
-                } if !text.is_empty() => said.push(text),
-                ProviderOutput::LookAsked { .. } => looked = true,
-                ProviderOutput::DownLineSaid { request: 1 } => down = true,
-                ProviderOutput::TurnFailed { .. } => {
-                    failed = true;
-                    break;
-                }
-                ProviderOutput::TurnComplete { .. } => break,
-                _ => {}
-            }
-        }
-        assert_eq!(said, [PHRASE], "{name}");
-        assert!(!looked, "{name}: no look asked for a refused round");
-        assert!(failed, "{name}: the turn fails as a refused one does");
+        let mut engine = engine_down(script.clone()).await;
+        let went = refused(&mut engine, 1).await;
+        assert_eq!(went.said, [PHRASE], "{name}: {went:?}");
+        assert!(!went.looked, "{name}: no look asked for a refused round");
+        assert!(went.failed, "{name}: the turn fails as a refused one does");
         if name == "limit" {
-            assert!(down, "the limit's line is said and told");
+            assert!(went.down, "the limit's line is said and told");
         }
         assert!(
             engine.shared.look_asked.lock().unwrap().is_none(),
             "{name}: its kept ask is taken back"
         );
         assert_eq!(script.asked.lock().unwrap().len(), 1, "{name}");
+    }
+}
+
+/// The second review's P2: the usage limit hit again in its run. The run's
+/// first line heard the limit's line; a later line forced to look, named or
+/// not, hears "Let me look." at once, its round refused with the limit
+/// before any event, and `say_limit` says nothing more, by design: the lamp
+/// says "I couldn't get a good look.", never the phrase and then silence,
+/// and asks no look.
+#[tokio::test]
+async fn the_limit_hit_again_after_the_phrase_is_never_silence() {
+    for line in [LINE, "What is this?"] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Hey Lamp, what time is it?".to_owned()),
+                    Ok(line.to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![Err(net::Error::UsageLimit(None))],
+                    vec![Err(net::Error::UsageLimit(None))],
+                ]
+                .into(),
+            ),
+            forced: Some(("is this", LOOK_CALL)),
+            ..Script::default()
+        });
+        let mut engine = engine_down(script).await;
+        let first = refused(&mut engine, 1).await;
+        assert!(first.down && first.said.is_empty(), "{line}: {first:?}");
+        engine.retire_through(1);
+        let went = refused(&mut engine, 2).await;
+        assert_eq!(
+            went.said,
+            [PHRASE.to_owned(), COULD_NOT_LOOK.to_owned()],
+            "{line}: {went:?}"
+        );
+        assert!(!went.looked, "{line}");
+        assert!(!went.failed, "{line}: answered");
     }
 }
 
@@ -663,4 +727,26 @@ async fn a_look_turn_calling_the_look_with_nothing_said_says_it_could_not_look()
             assert!(went.said.is_empty(), "off: {went:?}");
         }
     }
+}
+
+/// The second review's P3: the look turn's answer still held by the watch
+/// for its own look phrase as its round ends (an opening that may yet be
+/// one, "Let me take a") goes through that watch at the round's end
+/// (`look_at_once::LookSaid::finish`) and is said, not lost to "I couldn't
+/// get a good look."
+#[tokio::test(start_paused = true)]
+async fn a_look_turns_words_held_to_its_rounds_end_are_said() {
+    let script = script(
+        true,
+        vec![
+            vec![look_call(), Ok(ChatEvent::Done)],
+            vec![text("Let me take a"), Ok(ChatEvent::Done)],
+        ],
+    );
+    let mut engine = engine_with(script, true, true);
+    let _ = spoken(&mut engine, 1).await;
+    engine.retire_through(1);
+    engine.submit(look_turn(2));
+    let went = turn_went(&mut engine).await;
+    assert_eq!(went.words(), ["Let me take a"], "{went:?}");
 }
