@@ -2574,8 +2574,8 @@ trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng tr�
 hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
 biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng
 quát, vốn không có thứ hạng tìm kiếm: đó là một lần recall không có từ hỏi, kể
-mới nhất trước, nên một điều đã nhận thấy giữ đúng thời điểm của nó và một
-ngày đã đủ dòng giữ 2 dòng mới nhất. Tắt
+mới nhất trước, nên một điều đã nhận thấy được giữ hay bị bỏ theo đúng thời
+điểm của nó (vẫn được kể trước) và một ngày đã đủ dòng giữ 2 dòng mới nhất. Tắt
 thì giữ nguyên từng byte.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
