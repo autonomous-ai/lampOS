@@ -779,10 +779,9 @@ mod tests {
     /// the caller's thread and answers from the vectors there are; the
     /// embedding thread fills the rest, each line once, and a later find
     /// answers all. Checked by which thread embedded what and by counts
-    /// (a 400 ms bound per find failed under build load). One assert
-    /// still depends on timing: `ahead <= 4`, below. The other clock is a
-    /// hang guard. That the question goes ahead of the fill is also tested
-    /// in local.rs, by order alone.
+    /// (a 400 ms bound per find failed under build load). The one clock is
+    /// a hang guard. That the question goes ahead of the fill is tested in
+    /// local.rs, by order alone.
     #[test]
     fn a_find_never_embeds_the_backlog_and_answers_once_it_is_filled() {
         // More than twice FILL_PER_FIND, so later finds ask while the fill
@@ -810,20 +809,15 @@ mod tests {
             .unwrap();
         let caller = std::thread::current().id();
         // What one find embedded on the caller's thread: its question only,
-        // and how many fill lines started between the find's start and it
-        // (logged for every find). The question goes first (`asking`,
-        // local.rs). Before the find sets it, the find commits what was
-        // made (`settle`, with fullfsync on a Mac) and runs one read. That
-        // is small against a 50 ms line, so the line in progress ends and
-        // at most one more starts, two if the settle takes a line's length.
-        // After it is set, at most the one line that had already passed
-        // its check starts. Four leaves room above that. This is the one
-        // assert here that depends on timing: it trips only if the find's
-        // work before `asking` (the settle commit, with fullfsync) stalls
-        // for about 200 ms. If CI or Finn ever trips it, drop it: the two
-        // local.rs tests catch the same faults without a clock. Without
-        // the wait, the question can queue behind every queued line: up
-        // to all BACKLOG, since each find queues more.
+        // and how many fill lines started between the find's start and it,
+        // logged for every find. The question goes first (`asking`,
+        // local.rs). This test used to bound that count at 4. CI tripped it
+        // at 7 on two loaded ARM64 runners (#9674: runs 48601980724 and
+        // 48605392856, 11 Dec), with the settle before `asking` stalled,
+        // so it is dropped, as this note said it should be. The two local.rs
+        // tests (`a_question_starts_before_the_next_queued_line`,
+        // `a_queued_line_waits_while_a_question_is_asking`) catch the same
+        // faults by order, without a clock.
         let find = |store: &mut Days| {
             let before = calls.lock().unwrap().len();
             let found = store
@@ -841,7 +835,6 @@ mod tests {
                 .take_while(|(thread, _)| *thread != caller)
                 .count();
             eprintln!("{ahead} fill lines started before the question");
-            assert!(ahead <= 4, "{ahead} fill lines before the question");
             found
         };
         let filling = std::time::Instant::now();
