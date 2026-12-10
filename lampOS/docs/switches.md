@@ -1299,7 +1299,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_HEARD_CALL_TAKES_NEXT_LINE` | Say "Hey Lamp", pause a moment, then ask: your question is answered, as when you say it all at once. |
 | `LAMP_GOING_ON_MAY_DECLINE` | Just after an answer, the lamp may stay silent at talk not meant for it; all else is as before. |
 | `LAMP_GOING_ON_CUT_IN_MAY_DECLINE` | Talk that cuts into the lamp's answer stops it, and the lamp stays silent unless the talk is meant for it. |
-| `LAMP_GOING_ON_CARRY_MAY_DECLINE` | Talk just after an answer that runs on past the 20 s may still be ignored, as its start could be; all else is as before. |
+| `LAMP_GOING_ON_CARRY_MAY_DECLINE` | Talk right after an answer that runs past the 20 s may be ignored, as its start could be; all else as before. |
 | `LAMP_NAME_OPENS_FLOOR_MS` | A soft "Hey Lamp" the lamp clearly heard is still answered, not lost under the room's noise floor. |
 | `LAMP_REMINDER_WAITS_FOR_POLICY` | A reminder you set waits for a pause in the talk, at most two minutes, then is said. |
 | `LAMP_REMINDER_SAID_FIXED` | A reminder due now is said at once in fixed words and what it is, so it fits a pause in the talk. |
