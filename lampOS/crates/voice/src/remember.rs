@@ -12739,7 +12739,8 @@ fn journal_told_up_to(
     let mut ids = vec![];
     // The tuple ends with the found line's place in the answer, first
     // place 0 (`LAMP_MEMORY_HITS_PLACES_20`).
-    let mut found: Vec<(bool, u64, String, &str, i64, bool, bool, usize)> = answer
+    type Found<'a> = (bool, u64, String, &'a str, i64, bool, bool, usize);
+    let mut found: Vec<Found<'_>> = answer
         .get("entries")?
         .as_array()?
         .iter()
