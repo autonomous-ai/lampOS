@@ -8684,12 +8684,19 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`LAMP_LOOK_OUTLASTS_WORDLESS`) and may carry its still
   (`LAMP_LOOK_CARRIES_STILL`), answering both. The coordinator reads the
   phrase as the lamp's words for a look, so the still is asked as it plays;
-  the call's ask joins that look, taken once, and the look's 15 s to begin
-  count from that ask (`coordinator::renew_words_look`), not from the
-  phrase. A round 1 refused before any event with a usage limit or a 4xx
-  says its refusal's line, as any line does; its ask is taken back, no look
-  is asked, and the coordinator drops the phrase's look as the turn fails
-  (`failed_words_look`), so no still is sent for it. Round 1 not begun in time, or failed after the
+  told by the route that the phrase is the line's (`LookAtOnce`), it takes
+  the call's ask as that look, taken once, the look's 15 s to begin counted
+  from that ask (`coordinator::renew_words_look`), not from the phrase, and
+  a still asked 10 s or more before it asked again so the look finds it
+  fresh. A round 1 refused before any event with a usage limit or a 4xx
+  asks no look: its ask is taken back, and the route tells the coordinator
+  (`LookAtOnce` with `taken_back`), which drops the phrase's look and takes
+  none from the line's later words (`taken_back_look`), so no still is sent
+  for it however the turn ends. Its refusal's line is said where it says
+  one; where it says nothing (the usage limit already said in the run, kept
+  silent by design), the lamp says "I couldn't get a good look.": never the
+  phrase alone. The coordinator reads the phrase in English only: in another
+  language a line that cuts in before the call carries no look. Round 1 not begun in time, or failed after the
   retries it already makes, ends in the look as a "Let me look." with no
   call does (`look_after_its_phrase`), with no down line after the phrase;
   the look turn after it that fails before any word, or says nothing but a
