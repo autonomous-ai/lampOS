@@ -19593,6 +19593,7 @@ impl Conversation {
 /// memory's bounded queue never fills with jobs nobody will finish.
 /// `forgets` is [`OBSERVE_FORGETS`] as the conversation's first exchange
 /// was added; `shown`, that person's kept things the session was shown.
+/// Whether the job was queued.
 fn observe(
     socket: &Path,
     person: Option<String>,
@@ -19601,7 +19602,7 @@ fn observe(
     shown: Vec<(u64, String)>,
     seen: Vec<u64>,
     one_face: bool,
-) {
+) -> bool {
     let jobs = OBSERVING.get_or_init(|| {
         let (jobs, work) = sync_channel(OBSERVE_QUEUE);
         let path = socket.to_owned();
@@ -19624,7 +19625,9 @@ fn observe(
         eprintln!(
             "lamp-voice provider: observation pass busy; a conversation was closed with nothing kept (closed={closed} busy={busy})"
         );
+        return false;
     }
+    true
 }
 
 /// Ends conversation `name` of `person`'s exchanges `ids` in the memory
@@ -19732,7 +19735,6 @@ fn observe_fold(
     else {
         return left("no_job");
     };
-    conversation.observed.extend(&ids);
     let shown = context
         .lock()
         .map(|context| context.shown_texts(person))
@@ -19746,7 +19748,9 @@ fn observe_fold(
     let forgets = conversation
         .forgets
         .unwrap_or_else(|| OBSERVE_FORGETS.load(Ordering::Acquire));
-    observe(
+    // Observed only once queued: a job closed with the pass busy is left
+    // for the end (#10063).
+    if !observe(
         socket,
         person.map(str::to_owned),
         input,
@@ -19754,7 +19758,10 @@ fn observe_fold(
         shown,
         seen,
         conversation.one_face,
-    );
+    ) {
+        return left("busy");
+    }
+    conversation.observed.extend(&ids);
     eprintln!(
         "{FOLD_OBSERVED} (exchanges={} folds={} most={OBSERVE_FOLDS_MOST})",
         ids.len(),
