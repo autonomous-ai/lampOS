@@ -422,7 +422,7 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     fields it names); eyes that do not say it get exactly what off gives;
   - **an encoder starts only where the due look would wait for it at most
     100 ms** (`LooksFirst::hold`): never while a look's op is under way or
-    within 100 ms of its answer (`burst`: its next op may follow, a `mesh`
+    within 120 ms of its answer (`burst`: its next op may follow, a `mesh`
     after the decode and crop, the check's `print` after the CPU's activity
     print), and only if its expected run ends by the due, less 5 ms
     (`early`), plus the hold. The expected run is the longest of its runs
@@ -449,31 +449,44 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     that waited for the looks (mean ms) and those told `busy` for them, and
     the longest a look's `mesh` or `print` came after the op before it, with
     how many came past the burst: the measure to size the burst by (10 Dec
-    12:30: at most 65 and 85 ms, none past it, so 100 ms), and the shares
+    12:30: at most 65 and 85 ms, none past it; 120 ms keeps room above
+    that, as a share starts its run at the burst's end), and the shares
     with the longest a look's answer put the next look off
     (`Faces::looks_first_line`);
   - **a share while a line is heard** (10 Dec 12:30 on lamp-6baf: looks
     first alone kept every look on the NPU and Light-ASD read nothing, the
     eyes looking four times a second at a face that moved): eyes that take
     one (`"shares":true` beside `next_ms`) get it at a look's answer when a
-    visual ask waits that cannot fit before the due look, for an ask that
-    arrived at least 0.9 s after the last one given a share (`share_every`:
-    one visual window a second, in step with the lone face's reads), with a
-    run expected at most 450 ms (`share_run_most`). The answer says
-    `"next_after_ms":N`, the look's tail (130 ms: its mesh and its burst,
-    `share_tail`), the run and 10 ms (`share_margin`): the eyes put their
-    next look there, and the run starts after the look's last op and its
-    burst. A visual ask that gets none and can never fit at the eyes' said
-    cadence (fast reads' other ask) is told `busy` at once, so the next
-    read is not held up behind it. A minute of a heard line simulated with
-    the planner (`looks_first::tests::a_heard_lines_minute…`: looks every
-    250 ms, a 380 ms visual run asked each second, a print 85 ms after a
-    look's mesh in one look of eight): 60 reads, 0 looks on the CPU, the
-    look after a share at most 278 ms later than due (348 ms with a 450 ms
-    run), a look after one that also printed held at most 81 ms, on the
-    NPU; about three looks a second while a line is heard against four;
-    with fast reads the same 60 reads, the other ask each second `busy`;
-    while one face sits still (500 ms) no share, the run in the gap.
+    visual ask waits that cannot fit before the due look and it is its turn
+    in its read cycle (`looks_first::Cycle`: a cycle begins with the first
+    visual ask 0.9 s or more after the last cycle began, `share_every`; one
+    share in it; after two cycles in a row of two asks or more, as two faces
+    read each second, the turn goes round them, so the second face is not
+    left without), at least 0.75 s after the last share (`share_apart`),
+    with a run expected at most 450 ms (`share_run_most`), and only if the
+    encoder's heat budget (`asd_each`) would let it run: an ask it would
+    refuse is told `rate` before it waits, and given none. The answer says
+    `"next_after_ms":N`, the look's tail (150 ms: its mesh's lead of 30 ms
+    and the burst, `share_tail`), the run and 40 ms (`share_margin`, for a
+    run longer than expected): at most 640 ms (`longest_share`), which the
+    eyes take whole (`lamp_eyes::npu::MOST_PUT_OFF_MS`, 650; a lamp-npu test
+    reads it). The eyes put their next look there, and the run starts after
+    the look's last op and its burst. A visual ask whose turn it is not and
+    that can never fit at the eyes' said cadence (fast reads' other ask, a
+    second face's) is told `busy` at once, so the next read is not held up
+    behind it. A minute of a heard line simulated with the planner
+    (`looks_first::tests`: looks every 250 ms, a 380 ms visual run asked
+    each second, a mesh 20 ms after a look's answer and a print 85 ms after
+    the mesh in one look of eight): 60 reads, 0 looks on the CPU, the look
+    after a share at most 328 ms later than due (398 ms with a 450 ms run),
+    a look after one that also printed held at most 51 ms, on the NPU;
+    about three looks a second while a line is heard against four. Each run
+    25 ms longer than expected: 60 reads, held at most 76 ms, none on the
+    CPU. The mesh 110 ms late as well: none on the CPU, about 35 reads (a
+    look with a print then leaves its run no room, and that read waits).
+    Two faces read each second in the same order: about 30 reads each. Fast
+    reads: about 50, the other ask each second `busy`. While one face sits
+    still (500 ms) no share, the run in the gap.
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
   silent): against the Mac's ONNX of the same weights, features within
