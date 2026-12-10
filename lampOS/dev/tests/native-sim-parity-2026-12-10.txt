@@ -1,0 +1,42 @@
+#10121: guide-parity rows against the native simulator (lamp-sim run --kit, release build of commit 7313a0db65, Linux x86_64),
+run by tools/guide-parity/run.py --virtual against the real lamp's recordings, 2026-12-10 23:11 +0700.
+
+== websockets 16.0
+py01: match
+py02: match
+py03: match
+py04: match
+py05: match
+py06: match
+py07: match
+py08: match
+py09: match
+cli01: match
+cli02: match
+cli03: match
+cli04: match
+cli05: match
+cli06: match
+cli07: match
+cli08: match
+17 of 17 match (the virtual lamp at 127.0.0.1:18799 against the recordings)
+
+== websockets 17.4 (the build server's own)
+py01: match
+py02: match
+py03: match
+py04: match
+py05: match
+py06: match
+py07: match
+py08: match
+py09: match
+cli01: DIFFERS: exit: [1, 0] virtual, [0, 0] real
+cli02: match
+cli03: match
+cli04: match
+cli05: match
+cli06: match
+cli07: match
+cli08: match
+16 of 17 match (the virtual lamp at 127.0.0.1:18799 against the recordings)
