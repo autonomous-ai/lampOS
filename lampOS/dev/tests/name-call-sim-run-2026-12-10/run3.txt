@@ -1,0 +1,3 @@
+call 1: lamp/did none within 4 s ; body/gesture none within 4 s
+call 2: lamp/did none within 4 s ; body/gesture after 0.01 s: BodyGesture { name: "called", state: Began, source: None, why: None, by: None, mark: None 
+call 3: lamp/did none within 4 s ; body/gesture after 0.01 s: BodyGesture { name: "called", state: Began, source: None, why: None, by: None, mark: None 
