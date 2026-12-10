@@ -1,4 +1,4 @@
-"""What ``lm sim`` says by itself, as often as a lamp does, so a program (or ROS) that reads it has
+"""What ``lm sim`` says by itself, as often as a lamp does, so a program that reads it has
 something to read. None of it is sensed: camera/jpeg is a still test picture twice a second,
 ears/level a quiet room ten times a second, and light/state the kept light once a second."""
 

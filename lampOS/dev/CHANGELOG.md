@@ -17,7 +17,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | world/state's `quiet_hours` as the owner's quiet hours from the app | 0.1.89 |
 | `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | 0.1.87 |
 | `lm echo --count`; `lm login` with no one to type | 0.1.87 |
-| `lm ros2` (the lamp in ROS 2) | 0.1.87 |
+| `lm ros2` (the lamp in ROS 2) | removed in 0.1.93 |
 | `lm mcp` (the lamp as tools for an agent) | 0.1.58 |
 | `lm app`, `lm login`, `lm logout` | 0.1.56 |
 | `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
@@ -25,6 +25,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `lm echo --seconds`, `lm mirror` on `lm sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.93 · not released yet
+
+- `lm ros2` is removed, with its ROS 2 package and page: the lamp's interface is its topics and services.
 
 ## 0.1.92 · not released yet
 
