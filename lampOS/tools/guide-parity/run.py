@@ -32,7 +32,7 @@ from typing import Any
 import lamp
 
 from compare import LINK_S, compare, normal, shape
-from programs import DEV, KNOWN, NOT_RUN, PROGRAMS, SKILLS_LEFT_OUT, Program
+from programs import DEV, KNOWN, KNOWN_VIRTUAL, NOT_RUN, PROGRAMS, SKILLS_LEFT_OUT, Program
 from relay import Relay
 from scenarios import SCENARIOS
 
@@ -401,12 +401,19 @@ def main() -> int:
                 failing.append((program, "STALE: the program changed since its real recording"))
                 failed += 1
                 continue
-            found = compare(got, real, program.tick, LINK_S, commands_in_gaps(program))
+            found = compare(got, real, program.tick, LINK_S, commands_in_gaps(program), program.edge)
             matched += not found
             known = expected.get(program.id)
-            if failure(found, got, real, known, args.strict):
+            left = found
+            if args.virtual:
+                reasons = KNOWN_VIRTUAL.get(program.id, {})
+                said_why = [next((why for begins, why in reasons.items() if re.match(begins, one)), None) for one in found]
+                left = [one for one, why in zip(found, said_why) if why is None]
+                if found and not left:
+                    known = "; ".join(dict.fromkeys(why for why in said_why if why))
+            if failure(left, got, real, known, args.strict):
                 failed += 1
-                failing.append((program, "; ".join(found) or f"exit: {got['exit']} virtual, {real['exit']} real"))
+                failing.append((program, "; ".join(left) or f"exit: {got['exit']} virtual, {real['exit']} real"))
             said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
             rows.append(f"{program.id}: {said}")
     finally:
