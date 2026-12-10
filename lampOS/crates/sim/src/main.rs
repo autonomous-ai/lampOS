@@ -787,27 +787,32 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             );
         }
         let folder = lamp_sim::faces::models_folder(dir, option(args, "--faces-models"));
-        let eyes = lamp_sim::faces::Eyes::start(&sight, &folder, switches, dir)
-            .map_err(std::io::Error::other)?;
-        people = people.seeing(&bus, eyes, switches.seems)?;
-        eprintln!(
-            "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
-            if switches.mouth {
-                ", their mouths (speaking)"
-            } else {
-                ""
-            },
-            if switches.seems {
-                ", how the near face seems (humans/seems)"
-            } else {
-                ""
-            },
-            if switches.who {
-                ", and who is there (SFace): prints of those who ask the lamp to remember them are kept in DIR/faces/people.json on this computer (no picture is kept); `lamp-sim forget-faces DIR` removes them"
-            } else {
-                ", no picture, print or name kept"
+        // A model that cannot be had (no network on the first run, a stalled one, a full disk) leaves the lamp running with its stand-in
+        // face: real faces are an extra, and the rest of the lamp does not wait for them.
+        match lamp_sim::faces::Eyes::start(&sight, &folder, switches, dir) {
+            Err(why) => eprintln!("{}", lamp_sim::faces::off_line(&why, &folder)),
+            Ok(eyes) => {
+                people = people.seeing(&bus, eyes, switches.seems)?;
+                eprintln!(
+                    "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
+                    if switches.mouth {
+                        ", their mouths (speaking)"
+                    } else {
+                        ""
+                    },
+                    if switches.seems {
+                        ", how the near face seems (humans/seems)"
+                    } else {
+                        ""
+                    },
+                    if switches.who {
+                        ", and who is there (SFace): prints of those who ask the lamp to remember them are kept in DIR/faces/people.json on this computer (no picture is kept); `lamp-sim forget-faces DIR` removes them"
+                    } else {
+                        ", no picture, print or name kept"
+                    }
+                );
             }
-        );
+        }
     }
     // The microphone the same way: only with --microphone. The ears' sound
     // still goes to a computer only while the ring shows its mark.
