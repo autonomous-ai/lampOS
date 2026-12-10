@@ -3240,6 +3240,38 @@ is the inner lips' gap (points 13 and 14) over the face's height (10 to
 152), the eye distance in detector pixels and in the pixels the mesh's crop
 was cut from (the same without the switch), and the time. No picture is kept.
 
+**A small face's mouth from the full frame (`LAMP_EYES_MOUTH_SMALL_FULL_LOOK=on`,
+off unless set, #7424).** With `--full-look`, `--mouth-model` and
+`LAMP_EYES_SPEAKING_STEADY=on`, only a face whose eyes are under 24 px apart
+in the 320-wide look (`mesh::small_from_full`, the corners' floor
+`LEAST_EYES_PX`) has its mouth cut from the frame at its own size
+(`mesh::crop_full`); every other face is cut from the look as before. On
+lamp-52e6 (#7424, row-7424c, the screen face) a seated person's eyes are
+19.5 px apart at 0.8 m and 14.1 px at 1.1 m, and the look's own crop left
+them `unknown` (`small`) on 95% of looks: 22 of 32 talking looks at 15.8
+px, 63 of 63 at 12.2 px. At 26 to 27 px it read talking `yes` 112 of 112
+and still `no` 105 of 105, so a face that size keeps its crop. A small
+face's eye distance is then counted in the frame's pixels
+(`Mouths::set_small_mesh_scale`, four a detector pixel at 1280 by 960), and
+`window_mean_eyes_px` says that value. The 24 px line, not the meshed 16
+px floor, keeps a face at the 0.8 m desk (15.8 px median, either side of 16)
+cut from one frame on every look. A face whose eyes cross 24 px is cut from
+the frame and from the look in turn; every pair across that change steps
+its eye distance fourfold, so the steady switch's 5% eye step leaves it
+out, and a still face cut both ways is never `yes`. Without the steady
+switch it reads nothing, and with `LAMP_EYES_MOUTH_FULL_LOOK=on` every face
+is cut from the frame already. **Cost:** none added. With `--full-look`
+the look already decodes the whole 1280 by 960 JPEG (`Picture::from_jpeg`
+shrinks that decode; about 12 ms a look on lamp-75c9, the product unit's
+note); the switch only keeps that buffer for the look, and the face is
+meshed once either way, from a 256-square crop of the same size. On
+lamp-52e6 the full-look mouth arm used 69.3% of a core against 68.0% for the
+look's crop (#7147, row-7147a). Unchanged from it: a still small face may
+read a false `yes` the look's crop never could (the full look's 31 of 372
+on 27 Oct, before the steady switch), and #7147's 30 to 66 s with no mouth
+reads after lamp-eyes restarted with the full look on. Both are what its
+lamp row checks. Host tests only; not played on a lamp.
+
 With `LAMP_EYES_SPEAKING=on` as well, that face's `speaking` reads the
 mesh instead of the corners whenever every look in its 2 s window had the
 mesh read: the score is how much `mouth_open` changes from look to look
@@ -3321,8 +3353,10 @@ the frame's own pixels (`Mouths::set_mesh_scale`, four a detector pixel at
 1280 by 960), since those are the pixels the mesh saw, and
 `window_mean_eyes_px` says that value; `eyes_px` stays the detector's. A
 window with a look the mesh missed is judged by the corners, on the
-detector's marks, so it is gated in the detector's pixels as before. Without
-the switch or `--full-look` nothing changes. With
+detector's marks, so it is gated in the detector's pixels as before. With
+`LAMP_EYES_MOUTH_SMALL_FULL_LOOK=on` the same holds for a look whose face's
+eyes are under 24 detector pixels apart only (#7424). Without
+the switches or `--full-look` nothing changes. With
 `LAMP_EYES_SPEAKING_STEADY=on` a window the mesh read on every look is held
 to 16 px instead of 24, in the same pixels; the corners keep 24. `filled` excludes padding; the existing
 camera-open line gives capture dimensions. The frame is shrunk uniformly to

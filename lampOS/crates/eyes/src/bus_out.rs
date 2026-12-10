@@ -734,6 +734,14 @@ impl BusOut {
         }
     }
 
+    /// The same for a face under the small line, its mouth cut from the full
+    /// frame (`speaking::Mouths::set_small_mesh_scale`, #7424).
+    pub fn set_small_mesh_scale(&mut self, scale: f32) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_small_mesh_scale(scale);
+        }
+    }
+
     /// Whether the lamp's head was moving at this look, `None` unknown, and
     /// how old its frame was (`speaking::Mouths::set_head_moved`).
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {

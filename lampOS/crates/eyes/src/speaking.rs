@@ -261,6 +261,8 @@ pub struct Mouths {
     drop_outliers: bool,
     /// [`Mouths::set_mesh_scale`]; `None` is 1.
     mesh_scale: Option<f32>,
+    /// [`Mouths::set_small_mesh_scale`], read only with `steady`.
+    small_mesh_scale: Option<f32>,
     /// [`STEADY_ENVIRONMENT`].
     steady: bool,
     /// [`SKIP_JUMP_ENVIRONMENT`], read only with `steady`.
@@ -348,6 +350,18 @@ impl Mouths {
         self.mesh_scale = Some(scale);
     }
 
+    /// With `LAMP_EYES_MOUTH_SMALL_FULL_LOOK=on` (#7424): the frame's pixels
+    /// per detector pixel a face whose eyes are under
+    /// `mesh::SMALL_FULL_LOOK_UNDER_EYES_PX` was meshed from this look
+    /// (`mesh::small_from_full`), every other face keeping
+    /// [`Mouths::set_mesh_scale`]'s. Set once a look, before its faces are
+    /// judged, only while that face's mouth is cut from the full frame; read
+    /// only with [`STEADY_ENVIRONMENT`], whose 5% eye step leaves out every
+    /// pair across which a face changed frames (four times the pixels).
+    pub fn set_small_mesh_scale(&mut self, scale: f32) {
+        self.small_mesh_scale = Some(scale);
+    }
+
     /// Whether the lamp's head was moving at this look ([`head_moved_at`]).
     /// Set once a look, before its faces are judged; read only with
     /// [`STEADY_ENVIRONMENT`]. Unknown (`None`) is taken as moving, so that
@@ -431,7 +445,11 @@ impl Mouths {
             looks: VecDeque::new(),
             rest: None,
         });
-        let mesh_eyes = open.map_or(eyes, |_| eyes * self.mesh_scale.unwrap_or(1.0));
+        let scale = match self.small_mesh_scale {
+            Some(small) if self.steady && crate::mesh::small_from_full(eyes) => small,
+            _ => self.mesh_scale.unwrap_or(1.0),
+        };
+        let mesh_eyes = open.map_or(eyes, |_| eyes * scale);
         mouth
             .looks
             .push_back((now_us, shape, eyes, angle, open, mesh_eyes, self.head_moved));
@@ -1173,6 +1191,108 @@ mod diagnostic_tests {
         assert!((detail.window_mean_eyes_px.unwrap() - 4.0 * eyes).abs() < 1e-3);
         let (said, detail) = run(Some(4.0), Some(3));
         assert_eq!((said, detail.reason), (UNKNOWN, Reason::Small));
+    }
+
+    /// Six looks 250 ms apart of one face, its eyes `eyes(look)` detector
+    /// pixels apart and its mouth `open(look)`, with the steady switch, the
+    /// look's own crop (`set_mesh_scale(1.0)`, the product's) and, with
+    /// `small`, `LAMP_EYES_MOUTH_SMALL_FULL_LOOK`'s scale for a small face.
+    fn small_face_run(
+        steady: bool,
+        small: Option<f32>,
+        eyes: impl Fn(u64) -> f32,
+        open: impl Fn(u64) -> f32,
+    ) -> (Speaking, MouthDiagnostic) {
+        let mut judge = Mouths {
+            steady,
+            ..Mouths::default()
+        };
+        judge.set_mesh_scale(1.0);
+        if let Some(scale) = small {
+            judge.set_small_mesh_scale(scale);
+        }
+        let mut last = None;
+        for look in 0..6u64 {
+            last = Some(judge.judge_with_diagnostics(
+                1,
+                &marks(eyes(look), 0.0),
+                Some(0.0),
+                Some(open(look)),
+                look * 250_000,
+            ));
+        }
+        last.unwrap()
+    }
+
+    /// #7424: a seated person at 1.1 m on lamp-52e6, eyes 14 px apart in the
+    /// 320 by 240 look, read `unknown` (`small`) on every look. With
+    /// `LAMP_EYES_MOUTH_SMALL_FULL_LOOK` that face is meshed from the 1280 by
+    /// 960 frame, four of its pixels a detector pixel, and a talking mouth
+    /// reads `yes`.
+    #[test]
+    fn a_small_seated_face_is_read_from_the_full_frame_with_the_switch() {
+        let talking = |look: u64| 0.04 * (look % 2) as f32;
+        let (said, detail) = small_face_run(true, None, |_| 14.0, talking);
+        assert_eq!((said, detail.reason), (UNKNOWN, Reason::Small));
+        let (said, detail) = small_face_run(true, Some(4.0), |_| 14.0, talking);
+        assert_eq!(detail.reason, Reason::Mesh);
+        assert_eq!(said.state, SpeakingState::Yes);
+        assert_eq!(detail.eyes_px, Some(14.0));
+        assert!((detail.window_mean_eyes_px.unwrap() - 56.0).abs() < 1e-3);
+    }
+
+    /// The same small face silent, its lips barely moving (under
+    /// `MESH_SPEAKING_AT` look to look), reads `no`, never `yes`; and one
+    /// whose eyes cross the 24 px line every look, so its mouth is cut from
+    /// the frame and from the look in turn (each reading the still lips
+    /// differently), is never `yes`: every pair across a change of frames
+    /// steps its eye distance fourfold and is left out.
+    #[test]
+    fn a_still_small_face_from_the_full_frame_stays_no() {
+        let still = |look: u64| 0.010 + 0.002 * (look % 2) as f32;
+        let (said, detail) = small_face_run(true, Some(4.0), |_| 14.0, still);
+        assert_eq!(detail.reason, Reason::Mesh);
+        assert_eq!(said.state, SpeakingState::No);
+        for skip_jump in [false, true] {
+            let mut judge = Mouths {
+                steady: true,
+                skip_jump,
+                ..Mouths::default()
+            };
+            judge.set_mesh_scale(1.0);
+            judge.set_small_mesh_scale(4.0);
+            for look in 0..12u64 {
+                let from_full = look % 2 == 0;
+                let (eyes, open) = if from_full {
+                    (23.0, 0.010)
+                } else {
+                    (25.0, 0.050)
+                };
+                assert_eq!(crate::mesh::small_from_full(eyes), from_full);
+                let said = judge.judge(1, &marks(eyes, 0.0), Some(0.0), Some(open), look * 250_000);
+                assert_ne!(said.state, SpeakingState::Yes, "look {look}");
+            }
+        }
+    }
+
+    /// The switch off (no small scale set) is as before, and the small
+    /// scale reads nothing without the steady switch, nor for a face at or
+    /// over 24 px.
+    #[test]
+    fn the_small_full_frame_scale_changes_nothing_off_or_unsteady_or_not_small() {
+        let talking = |look: u64| 0.04 * (look % 2) as f32;
+        let (off, _) = small_face_run(true, None, |_| 14.0, talking);
+        let (unsteady, detail) = small_face_run(false, Some(4.0), |_| 14.0, talking);
+        assert_eq!((off, unsteady), (UNKNOWN, UNKNOWN));
+        assert_eq!(detail.reason, Reason::Small);
+        let (with, with_detail) = small_face_run(true, Some(4.0), |_| 26.0, talking);
+        let (without, without_detail) = small_face_run(true, None, |_| 26.0, talking);
+        assert_eq!(with, without);
+        assert_eq!(
+            with_detail.window_mean_eyes_px,
+            without_detail.window_mean_eyes_px
+        );
+        assert_eq!(with_detail.window_mean_eyes_px, Some(26.0));
     }
 
     #[test]

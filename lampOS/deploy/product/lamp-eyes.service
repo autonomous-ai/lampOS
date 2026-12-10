@@ -46,6 +46,7 @@ Environment=LAMP_PRESENCE_VOICE=addressed
 # The head's own moves left out of the speaking read, and a meshed face read from 16 px (#4558): the
 # memory owner's yes (#4710, 4 Nov), after Sixth's lamp-52e6 check.
 Environment=LAMP_EYES_SPEAKING_STEADY=on
+# LAMP_EYES_MOUTH_SMALL_FULL_LOOK stays off: its why and rules are its row in docs/switches.md (#7424).
 # Each face's head pitch and, from the Blendshape V2 read, whether its eyes look away, on humans/faces/tracked, for the
 # voice's LAMP_SAID_TO_ME (#7442): a head down to a phone is not said to the lamp. Row-7442b on lamp-52e6, 17 Nov.
 Environment=LAMP_EYES_PITCH_GAZE=on

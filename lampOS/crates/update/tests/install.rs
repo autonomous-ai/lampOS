@@ -3651,6 +3651,21 @@ fn the_product_reads_speaking_on_steady_looks() {
     }
 }
 
+/// #7424: a small face's mouth cut from the full frame stays off in the
+/// product until row-7424c passes on lamp-52e6 with it on and the first
+/// builder's DEFAULT-ON (docs/switches.md).
+#[test]
+fn the_product_leaves_the_small_mouth_full_look_off() {
+    for (file, text) in install::PRODUCT {
+        assert!(
+            !text.lines().any(|line| line
+                .trim_start()
+                .starts_with("Environment=LAMP_EYES_MOUTH_SMALL_FULL_LOOK")),
+            "{file} sets LAMP_EYES_MOUTH_SMALL_FULL_LOOK"
+        );
+    }
+}
+
 /// #2176 row 3: a rename keeps the person's memory, so the eyes and the
 /// voice both set the stable id. The voice uses an id only when its own
 /// switch and the eyes' agree, so one without the other keys nobody on it

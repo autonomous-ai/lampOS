@@ -155,6 +155,30 @@ pub const ALL_FACES_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ALL_FACES";
 /// `yes` on those crops on lamp-52e6, and a false `yes` names a silent known
 /// person as a line's speaker (#3764, docs/eyes.md).
 pub const FULL_LOOK_ENVIRONMENT: &str = "LAMP_EYES_MOUTH_FULL_LOOK";
+/// With this `on`, `--full-look`, `--mouth-model` and
+/// `LAMP_EYES_SPEAKING_STEADY=on`, only a face whose eyes are under
+/// [`SMALL_FULL_LOOK_UNDER_EYES_PX`] in the detector's pixels has its mouth
+/// cut from the frame at its own size ([`crop_full`]); every other face is
+/// cut from the look as before (#7424). A seated person at 0.8 to 1.1 m has
+/// eyes 12 to 16 px apart and read `unknown` (`small`) on every look on
+/// lamp-52e6, while at 26 to 27 px the look's own crop read talking `yes`
+/// 112 of 112 and still `no` 105 of 105. The frame is the one the look
+/// already decoded (`Picture::from_jpeg` decodes it whole), and the face is
+/// meshed once either way, so it adds no decode and no mesh. Off: as before.
+pub const SMALL_FULL_LOOK_ENVIRONMENT: &str = "LAMP_EYES_MOUTH_SMALL_FULL_LOOK";
+/// With [`SMALL_FULL_LOOK_ENVIRONMENT`], a face whose eyes are closer than
+/// this in the detector's pixels is meshed from the full frame: the eye
+/// floor of a window the mesh missed a look of
+/// ([`crate::speaking::LEAST_EYES_PX`]), so a face at the 0.8 m desk (eyes
+/// 15.8 px median, either side of the meshed 16 px floor) is cut from one
+/// frame on every look instead of flipping between the two.
+pub const SMALL_FULL_LOOK_UNDER_EYES_PX: f32 = crate::speaking::LEAST_EYES_PX;
+
+/// Whether a face whose eyes are `eyes_px` apart in the detector's pixels
+/// is meshed from the full frame with [`SMALL_FULL_LOOK_ENVIRONMENT`].
+pub fn small_from_full(eyes_px: f32) -> bool {
+    eyes_px < SMALL_FULL_LOOK_UNDER_EYES_PX
+}
 /// The faces meshed a look with [`ALL_FACES_ENVIRONMENT`] on.
 pub const MOST_MESHED_FACES: usize = 3;
 /// A face after the largest is meshed only if the look's meshing so far
@@ -551,6 +575,41 @@ mod tests {
             scale: 0.25,
         };
         assert!(crop_full(&broken, &face).is_none());
+    }
+
+    /// #7424's cost on the host: a 14 px face's crop from the 1280 by 960
+    /// frame against the look's own, the frame already decoded (as with
+    /// `--full-look`). Both make the same 256-square input, so the mesh's
+    /// time is the same. `cargo test -p lamp-eyes --release --lib
+    /// small_face_crop_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a timing, for the PR's cost"]
+    fn small_face_crop_cost() {
+        let (width, height) = (1_280, 960);
+        let rgb: Vec<u8> = (0..width * height * 3).map(|at| (at % 251) as u8).collect();
+        let picture = Picture::from_rgb(&rgb, width, height).unwrap();
+        let frame = Frame {
+            rgb,
+            width,
+            height,
+            scale: 0.25,
+        };
+        let face = face(150.0, 100.0, 34.0, [(160.0, 112.0), (174.0, 112.0)]);
+        let time = |full: bool| {
+            let began = std::time::Instant::now();
+            for _ in 0..200 {
+                let cut = if full {
+                    crop_full(&frame, &face)
+                } else {
+                    crop(&picture, &face)
+                };
+                std::hint::black_box(cut.unwrap());
+            }
+            began.elapsed().as_secs_f64() * 1_000.0 / 200.0
+        };
+        let (look, full) = (time(false), time(true));
+        println!("crop from the look {look:.3} ms, from the full frame {full:.3} ms a face");
+        assert!(full <= 2.0 * look + 1.0, "{look} {full}");
     }
 
     #[test]
