@@ -1783,3 +1783,105 @@ async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
         );
     }
 }
+
+/// `LAMP_NAME_ALONE_GREETED=on` (#9995). Seventh's counts on Finn, 9 and
+/// 10 Dec: with `LAMP_NAME_ALONE_LOOKS` on, 5 of B-9941's 11 name-alone
+/// replies that landed on the question came through the 20 s window, whose
+/// lines no call's wait ends, so the coordinator sends no `Called`. Played
+/// with no `Called`, as a window line is, "Hi Lamp.", "Hello, Lamp.", "Oh hi
+/// Lamp" and the name heard as "Lamb", each a line and not a short sound,
+/// are held with the switch, a look and
+/// no reply, and the question 3.5 s after it is said by it and asked once. A
+/// greeting with a question in it is asked as it is, at once. Off, "Hi
+/// Lamp." is answered at once, before the question, as before.
+#[tokio::test(start_paused = true)]
+async fn greeting_its_name_a_greeted_name_in_the_window_waits_for_the_question() {
+    let words = |ask: &[Message]| {
+        last_words(ask)
+            .and_then(Message::words)
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    for name in ["Hi Lamp.", "Hello, Lamp.", "Oh hi Lamp", "Hi Lamb."] {
+        // The greeted name alone: held, not asked, through the stir's hold.
+        let alone = script(&[name]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&alone, true, &judged);
+        let mut engine = engine.looking_at_its_name(true).greeting_its_name(true);
+        say_the_name(&mut engine, false, false);
+        tokio::time::sleep(Duration::from_millis(4_900)).await;
+        assert_eq!(
+            turn(&mut engine).await.last().unwrap(),
+            "complete",
+            "{name:?}"
+        );
+        assert!(asked(&alone).is_empty(), "{name:?}: answered");
+        // The question 3.5 s after it: said by it, asked once.
+        let played = script(&[name, "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(true).greeting_its_name(true);
+        say_the_name(&mut engine, false, false);
+        say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+        let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "{name:?}: {asked:?}");
+        assert!(
+            words(&asked[0]).ends_with("What time is it?"),
+            "{name:?}: {asked:?}"
+        );
+    }
+    // A greeting with a question in it: asked as it is, at once.
+    let whole = script(&["Hi Lamp, what time is it?"]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&whole, true, &judged);
+    let mut engine = engine.looking_at_its_name(true).greeting_its_name(true);
+    say_the_name(&mut engine, false, false);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let asked_whole = asked(&whole);
+    assert_eq!(asked_whole.len(), 1, "{asked_whole:?}");
+    assert_eq!(words(&asked_whole[0]), "Hi Lamp, what time is it?");
+    // Off: "Hi Lamp." is answered at once, before any question after it.
+    let played = script(&["Hi Lamp."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&played, true, &judged);
+    let mut engine = engine.looking_at_its_name(true).greeting_its_name(false);
+    say_the_name(&mut engine, false, false);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        asked(&played).len(),
+        1,
+        "off: answered within 0.5 s, before the question"
+    );
+    assert_eq!(words(&asked(&played)[0]), "Hi Lamp.");
+}
+
+/// [`greeted_name_alone`]: the name after any greeting, said once or twice
+/// or heard as "Lamb", is the name alone; any other word is not.
+#[test]
+fn a_greeted_name_is_the_name_alone_and_nothing_more_is() {
+    for alone in [
+        "Lamp.",
+        "Hey Lamp",
+        "Hi Lamp.",
+        "Hello, Lamp.",
+        "Oh hi Lamp",
+        "Hi Lamb.",
+        "Hello Lamp, Lamp.",
+    ] {
+        assert!(greeted_name_alone(alone), "{alone:?}");
+    }
+    for not in [
+        "Hi Lamp, what time is it?",
+        "Hello there",
+        "Hi",
+        "Lamp is broken.",
+        "Hi there Lamp",
+        "Turn the lamp off.",
+        "Hello hello hi hey Lamp",
+        "",
+    ] {
+        assert!(!greeted_name_alone(not), "{not:?}");
+    }
+}

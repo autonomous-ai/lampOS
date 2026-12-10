@@ -3618,6 +3618,8 @@ fn second_route_worker_environment(
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
         // The name alone gets a look by day, not a reply (#9784).
         crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
+        // The name after any greeting is the name alone (#9995).
+        crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
         crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
@@ -4279,6 +4281,7 @@ mod tests {
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
+            crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
             crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
@@ -5823,6 +5826,7 @@ mod tests {
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT
+                    || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
                     || name == crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
@@ -6154,6 +6158,7 @@ mod tests {
                     "LAMP_NAMES_RECORD_TOLD=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
+                    "LAMP_NAME_ALONE_GREETED=on",
                     "LAMP_NAME_ALONE_LOOKS=on",
                     "LAMP_NAME_AS_A_SENTENCE=on",
                     "LAMP_NAME_FACE_OR_WORDS=on",
