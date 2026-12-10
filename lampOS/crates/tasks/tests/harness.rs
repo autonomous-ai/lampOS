@@ -8235,7 +8235,12 @@ fn one_path_runner(
 }
 
 /// A login-shell lookup as the lamp's ([`skill_task::LoginLookup`]), with
-/// `/bin/sh` and a home of the rig's whose `.profile` is `profile`.
+/// `/bin/sh` and a home of the rig's whose `.profile` is `profile`. Its
+/// bound is the rig's 10 s, not the lamp's 2 s
+/// ([`skill_task::LOGIN_LOOKUP_WITHIN`]): a loaded runner's `/bin/sh -l` took
+/// past 2 s in a test about something else (#9674, ARM64 run 48494361467,
+/// 10 Dec). The bound itself is tested with its own short one (0.3 s, in
+/// `a_skill_run_needs_the_login_shell_to_find_the_wrapper_first`).
 fn login_lookup(rig: &Rig, profile: &str) -> skill_task::LoginLookup {
     let home = rig.root.path().join("login-home");
     fs::create_dir_all(&home).unwrap();
@@ -8245,7 +8250,7 @@ fn login_lookup(rig: &Rig, profile: &str) -> skill_task::LoginLookup {
         home,
         user: "lampos".into(),
         path: skill_task::LOGIN_PATH.into(),
-        within: Duration::from_secs(2),
+        within: Duration::from_secs(10),
     }
 }
 
