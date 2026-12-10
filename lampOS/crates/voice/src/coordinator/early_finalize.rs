@@ -21,6 +21,13 @@ pub const ENVIRONMENT: &str = "LAMP_SECOND_EARLY_FINALIZE";
 pub(super) const QUIET_BLOCKS: u16 = 15;
 /// 300 ms of speech since the last ask.
 pub(super) const SPEECH_BLOCKS: u16 = 30;
+/// With [`SOON_ENVIRONMENT`] `on`: 100 ms of quiet (#9658).
+pub(super) const SOON_QUIET_BLOCKS: u16 = 10;
+/// Off unless `on` (#9658): the words are asked for at 100 ms of a pause
+/// rather than 150, and the second route may offer a pause's chat up to three
+/// times a line rather than two (`net::stt`'s `PauseChat`). Read here and in
+/// the second-route worker.
+pub const SOON_ENVIRONMENT: &str = "LAMP_SECOND_PAUSE_OFFER_SOON";
 
 pub(super) fn from_environment() -> bool {
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
@@ -34,6 +41,11 @@ pub(super) struct EarlyFinalize {
 }
 
 impl EarlyFinalize {
+    /// The asks at [`SOON_QUIET_BLOCKS`] (`LAMP_SECOND_PAUSE_OFFER_SOON=on`).
+    pub(super) fn soon() -> Self {
+        Self::default()
+    }
+
     /// One block of `turn` heard, `pause_blocks` into the pause it's in (0
     /// while someone speaks): whether its words are to be asked for now.
     pub(super) fn heard(&mut self, turn: u64, pause_blocks: u16) -> bool {
@@ -82,6 +94,22 @@ mod tests {
             }
         }
         assert_eq!(asked_at, [QUIET_BLOCKS]);
+    }
+
+    /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: one ask a pause, at 100 ms of it.
+    #[test]
+    fn soon_asks_once_at_100_ms() {
+        let mut early = EarlyFinalize::soon();
+        let mut asked_at = Vec::new();
+        for _ in 0..40 {
+            early.heard(1, 0);
+        }
+        for pause in 1..=60 {
+            if early.heard(1, pause) {
+                asked_at.push(pause);
+            }
+        }
+        assert_eq!(asked_at, [SOON_QUIET_BLOCKS]);
     }
 
     /// The first builder at 07:36: three short pauses in one line, with
