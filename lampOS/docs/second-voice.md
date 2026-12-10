@@ -10636,6 +10636,43 @@ own API, as the voice's start line does: never the URL. The probe only asks the 
 counts the functions it calls; it runs none of them, so it never writes to
 the memory store.
 
+### A standing ask made, never remembered or promised (`probe-tools --make`, #10046)
+
+`lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] <
+RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
+asks kit-10046's twenty live asks from lamp-9adf (10 Dec), word for word,
+thirteen said starts and triggers for the light and hum that the day's
+live runs on Kai, Alex and Finn kept as a rule or missed, and eight one-off
+asks, each in its own conversation after a "Hey Lamp." and its answer. It
+is run on a build host with the product voice unit's `Environment=` lines,
+so the functions are a spoken turn's as that environment shapes them
+(`worker::chat_tools`, the kept rules' with `LAMP_MEMORY_RULES`, the search
+and the weather, `LAMP_MAKE_SKILL_ASKED`'s force), through the relay
+`SECOND_CONFIG` names to DeepSeek, thinking off; the relay key comes on
+standard input, kept only in a 0700 folder of the run. Stand-ins: the
+actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
+services (49 functions, against 58 or 59 on the lamps); a call other than
+`make_skill` is answered `{"ok":true}`, a search with a stand-in result;
+an ask back is answered "Yes." once. Scored per ask: `made`, `yes` (made
+on the yes: a pass, Leo 10 Dec), and the misses `asked`, `remember`,
+`rule` (`keep_rule`), `search`, `promise` (`action_claim::standing_claim`)
+and `words`; a one-off ask fails when it makes a skill.
+
+Run on 10 Dec at `skill-builder/10046-make-call`, 3 runs each, Mac Studio
+build host, deepseek-flash through the relay:
+
+| Arm | Standing asks made | At once | On the yes | Misses | One-off asks made |
+|---|---|---|---|---|---|
+| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 73 of 99 | 67 | 6 | words 13, promise 5, rule 4, asked 3, search 1 | 0 of 24 |
+| on (1,587 bytes) | 98 of 99 | 98 | 0 | words 1 | 0 of 24 |
+
+Off, the misses were the live ones: o06 promised 2 of 3 ("Got it — when
+you say "top song," I'll name Billboard's current number one.") and kept a
+rule once, f32, f33 and o05 kept a rule, watches were answered "I can't
+watch a price". On, the one miss was f46 ("When I pet your head, hum a
+little tune."): "my head has no touch sensor, so a pat won't register on
+this lamp", a belief about the lamp's body, not the choice of function.
+
 ## Not done
 
 - **Gemini Terminal** (a wrong key or configuration) still ends the voice

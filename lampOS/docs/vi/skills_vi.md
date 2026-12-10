@@ -3978,6 +3978,30 @@ cả hai người viết.
   giá trị trên web vượt một mốc là một skill, không phải nhắc việc hay đọc
   ngay. Model phán đoán theo nghĩa; không có gì khớp theo chữ của người nói,
   nên "how much is Bitcoin now?" vẫn là một lần đọc. Khi tắt, như trước.
+  **Một yêu cầu lâu dài đến được `make_skill`, không phải `remember`, tìm
+  kiếm hay một lời hứa (#10046, `LAMP_MAKE_STANDING_TOLD`).** Trên lamp-9adf
+  (Alex, 19145, 10/12, hàng live của kit-10046) "When I say space news,
+  tell me the latest launch." gọi `remember` rồi nói "Got it — when you say
+  "space news," I'll tell you the latest launch."; "When I say top song,
+  …" không gọi gì mà vẫn hứa như vậy; "When I say rate check, …" tìm trên
+  web và đọc tỷ giá một lần; "Tell me if Bitcoin goes above sixty
+  thousand." tìm rồi hỏi lại. Không skill nào được tạo. Mô tả của
+  `make_skill` kể các trigger (giờ, người đến/đi, vỗ đầu …) nhưng không có
+  câu nói hay giá trị trên web, và không nói skill đọc được web; việc theo
+  dõi chỉ nằm ở tham số `request`, vì mô tả đã ở 1.018/1.024 byte của
+  Gemini Live. Khi bật (trong lamp-voice của sản phẩm, chỉ worker thứ
+  hai), lúc `make_skill` được khai báo: mô tả thêm
+  `skill_recurring::STANDING_TOLD` (vượt 1.024 của Live, trong 16.384 của
+  route thứ hai), `remember` thêm `REMEMBER_TOLD`, `keep_rule` thêm
+  `RULE_TOLD` (câu "how you should behave from now on" của nó khớp với
+  "when I say X, do Y": đây là hàm được gọi nhiều nhất thay cho make trong
+  các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`. Với `LAMP_ACTION_CLAIM_CHECKED`, câu trả lời mở đầu (có
+  thể sau "Got it", "Okay" …) bằng "when you say" và có "I'll" trong câu
+  đó, không có '?', là một claim (`action_claim::standing_claim`): không có
+  `make_skill` trong lượt và câu của người không phải câu hỏi thì không
+  được nói, model được hỏi lại với `STANDING_NOTE`; lần thứ hai thành câu
+  chưa làm. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
   ninety thousand dollars, tell me right away." bị đặt trên topic

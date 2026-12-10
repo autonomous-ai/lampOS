@@ -7861,6 +7861,39 @@ the same code for both writers.
   a reminder or a read now. The model judges the meaning; nothing matches
   the person's words (the Lead, 7 Dec 19:4x: no word list), so "how much is
   Bitcoin now?" stays a read. Off, as before.
+  **A standing ask reaches `make_skill`, never a remember, a search or a
+  promise (#10046, `LAMP_MAKE_STANDING_TOLD`).** On lamp-9adf (Alex, 19145,
+  10 Dec, kit-10046's live row) "When I say space news, tell me the latest
+  launch." called `remember` and said "Got it — when you say "space news,"
+  I'll tell you the latest launch."; "When I say top song, name Billboard's
+  top hit." called nothing and promised the same; "When I say rate check,
+  …" searched and read a rate once; "Tell me if Bitcoin goes above sixty
+  thousand." searched and asked "Want me to set that up?". No skill was
+  made. `make_skill`'s description named a skill's triggers (a time,
+  someone coming or going, a pat …) but neither a said phrase nor a web
+  value, and what it can do (light, head, words, hum, a linked service)
+  but not a read of the web; the watch was told only on its `request`,
+  since the description sat at 1,018 of Gemini Live's 1,024 bytes.
+  `remember`'s "keep it in mind for later" fit a phrase's standing rule.
+  With the switch (on in the product's lamp-voice, the second worker
+  alone), while `make_skill` is declared: its description adds
+  `skill_recurring::STANDING_TOLD` (a standing ask is a make by meaning:
+  later, on a repeat, when a web value passes a mark, or each time they say
+  a phrase, which a skill hears and may read the web for; call it now,
+  never remember it, search it once or answer it now; never say the lamp
+  will act later or on a phrase unless the call made it), past Live's
+  1,024 and within the second route's 16,384 bytes; `remember` adds
+  `REMEMBER_TOLD`, `keep_rule` `RULE_TOLD` (its "how you should behave
+  from now on … 'always'" fit "when I say X, do Y": `keep_rule` was the
+  most-called function in place of a make across kit-10046's live runs on
+  Alex, Kai and Finn) and `web_search` `SEARCH_TOLD`. With
+  `LAMP_ACTION_CLAIM_CHECKED`, a reply that opens (bare or after "Got it",
+  "Okay" …) with "when you say" and says "I'll" in that sentence, with no
+  '?', is a claim (`action_claim::standing_claim`): with no `make_skill`
+  in the turn, and the person's line not a question, it is not said and the
+  round is asked again with `STANDING_NOTE`; a second one is the not-done
+  line. An ask back ("Want me to set that up?") is the model's, and a make
+  on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
   On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand
   dollars, tell me right away." was put on a topic `price/bitcoin` the lamp

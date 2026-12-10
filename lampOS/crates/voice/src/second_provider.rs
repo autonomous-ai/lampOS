@@ -27594,6 +27594,8 @@ async fn answer(
                     });
                 // A forget said done is told its own note (C88).
                 let forget_said = unmade == Some(crate::action_claim::Claim::Forgot);
+                // So is a promise to act on a said phrase with no make (#10046).
+                let standing_said = unmade == Some(crate::action_claim::Claim::Standing);
                 // So is a made skill's change said done (#7683).
                 let skill_said = matches!(
                     unmade,
@@ -27723,6 +27725,8 @@ async fn answer(
                         action_claim_asked = true;
                         action_claim_note = Some(if forget_said {
                             crate::action_claim::FORGET_NOTE.to_owned()
+                        } else if standing_said {
+                            crate::action_claim::STANDING_NOTE.to_owned()
                         } else if skill_said {
                             crate::action_claim::SKILL_NOTE.to_owned()
                         } else if limited {
@@ -27743,6 +27747,8 @@ async fn answer(
                         );
                         messages.push(Message::system(if forget_said {
                             crate::action_claim::FORGET_NOTE
+                        } else if standing_said {
+                            crate::action_claim::STANDING_NOTE
                         } else if skill_said {
                             crate::action_claim::SKILL_NOTE
                         } else if limited {

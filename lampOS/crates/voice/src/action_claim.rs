@@ -314,6 +314,11 @@ pub const NOT_DONE_LINE: &str = "Sorry, I didn't do that. Could you ask me again
 /// question asked) is not to be called again.
 pub const SKILL_NOTE: &str = "(For you to know: your last reply said a skill they made was removed, turned off or turned on, but no make_skill call in this turn did that, so nothing changed, and those words were not said. A make_skill call that already ran in this turn: do not call it again, and say what its answer told you to say. If they asked to remove a skill they made, or to turn one off or on, and make_skill has not run for it, call make_skill now with it: a remove asks them first, and the lamp says the result. If not, or if you cannot, say plainly that you haven't done it.)";
 
+/// Told before the round asked again after a promise to act each time the
+/// person says a phrase with no `make_skill` in the turn
+/// ([`Claim::Standing`], #10046). Calls that ran are not to be made again.
+pub const STANDING_NOTE: &str = "(For you to know: your last reply said the lamp will do something each time they say a phrase, but no make_skill call in this turn made a skill for it, so it will not, and those words were not said. Any other function that ran in this turn: do not call it again. If they asked the lamp to do that on their phrase, call make_skill now with their ask; the lamp says the result itself. If not, answer only what they asked, and never say the lamp will do it.)";
+
 /// The kind of action a reply claims.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Claim {
@@ -377,6 +382,13 @@ pub enum Claim {
     /// Nov 10:38, "stop the water nudges for today" got no call and that
     /// line, and the nudge came again).
     NudgeOff,
+    /// The lamp said it will act each time the person says a phrase, in the
+    /// model's own words ([`standing_claim`]: "Got it — when you say "space
+    /// news," I'll tell you the latest launch."), with
+    /// `LAMP_MAKE_STANDING_TOLD` (#10046): only a `make_skill` makes it, or
+    /// a line asked as a question, whose reply may tell what a skill they
+    /// made does ([`stands_on`]).
+    Standing,
 }
 
 impl Claim {
@@ -401,7 +413,7 @@ impl Claim {
             // refused or empty one removed nothing (Thirteen's P2-1 on #5942).
             Self::Forgot => false,
             Self::Snoozed => name == "snooze_reminder",
-            Self::Made => name == crate::made_skill::MAKE,
+            Self::Made | Self::Standing => name == crate::made_skill::MAKE,
             // A set turns nothing off (Thirteen's P3 on #6481).
             Self::OffOrDown => {
                 Self::LightOrVolume.made_by(name)
@@ -450,6 +462,7 @@ impl Claim {
             Self::SkillOff => "a skill they made turned off",
             Self::SkillOn => "a skill they made turned on",
             Self::NudgeOff => "a wellbeing nudge stopped, snoozed or turned off",
+            Self::Standing => "something the lamp will do each time they say a phrase",
         }
     }
 
@@ -471,6 +484,7 @@ impl Claim {
             Self::SkillOff => "skill off",
             Self::SkillOn => "skill on",
             Self::NudgeOff => "nudge off",
+            Self::Standing => "standing promise",
         }
     }
 }
@@ -622,6 +636,11 @@ pub fn claim(reply: &str, ended: bool) -> Option<Option<Claim>> {
     if let Some(kind) = judge(made_claim(&text, ended), Claim::Made) {
         return Some(Some(kind));
     }
+    if crate::skill_recurring::standing_on()
+        && let Some(kind) = judge(standing_claim(&text, ended), Claim::Standing)
+    {
+        return Some(Some(kind));
+    }
     match runs_claim(&SNOOZED, &text, ended, true, false, &[]) {
         Some(Some(kind)) => return Some(Some(kind)),
         None => undecided = true,
@@ -640,6 +659,73 @@ pub fn claim(reply: &str, ended: bool) -> Option<Option<Claim>> {
         Some(None) => {}
     }
     if undecided { None } else { Some(None) }
+}
+
+/// The words a said start's promise opens with, bare or after a lead-in
+/// ([`standing_claim`]).
+const SAID_START: &str = "when|whenever you say";
+
+/// Whether `text` (already [`normalised`]) promises that the lamp will act
+/// each time the person says a phrase (#10046, `LAMP_MAKE_STANDING_TOLD`):
+/// its first sentence opens, bare or after one of [`LEAD_INS`] and its mark,
+/// with "when you say" (or "whenever"), says "I'll" or "I will" later in
+/// that sentence, and ends with no '?'. On lamp-9adf (10 Dec, build 19145)
+/// "When I say top song, name Billboard's top hit." got no call and "Got it
+/// — when you say "top song," I'll name Billboard's top hit.": nothing was
+/// made, and the lamp promised it. "When you say rate check, do you mean
+/// …?" asks, and "When you say trending, I'm not sure what you mean." makes
+/// no promise. Structure, not the meaning: whether a skill was wanted is
+/// the model's, asked again with [`STANDING_NOTE`]. `Some(true)`, it is;
+/// `None`, not known from the text so far.
+pub fn standing_claim(text: &str, ended: bool) -> Option<bool> {
+    let tokens = tokens(text, ended, false);
+    let more = !ended;
+    // Where `pattern`'s words end from `at`: `Some(None)`, they don't fit.
+    let opens = |at: usize, pattern: &str| -> Option<Option<usize>> {
+        let mut at = at;
+        for slot in pattern.split(' ') {
+            match tokens.get(at) {
+                Some(Token::Word(word)) if slot.split('|').any(|one| one == *word) => at += 1,
+                Some(Token::Part(part)) if slot.split('|').any(|one| one.starts_with(part)) => {
+                    return None;
+                }
+                None if more => return None,
+                _ => return Some(None),
+            }
+        }
+        Some(Some(at))
+    };
+    let mut starts = vec![opens(0, SAID_START)];
+    for lead in LEAD_INS {
+        starts.push(match opens(0, lead) {
+            Some(Some(at)) => match tokens.get(at) {
+                Some(Token::Mark(mark, _)) if *mark != '?' => opens(at + 1, SAID_START),
+                None if more => None,
+                _ => Some(None),
+            },
+            other => other,
+        });
+    }
+    let promise = |from: usize| -> Option<bool> {
+        let mut promised = false;
+        for (at, token) in tokens.iter().enumerate().skip(from) {
+            match token {
+                Token::Mark('?', _) => return Some(false),
+                Token::Mark('.' | '!', _) => return Some(promised),
+                Token::Word("i'll") => promised = true,
+                Token::Word("i") if tokens.get(at + 1) == Some(&Token::Word("will")) => {
+                    promised = true;
+                }
+                _ => {}
+            }
+        }
+        if more { None } else { Some(promised) }
+    };
+    any_of(starts.into_iter().map(|start| match start {
+        Some(Some(from)) => promise(from),
+        Some(None) => Some(false),
+        None => None,
+    }))
 }
 
 /// The most words a sentence telling the lamp's own act in progress has
@@ -1242,6 +1328,9 @@ pub fn stands_on<'a>(
         // the turn backs it, never a turn back on (Twelve's P2 and P3 on
         // #7917).
         Claim::NudgeOff => read || nudge_stopped(calls, statuses),
+        // A reply to a question may tell what a skill they made does ("what
+        // does space news do?"); else only a make backs it (#10046).
+        Claim::Standing => read || calls.into_iter().any(|(name, _)| kind.made_by(name)),
         _ => stands(kind, reply, read, calls),
     }
 }
@@ -3253,6 +3342,78 @@ pub(crate) mod tests {
             on,
         })
         .collect()
+    }
+
+    /// #10046 (lamp-9adf, 10 Dec, build 19145): a promise to act each time
+    /// the person says a phrase, bare or after a lead-in, is a standing
+    /// claim; a question about the phrase, words with no "I'll", and a
+    /// reply that opens otherwise are not. Streaming, it is undecided only
+    /// while the opening could still be one.
+    #[test]
+    fn a_promise_on_a_said_phrase_is_a_standing_claim() {
+        let read = |reply: &str, ended: bool| standing_claim(&normalised(reply), ended);
+        for reply in [
+            // o06 and o01 as the lamp said them.
+            "Got it \u{2014} when you say \"top song,\" I'll name Billboard's top hit. ",
+            "Got it \u{2014} when you say \u{201c}space news,\u{201d} I\u{2019}ll tell you the latest launch. I couldn't keep that one.",
+            "When you say gas, I will tell you US gas prices.",
+            "Okay, whenever you say movie time, I'll dim the light",
+        ] {
+            assert_eq!(read(reply, true), Some(true), "{reply}");
+        }
+        for reply in [
+            // o03's and o10's asks back, and o08's.
+            "When you say rate check, do you mean the euro against the dollar, or something else?",
+            "When you say trending, do you mean by stars overall, or trending today? I'd rather search the right list than guess.",
+            "Do you want that as a standing thing, or just now? If you want it each time, I can make a skill for it.",
+            "When you say trending, I'm not sure which list you mean.",
+            "I'll make that now.",
+            "Got it, I'll tell you the latest launch.",
+            "I can watch that for you and tell you when it happens. Should I set it up?",
+        ] {
+            assert_eq!(read(reply, true), Some(false), "{reply}");
+        }
+        assert_eq!(read("Got it \u{2014} when you", false), None);
+        assert_eq!(
+            read("Got it \u{2014} when you say top song, I'll", false),
+            None
+        );
+        assert_eq!(read("Bitcoin is", false), Some(false));
+        assert_eq!(read("Got it, I'll", false), Some(false));
+    }
+
+    /// The claim is read with its switch alone, and stands beside a make or
+    /// on a line asked as a question (what a made skill does), never beside
+    /// a `remember` or a search alone; its note names `make_skill`.
+    #[test]
+    fn a_standing_claim_is_its_switchs_and_stands_beside_a_make_alone() {
+        let reply = "Got it \u{2014} when you say \"space news,\" I'll tell you the latest launch.";
+        crate::skill_recurring::set_standing_here(Some(false));
+        assert_eq!(claim(reply, true), Some(None));
+        crate::skill_recurring::set_standing_here(Some(true));
+        assert_eq!(claim(reply, true), Some(Some(Claim::Standing)));
+        assert_eq!(claim("Brighter.", true), Some(Some(Claim::LightOrVolume)));
+        crate::skill_recurring::set_standing_here(None);
+        let request =
+            serde_json::json!({"request": "when I say space news, tell me the latest launch"});
+        let none = serde_json::json!({});
+        let stands = |read: bool, calls: &[(&str, &serde_json::Value)]| {
+            stands_made_on(
+                Claim::Standing,
+                reply,
+                read,
+                calls.iter().copied(),
+                &[],
+                &[],
+            )
+        };
+        assert!(stands(false, &[(crate::made_skill::MAKE, &request)]));
+        assert!(!stands(false, &[("remember", &none)]));
+        assert!(!stands(false, &[("web_search", &none)]));
+        assert!(!stands(false, &[]));
+        assert!(stands(true, &[]));
+        assert!(STANDING_NOTE.contains("call make_skill now"));
+        assert!(!Claim::Standing.of_the_schedule());
     }
 
     /// #7683 (lamp-9adf, 18 Nov 14:38): a made skill said removed, off or
