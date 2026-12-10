@@ -1034,7 +1034,9 @@ async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
 /// stays held.
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_calls() {
-    for called in [true, false] {
+    // Switch off (the Reviewer-lead's P2-2 at 8d2d34ec3f): the product's
+    // simple call and name carry alone, the rule's hold stands.
+    for (looks, called) in [(true, true), (true, false), (false, true)] {
         let played = script(&["Lamp.", "What time is it?"]);
         let judged = Judged::default();
         let (engine, now) = lamp(&played, true, &judged);
@@ -1043,12 +1045,12 @@ async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_
             .heeding(Arc::new(|_, _, _, _, _| {
                 Some(crate::second_provider::SIMPLE_HELD)
             }))
-            .looking_at_its_name(true);
+            .looking_at_its_name(looks);
         say_the_name(&mut engine, called, true);
         say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
         turn_within(&mut engine, Duration::from_secs(6)).await;
         let asked = asked(&played);
-        if called {
+        if looks && called {
             assert_eq!(asked.len(), 1, "the call's line is asked: {asked:?}");
             assert!(
                 last_words(&asked[0])
@@ -1057,9 +1059,55 @@ async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_
                 "{asked:?}"
             );
         } else {
-            assert!(asked.is_empty(), "no call, held: {asked:?}");
+            assert!(
+                asked.is_empty(),
+                "looks {looks}, called {called}: held: {asked:?}"
+            );
         }
     }
+}
+
+/// The Reviewer-lead's P2-3 at 8d2d34ec3f: with `LAMP_NAME_ALONE_LOOKS` and
+/// `LAMP_SIMPLE_CALL`, "Hey Lamp" lamp-name called, then "Lamp?" 2 s into
+/// its held wait that lamp-name did not hear, then the question 2 s after
+/// that: the repeat waits again and keeps the first name's call, so the
+/// question is the call's, let out and asked once. Before, the repeat's
+/// wait kept its own `called` (none), and the question stayed held.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_with_simple_call_a_name_said_again_keeps_the_call() {
+    let played = script(&["Hey Lamp.", "Lamp?", "What time is it?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = engine
+        .taking_simple_calls()
+        .heeding(Arc::new(|_, _, _, _, _| {
+            Some(crate::second_provider::SIMPLE_HELD)
+        }))
+        .looking_at_its_name(true);
+    say_the_name(&mut engine, true, true);
+    tokio::time::sleep(Duration::from_millis(2_000)).await;
+    *now.lock().unwrap() += Duration::from_millis(2_000);
+    engine.submit(start(2));
+    engine.submit(audio_at(2, NAME_READ_US + 2_000_000));
+    engine.submit(ended(2, true));
+    tokio::time::sleep(Duration::from_millis(2_000)).await;
+    *now.lock().unwrap() += Duration::from_millis(2_000);
+    engine.submit(start(3));
+    engine.submit(audio_at(3, NAME_READ_US + 4_000_000));
+    engine.submit(ended(3, false));
+    turn_within(&mut engine, Duration::from_secs(8)).await;
+    let asked = asked(&played);
+    assert_eq!(
+        asked.len(),
+        1,
+        "the first call's question is asked: {asked:?}"
+    );
+    assert!(
+        last_words(&asked[0])
+            .and_then(Message::words)
+            .is_some_and(|words| words.ends_with("What time is it?")),
+        "{asked:?}"
+    );
 }
 
 /// The voice's window for a name held back at night is the stir's hold in

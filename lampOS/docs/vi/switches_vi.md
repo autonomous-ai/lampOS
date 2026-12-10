@@ -27,7 +27,7 @@ trên route thứ hai. Khi bật, ban ngày cũng như ban đêm
 (`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
 trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
 đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
-được trả lời; tên không bao giờ được trả lời thay cho một câu bị giữ lại. Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi lamp-name nghe thấy) cũng chỉ được nhìn, không trả lời, và giữ thêm 5 s mới. Mỗi
+được trả lời; tên không bao giờ được trả lời thay cho một câu bị giữ lại. Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi lamp-name nghe thấy) cũng chỉ được nhìn, không trả lời, và giữ thêm 5 s mới. Cùng `LAMP_SIMPLE_CALL`, câu bắt đầu trong lúc giữ chỉ được cho qua như câu của lời gọi khi tên trước đó là lời gọi lamp-name nghe thấy (gọi tên lần nữa trong lúc giữ vẫn giữ lời gọi đó); sau một tên trơn chỉ bộ chuyển giọng nói thành chữ nghe thấy thì câu đó vẫn bị giữ, như khi tắt công tắc. Ban đêm chỉ với `LAMP_REST_THROUGH_SOUNDS` thì không có gì thay đổi. Kiểm thử: `name_carries::looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_calls`, `looking_at_its_name_with_simple_call_a_name_said_again_keeps_the_call`. Mỗi
 tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
 name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), câu trả lời cho tên ở giây 2,5
 rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ

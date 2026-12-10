@@ -12768,7 +12768,14 @@ async fn spoken(
             request,
             session: turn.session,
             privacy: turn.privacy_generation,
-            words: NameWords::Known((text.clone(), called)),
+            // A name said again inside a held name's wait keeps that name's
+            // call: lamp-name may not hear the second "Lamp?", and the
+            // question after it is still the first call's (the
+            // Reviewer-lead's P2-3 at 8d2d34ec3f).
+            words: NameWords::Known((
+                text.clone(),
+                called || (name_again && name_of.as_ref().is_some_and(|name| name.called)),
+            )),
             until: tokio::time::Instant::now() + left,
             said_from: window.0,
             said_to: if window.1 > 0 { window.1 } else { u64::MAX },
@@ -13098,14 +13105,18 @@ async fn spoken(
         _ => None,
     };
     // `LAMP_NAME_ALONE_LOOKS` with `LAMP_SIMPLE_CALL`: a line said by a
-    // called name that was held with the look is that call's. The held name
-    // is never let out, so the rule's carry after a call (`called_at`) never
-    // starts, and the question would be held as no call (Finn, 10 Dec,
-    // scene B: 30 of 40 calls not answered against 13 without the switch,
-    // #9941 + #10037 on 19145).
+    // name lamp-name called is that call's. With the switch a called name
+    // waits for the line after it (held with the look, or, superseded before
+    // its words came back, a `Coming` call) and is never let out itself, so
+    // the rule's carry after a call (`called_at`) never starts, and the
+    // question would be held as no call (Finn, 10 Dec, scene B: 30 of 40
+    // calls not answered against 13 without the switch, #9941 + #10037 on
+    // 19145). Read from the switch, not from `name_alone_held`: at night
+    // with only `LAMP_REST_THROUGH_SOUNDS`, nothing changes (the
+    // Reviewer-lead's P2-1 at 8d2d34ec3f).
     if heeded == Some(SIMPLE_HELD)
+        && shared.name_alone_looks
         && name_of.as_ref().is_some_and(|name| name.called)
-        && name_alone_held(&shared).is_some()
     {
         eprintln!(
             "lamp-voice second: request {request}: said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"
