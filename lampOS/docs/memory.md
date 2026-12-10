@@ -2977,7 +2977,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember::tests` for the observation pass's bare answers, on and off.
 - **A keep's relative day words get their date** (#9377,
   `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
-  set). "Remember I have a doctor's appointment tomorrow" was kept as
+  set, on in the product unit, #9390). "Remember I have a doctor's appointment tomorrow" was kept as
   said, so days later the lamp still spoke of "tomorrow". With the switch,
   every `remember`'s text, as `remember::request` sends it (the one place
   a keep's text is written from, on either memory), goes through
@@ -2988,7 +2988,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   Dec–Sun 13 Dec)", "ngày mai (thứ Năm 3/12)", "thứ sáu tuần sau (thứ
   Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
-    yesterday; "this", "next" or "on" before a weekday; this weekend; next
+    yesterday, the day before yesterday (two days back, with or without
+    "the"); "this", "next" or "on" before a weekday; this weekend; next
     week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
     clear time position: after sáng/trưa/chiều/tối/đêm, or before a
     speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
@@ -3000,8 +3001,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
     on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
-    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`); a
-    week is Monday to Sunday.
+    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`;
+    `LAMP_TOLD_DATES` on or off); a week is Monday to Sunday.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
@@ -3009,9 +3010,78 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the text is byte for byte as before. With the switch a kept thing is
     shown to the session in its dated words, as the store has it, so a
     correction or a "said again" matches it.
+  - **Match words:** the date put in is no word a kept thing is matched
+    by (`lamp_local_time::without_dates`: only a date exactly as written,
+    so "(room 4B)" or "(level 3)" keep their words). The voice's
+    `remember::hit_words`, `content_words`, `said_kept_words`,
+    `kept_words` and `numbers` (a turn's hits, the journal lines' "already
+    told" check, linking, corrections, a said-back keep, a forget about
+    something, a keep said again) and lamp-memory's `search::text` (the
+    search index, ranking, a forget's walk) match on the said words:
+    "(Fri 11 Dec)" never makes "the sun", "forget May" or "quên Thu" match
+    a keep by its date. Shown and stored text keep the date. A dated row
+    indexed before this build keeps its date words in the index until it
+    is indexed again. Its limit: a said-back keep that restates the date
+    without parentheses ("Yes, your dentist, Fri 11 Dec, is kept.") names
+    words the found thing's match words lack, and is held as a claim.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).
+- **A told line's relative day words get their date when read back**
+  (`LAMP_TOLD_DATES=on`, both voice routes and both clients; off unless
+  set, on in the product unit, #9390). A line only told, never kept ("my lab refresher is next Friday at
+  nine", "I bumped into Tess yesterday"), is journalled word for word, and
+  recall read it back as said: the lamp then dated "next Friday" from the
+  day it was asked, a week late, and put a "yesterday" on the day it was
+  told (the memory corpus of 5 December). With the switch, recall's answer (`remember::answer_for`, and
+  `remember::days_answer` for the Days memory) gives an exchange's `heard`
+  and `you_said` through `remember::dates::told_text`, the same words as
+  `keep_text`, dated from the lamp's local day of that exchange's own
+  `at_unix_ms`: "next Friday (Fri 4 Dec)" told Thursday 26 November (#9377's rule),
+  "yesterday (Sun 29 Nov)" told Monday 30 November. The store's text is
+  never changed, so the journal, the history sent to the app and a forget's
+  matching keep the person's own words. A turn's told lines
+  (`LAMP_MEMORY_HITS_JOURNAL`, `LAMP_MEMORY_HITS_TOLD`;
+  `remember::journal_told`) are dated the same way (#9759): the corpus's
+  relative-day misses were all lines told there, not by recall
+  (`~/lamp-rows/memory-builder/score-v2/A-MISSES-1209.md`; desmond-a43, 8 Dec: told "Walter popped round yesterday" said on
+  Thursday 3 December, answered "Yesterday").
+  - **Rules, with the switch on only:** "N days ago", N 1 to 60 in
+    digits or one to ten in words, English only, left as said after an
+    earlier day word in the line (yesterday, ago, last or a weekday:
+    "Yesterday Tess told me she flew in three days ago" is her day, not
+    the teller's). "in N days" and weekdays ("next", "last", "this" or
+    "on" before one) are #9377's, the switch on or off: "in N days" may be
+    a past duration or a negated perfect ("hasn't eaten in two days"), and
+    "last Friday" may be an ordinal ("my last Friday at work"); dating
+    them for a told line is #9959. "next time", "last time" and "a few
+    days" stay as said. A line with a unit longer than a day (week,
+    fortnight, month, quarter, year, decade, either number, hyphened or
+    not; "of the month" included) is read by #9377's rules alone, the
+    switch on too (`dates::says_other_unit`): exactly as before this
+    switch ("a week tomorrow" dates its tomorrow; "a month and two days
+    ago" stays as said); dating a phrase of weeks is #9959
+    (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`).
+    On, a keep is dated by them too (`dates::rules`, with
+    `LAMP_KEEP_DATES`); `on::names_the_day` (`LAMP_MEMORY_EVENTS`) is
+    unchanged.
+    Off, every consumer is byte for byte as before, but for a keep's "the
+    day before yesterday", two days back either way (it was dated as
+    yesterday).
+  - **Link words:** a recall line's words for linking (`found_words`,
+    `LAMP_MEMORY_LINK_USED`) are the stored line's, the dates put in taken
+    out (`dates::undated`).
+  - **Not dated here:** a kept thing's text (`LAMP_KEEP_DATES` dates it as
+    it is kept), the session note's facts and the night's chapters (written
+    by the night pass, which is given each record's day).
+  - Tests: `remember::dates::tests::a_told_line_is_dated_from_the_day_it_was_said`
+    (next Friday told Thursday 26 and Friday 27 November, #9377's, yesterday told
+    Monday 30 November, "next time", off), `a_told_line_gets_its_own_words_dated_too`,
+    `with_the_told_switch_off_a_keep_keeps_the_9377_rules` (off: "next
+    Friday" said on a Friday 14 days on, "last Friday" as said, "the day
+    before yesterday" two days back),
+    `a_keep_dates_the_day_before_yesterday_two_days_back`,
+    `undated_takes_out_only_the_dates_put_in`.
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not

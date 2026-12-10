@@ -10957,6 +10957,7 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
         "LAMP_DESK_OWNER_HOLD",
         "LAMP_LAMP_LINES_OWNER",
+        "LAMP_KEEP_DATES",
         "LAMP_NIGHTLY_RETRY_ONCE",
         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
         "LAMP_MEMORY_OBSERVE_FOLDS",
@@ -10978,6 +10979,27 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
             assert_eq!(on, want, "{unit}: {line}");
             assert_eq!(mentioned, want, "{unit}: {switch}");
         }
+    }
+}
+
+/// `LAMP_TOLD_DATES` is on in the product (#9390): set `=on` exactly once in
+/// the voice's unit, and named by no other product unit.
+#[test]
+fn the_product_voice_unit_turns_told_dates_on() {
+    let switch = "LAMP_TOLD_DATES";
+    let line = format!("Environment={switch}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(switch))
+            .count();
+        let want = usize::from(*unit == "lamp-voice.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {switch}");
     }
 }
 

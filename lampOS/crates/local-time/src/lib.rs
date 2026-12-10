@@ -334,3 +334,128 @@ impl SystemZone {
         state.zone.clone()
     }
 }
+
+/// `text` with each date the lamp writes after a relative day word taken
+/// out (`LAMP_KEEP_DATES`, `LAMP_TOLD_DATES`: the voice's
+/// `remember::dates::day_told`): exactly " (" and one day, or two joined by
+/// "–" for a span, and ")". A day is "Fri 11 Dec" or "thứ Sáu 11/12", read
+/// as written, lower-cased or without accents ("fri 11 dec", "thu sau
+/// 11/12"), as a matcher may have folded the text first. Any other
+/// parenthetical stays, with a digit or not ("(room 4B)", "(level 3)",
+/// "(school ends 3:30)"). For the words a kept or told line is matched by,
+/// so its date never matches "friend", "May" or "Thu" on its own; what is
+/// stored and shown keeps it.
+pub fn without_dates(text: &str) -> std::borrow::Cow<'_, str> {
+    let mut left = String::new();
+    let mut copied = 0;
+    let mut from = 0;
+    while let Some(open) = text[from..].find(" (").map(|at| from + at) {
+        from = open + 2;
+        let Some(close) = text[from..].find(')').map(|at| from + at) else {
+            break;
+        };
+        let inner = &text[from..close];
+        if inner.split('–').count() <= 2 && inner.split('–').all(is_written_day) {
+            left.push_str(&text[copied..open]);
+            copied = close + 1;
+            from = copied;
+        }
+    }
+    if copied == 0 {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    left.push_str(&text[copied..]);
+    std::borrow::Cow::Owned(left)
+}
+
+/// Whether `part` is one day as [`without_dates`] reads it.
+fn is_written_day(part: &str) -> bool {
+    const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    // As written lower-cased, and without accents.
+    const VI_DAYS: [&str; 14] = [
+        "thứ hai",
+        "thứ ba",
+        "thứ tư",
+        "thứ năm",
+        "thứ sáu",
+        "thứ bảy",
+        "chủ nhật",
+        "thu hai",
+        "thu ba",
+        "thu tu",
+        "thu nam",
+        "thu sau",
+        "thu bay",
+        "chu nhat",
+    ];
+    let number = |text: &str, most: u32| {
+        (1..=2).contains(&text.len())
+            && text.bytes().all(|byte| byte.is_ascii_digit())
+            && text.parse().is_ok_and(|n: u32| (1..=most).contains(&n))
+    };
+    let part = part.to_lowercase();
+    if let Some((day, date)) = part.rsplit_once(' ')
+        && VI_DAYS.contains(&day)
+    {
+        return date
+            .split_once('/')
+            .is_some_and(|(date, month)| number(date, 31) && number(month, 12));
+    }
+    matches!(
+        part.split(' ').collect::<Vec<_>>()[..],
+        [day, date, month] if DAYS.contains(&day) && number(date, 31) && MONTHS.contains(&month)
+    )
+}
+
+#[cfg(test)]
+mod written_date_tests {
+    use super::without_dates;
+
+    /// Only a written day goes, raw, lower-cased or without accents, one or
+    /// a span; every other parenthetical keeps its words.
+    #[test]
+    fn without_dates_takes_out_only_a_written_day() {
+        for (dated, said) in [
+            ("Dentist tomorrow (Fri 11 Dec)", "Dentist tomorrow"),
+            (
+                "dentist tomorrow (fri 11 dec) at nine",
+                "dentist tomorrow at nine",
+            ),
+            ("Exams next week (Mon 7 Dec–Sun 13 Dec)", "Exams next week"),
+            (
+                "Họp thứ sáu tuần sau (thứ Sáu 11/12)",
+                "Họp thứ sáu tuần sau",
+            ),
+            (
+                "hop thu sau tuan sau (thu sau 11/12)",
+                "hop thu sau tuan sau",
+            ),
+            (
+                "Cuối tuần này (thứ Bảy 5/12–Chủ nhật 6/12)",
+                "Cuối tuần này",
+            ),
+            ("Lunch (Fri 11 Dec) (room 4B)", "Lunch (room 4B)"),
+        ] {
+            assert_eq!(without_dates(dated), said);
+        }
+        for kept in [
+            "Pick up the kids (school ends 3:30)",
+            "Parking spot B2 (level 3)",
+            "Daughter Mai (age 12)",
+            "Meeting (room 4B)",
+            "Flight home (flight VN 213)",
+            "The gate code (code 12)",
+            "Lunch (Fri 32 Dec)",
+            "Lunch (Fry 11 Dec)",
+            "Lunch (Fri 11 Dec 2026)",
+            "Lunch (thứ Sáu 11/13)",
+            "Lunch (see you) then",
+            "Lunch(Fri 11 Dec)",
+        ] {
+            assert_eq!(without_dates(kept), kept);
+        }
+    }
+}

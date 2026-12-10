@@ -1747,8 +1747,10 @@ fn said_kept_sentences(reply: &str) -> Vec<&str> {
 /// "Their daughter is 12" keep their ages apart (Second's P2 at
 /// c60b1a7b21 on #5701). A number with a `.` or `,` between digits is one
 /// word ("1.5", "1,000"), so "1.5" and "5.1" stay apart (Heron's P3 at
-/// 8baef46c8f).
+/// 8baef46c8f). A date `LAMP_KEEP_DATES` put in ("(Fri 11 Dec)") is no
+/// word of it ([`dates::without_dates`]).
 fn said_kept_words(text: &str) -> Vec<String> {
+    let text = &*dates::without_dates(text);
     let chars: Vec<char> = text.to_lowercase().chars().collect();
     let mut tokens = vec![];
     let mut word = String::new();
@@ -3991,14 +3993,17 @@ fn same_numbers(said: &str, kept: &str) -> bool {
 
 /// The numbers `text` names, in order: each whole number word "zero" to
 /// "nine" read as its digit and each run of single digits one number, so
-/// "four four one" is "441" (as the memory's `once` compares them).
+/// "four four one" is "441" (as the memory's `once` compares them). A date
+/// `LAMP_KEEP_DATES` put in ("(Fri 11 Dec)") names none
+/// ([`dates::without_dates`]): a keep said again on another day still
+/// matches it (C81).
 fn numbers(text: &str) -> Vec<String> {
     const WORDS: [&str; 10] = [
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
     ];
     let mut out: Vec<String> = Vec::new();
     let mut joining = false;
-    for word in text
+    for word in dates::without_dates(text)
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -4594,9 +4599,11 @@ fn words_of(text: &str) -> Vec<String> {
     words
 }
 
-/// The words of a kept text, folded ([`about_fold`]).
+/// The words of a kept text, folded ([`about_fold`]), without a date
+/// `LAMP_KEEP_DATES` put in ([`dates::without_dates`]): "forget May" or
+/// "quên Thu" never takes a keep by "(Fri 1 May)" or "(thứ Sáu 11/12)".
 fn kept_words(text: &str) -> Vec<String> {
-    words_of(&about_fold(text))
+    words_of(&about_fold(&dates::without_dates(text)))
 }
 
 /// The key words of `about`: its words, accents kept, without
@@ -7620,8 +7627,9 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
                 return None;
             }
             // Its relative day words dated from the day it is kept
-            // (`LAMP_KEEP_DATES`, #9377); off, as it is.
-            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone);
+            // (`LAMP_KEEP_DATES`, #9377), by `LAMP_TOLD_DATES`'s rules when
+            // it is on; off, as it is.
+            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone, dates::rules());
             json!({"op":"remember","at_unix_ms":now_unix_ms,"text":text})
         }
         FORGET => json!({"op":"forget_last","kind":"kept"}),
@@ -7857,7 +7865,7 @@ pub(crate) fn answer_for(
                         let when = when_said(today, local_day(said_last(entry)?, zone));
                         let mut item = match entry.get("kind")?.as_str()? {
                             "kept" => json!({"when": when, "asked_to_remember": entry.get("text")?}),
-                            _ => json!({"when": when, "heard": entry.get("heard")?, "you_said": entry.get("said")?}),
+                            _ => json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?}),
                         };
                         if entry["theirs"] == true {
                             item["theirs"] = json!(true);
@@ -7884,6 +7892,18 @@ pub(crate) fn answer_for(
         "refused" if name == REMEMBER => Some(not_replaced()),
         _ => None,
     }
+}
+
+/// An exchange's `heard` or `said` as recall tells it: a string's relative
+/// day words dated from the local day the exchange was said
+/// (`LAMP_TOLD_DATES`, [`dates::told_text`]); off, or not a string, as the
+/// store has it. The store's own text is never changed.
+fn told_dated(entry: &Value, field: &str, zone: Option<&LocalTime>) -> Option<Value> {
+    let value = entry.get(field)?;
+    Some(match (value.as_str(), entry["at_unix_ms"].as_u64()) {
+        (Some(text), Some(at)) => json!(dates::told_text(text, dates::told_on(), at, zone)),
+        _ => value.clone(),
+    })
 }
 
 /// The local day a moment falls on, as days since 1970-01-01: each moment
@@ -8022,6 +8042,8 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     let days = *DAYS_MODE.get_or_init(days_from_environment);
     // A keep's relative day words dated (#9377), with either memory.
     dates::switch(std::env::var(dates::ENVIRONMENT).ok().as_deref() == Some("on"));
+    // A told line's, as recall reads it back, with either memory.
+    dates::switch_told(std::env::var(dates::TOLD_ENVIRONMENT).ok().as_deref() == Some("on"));
     // Rules live only in the Days memory: with the legacy one they stay off.
     crate::rules::switch(days && crate::rules::from_environment());
     // Forgetting that reaches everything lives only in the Days memory.
@@ -12481,7 +12503,8 @@ fn journal_told_up_to(
         .iter()
         .filter_map(|entry| {
             let id = entry.get("id")?.as_u64()?;
-            let day = local_day(entry.get("at_unix_ms")?.as_u64()?, zone);
+            let at = entry.get("at_unix_ms")?.as_u64()?;
+            let day = local_day(at, zone);
             // `LAMP_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
             // noticed, as `recall` tells one ([`days_answer`]).
             if focus
@@ -12591,6 +12614,12 @@ fn journal_told_up_to(
                 }
             };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
+            // Its relative days dated from the day it was said, as recall
+            // reads a told line back (`LAMP_TOLD_DATES`, [`told_dated`]):
+            // the turn's told lines are where the model reads most of them
+            // (#9759: desmond-a43 told "Walter popped round yesterday" here
+            // and answered "Yesterday"). Off, as before.
+            let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
             let who = match (lamp, person) {
                 (true, _) => "you said",
                 (false, Some(_)) => "they said",
@@ -13557,9 +13586,11 @@ const SMALL_WORDS: &[&str] = &[
 ];
 
 /// The words of `text` that can say what it is about: lower-cased, of three
-/// letters or more and not [`SMALL_WORDS`], a plural's `s` taken off.
+/// letters or more and not [`SMALL_WORDS`], a plural's `s` taken off. A
+/// date `LAMP_KEEP_DATES` or `LAMP_TOLD_DATES` put in ("(Fri 11 Dec)") is
+/// no word of it ([`dates::without_dates`]).
 fn content_words(text: &str) -> Vec<String> {
-    let mut words: Vec<String> = text
+    let mut words: Vec<String> = dates::without_dates(text)
         .to_lowercase()
         .replace('\u{2019}', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
@@ -13855,7 +13886,10 @@ fn hit_stop_words() -> &'static (
 /// stays: "cửa" (a door) is a hit word, as "chó" (a dog) is, though
 /// "của" (of) and "cho" (for) are not. Its limit: "cua" heard for "cửa"
 /// without its accents is taken as "của" and matches nothing. A word of
-/// two letters ("đỏ") is still too short, as in English.
+/// two letters ("đỏ") is still too short, as in English. A date
+/// `LAMP_KEEP_DATES` put in a kept thing ("(Fri 11 Dec)") is no hit word
+/// ([`dates::without_dates`]): "fri", "dec" and "sun" would otherwise
+/// match "friend", "decide" or "the sun" on the date alone.
 fn hit_words(text: &str) -> Vec<String> {
     hit_words_as(text, true)
 }
@@ -13865,7 +13899,7 @@ fn hit_words(text: &str) -> Vec<String> {
 /// query asks for it ("less" stays "less").
 fn hit_words_as(text: &str, plurals_off: bool) -> Vec<String> {
     let (accented, bare) = hit_stop_words();
-    let mut words: Vec<String> = search_text(text)
+    let mut words: Vec<String> = search_text(&dates::without_dates(text))
         .replace('\u{2019}', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
@@ -18162,16 +18196,26 @@ fn note_texts(snapshot: &Value) -> Vec<(u64, String)> {
 }
 
 /// The key words of one thing recall found ([`days_answer`]): what was kept,
-/// heard and said, or observed.
+/// heard and said, or observed. A told line's are its stored words, the
+/// dates `LAMP_TOLD_DATES` put in taken out ([`dates::undated`]).
 fn found_words(item: &Value) -> Vec<String> {
-    let text: Vec<&str> = [
+    let text: Vec<std::borrow::Cow<str>> = [
         "asked_to_remember",
         "heard",
         "you_said",
         "recorded_observation",
     ]
     .iter()
-    .filter_map(|field| item[*field].as_str())
+    .filter_map(|field| {
+        let text = item[*field].as_str()?;
+        Some(
+            if matches!(*field, "heard" | "you_said") && dates::told_on() {
+                dates::undated(text)
+            } else {
+                std::borrow::Cow::Borrowed(text)
+            },
+        )
+    })
     .collect();
     content_words(&text.join(" "))
 }
@@ -18575,7 +18619,9 @@ fn days_answer(
                 json!({"source_id":id,"when":when,"asked_to_remember":entry.get("text")?.as_str()?})
             }
             "exchange" => {
-                json!({"source_id":id,"when":when,"heard":entry.get("heard")?.as_str()?,"you_said":entry.get("said")?.as_str()?})
+                entry.get("heard")?.as_str()?;
+                entry.get("said")?.as_str()?;
+                json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?})
             }
             "observation" => {
                 let category = category?;
@@ -33921,6 +33967,49 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
+    /// #9759 (`LAMP_TOLD_DATES`): a turn's told lines are dated from the
+    /// day each was said, as recall reads one back. desmond-a43 (8 Dec) was
+    /// told "Walter popped round yesterday" said on Thursday 3 December in
+    /// a turn's lines and answered "Yesterday". Said here on Tuesday 1
+    /// December, so its yesterday is in November. Off, as before; on, only
+    /// the date is added, with the week's and the keep window's lines alike;
+    /// the stored entry never changes.
+    #[test]
+    fn a_turns_told_lines_are_dated_from_the_day_each_was_said() {
+        const DAY: u64 = 86_400_000;
+        let said = crate::local_time::day_of("2026-12-01").unwrap() as u64 * DAY + 10 * 3_600_000;
+        let today = local_day(said + 2 * DAY, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":8,"kind":"exchange","at_unix_ms":said,
+                "heard":"Walter popped round yesterday with a pork pie","said":"How kind."}
+        ]});
+        let stored = answer.clone();
+        let heard = "when did Walter pop round?";
+        for told in [false, true] {
+            set_hits_told_for_test(told);
+            let lines = |on: bool| {
+                dates::set_told_for_test(on);
+                let lines = journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 3);
+                dates::set_told_for_test(false);
+                lines.unwrap()
+            };
+            let (off, off_count, off_ids) = lines(false);
+            let (on, on_count, on_ids) = lines(true);
+            set_hits_told_for_test(false);
+            assert!(
+                off.starts_with("- Walter popped round yesterday with a pork pie ("),
+                "{off}"
+            );
+            assert_eq!(
+                on,
+                off.replace("yesterday with", "yesterday (Mon 30 Nov) with"),
+                "told switch {told}"
+            );
+            assert_eq!((on_count.told, on_ids), (off_count.told, off_ids));
+        }
+        assert_eq!(answer, stored, "the store's line is never changed");
+    }
+
     /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): a known person's turn reads what
     /// they told over the keep window, not a week, with no day span (the
     /// store holds a span to 14 days), then the room's in what is left of
@@ -37004,6 +37093,160 @@ mod tests {
         let list = &list[..list.find("];").expect("COMMON's end")];
         let theirs: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
         assert_eq!(theirs, SEARCH_COMMON);
+    }
+
+    /// A date `LAMP_KEEP_DATES` put in a kept thing is no word it is
+    /// matched by: "(Sun 13 Dec)" makes no hit for "the sun", and no
+    /// "fri" or "dec" root for "friend" or "December"; its said words still
+    /// hit, and the hit is shown with its date, as the store has it.
+    #[test]
+    fn a_kept_date_is_no_match_word() {
+        for kept in [
+            "Dentist tomorrow (Fri 11 Dec)",
+            "Dentist tomorrow (Sun 13 Dec)",
+        ] {
+            for words in [hit_words(kept), content_words(kept), said_kept_words(kept)] {
+                assert!(words.contains(&"dentist".to_owned()), "{words:?}");
+                for date in ["fri", "sun", "dec", "11", "13"] {
+                    assert!(!words.contains(&date.to_owned()), "{kept}: {words:?}");
+                }
+                for asked in ["friend", "friday", "december", "sunny"] {
+                    assert!(
+                        !words.iter().any(|word| same_root(asked, word)),
+                        "{kept}: {asked} {words:?}"
+                    );
+                }
+            }
+        }
+        let answer = json!({"ok":true,"entries":[
+            {"id":4,"at_unix_ms":NOW,"text":"Dentist tomorrow (Sun 13 Dec)"}
+        ]});
+        assert!(hits_told(&answer, "is the sun out", NOW, None, false).is_none());
+        let (told, shown, _, _) =
+            hits_told(&answer, "when is my dentist", NOW, None, false).unwrap();
+        assert!(
+            told.contains("- Dentist tomorrow (Sun 13 Dec) (said"),
+            "{told}"
+        );
+        assert_eq!(shown, [4]);
+        // Any other parenthetical keeps its words, with a digit or not.
+        for (kept, words) in [
+            ("Meeting (room 4B) tomorrow (Fri 11 Dec)", ["room", "4b"]),
+            ("Flight home (flight VN 213)", ["flight", "213"]),
+            ("The gate code (code 12)", ["code", "12"]),
+            ("Parking spot B2 (level 3)", ["level", "3"]),
+            ("Daughter Mai (aged 12)", ["aged", "12"]),
+            ("Pick up the kids (school ends 3:30)", ["school", "30"]),
+        ] {
+            let said = said_kept_words(kept);
+            for word in words {
+                assert!(said.contains(&word.to_owned()), "{kept}: {said:?}");
+            }
+            assert!(content_words(kept).contains(&words[0].to_owned()));
+            assert!(hit_words(kept).contains(&words[0].to_owned()));
+        }
+    }
+
+    /// C81 with dates: a kept thing's date names no number, so a keep said
+    /// again on another day, or with a date of its own, is the same fact.
+    #[test]
+    fn a_kept_date_names_no_number_for_said_again() {
+        assert!(same_numbers(
+            "Dentist appointment",
+            "Dentist tomorrow (Fri 11 Dec)"
+        ));
+        assert!(same_numbers(
+            "My locker code is 441, from today (Thu 10 Dec)",
+            "Gym locker code is 441"
+        ));
+        assert!(same_numbers(
+            "Khám răng",
+            "Khám răng ngày mai (thứ Sáu 11/12)"
+        ));
+        assert!(same_numbers(
+            "Dentist tomorrow at 3",
+            "Dentist tomorrow at 3 (Fri 11 Dec)"
+        ));
+        assert!(!same_numbers("Locker 442", "Locker 441 (Fri 11 Dec)"));
+        assert!(same_numbers("Parking level 3", "Parking (level 3)"));
+    }
+
+    /// A forget about something never takes a keep by its date alone:
+    /// "forget May", "forget Thu", "quên Nam" leave "(Fri 1 May)", "(Thu
+    /// 10 Dec)" and "(thứ Năm 10/12)", and still name a keep that says
+    /// them.
+    #[test]
+    fn a_forget_about_never_names_a_keep_by_its_date() {
+        assert!(!names_about("Picnic on Saturday (Sat 2 May)", "May"));
+        assert!(names_about("Lunch with May tomorrow (Fri 11 Dec)", "May"));
+        assert!(!names_about("Dentist tomorrow (Thu 10 Dec)", "Thu"));
+        assert!(names_about("Coffee with Thu tomorrow (Fri 11 Dec)", "Thu"));
+        assert!(!names_about("Khám răng ngày mai (thứ Năm 10/12)", "Nam"));
+        assert!(names_about("Gặp Nam ngày mai (thứ Sáu 11/12)", "Nam"));
+    }
+
+    /// The journal's "already told as a kept thing" check reads a dated
+    /// keep by its said words: the exchange it was kept from is not told
+    /// again beside it.
+    #[test]
+    fn a_dated_keep_still_holds_back_its_own_exchange() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW-DAY,"heard":"My dentist is tomorrow at nine","said":"Got it."}
+        ]});
+        let told = |kept: &str| {
+            journal_told(
+                &answer,
+                "when is my dentist",
+                Some("p-1"),
+                local_day(NOW, None),
+                None,
+                &[],
+                &[kept.to_owned()],
+                HITS_JOURNAL,
+            )
+        };
+        assert_eq!(told("My dentist is tomorrow at nine (Fri 11 Dec)"), None);
+        assert!(told("My dentist is on Monday").is_some());
+    }
+
+    /// A said-back keep is backed by a found thing whatever its date, and
+    /// by a parenthetical's number ("(age 12)"). Its limit: a reply that
+    /// says the date again without parentheses names words the found
+    /// thing's matched words no longer hold, and is held as a claim.
+    #[test]
+    fn a_said_back_keep_is_backed_by_a_dated_or_numbered_found_thing() {
+        let found = recall_found_words(&json!({"found":[
+            {"asked_to_remember":"My dentist is tomorrow (Fri 11 Dec)"},
+            {"asked_to_remember":"Daughter Mai (age 12)"}
+        ]}));
+        assert!(said_kept_found(
+            "Yes, your dentist tomorrow is kept.",
+            &found,
+            Some("My dentist is tomorrow"),
+            true
+        ));
+        assert!(said_kept_found(
+            "Yes, Mai is 12, kept.",
+            &found,
+            Some("My daughter Mai is 12"),
+            true
+        ));
+        assert!(!said_kept_found(
+            "Yes, your dentist tomorrow, Fri 11 Dec, is kept.",
+            &found,
+            Some("My dentist is tomorrow"),
+            true
+        ));
+    }
+
+    /// A recall line's link words are a dated keep's said words.
+    #[test]
+    fn a_dated_keeps_link_words_are_its_said_words() {
+        let words = found_words(&json!({"asked_to_remember":"Dentist tomorrow (Fri 11 Dec)"}));
+        assert!(words.contains(&"dentist".to_owned()), "{words:?}");
+        assert!(!words.contains(&"fri".to_owned()) && !words.contains(&"dec".to_owned()));
     }
 
     /// reviewer-two's three cases on #3177, heard without accents against a
