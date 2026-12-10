@@ -2024,11 +2024,15 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
 
 /// [`look_tool`], with its arguments when `told`; its description names
 /// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
-/// ([`look_description`]).
+/// ([`look_description`]), and garbled ones with `LAMP_LOOK_ODD_WORDS`
+/// beside it ([`look_description_with`]).
 pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
-        description: look_description(crate::look_told::about_on()).into(),
+        description: look_description_with(
+            crate::look_told::about_on(),
+            crate::look_told::odd_words_on(),
+        ),
         parameters: told.then(crate::look_told::parameters),
         silent: false,
     }
@@ -2054,6 +2058,30 @@ pub(crate) fn look_description(about: bool) -> &'static str {
         LOOK_DESCRIPTION_ASKED_ABOUT
     } else {
         LOOK_DESCRIPTION
+    }
+}
+
+/// Told after [`LOOK_DESCRIPTION_ASKED_ABOUT`] with `LAMP_LOOK_ODD_WORDS`.
+/// On lamp-6baf's look runs (11 Dec) the model answered look questions the
+/// ears had garbled without a look: "Can you re this for me?", "Can you
+/// count? These for me?", "Can we read this link for me?", "how many are
+/// there?", "what's the Wi-Fi password?". Replayed offline, text only, 5
+/// runs a line through the route's model (the vision evals'
+/// `look-hillclimb-20261208/replay-desc-20261211`): those garbled misses
+/// looked 25 of 35 against 12, should-look scenes 94.9 % against 93.5 %
+/// (n=1055), false looks on no-look scenes 1.9 % against 1.3 % (n=155) and
+/// on 7 Dec's room lines 10.9 % against 8.7 % (n=275).
+pub(crate) const LOOK_ODD_WORDS_NOTE: &str = " Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
+
+/// The look's description: [`look_description`], with
+/// [`LOOK_ODD_WORDS_NOTE`] after it when `odd_words` and `about` are both
+/// on; otherwise [`look_description`] byte for byte.
+pub(crate) fn look_description_with(about: bool, odd_words: bool) -> String {
+    let description = look_description(about);
+    if about && odd_words {
+        format!("{description}{LOOK_ODD_WORDS_NOTE}")
+    } else {
+        description.to_owned()
     }
 }
 

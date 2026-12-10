@@ -37,6 +37,17 @@ pub fn about_on() -> bool {
     switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
 }
 
+/// The switch for the look's description reading a question about this or
+/// these, garbled by the ears, as one about what is in front of the lamp
+/// (`worker::LOOK_ODD_WORDS_NOTE`): `on`, and nothing else; only with
+/// [`ABOUT_ENVIRONMENT`].
+pub const ODD_WORDS_ENVIRONMENT: &str = "LAMP_LOOK_ODD_WORDS";
+
+/// Whether [`ODD_WORDS_ENVIRONMENT`] is on in this process.
+pub fn odd_words_on() -> bool {
+    switch(std::env::var(ODD_WORDS_ENVIRONMENT).ok().as_deref())
+}
+
 /// The switch for the look's can't-tell note ([`CANT_TELL_NOTE`]) after the
 /// route's own look turn: `on`, and nothing else.
 pub const CANT_TELL_ENVIRONMENT: &str = "LAMP_LOOK_SAYS_CANT_TELL";
