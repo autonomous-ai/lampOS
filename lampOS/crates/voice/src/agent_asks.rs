@@ -231,13 +231,19 @@ pub fn is_tool(name: &str) -> bool {
 
 /// [`TOOL`]: the model judges by meaning when to call it; nothing in the
 /// voice reads the person's words for it. Under the link's 1,024 bytes.
+/// First's tie-break on #9961 (10 Dec): an answer told in words now is
+/// this; work that makes or changes something is `start_agent_task`
+/// ([`crate::agent_tasks::ASK_AGENT_TOLD`] tells that function so too).
 pub fn tool() -> Tool {
     Tool {
         name: TOOL.into(),
         description: "Hand the person's ask to the lamp's agent, which works it out on its own and \
                       whose answer is told to them when it is done. Call it when the ask needs more \
-                      than a quick spoken answer: finding things out, the web, several steps, \
-                      working something out, code or files. Call it too, instead of saying you can't \
+                      than a quick spoken answer and wants an answer told in words: finding things \
+                      out, the web, research, a plan, several steps, working something out (\"plan \
+                      a three-day trip\" is this). Work that makes or changes something (a file, a \
+                      message, a booking, code) is start_agent_task's, never this; when the ask \
+                      names nothing to make or change, it is this. Call it too, instead of saying you can't \
                       or don't know how, whenever you have no tool for what they ask or a tool \
                       failed it. Never for small talk, a quick fact you know, or the lamp's own \
                       controls (the light, its head, reminders, timers), and never for something \

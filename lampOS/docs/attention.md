@@ -1765,6 +1765,10 @@ work. On the second route such a line is marked
 in it is handed over as any other (`worker::AFTER_NEWS_NOTE`, #8701:
 "plan a simple three-day trip to Hoi An …", right after the news, was
 answered by the lamp itself 2 times in 5; [second-voice.md](second-voice.md)).
+While `ask_agent` is offered (`LAMP_HARD_ASKS_TO_AGENT=on`) the note is
+`worker::AFTER_NEWS_ASK_NOTE` instead and no round is forced: an answer
+told in words goes to `ask_agent`, work that makes or changes something to
+`start_agent_task` (First's tie-break on #9961).
 A first line after the news let out by another rule is marked too, and so
 gets the note and, with `LAMP_TASKS_AFTER_NEWS`, the forced round: a head
 tap, a turn a paired computer opened or a wake by the name (each a call,
