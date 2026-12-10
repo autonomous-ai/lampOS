@@ -1681,6 +1681,14 @@ fn worker_command(
             role,
             var(crate::remember::SEMANTIC_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_recall_fused_worker_environment(
+            role,
+            var(crate::remember::RECALL_FUSED_ENVIRONMENT).as_deref(),
+        ))
+        .envs(memory_day_lines_no_word_worker_environment(
+            role,
+            var(crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_profile_worker_environment(
             role,
             var(crate::remember::PROFILE_ENVIRONMENT).as_deref(),
@@ -2527,6 +2535,16 @@ fn memory_newer_first_worker_environment(
         .then_some((crate::remember::NEWER_FIRST_ENVIRONMENT, "on"))
 }
 
+// `LAMP_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
+// the two routes that recall through the Days client.
+fn memory_day_lines_no_word_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT, "on"))
+}
+
 fn memory_strength_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -2543,6 +2561,16 @@ fn memory_semantic_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::SEMANTIC_ENVIRONMENT, "on"))
+}
+
+/// Recall fused in the memory (#9681): the exact `on`, to the two routes
+/// that recall through the Days client.
+fn memory_recall_fused_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::RECALL_FUSED_ENVIRONMENT, "on"))
 }
 
 fn memory_profile_worker_environment(
@@ -3647,11 +3675,20 @@ fn second_route_worker_environment(
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+        // And their own search fused, its meaning bounded (#9771).
+        crate::remember::HITS_MEANING_ENVIRONMENT,
+        crate::remember::HITS_MEANING_MS_ENVIRONMENT,
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
         crate::remember::sole_owner::ENVIRONMENT,
+        // The told search by the words that name something (#9390 focus).
+        crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
+        // A finished exchange waits briefly for a busy context (#9674).
+        crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
+        // And a fresh session before the sources bound (#9797).
+        crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -3706,7 +3743,7 @@ fn second_route_worker_environment(
         // A live figure said with no lookup behind it (#7605).
         crate::live_fact::ENVIRONMENT,
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
-        // A slow recall-only turn says a short line (#9784).
+        // A slow recall, desk time or reminder-list turn says a short line (#9784).
         crate::second_provider::RECALL_LINE_ENVIRONMENT,
         // A plain due reminder said as a fixed line (#9784).
         crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
@@ -3814,6 +3851,7 @@ fn second_route_worker_environment(
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
         crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
         crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
+        crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
         crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
         // An earlier turn's calls told with its words (lamp build 9699).
         crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
@@ -4295,8 +4333,13 @@ mod tests {
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+            crate::remember::HITS_MEANING_ENVIRONMENT,
+            crate::remember::HITS_MEANING_MS_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
+            crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
+            crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
+            crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -4313,6 +4356,7 @@ mod tests {
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
             crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
+            crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
             crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
             crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
             crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT,
@@ -4944,6 +4988,17 @@ mod tests {
                     (
                         memory_semantic_worker_environment,
                         "LAMP_MEMORY_SEMANTIC",
+                        ["provider", "second"].as_slice(),
+                    ),
+                    // Recall fused in the memory (#9681).
+                    (
+                        memory_recall_fused_worker_environment,
+                        "LAMP_MEMORY_RECALL_FUSED",
+                        ["provider", "second"].as_slice(),
+                    ),
+                    (
+                        memory_day_lines_no_word_worker_environment,
+                        "LAMP_MEMORY_DAY_LINES_NO_WORD",
                         ["provider", "second"].as_slice(),
                     ),
                     (
@@ -5600,8 +5655,10 @@ mod tests {
                     crate::nightly::CHAPTERS_ENVIRONMENT,
                     crate::remember::RECALL_V2_ENVIRONMENT,
                     crate::remember::NEWER_FIRST_ENVIRONMENT,
+                    crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
+                    crate::remember::RECALL_FUSED_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::NOTE_HABITS_ENVIRONMENT,
@@ -5672,6 +5729,8 @@ mod tests {
                     "4096"
                 } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
                     "150"
+                } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
+                    "250"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
@@ -5837,9 +5896,13 @@ mod tests {
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
+                    || name == crate::remember::HITS_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
+                    || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
+                    || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
+                    || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -5856,6 +5919,7 @@ mod tests {
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT
+                    || name == crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT
                     || name == crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT
                     || name == crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT
                     || name == crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT
@@ -5962,6 +6026,7 @@ mod tests {
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_MEMORY_DAYS=on",
+                    "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_EARLY_WORDS=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_FORGET_ABOUT=on",
@@ -5979,6 +6044,7 @@ mod tests {
                     "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
+                    "LAMP_MEMORY_RECALL_FUSED=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_REPLACES=on",
@@ -6029,6 +6095,7 @@ mod tests {
                     "LAMP_CONVERSATION_CARRIES=on",
                     "LAMP_CONVERSATION_CARRIES_OWN_TRACK=on",
                     "LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
+                    "LAMP_CONVERSATION_LAMP_LINES_TOLD=on",
                     "LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",
@@ -6098,12 +6165,14 @@ mod tests {
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
+                    "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_IN_PLACE=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
+                    "LAMP_MEMORY_EXCHANGE_WAIT=on",
                     "LAMP_MEMORY_FOLLOWS_FACE=on",
                     "LAMP_MEMORY_FORGET_ABOUT=on",
                     "LAMP_MEMORY_FORGET_ALL=on",
@@ -6111,6 +6180,8 @@ mod tests {
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",
                     "LAMP_MEMORY_HITS_JOURNAL=on",
+                    "LAMP_MEMORY_HITS_MEANING=on",
+                    "LAMP_MEMORY_HITS_MEANING_MS=250",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_HITS_WITHIN_MS=150",
@@ -6119,6 +6190,7 @@ mod tests {
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_LOOKUP_DEBUG=on",
+                    "LAMP_MEMORY_LOOKUP_FOCUS=on",
                     "LAMP_MEMORY_LOOKUP_SALT=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
@@ -6132,9 +6204,11 @@ mod tests {
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
+                    "LAMP_MEMORY_RECALL_FUSED=on",
                     "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
+                    "LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROLE=on",

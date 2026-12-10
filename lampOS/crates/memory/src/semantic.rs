@@ -29,6 +29,9 @@ use std::path::Path;
 pub const SWITCH: &str = "LAMP_MEMORY_SEMANTIC";
 /// `local` (the default) or `cloud`; the app sets it later.
 pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
+/// `on` also finds a known person's exchanges by meaning: what they said
+/// (`heard`, never the lamp's reply), local backend only. Needs [`SWITCH`].
+pub const EXCHANGES: &str = "LAMP_MEMORY_SEMANTIC_EXCHANGES";
 /// `on` keeps recent questions' vectors ([`local::EMBED_CACHE_ENTRIES`] for
 /// [`local::EMBED_CACHE_TTL`]): the same words asked again, as a turn's hits
 /// search and its recall may, are not embedded again. Local backend only.
@@ -58,14 +61,30 @@ pub trait Semantic: Send {
     /// `person`'s kept things `ids` are gone from Days: let them go too.
     fn forget(&mut self, db: &Connection, person: &Person, ids: &[u64]) -> Result<()>;
     /// At most `k` of `person`'s kept things by meaning, closest first,
-    /// each with its score.
+    /// each with its score; with `exchanges`, their exchanges too when the
+    /// backend indexes them ([`EXCHANGES`]).
     fn find(
         &mut self,
         db: &Connection,
         person: &Person,
         query: &str,
         k: usize,
+        exchanges: bool,
     ) -> Result<Vec<(u64, f32)>>;
+    /// [`Self::find`], its question waited on at most `within` (a turn's
+    /// hits, `LAMP_MEMORY_HITS_MEANING`): none when it is not ready by
+    /// then. A backend that can't cut answers whole.
+    fn find_within(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        exchanges: bool,
+        _within: std::time::Duration,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.find(db, person, query, k, exchanges).map(Some)
+    }
 }
 
 /// The backend the environment asks for, or none while the switch is off.
@@ -80,6 +99,11 @@ pub fn from_env(
     }
     match get(BACKEND).as_deref() {
         None | Some("" | "local") => {
+            let exchanges = match get(EXCHANGES).as_deref() {
+                None | Some("" | "off") => false,
+                Some("on") => true,
+                Some(_) => return Err(format!("{EXCHANGES} is not on or off")),
+            };
             let cache = match get(EMBED_CACHE).as_deref() {
                 None | Some("" | "off") => None,
                 Some("on") => Some(local::EMBED_CACHE_TTL),
@@ -93,7 +117,9 @@ pub fn from_env(
                 ));
             };
             Ok(Some(Box::new(
-                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_embed_cache(cache),
+                local::Local::open(Path::new(&dir), &model, &tokenizer)?
+                    .with_exchanges(exchanges)
+                    .with_embed_cache(cache),
             )))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
@@ -111,8 +137,8 @@ fn known(person: &Person) -> bool {
     lamp_msgs::known::is_person_id(person.as_str())
 }
 
-/// [`Days::add`](crate::days::Days)'s call: a known person's kept thing is
-/// indexed in its own write. A failure never costs the keep: a local
+/// [`Days::add`](crate::days::Days)'s call: a known person's kept thing (or,
+/// with [`EXCHANGES`], an exchange's `heard`) is indexed in its own write. A failure never costs the keep: a local
 /// vector missing is made at the next find.
 pub(crate) fn index(
     backend: &mut Option<Box<dyn Semantic>>,
@@ -143,14 +169,45 @@ impl Days {
     }
 
     /// `person`'s own active kept things closest in meaning to `query`, at
-    /// most `limit`. Whatever a backend gives, only ids that are still this
-    /// person's active kept things are answered.
+    /// most `limit`: what `{"op":"semantic"}` answers, whose reader (the
+    /// voice's recall, #9388 chunk 2) tells kept things only, so an exchange
+    /// found by [`EXCHANGES`] never takes a kept thing's place. Whatever a
+    /// backend gives, only ids that are still this person's own active kept
+    /// things are answered.
     pub fn semantic_find(
         &mut self,
         person: &Person,
         query: &str,
         limit: usize,
     ) -> Result<Vec<(u64, f32)>> {
+        self.semantic_find_in(person, query, limit, false)
+    }
+
+    /// [`Self::semantic_find`], with `exchanges` their own active exchanges
+    /// too (with [`EXCHANGES`]): a fused search's meaning list, which ranks
+    /// lines of every kind.
+    pub(crate) fn semantic_find_in(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        exchanges: bool,
+    ) -> Result<Vec<(u64, f32)>> {
+        Ok(self
+            .semantic_find_within(person, query, limit, exchanges, None)?
+            .unwrap_or_default())
+    }
+
+    /// [`Self::semantic_find_in`]; with `within`, none when the backend's
+    /// question is not ready by then ([`Semantic::find_within`]).
+    pub fn semantic_find_within(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+        exchanges: bool,
+        within: Option<std::time::Duration>,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
         if !known(person) {
             return Err(Error::new(
                 "bad_person",
@@ -164,21 +221,29 @@ impl Days {
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
-        let found = backend.find(&self.db, person, query, limit)?;
+        let found = match within {
+            None => backend.find(&self.db, person, query, limit, exchanges)?,
+            Some(within) => {
+                match backend.find_within(&self.db, person, query, limit, exchanges, within)? {
+                    Some(found) => found,
+                    None => return Ok(None),
+                }
+            }
+        };
         let mut own = self.db.prepare(
-            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind='kept' AND active=1)",
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange')) AND active=1)",
         )?;
         let mut answer = Vec::new();
         for (id, score) in found {
             if answer.len() < limit
-                && own.query_row(rusqlite::params![person.as_str(), id], |r| {
+                && own.query_row(rusqlite::params![person.as_str(), id, exchanges], |r| {
                     r.get::<_, bool>(0)
                 })?
             {
                 answer.push((id, score));
             }
         }
-        Ok(answer)
+        Ok(Some(answer))
     }
 
     /// Tells the backend the known people's kept things removed since the
@@ -246,6 +311,8 @@ mod tests {
                 "dessert" | "pudding" | "crumble" | "cake" | "sweet" => "sweet",
                 "allergic" | "allergy" | "allergies" | "peanuts" | "nuts" => "allergy",
                 "job" | "work" | "architect" | "engineer" => "work",
+                "breakfast" | "porridge" | "eat" => "breakfast",
+                "dish" | "meal" | "dinner" | "cooking" | "crab" | "salad" => "food",
                 "what" | "which" | "do" | "i" | "my" | "am" | "is" | "to" | "a" | "the"
                 | "like" | "love" => continue,
                 other => other,
@@ -409,6 +476,132 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// `LAMP_MEMORY_SEMANTIC_EXCHANGES`: what a person said is found by
+    /// meaning, their own only, and a find never writes; off, exchanges
+    /// are never indexed.
+    #[test]
+    fn an_exchange_is_found_by_meaning_only_with_the_switch() {
+        let breakfast = "what do I eat for breakfast";
+        for exchanges in [true, false] {
+            let (mut store, dir) = open(&format!("exchanges-{exchanges}"));
+            store
+                .enable_semantic(Box::new(
+                    Local::new("fake", Box::new(fake)).with_exchanges(exchanges),
+                ))
+                .unwrap();
+            let said = store
+                .append(
+                    &olivia(),
+                    NOW,
+                    "I have porridge every morning at seven",
+                    "Okay.",
+                    &[],
+                )
+                .unwrap();
+            // Another person's, the room's, and one with none of the person's words.
+            let minh_said = store
+                .append(&minh(), NOW, "porridge for breakfast", "Okay.", &[])
+                .unwrap();
+            store
+                .append(
+                    &Person::everyone(),
+                    NOW,
+                    "porridge for breakfast",
+                    "Okay.",
+                    &[],
+                )
+                .unwrap();
+            let lamp_only = store
+                .append(&olivia(), NOW, "", "Breakfast is porridge.", &[])
+                .unwrap();
+            let car = store.remember(&olivia(), NOW, "My car is blue").unwrap();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let found = loop {
+                let found = ids(store
+                    .semantic_find_in(&olivia(), breakfast, 5, true)
+                    .unwrap());
+                if found.len() == if exchanges { 2 } else { 1 } {
+                    break found;
+                }
+                assert!(std::time::Instant::now() < until, "never made: {found:?}");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            };
+            if exchanges {
+                assert_eq!(found, [said, car], "never the lamp's own words");
+                assert!(!found.contains(&lamp_only));
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while ids(store.semantic_find_in(&minh(), breakfast, 5, true).unwrap())
+                    != [minh_said]
+                {
+                    assert!(std::time::Instant::now() < until, "Minh's never made");
+                }
+                let written = vectors(&store);
+                store
+                    .semantic_find_in(&olivia(), breakfast, 5, true)
+                    .unwrap();
+                assert_eq!(vectors(&store), written, "a find never writes");
+                store.remember(&olivia(), NOW, "My bike is red").unwrap();
+                assert!(vectors(&store) >= 3, "the next write writes what was held");
+            } else {
+                assert_eq!(found, [car], "only kept things, as before");
+                assert_eq!(vectors(&store), 1);
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// `{"op":"semantic"}` (`semantic_find`), what the voice's recall asks
+    /// without `LAMP_MEMORY_RECALL_FUSED` and reads for kept things only,
+    /// answers kept things only with `LAMP_MEMORY_SEMANTIC_EXCHANGES` on:
+    /// closer exchanges never push a kept thing out of its places.
+    #[test]
+    fn exchanges_never_crowd_kept_things_out_of_the_semantic_op() {
+        let (mut store, dir) = open("exchanges-crowd");
+        store
+            .enable_semantic(Box::new(
+                Local::new("fake", Box::new(fake)).with_exchanges(true),
+            ))
+            .unwrap();
+        let mut said = vec![];
+        for n in 0..6 {
+            let heard = format!("porridge for breakfast, I eat porridge {n}");
+            said.push(store.append(&olivia(), NOW, &heard, "Okay.", &[]).unwrap());
+        }
+        let kept = store
+            .remember(&olivia(), NOW, "Breakfast is toast")
+            .unwrap();
+        let question = "what do I eat for breakfast";
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        // The fused search's list holds the exchanges, closer than the kept thing.
+        let fused = loop {
+            let found = ids(store
+                .semantic_find_in(&olivia(), question, 3, true)
+                .unwrap());
+            if found.len() == 3 && found.iter().all(|id| said.contains(id)) {
+                break found;
+            }
+            assert!(std::time::Instant::now() < until, "never made: {found:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!(!fused.contains(&kept));
+        // The op the voice's recall asks: the kept thing, never an exchange.
+        loop {
+            let found = ids(store.semantic_find(&olivia(), question, 3).unwrap());
+            assert!(found.iter().all(|id| !said.contains(id)), "{found:?}");
+            if found == [kept] {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "kept never made: {found:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A backend that records what it is told to forget, the seam a cloud
     /// backend takes.
     type Gone = Arc<Mutex<Vec<(String, Vec<u64>)>>>;
@@ -434,6 +627,7 @@ mod tests {
             _: &Person,
             _: &str,
             _: usize,
+            _: bool,
         ) -> Result<Vec<(u64, f32)>> {
             Ok(vec![])
         }
@@ -565,7 +759,7 @@ mod tests {
         // The dropped are queued again by later finds, and made off them.
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while local
-            .find(&store.db, &person, "kept thing", 20)
+            .find(&store.db, &person, "kept thing", 20, false)
             .unwrap()
             .len()
             < 9
@@ -965,6 +1159,616 @@ mod tests {
                 .unwrap()),
             [crumble]
         );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681: what a recall asks, six words as an ask of a18's.
+    fn searched(store: &mut Days, person: &Person, query: &str, limit: usize) -> Vec<String> {
+        let ask = crate::store::Ask {
+            query: Some(query),
+            day: None,
+            limit,
+            max_bytes: 2400,
+        };
+        let recall = crate::days::Wider {
+            fused: true,
+            ..Default::default()
+        };
+        store
+            .search_wider(person, &ask, false, recall)
+            .unwrap()
+            .into_iter()
+            .map(|record| record.text)
+            .collect()
+    }
+
+    const CRAB: &str = "the crab salad at the Gull and Lantern was lovely, I'd go again";
+    const A18: &str = "best dish yesterday cooking dinner meal";
+
+    /// #9681, the a18 shape: no word shared, so the keyword search alone
+    /// finds nothing; fused, meaning search finds the line.
+    #[test]
+    fn fused_recall_finds_a_line_sharing_no_word_by_meaning() {
+        let (mut store, dir) = open("fused-meaning");
+        on(&mut store);
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        ready(&mut store);
+        assert!(searched(&mut store, &olivia(), A18, 6).is_empty(), "off");
+        store.enable_recall_fused();
+        assert_eq!(searched(&mut store, &olivia(), A18, 6), [CRAB]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681: the lines naming a place asked about rank first, though
+    /// other lines share its words in lower case.
+    #[test]
+    fn fused_recall_ranks_the_line_naming_the_place_first() {
+        let (mut store, dir) = open("fused-names");
+        store.enable_recall_fused();
+        for line in [
+            "a gull took my chips by the lantern",
+            "the lantern gull lantern gull ornament",
+        ] {
+            store.remember(&olivia(), NOW, line).unwrap();
+        }
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        assert_eq!(
+            searched(&mut store, &olivia(), "the Gull and Lantern", 1),
+            [CRAB]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681: another person's line that fits better, by words, meaning
+    /// and names, is never given.
+    #[test]
+    fn fused_recall_never_gives_another_person_s_line() {
+        let (mut store, dir) = open("fused-scope");
+        on(&mut store);
+        store.enable_recall_fused();
+        store.remember(&minh(), NOW, CRAB).unwrap();
+        store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        for query in [A18, "the Gull and Lantern crab salad"] {
+            let found = searched(&mut store, &olivia(), query, 6);
+            assert!(!found.iter().any(|text| text == CRAB), "{query}: {found:?}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Ranked by match count, ten lines sharing an asked word fill the answer
+    /// and the lines only meaning finds go last, past it; with
+    /// `LAMP_MEMORY_FUSED_INTERLEAVE` the best two take the 2nd and 4th
+    /// places, and the line holding most of the asked words keeps the 1st.
+    #[test]
+    fn fused_interleave_puts_meaning_only_lines_in_the_top_five() {
+        const SOAP: &str = "the dish soap is under the sink";
+        const MEAL: &str = "crab salad for dinner, a lovely meal";
+        const CLASS: &str = "a cooking class on Tuesday evening";
+        for interleave in [false, true] {
+            let (mut store, dir) = open(&format!("fused-interleave-{interleave}"));
+            on(&mut store);
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            if interleave {
+                store.enable_fused_interleave();
+            }
+            store.remember(&olivia(), NOW, SOAP).unwrap();
+            for n in 0..12 {
+                let line = format!("dish rack number {n} by the window needs a screw");
+                store.remember(&olivia(), NOW, &line).unwrap();
+            }
+            store.remember(&olivia(), NOW, MEAL).unwrap();
+            store.remember(&olivia(), NOW, CLASS).unwrap();
+            ready(&mut store);
+            let found = searched(&mut store, &olivia(), "dish soap", 10);
+            assert_eq!(found.len(), 10);
+            assert_eq!(found[0], SOAP, "{found:?}");
+            if interleave {
+                assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
+            } else {
+                assert!(
+                    !found.iter().any(|text| text == MEAL || text == CLASS),
+                    "{found:?}"
+                );
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// The product's pairing (pre-review of #9924, P2-3): with
+    /// `LAMP_MEMORY_CORRECTION_PULL` on too, the pull runs after the
+    /// interleave. The change goes just before its line, the lines after it
+    /// (the 2nd and 4th meaning places included) move down by the pulled
+    /// count, and the tail is cut back to the limit.
+    #[test]
+    fn a_correction_pull_after_the_interleave_moves_the_meaning_places_down() {
+        const SOAP: &str = "the dish soap is under the sink";
+        const CHANGE: &str = "I moved it from the sink to the cupboard instead";
+        const MEAL: &str = "crab salad for dinner, a lovely meal";
+        const CLASS: &str = "a cooking class on Tuesday evening";
+        const DAY: u64 = 86_400_000;
+        let (mut store, dir) = open("fused-interleave-pull");
+        on(&mut store);
+        store.enable_recall_fused();
+        store.enable_rank_match_first();
+        store.enable_fused_interleave();
+        store.enable_correction_pull();
+        store.remember(&olivia(), NOW - 2 * DAY, SOAP).unwrap();
+        // An exchange: its words are `heard`, so `searched` gives its empty
+        // `text`, "" below.
+        store
+            .append(&olivia(), NOW - DAY, CHANGE, "Noted.", &[])
+            .unwrap();
+        for n in 0..12 {
+            let line = format!("dish rack number {n} by the window needs a screw");
+            store.remember(&olivia(), NOW, &line).unwrap();
+        }
+        store.remember(&olivia(), NOW, MEAL).unwrap();
+        store.remember(&olivia(), NOW, CLASS).unwrap();
+        ready(&mut store);
+        let found = searched(&mut store, &olivia(), "dish soap", 5);
+        assert_eq!(found.len(), 5, "{found:?}");
+        assert_eq!([&found[0], &found[1]], ["", SOAP], "{found:?}");
+        assert_eq!([&found[2], &found[4]], [MEAL, CLASS], "{found:?}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
+    /// meaning search finding nothing above 0, keeps fusion's order with
+    /// `LAMP_MEMORY_FUSED_INTERLEAVE` on as off. By match count alone the
+    /// boat line (two asked words) would go first; fusion puts the line the
+    /// name and a word both found first.
+    #[test]
+    fn a_names_only_fusion_keeps_its_order_with_the_interleave_on() {
+        const BOAT: &str = "a long boat trip on the lake, the boat trip of the year";
+        const ODILE: &str = "Odile came along with us";
+        let mut orders = vec![];
+        for interleave in [false, true] {
+            let (mut store, dir) = open(&format!("names-only-{interleave}"));
+            let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
+            store.remember(&olivia(), NOW, ODILE).unwrap();
+            store.enable_semantic(Box::new(Unlike(boat))).unwrap();
+            store.enable_recall_fused();
+            store.enable_rank_match_first();
+            if interleave {
+                store.enable_fused_interleave();
+            }
+            orders.push(searched(
+                &mut store,
+                &olivia(),
+                "Did Odile enjoy the boat trip",
+                5,
+            ));
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+        assert_eq!(orders[0], [ODILE, BOAT]);
+        assert_eq!(orders[1], orders[0]);
+    }
+
+    /// A meaning search whose one line is no closer than unrelated (0).
+    struct Unlike(u64);
+
+    impl Semantic for Unlike {
+        fn name(&self) -> &'static str {
+            "unlike"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            Ok(vec![(self.0, 0.0)])
+        }
+    }
+
+    /// A meaning search that fails.
+    struct Broken;
+
+    impl Semantic for Broken {
+        fn name(&self) -> &'static str {
+            "broken"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            Err(Error::new("broken", "no model"))
+        }
+    }
+
+    /// #9681: with meaning search off or failing, a fused recall ranks
+    /// keyword and names only, and never fails.
+    #[test]
+    fn fused_recall_without_meaning_search_keeps_words_and_names() {
+        for broken in [false, true] {
+            let (mut store, dir) = open(&format!("fused-without-{broken}"));
+            if broken {
+                store.enable_semantic(Box::new(Broken)).unwrap();
+            }
+            store.enable_recall_fused();
+            store.remember(&olivia(), NOW, CRAB).unwrap();
+            assert!(searched(&mut store, &olivia(), A18, 6).is_empty());
+            assert_eq!(searched(&mut store, &olivia(), "Lantern", 6), [CRAB]);
+            assert_eq!(searched(&mut store, &olivia(), "crab", 6), [CRAB]);
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// A meaning search that counts its finds and always finds `id`.
+    struct Counted(Arc<std::sync::atomic::AtomicUsize>, u64);
+
+    impl Semantic for Counted {
+        fn name(&self) -> &'static str {
+            "counted"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+            _: bool,
+        ) -> Result<Vec<(u64, f32)>> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(vec![(self.1, 1.0)])
+        }
+    }
+
+    /// The ids a protocol line's answer gives, and its `more`.
+    fn answered(store: &mut Days, request: &str) -> (Vec<u64>, serde_json::Value) {
+        let line = crate::days_protocol::answer(store, request.as_bytes(), NOW).line;
+        let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let ids = answer["entries"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{answer}"))
+            .iter()
+            .map(|entry| entry["id"].as_u64().unwrap())
+            .collect();
+        (ids, answer["more"].clone())
+    }
+
+    /// #9681, Reviewer 1's P2-1: a turn's hits (`search` without `fused`)
+    /// never ask meaning search nor rank by fusion, the switch on; only a
+    /// recall's `"fused":true` does.
+    #[test]
+    fn a_turn_s_search_never_asks_meaning_search_or_fuses() {
+        let (mut store, dir) = open("fused-turn");
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
+            .unwrap();
+        store.enable_recall_fused();
+        let turn = r#"{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6}"#;
+        assert_eq!(answered(&mut store, turn).0, [car]);
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let recall = r#"{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6,"fused":true}"#;
+        let (found, _) = answered(&mut store, recall);
+        assert!(found.contains(&car) && found.contains(&crab), "{found:?}");
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681 with #9390 F2: the conversation going on (`not_ids`) is never
+    /// given by meaning or names either, as the keyword search never gives it.
+    #[test]
+    fn a_fused_recall_never_gives_the_conversation_going_on() {
+        let (mut store, dir) = open("fused-not-ids");
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
+            .unwrap();
+        store.enable_recall_fused();
+        for query in ["blue", "Lantern"] {
+            let recall = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{query}","limit":6,"fused":true,"stem":true,"not_ids":[{crab}]}}"#
+            );
+            assert!(answered(&mut store, &recall).0.is_empty(), "{query}");
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 2);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681, Reviewer 1's P2-2: fused at the most a search gives (50), with
+    /// nothing found by meaning or names, 51 matches of a span still say
+    /// `more`, as unfused.
+    #[test]
+    fn a_fused_search_at_the_most_still_says_more() {
+        let (mut store, dir) = open("fused-more");
+        store.enable_recall_fused();
+        for i in 0..51 {
+            store
+                .append(
+                    &olivia(),
+                    NOW - i * 1000,
+                    &format!("an otter {i}"),
+                    "ok",
+                    &[],
+                )
+                .unwrap();
+        }
+        for fused in ["", r#","fused":true"#] {
+            let request = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"otter","day_from":"2026-10-13","day_to":"2026-10-13","limit":50,"max_bytes":16384{fused}}}"#
+            );
+            let (found, more) = answered(&mut store, &request);
+            assert_eq!(found.len(), 50, "{fused}");
+            assert_eq!(more, true, "{fused}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A turn's hits with `LAMP_MEMORY_HITS_MEANING` (`meaning_within_ms`)
+    /// for a store holding [`CRAB`] and "my car is blue", Olivia's own:
+    /// `extra` is added to the request.
+    fn hits(store: &mut Days, extra: &str) -> Vec<u64> {
+        let request = format!(
+            r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{A18} blue","limit":6,"fused":true,"meaning_within_ms":250{extra}}}"#
+        );
+        answered(store, &request).0
+    }
+
+    /// #9771's hits switch: a meaning made within the bound adds the line
+    /// that shares no word, beside the keyword hit; the conversation going
+    /// on (`not_ids`) is still never given.
+    #[test]
+    fn hits_meaning_in_time_adds_the_line_sharing_no_word() {
+        let (mut store, dir) = open("hits-meaning");
+        on(&mut store);
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let found = hits(&mut store, "");
+        assert!(found.contains(&crab) && found.contains(&car), "{found:?}");
+        let found = hits(&mut store, &format!(r#","stem":true,"not_ids":[{crab}]"#));
+        assert_eq!(found, [car]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    const SLOW_TEST: &str =
+        "semantic::tests::hits_meaning_past_its_bound_tells_the_keywords_and_says_so";
+
+    /// #9771's hits switch: a question's embedding past the bound is not
+    /// waited on; the keyword hit is answered within it and the cut is
+    /// journalled. The test runs itself again to read its own journal.
+    #[test]
+    fn hits_meaning_past_its_bound_tells_the_keywords_and_says_so() {
+        if std::env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", SLOW_TEST, "--nocapture", "--test-threads=1"])
+                .env("LAMP_TEST_HITS_MEANING_CHILD", "1")
+                .output()
+                .unwrap();
+            let (stdout, stderr) = (
+                String::from_utf8_lossy(&ran.stdout),
+                String::from_utf8_lossy(&ran.stderr),
+            );
+            assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
+            assert!(stdout.contains("1 passed"), "did not run\n{stdout}{stderr}");
+            assert!(
+                stderr.contains("lamp-memory: hits meaning cut at 250 ms, keywords told"),
+                "{stderr}"
+            );
+            return;
+        }
+        // The question's embedding sleeps past the bound; the kept lines'
+        // do not.
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let slow = move |text: &str| {
+            if text.contains("yesterday") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-slow");
+        store
+            .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
+            .unwrap();
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let started = std::time::Instant::now();
+        assert_eq!(hits(&mut store, ""), [car]);
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_millis(1000), "{took:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9771, RL: a run of late embeds never piles up threads. While a cut
+    /// question's embed still runs, the next bounded find starts none and
+    /// answers none at once; once it ends, a bounded find embeds again.
+    #[test]
+    fn a_bounded_find_while_a_cut_embed_runs_starts_none() {
+        use std::time::{Duration, Instant};
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        let slow = move |text: &str| {
+            if text.contains("slow") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = gate.recv_timeout(Duration::from_secs(10));
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-busy");
+        store
+            .enable_semantic(Box::new(Local::new("slow", Box::new(slow))))
+            .unwrap();
+        let first = store.semantic_find_within(
+            &olivia(),
+            "slow one",
+            5,
+            false,
+            Some(Duration::from_millis(20)),
+        );
+        assert!(first.unwrap().is_none());
+        // Without the guard this one would spawn and wait its whole 5 s.
+        let started = Instant::now();
+        let second = store.semantic_find_within(
+            &olivia(),
+            "slow two",
+            5,
+            false,
+            Some(Duration::from_secs(5)),
+        );
+        assert!(second.unwrap().is_none());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        release.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while store
+            .semantic_find_within(&olivia(), "quick", 5, false, Some(Duration::from_secs(5)))
+            .unwrap()
+            .is_none()
+        {
+            assert!(Instant::now() < until, "the guard was never let go");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9771, RL: an embed that panics in a cut question's thread leaves
+    /// nothing stuck. The next bounded find embeds again, and the embedding
+    /// thread still makes a kept thing's vector (its backlog is not held by
+    /// a stuck `asking` or a poisoned model).
+    #[test]
+    fn a_panicking_cut_embed_leaves_nothing_stuck() {
+        use std::time::{Duration, Instant};
+        let breaks = |text: &str| {
+            if text.contains("breaks") {
+                panic!("the model breaks");
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("hits-meaning-panic");
+        store
+            .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
+            .unwrap();
+        let broken = store.semantic_find_within(
+            &olivia(),
+            "this one breaks",
+            5,
+            false,
+            Some(Duration::from_secs(5)),
+        );
+        assert!(broken.is_err(), "{broken:?}");
+        let kept = store
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            let found = store
+                .semantic_find_within(
+                    &olivia(),
+                    "my allergies",
+                    5,
+                    false,
+                    Some(Duration::from_secs(5)),
+                )
+                .unwrap();
+            if found.is_some_and(|found| ids(found).contains(&kept)) {
+                break;
+            }
+            assert!(
+                Instant::now() < until,
+                "stuck after the panic: {} vectors",
+                vectors(&store)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9771, the Lead: an embed that panics on a backlog line skips that
+    /// line and the embedding thread keeps going, so a later kept thing
+    /// still gets its vector; a find whose own question panics answers an
+    /// error instead of ending the server's thread.
+    #[test]
+    fn a_panicking_backlog_embed_skips_its_line_and_the_backlog_goes_on() {
+        use std::time::{Duration, Instant};
+        let panics = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = panics.clone();
+        let breaks = move |text: &str| {
+            if text.contains("breaks") {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                panic!("the model breaks");
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("backlog-panic");
+        store
+            .remember(&olivia(), NOW, "this kept line breaks the model")
+            .unwrap();
+        let kept = store
+            .remember(&olivia(), NOW + 1, "allergic to peanuts")
+            .unwrap();
+        store
+            .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
+            .unwrap();
+        assert!(store.semantic_find(&olivia(), "what breaks", 5).is_err());
+        let until = Instant::now() + Duration::from_secs(10);
+        while !ids(store.semantic_find(&olivia(), "my allergies", 5).unwrap()).contains(&kept) {
+            assert!(
+                Instant::now() < until,
+                "the backlog stopped: {} vectors",
+                vectors(&store)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(panics.load(std::sync::atomic::Ordering::SeqCst) >= 2);
+        assert_eq!(vectors(&store), 1, "no vector for the line that panics");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

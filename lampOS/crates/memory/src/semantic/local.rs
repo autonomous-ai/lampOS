@@ -104,6 +104,9 @@ pub struct Local {
     /// A question is waiting for the model: the embedding thread starts no
     /// new line until it has had it, so it waits one line at most.
     asking: Arc<AtomicBool>,
+    /// A [`Self::vector_within`] thread is running: a run of late embeds
+    /// never piles up threads.
+    within_running: Arc<AtomicBool>,
     /// To the embedding thread, bounded: `index` never waits on it.
     queue: SyncSender<(i64, String)>,
     /// Its vectors, written by the request's own thread ([`Self::settle`]).
@@ -112,6 +115,14 @@ pub struct Local {
     dropped: u64,
     /// Rows queued and not yet back: a find never queues one twice.
     pending: std::collections::HashSet<i64>,
+    /// `LAMP_MEMORY_SEMANTIC_EXCHANGES`: exchanges' `heard` are indexed and
+    /// found too, not only kept things.
+    exchanges: bool,
+    /// With `exchanges`, vectors made and not yet written: a find reads
+    /// them and the next keep or exchange writes them in its own
+    /// transaction, so a find never commits (each commit is a full sync,
+    /// and with exchanges a line is made every turn).
+    held: Vec<Made>,
     /// `LAMP_MEMORY_EMBED_CACHE`: recent questions' vectors, so a question
     /// asked again within its time is not embedded again.
     cache: Option<QueryCache>,
@@ -136,11 +147,16 @@ impl Local {
                 while asked.load(Ordering::Acquire) {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
-                let Ok(mut embed) = embedder.lock() else {
-                    return;
+                // A panicking embed skips its line, never ends this thread:
+                // its row stays pending until settled, then a later find
+                // queues it again, as one whose embedding failed.
+                let vector = match embed_caught(&embedder, &text) {
+                    Some(made) => made.ok(),
+                    None => {
+                        eprintln!("lamp-memory: backlog embed panicked, item skipped");
+                        None
+                    }
                 };
-                let vector = (embed)(&text).ok();
-                drop(embed);
                 if done.send((rid, text, vector)).is_err() {
                     return;
                 }
@@ -150,12 +166,21 @@ impl Local {
             model: model.into(),
             embed,
             asking,
+            within_running: Arc::new(AtomicBool::new(false)),
             queue,
             made,
             dropped: 0,
             pending: Default::default(),
+            exchanges: false,
+            held: Vec::new(),
             cache: None,
         }
+    }
+
+    /// With `on`, a person's exchanges are found by their `heard` too.
+    pub fn with_exchanges(mut self, on: bool) -> Self {
+        self.exchanges = on;
+        self
     }
 
     /// With `ttl`, a question's vector is kept that long
@@ -178,7 +203,8 @@ impl Local {
     /// row still holds the words it was made from: a row forgotten
     /// meanwhile, or its id taken again, gets none.
     pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
-        let made: Vec<Made> = self.made.try_iter().collect();
+        let mut made = std::mem::take(&mut self.held);
+        made.extend(self.made.try_iter());
         if made.is_empty() {
             return Ok(());
         }
@@ -195,7 +221,7 @@ impl Local {
                 };
                 let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
                 db.execute(
-                    "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND text=?4)",
+                    "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND (text=?4 OR (kind='exchange' AND heard=?4)))",
                     params![rid, self.model, blob, text],
                 )?;
             }
@@ -206,6 +232,18 @@ impl Local {
         }
         db.execute_batch("RELEASE semantic_settle")?;
         written
+    }
+
+    /// What the embedding thread made, held for the next write; one whose
+    /// embedding failed is queued again by a later find.
+    fn hold(&mut self) {
+        for made in self.made.try_iter() {
+            if made.2.is_some() {
+                self.held.push(made);
+            } else {
+                self.pending.remove(&made.0);
+            }
+        }
     }
 
     /// The model in `dir`, refused unless both files have their pinned
@@ -231,17 +269,55 @@ impl Local {
             return Ok(vector);
         }
         self.asking.store(true, Ordering::Release);
-        let vector = match self.embed.lock() {
-            Ok(mut embed) => {
-                (embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
-            }
-            Err(_) => Err(Error::new("semantic", "the model is gone")),
-        };
-        self.asking.store(false, Ordering::Release);
+        let _asking = Lowered(self.asking.clone());
+        // On the server's own thread: a panic here would end lamp-memory.
+        let vector = embed_caught(&self.embed, text)
+            .and_then(|made| made.ok())
+            .ok_or_else(|| Error::new("semantic", "the words could not be embedded"));
         if let (Some(cache), Some(key), Ok(vector)) = (self.cache.as_mut(), key, &vector) {
             cache.put(key, vector.clone());
         }
         vector
+    }
+
+    /// [`Self::vector`] waited on at most `within` (a turn's hits): the
+    /// question is embedded on its own thread, none when it is not done by
+    /// then. One such thread at a time: while a cut one still runs, none
+    /// is started and the answer is none at once, as a cut.
+    /// ponytail: a cut one runs on to its end holding the model, so the
+    /// next full find waits for it; a way to stop tract mid-run if that
+    /// wait shows on a lamp.
+    fn vector_within(
+        &mut self,
+        text: &str,
+        within: std::time::Duration,
+    ) -> Result<Option<Vec<f32>>> {
+        if self.within_running.swap(true, Ordering::AcqRel) {
+            eprintln!("lamp-memory: hits meaning embed busy, none started");
+            return Ok(None);
+        }
+        let (embed, text) = (self.embed.clone(), text.to_owned());
+        self.asking.store(true, Ordering::Release);
+        // Owned by the thread, so both are let go when its embed ends or
+        // panics (#9771, RL): a stuck `asking` would stall the embedding
+        // thread's backlog, a stuck `within_running` every later cut find.
+        let lowered = (
+            Lowered(self.asking.clone()),
+            Lowered(self.within_running.clone()),
+        );
+        let (done, vector) = sync_channel(1);
+        std::thread::spawn(move || {
+            let vector = (lock_model(&embed))(&text).map_err(|_| "the words could not be embedded");
+            drop(lowered);
+            let _ = done.send(vector);
+        });
+        match vector.recv_timeout(within) {
+            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err(Error::new("semantic", "the model is gone"))
+            }
+        }
     }
 
     /// `rid` for the embedding thread, never waited on: a full queue drops
@@ -282,8 +358,8 @@ impl Semantic for Local {
         self.settle(db)?;
         let rid: Option<i64> = db
             .query_row(
-                "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='kept'",
-                params![person.as_str(), id],
+                "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange'))",
+                params![person.as_str(), id, self.exchanges],
                 |r| r.get(0),
             )
             .optional()?;
@@ -306,8 +382,45 @@ impl Semantic for Local {
         person: &Person,
         query: &str,
         k: usize,
+        exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
-        self.settle(db)?;
+        Ok(self
+            .found(db, person, query, k, exchanges, None)?
+            .unwrap_or_default())
+    }
+
+    fn find_within(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        exchanges: bool,
+        within: std::time::Duration,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        self.found(db, person, query, k, exchanges, Some(within))
+    }
+}
+
+impl Local {
+    /// [`Semantic::find`]; with `within`, none when the question's vector
+    /// is not made by then ([`Self::vector_within`]).
+    fn found(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+        exchanges: bool,
+        within: Option<std::time::Duration>,
+    ) -> Result<Option<Vec<(u64, f32)>>> {
+        // Exchanges are compared only when indexed and asked for.
+        let exchanges = self.exchanges && exchanges;
+        if self.exchanges {
+            self.hold();
+        } else {
+            self.settle(db)?;
+        }
         // What has no vector of this model yet: kept before the switch was
         // on, moved to this person, dropped from a full queue or still in
         // it, or one whose embedding failed. Never embedded here: at most
@@ -315,8 +428,8 @@ impl Semantic for Local {
         // answers from the vectors there are (a backlog of 200 at ~179 ms
         // each on a lamp, 7 Dec, would hold memory half a minute).
         let missing: Vec<(i64, String)> = db
-            .prepare("SELECT e.rid,e.text FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
-            .query_map(params![person.as_str(), self.model], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
+            .query_map(params![person.as_str(), self.model, self.exchanges], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         if !missing.is_empty() {
             let queued = missing
@@ -335,13 +448,20 @@ impl Semantic for Local {
                 self.pending.len()
             );
         }
-        let asked = self.vector(query)?;
+        let asked = match within {
+            None => self.vector(query)?,
+            Some(within) => match self.vector_within(query, within)? {
+                Some(asked) => asked,
+                None => return Ok(None),
+            },
+        };
         // ponytail: brute-force cosine over one person's active kept things
         // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
-        // versions); an ANN index only if a scope ever holds far more.
+        // versions) and, with exchanges, their days-kept exchanges (a few
+        // thousand); an ANN index only if a scope ever holds far more.
         let mut found: Vec<(u64, f32)> = db
-            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND v.model=?2")?
-            .query_map(params![person.as_str(), self.model], |r| {
+            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND v.model=?2")?
+            .query_map(params![person.as_str(), self.model, exchanges], |r| {
                 Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
             })?
             .map(|row| {
@@ -354,10 +474,47 @@ impl Semantic for Local {
                 })
             })
             .collect::<rusqlite::Result<_>>()?;
+        // ponytail: one lookup per held vector, a turn's line or a find's
+        // fill (at most QUEUE) until the next write.
+        let mut held = db.prepare("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR (?4 AND kind='exchange')) AND (text=?3 OR (kind='exchange' AND heard=?3))")?;
+        for (rid, text, vector) in &self.held {
+            if let (Some(vector), Some(id)) = (
+                vector,
+                held.query_row(params![rid, person.as_str(), text, exchanges], |r| {
+                    r.get::<_, u64>(0)
+                })
+                .optional()?,
+            ) {
+                found.push((id, cosine(&asked, vector)));
+            }
+        }
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         found.truncate(k);
-        Ok(found)
+        Ok(Some(found))
     }
+}
+
+/// Lowers its flag when dropped, on a panic too.
+struct Lowered(Arc<AtomicBool>);
+
+impl Drop for Lowered {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// The model, also after an embed panicked holding it: the panic poisons
+/// the lock, and refusing it then would end the embedding thread and fail
+/// every later find. An embed keeps no state a panic can leave half-done.
+fn lock_model(embed: &Mutex<Embed>) -> std::sync::MutexGuard<'_, Embed> {
+    embed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// One embed on a thread that must outlive it; none when it panicked.
+fn embed_caught(embed: &Mutex<Embed>, text: &str) -> Option<std::result::Result<Vec<f32>, String>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (lock_model(embed))(text))).ok()
 }
 
 fn cosine(a: &[f32], b: &[f32]) -> f32 {

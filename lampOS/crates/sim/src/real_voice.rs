@@ -526,6 +526,8 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_FORGET_ALL", "on"),
     ("LAMP_MEMORY_REOPEN_QUIET", "on"),
     ("LAMP_MEMORY_JOURNAL_RESUMES", "on"),
+    ("LAMP_MEMORY_EXCHANGE_WAIT", "on"),
+    ("LAMP_MEMORY_RENEW_BEFORE_BOUND", "on"),
     ("LAMP_MEMORY_REMEMBER_ONCE", "on"),
     ("LAMP_MEMORY_ROOM_NOT_ASKER", "on"),
     ("LAMP_MEMORY_FORGET_ASKS", "on"),
@@ -538,6 +540,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_FORGET_ABOUT", "on"),
     ("LAMP_MEMORY_FORGET_JUST_KEPT", "on"),
     ("LAMP_MEMORY_RECALL_V2", "on"),
+    ("LAMP_MEMORY_DAY_LINES_NO_WORD", "on"),
     ("LAMP_MEMORY_DOUBT_UNDOES", "on"),
     ("LAMP_MEMORY_UNSURE_NOT_KEPT", "on"),
     ("LAMP_MEMORY_GUEST_MARKED", "on"),
@@ -548,6 +551,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
     ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("LAMP_MEMORY_TIERS", "shadow"),
+    ("LAMP_MEMORY_SEMANTIC", "on"),
     ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("LAMP_DESK_OWNER_HOLD", "on"),
     ("LAMP_LAMP_LINES_OWNER", "on"),
@@ -558,6 +562,8 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_HITS_ROOM_NOT_ASKER", "on"),
     ("LAMP_SECOND_OWN_ECHO_CUT_END", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
+    ("LAMP_MEMORY_RECALL_FUSED", "on"),
+    ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
 ];
 
 /// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.

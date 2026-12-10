@@ -271,7 +271,8 @@ bị bỏ qua; mọi thứ khác như trước.
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
+Lead ngày 9/12, cùng `LAMP_MEMORY_RECALL_FUSED`); lamp-memory tự đọc từ môi
 trường của nó khi khởi động (cần `--memory-days`). Khi bật, một lần tìm theo
 từ (`search`, tức gợi ý của một lượt, và `recall` có từ) đọc tối đa 200 kết
 quả của chỉ mục, rồi xếp theo số từ nội dung khác nhau của câu hỏi mà mỗi mục
@@ -304,18 +305,22 @@ nhanh như trước; "Lamp, ... câu hỏi" quay khi câu hỏi bắt đầu, nh
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
-## Câu chờ khi tra trí nhớ chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
+## Câu chờ khi tra trí nhớ, thời gian ngồi bàn hoặc danh sách nhắc chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; chạy trên tuyến thứ hai.
-Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall` (không có `remember`,
-`forget`, công cụ ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (lamp-voice.service, 10/12) sau A/B 6 cặp
+trên Finn (#9861, bản 18533): trả lời trễ quá 5 s A 24 lần trong 3,60 giờ cảnh,
+B 12 lần trong 3,80 giờ cảnh (~/lamp-rows/seventh-goal2/RECALL-LINE-ON-FIGURES-1210.md);
+lượt hỏi thời gian ngồi bàn và danh sách nhắc không nằm trong A/B đó; chạy trên tuyến thứ hai.
+Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall`, `desk_time` hoặc
+`list_reminders` (`recall_line_read`; không có `remember`, `forget`, công cụ
+ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
 và chưa nói gì, sẽ nói một câu ngắn ("Let me check." hoặc "Let me think.", đổi
 theo lượt, bằng ngôn ngữ của chủ) đúng một lần nếu 1.5 s sau khi người nói
 xong (`APP_WAIT_LINE_AFTER`, cùng ngưỡng với câu chờ của ứng dụng) vẫn chưa có
-gì được nói: trong lúc recall chạy (vòng sau được báo là câu đã nói) hoặc, khi
-recall xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
+gì được nói: trong lúc các lệnh đọc chạy (vòng sau được báo là câu đã nói)
+hoặc, khi chúng xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
 trong 1.5 s thì không có câu chờ. Nhật ký ghi một dòng, không có lời của
-người, kèm tên công tắc. Tắt: như cũ, từng byte.
+người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
@@ -329,6 +334,98 @@ cái trong 120 giây; cùng chữ đó hỏi lại trong thời gian ấy thì k
 như trước. Người dùng không nhận thấy gì: một câu hỏi lặp lại trong hai phút
 được trả lời sớm hơn một chút. Lần tìm của công cụ recall hiếm khi trùng chữ
 với lần tìm trước, nên riêng nó tiết kiệm ít.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Truy xuất gộp (#9681, `LAMP_MEMORY_RECALL_FUSED`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(quyết định của Lead ngày 9/12: chỉ riêng tìm theo nghĩa làm truy xuất kém đi
+khi tắt gộp). Khi bật, một lần `search` của chính người đã biết có
+`"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
+cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
+theo nghĩa (`LAMP_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
+câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
+diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
+`LAMP_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
+thêm gì và lần tìm không bao giờ lỗi.
+
+`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`, không unit sản
+phẩm nào đặt; của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
+`"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
+ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
+keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
+từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
+khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
+bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và p90
+~390 ms (cùng file, :158). Tắt thì lần
+tìm như trước, từng byte.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
+## Tìm theo nghĩa (#9388, `LAMP_MEMORY_SEMANTIC`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(PR bật của #9388). Khi bật, lamp-memory (cần `--memory-days`) tìm các điều
+một người đã biết nhờ giữ theo nghĩa, không chỉ theo chữ ("tôi thích món tráng
+miệng nào?" tìm ra "I love apple crumble"), bằng mô hình all-MiniLM-L6-v2 chạy
+trên đèn. Unit lamp-memory ghi thư mục mô hình mà `models.json` đặt và hai
+SHA-256 (#9776); đèn chưa tải mô hình, hoặc tệp không khớp, thì nói ra và tìm
+theo chữ như trước. Chỉ của chính người đó, không bao giờ của căn phòng hay của
+người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi `LAMP_MEMORY_RECALL_FUSED`
+tắt, `recall` có từ của người đã biết hỏi thêm `semantic`; khi bật (như trong
+sản phẩm), kết quả theo nghĩa vào danh sách gộp ở trên và `semantic` không
+được hỏi. Gợi ý của một lượt
+không hỏi nó (một câu hỏi mất p90 179 ms trên đèn, 30 câu hỏi, lamp-b028, 7/12,
+`run-semprobe-b028.log` của kit-semprobe). Tắt thì không có
+bảng, không có mô hình, mọi yêu cầu như trước.
+
+`LAMP_MEMORY_SEMANTIC_EXCHANGES` (tắt trừ khi đặt đúng `on`; unit lamp-memory
+của sản phẩm có đặt; cần `LAMP_MEMORY_SEMANTIC=on` với backend local): các lượt
+trao đổi của người đã biết cũng được lập chỉ mục theo `heard` của chúng (lời của
+chính người đó, không bao giờ `said` của đèn), nên "what do I eat for
+breakfast" tìm thấy "I have porridge every morning at seven" mà họ chỉ nói ra,
+không nhờ giữ. Chỉ vào danh sách theo nghĩa của một recall gộp; `{"op":"semantic"}`
+vẫn chỉ trả các điều đã giữ. Vì sản phẩm bật recall gộp (#9771), công tắc này
+chạy thật trong sản phẩm. Một lần tìm không bao giờ ghi: vector làm ra được giữ
+trong bộ nhớ và ghi cùng lần giữ hay lượt trao đổi kế tiếp. Tắt thì lượt trao
+đổi không bao giờ được lập chỉ mục.
+
+`LAMP_MEMORY_FUSED_INTERLEAVE` (tắt trừ khi đặt đúng `on`; unit lamp-memory của
+sản phẩm có đặt; cần `LAMP_MEMORY_RECALL_FUSED` và `LAMP_MEMORY_RANK_MATCH_FIRST`,
+cả hai đều bật trong sản phẩm, nên công tắc này chạy thật): khi danh sách gộp
+của một recall có dòng chỉ tìm theo nghĩa mới thấy, danh sách được xếp theo số
+từ khớp và 2 dòng tốt nhất như vậy lên chỗ thứ 2 và thứ 4; chỗ thứ 1 là dòng
+chứa nhiều từ được hỏi nhất. Không có dòng như vậy (tìm theo nghĩa tắt, lỗi,
+không thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ
+tự gộp, kể cả khi chỉ gộp theo một cái tên. Gợi ý có giới hạn của một lượt
+không bao giờ bị xếp lại. Quy tắc chỗ 2 và 4 chưa được đo trong tệp nào
+được giữ; một hàng corpus bộ nhớ trên code này quyết định có giữ bật hay
+không.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Kéo theo thay đổi về sau (#9813, `LAMP_MEMORY_CORRECTION_PULL`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm `lamp-memory.service`;
+lamp-memory tự đọc từ môi trường của nó khi khởi động (cần `--memory-days`),
+giọng nói không truyền gì. Khi bật, lần tìm và truy xuất của một người đã biết
+đưa thêm, ngay trước mỗi dòng tìm thấy, tối đa 2 lượt về sau của chính người đó
+trong 30 ngày có dấu hiệu sửa lại ("Saturday instead") và chung một từ riêng
+với dòng đó; một thay đổi đã tìm thấy nhưng xếp dưới dòng đó được chuyển lên
+ngay trước nó. Giới hạn và số byte giữ nguyên. Tắt thì kết quả giống hệt trước.
+
+Chi phí tính vào giới hạn hits của lượt (60 ms, `remember::HITS_WITHIN`):
+chỉ dùng chung với danh sách đã nhớ khi bật riêng `LAMP_MEMORY_HITS_JOURNAL`;
+với `LAMP_MEMORY_HITS_TOLD`, mỗi lần tìm của người đó có giới hạn riêng tính từ
+lúc nó bắt đầu (remember.rs:11806). Bench đo +66 ms p90 mỗi lần tìm (n = 200
+lần tìm, `days::tests::correction_pull_cost`), hơn cả giới hạn đó. Lần tìm trả
+lời quá giới hạn của nó bị bỏ cả, lượt đó chỉ kể những điều đã nhớ. Hôm nay chưa unit sản phẩm nào bật
+hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 

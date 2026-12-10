@@ -1794,6 +1794,47 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
     }
 }
 
+/// Meaning search is on in the product (#9388): `LAMP_MEMORY_SEMANTIC=on` set
+/// once in lamp-memory's unit, which embeds and finds, and once in
+/// lamp-voice's, whose recall asks it; `LAMP_MEMORY_SEMANTIC_EXCHANGES=on` and
+/// `LAMP_MEMORY_FUSED_INTERLEAVE=on` once in lamp-memory's only. No other unit
+/// sets any of them, and lamp-memory reads them only with `--memory-days`.
+#[test]
+fn the_product_finds_memory_by_meaning() {
+    let both = ["lamp-memory.service", "lamp-voice.service"];
+    for (switch, units) in [
+        ("LAMP_MEMORY_SEMANTIC", both.as_slice()),
+        ("LAMP_MEMORY_SEMANTIC_EXCHANGES", &both[..1]),
+        ("LAMP_MEMORY_FUSED_INTERLEAVE", &both[..1]),
+    ] {
+        let line = format!("Environment={switch}=on");
+        let key = format!("Environment={switch}=");
+        for (unit, text) in install::PRODUCT {
+            let set: Vec<&str> = section(text, "Service")
+                .into_iter()
+                .filter(|set| set.starts_with(&key))
+                .collect();
+            let want = if units.contains(unit) {
+                vec![line.as_str()]
+            } else {
+                vec![]
+            };
+            assert_eq!(set, want, "{unit}: {switch}");
+        }
+    }
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    assert!(
+        section(memory, "Service")
+            .iter()
+            .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
+        "meaning search needs --memory-days"
+    );
+}
+
 /// The nightly pass is on in the product, with patterns and feelings (the
 /// memory owner's call on 5 Nov): it needs the memory's socket, Days and
 /// the second route's relay, which the unit sets too, and lamp-memory's
@@ -2062,6 +2103,29 @@ fn the_product_recalls_before_a_dont_know() {
     );
 }
 
+/// A found line's later change joins the answer (`LAMP_MEMORY_CORRECTION_PULL`,
+/// #9813): set `=on` exactly once in lamp-memory's unit, which reads it from
+/// its own environment, and named by no other product unit (the voice passes
+/// nothing).
+#[test]
+fn the_product_memory_unit_turns_the_correction_pull_on() {
+    const SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-memory.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
+}
+
 /// After ten quiet minutes the next turn asks the memory's note again
 /// (`LAMP_MEMORY_REOPEN_QUIET`, #1693 (1), C20): the owner's yes on 16 Nov,
 /// so the same person back the next morning can be asked after an open
@@ -2147,6 +2211,27 @@ fn the_product_forgets_what_was_just_kept() {
         service.contains(&"Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on"),
         "the voice lacks LAMP_MEMORY_FORGET_JUST_KEPT"
     );
+}
+
+/// A recall turn's exchange is kept in the product (#9797): a finished
+/// exchange waits briefly for a busy context (`LAMP_MEMORY_EXCHANGE_WAIT`)
+/// and the next session opens fresh before the 64-source bound
+/// (`LAMP_MEMORY_RENEW_BEFORE_BOUND`, with `LAMP_MEMORY_JOURNAL_RESUMES`).
+#[test]
+fn the_product_keeps_a_recall_turns_exchange() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        "Environment=LAMP_MEMORY_EXCHANGE_WAIT=on",
+        "Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
+        "Environment=LAMP_MEMORY_JOURNAL_RESUMES=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
 }
 
 /// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
@@ -3996,6 +4081,29 @@ fn the_product_tells_a_person_the_rooms_lines_of_their_conversation() {
     }
 }
 
+/// A known person's turn is also told the lines the lamp began itself, a
+/// nudge, a reminder, task news (`LAMP_CONVERSATION_LAMP_LINES_TOLD`, #9364):
+/// on 2 Dec a posture nudge, then "what did you just say?" found nothing.
+/// On exactly once in the voice's unit.
+#[test]
+fn the_product_tells_a_person_the_lines_the_lamp_began() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    let lines: Vec<_> = service
+        .into_iter()
+        .filter(|line| line.starts_with("Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD="))
+        .collect();
+    assert_eq!(
+        lines,
+        ["Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD=on"],
+        "the voice's unit has LAMP_CONVERSATION_LAMP_LINES_TOLD=on exactly once"
+    );
+}
+
 /// Each spoken turn is told what memory holds that may fit its words
 /// (`LAMP_SECOND_MEMORY_HITS`), on by the memory owner's call of 4 Nov,
 /// who accepted reviewer-two's off-camera risk (#3371): scoped first to the
@@ -4284,6 +4392,59 @@ fn the_product_tells_a_known_person_their_rich_note() {
             .any(|line| line.contains("LAMP_MEMORY_NOTE_BYTES")),
         "the voice sets LAMP_MEMORY_NOTE_BYTES"
     );
+}
+
+/// A recall ranks keyword, meaning and names together
+/// (`LAMP_MEMORY_RECALL_FUSED`, #9681), and word searches by how many of the
+/// question's words a line holds (`LAMP_MEMORY_RANK_MATCH_FIRST`, #9762):
+/// the Lead's call on 9 Dec. Fusion is set in lamp-memory's unit, which
+/// ranks, and lamp-voice's, which asks it on a recall; match count in
+/// lamp-memory's alone; both read with `--memory-days`, in no other unit.
+#[test]
+fn the_product_ranks_a_recall_by_words_meaning_and_names() {
+    let mut seen = Vec::new();
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let named = |switch: &str| -> Vec<&str> {
+            service
+                .iter()
+                .copied()
+                .filter(|line| line.contains(switch))
+                .collect()
+        };
+        let (fused, by_match) = (
+            named("LAMP_MEMORY_RECALL_FUSED"),
+            named("LAMP_MEMORY_RANK_MATCH_FIRST"),
+        );
+        match *unit {
+            "lamp-memory.service" => {
+                assert_eq!(fused, ["Environment=LAMP_MEMORY_RECALL_FUSED=on"]);
+                assert_eq!(by_match, ["Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on"]);
+                assert!(
+                    service
+                        .iter()
+                        .any(|line| line.starts_with("ExecStart=")
+                            && line.contains(" --memory-days")),
+                    "the memory's ranking needs --memory-days"
+                );
+            }
+            "lamp-voice.service" => {
+                assert_eq!(fused, ["Environment=LAMP_MEMORY_RECALL_FUSED=on"]);
+                assert!(
+                    by_match.is_empty(),
+                    "the voice sets LAMP_MEMORY_RANK_MATCH_FIRST"
+                );
+                assert!(service.contains(&"Environment=LAMP_MEMORY_DAYS=on"));
+            }
+            _ => {
+                assert!(fused.is_empty() && by_match.is_empty(), "{unit} sets them");
+                continue;
+            }
+        }
+        seen.push(*unit);
+    }
+    seen.sort();
+    assert_eq!(seen, ["lamp-memory.service", "lamp-voice.service"]);
 }
 
 /// A role a seen person gives the lamp lasts with them until they end it
@@ -6196,7 +6357,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let (notices, models): (Vec<_>, Vec<_>) = all
         .iter()
         .partition(|model| model.path.starts_with(NOTICES));
-    assert_eq!((models.len(), notices.len()), (12, 6));
+    assert_eq!((models.len(), notices.len()), (14, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
@@ -6211,6 +6372,8 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let name_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
     let name_path = "/opt/lampOS/name/models/name.onnx";
+    let semantic_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-08/";
     for model in &models {
         let from = if model.path.ends_with(campplus) {
             same_voice_release
@@ -6218,6 +6381,8 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             name_release
         } else if model.path.starts_with("/opt/lampOS/ears/") {
             yamnet_release
+        } else if model.path.starts_with("/opt/lampOS/memory/") {
+            semantic_release
         } else {
             release
         };
@@ -6421,6 +6586,51 @@ fn music_sway_and_watch_you_leave_are_on_in_the_product() {
     // the sitter by face print, which waits for its privacy read (eyes.md).
     assert!(set(eyes, "Environment=LAMP_ACTIVITY=place"));
     assert!(eyes.contains("--recogniser"));
+}
+
+/// Meaning search's model (#9388): both files placed in one folder from
+/// `models-2026-12-08`, and the folder and both SHA-256s named once by the
+/// product's lamp-memory unit, which reads them with the switch on
+/// (`the_product_finds_memory_by_meaning`); `LAMP_MEMORY_SEMANTIC_BACKEND` is
+/// set in no product unit, so the local backend reads this model.
+#[test]
+fn memorys_meaning_model_is_pinned_where_its_unit_names_it() {
+    let models = install::models().unwrap();
+    let find = |path: &str| models.iter().find(|m| m.path == path).unwrap();
+    let dir = "/opt/lampOS/memory/models/semantic";
+    let model = find(&format!("{dir}/model.onnx"));
+    let tokenizer = find(&format!("{dir}/tokenizer.json"));
+    assert_eq!(model.bytes, 90_405_214);
+    assert_eq!(tokenizer.bytes, 466_247);
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    let service = section(memory, "Service");
+    for line in [
+        format!("Environment=LAMP_MEMORY_SEMANTIC_MODEL={dir}"),
+        format!(
+            "Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256={}",
+            model.sha256
+        ),
+        format!(
+            "Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256={}",
+            tokenizer.sha256
+        ),
+    ] {
+        assert_eq!(
+            service.iter().filter(|l| ***l == *line).count(),
+            1,
+            "{line}"
+        );
+    }
+    for (unit, text) in install::PRODUCT {
+        assert!(
+            !text.contains("Environment=LAMP_MEMORY_SEMANTIC_BACKEND="),
+            "{unit} sets meaning search's backend"
+        );
+    }
 }
 
 /// The product's ears score room sounds (#5748, the lead's ask, 9 Nov), on

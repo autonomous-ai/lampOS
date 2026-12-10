@@ -13,7 +13,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -22,6 +22,11 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub const DATABASE: &str = "memory-days.sqlite3";
+/// #9681: `on` (the exact value) ranks a known person's own search by
+/// keyword, meaning and names together ([`Days::enable_recall_fused`]);
+/// anything else leaves the search as before. lamp-voice reads the same
+/// name to stop asking meaning search a second time after it.
+pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
 /// A follow-up's observation is at least this old: not the same conversation.
 pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
 /// And at most this old: a wedding three weeks ago isn't asked about.
@@ -232,7 +237,42 @@ pub struct Wider<'a> {
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
+    /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
+    /// span asked with words that match none of its lines gives the span's
+    /// lines as a search or recall with no words would, the same person's
+    /// only. Without a day, or with a match, as before.
+    pub day_lines: bool,
+    /// A recall's own search (`fused`, #9681): with
+    /// [`Days::enable_recall_fused`], a known person's own search ranks
+    /// keyword, meaning and names together. A turn's hits ask it only with
+    /// the voice's `LAMP_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
+    pub fused: bool,
+    /// With `fused`, a turn's hits (`meaning_within_ms`, the voice's
+    /// `LAMP_MEMORY_HITS_MEANING`): the meaning search's question is waited
+    /// on at most this long; later, the search answers its keyword hits
+    /// alone, as without `fused`, and journals the cut. None: as a recall,
+    /// waited on whole.
+    pub meaning_within: Option<std::time::Duration>,
+    /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
+    /// is a role the person named someone by ("my brother Soren", "our
+    /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
+    /// ([`search::alias_names`]), and "pet" for their one pet's. The same
+    /// request: the person's lines are read once more inside it.
+    pub alias: bool,
 }
+
+/// The switch lamp-memory reads from its own environment: a found line's
+/// later change joins the answer ([`Days::enable_correction_pull`]).
+pub const CORRECTION_PULL_SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+/// At most this many later changes pulled in per found line.
+const PULL_PER_LINE: usize = 2;
+/// A change is pulled in only within this long after the line it changes.
+const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
+/// At most this many later exchanges read for one search's pull: it runs
+/// inside the turn's bounded hits search (#9813, Rule 7).
+/// ponytail: a fixed cap, oldest after the first found line first; an SQL
+/// prefilter on the cue words if a store's month outgrows it.
+const PULL_SCAN_MOST: usize = 200;
 
 /// The switch lamp-memory reads from its own environment (#9762).
 pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
@@ -241,6 +281,37 @@ pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 /// ponytail: a fixed pool; an entry the index ranks past it is never seen,
 /// raise it if a store's word searches fill it.
 const RANK_POOL: usize = 200;
+
+/// The switch lamp-memory reads from its own environment: with
+/// [`RANK_MATCH_FIRST_SWITCH`], a fused search's 2 best lines only meaning
+/// found take its 2nd and 4th places ([`meaning_in`]).
+pub const FUSED_INTERLEAVE_SWITCH: &str = "LAMP_MEMORY_FUSED_INTERLEAVE";
+
+/// The places, from 0, a fused search's best lines only meaning found take
+/// with [`FUSED_INTERLEAVE_SWITCH`] ([`meaning_in`]): the 2nd and 4th.
+const MEANING_SLOTS: [usize; 2] = [1, 3];
+
+/// `ranked` (a fused search's pool, by match count) with `lifted` (its best
+/// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
+/// never down, so the first place stays the line holding most of the
+/// question's words (by match count, whichever list found it; with no such
+/// word, fusion's order). A line only
+/// meaning found holds none of the question's words, so by match count alone
+/// it goes behind every line sharing one: ten of those filled the answer, and
+/// the last 3 of 10 places (this switch before) never reached the 5 told
+/// (C-MISSES-1209 R2: 11 of 87 misses). ponytail: two fixed places, no score
+/// floor; a floor if far-off lines take them.
+fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
+    for (&slot, id) in MEANING_SLOTS.iter().zip(lifted) {
+        if let Some(at) = ranked.iter().position(|record| record.id == *id)
+            && at > slot
+        {
+            let record = ranked.remove(at);
+            ranked.insert(slot, record);
+        }
+    }
+    ranked
+}
 
 /// `pool` (in the index's order: score, then newest) ordered by how many of
 /// `query`'s distinct content words ([`search::content_words`]) each holds,
@@ -301,6 +372,14 @@ pub struct Days {
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
+    /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
+    recall_fused: bool,
+    /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
+    /// [`Self::enable_fused_interleave`].
+    fused_interleave: bool,
+    /// [`CORRECTION_PULL_SWITCH`]: off unless
+    /// [`Self::enable_correction_pull`].
+    correction_pull: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -432,9 +511,12 @@ impl Days {
             unsent_asked: false,
             unsent: None,
             rank_match_first: false,
+            fused_interleave: false,
             epoch: String::new(),
             taste_rules: false,
+            recall_fused: false,
             semantic: None,
+            correction_pull: false,
             _held: held,
         };
         this.import()?;
@@ -580,6 +662,29 @@ impl Days {
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
+    }
+
+    /// A known person's own `search` ranks its keyword hits, their
+    /// meaning search's ([`crate::semantic`], when on) and the lines naming
+    /// the names and places it names together ([`search::fused`], #9681).
+    pub fn enable_recall_fused(&mut self) {
+        self.recall_fused = true;
+    }
+
+    /// Switches [`FUSED_INTERLEAVE_SWITCH`] on: a fused search ranked by
+    /// match count gives its 2nd and 4th places to its 2 best lines only
+    /// meaning found ([`meaning_in`]).
+    pub fn enable_fused_interleave(&mut self) {
+        self.fused_interleave = true;
+    }
+
+    /// Switches [`CORRECTION_PULL_SWITCH`] on: a known person's search or
+    /// recall also gives, for each line found, up to [`PULL_PER_LINE`] of
+    /// their later lines within [`PULL_WITHIN_MS`] that change it
+    /// ([`search::follows_up`]), each just before the line it changes; the
+    /// same limit and bytes, cut from the tail.
+    pub fn enable_correction_pull(&mut self) {
+        self.correction_pull = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1223,8 +1328,10 @@ impl Days {
         if self.taste_rules && text.is_empty() {
             crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
         }
-        // A known person's kept thing, findable by meaning (#9388).
-        crate::semantic::index(&mut self.semantic, &tx, person, id, text);
+        // A known person's kept thing, findable by meaning (#9388); an
+        // exchange's own words too, when the backend takes exchanges.
+        let meaning = if text.is_empty() { heard } else { text };
+        crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
         tx.commit()?;
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
@@ -1366,13 +1473,52 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        if ask
-            .query
-            .is_none_or(|query| search::query_with(query, wider.second).is_none())
-        {
+        // All common words with `day_lines` and a day: the day's lines
+        // ([`Self::find_more`], RL's P2-1 on #9706).
+        if ask.query.is_none_or(|query| {
+            search::query_with(query, wider.second).is_none()
+                && !(wider.day_lines && ask.day.is_some())
+        }) {
             return Ok((Vec::new(), false));
         }
-        let (records, more) = self.find_more(person, ask, true, history, wider)?;
+        // #9681: a known person's own lines, by meaning too. Meaning search
+        // off or failing gives none: keyword and names still rank.
+        let fused =
+            wider.fused && self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
+        let meant = if !fused {
+            None
+        } else if self.semantic.is_none() {
+            Some(Vec::new())
+        } else {
+            // ponytail: any likeness counts; a floor score if a corpus shows
+            // far-off lines crowding the answer.
+            let query = ask.query.unwrap_or_default();
+            match self.semantic_find_within(
+                person,
+                query,
+                crate::semantic::MOST_FOUND,
+                true,
+                wider.meaning_within,
+            ) {
+                Ok(Some(found)) => Some(
+                    found
+                        .into_iter()
+                        .filter(|&(_, score)| score > 0.0)
+                        .map(|(id, _)| id)
+                        .collect(),
+                ),
+                // A turn's hits past their meaning bound: the keyword hits
+                // alone, as a search without `fused` gives them.
+                Ok(None) => {
+                    let cut = wider.meaning_within.unwrap_or_default().as_millis();
+                    eprintln!("lamp-memory: hits meaning cut at {cut} ms, keywords told");
+                    None
+                }
+                Err(_) => Some(Vec::new()),
+            }
+        };
+        let (records, more) =
+            self.find_more_fused(person, ask, true, history, wider, meant.as_deref())?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
@@ -1478,6 +1624,20 @@ impl Days {
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+    /// The names `query`'s role words stand for in `person`'s own lines
+    /// ([`search::alias_names`]), from their lines saying "my", "our",
+    /// "named" or "called". ponytail: reads up to 400 such lines per
+    /// request; an alias table kept at write time if a store grows past it.
+    fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT e.heard FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH '\"my\" OR \"our\" OR \"named\" OR \"called\"' AND e.person=?1 AND e.kind='exchange' AND e.active=1 ORDER BY e.at_unix_ms DESC LIMIT 400",
+        )?;
+        let lines = statement
+            .query_map(params![person.as_str()], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(search::alias_names(query, &lines))
+    }
+
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
@@ -1489,7 +1649,34 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
+        self.find_more_fused(person, ask, observations, history, wider, None)
+    }
+
+    /// [`Self::find_more`]; with `meant` (#9681, a known person's meaning
+    /// search ids, closest first, maybe none) and words asked, its keyword
+    /// hits, `meant` and the lines naming the query's names
+    /// ([`search::names`]) ranked together ([`search::fused`]). Each list
+    /// holds only lines the keyword search could give: this person's, in
+    /// the same days, kinds and activeness.
+    fn find_more_fused(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        observations: bool,
+        history: bool,
+        wider: Wider,
+        meant: Option<&[u64]>,
+    ) -> Result<(Vec<Record>, bool)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
+        // `alias`: the names a role in the query stands for, as more words.
+        let widened = match query {
+            Some(query) if wider.alias => {
+                let names = self.alias_names(person, query)?;
+                (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
+            }
+            _ => None,
+        };
+        let query = widened.as_deref().or(query);
         let expression = query.and_then(|query| {
             if wider.stem {
                 search::query_stemmed(query, wider.second)
@@ -1497,7 +1684,9 @@ impl Days {
                 search::query_with(query, wider.second)
             }
         });
-        if query.is_some() && expression.is_none() {
+        // All common words: nothing, except a day asked with `day_lines`,
+        // whose lines the no-word query gives below (RL's P2-1 on #9706).
+        if query.is_some() && expression.is_none() && !(wider.day_lines && ask.day.is_some()) {
             return Ok((vec![], false));
         }
         let day = ask.day.map(|d| d.to_string());
@@ -1506,7 +1695,7 @@ impl Days {
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
         // A guest's lines only (#8639): the room's, never a person's own.
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
-        let sql = match (expression.is_some(), guest) {
+        let pick = |words: bool| match (words, guest) {
             (true, false) => {
                 "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
@@ -1524,12 +1713,22 @@ impl Days {
         let limit = ask.limit.min(50);
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
-        let by_match = self.rank_match_first && expression.is_some();
-        let asked = if by_match { RANK_POOL } else { limit + 1 };
-        let mut statement = self.db.prepare(sql)?;
+        let fused = meant.filter(|_| expression.is_some());
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
-        let mut find = |expression: &Option<String>| {
-            statement
+        let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
+            let by_match = self.rank_match_first && expression.is_some();
+            let asked = if by_match {
+                RANK_POOL
+            } else if fused.is_some() {
+                // Fused, more keyword hits to rank against the others, and one
+                // past the most a search gives, so `more` still says so.
+                51
+            } else {
+                limit + 1
+            };
+            Ok(self
+                .db
+                .prepare(pick(expression.is_some()))?
                 .query_map(
                     params![
                         expression,
@@ -1544,8 +1743,9 @@ impl Days {
                     ],
                     |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
                 )?
-                .collect::<rusqlite::Result<Vec<_>>>()
+                .collect::<rusqlite::Result<Vec<_>>>()?)
         };
+        let mut words = expression.is_some();
         let mut found = find(&expression)?;
         // `stem`: the prefix fallback only when the stemmed query found
         // nothing (#9390 F2).
@@ -1555,8 +1755,19 @@ impl Days {
         {
             found = find(&Some(prefix))?;
         }
+        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
+        // or span asked with words none of its lines share gives that
+        // span's lines, by the no-word query of the same `person` (and the
+        // same guest rule): never another person's.
+        if found.is_empty() && wider.day_lines && words && day.is_some() {
+            found = find(&None)?;
+            words = false;
+        }
+        let by_match = self.rank_match_first && words;
         let mut more = found.len() > limit;
-        let records: Vec<Record> = if by_match {
+        // The keyword order: the index's, or by match count (#9762).
+        let mut ranked: Option<Vec<Record>> = None;
+        let mut ids: Vec<u64> = if by_match {
             let pool = found
                 .into_iter()
                 .map(|(id, day)| {
@@ -1566,16 +1777,105 @@ impl Days {
                     Ok((record, day))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            rank_match_first(query.unwrap_or_default(), pool)
+            let records = rank_match_first(query.unwrap_or_default(), pool);
+            let ids = records.iter().map(|record| record.id).collect();
+            ranked = Some(records);
+            ids
         } else {
-            found
+            found.into_iter().map(|(id, _)| id).collect()
+        };
+        let names = search::names(query.unwrap_or_default());
+        if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
+            // The keyword search's own filter, without its words. ponytail:
+            // reads every such line of the person's to match names, a few
+            // ms for thousands; an index of names if a store grows past it.
+            let mut lines = self.db.prepare(
+                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
+            )?;
+            let mut eligible = std::collections::HashSet::new();
+            let mut named = Vec::new();
+            for line in lines.query_map(
+                params![
+                    person.as_str(),
+                    day,
+                    observations,
+                    history,
+                    last,
+                    wider.second,
+                    not_ids
+                ],
+                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
+            )? {
+                let (id, text) = line?;
+                eligible.insert(id);
+                let count = search::names_in(&names, &text);
+                if count > 0 {
+                    named.push((id, count));
+                }
+            }
+            named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            let meant: Vec<u64> = meant
+                .iter()
+                .copied()
+                .filter(|id| eligible.contains(id))
+                .collect();
+            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
+            let fused_ids = search::fused(&[&ids, &meant, &named]);
+            let keyword = std::mem::replace(&mut ids, fused_ids);
+            // Fusion's order replaces the keyword one. With
+            // [`FUSED_INTERLEAVE_SWITCH`] and #9762, a recall's fused list
+            // that holds a line only meaning found is ranked by match count
+            // and its 2 best such lines take the 2nd and 4th places; without
+            // one (meaning search off, failing, finding none above 0, or only
+            // lines the keyword search found too) fusion's order stands, so
+            // a names-only fusion is ranked as without the switch. A turn's
+            // hits (bounded, `meaning_within`) keep fusion's order too: the
+            // re-rank reads each fused line again, outside that bound.
+            let lifted: Vec<u64> =
+                if self.fused_interleave && by_match && wider.meaning_within.is_none() {
+                    ids.iter()
+                        .copied()
+                        .filter(|id| meant.contains(id) && !keyword.contains(id))
+                        .take(MEANING_SLOTS.len())
+                        .collect()
+                } else {
+                    vec![]
+                };
+            ranked = if lifted.is_empty() {
+                None
+            } else {
+                let pool = ids
+                    .iter()
+                    .map(|&id| {
+                        let record = self
+                            .record(person, id)?
+                            .ok_or_else(|| bad("a search record is missing"))?;
+                        let day: String = self.db.query_row(
+                            "SELECT day FROM entries WHERE person=?1 AND id=?2",
+                            params![person.as_str(), id],
+                            |r| r.get(0),
+                        )?;
+                        Ok((record, day))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let ranked = rank_match_first(query.unwrap_or_default(), pool);
+                Some(meaning_in(ranked, &lifted))
+            };
+        }
+        if fused.is_some() {
+            ids.truncate(limit + 1);
+            more = ids.len() > limit;
+        }
+        let records: Vec<Record> = match ranked {
+            Some(records) => records,
+            None => ids
                 .into_iter()
                 .take(limit)
-                .map(|(id, _)| {
+                .map(|id| {
                     self.record(person, id)?
                         .ok_or_else(|| bad("a search record is missing"))
                 })
-                .collect::<Result<Vec<_>>>()?
+                .collect::<Result<Vec<_>>>()?,
         };
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
@@ -1586,6 +1886,16 @@ impl Days {
             }
             room -= entry.bytes();
             result.push(entry);
+        }
+        // A known person's own lines only, as `newer_first` below.
+        if self.correction_pull && person.as_str() != Person::EVERYONE {
+            more |= self.pull_corrections(
+                person,
+                &mut result,
+                limit,
+                ask.max_bytes.min(16384),
+                wider.not_ids,
+            )?;
         }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
@@ -1598,6 +1908,152 @@ impl Days {
                 .collect();
         }
         Ok((result, more))
+    }
+
+    /// [`Self::enable_correction_pull`] over `result`: the person's later
+    /// exchanges that change a found line ([`search::follows_up`]), the
+    /// newest first, each just before that line (one already in `result`
+    /// below it moved there), then `limit` and `room` cut from the tail.
+    /// Whether the cut left any out.
+    fn pull_corrections(
+        &self,
+        person: &Person,
+        result: &mut Vec<Record>,
+        limit: usize,
+        room: usize,
+        not_ids: &[u64],
+    ) -> Result<bool> {
+        let Some(first) = result.iter().map(|record| record.at_unix_ms).min() else {
+            return Ok(false);
+        };
+        let last = result
+            .iter()
+            .map(|record| record.at_unix_ms)
+            .max()
+            .unwrap_or(first);
+        let started = std::time::Instant::now();
+        let later = self.pull_scan(
+            person,
+            first,
+            last.saturating_add(PULL_WITHIN_MS),
+            not_ids,
+            PULL_SCAN_MOST,
+        )?;
+        // Counts and time only, never a word.
+        eprintln!(
+            "lamp-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
+            later.len(),
+            started.elapsed().as_millis()
+        );
+        if later.is_empty() {
+            return Ok(false);
+        }
+        // A change already found below its line (so cut from the model's
+        // top few) moves to just before it, as a pulled one does; one
+        // already above it stays where it is (#9813).
+        let found: BTreeMap<u64, usize> = result
+            .iter()
+            .enumerate()
+            .map(|(rank, record)| (record.id, rank))
+            .collect();
+        let mut taken: BTreeSet<u64> = found.keys().copied().collect();
+        let mut moved = BTreeSet::new();
+        let picks: BTreeMap<u64, Vec<u64>> = person_lines(result)
+            .into_iter()
+            .enumerate()
+            .map(|(rank, (at, line, words))| {
+                let ids = later
+                    .iter()
+                    .filter(|(id, later_at, heard)| {
+                        *later_at > at
+                            && *later_at <= at.saturating_add(PULL_WITHIN_MS)
+                            && search::follows_up(words, heard)
+                            && match found.get(id) {
+                                Some(&below) => below > rank && moved.insert(*id),
+                                None => taken.insert(*id),
+                            }
+                    })
+                    .take(PULL_PER_LINE)
+                    .map(|(id, _, _)| *id)
+                    .collect();
+                (line, ids)
+            })
+            .collect();
+        let order: Vec<u64> = result.iter().map(|record| record.id).collect();
+        let mut records: BTreeMap<u64, Record> = std::mem::take(result)
+            .into_iter()
+            .map(|record| (record.id, record))
+            .collect();
+        for &id in picks.values().flatten() {
+            if let std::collections::btree_map::Entry::Vacant(slot) = records.entry(id) {
+                slot.insert(
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))?,
+                );
+            }
+        }
+        // A line after its picks, and a moved pick after its own picks; a
+        // pick is always later than its line, so this ends.
+        fn put(
+            id: u64,
+            picks: &BTreeMap<u64, Vec<u64>>,
+            records: &mut BTreeMap<u64, Record>,
+            pulled: &mut Vec<Record>,
+        ) {
+            for &pick in picks.get(&id).into_iter().flatten() {
+                put(pick, picks, records, pulled);
+            }
+            pulled.extend(records.remove(&id));
+        }
+        let mut pulled = Vec::with_capacity(records.len());
+        for id in order {
+            if !moved.contains(&id) {
+                put(id, &picks, &mut records, &mut pulled);
+            }
+        }
+        let given = pulled.len();
+        let mut used = 0;
+        let kept = pulled
+            .iter()
+            .take(limit)
+            .take_while(|record| {
+                used += record.bytes();
+                used <= room
+            })
+            .count();
+        pulled.truncate(kept);
+        *result = pulled;
+        Ok(kept < given)
+    }
+
+    /// [`Self::pull_corrections`]'s read: `person`'s active exchanges after
+    /// `after` up to `until`, never one of `not_ids` (the conversation going
+    /// on, so a change said moments ago is not told back as a memory), at
+    /// most `most` of them, the oldest first; given newest first.
+    fn pull_scan(
+        &self,
+        person: &Person,
+        after: u64,
+        until: u64,
+        not_ids: &[u64],
+        most: usize,
+    ) -> Result<Vec<(u64, u64, String)>> {
+        let not_ids = serde_json::to_string(not_ids).expect("ids are JSON");
+        let mut later = self
+            .db
+            .prepare(
+                "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND at_unix_ms>?2 AND at_unix_ms<=?3 AND id NOT IN (SELECT value FROM json_each(?4)) ORDER BY at_unix_ms,id LIMIT ?5",
+            )?
+            .query_map(params![person.as_str(), after, until, not_ids, most], |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, u64>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        later.reverse();
+        Ok(later)
     }
 
     /// For `newer_first`: which of `records` a later one of them corrects
@@ -4839,6 +5295,346 @@ mod tests {
         );
         assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
         assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
+    }
+
+    /// `LAMP_MEMORY_CORRECTION_PULL`: the question matches the old plan,
+    /// not its later change. Off, only the old line; on, the change just
+    /// before it, in search and recall.
+    #[test]
+    fn correction_pull_puts_a_later_change_before_the_old_line() {
+        let now = 1_791_892_800_000;
+        for on in [false, true] {
+            let dir = std::env::temp_dir().join(format!(
+                "lamp-days-correction-pull-{on}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            let mut store = Days::open(options, now).unwrap();
+            if on {
+                store.enable_correction_pull();
+            }
+            let reg = Person::new("mai").unwrap();
+            let old = store
+                .append(
+                    &reg,
+                    now - 22 * DAY_MS,
+                    "Wednesday dinner at the Fox with Reg",
+                    "Lovely.",
+                    &[],
+                )
+                .unwrap();
+            let change = store
+                .append(
+                    &reg,
+                    now - 21 * DAY_MS,
+                    "Reg says Saturday instead",
+                    "Noted.",
+                    &[],
+                )
+                .unwrap();
+            let ask = Ask {
+                query: Some("when is the dinner at the Fox?"),
+                day: None,
+                limit: 8,
+                max_bytes: 4096,
+            };
+            let search: Vec<u64> = store
+                .search(&reg, &ask, false)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect();
+            let recall: Vec<u64> = store
+                .recall(&reg, &ask)
+                .unwrap()
+                .iter()
+                .map(Entry::id)
+                .collect();
+            if on {
+                assert_eq!(search, [change, old], "on");
+                assert!(recall.contains(&change), "on: {recall:?}");
+            } else {
+                assert_eq!(search, [old], "off");
+                assert!(!recall.contains(&change), "off: {recall:?}");
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// #9813 (the 9 Dec replay, class R3): a change the search already
+    /// found, ranked below the line it changes, moves to just before that
+    /// line; one ranked above it stays. Off, the index's order. Moving adds
+    /// nothing: the same lines, so the limit and bytes still hold.
+    #[test]
+    fn correction_pull_moves_a_found_change_up_to_its_old_line() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-move-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 21 * DAY_MS,
+                "Reg says the dinner is Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        for day in [12, 11, 10] {
+            store
+                .append(
+                    &reg,
+                    now - day * DAY_MS,
+                    "the Fox put a new dinner menu up at the Fox",
+                    "Nice.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let search = |store: &mut Days, query: &str, limit: usize, max_bytes: usize| {
+            let ask = Ask {
+                query: Some(query),
+                day: None,
+                limit,
+                max_bytes,
+            };
+            store.search(&reg, &ask, false).unwrap()
+        };
+        let ids = |records: &[Record]| records.iter().map(|r| r.id).collect::<Vec<_>>();
+        let at = |records: &[Record], id: u64| records.iter().position(|r| r.id == id).unwrap();
+        // Below: the old line ranks above its change.
+        let below = "when is the Wednesday dinner at the Fox?";
+        let off = search(&mut store, below, 8, 4096);
+        let (old_at, change_at) = (at(&off, old), at(&off, change));
+        assert!(old_at < change_at, "the setup: {:?}", ids(&off));
+        store.enable_correction_pull();
+        let mut want = ids(&off);
+        want.remove(change_at);
+        want.insert(old_at, change);
+        assert_eq!(ids(&search(&mut store, below, 8, 4096)), want, "moved");
+        // The limit and bytes: the same lines, so the same cut.
+        let room = off.iter().map(Record::bytes).sum::<usize>();
+        let on = search(&mut store, below, off.len(), room);
+        assert_eq!(ids(&on), want, "limit and bytes");
+        // Above: the change already ranks above the old line, as off.
+        let above = "is it Saturday instead for dinner with Reg?";
+        let on = search(&mut store, above, 8, 4096);
+        assert!(at(&on, change) < at(&on, old), "the setup: {:?}", ids(&on));
+        store.correction_pull = false;
+        assert_eq!(ids(&on), ids(&search(&mut store, above, 8, 4096)), "above");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL's P2): a change in `not_ids`, the conversation going on,
+    /// is never pulled in: said moments ago, it is not a memory to tell.
+    #[test]
+    fn correction_pull_never_pulls_the_conversation_going_on() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-not-ids-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        store.enable_correction_pull();
+        let reg = Person::new("mai").unwrap();
+        let old = store
+            .append(
+                &reg,
+                now - 22 * DAY_MS,
+                "Wednesday dinner at the Fox with Reg",
+                "Lovely.",
+                &[],
+            )
+            .unwrap();
+        let change = store
+            .append(
+                &reg,
+                now - 1_000,
+                "Reg says Saturday instead",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        let ask = Ask {
+            query: Some("when is the dinner at the Fox?"),
+            day: None,
+            limit: 8,
+            max_bytes: 4096,
+        };
+        let ids = |store: &mut Days, not_ids: &[u64]| -> Vec<u64> {
+            let wider = Wider {
+                not_ids,
+                ..Wider::default()
+            };
+            store
+                .search_wider(&reg, &ask, false, wider)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect()
+        };
+        assert_eq!(ids(&mut store, &[]), [change, old]);
+        assert_eq!(ids(&mut store, &[change]), [old]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL's P2, Rule 7): the pull's read stops at its bound, the
+    /// oldest after the found line kept, given newest first; the bound is
+    /// small.
+    #[test]
+    fn correction_pull_scan_stops_at_its_bound() {
+        const { assert!(PULL_SCAN_MOST <= 200) };
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-bound-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let reg = Person::new("mai").unwrap();
+        let ids: Vec<u64> = (0..5u64)
+            .map(|n| {
+                store
+                    .append(&reg, now - (10 - n) * DAY_MS, "a line", "Noted.", &[])
+                    .unwrap()
+            })
+            .collect();
+        let read = |most: usize| -> Vec<u64> {
+            store
+                .pull_scan(&reg, now - 11 * DAY_MS, now, &[], most)
+                .unwrap()
+                .into_iter()
+                .map(|(id, _, _)| id)
+                .collect()
+        };
+        assert_eq!(read(3), [ids[2], ids[1], ids[0]]);
+        assert_eq!(read(PULL_SCAN_MOST).len(), 5);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9813 (RL): what the pull adds to a search, on a store of 5,000 of
+    /// one person's lines over 30 days (one in ten a change), the same 200
+    /// searches off then on. Run by hand:
+    /// `cargo test -p lamp-memory --lib -- correction_pull_cost --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn correction_pull_cost() {
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-correction-pull-cost-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let mai = Person::new("mai").unwrap();
+        let names = [
+            "Reg", "Ines", "Tomas", "Priya", "Kofi", "Lena", "Arlo", "Nadia",
+        ];
+        let things = [
+            "dinner",
+            "football",
+            "dentist",
+            "train",
+            "concert",
+            "garden",
+            "yoga",
+            "book club",
+        ];
+        let days = ["Monday", "Wednesday", "Friday", "Saturday", "Sunday"];
+        let lines = 5_000u64;
+        for n in 0..lines {
+            let (name, thing, day) = (
+                names[n as usize % names.len()],
+                things[(n / 3) as usize % things.len()],
+                days[(n / 7) as usize % days.len()],
+            );
+            let heard = if n % 10 == 9 {
+                format!("{name} says the {thing} is {day} instead")
+            } else {
+                format!("{thing} with {name} on {day}, line {n}")
+            };
+            let at = now - 30 * DAY_MS + n * (29 * DAY_MS / lines);
+            store.append(&mai, at, &heard, "Okay.", &[]).unwrap();
+        }
+        let asks: Vec<String> = (0..200)
+            .map(|n| {
+                format!(
+                    "when is the {} with {}?",
+                    things[n % things.len()],
+                    names[(n / 2) % names.len()]
+                )
+            })
+            .collect();
+        let time = |store: &mut Days| -> (u128, u128) {
+            let mut took: Vec<u128> = asks
+                .iter()
+                .map(|query| {
+                    let ask = Ask {
+                        query: Some(query),
+                        day: None,
+                        limit: 10,
+                        max_bytes: 4096,
+                    };
+                    let started = std::time::Instant::now();
+                    store.search(&mai, &ask, false).unwrap();
+                    started.elapsed().as_micros()
+                })
+                .collect();
+            took.sort_unstable();
+            (took[took.len() / 2], took[took.len() * 9 / 10])
+        };
+        let off = time(&mut store);
+        store.enable_correction_pull();
+        let on = time(&mut store);
+        eprintln!(
+            "correction pull cost, 5000 lines, 200 searches: off p50 {} us p90 {} us; on p50 {} us p90 {} us",
+            off.0, off.1, on.0, on.1
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// #844: retention counts New York's local days, as the journal store

@@ -344,6 +344,7 @@ Environment=LAMP_SEEN_ACTIVITY=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=LAMP_DESK_TIME=on
+Environment=LAMP_RECALL_CHECKING_LINE=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on
@@ -583,6 +584,8 @@ Environment=LAMP_CONVERSATION_CARRIES_PAST_SILENT=on
 Environment=LAMP_CARRIED_LINES_KEEP_TALK=on
 # LAMP_CONVERSATION_ROOM_LINES_TOLD: its why and rules are its row in docs/switches.md (#4339).
 Environment=LAMP_CONVERSATION_ROOM_LINES_TOLD=on
+# LAMP_CONVERSATION_LAMP_LINES_TOLD: its why and rules are its row in docs/switches.md (#9364).
+Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD=on
 # LAMP_SECOND_FACE_NAME: its why and rules are its row in docs/switches.md (#2539, #3371, #4090).
 Environment=LAMP_SECOND_FACE_NAME=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
@@ -596,6 +599,11 @@ Environment=LAMP_MEMORY_REOPEN_QUIET=on
 # pass above saw nothing more until the voice restarted (lamp-06c1, 27 Oct, Friday's N13 on #3504). The next
 # session opened fresh, with no resumption, starts the journal again and so the next conversation's pass.
 Environment=LAMP_MEMORY_JOURNAL_RESUMES=on
+# A recall turn's exchange is kept (#9797): a finished exchange waits up to 250 ms for a context a lookup holds, and
+# the next session opens fresh before the memory's 64-source bound (needs JOURNAL_RESUMES above). Their rows in
+# docs/switches.md.
+Environment=LAMP_MEMORY_EXCHANGE_WAIT=on
+Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on
 # A long conversation's running note per person or room, kept as its talk note (#1693 step 3, #4479, docs/conversation-thread.md).
 Environment=LAMP_CONVERSATION_SUMMARY=on
 # Each recent exchange told to the model once (#6218, C131): HISTORY_SAID_ONCE, HISTORY_AFTER_NOTE.
@@ -640,6 +648,8 @@ Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on
 # Recall's second version (#2176), with lamp-memory from the same build: on lamp-06c1 on 4 Nov (build 10012) "my"
 # alone found nothing (5 before), the drink order was found, and "last week" got a span answer (span=true).
 Environment=LAMP_MEMORY_RECALL_V2=on
+# LAMP_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
+Environment=LAMP_MEMORY_DAY_LINES_NO_WORD=on
 # A keep the next round doubts is taken back (C37, docs/memory.md); needs LAMP_MEMORY_FORGET_ALL.
 Environment=LAMP_MEMORY_DOUBT_UNDOES=on
 # An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
@@ -659,6 +669,10 @@ Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
 Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
 # The tiered store's night (docs/second-voice.md, C143): at most 16 calls, 1 MiB, 200,000 tokens a night; `shadow` as lamp-memory.service.
 Environment=LAMP_MEMORY_TIERS=shadow
+# Meaning search (#9388; its row in docs/switches.md): with LAMP_MEMORY_RECALL_FUSED on (below), a known person's recall
+# with words is one fused search that lamp-memory ranks by meaning too; with it off, the recall also asks `semantic`,
+# and a memory without LAMP_MEMORY_SEMANTIC=on and its model answers `unknown_op`, said once, and recall goes on by words.
+Environment=LAMP_MEMORY_SEMANTIC=on
 # Weekly chapters (B2, C109, docs/memory-days.md); needs LAMP_MEMORY_NIGHTLY and a same-build lamp-memory.
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
 # The new memory stack (#9390): each switch, its prerequisites and its lamp check in docs/switches.md.
@@ -672,6 +686,12 @@ Environment=LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on
 Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.
 Environment=LAMP_MEMORY_ROLE=on
+# LAMP_MEMORY_RECALL_FUSED: a recall with words asks the memory to rank keyword, meaning and names together, and asks
+# meaning search no second time (#9681); the Lead's call of 9 Dec. Needs lamp-memory.service's same switch, from the same
+# build, which a product install ships. Its row in docs/switches.md.
+Environment=LAMP_MEMORY_RECALL_FUSED=on
+# LAMP_MEMORY_LOOKUP_FOCUS: its why and rules are its row in docs/switches.md (#9390).
+Environment=LAMP_MEMORY_LOOKUP_FOCUS=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).
