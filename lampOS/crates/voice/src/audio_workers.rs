@@ -2649,7 +2649,30 @@ fn speaker_passes(
         if report_discard(channels, speaker, output, flush_count, recording)? {
             report_speech_reset(channels, speech)?;
         }
-        if let Some(tail) = speaker.take_retired_tail()? {
+        // The authority may lapse between the check above and this one, as
+        // when the controller is held up and this tick runs past its lease:
+        // the silence still queued is then checked expired here, and that
+        // is a lapse like any other (#1178), never the speaker's end.
+        let retired = match speaker.take_retired_tail() {
+            Ok(retired) => retired,
+            Err(error) if lapsed(error.as_ref()) => {
+                lapse(
+                    channels,
+                    speaker,
+                    output,
+                    flush_count,
+                    speech,
+                    pending,
+                    recording,
+                    lapsed_since,
+                )?;
+                stall_pass.done();
+                finish_tick(tick);
+                continue 'tick;
+            }
+            Err(error) => return Err(error),
+        };
+        if let Some(tail) = retired {
             channels.control.send(WorkerEvent::CancelledTailRetired {
                 owner: tail.owner,
                 superseded_by: tail.superseded_by,
