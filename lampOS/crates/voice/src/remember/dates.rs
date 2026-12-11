@@ -189,10 +189,13 @@ pub fn matched(text: &str) -> Cow<'_, str> {
 }
 
 /// Whether `asked` is a whole English weekday or month name that `word`, a
-/// word of a written date ("fri", "dec"), starts: "friday" names "fri",
-/// while "friend", "sun" or a name asked never names a date. April, May,
-/// June and August are names too, so they name none here.
-pub fn names_day(asked: &str, word: &str) -> bool {
+/// word of an English written date in `text` ("fri", "dec" of "(Fri 11
+/// Dec)"), starts: "friday" names "fri", while "friend", "sun" or a name
+/// asked never names a date. April, May, June and August are names too, so
+/// they name none here. A Vietnamese written date ("(thứ Năm 10/12)", whose
+/// "thứ" folds to "thu") is never named: no Vietnamese ask has a rule
+/// here, and "Thursday" must not take every "thứ …" keep.
+pub fn names_day(asked: &str, word: &str, text: &str) -> bool {
     const NAMES: [&str; 15] = [
         "monday",
         "tuesday",
@@ -210,7 +213,16 @@ pub fn names_day(asked: &str, word: &str) -> bool {
         "november",
         "december",
     ];
-    word.len() == 3 && asked != word && NAMES.contains(&asked) && asked.starts_with(word)
+    let lower = text.to_lowercase();
+    let english = [
+        format!("({word} "),
+        format!("–{word} "),
+        format!(" {word})"),
+        format!(" {word}–"),
+    ]
+    .iter()
+    .any(|form| lower.contains(form.as_str()));
+    english && word.len() == 3 && asked != word && NAMES.contains(&asked) && asked.starts_with(word)
 }
 
 /// Set it once for this process, as `remember::start` does from the

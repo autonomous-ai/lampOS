@@ -4603,9 +4603,13 @@ fn words_of(text: &str) -> Vec<String> {
     words
 }
 
-/// The words of a kept text, folded ([`about_fold`]).
+/// The words of a kept text, folded ([`about_fold`]); with
+/// `LAMP_KEEP_DATES`, never a word of a date it put in
+/// ([`dates::matched`]): "(Thu 10 Dec)" folds to "thu", "(thứ Năm 10/12)"
+/// to "thu nam", "(Tue …)" or "(thứ Ba …)" to "ba", and a forget about Thu,
+/// May or Ba must never take a dated keep by them.
 fn kept_words(text: &str) -> Vec<String> {
-    words_of(&about_fold(text))
+    words_of(&about_fold(&dates::matched(text)))
 }
 
 /// The key words of `about`: its words, accents kept, without
@@ -14199,7 +14203,8 @@ fn correction_candidates(
         .iter()
         .filter(|(whose, id, text)| {
             whose.as_deref() == person && shown.contains(id) && {
-                let old = content_words(text);
+                // A correction never takes a keep by its written date.
+                let old = content_words(&dates::matched(text));
                 denied.iter().all(|word| old.contains(word))
             }
         })
@@ -14619,12 +14624,15 @@ fn hits_told(
             // or month asked ([`dates::names_day`]): "Friday" finds "(Fri 11
             // Dec)", "the sun", "my friend" or a "May" never do. Off, every
             // word as before.
-            let said = hit_words(&dates::matched(text));
+            let said = dates::on().then(|| hit_words(&dates::matched(text)));
             let shared = hit_words(text)
                 .iter()
                 .filter(|word| {
-                    if !said.contains(word) {
-                        return focus && wanted.iter().any(|asked| dates::names_day(asked, word));
+                    if said.as_ref().is_some_and(|said| !said.contains(word)) {
+                        return focus
+                            && wanted
+                                .iter()
+                                .any(|asked| dates::names_day(asked, word, text));
                     }
                     wanted.contains(word)
                         || (focus && wanted.iter().any(|asked| same_root(asked, word)))
@@ -21763,9 +21771,40 @@ fn owner_forgets_rows_of(
 mod tests {
     use super::*;
 
-    /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the code's default;
-    /// the product's `lamp-voice.service` sets it on with the rest of the
-    /// memory stack (#9390).
+    /// With `LAMP_KEEP_DATES`, a forget about Thu, May or Ba (a name, or a
+    /// word "(Tue …)" / "(thứ Ba …)" folds to) never takes a dated keep by
+    /// its written date, while a real topic word still finds it; a
+    /// correction never takes one by it either. Off, every matcher reads
+    /// the text as before (#10033).
+    #[test]
+    fn a_forget_about_a_name_takes_no_keep_by_its_written_date() {
+        let thu = "Call the bank tomorrow (Thu 10 Dec)";
+        let may = "Lunch tomorrow (Fri 1 May)";
+        let ba = "Họp ngày mai (thứ Ba 15/12)";
+        let dentist = "Dentist tomorrow (Fri 11 Dec)";
+        let about = |want: &str| ForgetWant::About(want.to_owned());
+        for on in [true, false] {
+            dates::set_on_for_test(on);
+            assert_eq!(names_about(thu, "Thu"), !on, "{on}");
+            assert_eq!(names_about(ba, "Ba"), !on, "{on}");
+            assert!(!on || !names_about(may, "May"));
+            assert!(names_about(dentist, "dentist"));
+            let entries = vec![
+                (1, thu.to_owned()),
+                (2, "Thu's birthday is in March".to_owned()),
+            ];
+            assert_eq!(one_kept_of(&entries, &about("Thu")).is_ok(), on, "{on}");
+            if on {
+                assert_eq!(one_kept_of(&entries, &about("Thu")).unwrap().0, 2);
+                assert!(one_kept_of(&[(1, may.to_owned())], &about("May")).is_err());
+                assert!(one_kept_of(&[(1, ba.to_owned())], &about("Ba")).is_err());
+            }
+            let dated = vec![(1, dentist.to_owned()), (2, thu.to_owned())];
+            assert_eq!(one_kept_of(&dated, &about("dentist")).unwrap().0, 1);
+        }
+        dates::set_on_for_test(false);
+    }
+
     /// With `LAMP_KEEP_DATES`, a date the voice wrote makes no false name
     /// or root match: no hit for "is the sun out", "my friend", a May, June
     /// or Thu; no told-floor root for "sun"; no name for the room's hold. A
@@ -21799,9 +21838,17 @@ mod tests {
                 !on
             );
             assert!(found(
-                "Dentist tomorrow (Fri 12 Dec)",
+                "Dentist tomorrow (Fri 11 Dec)",
                 "what do I have on Friday"
             ));
+            // A Vietnamese written date is no English weekday's: "thứ"
+            // folds to "thu", which "Thursday" must not take. (Off, the
+            // root rule reads it as before.)
+            assert_eq!(
+                found("Khám răng ngày mai (thứ Sáu 11/12)", "what's on Thursday"),
+                !on,
+                "{on}"
+            );
             assert_eq!(
                 shares_a_root(&["Your dentist is tomorrow (Sun 13 Dec).", ""], "sun").is_some(),
                 !on
@@ -21817,6 +21864,9 @@ mod tests {
         set_lookup_focus_for_test(false);
     }
 
+    /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the code's default;
+    /// the product's `lamp-voice.service` sets it on with the rest of the
+    /// memory stack (#9390).
     #[test]
     fn hits_room_not_asker_unset_is_off() {
         assert!(

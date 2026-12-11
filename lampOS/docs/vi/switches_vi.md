@@ -1100,9 +1100,14 @@ chữ của ngày viết ra chỉ được tính theo gốc từ, với tên th�
 đầy đủ ("Friday" gọi "Fri", `dates::names_day`; trừ April, May, June, August,
 vốn cũng là tên người). Giới hạn đã biết:
 tìm theo chữ của bộ nhớ không khớp "Friday" với "Fri". Ngày viết ra không bao giờ
-tạo khớp sai theo tên hay gốc từ: chữ của ngày trong điều đã giữ, `root_words`,
-`name_words` và `search::names_in` của lamp-memory đọc bỏ qua nó
-(`dates::matched`, `lamp_local_time::without_dates`), nên "the sun", "my
-friend", hay một người tên May, June, Thu không khớp vì nó. Tắt thì từng byte như
+tạo khớp sai theo tên hay gốc từ, và không bao giờ làm quên hay sửa một điều đã
+giữ vì nó: chữ của ngày trong điều đã giữ, `root_words`, `name_words`, lần quên
+theo chủ đề (`kept_words`), chữ cũ của lần sửa (`correction_candidates`), và
+`search::names_in`, `exchanges_forget`, lần đi quên (`walk_words`) của lamp-memory
+đọc bỏ qua nó (`dates::matched`, `lamp_local_time::without_dates`), nên "the
+sun", "my friend", hay Thu, May, Ba được hỏi hoặc được quên không khớp vì nó.
+`names_day` chỉ đọc ngày viết theo tiếng Anh. Giới hạn đã biết: không có quy tắc
+tương ứng cho tiếng Việt (câu hỏi "thứ sáu" dựa vào tìm kiếm và tìm theo nghĩa);
+"march" dùng như động từ khớp gốc với ngày "(… Mar)". Tắt thì từng byte như
 trước.
 
