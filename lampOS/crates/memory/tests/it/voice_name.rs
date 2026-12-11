@@ -11,8 +11,8 @@
 //! the table's last column: it asks a session's note once and keeps it
 //! (`Sessions::frozen`), asks again for a new person, after something kept
 //! with `remember` (#2540: `DaysClient::kept_since_note`, which the replay
-//! asks as the route does), after ten quiet minutes with
-//! `LAMP_MEMORY_REOPEN_QUIET`, or after a restart; and, without
+//! asks as the route does), after ten quiet minutes, or after a restart;
+//! and, without
 //! `LAMP_SECOND_FACE_NAME` (#2539, off unless set), it never
 //! tells the model the known face's name (the Live route does, with
 //! `known_faces::note`), so a name kept only with `remember_my_face`, in the
@@ -179,9 +179,9 @@ enum Asked {
     /// A minute later, the same run of turns: the note asked before it, or
     /// asked again when something was kept since (#2540).
     SameRun,
-    /// After ten quiet minutes, `LAMP_MEMORY_REOPEN_QUIET` off: as `SameRun`.
+    /// After ten quiet minutes, not reopening (as before 11 Dec): as `SameRun`.
     QuietOff,
-    /// After ten quiet minutes, the switch on: a new note, theirs.
+    /// After ten quiet minutes, reopening, as every lamp does: a new note, theirs.
     QuietOn,
     /// After a voice restart: a new note, theirs, from the store on disk.
     Restart,

@@ -168,14 +168,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "LAMP_SECOND_SEARCH",
         "the coordinator's route flag, an argument",
     ),
-    (
-        "LAMP_SECOND_WAIT_CUE",
-        "the coordinator's route flag, an argument",
-    ),
-    (
-        "LAMP_SECOND_DOWN_LINE",
-        "the coordinator's route flag, an argument",
-    ),
 ];
 
 /// Every role a worker is started as.

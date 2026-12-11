@@ -263,12 +263,12 @@ fn pinned(tool: &mut lamp_gemini::Tool, (parameter, value): (&str, &str)) {
 pub const GEMINI_REASONING: &str = "minimal";
 
 /// A chat connection idle this long is opened ahead as a line begins
-/// ([`Chat::warm`]): the client's pool keeps an idle one 90 s (25 s with
-/// `LAMP_SECOND_CHAT_KEPT=on`, when a line after 25 s opens a new one
-/// anyway), and the service may close it sooner.
+/// ([`Chat::warm`]) by a client that keeps an idle one reqwest's 90 s; the
+/// service may close it sooner. The speech's warm waits this long unless
+/// `LAMP_SECOND_SPEECH_WARM_SOON` is on.
 pub const WARM_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// [`WARM_AFTER`] for a client that keeps an idle connection only
-/// `CHAT_POOL_IDLE` (`LAMP_SECOND_CHAT_KEPT=on`): a little under it, so a line
+/// `CHAT_POOL_IDLE`, as the chat's always is: a little under it, so a line
 /// after its connection went still finds one opened ahead.
 pub const WARM_AFTER_KEPT: std::time::Duration = std::time::Duration::from_secs(20);
 /// At most this much of the warming answer is read: enough to finish a
@@ -328,8 +328,7 @@ pub struct Chat {
     /// Which function a request must call, if any.
     force: std::sync::OnceLock<Force>,
     /// When the last request went, for the journal: a connection idle past
-    /// the client's pool keep (`chat_client`: 90 s, or 25 s with
-    /// `LAMP_SECOND_CHAT_KEPT=on`) is made anew.
+    /// the client's pool keep (`chat_client`: 25 s) is made anew.
     last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// When an answer or a warm on this client last ended, for the journal:
     /// how long a connection kept since then has been idle.
@@ -340,8 +339,8 @@ pub struct Chat {
     /// Held while an answer's body's end is read ([`read_to_its_end`]), for
     /// [`AFTER_DONE_HANDOFF`].
     reading: Arc<tokio::sync::Semaphore>,
-    /// The chat's warm is in use: [`Chat::warm`] has run on it
-    /// (`LAMP_SECOND_CHAT_WARM`). Then an answer dropped before its `Done`
+    /// The chat's warm is in use: [`Chat::warm`] has run on it.
+    /// Then an answer dropped before its `Done`
     /// warms the connection at once ([`Rewarm`], #9658).
     warm_on: Arc<std::sync::atomic::AtomicBool>,
     /// The client's connector, watched: whether a request opened a new
@@ -352,7 +351,7 @@ pub struct Chat {
     /// same as before ([`Prefix`]).
     last_prefix: std::sync::Mutex<Option<Prefix>>,
     /// Idle this long, a line's warm opens the connection ahead:
-    /// [`WARM_AFTER`], or [`WARM_AFTER_KEPT`] with a kept client.
+    /// [`WARM_AFTER_KEPT`], its client keeping an idle connection briefly.
     warm_after: std::time::Duration,
     /// Gemini's 400 for a bad key is [`Error::KeyInvalid`]: the person's
     /// own Gemini alone (#8420).
@@ -567,8 +566,7 @@ impl Chat {
     }
 
     /// The connection opened ahead, as a line begins, when no request went
-    /// in the last [`WARM_AFTER`], or [`WARM_AFTER_KEPT`] with a kept client
-    /// (`LAMP_SECOND_CHAT_WARM=on`, #1712), or whenever no connection is
+    /// in the last [`WARM_AFTER_KEPT`] (#1712), or whenever no connection is
     /// known to be kept, whatever the clock says (#9658: a follow-up 10 s
     /// after an answer whose body's end went unread paid a new handshake): a GET
     /// of the service's `models`, read whole, so the line's chat goes on a
@@ -628,17 +626,17 @@ impl Chat {
 
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
-        let (client, kept) = chat_client(&opens)?;
+        let client = chat_client(&opens)?;
         let watched = opens.clone();
         Ok(Self {
             client: Arc::new(std::sync::RwLock::new(client)),
-            make: Arc::new(move || chat_client(&watched).map(|(client, _)| client)),
+            make: Arc::new(move || chat_client(&watched)),
             opens,
             last_ended: LastEnded::default(),
             kept: Kept::default(),
             reading: Arc::new(tokio::sync::Semaphore::new(1)),
             warm_on: Arc::default(),
-            warm_after: if kept { WARM_AFTER_KEPT } else { WARM_AFTER },
+            warm_after: WARM_AFTER_KEPT,
             key_400: false,
             gzip: None,
             anthropic: false,
@@ -1551,7 +1549,7 @@ mod tests {
     }
 
     async fn ask(url: &str, latch: Option<&std::sync::atomic::AtomicBool>) -> Result<u16> {
-        let (client, _) = chat_client(&Opens::default()).unwrap();
+        let client = chat_client(&Opens::default()).unwrap();
         super::super::post_chat(
             &client,
             url,
@@ -1659,7 +1657,7 @@ mod tests {
         assert!(on.gzip.is_some());
     }
 
-    /// #1712: as a line begins, a chat idle past `WARM_AFTER` opens its
+    /// #1712: as a line begins, a chat idle past `WARM_AFTER_KEPT` opens its
     /// connection with a GET of `models`; one used lately, or warmed just
     /// now, is not asked again.
     #[tokio::test]
@@ -2629,7 +2627,7 @@ data: [DONE]
         assert_eq!(plain, watched);
     }
 
-    /// #2602 (`LAMP_SECOND_CHAT_KEPT`): a kept client lets an idle
+    /// #2602: a kept client lets an idle
     /// connection go after its idle limit, so the next request opens a new
     /// one; the default client reuses it.
     #[tokio::test]
@@ -2694,12 +2692,8 @@ data: [DONE]
             2
         );
         assert_eq!(connections(None).await, 1);
-        // The switch reads `on` alone, and the warm comes before the pool
-        // lets go (reviewer-two's P3 on #3115).
-        assert!(super::super::chat_kept(Some("on")));
-        for other in [None, Some("off"), Some("ON"), Some("1"), Some("")] {
-            assert!(!super::super::chat_kept(other), "{other:?}");
-        }
+        // The warm comes before the pool lets go (reviewer-two's P3 on
+        // #3115).
         assert!(WARM_AFTER_KEPT < crate::second_provider::net::CHAT_POOL_IDLE);
     }
 
@@ -2751,7 +2745,7 @@ data: [DONE]
     #[tokio::test]
     async fn a_follow_up_chat_reuses_the_connection_when_the_body_ends_after_done() {
         // Both clients: the default, and the product's kept one
-        // (`LAMP_SECOND_CHAT_KEPT=on`, idle 25 s).
+        // (idle 25 s).
         // The control is the body's end with the events, as today's tests send it.
         let mut got = Vec::new();
         for kept in [false, true] {
