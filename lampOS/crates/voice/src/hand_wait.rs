@@ -29,7 +29,7 @@
 //!
 //! Work queued behind earlier work still under way gets no line: lamp-tasks
 //! runs one at a time (`direct.rs`'s `QUEUED_ABOUT`, "waiting for the task
-//! before it to end", with `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one
+//! before it to end"; the one
 //! session's queue behind the running turn),
 //! so it waits on a busy agent, not a waking one, and the line would be
 //! false (Jarvis's P2 on #8510). Since #8966 (always on) such

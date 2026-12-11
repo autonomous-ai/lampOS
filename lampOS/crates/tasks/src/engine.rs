@@ -3267,7 +3267,7 @@ impl<P: Persistence> Engine<P> {
         Ok(true)
     }
 
-    /// `LAMP_TASKS_OPENCLAW_DIRECT` or `LAMP_TASKS_HERMES_DIRECT` on: each
+    /// A direct OpenClaw or Hermes task: each
     /// watched task whose direct run
     /// has ended is read at once ([`Engine::push`]), as Harness's `watch`
     /// and `wait` push theirs, not at the watch's next read up to
