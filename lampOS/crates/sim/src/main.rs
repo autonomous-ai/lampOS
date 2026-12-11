@@ -1360,7 +1360,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root, expression, sounds).and_then(|mut c| c.spawn()) {
+                match body_command(&bin, dir, &bus_root, expression, sounds)
+                    .and_then(|mut c| c.spawn())
+                {
                     Ok(next) => {
                         body = next;
                         eprintln!("lamp-sim: lamp-body started again");
