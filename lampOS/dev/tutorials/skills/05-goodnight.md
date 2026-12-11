@@ -5,7 +5,7 @@
 A Proactive Skill: leave your desk late at night, and the lamp dims its light and lies down to rest.
 The trigger's `during` sets its hours: 22:30 to 03:00.
 
-**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** leave at night. Simulated lamp: at night, press **They leave** on its page.
 
 Make a folder named `goodnight` with these two files.
 
