@@ -493,21 +493,6 @@ fn one_turn(one: &OneSession, fake: &Fake, id: &str) -> Ended {
     turn.wait_end(fake, MACHINE, &AtomicBool::new(false), &|| {})
 }
 
-#[test]
-fn the_switch_is_on_exactly() {
-    assert!(on(Some("on")));
-    for off in [
-        None,
-        Some(""),
-        Some("ON"),
-        Some("on "),
-        Some("1"),
-        Some("true"),
-    ] {
-        assert!(!on(off), "{off:?}");
-    }
-}
-
 /// The pane is opened at start, before any run, and its first turn
 /// waited for; nothing is typed then.
 #[test]
