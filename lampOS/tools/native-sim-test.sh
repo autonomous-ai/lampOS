@@ -72,4 +72,12 @@ printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$
 chmod +x "$work/other/uname"
 said=$(PATH="$work/other:$PATH" fetch good) && fail "a computer with no bundle ran one" "$said"
 [ "$said" = "native-sim: no bundle for Darwin x86_64; run lm sim" ] || fail "no bundle for this computer" "$said"
+# `--mujoco` with no world to be had says so and starts the lamp without it; a bare `--mujoco` never reaches lamp-sim.
+printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
+printf '#!/bin/sh\necho "options: $*"\n' > "$work/made/$name/lamp-sim"
+rm -rf "$work/home"; mkdir -p "$work/home"; printf good > "$work/fake/sum"
+said=$(HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" PATH="$work/bin:$PATH" \
+  bash -s -- --mujoco < "$tools/native-sim.sh" 2>&1) || fail "--mujoco with no world ended the start" "$said"
+case $said in *"--mujoco is OFF"*) ;; *) fail "--mujoco off not said" "$said" ;; esac
+case $(ran "$said") in *--mujoco*) fail "a bare --mujoco reached lamp-sim" "$said" ;; esac
 echo "native-sim-test: ok"
