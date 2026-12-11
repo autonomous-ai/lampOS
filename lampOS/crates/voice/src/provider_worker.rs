@@ -396,8 +396,9 @@ pub struct Files {
     /// published, and let out in a busy room (`--addressed`,
     /// `crate::addressed`).
     pub addressed: bool,
-    /// Whether the model is asked to say when it hears the lamp's name
-    /// (`--name-signal`).
+    /// Always false: the name signal (`--name-signal`, `LAMP_NAME_SIGNAL`)
+    /// was removed as measured worse (attention.md). Kept only for the
+    /// second route's worker, which still reads it.
     pub name_signal: bool,
     /// Whether the model is told beside what it hears that the lamp's
     /// name was heard (`--name-note`).
@@ -536,7 +537,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (same_voice_for_services, flags) = crate::same_voice::take_for_services(flags);
     let (same_voice_confirms, flags) = crate::same_voice::take_confirms(flags)?;
     let (addressed, flags) = crate::addressed::take(flags);
-    let (name_signal, flags) = crate::attention::take_name(flags);
+    let flags = crate::attention::take_name(flags);
     let (name_note, name_note_busy_face, flags) = crate::called::take(flags);
     let (name_note_heard_as, flags) = crate::called::take_heard_as(flags);
     let (head_touch, flags) = crate::attention::take_head_touch(flags);
@@ -603,7 +604,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         same_voice_for_services,
         same_voice_confirms,
         addressed,
-        name_signal,
+        name_signal: false,
         name_note,
         name_note_busy_face,
         name_note_heard_as,
@@ -1644,8 +1645,6 @@ pub(crate) struct Options {
     /// where it reads how the room is and whether a conversation is going
     /// on. `None`: every answer is played.
     pub(crate) attention: Option<fn() -> (crate::room_told::Room, bool)>,
-    /// The model is asked to say when it hears the lamp's name.
-    pub(crate) name_signal: bool,
     /// A short sound let through in a quiet room is answered only when
     /// something shows it was said to the lamp (`--sounds-checked`, #800).
     /// Only with `attention`.
@@ -1722,7 +1721,6 @@ impl Options {
             holding_answer: false,
             tools: crate::tools::Settings::default(),
             attention: None,
-            name_signal: false,
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
@@ -2055,7 +2053,6 @@ pub async fn run_with_continuation(
         crate::thread::Recalling::new(config)
             .given(given.clone())
             .tools(files.tools.clone())
-            .name_signal(files.name_signal)
             .file(THREAD_FILE.get().cloned()),
         recovery,
     )?;
@@ -2076,7 +2073,6 @@ pub async fn run_with_continuation(
         holding_answer: files.holding_answer,
         tools: files.tools,
         attention: files.attention.then_some(attention_now),
-        name_signal: files.name_signal,
         sounds_checked: files.attention && files.sounds_checked,
         ask_unclear: files.attention && files.ask_unclear,
         name_in_passing_ignored: files.attention && files.name_in_passing_ignored,
@@ -2460,7 +2456,6 @@ async fn serve_with_visual<C: Connect>(
             .ok()
     });
     desk.follows_run = options.follows_run;
-    desk.name_signal = options.name_signal;
     let mut attention = crate::attention::Attention::default();
     // When the lamp's sound was last handed on: a turn follows the lamp's
     // last line only if it spoke lately (#1054).
@@ -3421,9 +3416,6 @@ async fn serve_with_visual<C: Connect>(
                         Err(_) => answer.clear(),
                     }
                 }
-                if let Ok(Notice::Event(Event::Audio { lineage, .. })) = &notice {
-                    desk.sound(lineage.request.get());
-                }
                 // A request whose words name the staff: the model is told so
                 // beside its sound while its input is open, the note changed
                 // if a later piece names more (`crate::staff_note`). One that
@@ -4041,12 +4033,6 @@ struct ToolDesk {
     answers: std::sync::mpsc::Receiver<Asked>,
     /// Calls the executive or the memory has not answered yet.
     waiting: usize,
-    /// The model is asked to say when it hears the lamp's name.
-    name_signal: bool,
-    /// The newest request in which it said so, and when.
-    named: Option<(u64, u64)>,
-    /// The newest request an answer's sound came for, and when it began.
-    sounded: Option<(u64, u64)>,
     /// Each call answered since the worker last took them, for the
     /// first-output record (#799).
     lines: Vec<crate::first_output::ToolCallLine>,
@@ -4164,9 +4150,6 @@ impl ToolDesk {
             asked,
             answers,
             waiting: 0,
-            name_signal: false,
-            named: None,
-            sounded: None,
             lines: Vec::new(),
             verdicts: None,
             follows_run: false,
@@ -4184,25 +4167,6 @@ impl ToolDesk {
     /// since the last call (#1465).
     fn take_ended(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.ended)
-    }
-    /// The first sound of an answer to `request` has come. Said once for a
-    /// request, with how long before it the model said it heard the name,
-    /// if it did: the count that decides whether its sign can be used.
-    fn sound(&mut self, request: u64) {
-        if !self.name_signal || self.sounded.is_some_and(|(sounded, _)| sounded == request) {
-            return;
-        }
-        let now = monotonic_us();
-        self.sounded = Some((request, now));
-        match self.named {
-            Some((named, at)) if named == request => eprintln!(
-                "lamp-voice provider: request {request}: first sound {} ms after the model said it heard its name",
-                now.saturating_sub(at) / 1_000
-            ),
-            _ => eprintln!(
-                "lamp-voice provider: request {request}: first sound, and the model has not said it heard its name"
-            ),
-        }
     }
     fn declined(&self, request: RequestId) -> bool {
         self.declined == Some(request.get())
@@ -4302,30 +4266,6 @@ impl ToolDesk {
                 "lamp-voice provider: request {request} asked for {}; not done: its answer is held back",
                 call.name
             );
-            return;
-        }
-        if self.name_signal && call.name == crate::attention::HEARD_MY_NAME {
-            let (sent, sent_us) = tell(&crate::tools::declined());
-            self.line(
-                lineage.session,
-                request,
-                &call.name,
-                called_us,
-                sent_us,
-                true,
-                sent,
-            );
-            let now = monotonic_us();
-            self.named = Some((request, now));
-            match self.sounded {
-                Some((sounded, at)) if sounded == request => eprintln!(
-                    "lamp-voice provider: request {request}: the model said it heard its name {} ms after its first sound",
-                    now.saturating_sub(at) / 1_000
-                ),
-                _ => eprintln!(
-                    "lamp-voice provider: request {request}: the model said it heard its name"
-                ),
-            }
             return;
         }
         // One of the lamp's actions, with the Policy holding them: kept for
@@ -10997,12 +10937,7 @@ pub(crate) mod tests {
                 )
                 .unwrap()
                 // What the worker's sessions are told of, as in the service.
-                .tools(
-                    crate::tools::declared(&options.tools)
-                        .into_iter()
-                        .chain(options.name_signal.then(crate::attention::name_tool))
-                        .collect(),
-                )
+                .tools(crate::tools::declared(&options.tools))
                 .unwrap();
             let (dialer, dials) =
                 lamp_gemini::testing::connector_with_capacity(configure(config), capacity);
@@ -11552,7 +11487,6 @@ pub(crate) mod tests {
             holding_answer: false,
             tools,
             attention: None,
-            name_signal: false,
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
@@ -11570,57 +11504,6 @@ pub(crate) mod tests {
             voices: None,
             catalog: None,
         }
-    }
-
-    /// The model is asked to say when it hears the lamp's name, and does.
-    /// The call is answered as a silent function, nothing is held back on
-    /// account of it, and the answer is played as it would have been.
-    #[tokio::test]
-    async fn the_models_sign_that_it_heard_its_name_is_answered_silently_and_changes_nothing_played()
-     {
-        let mut rig = LiveRig::start_with(
-            quick_policy(),
-            Options {
-                reporting: Reporting::Typed,
-                holding_answer: false,
-                tools: crate::tools::Settings::default(),
-                attention: None,
-                name_signal: true,
-                sounds_checked: false,
-                ask_unclear: false,
-                name_in_passing_ignored: false,
-                remarks: false,
-                going_on_asks: None,
-                cut_in_told: false,
-                scoped_session: false,
-                misheard_hum: false,
-                policy_holds: None,
-                follows_run: false,
-                wait_for_room: false,
-                staff_note: false,
-                desk_noticing: None,
-                spoken_to: false,
-                voices: None,
-                catalog: None,
-            },
-        );
-        let mut dial = rig.ready().await;
-        let request = rig.speak(&mut dial, false, true).await;
-        dial.service
-            .send(function_call("n1", crate::attention::HEARD_MY_NAME))
-            .await;
-        assert_eq!(
-            rig.service_message(&mut dial).await,
-            json!({"toolResponse":{"functionResponses":[
-                {"id":"n1","name":"heard_my_name","response":{"ok":true},"scheduling":"SILENT"}
-            ]}})
-        );
-        dial.service.send(provider_audio(5, 480)).await;
-        assert!(matches!(
-            rig.output().await,
-            ProviderOutput::Audio { request: played, .. } if played == request
-        ));
-        rig.stop().await;
     }
 
     /// The lamp's own rule, through the worker, in a room it knows to be
@@ -11643,7 +11526,6 @@ pub(crate) mod tests {
                 holding_answer: false,
                 tools: crate::tools::Settings::default(),
                 attention: Some(busy),
-                name_signal: false,
                 sounds_checked: false,
                 ask_unclear: false,
                 name_in_passing_ignored: false,
@@ -12661,7 +12543,6 @@ pub(crate) mod tests {
                     ..Default::default()
                 },
                 attention: Some(busy),
-                name_signal: false,
                 sounds_checked: false,
                 ask_unclear: false,
                 name_in_passing_ignored: false,
@@ -16469,7 +16350,6 @@ pub(crate) mod tests {
                     holding_answer: false,
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
-                    name_signal: false,
                     sounds_checked: false,
                     ask_unclear: false,
                     name_in_passing_ignored: false,
@@ -16547,7 +16427,6 @@ pub(crate) mod tests {
                     holding_answer: false,
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
-                    name_signal: false,
                     sounds_checked: false,
                     ask_unclear: false,
                     name_in_passing_ignored: ignored,
