@@ -58,6 +58,7 @@ fn macos_boot_session() -> Option<String> {
     None
 }
 
+pub mod agent;
 #[cfg(target_os = "macos")]
 pub mod apple_speech;
 pub mod bus_speaker;
@@ -68,6 +69,7 @@ pub mod faces;
 pub mod key_store;
 pub mod keys;
 pub mod kit;
+pub mod kit_parts;
 pub mod kit_skills;
 pub mod kit_stand_ins;
 pub mod listen;
@@ -83,6 +85,7 @@ pub mod phonon_run;
 pub mod phonon_say;
 pub mod pose;
 pub mod pty;
+pub mod quiet;
 pub mod reach;
 pub mod real_voice;
 pub mod ring;
