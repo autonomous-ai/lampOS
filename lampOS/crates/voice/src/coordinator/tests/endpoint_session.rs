@@ -708,6 +708,7 @@ fn provider_peer(
                 }
                 ProviderInput::Written { .. } => seen.provider.push("written"),
                 ProviderInput::Called { .. } => seen.provider.push("called"),
+                ProviderInput::Voiced { .. } => seen.provider.push("voiced"),
                 ProviderInput::Paused { .. } => seen.provider.push("paused"),
                 ProviderInput::PauseJoin { .. } => seen.provider.push("pause_join"),
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),

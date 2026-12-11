@@ -83,6 +83,7 @@ pub mod net;
 mod own_echo;
 pub mod policy;
 pub mod probe;
+pub mod same_caller;
 mod second_try;
 mod services;
 pub mod speech_tags;
@@ -2101,6 +2102,10 @@ pub type Hearing = Arc<dyn Fn(u64, Heard<'_>) + Send + Sync>;
 /// when it was said: from its first sound read to its last, by the lamp's
 /// monotonic clock ([`Engine::telling_lines_heard`]).
 pub type LineHeard = Arc<dyn Fn(u64, (u64, u64)) + Send + Sync>;
+/// Told each spoken line's speech by the coordinator's detector, by its
+/// request, before its End ([`Engine::telling_lines_voiced`],
+/// the same caller).
+pub type LineVoiced = Arc<dyn Fn(u64, same_caller::Voiced) + Send + Sync>;
 /// Told each spoken line's words as soon as its speech to text has written
 /// them, by its request, with when it was said, before anything waits or
 /// judges it ([`Engine::telling_words_back`]).
@@ -2455,6 +2460,8 @@ struct Shared {
     /// Told each line's span once it ends, words or none
     /// ([`Engine::telling_lines_heard`]).
     line_heard: Option<LineHeard>,
+    /// Told each line's speech ([`Engine::telling_lines_voiced`]).
+    line_voiced: Option<LineVoiced>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
     asked: Option<Asked>,
@@ -6121,6 +6128,7 @@ impl Engine {
                 resend: None,
                 hearing: None,
                 line_heard: None,
+                line_voiced: None,
                 words_back: None,
                 asked: None,
                 sound_carries: None,
@@ -8492,6 +8500,16 @@ impl Engine {
         self
     }
 
+    /// Each line's speech by the coordinator's detector
+    /// (`ProviderInput::Voiced`, sent only with the one simple rule) is
+    /// told to `voiced` before its End. Before any turn only.
+    pub fn telling_lines_voiced(mut self, voiced: LineVoiced) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.line_voiced = Some(voiced);
+        }
+        self
+    }
+
     /// Each spoken line's words are told to `back` as soon as its speech to
     /// text has written them, with when it was said, before the line waits
     /// for anything or is judged (`LAMP_NAME_REPEAT_NOT_A_CALL`, #3923): a
@@ -9990,6 +10008,28 @@ impl Engine {
             ProviderInput::Called { request, .. } => {
                 if let Some(turn) = self.turn.as_ref().filter(|turn| turn.request == request) {
                     turn.marks.called.store(true, Ordering::Release);
+                }
+            }
+            // The line's speech (the same caller), before its End and
+            // so before the rule judges it.
+            ProviderInput::Voiced {
+                request,
+                blocks,
+                span_ms,
+                median,
+                upper_tenth,
+                ..
+            } => {
+                if let Some(voiced) = &self.shared.line_voiced {
+                    voiced(
+                        request,
+                        same_caller::Voiced {
+                            blocks,
+                            span_ms,
+                            median,
+                            upper_tenth,
+                        },
+                    );
                 }
             }
             // Setup controls require the exact capture span and both current

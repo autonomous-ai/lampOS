@@ -229,6 +229,17 @@ impl LineSound {
     }
 }
 
+/// The best alternative's confidence in a `Results` message, 0 to 1, when
+/// the service gave one (Nova's `channel.alternatives[0].confidence`): for
+/// the same-caller counts line (#9697).
+pub(crate) fn confidence(text: &str) -> Option<f32> {
+    let message = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let confidence = message["channel"]["alternatives"][0]["confidence"].as_f64()?;
+    (0.0..=1.0)
+        .contains(&confidence)
+        .then_some(confidence as f32)
+}
+
 /// One `Results` message: the best alternative's words (empty for
 /// silence), and where in the audio the segment ends, in seconds.
 #[derive(Debug, PartialEq)]
@@ -322,9 +333,34 @@ pub(crate) struct Transcript {
     /// The last interim result's words since the last final, kept for a
     /// line whose finals never came with them (#1712).
     interim: Option<String>,
+    /// The confidences of the final segments with words, in order.
+    confidences: Vec<f32>,
 }
 
 impl Transcript {
+    /// [`Self::add`], with the result's confidence ([`confidence`]), kept
+    /// when the result is a final segment with words that is not a copy.
+    pub fn add_with(&mut self, heard: Heard, confidence: Option<f32>) {
+        let segments = self.segments.len();
+        let is_final = heard.is_final;
+        self.add(heard);
+        if is_final
+            && self.segments.len() > segments
+            && let Some(confidence) = confidence
+        {
+            self.confidences.push(confidence);
+        }
+    }
+    /// The final segments' confidences: their mean, the least, and how
+    /// many; `None` when no final with words gave one.
+    pub fn confidence(&self) -> Option<crate::second_provider::same_caller::Confidence> {
+        let finals = u32::try_from(self.confidences.len()).ok()?;
+        (finals > 0).then(|| crate::second_provider::same_caller::Confidence {
+            mean: self.confidences.iter().sum::<f32>() / finals as f32,
+            least: self.confidences.iter().copied().fold(1.0, f32::min),
+            finals,
+        })
+    }
     pub fn add(&mut self, heard: Heard) {
         // A final that ends no later than the finals before it, with the
         // last one's words, is that one again (a second copy, as a proxy
@@ -440,6 +476,8 @@ pub struct Replies {
     /// The level of the audio sent, counted where each block goes out, for
     /// the line's end (#8776).
     sent: std::sync::Mutex<SentLevel>,
+    /// The line's final segments' confidence, set at its end.
+    confidence: std::sync::Mutex<Option<crate::second_provider::same_caller::Confidence>>,
 }
 
 impl Replies {
@@ -982,6 +1020,8 @@ impl SttStream {
     async fn finish_line(self, request: u64) -> Result<(String, Option<String>)> {
         let replies = Arc::clone(&self.replies);
         let (words, at_end) = self.finish_told(true).await?;
+        let confidence = replies.confidence.lock().ok().and_then(|held| *held);
+        crate::second_provider::same_caller::heard_with(request, confidence);
         let level = replies.sent_told();
         Ok((
             words,
@@ -1250,6 +1290,9 @@ where
                   at_end: &str,
                   answered: Option<Option<(Duration, f64)>>,
                   from: &str| {
+        if let Ok(mut confidence) = replies.confidence.lock() {
+            *confidence = transcript.confidence();
+        }
         let answer = match answered {
             None => String::new(),
             Some(Some((after, end))) => format!(
@@ -1459,7 +1502,7 @@ where
                         {
                             answered = Some((went.elapsed(), words.end));
                         }
-                        transcript.add(words);
+                        transcript.add_with(words, confidence(&text));
                         // The last pause's answer before the line's end, its
                         // finals covering the sound with nothing over the
                         // floor since: the words the line will most likely
@@ -2043,6 +2086,46 @@ mod tests {
         // An interim of the same words is a preview, as before.
         transcript.add(result("what time is it", false, 3.0));
         assert!(!transcript.settled(3.0), "an interim with words is pending");
+    }
+
+    /// The same caller (#9697): the confidence of each final with
+    /// words is kept, a copy's and an interim's are not, and one out of
+    /// range is no confidence.
+    #[test]
+    fn the_finals_confidence_is_kept_for_the_same_caller() {
+        let result = |text: &str, is_final, end| Heard {
+            transcript: text.to_owned(),
+            is_final,
+            speech_final: false,
+            from_finalize: false,
+            end,
+        };
+        let mut transcript = Transcript::default();
+        assert_eq!(transcript.confidence(), None);
+        transcript.add_with(result("hey lamp", true, 0.6), Some(0.9));
+        transcript.add_with(result("hey lamp", true, 0.5), Some(0.1));
+        transcript.add_with(result("what", false, 1.0), Some(0.2));
+        transcript.add_with(result("", true, 1.1), Some(0.3));
+        transcript.add_with(result("what time", true, 1.8), Some(0.7));
+        let sure = transcript.confidence().unwrap();
+        assert_eq!(sure.finals, 2);
+        assert!((sure.mean - 0.8).abs() < 1e-6 && (sure.least - 0.7).abs() < 1e-6);
+        assert_eq!(
+            confidence(
+                r#"{"type":"Results","channel":{"alternatives":[{"transcript":"x","confidence":0.93}]}}"#
+            ),
+            Some(0.93)
+        );
+        assert_eq!(
+            confidence(
+                r#"{"type":"Results","channel":{"alternatives":[{"transcript":"x","confidence":1.5}]}}"#
+            ),
+            None
+        );
+        assert_eq!(
+            confidence(r#"{"type":"Results","channel":{"alternatives":[{"transcript":"x"}]}}"#),
+            None
+        );
     }
 
     #[test]
