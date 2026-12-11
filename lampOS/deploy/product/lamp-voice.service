@@ -161,8 +161,6 @@ Environment=LAMP_NAME_GREETED_STAND_IN=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
-# LAMP_NAME_AS_A_SENTENCE: its why and rules are its row in docs/switches.md (#5277, #6078).
-Environment=LAMP_NAME_AS_A_SENTENCE=on
 # LAMP_NAME_SAID_TO_A_PERSON: its why and rules are its row in docs/switches.md (#3945, #5233).
 Environment=LAMP_NAME_SAID_TO_A_PERSON=on
 # LAMP_NAME_SURE_OVER_A_PERSON_WORD: a sure hearing at a line's start stays its second sign past "ma'am", "sir", …
@@ -230,14 +228,12 @@ Environment=LAMP_SERVICES_TOLD=on
 # A claim in the model's own words ("I've kept the light on until ten.") with no call is held too (#5215, GO-159).
 Environment=LAMP_ACTION_CLAIM_WORDED=on
 Environment=LAMP_NOT_FOR_ME_WORDS=on
-Environment=LAMP_BUSY_ENDS_SOONER=on
 # Talk over the lamp's own line (a say, a reminder, news) in a busy room is let go and the line goes on; its name,
 # a turned face or a tap still stops it (#2602's design, #4933): on lamp-52e6 a talk-over say was spoken 3/3 (3 Nov),
 # dropped 5/5 with it off; name 2/2, face 3/3, quiet room 3/3 still cut it (2 Nov).
 Environment=LAMP_OWN_LINE_OVER_TALK=on
 # A few emotion tags in the second route's speech ([laughs], [sighs], [whispers], [excited]), read by
 # LAMP_SECOND_SPEECH_MODEL's eleven_v4_turbo (#2901): the owner's pick at lamp-52e6 on 28 Oct, first sound unchanged.
-Environment=LAMP_SECOND_SPEECH_TAGS=on
 # The weather for any place and day. A known face's name is told beside LAMP_PERSON_SCOPE_SEEN, which binds a
 # turn to the person seen speaking it (reviewer-two's condition on #3371).
 Environment=LAMP_SECOND_WEATHER=on
@@ -556,10 +552,6 @@ Environment=LAMP_PERSON_SCOPE_SEEN=on
 Environment=LAMP_PERSON_SCOPE_ONE_FACE=on
 # LAMP_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_ONE_FACE_REMINDERS=on
-# LAMP_PERSON_SCOPE_ONE_FACE_READS: its why and rules are its row in docs/switches.md (#5385).
-Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on
-# LAMP_SECOND_NAME_ONE_FACE: its why and rules are its row in docs/switches.md.
-Environment=LAMP_SECOND_NAME_ONE_FACE=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
 Environment=LAMP_MEMORY_OBSERVE=on
 Environment=LAMP_MEMORY_EVENTS=on

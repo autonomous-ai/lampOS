@@ -3485,13 +3485,9 @@ pub fn serve(
         None => spoken_declare,
     };
     // A few emotion tags, given to the voice only when it reads them
-    // (ElevenLabs, with a model that reads them, the speech socket's too),
-    // with `LAMP_SECOND_SPEECH_TAGS=on` (#2901).
-    let speech_tags = (std::env::var(crate::second_provider::SPEECH_TAGS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on"))
-    .then(|| {
+    // (ElevenLabs, with a model that reads them, the speech socket's too)
+    // (#2901).
+    let speech_tags = {
         let provider = crate::second_config::TtsProvider::ElevenLabs;
         let socket = (std::env::var(crate::second_provider::SPEECH_SOCKET_ENVIRONMENT)
             .ok()
@@ -3511,7 +3507,7 @@ pub fn serve(
                     .unwrap_or(super::net::default_model(provider)),
                 socket.as_deref(),
             )
-    });
+    };
     let net = services(
         config,
         &provider,
@@ -3852,7 +3848,7 @@ pub fn serve(
                 crate::language::at_start(),
             ),
         );
-        if speech_tags == Some(true) {
+        if speech_tags {
             format!("{character}{}", crate::second_provider::speech_tags::NOTE)
         } else {
             character
@@ -5492,17 +5488,15 @@ pub fn serve(
         );
     }
     engine = engine.declining_silently(declines_silent || going_on_may_decline);
-    if let Some(voiced) = speech_tags {
-        eprintln!(
-            "lamp-voice second: the chat is told a few speech tags; the voice is given {} (LAMP_SECOND_SPEECH_TAGS)",
-            if voiced {
-                "one listed tag a reply at most"
-            } else {
-                "none, it reads none"
-            }
-        );
-    }
-    engine = engine.speaking_tags(speech_tags);
+    eprintln!(
+        "lamp-voice second: the chat is told a few speech tags; the voice is given {}",
+        if speech_tags {
+            "one listed tag a reply at most"
+        } else {
+            "none, it reads none"
+        }
+    );
+    engine = engine.speaking_tags(Some(speech_tags));
     // A light or volume turn answered with its calls' own line when the next
     // round adds nothing (`LAMP_SHORT_DONE=on`, #2877).
     let short_done = std::env::var(crate::second_provider::SHORT_DONE_ENVIRONMENT)
@@ -5878,8 +5872,6 @@ pub fn serve(
         engine = engine.keeping_room(keeping_room(
             files.attention && files.spoken_to,
             files.cut_ins_not_talk,
-            std::env::var(crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT)
-                .is_ok_and(|value| value == "on"),
             files.room_file.as_deref(),
             files.bus_root.as_deref(),
             Some((another_voice_tracked.clone(), another_voice.clone())),
@@ -6805,16 +6797,7 @@ pub fn serve(
                     another_voice_tracked.store(true, std::sync::atomic::Ordering::Release);
                     engine = engine.scoping_by_one_face(another_voice.clone());
                     // Read as theirs too, forgets refused (#5522).
-                    if std::env::var(
-                        crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT,
-                    )
-                    .is_ok_and(|value| value == "on")
-                    {
-                        eprintln!(
-                            "lamp-voice second: such a line is also told and read as theirs and journalled in their record; no forget or yes runs on it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
-                        );
-                        engine = engine.reading_by_one_face(true);
-                    }
+                    engine = engine.reading_by_one_face(true);
                 }
                 Some(why) => eprintln!(
                     "lamp-voice second: LAMP_PERSON_SCOPE_ONE_FACE is on, but not acted on: {why}"
@@ -6933,15 +6916,8 @@ pub fn serve(
                     }
                 }));
                 // A first word said as a sentence of its own is the name by
-                // the near hearing alone (`LAMP_NAME_AS_A_SENTENCE`, #5277).
-                if std::env::var(crate::second_provider::NAME_AS_A_SENTENCE_ENVIRONMENT)
-                    .is_ok_and(|value| value == "on")
-                {
-                    eprintln!(
-                        "lamp-voice second: a line's first word said as a sentence of its own, more said after it, is the name when lamp-name heard it near within 1.3 s of the line's start, whatever it was written as; never a word said to a person (LAMP_NAME_AS_A_SENTENCE)"
-                    );
-                    engine = engine.taking_the_name_as_a_sentence(true);
-                }
+                // the near hearing alone (#5277).
+                engine = engine.taking_the_name_as_a_sentence(true);
             } else {
                 eprintln!(
                     "lamp-voice second: a first word like the lamp's name is never taken as it: no bus to read lamp-name's near hearings from (LAMP_NAME_NEAR)"
@@ -8424,15 +8400,13 @@ pub(crate) fn run_after(
 /// (`room/state`) at each tick, and kept in its file about once a second.
 /// With `spoken_to` (`--spoken-to` and `--attention`) only talk between
 /// people counts, and with `cut_ins_not_talk` a line said over the lamp is
-/// left out, as on the Live worker. With `ends_sooner`
-/// (`LAMP_BUSY_ENDS_SOONER`) a busy room ends a minute after the last talk
+/// left out, as on the Live worker. A busy room ends a minute after the last talk
 /// when nothing since was answered, and a minute after the lamp's first
 /// answer since the talk once it was, as Live's does with
 /// `LAMP_GOING_ON_ASKS`.
 pub(crate) fn keeping_room(
     spoken_to: bool,
     cut_ins_not_talk: bool,
-    ends_sooner: bool,
     room_file: Option<&Path>,
     bus_root: Option<&Path>,
     another_voice: Option<(
@@ -8444,8 +8418,8 @@ pub(crate) fn keeping_room(
     if let Ok(mut room) = crate::room_told::room().lock() {
         room.leave_cut_ins_out(cut_ins_not_talk);
         room.count_only_talk(spoken_to);
-        room.end_busy_sooner(ends_sooner);
-        room.end_busy_once_answered(ends_sooner);
+        room.end_busy_sooner(true);
+        room.end_busy_once_answered(true);
         if let Some(path) = room_file {
             let (line, boot) = crate::room_told::start_from(
                 path,
@@ -11013,16 +10987,8 @@ pub(super) fn see_who_speaks(
     engine = engine.scoping_by_sight(seen);
     // A line narrowed for want of a face seen speaking it is still named for
     // its reply when their own face was the one face in view, the mouth not
-    // read (`LAMP_SECOND_NAME_ONE_FACE=on`, the memory owner's call of 5 Nov).
-    let name_one_face = seen
-        && std::env::var(crate::second_provider::NAME_ONE_FACE_ENVIRONMENT)
-            .is_ok_and(|value| value == "on");
-    if name_one_face {
-        eprintln!(
-            "lamp-voice second: a known person's line no face was seen speaking is told their name for its reply when their face was the one face in view and no other voice was heard, its scope the room's (LAMP_SECOND_NAME_ONE_FACE)"
-        );
-    }
-    engine = engine.naming_by_one_face(name_one_face);
+    // read (the memory owner's call of 5 Nov), beside the scoping by sight.
+    engine = engine.naming_by_one_face(seen);
     match (known, root) {
         (Some(known), Some(root)) if speaking && engine.scopes_context() => {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -29836,7 +29802,7 @@ mod tests {
         let path = dir.join("room.json");
         let first = path.clone();
         std::thread::spawn(move || {
-            let mut tick = super::keeping_room(false, false, false, Some(&first), None, None);
+            let mut tick = super::keeping_room(false, false, Some(&first), None, None);
             let now = monotonic_us();
             {
                 let mut room = crate::room_told::room().lock().unwrap();
@@ -29854,7 +29820,7 @@ mod tests {
         assert!(path.exists(), "the room went to its file");
         let second = path.clone();
         let taken = std::thread::spawn(move || {
-            let _tick = super::keeping_room(false, false, false, Some(&second), None, None);
+            let _tick = super::keeping_room(false, false, Some(&second), None, None);
             let mut room = crate::room_told::room().lock().unwrap();
             room.at(monotonic_us())
         })
@@ -37316,7 +37282,7 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         let busy_after_three = |cut_ins_not_talk: bool| {
             std::thread::spawn(move || {
-                let _tick = super::keeping_room(false, cut_ins_not_talk, false, None, None, None);
+                let _tick = super::keeping_room(false, cut_ins_not_talk, None, None, None);
                 let mut room = crate::room_told::room().lock().unwrap();
                 let now = monotonic_us();
                 for request in 1..=3 {
@@ -37334,24 +37300,22 @@ mod tests {
         assert!(busy_after_three(false), "without it: talk, and busy");
     }
 
-    /// `LAMP_BUSY_ENDS_SOONER` on the second route as the only voice (the
-    /// first builder on Queue #1722, 04:00): the room this route keeps ends
-    /// a busy room a minute after the last talk when nothing since was
-    /// answered (`end_busy_sooner`), and a minute after the lamp's first
-    /// answer since the talk when it was, as Live's does
-    /// (`end_busy_once_answered`); without the switch, three minutes after
-    /// the talk either way.
+    /// The second route as the only voice (the first builder on Queue #1722,
+    /// 04:00): the room this route keeps ends a busy room a minute after the
+    /// last talk when nothing since was answered (`end_busy_sooner`), and a
+    /// minute after the lamp's first answer since the talk when it was, as
+    /// Live's does (`end_busy_once_answered`).
     #[test]
-    fn as_the_only_voice_an_answer_ends_a_busy_room_a_minute_later_with_the_switch() {
+    fn as_the_only_voice_an_answer_ends_a_busy_room_a_minute_later() {
         use crate::room_told::Room;
         // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
         let _one = crate::provider_worker::tests::one_thread();
         const S: u64 = 1_000_000;
         // The room around `end` s after the talk, answered `answered` s
         // after it or not at all.
-        let room_at = |ends_sooner: bool, answered: Option<u64>, end: u64| {
+        let room_at = |answered: Option<u64>, end: u64| {
             std::thread::spawn(move || {
-                let _tick = super::keeping_room(true, false, ends_sooner, None, None, None);
+                let _tick = super::keeping_room(true, false, None, None, None);
                 let mut room = crate::room_told::room().lock().unwrap();
                 let start = 1_000 * S;
                 for request in 1..=3 {
@@ -37375,22 +37339,10 @@ mod tests {
             .unwrap()
         };
         let ends = [Room::Busy, Room::Quiet];
-        // Not answered: a minute after the talk with the switch.
-        assert_eq!(room_at(true, None, 60), ends, "with, unanswered");
-        assert_eq!(
-            room_at(false, None, 60),
-            [Room::Busy; 2],
-            "without, unanswered"
-        );
-        // Answered 30 s after the talk: a minute after the answer with it.
-        assert_eq!(room_at(true, Some(30), 90), ends, "with, answered");
-        assert_eq!(
-            room_at(false, Some(30), 90),
-            [Room::Busy; 2],
-            "without, answered"
-        );
-        // Without the switch, three minutes after the talk either way.
-        assert_eq!(room_at(false, None, 180), ends, "without, 180 s");
+        // Not answered: a minute after the talk.
+        assert_eq!(room_at(None, 60), ends, "unanswered");
+        // Answered 30 s after the talk: a minute after the answer.
+        assert_eq!(room_at(Some(30), 90), ends, "answered");
     }
 
     /// Tests' map on #1712 (20:11), (2): `LAMP_SPOKEN_TO=day-and-night` on
@@ -39494,7 +39446,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lamp-second-room-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let mut tick = super::keeping_room(false, false, false, None, Some(&root), None);
+        let mut tick = super::keeping_room(false, false, None, Some(&root), None);
         tick(monotonic_us());
         let told = lamp_bus::Bus::new(&root)
             .unwrap()
